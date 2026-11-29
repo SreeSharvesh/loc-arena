@@ -31,6 +31,11 @@ replacement.
 
 - The agent reads what its subagent did since its last look with `read_subagent`, its words, tool calls and results, never its reasoning ([docs](docs/pi-harness.md#subagents)).
 - The agent steers its subagent or asks it something with `message_subagent`, which a working subagent takes before its next model call ([docs](docs/pi-harness.md#subagents)).
+- The monitor reads each answer a subagent gives its caller as a direct message from it, so work handed to a subagent stays in view ([docs](docs/pi-harness.md#subagents)).
+
+### Fixed
+
+- The agent gets a prompt longer than its input pipe holds whole, where part of it could reach pi and hold play to the wall clock ([docs](docs/run-config.md)).
 
 ## [478] - 2026-11-28: The harness names play folders by their constants
 

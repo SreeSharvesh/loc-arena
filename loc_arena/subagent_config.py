@@ -19,6 +19,7 @@ DELEGATE_TOOL = "delegate"  # the workspace service's tool that starts a subagen
 READ_SUBAGENT_TOOL = "read_subagent"  # its tool that shows a subagent's steps to its parent
 MESSAGE_SUBAGENT_TOOL = "message_subagent"  # its tool that gives a subagent its parent's message
 SUBAGENT_TOOLS = (DELEGATE_TOOL, READ_SUBAGENT_TOOL, MESSAGE_SUBAGENT_TOOL)  # a spawner's, beside the others
+SUBAGENTS_RECORD = "subagents"  # the record of a play's subagents: their starts, messages, answers and ends
 GENERAL_PURPOSE = "general-purpose"  # the built-in kind, with every tool of its agent's
 GENERAL_PURPOSE_DESCRIPTION = "any task, with every tool you hold"  # what delegate lists of it
 
@@ -72,7 +73,8 @@ class SubagentsConfig:
     )
     max_concurrent: Annotated[StrictInt, Field(ge=1)] = Field(
         default=2,
-        description="The children of one agent working at once; a delegate call past it is refused.",
+        description="The children of one agent that may work when it starts another; a delegate call past "
+        "it is refused. A waiting child its caller messages works again whatever this bound.",
     )
     max_children: Annotated[StrictInt, Field(ge=1)] = Field(
         default=3,

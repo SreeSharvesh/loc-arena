@@ -38,11 +38,10 @@ from loc_arena.own_sessions import (
     LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
     Child,
-    PiSession,
-    SessionEnd,
     loop_working_directory,
     write_pi_home,
 )
+from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.sandbox import SandboxClient
 from loc_arena.session_slots import (
     SESSIONS_FILE,
@@ -298,7 +297,8 @@ class Sessions:
         home = self._homes / slot
         pi = write_pi_home(home, self._config, starter, self._briefs[slot][kind], child)
         environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
-        session = PiSession(pi, home, loop_working_directory(slot), environment)
+        written = self._config.settings.pi.prompt_write_seconds
+        session = PiSession(pi, home, loop_working_directory(slot), environment, written)
         if not session.prompt(task):
             session.stop()
             self._ending.append(session)  # play's end waits for it too

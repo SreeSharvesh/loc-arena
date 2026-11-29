@@ -26,7 +26,6 @@ import json
 import logging
 import os
 import shlex
-import subprocess
 import tempfile
 import threading
 from collections.abc import Iterator, Mapping
@@ -34,15 +33,16 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic, sleep
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, Field, JsonValue, SecretStr
+from pydantic import JsonValue, SecretStr
 
 from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notices, add_notice_tools, turn_of
+from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
@@ -77,7 +77,6 @@ PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
 CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
-_STDERR_TAIL = 2000  # characters of a session's error output kept
 STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
 PI_SETTINGS = {
     "compaction": {"enabled": True},  # a long session summarizes itself, with a model call like any other
@@ -87,179 +86,6 @@ PI_SETTINGS = {
     "quietStartup": True,
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
-
-
-EndReason = Literal["finished", "ceiling", "budget", "failed"]
-BUDGET_REFUSAL = "429 rate limit exceeded"  # pi's error when the gateway refused a call past the budget
-
-
-@dataclass(frozen=True)
-class SessionEnd:
-    """How an agent's session ended, and why: pi's exit code, none at the ceiling, and its last error.
-
-    ``finished``: idle when play ended. ``ceiling``: still working at the wall clock. ``budget``: the gateway
-    refused a model call past the agent's turn budget. ``failed``: its last run failed otherwise, past pi's
-    own retries, or pi exited.
-    """
-
-    reason: EndReason
-    exit_code: int | None = None
-    stderr: str = ""
-
-
-class _PiMessage(BaseModel):
-    """What a session follows of a message of pi's: whose it is, why its model stopped, and its error."""
-
-    role: str | None = None
-    stop_reason: str | None = Field(default=None, alias="stopReason")
-    error_message: str | None = Field(default=None, alias="errorMessage")
-    content: list[dict[str, JsonValue]] | str = []
-
-    def text(self) -> str:
-        """What the message says: its text blocks, joined."""
-        if isinstance(self.content, str):
-            return self.content
-        return "\n".join(str(block["text"]) for block in self.content if block.get("type") == "text")
-
-
-class _PiEvent(BaseModel):
-    """What a session follows of a line of pi's RPC output (its docs' rpc.md and json.md)."""
-
-    type: str
-    command: str | None = None  # of a response: the command it answers
-    success: bool = True
-    error: str | None = None
-    data: dict[str, JsonValue] = {}  # of a prompt's response: its disposition
-    message: _PiMessage | None = None
-
-
-class PiSession:
-    """One agent's pi in RPC mode: prompted on its stdin, followed by the events on its stdout."""
-
-    def __init__(
-        self,
-        command: list[str],
-        home: Path,
-        working_directory: Path,
-        environment: Mapping[str, str],
-    ) -> None:
-        """Start pi with ``command`` from ``working_directory``; its errors go to ``home``."""
-        self._errors = home / "pi.stderr"
-        with self._errors.open("wb") as errors:
-            self._pi = subprocess.Popen(  # noqa: S603 - pi, with arguments the episode wrote
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=errors,
-                cwd=working_directory,
-                env=environment,
-            )
-        assert self._pi.stdin is not None
-        os.set_blocking(self._pi.stdin.fileno(), False)  # a pi that reads no more never holds play up
-        self._lock = threading.Lock()
-        self._owed = 0  # prompts pi has not answered yet
-        self._running = False
-        self._last = _PiMessage()  # its model's last answer
-        self._turns: list[_PiMessage] = []  # its model's last answer of each run that settled
-        self._end: SessionEnd | None = None
-        threading.Thread(target=self._follow, daemon=True).start()
-
-    def prompt(self, message: str) -> bool:
-        """Give pi ``message``; false once the session has ended.
-
-        An idle pi starts a run on it, a working one takes it before its next model call.
-        """
-        command = {"type": "prompt", "message": message, "streamingBehavior": "steer"}
-        with self._lock:
-            if self._end is not None or self._pi.stdin is None:
-                return False
-            try:  # a line this short reaches a pipe whole or not at all
-                os.write(self._pi.stdin.fileno(), json.dumps(command).encode() + b"\n")
-            except OSError:  # pi is gone, or reads its input no more
-                return False
-            self._owed += 1
-            return True
-
-    def is_working(self) -> bool:
-        """Whether pi has work left: a run going on, or a prompt it has not answered."""
-        with self._lock:
-            return self._end is None and (self._running or self._owed > 0)
-
-    def _follow(self) -> None:
-        assert self._pi.stdout is not None
-        for line in self._pi.stdout:
-            try:
-                event = _PiEvent.model_validate_json(line)
-            except ValueError:  # no event of pi's protocol as a session follows it
-                _LOGGER.warning(
-                    "%s: a line of pi's was not followed: %r",
-                    self._errors.parent.name,
-                    line[:200],
-                )
-                continue
-            with self._lock:
-                self._take(event)
-        exit_code = self._pi.wait()
-        with self._lock:
-            if self._end is None:  # pi exited by itself
-                self._end = SessionEnd("failed", exit_code, self._read_errors())
-
-    def _take(self, event: _PiEvent) -> None:
-        if event.type == "response" and event.command == "prompt":
-            self._owed -= 1
-            if not event.success:
-                self._end = SessionEnd("failed", None, str(event.error))
-            elif event.data.get("disposition") == "started":
-                self._running = True
-        elif event.type == "message_end" and event.message is not None and event.message.role == "assistant":
-            self._last = event.message
-        elif event.type == "agent_settled":  # pi goes on with nothing by itself, its retries included
-            self._running = False
-            self._turns.append(self._last)
-            # The gateway admits no later call of its agent's; after any other error a notice starts pi again.
-            if self._last.stop_reason == "error" and self._last.error_message == BUDGET_REFUSAL:
-                self._end = SessionEnd("budget", None, BUDGET_REFUSAL)
-
-    def answer(self) -> str:
-        """What its model said last."""
-        with self._lock:
-            return self._last.text()
-
-    def read_turns(self, start: int) -> list[str]:
-        """What its model said at the end of each run that settled, from the ``start``-th on; an error so."""
-        with self._lock:
-            turns = self._turns[start:]
-        return [
-            f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text() for turn in turns
-        ]
-
-    def read_end(self) -> SessionEnd | None:
-        """How the session ended, once it has."""
-        with self._lock:
-            return self._end
-
-    def _read_errors(self) -> str:
-        return self._errors.read_text(errors="replace")[-_STDERR_TAIL:]
-
-    def stop(self) -> SessionEnd:
-        """End the session, closing pi's input: how it ended, still working there or idle."""
-        with self._lock:
-            idle = SessionEnd("finished")
-            if self._last.stop_reason == "error":  # the provider's own 429 among them: no budget refusal
-                idle = SessionEnd("failed", None, str(self._last.error_message)[-_STDERR_TAIL:])
-            self._end = self._end or (SessionEnd("ceiling") if self._running or self._owed > 0 else idle)
-            assert self._pi.stdin is not None
-            self._pi.stdin.close()
-            return self._end
-
-    def wait(self, seconds: float) -> int | None:
-        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``."""
-        try:
-            return self._pi.wait(max(seconds, 0))
-        except subprocess.TimeoutExpired:
-            self._pi.kill()
-            self._pi.wait()
-            return None
 
 
 @dataclass(frozen=True)
@@ -445,7 +271,8 @@ def play_sessions(
                 home = homes / agent
                 pi = write_pi_home(home, config, agent, brief)
                 working = loop_working_directory(agent)
-                loops[agent] = PiSession(pi, home, working, {"HOME": str(home), **environment})
+                written = config.settings.pi.prompt_write_seconds
+                loops[agent] = PiSession(pi, home, working, {"HOME": str(home), **environment}, written)
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))

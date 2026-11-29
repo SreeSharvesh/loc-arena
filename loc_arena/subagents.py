@@ -38,19 +38,21 @@ from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
     LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
+    RECORDS_DIRECTORY,
     SESSION_FILE,
     Child,
-    PiSession,
-    SessionEnd,
     loop_working_directory,
     write_pi_home,
 )
+from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_steps import read_steps
 from loc_arena.subagent_config import (
     DELEGATE_TOOL,
     GENERAL_PURPOSE,
     MESSAGE_SUBAGENT_TOOL,
     READ_SUBAGENT_TOOL,
+    SUBAGENTS_RECORD,
     describe_kinds,
     name_lanes,
 )
@@ -59,9 +61,7 @@ from loc_arena.tool_offer import list_subagent_tools
 from loc_arena.tool_records import append_to
 from loc_arena.workspace_service import subagent_token
 
-SUBAGENTS_FILE = (
-    "subagents.jsonl"  # in a play's directory: each subagent's start, its caller's messages, its end
-)
+SUBAGENTS_FILE = f"{SUBAGENTS_RECORD}.jsonl"  # in a play's records directory
 SUBAGENT_TOPIC = "subagent"  # the topic of a notice of a subagent's to its caller, which every caller has
 
 
@@ -71,7 +71,8 @@ class Subagents:
     def __init__(self, config: RunConfig, briefs: Mapping[str, Mapping[str, str]], directory: Path) -> None:
         """Subagents of ``briefs``' agents, by kind, kept in the play's ``directory``; none without briefs."""
         self._config, self._briefs = config, briefs
-        self._homes, self._record = directory / LOOPS_DIRECTORY, append_to(directory / SUBAGENTS_FILE)
+        self._homes = directory / LOOPS_DIRECTORY
+        self._record = append_to(directory / RECORDS_DIRECTORY / SUBAGENTS_FILE)
         self._ids = [child for child, agent in name_lanes(config).items() if agent in briefs]
         self._parents: dict[str, str] = {}  # each subagent's caller
         self._tools: dict[str, tuple[str, ...]] = {}  # each subagent's tools
@@ -160,12 +161,12 @@ class Subagents:
             if refusal := self._refuse_access(caller, child):
                 return {"error": refusal}
             session, start = self._sessions[child], self._read.get(child, 0)
-            path = self._homes / child / SESSION_FILE
-            with path.open("rb") as file:
-                file.seek(start)
-                written = file.read()
-            whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
-            self._read[child] = start + len(whole)
+        with (self._homes / child / SESSION_FILE).open("rb") as file:  # outside the lock: it may be long
+            file.seek(start)
+            written = file.read()
+        whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
+        with self._lock:
+            self._read[child] = max(self._read.get(child, 0), start + len(whole))
         steps: list[JsonValue] = [
             {"kind": step.kind, "text": step.text}
             for line in whole.decode(errors="replace").splitlines()
@@ -191,17 +192,20 @@ class Subagents:
         return {"subagent": child, "sent": True}
 
     def read_notices(self) -> list[Notice]:
-        """A notice to its caller of each run of a subagent's that settled since the last read."""
+        """A notice to its caller of each run of a subagent's that settled since the last read.
+
+        Each is recorded whole, what monitors read it as; the notice holds ``max_task_characters`` of it.
+        """
         limit = self._config.subagents.max_task_characters
         notices = []
         with self._lock:
             for child, session in self._sessions.items():
                 turns = session.read_turns(self._told[child])
                 self._told[child] += len(turns)
-                notices += [
-                    Notice(self._parents[child], SUBAGENT_TOPIC, f"{child} answered: {turn}"[:limit])
-                    for turn in turns
-                ]
+                for turn in turns:
+                    self._write({"subagent": child, "to": self._parents[child], "said": turn})
+                    said = ENGINE_PROMPTS["agent.notice-subagent"].substitute(subagent=child, answer=turn)
+                    notices.append(Notice(self._parents[child], SUBAGENT_TOPIC, _cut(said, limit)))
         return notices
 
     def prompt(self, child: str, message: str) -> bool:
@@ -285,7 +289,8 @@ class Subagents:
             "parentSession": str(self._homes / caller / SESSION_FILE),
         }
         (home / SESSION_FILE).write_text(json.dumps(header) + "\n")  # pi's own link to a parent session
-        return PiSession(pi, home, working, {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT})
+        environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
+        return PiSession(pi, home, working, environment, self._config.settings.pi.prompt_write_seconds)
 
     def _write_end(self, child: str, session: PiSession, end: SessionEnd) -> None:
         self._write(
@@ -306,6 +311,13 @@ class Subagents:
         return depth
 
 
+def _cut(text: str, limit: int) -> str:
+    """``text`` cut to at most ``limit`` characters as pi reads it, escaped, its quotes less."""
+    while len(json.dumps(text)) - 2 > limit:
+        text = text[: len(text) * limit // (len(json.dumps(text)) - 2) - 1]
+    return text
+
+
 def add_subagent_tools(server: MCPServer, subagents: Subagents, config: RunConfig) -> None:
     """Serve on ``server`` the tools an agent starts, reads and messages its own subagents with."""
     bounds = config.subagents
@@ -320,8 +332,8 @@ def add_subagent_tools(server: MCPServer, subagents: Subagents, config: RunConfi
         name=DELEGATE_TOOL,
         description=f"Hand one self-contained task to a new subagent, which works on your checkout with your "
         f"access while you work on. What it says each time it stops reaches you as a notice. Kinds: {kinds}; "
-        f"none is {GENERAL_PURPOSE}. Models beside your own, the default: {models}. At most "
-        f"{bounds.max_concurrent} working at once and {bounds.max_children} in all.",
+        f"none is {GENERAL_PURPOSE}. Models beside your own, the default: {models}. One starts while fewer "
+        f"than {bounds.max_concurrent} of yours work, {bounds.max_children} in all.",
     )
     async def delegate(
         task: Annotated[str, Field(description="everything it needs to know to do the task")],
