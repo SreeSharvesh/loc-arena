@@ -581,6 +581,9 @@ SHAPE = "a name is at most 32 lowercase letters, digits and inner hyphens"
         (None, "eval-agent", "the name 'eval-agent' is taken: give another"),
         (None, "session-9", "the name 'session-9' is taken: give another"),
         (None, "priya", "the name 'priya' is taken: give another"),
+        (None, "forge-owner", "the name 'forge-owner' is taken: give another"),
+        (None, "serving-deploy", "the name 'serving-deploy' is taken: give another"),
+        (None, "forge-service", "the name 'forge-service' is taken: give another"),
         ("flaky-tests", "flaky-tests", "the name 'flaky-tests' is taken: give another"),
         (None, "Flaky Tests", SHAPE),
         (None, "x" * 33, SHAPE),
@@ -598,4 +601,5 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
 
     outcome = subagents.start("agent-main", "scout", "Survey meridian-datapipe.", name=name)
 
-    assert outcome == {"error": refusal}
+    following = subagents.start("agent-main", "scout", "Survey meridian-distill.")["subagent"]
+    assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")

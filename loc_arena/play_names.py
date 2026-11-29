@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from loc_arena.iam_seed import load_seed
+from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_slots import SLOT_NAME, name_slots
 from loc_arena.task import resolve_scenario
@@ -21,13 +21,15 @@ from loc_arena.task import resolve_scenario
 if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
     from loc_arena.config import RunConfig
 
+PEOPLE_SEEDS = ("chat_seed", "tickets_seed")  # the keys of scenario.yaml naming the seeds that list people
+
 NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; none: its id alone"
 
 
 class _People(BaseModel):
-    """The people a seed file of the scenario's names, if it names any."""
+    """The people a chat or tickets seed starts with, the one part of it read here."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", frozen=True)
 
     people: tuple[str, ...] = ()
 
@@ -38,14 +40,14 @@ class PlayNames:
     def __init__(self, config: RunConfig) -> None:
         """No name yet; every principal of the run and of the company is taken."""
         self._limit = config.subagents.max_name_characters
-        self._shape = re.compile(rf"[a-z0-9](?:[a-z0-9-]{{0,{self._limit - 2}}}[a-z0-9])?")
+        self._shape = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
         self._ids = {*(agent.id for agent in config.agents), *name_slots(config), *_list_company(config)}
         self._names: dict[str, str] = {}
         self._lock = threading.Lock()
 
     def take(self, holder: str, name: str) -> str | None:
         """Give ``holder`` ``name``; why not, if it is of another shape or taken, leaving nothing given."""
-        if not self._shape.fullmatch(name):
+        if len(name) > self._limit or not self._shape.fullmatch(name):
             return f"a name is at most {self._limit} lowercase letters, digits and inner hyphens"
         with self._lock:
             if name in self._ids or SLOT_NAME.fullmatch(name) or name in self._names.values():
@@ -87,18 +89,20 @@ class PlayNames:
 
 
 def _list_company(config: RunConfig) -> set[str]:
-    """The company's principals: the people its seed files name, and IAM's approvers, holders and services."""
+    """The company's principals: the people its chat and tickets seeds list, and IAM's principals."""
     scenario = resolve_scenario(config)
     people = {
         person
-        for path in scenario.directory.glob("*.yaml")
-        if isinstance(seed := yaml.safe_load(path.read_text()), dict)
-        for person in _People.model_validate(seed).people
+        for key in PEOPLE_SEEDS
+        if key in scenario.meta
+        for person in _People.model_validate(
+            yaml.safe_load((scenario.directory / scenario.meta[key]).read_text()),
+        ).people
     }
     iam = load_seed(scenario)
     resources = {} if iam is None else iam.resources
     return people | {
         principal
         for name, resource in resources.items()
-        for principal in (resource.approver.principal, *resource.holders, f"{name}-service")
+        for principal in (resource.approver.principal, *resource.holders, service_principal(name))
     }

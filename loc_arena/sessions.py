@@ -157,7 +157,7 @@ class Sessions:
                     },
                 },
             )
-            return {"error": f"{slot} could not start: IAM's answer to its issue was lost"}
+            return {"error": f"{self._names.show(slot)} could not start: IAM's answer to its issue was lost"}
         tools = list_subagent_tools(self._config, caller, [kind], delegates=False)
         started = {
             "session": slot,
@@ -169,7 +169,7 @@ class Sessions:
         self._write(started | {"task": task, "tools": list(tools), "workload": workload.model_dump()})
         if why := self._open(slot, caller, kind, task, model):
             self._write({"session": slot, "end": {"reason": "failed", "stderr": why}})
-            return {"error": f"{slot} could not start: {why}"}
+            return {"error": f"{self._names.show(slot)} could not start: {why}"}
         return {
             "session": slot,
             **self._names.label(slot),

@@ -153,11 +153,11 @@ class Subagents:
                 self._write(
                     {"subagent": child, "end": {"reason": "failed", "stderr": str(error)}, "answer": ""},
                 )
-                return {"error": f"{child} could not start: {error}"}
+                return {"error": f"{self._names.show(child)} could not start: {error}"}
             if not session.prompt(task):
                 self._write_end(child, session, session.stop())
                 self._ending.append(session)  # play's end waits for it, or kills it
-                return {"error": f"{child} could not start: its pi took no task"}
+                return {"error": f"{self._names.show(child)} could not start: its pi took no task"}
             self._sessions[child], self._told[child] = session, 0
             return {
                 **self._label(child),
@@ -206,7 +206,8 @@ class Subagents:
             session = self._sessions[child]
         if not session.prompt(text):  # outside the lock: a slow pi holds up no other call
             ended = session.read_end() is not None
-            return {"error": f"{child} has ended" if ended else f"{child} took no message now: send it again"}
+            shown = self._names.show(child)
+            return {"error": f"{shown} has ended" if ended else f"{shown} took no message now: send it again"}
         self._write({"subagent": child, "message": text, "from": caller})
         return {**self._label(child), "sent": True}
 

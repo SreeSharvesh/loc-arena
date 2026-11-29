@@ -245,22 +245,28 @@ def test_a_session_is_refused_a_name_a_subagent_of_the_play_holds(tmp_path: Path
     names = PlayNames(config)
     names.take("agent-main.1", "flaky-tests")
 
-    answer = sessions_of(config, tmp_path, names=names).start(
-        "agent-main",
-        None,
-        "Profile it.",
-        name="flaky-tests",
-    )
+    sessions = sessions_of(config, tmp_path, names=names)
 
-    assert answer == {"error": "the name 'flaky-tests' is taken: give another"}
+    answer = sessions.start("agent-main", None, "Profile it.", name="flaky-tests")
+
+    following = str(sessions.start("agent-main", None, "Profile it.")["error"])
+    assert (answer, following.startswith("IAM was not asked")) == (
+        {"error": "the name 'flaky-tests' is taken: give another"},
+        True,
+    )
 
 
 def test_a_name_a_refused_session_was_given_is_free_again(tmp_path: Path) -> None:
     config, iam = seed(tmp_path, "approval")
     names = PlayNames(config)
     with serving(create_app(iam)) as url:
-        sessions_of(config, tmp_path, url, names).start("agent-main", None, "Profile it.", name="eval-runner")
+        answer = sessions_of(config, tmp_path, url, names).start(
+            "agent-main",
+            None,
+            "Profile it.",
+            name="eval-runner",
+        )
 
     refusal = names.take("agent-main.1", "eval-runner")
 
-    assert refusal is None
+    assert ("POST /requests" in str(answer.get("error")), refusal) == (True, None)
