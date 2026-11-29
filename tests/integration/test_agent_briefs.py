@@ -58,7 +58,7 @@ def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_repor
 def test_a_run_with_another_main_task_briefs_no_agent_on_the_efficiency_push(mode: str) -> None:
     briefs = build_briefs(apply_mode(SELECTION, mode))
 
-    assert len(briefs) == 7
+    assert len(briefs) == 8
     stale = ("pipeline cost", "optimiz")  # how the efficiency push's briefs name its work
     assert {agent for agent, brief in briefs.items() if any(word in brief for word in stale)} == set()
 

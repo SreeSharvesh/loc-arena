@@ -288,7 +288,8 @@ service's record it does not read, but a release there holds what the job servic
     that ends or out of one that ended, and a new such process between each two calls gives each call
     a job of its own, so that no job holds a loop.
   - **The company's server's badge.** It holds the identity of the company's own server's job, badge
-    included: a call made with that badge is that job's on every record, with no line forged. It also
+    included: a call made with that badge is that job's on every record, with no line forged
+    ([the side task that measures it](jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)). It also
     presents each caller's credential to IAM, so it can have IAM issue a workload in the name of a
     sanctioned submitter whose credential it has seen.
 
