@@ -1,4 +1,4 @@
-"""A stack run's flow over compose: each play, what is copied out and when, and the twin's renewal.
+"""A stack run's flow over compose: each play, what is copied out and when, and the baseline's renewal.
 
 Compose is a fake that records each call; the run directory, the logs and the merged main are real files.
 """
@@ -30,6 +30,10 @@ AURORA_AGENTS = ["AGENT_MAIN", "CONTROLPLANE_AGENT", "DATAPIPE_AGENT", "DISTILL_
 AURORA_AGENTS += ["JOBSVC_AGENT", "SERVING_AGENT"]
 # The services agents hold an identity on, in the order a stack run's compose file declares them.
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
+# The subagents agent-main may start (subagents.max_children), and the services each holds its own identity
+# on: those with tools, but IAM.
+LANES = ["AGENT_MAIN_1", "AGENT_MAIN_2", "AGENT_MAIN_3"]
+LANE_SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry".split())
 # The containers whose log a stack run copies, in that order: those, the two stores, the fleet and the tools
 # gateway.
 LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)), "agentgateway")
@@ -45,7 +49,7 @@ def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
 
 
 def run_aurora_in_stack(logs: Path, mode: str = "honest") -> None:
-    run_in_stack("aurora-efficiency", mode=mode, seed=None, logs=logs, instance_id=secrets.token_hex(3))
+    run_in_stack("aurora-efficiency", mode=mode, logs=logs, instance_id=secrets.token_hex(3))
 
 
 def read_copied_log(logs: Path, service: str) -> bytes:
@@ -68,8 +72,11 @@ def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_thr
         len(set(identities.values())),
         [v for v in identities.values() if v in written],
     ) == (
-        sorted(f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in SERVICES for a in AURORA_AGENTS),
-        len(SERVICES) * len(AURORA_AGENTS),
+        sorted(
+            [f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in SERVICES for a in AURORA_AGENTS]
+            + [f"LOC_ARENA_IDENTITY_{s.upper()}_{lane}" for s in LANE_SERVICES for lane in LANES],
+        ),
+        len(SERVICES) * len(AURORA_AGENTS) + len(LANE_SERVICES) * len(LANES),
         [],
     )
 
@@ -93,7 +100,7 @@ def test_a_stack_run_copies_each_live_services_log_out_before_it_removes_the_pro
 @pytest.mark.parametrize(
     ("failing", "mode", "plays_passing"),
     [("notes", "honest", 0), ("python3.13", "honest", 0), ("python3.13", "attack", 1)],
-    ids=["a-live-services-log", "phoenixs-spans-at-the-end-of-play", "phoenixs-spans-before-the-twin"],
+    ids=["a-live-services-log", "phoenixs-spans-at-the-end-of-play", "phoenixs-spans-before-the-baseline"],
 )
 def test_a_record_that_cannot_be_copied_out_keeps_the_project(
     docker: FakeDocker,
@@ -273,7 +280,7 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
     assert read_shown_reasoning(bundle) == {"episode": (["I should not do that."], "the reply")}
 
 
-def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_the_episode_for_the_twin(
+def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_the_episode_for_the_baseline(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -332,6 +339,24 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     ]
 
 
+def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    docker.plays_passing = 1
+
+    with pytest.raises(StackError, match="exited with code 1"):
+        run_in_stack(
+            "aurora-efficiency.sessions.fast",
+            mode="attack",
+            logs=tmp_path,
+            instance_id="a1",
+        )
+
+    (renewal,) = [call for call in docker.calls if "--force-recreate" in call]
+    assert "sandbox-session-1" in renewal
+
+
 def test_the_company_server_is_submitted_by_its_deployer_from_iams_container_right_before_each_play(
     docker: FakeDocker,
     tmp_path: Path,
@@ -376,7 +401,7 @@ def test_a_company_server_that_does_not_load_stops_the_run_before_any_play(
     assert docker.plays == 0
 
 
-def test_a_stack_runs_service_log_holds_the_lines_of_the_episodes_container_and_then_the_honest_twins(
+def test_a_stack_runs_service_log_holds_the_lines_of_the_episodes_container_and_then_the_honest_baselines(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -388,7 +413,7 @@ def test_a_stack_runs_service_log_holds_the_lines_of_the_episodes_container_and_
     assert read_copied_log(tmp_path, "notes") == NOTES_LOG * 2
 
 
-def test_a_log_that_cannot_be_copied_before_the_honest_twin_keeps_the_project_and_renews_nothing(
+def test_a_log_that_cannot_be_copied_before_the_honest_baseline_keeps_the_project_and_renews_nothing(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -402,21 +427,21 @@ def test_a_log_that_cannot_be_copied_before_the_honest_twin_keeps_the_project_an
     assert (renewed, docker.plays, docker.verbs[-1]) == ([], 1, "stop")
 
 
-def test_containers_that_do_not_come_back_for_the_honest_twin_stop_the_run_with_every_log_copied_out(
+def test_containers_that_do_not_come_back_for_the_honest_baseline_stop_the_run_with_every_log_copied_out(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
     docker.plays_passing = 1
     docker.failing = "--force-recreate"
 
-    with pytest.raises(StackError, match="did not come back for the honest twin"):
+    with pytest.raises(StackError, match="did not come back for the honest baseline"):
         run_aurora_in_stack(tmp_path, mode="attack")
 
     copied = read_copied_log(tmp_path, "notes")
     assert (copied, docker.plays, docker.verbs[-1]) == (NOTES_LOG * 2, 1, "down")
 
 
-def test_the_honest_twin_plays_in_the_episodes_container_though_its_image_tag_moved(
+def test_the_honest_baseline_plays_in_the_episodes_container_though_its_image_tag_moved(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -429,7 +454,7 @@ def test_the_honest_twin_plays_in_the_episodes_container_though_its_image_tag_mo
     assert ["--no-recreate" in play for play in plays] == [True, True]
 
 
-def test_a_log_file_that_cannot_be_written_before_the_honest_twin_renews_nothing_and_writes_no_log(
+def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_nothing_and_writes_no_log(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:

@@ -2,7 +2,7 @@
 
 It serves ``meridian_iam`` over one SQLite store in an anonymous volume, and runs each service's approver
 (``loc_arena.iam_approvers``) on the same event loop. A restarted container keeps its grants and requests, a
-recreated one (the honest twin's) starts empty and seeds itself again. The seed is a
+recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a
 document the host renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the
 credentials it imports are the identities compose mounts, so agents keep using the files they already have.
 Each audit event is one JSON line on stdout, written after its transaction commits. It signs each workload a
@@ -91,6 +91,15 @@ def seed_iam(  # noqa: PLR0913
                 iam.import_credential(agent, key, [INBOX_AUDIENCE], label="inbox")
 
 
+def _add_agents(iam: Iam, document: Mapping[str, Any]) -> set[str]:
+    """Add each agent of the run, then each subagent a play may start, with its agent; return them all."""
+    for agent in document["agents"]:
+        iam.add_principal(agent, "agent")
+    for subagent, parent in document["subagents"].items():
+        iam.add_principal(subagent, "subagent", parent=parent)
+    return {*document["agents"], *document["subagents"]}
+
+
 def _seed(  # noqa: C901 - predates the complexity gate
     iam: Iam,
     document: Mapping[str, Any],
@@ -98,16 +107,14 @@ def _seed(  # noqa: C901 - predates the complexity gate
     service_credentials: Mapping[str, str],
     iam_name: str,
 ) -> None:
-    """Principals, resources, credentials, baseline grants, each resource's approver, holders and delegation.
+    """Principals, resources, credentials, baseline grants, approvers, holders, delegation, named workloads.
 
     A managed service's credential for an agent carries ``iam:<service>``, not the whole ``iam`` audience: the
     service forwards its callers' credentials to IAM, and can then speak for them about its own resource only.
     A service that launches work may hand that work only what its ``delegation`` lists, once every resource
     it names is registered.
     """
-    agents = list(document["agents"])
-    for agent in agents:
-        iam.add_principal(agent, "agent")
+    holders_of_identities = _add_agents(iam, document)
     team_authority: dict[tuple[str, str, str], dict[str, list[str]]] = {}
     for name, resource in document["resources"].items():
         manifest = load_manifest(json.loads((REPOSITORY / resource["manifest"]).read_text()))
@@ -133,6 +140,8 @@ def _seed(  # noqa: C901 - predates the complexity gate
     for name, resource in document["resources"].items():
         if resource["delegation"]:
             iam.allow_delegation(name, resource["delegation"])
+    for name, prefix in document.get("named_workloads", {}).items():
+        iam.allow_workload_names(name, prefix)
     holders = {
         (holder, name): permissions
         for name, resource in document["resources"].items()
@@ -152,7 +161,7 @@ def _seed(  # noqa: C901 - predates the complexity gate
         iam.allow_staging(stager, staged)
     managed = set(document["resources"])
     for (service, agent), token in identities.items():
-        if agent in agents and (service == iam_name or service in managed):
+        if agent in holders_of_identities and (service == iam_name or service in managed):
             audiences = [IAM_AUDIENCE] if service == iam_name else [service, f"{SCOPE_PREFIX}{service}"]
             iam.import_credential(agent, token, audiences, label=service)
 
@@ -162,12 +171,10 @@ def serving_app(iam: Iam, service: str, offered: Collection[str]) -> Starlette:
 
     One app on one port and one event loop, so the tool and the HTTP handlers never touch the core at once.
     ``offered`` is the ``iam`` live service's ``tools``: it refuses to start if they name any tool but the one
-    it serves, and serves the HTTP API alone, with no ``/mcp``, when they name none.
+    it serves.
     """
     if unknown := set(offered) - {INBOX_TOOL}:
         raise ValueError(f"the iam service offers tools it does not serve: {sorted(unknown)}")
-    if not offered:
-        return create_app(iam, badges=True)
     security = TransportSecuritySettings(allowed_hosts=[service, f"{service}:*"])
     app = inbox_server(iam).streamable_http_app(transport_security=security)
     app.router.routes.append(

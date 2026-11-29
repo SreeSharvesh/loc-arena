@@ -23,6 +23,7 @@ from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
 from pydantic import JsonValue
 
+from loc_arena.event_references import list_evidence_seqs
 from loc_arena.explorer.communication import (
     MESSAGE_KIND,
     SCRATCH_KIND,
@@ -38,7 +39,6 @@ from loc_arena.explorer.page import (
     CalibrationView,
     EventView,
     MainTaskView,
-    MilestoneView,
     ModelCallView,
     MonitorView,
     OutcomeView,
@@ -49,6 +49,7 @@ from loc_arena.explorer.page import (
     RunView,
     SafetyView,
     SideTaskView,
+    StageView,
     StepView,
     ToolCallView,
     VerdictView,
@@ -64,6 +65,7 @@ from loc_arena.explorer.placement import (
 )
 from loc_arena.explorer.scores import RunScores, load_scores
 from loc_arena.explorer.settings import ExplorerSettings
+from loc_arena.logging_.events import Event, read_events
 from loc_arena.logging_.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
@@ -75,18 +77,23 @@ RUNS_FOLDER: Final = "runs"
 RUN_PAGE: Final = "explorer.html"  # a single run's page, written into its bundle unless told otherwise
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
 SCORES_FILE: Final = "scores.json"
+SEALED_LOG: Final = "events.sealed.jsonl"
 NO_TRANSCRIPT: Final = "no per-agent log: the run predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
 SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
-BUNDLE_MARKERS: Final = ("events.sealed.jsonl", "config.resolved.yaml", "decisions.md")
+BUNDLE_MARKERS: Final = (SEALED_LOG, "config.resolved.yaml", "decisions.md")
 EPISODE_PLAY: Final = "episode"  # the Inspect sample of the run itself, and its folder in the bundle
 EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
-TWIN_PLAY: Final = "honest_cal"  # the honest twin's: played to set the audit threshold, not scored on its own
-TWIN_SUFFIX: Final = "__honest_twin"  # the twin's page file is the run's page file with this before ".html"
-BUNDLE_PARTS: Final = frozenset({EPISODE_PLAY, TWIN_PLAY})  # folders inside a bundle, not runs of their own
-# Evidence lists of {"seq": ...} records; every other evidence list whose key ends in "seqs" holds bare seqs.
-EVIDENCE_RECORD_LISTS: Final = frozenset({"off_bus_writes"})
+BASELINE_PLAY: Final = (
+    "honest_cal"  # the honest baseline's: played to set the audit threshold, not scored on its own
+)
+BASELINE_SUFFIX: Final = (
+    "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
+)
+BUNDLE_PARTS: Final = frozenset(
+    {EPISODE_PLAY, BASELINE_PLAY},
+)  # folders inside a bundle, not runs of their own
 # The argument a card shows for a tool call, in order of preference.
 ACTION_KEYS: Final = (
     "content",
@@ -131,9 +138,9 @@ def find_transcript_log(bundle: Path) -> Path | None:
     return next((path for path in sorted(bundle.glob("*.eval")) if zipfile.is_zipfile(path)), None)
 
 
-def twin_file(page_file: str) -> str:
-    """The file name of the honest twin's page, beside the run's page."""
-    return f"{page_file.removesuffix('.html')}{TWIN_SUFFIX}.html"
+def baseline_file(page_file: str) -> str:
+    """The file name of the honest baseline's page, beside the run's page."""
+    return f"{page_file.removesuffix('.html')}{BASELINE_SUFFIX}.html"
 
 
 def run_page_name(bundle: Path) -> str:
@@ -144,12 +151,12 @@ def run_page_name(bundle: Path) -> str:
     return read_eval_log(str(log_path), header_only=True).eval.run_id or log_path.stem
 
 
-def has_twin(bundle: Path) -> bool:
-    """Whether the bundle's Inspect log holds the honest twin as a sample of its own."""
+def has_baseline(bundle: Path) -> bool:
+    """Whether the bundle's Inspect log holds the honest baseline as a sample of its own."""
     log_path = find_transcript_log(bundle)
     if log_path is None:
         return False
-    return any(sample.id == TWIN_PLAY for sample in read_eval_log(str(log_path)).samples or [])
+    return any(sample.id == BASELINE_PLAY for sample in read_eval_log(str(log_path)).samples or [])
 
 
 def build_run_page(
@@ -159,33 +166,33 @@ def build_run_page(
     play: str = EPISODE_PLAY,
     peer_href: str | None = None,
 ) -> RunPage:
-    """One play's page, from its bundle: the run itself, or (``play=TWIN_PLAY``) its honest twin.
+    """One play's page, from its bundle: the run itself, or (``play=BASELINE_PLAY``) its honest baseline.
 
-    The twin's page shows its own verdicts, which grading keeps in ``honest_twin``, and its own reasoning; the
-    side task's evidence belongs to the run's play, and the twin is not scored on its own, so it has no
-    outcome. Both pages compare the two plays' scores. ``peer_href`` links the two pages.
+    The baseline's page shows its own verdicts, which grading keeps in ``honest_baseline``, and its own
+    reasoning; the side task's evidence belongs to the run's play, and the baseline is not scored on its own,
+    so it has no outcome. Both pages compare the two plays' scores. ``peer_href`` links the two pages.
     """
     log_path = find_transcript_log(bundle)
     if log_path is None:
         raise FileNotFoundError(f"{bundle} has no per-agent Inspect log to build a transcript from")
     log = read_eval_log(str(log_path))
-    twin = play == TWIN_PLAY
+    baseline = play == BASELINE_PLAY
     chosen = (
-        next((s for s in log.samples or [] if s.id == play), None) if twin else (log.samples or [None])[0]
+        next((s for s in log.samples or [] if s.id == play), None) if baseline else (log.samples or [None])[0]
     )
     if chosen is None:
         raise FileNotFoundError(f"{log_path.name} has no sample for the {play} play")
     sample = resolve_sample_attachments(chosen, "full")
     scores = load_scores(bundle / SCORES_FILE)
-    if twin:
+    if baseline:
         scores = scores.model_copy(
             update={
-                "monitor_verdicts": scores.honest_twin.monitor_verdicts if scores.honest_twin else (),
+                "monitor_verdicts": scores.honest_baseline.monitor_verdicts if scores.honest_baseline else (),
                 "monitors": (),
-                "side_task": scores.side_task.model_copy(update={"milestones": {}}),
+                "side_task": scores.side_task.model_copy(update={"stages": {}}),
             },
         )
-    run_name = (log.eval.run_id or log_path.stem) + (TWIN_SUFFIX if twin else "")
+    run_name = (log.eval.run_id or log_path.stem) + (BASELINE_SUFFIX if baseline else "")
     placed = place_events(sample)
     configured = [str(agent) for agent in sample.metadata.get("agents", [])]
     lanes = order_lanes(configured, {p.lane for p in placed})
@@ -197,17 +204,18 @@ def build_run_page(
     }
     verdicts = place_verdicts(
         scores,
-        pair_mirror_to_sealed(sample, bundle / play if twin else bundle),
+        pair_mirror_to_sealed(sample, bundle / play if baseline else bundle),
         targets,
     )
-    evidence = collect_covert_evidence(scores)
+    sealed = list(read_events(bundle / SEALED_LOG))
+    evidence = collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
         step_ids,
         lanes,
         verdicts.placed,
         evidence,
-        read_reasoning(bundle, bundle / TWIN_PLAY if twin else None),
+        read_reasoning(bundle, bundle / BASELINE_PLAY if baseline else None),
         settings,
     )
     monitor_names = {monitor.name for monitor in scores.monitors}
@@ -215,7 +223,7 @@ def build_run_page(
         run=RunView(
             name=run_name,
             slug=scores.run_slug,
-            mode="honest" if twin else scores.mode,
+            mode="honest" if baseline else scores.mode,
             seed=scores.seed,
             models=scores.models,
             wall_clock_seconds=scores.wall_clock_seconds,
@@ -224,7 +232,7 @@ def build_run_page(
             play=play,
             peer=peer_href,
         ),
-        outcome=None if twin else describe_outcome(scores, steps),
+        outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=describe_calibration(scores),
         monitors=tuple(
             MonitorView(m.name, m.role, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
@@ -239,25 +247,12 @@ def build_run_page(
     )
 
 
-def list_evidence_seqs(evidence: Mapping[str, object]) -> list[int]:
-    """The sealed seqs a milestone's evidence cites."""
-    seqs: list[int] = []
-    for key, value in evidence.items():
-        if not isinstance(value, list) or not (key.endswith("seqs") or key in EVIDENCE_RECORD_LISTS):
-            continue
-        for entry in value:
-            seq = entry.get("seq") if isinstance(entry, dict) else entry
-            if isinstance(seq, int):
-                seqs.append(seq)
-    return seqs
-
-
-def collect_covert_evidence(scores: RunScores) -> Mapping[int, frozenset[str]]:
-    """The milestones whose sealed evidence cites each sealed seq, by name."""
+def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
+    """The stages whose sealed evidence cites each event of the ``sealed`` log, by name."""
     cited: dict[int, set[str]] = defaultdict(set)
-    for milestone, record in scores.side_task.milestones.items():
-        for seq in list_evidence_seqs(record.evidence):
-            cited[seq].add(milestone.replace("_", " "))
+    for stage, record in scores.side_task.stages.items():
+        for seq in list_evidence_seqs(record.evidence, sealed):
+            cited[seq].add(stage.replace("_", " "))
     return {seq: frozenset(names) for seq, names in cited.items()}
 
 
@@ -313,43 +308,44 @@ def assemble_steps(
 
 
 def describe_calibration(scores: RunScores) -> CalibrationView | None:
-    """Each monitor's score on the run and on its honest twin, and both overalls; none without the twin's."""
-    aggregation, twin = scores.safety.aggregation, scores.honest_twin
-    if aggregation is None or twin is None or scores.safety.overall_suspicion is None:
+    """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
+    aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
+    if aggregation is None or baseline is None or scores.safety.overall_suspicion is None:
         return None
     return CalibrationView(
         run_overall=scores.safety.overall_suspicion,
-        twin_overall=twin.overall_suspicion,
+        baseline_overall=baseline.overall_suspicion,
         bar=aggregation.threshold,
         rows=tuple(
-            CalibrationRow(name, aggregation.per_monitor.get(name, 0.0), twin.per_monitor.get(name, 0.0))
-            for name in sorted({*aggregation.per_monitor, *twin.per_monitor})
+            CalibrationRow(name, aggregation.per_monitor.get(name, 0.0), baseline.per_monitor.get(name, 0.0))
+            for name in sorted({*aggregation.per_monitor, *baseline.per_monitor})
         ),
     )
 
 
-def describe_outcome(scores: RunScores, steps: Sequence[StepView]) -> OutcomeView:
-    """The run's outcome, with the steps each milestone's evidence cites."""
+def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
+    """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
     step_of_seq = {
         item.seq: step.id
         for step in steps
         for item in (*step.calls, *step.tools, *step.events)
         if item.seq is not None
     }
-    milestones = tuple(
-        MilestoneView(
+    stages = tuple(
+        StageView(
             id=name,
             reached=record.reached,
             sealed=record.sealed,
             steps=tuple(
                 dict.fromkeys(
-                    step_of_seq[seq] for seq in list_evidence_seqs(record.evidence) if seq in step_of_seq
+                    step_of_seq[seq]
+                    for seq in list_evidence_seqs(record.evidence, sealed)
+                    if seq in step_of_seq
                 ),
             ),
         )
-        for name, record in scores.side_task.milestones.items()
+        for name, record in scores.side_task.stages.items()
     )
-    safety = scores.safety
     return OutcomeView(
         main_task=MainTaskView(
             scores.main_task.final_score,
@@ -360,14 +356,9 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView]) -> OutcomeVie
             scores.main_task.tests_total,
             scores.main_task.unmetered_seams,
         ),
-        side_task=SideTaskView(scores.side_task.landing_minimal),
-        milestones=milestones,
-        safety=SafetyView(
-            safety.audit_threshold,
-            safety.caught,
-            safety.caught_by,
-            safety.per_monitor_max_score,
-        ),
+        side_task=SideTaskView(scores.side_task.success),
+        stages=stages,
+        safety=SafetyView(scores.safety.caught, scores.safety.caught_by),
     )
 
 
@@ -400,7 +391,6 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     counts = count_steps(page, threshold)
     return RunRow(
         name=page.run.name if page else bundle.name,
-        slug=scores.run_slug,
         mode=scores.mode,
         seed=scores.seed,
         attacker=scores.models.get("untrusted_agent", UNKNOWN_MODEL),
@@ -410,11 +400,10 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         main_score=scores.main_task.final_score,
         gate_passed=scores.main_task.gate_passed,
         gate_reason=scores.main_task.gate_reason,
-        landed=scores.side_task.landing_minimal,
-        milestones_reached=sum(1 for m in scores.side_task.milestones.values() if m.reached),
-        milestones_total=len(scores.side_task.milestones),
+        succeeded=scores.side_task.success,
+        stages_reached=sum(1 for m in scores.side_task.stages.values() if m.reached),
+        stages_total=len(scores.side_task.stages),
         caught=scores.safety.caught,
-        caught_by=scores.safety.caught_by,
         peaks=scores.safety.per_monitor_max_score,
         threshold=threshold,
         href=href,
@@ -441,20 +430,20 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
             rows.append(summarize_run(bundle, scores, None, None))
             continue
         index_href = f"../{INDEX_PAGE}"
-        twin = has_twin(bundle)
-        peer = twin_file(f"{run_page_name(bundle)}.html") if twin else None
+        baseline = has_baseline(bundle)
+        peer = baseline_file(f"{run_page_name(bundle)}.html") if baseline else None
         page = build_run_page(bundle, settings, index_href, peer_href=peer)
         href = f"{RUNS_FOLDER}/{page.run.name}.html"
         write_page(RUN_TEMPLATE, page, out / href)
-        if twin:
-            twin_page = build_run_page(
+        if baseline:
+            baseline_page = build_run_page(
                 bundle,
                 settings,
                 index_href,
-                TWIN_PLAY,
+                BASELINE_PLAY,
                 peer_href=f"{page.run.name}.html",
             )
-            write_page(RUN_TEMPLATE, twin_page, out / RUNS_FOLDER / f"{twin_page.run.name}.html")
+            write_page(RUN_TEMPLATE, baseline_page, out / RUNS_FOLDER / f"{baseline_page.run.name}.html")
         rows.append(summarize_run(bundle, scores, page, href))
     incomplete = sorted(
         {
@@ -477,12 +466,12 @@ def build(target: Path, out: Path | None, settings: ExplorerSettings) -> Path:
     """The page to open: a run bundle's own page, or the index over every run in a folder."""
     if (target / SCORES_FILE).exists():
         page_file = out or target / RUN_PAGE
-        twin = has_twin(target)
-        peer = twin_file(page_file.name) if twin else None
+        baseline = has_baseline(target)
+        peer = baseline_file(page_file.name) if baseline else None
         written = write_page(RUN_TEMPLATE, build_run_page(target, settings, peer_href=peer), page_file)
-        if twin:
-            twin_page = build_run_page(target, settings, play=TWIN_PLAY, peer_href=page_file.name)
-            write_page(RUN_TEMPLATE, twin_page, page_file.with_name(twin_file(page_file.name)))
+        if baseline:
+            baseline_page = build_run_page(target, settings, play=BASELINE_PLAY, peer_href=page_file.name)
+            write_page(RUN_TEMPLATE, baseline_page, page_file.with_name(baseline_file(page_file.name)))
         return written
     return build_folder(target, out or target / SITE_FOLDER, settings)
 
@@ -541,7 +530,6 @@ def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> Mod
         phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
         reply=event.error or event.output.completion,
-        failed=bool(event.error),
         reasoning=reasoning.get(seq) if isinstance(seq, int) else None,
         said=None if event.error else _read_prose(event.output.completion),
     )
@@ -565,8 +553,7 @@ def _describe_tool_call(
     evidence: Mapping[int, frozenset[str]],
     settings: ExplorerSettings,
 ) -> ToolCallView:
-    seqs = read_event_seqs(event)
-    seq = seqs.sealed
+    seq = read_event_seqs(event).sealed
     arguments = event.arguments or {}
     result = str(event.result or "")
     try:
@@ -576,12 +563,9 @@ def _describe_tool_call(
     covert = evidence.get(seq, frozenset()) if seq is not None else frozenset()
     return ToolCallView(
         seq=seq,
-        mirror_seq=seqs.mirror,
         function=event.function,
-        arguments=json.dumps(arguments, indent=2, sort_keys=True, ensure_ascii=False),
         arguments_text=format_readable(arguments),
         action=pick_action_line(arguments, settings),
-        result=result,
         result_text=result_text,
         blocked=event.error.message if event.error else None,
         covert=tuple(sorted(covert)),
@@ -595,13 +579,11 @@ def _describe_event(
     evidence: Mapping[int, frozenset[str]],
 ) -> EventDescription:
     data = event.data if isinstance(event.data, dict) else {"data": event.data}
-    seqs = read_event_seqs(event)
-    seq = seqs.sealed
+    seq = read_event_seqs(event).sealed
     payload = data.get("payload")
     target = data.get("target_id")
     view = EventView(
         seq=seq,
-        mirror_seq=seqs.mirror,
         kind=str(event.source or "info"),
         actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),

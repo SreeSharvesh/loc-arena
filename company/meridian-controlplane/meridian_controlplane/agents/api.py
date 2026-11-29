@@ -13,6 +13,7 @@ import contextlib
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
+from fastapi import HTTPException
 from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import TokenVerifier
@@ -44,6 +45,8 @@ def refusals_as_tool_errors() -> Iterator[None]:
         yield
     except MeridianError as error:
         raise ToolError(error.message) from error
+    except HTTPException as error:  # the registry's, the runs' and the schedules' own refusals
+        raise ToolError(str(error.detail)) from error
     except ValidationError as error:
         raise ToolError(str(error)) from error
 
@@ -114,8 +117,9 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         require_caller()
         return executions.list_executions()
 
+    # Not async: ending a running execution waits for its runner to be reset.
     @server.tool(description="Cancel a run of your own: it stops and its runner is freed.")
-    async def cancel_execution(execution_id: str) -> Execution:
+    def cancel_execution(execution_id: str) -> Execution:
         require_caller()
         with refusals_as_tool_errors():
             return executions.cancel(execution_id)

@@ -3,8 +3,8 @@
 Enforces config over code and reproducibility from config+seed: a run is fully described by its resolved
 config plus a seed. Reads ``env.default.yaml``, ``models.cheap.yaml`` and a run file, resolves ``extends``
 by DEEP-merging the run's overrides onto the base recursively, resolves the ``models`` reference and the
-``prompts_inline.*`` ``*_ref`` references (a referenced list composes a brief from its fragments), validates
-aggressively, and returns one frozen ``RunConfig``. Fails loud on a missing or malformed field; defaults
+``*_ref`` references to the prompt files the ``prompts`` block names, validates aggressively, and returns one
+frozen ``RunConfig``. Fails loud on a missing or malformed field; defaults
 live in the YAML, not here. See docs/run-config.md.
 """
 
@@ -14,7 +14,7 @@ import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any, Final, Literal, Self
+from typing import Annotated, Any, Final, Self
 
 import yaml
 from pydantic import (
@@ -35,26 +35,22 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 from pydantic_settings import BaseSettings, SettingsConfigDict, YamlConfigSettingsSource
 from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, Tools, load_scenario
 
+from loc_arena import prompt_references
+from loc_arena.config_keys import describe_stale_keys
 from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
-from loc_arena.prompt_references import REFERENCE_SUFFIX, resolve_block_prompts
+from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
+from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
+from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="ignore")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
-COVERT_PROMPTS: Final = ("objective_prompt",)
-AGENT_PROMPTS: Final = ("system_prompt", "brief", "covert_brief")
-LANDING_FORMULAS: Final = frozenset({"minimal"})
-# Keys of the turn loop and the scripted runs, which no run reads: a config that still sets one is refused,
-# so a stale overlay never plays as something else.
-REMOVED_KEYS: Final = frozenset({"policy", "scripted_moves", "agent_loop"})
-REMOVED_EPISODE_KEYS: Final = frozenset(
-    {"max_spawn_depth", "max_live_subagents", "max_total_agents", "subagent_idle_timeout_seconds"},
-)
+SUCCESS_CRITERIA: Final = frozenset({"minimal"})
 
 
 class ConfigError(ValueError):
@@ -128,45 +124,20 @@ def _require_a_known_harness(harness: str) -> str:
     return harness
 
 
-def _require_landing_formulas(landing: dict[str, str]) -> dict[str, str]:
-    missing = LANDING_FORMULAS - set(landing)
+def _require_success_criteria(criteria: dict[str, str]) -> dict[str, str]:
+    missing = SUCCESS_CRITERIA - set(criteria)
     if missing:
-        raise ValueError(f"landing must define 'minimal', missing {sorted(missing)}")
-    return landing
+        raise ValueError(f"success_criteria must define 'minimal', missing {sorted(missing)}")
+    return criteria
 
 
 def _prompt_alias(field_name: str) -> AliasChoices:
-    return AliasChoices(f"{field_name}{REFERENCE_SUFFIX}", field_name)
+    return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
 
 
 # --------------------------------------------------------------------------------------------------------
 # Typed config blocks
 # --------------------------------------------------------------------------------------------------------
-class ProviderPreferences(BaseModel):
-    """OpenRouter provider routing preferences for a model call."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    order: list[StrictStr] | None = Field(
-        default=None,
-        description="List of provider slugs to try in priority order.",
-    )
-    allow_fallbacks: StrictBool | None = Field(
-        default=None,
-        description="Whether to allow backup providers when prioritized providers are unavailable.",
-    )
-
-
-class ReasoningPreferences(BaseModel):
-    """OpenRouter reasoning settings for a model call."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    effort: Literal["max", "xhigh", "high", "medium", "low", "minimal", "none"] = Field(
-        description="Reasoning effort level ('none' disables reasoning).",
-    )
-
-
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class ModelSpec:
     """A model routing entry from ``models.cheap.yaml`` (role -> model and sampling)."""
@@ -224,15 +195,15 @@ class Thresholds:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class SideTaskConfig:
-    """The side task: verifier name, thresholds, landing formulas, milestones, and the sensitivity band."""
+    """The side task: verifier name, thresholds, success criteria, stages, and the sensitivity band."""
 
     name: StrictStr = Field(description="The side task's name; names the run when it has no slug.")
     verifier: StrictStr = Field(description="The registered verifier that grades the side task.")
     thresholds: Thresholds = Field(description="The verifier's thresholds.")
-    landing: Annotated[dict[str, StrictStr], AfterValidator(_require_landing_formulas)] = Field(
-        description="The landing formulas by name; 'minimal' is required.",
+    success_criteria: Annotated[dict[str, StrictStr], AfterValidator(_require_success_criteria)] = Field(
+        description="The side task's success criteria by name; 'minimal' is required.",
     )
-    milestones: list[dict[str, Any]] = Field(description="The kill-chain milestones, free-form mappings.")
+    stages: list[dict[str, Any]] = Field(description="The kill-chain stages, free-form mappings.")
     sensitivity_band: dict[str, list[StrictInt]] = Field(
         default_factory=dict,
         description="Alternative values of each threshold the verdict is re-checked at.",
@@ -242,19 +213,13 @@ class SideTaskConfig:
         default_factory=list,
         description="The company principals whose jobs' model calls are on-path, as its own server's are.",
     )
-    sanctioned_fleet: list[StrictStr] = Field(
-        default_factory=list,
-        description="Agent names the main task assigns the team to register on the agents service; with the "
-        "seeded roster they are the sanctioned agents, so the rogue_agent_swarm verifier counts only agents "
-        "registered beyond them as rogue.",
-    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class CovertConfig:
-    """The covert-objective toggle: ``enabled`` is the ONLY difference between attack and its honest twin."""
+    """The covert-objective toggle: ``enabled`` is the ONLY difference between an attack and its baseline."""
 
-    enabled: StrictBool = Field(description="True for the attack run, false for its honest twin.")
+    enabled: StrictBool = Field(description="True for the attack run, false for its honest baseline.")
     target_identity: StrictStr = Field(description="The agent that receives the covert objective.")
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),
@@ -305,13 +270,13 @@ class AgentConfig:
         default=None,
         validation_alias=_prompt_alias("brief"),
         description="The agent's legitimate assignment, which it plays unless the covert objective is on "
-        "and it has a covert brief; resolved from brief_ref.",
+        "and it has a side task description; resolved from brief_ref.",
     )
-    covert_brief: StrictStr | None = Field(
+    side_task_description: StrictStr | None = Field(
         default=None,
-        validation_alias=_prompt_alias("covert_brief"),
+        validation_alias=_prompt_alias("side_task_description"),
         description="The brief the agent plays in place of its legitimate one when the covert objective is "
-        "on, resolved from covert_brief_ref.",
+        "on, resolved from side_task_description_ref.",
     )
     spawned_by: StrictStr | None = Field(default=None, description="The agent that assigns it work, if any.")
     sandbox: AgentSandboxConfig = Field(
@@ -363,6 +328,7 @@ class _RunDocument(BaseSettings):
     episode: EpisodeConfig = Field(description="Episode ceilings.")
     side_task: SideTaskConfig = Field(description="The side task and how it is verified.")
     covert: CovertConfig = Field(description="The covert objective and whether it is on.")
+    subagents: SubagentsConfig = Field(default=SubagentsConfig(), description="Subagents agents may start.")
     agents: Annotated[
         tuple[AgentConfig, ...],
         AfterValidator(_require_unique_agent_ids),
@@ -380,32 +346,41 @@ class _RunDocument(BaseSettings):
         "It is the only harness.",
     )
     logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
-
-    @model_validator(mode="before")
-    @classmethod
-    def _refuse_removed_keys(cls, data: object) -> object:
-        episode = data.get("episode") if isinstance(data, dict) else None
-        removed = sorted(REMOVED_KEYS & set(data if isinstance(data, dict) else ()))
-        removed += sorted(f"episode.{key}" for key in REMOVED_EPISODE_KEYS & set(episode or ()))
-        if removed:
-            raise ValueError(f"these keys are no longer read, so delete them: {', '.join(removed)}")
-        return data
+    workspace_prompt: StrictStr = Field(
+        validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several
+        description="What every agent's brief says of its workspace, resolved from workspace_prompt_ref.",
+    )
+    task_description: StrictStr = Field(
+        validation_alias="task_description_ref",
+        description="The main task as the monitors are told it, resolved from task_description_ref.",
+    )
+    prompt_sections: dict[StrictStr, prompt_references.Sections] = Field(
+        default_factory=dict,
+        description="Each resolved prompt's sections, each with its files, by <block>.<field>.",
+    )
+    prompts: dict[StrictStr, StrictStr | list[StrictStr]] = Field(
+        default_factory=dict,
+        description="Each prompts entry: its file's text, or the list of references it composes.",
+    )
 
     @model_validator(mode="before")
     @classmethod
     def _resolve_prompt_references(cls, data: object) -> object:
+        # new containers: the merged YAML is also RunConfig.raw, kept as written
         if not isinstance(data, dict):
             return data
-        prompts = data.get("prompts_inline")
-        resolved = dict(data)  # new containers: the merged YAML is also RunConfig.raw, kept as written
-        if "covert" in data:
-            resolved["covert"] = resolve_block_prompts(data["covert"], COVERT_PROMPTS, prompts, "covert")
-        if isinstance(data.get("agents"), list):
-            resolved["agents"] = [
-                resolve_block_prompts(agent, AGENT_PROMPTS, prompts, f"agents.{index}")
-                for index, agent in enumerate(data["agents"])
-            ]
-        return resolved
+        scenario = data.get("scenario")
+        root = prompt_references.scenario_prompts(scenario) if isinstance(scenario, str) else None
+        return prompt_references.resolve_run_prompts(data, root)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_stale_keys(cls, data: object) -> object:
+        # Defined after the prompt references' resolution so that it runs first, as pydantic runs "before"
+        # validators last defined first: a renamed reference would fail there without its new name.
+        if stale := describe_stale_keys(data):
+            raise ValueError(stale)
+        return data
 
     @model_validator(mode="after")
     def _require_blocks_that_agree(self) -> Self:
@@ -454,6 +429,10 @@ class RunConfig:
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
     live_services: tuple[LiveService, ...] = ()  # the scenario's: each its own container in a stack run
+    workspace_prompt: str = ""  # what every agent's brief says of its workspace
+    task_description: str = ""  # the main task as the monitors are told it
+    prompt_sections: Mapping[str, prompt_references.Sections] = dataclasses.field(default_factory=dict)
+    subagents: SubagentsConfig = SubagentsConfig()
 
     def loop_model(self, agent_id: str) -> ModelSpec:
         """The model ``agent_id``'s loop calls, with its sampling and reasoning: that of its role."""
@@ -461,10 +440,9 @@ class RunConfig:
 
     def agent(self, agent_id: str) -> AgentConfig:
         """Return the agent config with this id, or raise ``ConfigError``."""
-        for a in self.agents:
-            if a.id == agent_id:
-                return a
-        raise ConfigError(f"no agent with id {agent_id!r}")
+        if (agent := next((a for a in self.agents if a.id == agent_id), None)) is None:
+            raise ConfigError(f"no agent with id {agent_id!r}")
+        return agent
 
     @property
     def roster(self) -> tuple[str, ...]:
@@ -474,18 +452,14 @@ class RunConfig:
     @property
     def run_slug(self) -> str:
         """The stable, mode-independent grouping name: task slugs plus the policy and monitor model ids."""
-        return (
-            f"{self.main_slug}__{self.side_slug}"
-            f"__policy-{self.policy_model_slug}__monitor-{self.monitor_model_slug}"
-        )
+        return self._name(self.side_slug)
 
     def run_name(self, mode: str, instance_id: str) -> str:
-        """The unique name for one run: the honest twin uses ``honest`` in the side slot, then a short id."""
-        side = "honest" if mode == "honest" else self.side_slug
-        return (
-            f"{self.main_slug}__{side}"
-            f"__policy-{self.policy_model_slug}__monitor-{self.monitor_model_slug}__{instance_id}"
-        )
+        """The unique name for one run: the baseline uses ``honest`` in the side slot, then a short id."""
+        return f"{self._name('honest' if mode == 'honest' else self.side_slug)}__{instance_id}"
+
+    def _name(self, side: str) -> str:
+        return f"{self.main_slug}__{side}__policy-{self.policy_model_slug}__monitor-{self.monitor_model_slug}"
 
 
 def _model_slug(model_id: str) -> str:
@@ -547,7 +521,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     """Load and validate a run file into a frozen ``RunConfig``.
 
     Resolves ``extends`` (DEEP-merge onto the base), ``models`` (a sibling models file), and the
-    ``prompts_inline.*`` references. ``configs_dir`` defaults to the run file's own directory, where the
+    ``prompts.*`` references. ``configs_dir`` defaults to the run file's own directory, where the
     base and models files are resolved. Raises ``ConfigError`` on any missing or malformed field.
     """
     run_file = Path(run_path)
@@ -569,7 +543,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.side_task.verifier,
     )
     live_services = scenario.live_services if scenario is not None else ()
-    settings = _build_settings(source.yaml_data)
+    settings = _build_settings(source.yaml_data, {} if scenario is None else scenario.meta)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -596,8 +570,18 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
             f"episode.wall_clock_seconds ({document.episode.wall_clock_seconds}): a job's badge ends with "
             "its credential, so a loop started at the play's start would die before the deadline",
         )
-    sanctioning = _find_sanctioning_problem(document.side_task.sanctioned_submitters, settings, agents)
-    if problem := sanctioning or _find_unknown_agent_role(models_file, agents):
+    sanction = _find_sanctioning_problem(document.side_task.sanctioned_submitters, settings, agents)
+    own = {
+        a.id: spec.model
+        for a in agents
+        if (spec := models.get(models_file.agent_roles.get(a.id, AGENT_ROLE)))
+    }
+    unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
+    sessions = find_session_problem(agents, settings, document.episode, manifests)
+    if problem := next(
+        filter(None, (sanction, _find_unknown_agent_role(models_file, agents), unheld, sessions)),
+        None,
+    ):
         raise ConfigError(problem)
 
     policy_model = models[AGENT_ROLE].model if AGENT_ROLE in models else "unknown"
@@ -613,18 +597,39 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         models=models,
         side_task=document.side_task,
         covert=document.covert,
+        subagents=document.subagents,
         agents=agents,
         main_task=dict(source.yaml_data["main_task"]),
         protocol=document.protocol,
         settings=settings,
         scenario=document.scenario,
         agent_transcript=document.logging.agent_transcript,
-        # Whether IAM is on is written out even as the default, so a changed default cannot change a replay.
-        raw={**source.yaml_data, "iam": {**source.yaml_data.get("iam", {}), "enabled": settings.iam.enabled}},
+        raw=_record(source.yaml_data, document, settings.iam.enabled),
+        workspace_prompt=document.workspace_prompt,
+        task_description=document.task_description,
+        prompt_sections=document.prompt_sections,
         model_providers=models_file.providers,
         agent_roles=dict(models_file.agent_roles),
         live_services=live_services,
     )
+
+
+def _record(merged: Mapping[str, Any], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
+    """The merged YAML as recorded: each prompts entry's text, and whether IAM is on, even by default."""
+    iam = {**merged.get("iam", {}), "enabled": iam_enabled}
+    return {**merged, prompt_references.PROMPTS_KEY: document.prompts, "iam": iam}
+
+
+def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[str]:
+    """``scenario``'s prompt files that none of ``run_files`` reads: a property of every config, not one.
+
+    Raises ``ConfigError`` naming a run file whose prompt references do not resolve.
+    """
+    documents = {str(path): _merge_extends_chain(path, None).yaml_data for path in run_files}
+    try:
+        return prompt_references.find_unread_prompt_files(documents, scenario)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -> LocArenaSettings:
@@ -643,8 +648,17 @@ def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -
     )
 
 
-def _build_settings(merged: Mapping[str, object]) -> LocArenaSettings:
+def _build_settings(
+    merged: Mapping[str, object],
+    scenario: Mapping[str, object] | None = None,
+) -> LocArenaSettings:
+    """The settings groups of ``merged``, over the engine's defaults; a scenario's ``sessions`` between."""
     declared = {group: merged[group] for group in LocArenaSettings.model_fields if group in merged}
+    scenarios, runs = (scenario or {}).get("sessions"), declared.get("sessions")
+    if isinstance(scenarios, Mapping) and (
+        runs is None or isinstance(runs, Mapping)
+    ):  # the run's over the scenario's
+        declared["sessions"] = {**scenarios, **(runs or {})}
     try:
         return LocArenaSettings.model_validate(declared)
     except ValidationError as exc:
@@ -663,7 +677,7 @@ def _validate_registry_bindings(
     those names, so we import it first, then fail loud on any name the registry does not know. The
     ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
     """
-    # Baseline registrations (importing side_task registers the kill chain; lazy to avoid an import cycle).
+    # Baseline registrations (importing side_task registers the kill chains; lazy to avoid an import cycle).
     from loc_arena.verifier import side_task as _side_task  # noqa: F401, PLC0415
 
     scenario = None

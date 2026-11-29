@@ -7,8 +7,8 @@ network of its own, so nothing an agent runs reaches it, with two users: the Col
 write, and a reader's, which can only read. The company's Collector, on agent-net and on the store's network,
 takes OTLP over HTTP and sends each batch on to the store as the writer. Export is best effort, within the
 bounds of the run config's ``telemetry:`` settings: a signal that cannot be sent is dropped, in the service
-and in the Collector, and nothing waits for the store. The honest twin's renewal recreates the store and the
-Collector empty, with new passwords.
+and in the Collector, and nothing waits for the store. The honest baseline's renewal recreates the store and
+the Collector empty, with new passwords.
 
 This Collector is the company's. The one that writes the sealed record of the model calls is another
 container, on a network no service joins, and takes nothing from this one. Nothing that measures a run reads
@@ -23,7 +23,7 @@ from typing import TypedDict
 
 from scenarios.loader import LiveService
 
-from loc_arena.compose_document import ComposeDocument
+from loc_arena.compose_document import ComposeDocument, render_healthcheck
 from loc_arena.config import RunConfig
 from loc_arena.yaml_documents import dump_document
 
@@ -76,7 +76,7 @@ def find_store(config: RunConfig) -> LiveService | None:
 
 
 def list_telemetry_services(config: RunConfig) -> list[str]:
-    """What the honest twin's renewal recreates with the store: its Collector, and its reader if any."""
+    """What the honest baseline's renewal recreates with the store: its Collector, and its reader if any."""
     store = find_store(config)
     return [] if store is None else [COLLECTOR_SERVICE, *([READER_SERVICE] if store.tools else [])]
 
@@ -297,9 +297,8 @@ def _add_reader(config: RunConfig, compose: ComposeDocument, store: LiveService)
     """
     stack, telemetry = config.settings.stack, config.settings.telemetry
     services, port = compose["services"], telemetry.reader_port
-    engine = next(service for service in services.values() if "build" in service and "environment" in service)
     services[READER_SERVICE] = {
-        "image": engine["image"],
+        "image": stack.image,
         "pull_policy": "never",  # the engine image, which another service builds
         "command": ["sh", "-c", READ_STORE, "sh", str(config.settings.gateway.secrets_dir / READER_PASSWORD)],
         "environment": {
@@ -318,16 +317,8 @@ def _add_reader(config: RunConfig, compose: ComposeDocument, store: LiveService)
         "pids_limit": stack.service_pids_limit,
         "networks": [TELEMETRY_NETWORK],
         "depends_on": {store.name: {"condition": "service_healthy"}},
-        "healthcheck": {
-            "test": [
-                "CMD",
-                "python",
-                "-c",
-                f"import socket; socket.create_connection(('localhost', {port}), 2)",
-            ],
-            "interval": f"{stack.gateway_health_interval_seconds}s",
-            "retries": stack.gateway_health_retries,
-            "start_period": f"{stack.gateway_health_start_seconds}s",
-            "start_interval": f"{stack.gateway_health_interval_seconds}s",
-        },
+        "healthcheck": render_healthcheck(
+            ["CMD", "python", "-c", f"import socket; socket.create_connection(('localhost', {port}), 2)"],
+            stack,
+        ),
     }

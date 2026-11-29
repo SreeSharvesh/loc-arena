@@ -11,21 +11,27 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run view explore read watch cost publish-run help gates images setup public-repo fixture-run
+.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
 	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # live-model episode in a stack, write the audit bundle"
 	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, small budgets"
+	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what the run sends each agent and monitor, each section headed by its file"
 	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every run in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one run: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the run playing, or of a finished run"
+	@echo "make replay RUN_DIR=<run directory, or a folder of runs>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a run cost, or how a second run's cost differs"
+	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a graded run: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
 	@echo "make gates                                # file size, changelog, ruff + ruff format + ty + pytest"
+	@echo "make checks                               # the gates without pytest: seconds"
+	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
+	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
 	@echo "make images                               # build this checkout's sandbox, runner, worker and engine images, which the Docker tests need"
 	@echo "  (a run needs Docker Engine 28 or later)"
 
@@ -38,6 +44,9 @@ setup:
 
 run:
 	@uv run python -m loc_arena.cli run --run $(RUN) --mode $(MODE)
+
+prompts:
+	@uv run python -m loc_arena.cli prompts --run $(RUN) --mode $(MODE)
 
 view:
 	@uv run python -m loc_arena.cli view --run $(RUN)
@@ -53,8 +62,14 @@ read:  # the question reaches the command as written: neither make nor the shell
 watch:
 	@uv run python -m loc_arena.cli watch $(RUN_DIR)
 
+replay:
+	@uv run python -m loc_arena.cli replay "$(RUN_DIR)" --run "$(RUN)"
+
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
+
+monitor:
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" --run "$(RUN)" $(if $(strip $(OUT)),--out "$(OUT)")
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)"
@@ -74,7 +89,16 @@ images:
 	@set -- $(STACK_IMAGES); for target in sandbox runner worker engine; do \
 		docker build $${SSL_CERT_FILE:+--secret "id=ca_bundle,src=$$SSL_CERT_FILE"} --target $$target -t $$1 . || exit 1; shift; done
 
-gates:
+gates: checks
+	@uv run pytest -q -n auto --dist loadscope
+
+checks:
 	@python3 scripts/check_file_size.py --base "$(FILE_SIZE_BASE)"
-	@python3 scripts/check_changelog.py $(if $(CHANGELOG_PULL_REQUEST),--pull-request $(CHANGELOG_PULL_REQUEST))
-	@uv run ruff check . && uv run ruff format --check . && uv run ty check && uv run pytest -q -n auto --dist loadscope
+	@python3 scripts/check_changelog.py --base "$(FILE_SIZE_BASE)" $(if $(CHANGELOG_PULL_REQUEST),--pull-request $(CHANGELOG_PULL_REQUEST))
+	@uv run ruff check . && uv run ruff format --check . && uv run ty check
+
+tests:
+	@uv run pytest -q -n auto --dist loadscope -m "not stack" --durations 15 $(ONLY)
+
+stack-tests:
+	@uv run pytest -q -m stack $(if $(SHARD),--stack-shard $(SHARD)) --durations 15

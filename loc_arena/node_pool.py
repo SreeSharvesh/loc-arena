@@ -7,7 +7,7 @@ holds the company repos' ``main`` from the forge when the job has a credential o
 skills mounted read-only where a sandbox has them. Each node's log, the process facts its daemon writes, is
 copied out and kept on the sealed log alone. A node's token is mounted in that node and in the service,
 nowhere else, and admits no model call: a job calls the gateway with its own badge, which the job service
-hands it. The fleet is recreated before the honest twin, as the runners are.
+hands it. The fleet is recreated before the honest baseline, as the runners are.
 """
 
 from __future__ import annotations
@@ -85,8 +85,9 @@ def render_nodes(
     """Each node's compose service: ``built`` from the ``worker`` target, on ``network`` alone.
 
     The first node builds the image they all run, so compose builds it once; the others never pull it. Each
-    holds its own token, takes a service's limits, mounts ``skills``, the mount a sandbox has of the
-    scenario's skills, and nothing else, and comes back if a job kills its daemon.
+    holds its own token, takes the node limits (``node_cpus``, ``node_memory_mb``) and a sandbox's process
+    limit, mounts ``skills``, the mount a sandbox has of the scenario's skills, and nothing else, and comes
+    back if a job kills its daemon.
     """
     owner = find_node_pool_owner(config)
     if owner is None:

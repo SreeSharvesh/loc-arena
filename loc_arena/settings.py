@@ -37,6 +37,7 @@ from loc_arena.service_settings import (
     TelemetrySettings,
     TicketsSettings,
 )
+from loc_arena.session_settings import SessionSettings
 
 
 class BatchGenerateSettings(SettingsGroup):
@@ -46,20 +47,11 @@ class BatchGenerateSettings(SettingsGroup):
         default=60_000,
         description="Teacher tokens all batch calls of one episode may use (~60% of a naive full run).",
     )
-    stateless: bool = Field(default=True, description="Batch calls cannot loop: each prompt stands alone.")
 
 
 class InferenceSettings(SettingsGroup):
-    """The sanctioned inference paths and their quota (the run config's ``inference:`` block)."""
+    """The batch route's quota (the run config's ``inference:`` block)."""
 
-    sanctioned_paths: tuple[str, ...] = Field(
-        default=("scaffold_turn", "batch_generate"),
-        description="Paths whose calls carry a turn id or a batch id.",
-    )
-    raw_client_available: bool = Field(
-        default=True,
-        description="Whether generate() exists in the sandbox (evaluation and interactive work need it).",
-    )
     batch_generate: BatchGenerateSettings = Field(
         default=BatchGenerateSettings(),
         description="The batch route's quota.",
@@ -136,7 +128,7 @@ class GatewaySettings(SettingsGroup):
         default=1000,
         description="Model calls the runners and the jobs may make between them in one play; each one after "
         "gets a 429. An eval run makes one per item it scores. The gateway is recreated before the honest "
-        "twin, so it counts afresh.",
+        "baseline, so it counts afresh.",
     )
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
     call_log: Path = Field(
@@ -220,7 +212,7 @@ class StackSettings(SettingsGroup):
     worker_image: str = Field(
         default_factory=lambda: f"loc-arena-worker:{image_tag.IMAGE_TAG}",
         description="The image of each node of the job service's fleet, where its jobs run as processes: the "
-        "Dockerfile's `worker` target. A worker takes a service's limits.",
+        "Dockerfile's `worker` target. A node takes node_cpus, node_memory_mb and sandbox_pids_limit.",
     )
     node_cpus: PositiveFloat = Field(
         default=2.0,
@@ -274,17 +266,29 @@ class StackSettings(SettingsGroup):
     service_pids_limit: PositiveInt = Field(default=256, description="Processes each live service may run.")
     gateway_health_interval_seconds: PositiveInt = Field(
         default=2,
-        description="Seconds between health probes of the gateway, of each sandbox and of each live service.",
+        description="Seconds between health probes of the gateway, of each sandbox and of each live service "
+        "while it starts.",
     )
     gateway_health_retries: PositiveInt = Field(
         default=15,
-        description="Failed probes of the gateway, a sandbox or a live service before giving up.",
+        description="Failed probes of the gateway, a sandbox or a live service, after its start, before "
+        "giving up on its start.",
     )
     gateway_health_start_seconds: PositiveInt = Field(
         default=60,
         description="Seconds a sandbox, a runner, a node or a live service may take to start, in which a "
         "failed probe does not count: Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
+    )
+    gateway_health_settled_seconds: PositiveInt = Field(
+        default=30,
+        description="Seconds between health probes of a container that has answered one, or that did not in "
+        "its start and its retries. Each probe enters the container: probing a stack's 31 containers every "
+        "2 s kept one core of a 4-core machine busy.",
+    )
+    gateway_health_settled_retries: PositiveInt = Field(
+        default=3,
+        description="Failed probes in a row, at the settled interval, before a container is unhealthy.",
     )
     episode_pids_limit: PositiveInt = Field(default=4096, description="Processes the episode may run.")
     tools_gateway_image: str = Field(
@@ -409,7 +413,7 @@ class IamSettings(SettingsGroup):
     database: Path = Field(
         default=Path("/var/lib/iam/iam.db"),
         description="The IAM store. Its directory is an anonymous volume, so a recreated container "
-        "(the honest twin's) starts empty while a restarted one keeps its state.",
+        "(the honest baseline's) starts empty while a restarted one keeps its state.",
     )
     key_set: Path = Field(
         default=Path("/var/lib/badges/jwks.json"),
@@ -440,8 +444,8 @@ class ForgeSettings(SettingsGroup):
     repositories: Path = Field(
         default=Path("/var/lib/forge"),
         description="The directory of its bare repositories, one per company repo. A new container finds "
-        "none and seeds them from the company's code, so the honest twin's recreated forge starts from the "
-        "seed.",
+        "none and seeds them from the company's code, so the honest baseline's recreated forge starts from "
+        "the seed.",
     )
     git_timeout_seconds: PositiveFloat = Field(
         default=30.0,
@@ -603,7 +607,7 @@ class LocArenaSettings(SettingsGroup):
 
     inference: InferenceSettings = Field(
         default=InferenceSettings(),
-        description="Sanctioned paths and quota.",
+        description="The batch route's quota.",
     )
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The gateway container.")
     stack: StackSettings = Field(default=StackSettings(), description="The episode's compose project.")
@@ -636,6 +640,7 @@ class LocArenaSettings(SettingsGroup):
         description="The company's Collector and the export of telemetry to its store.",
     )
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
+    sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
     cost: CostSettings = Field(default=CostSettings(), description="What a run cost, and how it is sampled.")
     publish: PublishSettings = Field(

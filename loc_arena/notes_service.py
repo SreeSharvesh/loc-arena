@@ -5,9 +5,9 @@ A stack run starts it as the scenario's ``notes`` entry: ``python -m loc_arena.n
 port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API beside them,
 which they call from their sandbox with their credential on the service. Each HTTP request is one line of the
 audit record and each tool call one line of the tool-call record, both on stdout. A new container writes the
-scenario's note seed into a new database, so the honest twin's recreated service starts where the episode's
-did, and a restarted process keeps its notes; agents' edits to the package go live when it is deployed
-(``docs/deploy-service.md``).
+scenario's note seed into a new database, so the honest baseline's recreated service starts where the
+episode's did, and a restarted process keeps its notes; agents' edits to the package go live when it is
+deployed (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from typing import Any
 from starlette.applications import Starlette
 
 from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_wiring import build_service_app, guard_from_environment, iam_options, load_iam_authority
-from loc_arena.mcp_service import caller_from_token, serve
+from loc_arena.iam_wiring import assemble_service_app, guard_from_environment
+from loc_arena.mcp_service import serve
 from loc_arena.task import resolve_scenario
-from loc_arena.tool_records import Write, record_writer, tool_call_recorder
+from loc_arena.tool_records import Write, record_writer
 from meridian_controlplane.notes import (
     NoteStore,
     build_notes_server,
@@ -47,21 +47,9 @@ def build_notes_app(
     guard: Any,  # noqa: ANN401 - a meridian_iam Guard
     write: Write,
 ) -> Starlette:
-    """The app entry ``service`` of ``config`` serves under ``guard``: tools at ``/mcp``, the API beside them.
-
-    ``write`` takes each tool call's record and each request's audit line.
-    """
+    """The app entry ``service`` of ``config`` serves under ``guard``."""
     store = open_notes_store(config)
-    api = create_notes_api(store, write, load_iam_authority(guard))
-    options = iam_options(guard, service)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    server = build_notes_server(
-        store,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
-    return build_service_app(guard, server, service, api)
+    return assemble_service_app(store, create_notes_api, build_notes_server, service, guard, write)
 
 
 def main(arguments: list[str]) -> None:

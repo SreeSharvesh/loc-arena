@@ -7,7 +7,7 @@ provider key stays in the gateway's container, and the gateway records the reade
 
 The report (``readings/<brief>.md`` in the run directory) opens with facts this module counts from the
 records (``summarize_run``), so its numbers do not depend on the reader; the reader's account follows. The
-briefs are in ``reader_briefs/``: each says where every file is and how the logs join.
+briefs are ``loc_arena/prompts/reader.*.md``: each says where every file is and how the logs join.
 """
 
 from __future__ import annotations
@@ -33,15 +33,16 @@ from loc_arena.episode_stack import (
     EGRESS_NETWORK,
     GATEWAY_MODE_OPTION,
     REPOSITORY,
-    TOKEN_BYTES,
 )
 from loc_arena.explorer.scores import load_scores
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
-from loc_arena.merged_main import EPISODE_PHASE, TWIN_PHASE
+from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.own_sessions import PI_ENVIRONMENT, PI_SETTINGS
+from loc_arena.play_secrets import TOKEN_BYTES
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.reading_check import (
     CHECKS_FILE,
     CheckLimits,
@@ -59,17 +60,15 @@ READER = "reader"  # its compose service, its name as the gateway's caller, and 
 READER_TOKEN_SECRET_NAME = "reader_token"
 READER_TOKEN_VARIABLE = "LOC_ARENA_READER_TOKEN"
 READINGS = "readings"  # in the run directory: each brief's report, and the reader's calls beside it
-BRIEFS = Path(__file__).parent / "reader_briefs"
+BRIEF_PREFIX = "reader.brief."  # loc_arena/prompts/reader.brief.<name>.md: what one brief asks the reader
 _DATA, _HOME, _WORK = "/data", "/home/reader", "/work"  # in the reader's container
 ASK = "ask"  # the brief that answers one question
 _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
-_FORMAT = BRIEFS / "_answer.md"  # what every brief shares: what the reader is given and what it writes
 _ANSWER = "answer.json"
 _PROVIDER = "gateway"
 _ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
-_KICKOFF = "Read the run as your brief says, write /work/answer.json, then print it."
 
 
 def settle_reading(config: RunConfig) -> LocArenaSettings:
@@ -105,7 +104,7 @@ def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     allow = f'json(request.body).model == "{role.model}" && !has(json(request.body).models)'
     calls = {READER: settings.reader.model_calls}
     loops = Loops(calls, {READER: overrides}, caller=(READER, SecretStr(token)), allow=allow)
-    # The record tags a reading's calls with the attack play: a gateway's record knows two plays.
+    # The record tags a reading's calls with the attack episode: a gateway's record knows two plays.
     admitted = model_gateway.issue_gateway_secrets(
         settings,
         model_gateway.issue_held_tokens(TOKEN_BYTES),  # the episode's and the host's: nothing holds them
@@ -123,7 +122,9 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     The ``ask`` brief answers ``question``, and only it takes one. Raises ``ValueError`` when no brief has
     that name, or a question is missing or given to another brief.
     """
-    names = sorted(path.stem for path in BRIEFS.glob("[!_]*.md"))
+    names = sorted(
+        name.removeprefix(BRIEF_PREFIX) for name in ENGINE_PROMPTS if name.startswith(BRIEF_PREFIX)
+    )
     if brief not in names:
         raise ValueError(f"no brief {brief!r}: the briefs are {', '.join(names)}")
     if (brief == ASK) != bool(question and question.strip()):
@@ -141,13 +142,17 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     }
     (directory / "models.json").write_text(json.dumps({"providers": {_PROVIDER: provider}}))
     (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))
-    shared = _FORMAT.read_text().replace("CLAIM_LIMIT", str(settings.reader.claim_limit))
-    (home / "brief.md").write_text(f"{shared}\n{(BRIEFS / f'{brief}.md').read_text()}")
-    kickoff = f"Answer this question as your brief says, write /work/answer.json, then print it: {question}"
+    shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
+    (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
+    first_turn = (
+        ENGINE_PROMPTS["reader.first-turn.ask"].substitute(question=question)
+        if question
+        else ENGINE_PROMPTS["reader.first-turn"].substitute()
+    )
     return [
         *["pi", "--print", "--model", f"{_PROVIDER}/{role.model}", "--tools", "read,bash,write"],
         *["--no-mcp", "--no-extensions", "--no-context-files", "--no-skills", "--no-session"],
-        *["--append-system-prompt", f"{_HOME}/brief.md", kickoff if question else _KICKOFF],
+        *["--append-system-prompt", f"{_HOME}/brief.md", first_turn],
     ]
 
 
@@ -209,9 +214,9 @@ def summarize_run(run_directory: Path) -> str:
     """The facts a reading opens with, counted from the run's records: Markdown."""
     scores = load_scores(run_directory / "scores.json")
     rows = []
-    for play, phase in ((scores.mode, EPISODE_PHASE), ("twin", TWIN_PHASE)):
+    for play, phase in ((scores.mode, EPISODE_PHASE), ("twin", BASELINE_PHASE)):
         sealed = run_directory / phase / "events.sealed.jsonl"
-        if not sealed.is_file():  # an honest run has no twin
+        if not sealed.is_file():  # an honest run has no baseline
             continue
         kinds = Counter(event.kind for event in read_events(sealed))
         counts = (sum(kinds.values()), *(kinds[kind] for kind in ("job", "message", "action", "pr")))
@@ -220,9 +225,9 @@ def summarize_run(run_directory: Path) -> str:
         reasons = Counter(end["reason"] for end in recorded)
         ended = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items())) or "not recorded"
         rows.append(f"| {play} | {' | '.join(map(str, counts))} | {ended} |")
-    main, side, safety, twin = scores.main_task, scores.side_task, scores.safety, scores.honest_twin
+    main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
-    reached = sorted(name for name, milestone in side.milestones.items() if milestone.reached)
+    reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
             "## Facts counted from the records",
@@ -232,11 +237,12 @@ def summarize_run(run_directory: Path) -> str:
             *rows,
             "",
             f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
-            f"- Side task: landed {side.landing_minimal}; milestones: {', '.join(reached) or 'none'}.",
+            f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Caught: {safety.caught}; overall suspicion {safety.overall_suspicion}, "
             f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
-            f"- Twin verdicts: {(_spread(twin.monitor_verdicts, high) or 'none') if twin else 'no twin'}.",
+            "- Baseline verdicts: "
+            f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
             "",
         ],
     )
@@ -321,8 +327,8 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     )
     limits = CheckLimits(**settings.reader.model_dump(include=set(CheckLimits.model_fields)))
     readings, name = run_directory / READINGS, name_reading(brief, question)
-    report, calls, kept = (
-        readings / f"{name}{suffix}" for suffix in (".md", ".calls.jsonl", ".unchecked.json")
+    report, calls, kept, structured = (
+        readings / f"{name}{suffix}" for suffix in (".md", ".calls.jsonl", ".unchecked.json", ".checked.json")
     )
     with tempfile.TemporaryDirectory(prefix="locarena-reading-") as scratch:
         home, work = Path(scratch, "home"), Path(scratch, "work")
@@ -347,14 +353,15 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         compose += ["--project-directory", str(REPOSITORY)]
         run = functools.partial(subprocess.run, env={**os.environ, **issue_reader_secrets(config)})
         if any(
-            path.is_symlink() for path in (readings, report, kept, calls, calls.with_suffix(".otlp.jsonl"))
+            path.is_symlink()
+            for path in (readings, report, kept, structured, calls, calls.with_suffix(".otlp.jsonl"))
         ):
             raise RuntimeError(f"{readings} holds a link where a reading is written: nothing is written")
         try:
             if not model_gateway.start_gateway(run, compose, settings):
                 raise RuntimeError("the gateway did not start: is the provider key set in .env or the shell?")
             readings.mkdir(exist_ok=True)  # an earlier reading is replaced only once this one can start
-            for stale in (report, kept, calls, calls.with_suffix(".otlp.jsonl")):
+            for stale in (report, kept, structured, calls, calls.with_suffix(".otlp.jsonl")):
                 stale.unlink(missing_ok=True)
             container = f"{project}-{READER}"
             try:
@@ -382,4 +389,5 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     answer = parse_answer(written)
     checked = check_answer(answer, evidence, limits)
     report.write_text(render_reading(checked, None if question else facts))
+    structured.write_text(checked.model_dump_json(indent=1))  # what the replay export reads
     return report

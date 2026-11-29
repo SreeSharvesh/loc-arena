@@ -30,7 +30,6 @@ from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest, CommandRes
 
 CONTAINER_MARKER = Path("/.dockerenv")  # Docker creates it in every container
 END_AGAIN_SECONDS = 0.1  # how long a reset waits for a command to end before it ends the leftovers again
-SandboxToken = ServerToken  # a sandbox's own token: what its caller presents (kept for importers)
 
 
 class ServerSettings(BaseModel):
@@ -67,7 +66,7 @@ class SandboxSecrets(BaseSettings):
 
     model_config = SettingsConfigDict(frozen=True)
 
-    sandbox_token: SandboxToken = Field(description="The token a caller of this command server presents.")
+    sandbox_token: ServerToken = Field(description="The token a caller of this command server presents.")
 
 
 def end_until_finished(unfinished: set[threading.Event], end_leftovers: Callable[[], None]) -> None:
@@ -158,9 +157,14 @@ def end_leftover_processes() -> None:
 
     So no agent code runs between two commands, while the episode reads and writes the shared checkout: a
     process left running could swap a directory for a link to the episode's own files between the episode's
-    check of a path and its use, or change the honest twin's checkout while it plays.
+    check of a path and its use, or change the honest baseline's checkout while it plays.
+
+    The kill is refused (``EACCES``) while a process is still entering the container, as a health probe is
+    before it runs its command: it carries the container runtime's AppArmor label, which the container's
+    profile may not signal. The kernel signals every other process all the same, and the one entering was
+    started from outside the container, so the refusal is not an error.
     """
-    with contextlib.suppress(ProcessLookupError):  # nothing was left behind
+    with contextlib.suppress(ProcessLookupError, PermissionError):  # nothing left behind; one still entering
         os.kill(-1, signal.SIGKILL)
 
 

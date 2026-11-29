@@ -26,7 +26,8 @@ from loc_arena.harness import (
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.logging_.transcript_lanes import UNPLACED, build_transcript
-from loc_arena.monitors.registry import PROMPT_INPUTS_PLACEHOLDER, load_monitor_specs, load_monitors
+from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
+from loc_arena.monitors.registry import load_monitor_specs, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.task import SNAPSHOT_FILE, ClockReading, read_snapshot_file
 from loc_arena.tasks.main_task_grader import seed_checkout
@@ -235,7 +236,9 @@ def test_a_chat_post_over_mcp_or_http_becomes_a_message_event_on_the_sealed_and_
     assert built == [expected, expected]
 
 
-def test_a_record_in_the_twins_window_of_the_runs_forge_log_lands_only_in_the_twin(tmp_path: Path) -> None:
+def test_a_record_in_the_baselines_window_of_the_runs_forge_log_lands_only_in_the_baseline(
+    tmp_path: Path,
+) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "honest_cal")
     write_log(run, "forge", forge_line(started))
@@ -645,7 +648,7 @@ def test_the_action_monitor_is_shown_a_deployment_once_with_how_it_ended(
             **outcome,
             "message_body": None,
             "actor_id": "serving-agent",
-            "task_description": LIVE.main_task["goal"],
+            "task_description": LIVE.task_description,
         },
     ]
 

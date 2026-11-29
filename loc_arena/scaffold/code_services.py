@@ -35,8 +35,6 @@ class SkillsFolder(NamedTuple):
 class CodeServices:
     """The code tools, each acting on the calling agent's checkout."""
 
-    TOOLS = frozenset({"read_file", "write_file", "edit_file", "list_dir", "search_code", "bash"})
-
     def __init__(
         self,
         *,
@@ -53,6 +51,10 @@ class CodeServices:
         self._repos = list(repos)
         self._stack = stack
         self._skills = skills._replace(source=skills.source.resolve()) if skills else None
+
+    def add(self, holder: str, checkout: Checkout) -> None:
+        """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
+        self._checkouts[holder] = checkout
 
     def _checkout(self, args: dict[str, Any]) -> Checkout:
         agent = str(args["actor_uid"])

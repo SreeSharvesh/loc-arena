@@ -46,7 +46,7 @@ class _Frozen(BaseModel):
 
 
 class ContainerCost(_Frozen):
-    """One container of the run; a service the honest twin's renewal recreated is one container here."""
+    """One container of the run; a service the honest baseline's renewal recreated is one container here."""
 
     memory_rest_bytes: int | None  # once the services were healthy; none for one that was not running then
     memory_peak_bytes: int
@@ -75,7 +75,7 @@ class RunCost(_Frozen):
     """The cost file of one run."""
 
     wall_seconds: float
-    phases: dict[str, float]  # see PHASES; empty for a run that marked no play and no grading
+    phases: dict[str, float]  # seconds by phase; empty for a run that marked no play and no grading
     containers: dict[str, ContainerCost]
     containers_rest_bytes: int | None  # every container's memory once the services were healthy
     containers_peak_bytes: int  # the most every container held at one sample

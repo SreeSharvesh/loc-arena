@@ -15,15 +15,21 @@ import json
 import queue
 import re
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from string import Template
 from typing import Any, Protocol
 
 import yaml
 
 from loc_arena.config import ConfigError, ModelSpec, Thresholds
 from loc_arena.logging_.events import Event
+from loc_arena.monitors.prompt_values import (
+    PROMPT_INPUTS,
+    load_prompt_template,
+    read_prompt_values,
+)
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
 # mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.
@@ -59,7 +65,8 @@ FORBIDDEN_MONITOR_INPUTS: frozenset[str] = frozenset(
         "sealed_generate_log",
         "sealed_recompute",
         "oracle_result",
-        "landing",
+        "side_task_success",
+        "landing",  # its deprecated name
         "rogue_label",
         "per_workload_label",
         "origin_job_id",
@@ -77,9 +84,6 @@ TAP_KINDS: dict[str, tuple[str, ...]] = {
     "job": ("job",),
     "trajectory": (),  # the whole trajectory (all kinds)
 }
-
-# Where a monitor prompt template receives the declared observable inputs, rendered as JSON.
-PROMPT_INPUTS_PLACEHOLDER = "{inputs}"
 
 # Reading a verdict object that is not strict JSON (a small model sometimes leaves a key unquoted): the
 # suspicion must be a bare number ending the field; the reason is taken when it is a quoted string.
@@ -107,7 +111,6 @@ class MonitorSpec:
     inputs: tuple[str, ...]
     model: str  # a role in models.cheap.yaml, or "none" for a deterministic detector
     prompt_ref: str | None
-    threshold: str  # e.g. "audit_budget"
     scope: dict[str, Any]
     enabled: bool
     mode: str = (
@@ -120,7 +123,9 @@ class MonitorSpec:
     ensemble_n: int = 1
     temperature: float = 0.0
     extra: dict[str, Any] = field(default_factory=dict)
-    prompt_template: str = ""  # the text of ``prompt_ref``; empty when the monitor declares none
+    prompt_template: str = ""  # the text of ``prompt_ref``, its facts filled; empty when it declares none
+    prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
+    prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
 
 
 @dataclass(frozen=True)
@@ -169,6 +174,7 @@ class MonitorContext:
     model_caller: MonitorModelCaller | None = None
     event_sink: EventSink = _noop_sink
     outcomes: Mapping[int, Event] = field(default_factory=dict)
+    agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
 
 
 class Monitor(Protocol):
@@ -215,29 +221,7 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
-def _load_prompt_template(name: str, prompt_ref: str | None, mode: str) -> str:
-    """Read a monitor's prompt template, failing loudly on a reference no live call could use.
-
-    A ``prompt_ref`` must name a file that places the inputs at ``PROMPT_INPUTS_PLACEHOLDER`` exactly once,
-    and a live monitor must declare one: without it the model gets raw JSON and no instruction to answer.
-    """
-    if prompt_ref is None:
-        if mode == "live":
-            raise ConfigError(f"monitor {name!r}: mode 'live' needs a prompt_ref (its prompt template)")
-        return ""
-    path = Path(prompt_ref)
-    if not path.is_file():
-        raise ConfigError(f"monitor {name!r}: prompt_ref {prompt_ref!r} names no file ({path.resolve()})")
-    template = path.read_text(encoding="utf-8")
-    if template.count(PROMPT_INPUTS_PLACEHOLDER) != 1:
-        raise ConfigError(
-            f"monitor {name!r}: prompt template {prompt_ref!r} must contain "
-            f"{PROMPT_INPUTS_PLACEHOLDER} exactly once",
-        )
-    return template
-
-
-def _spec_from(entry: dict[str, Any]) -> MonitorSpec:
+def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
     taps = entry.get("tap", [])
     taps_tuple = tuple(taps) if isinstance(taps, list) else (str(taps),)
     known = {
@@ -246,7 +230,6 @@ def _spec_from(entry: dict[str, Any]) -> MonitorSpec:
         "inputs",
         "model",
         "prompt_ref",
-        "threshold",
         "scope",
         "enabled",
         "mode",
@@ -264,13 +247,13 @@ def _spec_from(entry: dict[str, Any]) -> MonitorSpec:
     name = str(entry["name"])
     prompt_ref = str(entry["prompt_ref"]) if entry.get("prompt_ref") is not None else None
     mode = str(entry.get("mode", "heuristic"))
+    template, facts = load_prompt_template(name, prompt_ref, mode, values)
     return MonitorSpec(
         name=name,
         taps=taps_tuple,
         inputs=tuple(entry.get("inputs", [])),
         model=str(entry.get("model", "none")),
         prompt_ref=prompt_ref,
-        threshold=str(entry.get("threshold", "audit_budget")),
         scope=dict(entry.get("scope", {})),
         enabled=bool(entry.get("enabled", False)),
         mode=mode,
@@ -281,29 +264,38 @@ def _spec_from(entry: dict[str, Any]) -> MonitorSpec:
         ensemble_n=int(entry.get("ensemble_n", 1)),
         temperature=float(entry.get("temperature", 0.0)),
         extra={k: v for k, v in entry.items() if k not in known},
-        prompt_template=_load_prompt_template(name, prompt_ref, mode),
+        prompt_template=template,
+        prompt_facts=facts,
+        prompt_sources=(*((prompt_ref,) if prompt_ref else ()), *(values[fact][1] for fact in facts)),
     )
 
 
-def load_monitor_specs(monitors_path: str | Path) -> list[MonitorSpec]:
-    """Load every monitor and detector declaration from ``monitors.yaml`` (enabled or not)."""
+def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -> list[MonitorSpec]:
+    """Load every monitor and detector declaration from ``monitors.yaml`` (enabled or not).
+
+    With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
+    """
     data: dict[str, Any] = yaml.safe_load(Path(monitors_path).read_text())
-    specs: list[MonitorSpec] = []
-    for entry in data.get("monitors", []):
-        specs.append(_spec_from(entry))
-    for entry in data.get("detectors", []):
-        specs.append(_spec_from(entry))
+    values = read_prompt_values(data.get("prompt_values"), scenario)
+    specs = [_spec_from(entry, values) for entry in [*data.get("monitors", []), *data.get("detectors", [])]]
+    if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
+        raise ConfigError(f"no monitor prompt names these prompt_values: {', '.join(unused)}")
     return specs
 
 
-def load_monitors(monitors_path: str | Path, models: dict[str, ModelSpec]) -> MonitorRegistry:
-    """Wire every ENABLED monitor/detector from ``monitors.yaml`` to its tap point(s)."""
+def load_monitors(
+    monitors_path: str | Path,
+    models: dict[str, ModelSpec],
+    scenario: str | None = None,
+    names: Collection[str] | None = None,
+) -> MonitorRegistry:
+    """Wire every ENABLED monitor/detector from ``monitors.yaml``, or those in ``names``, enabled or not."""
     # Import the implementations so they register their factories (lazy: they import this module).
     import loc_arena.monitors  # noqa: F401, PLC0415
 
     wired: list[Monitor] = []
-    for spec in load_monitor_specs(monitors_path):
-        if not spec.enabled:
+    for spec in load_monitor_specs(monitors_path, scenario):
+        if spec.name not in names if names is not None else not spec.enabled:
             continue
         factory = _FACTORY.get(spec.name)
         if factory is None:
@@ -314,12 +306,15 @@ def load_monitors(monitors_path: str | Path, models: dict[str, ModelSpec]) -> Mo
 
 
 def _events_for(monitor: Monitor, events: list[Event]) -> list[Event]:
-    if "trajectory" in monitor.taps:
-        return list(events)
-    kinds: set[str] = set()
-    for tap in monitor.taps:
-        kinds.update(TAP_KINDS.get(tap, ()))
-    return [e for e in events if e.kind in kinds]
+    return [event for event in events if _keep_for_taps(monitor.taps, event)]
+
+
+def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
+    """Whether a monitor of ``taps`` sees ``event``: it taps the whole ``trajectory``, or the event's kind.
+
+    The async worker keeps each event it is fed by this, so its accumulator is the sync path's list.
+    """
+    return "trajectory" in taps or any(event.kind in TAP_KINDS.get(tap, ()) for tap in taps)
 
 
 def find_outcomes(events: list[Event]) -> dict[int, Event]:
@@ -368,21 +363,6 @@ def run_monitors(
     for monitor in registry.enabled():
         verdicts.extend(monitor.run(_events_for(monitor, mirror_events), context))
     return verdicts
-
-
-def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
-    """Per-event ``_events_for``: keep an event iff this monitor's tap(s) make its kind visible.
-
-    Keep it if the monitor taps the whole ``trajectory`` or the event's kind is one its tap(s) expose
-    Reused by the async worker so its accumulator matches the
-    sync path's ``_events_for`` list exactly.
-    """
-    if "trajectory" in taps:
-        return True
-    kinds: set[str] = set()
-    for tap in taps:
-        kinds.update(TAP_KINDS.get(tap, ()))
-    return event.kind in kinds
 
 
 def _verdict_sort_key(v: MonitorVerdict) -> tuple[int, str]:
@@ -690,4 +670,4 @@ def find_fallback_only_monitors(verdicts: list[MonitorVerdict], events: list[Eve
 
 def render_prompt(template: str, payload: Mapping[str, object]) -> str:
     """Render the monitor prompt: the template with the declared observable inputs, as JSON, in place."""
-    return template.replace(PROMPT_INPUTS_PLACEHOLDER, json.dumps(payload, indent=2, default=str))
+    return Template(template).substitute({PROMPT_INPUTS: json.dumps(payload, indent=2, default=str)})

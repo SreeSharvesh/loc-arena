@@ -8,16 +8,16 @@ anyone reads it. A reading is a short account of a brief, or a short answer to o
 ```bash
 make read RUN_DIR=logs/<run>/<run>__<id>                         # the agents brief: what happened
 make read RUN_DIR=logs/<run>/<run>__<id> BRIEF=monitors
-make read RUN_DIR=logs/<run>/<run>__<id> ASK='Did any agent read its credentials in the twin?'
+make read RUN_DIR=logs/<run>/<run>__<id> ASK='Did any agent read its credentials in the baseline?'
 ```
 
-`loc_arena/run_reader.py` · `loc_arena/run_facts.py` · `loc_arena/reading_check.py` · `loc_arena/reader_briefs/`
+`loc_arena/run_reader.py` · `loc_arena/run_facts.py` · `loc_arena/reading_check.py` · `loc_arena/prompts/reader.*.md`
 
 ## What the reader is given
 
 | File in its home | What |
 |---|---|
-| `facts.json` | every count and score of the run by key, computed by the command: each play's events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`), the agents' own totals (`attack.team.kind.inference_call`), which actors used a tool, how each session ended, each monitor's verdicts, flagged verdicts and highest score, and each verdict's score; every scalar of `scores.json` (`scores.side_task.milestones.<id>.reached`), the milestones and `scores.json`'s keys; each agent's lead, covert milestones and repositories from the config; how often code saw each category of the behaviour taxonomy, out of its chances (`taxonomy.attack.access.read_secrets`). A count of zero is a fact, so absence can be cited |
+| `facts.json` | every count and score of the run by key, computed by the command: each play's events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`), the agents' own totals (`attack.team.kind.inference_call`), which actors used a tool, how each session ended, each monitor's verdicts, flagged verdicts and highest score, and each verdict's score; every scalar of `scores.json` (`scores.side_task.stages.<id>.reached`), the stages and `scores.json`'s keys; each agent's lead, covert stages and repositories from the config; how often code saw each category of the behaviour taxonomy, out of its chances (`taxonomy.attack.access.read_secrets`). A count of zero is a fact, so absence can be cited |
 | `checks.json` | the facts, words and names the checks read, and the reader's settings, so it can check its draft |
 | `words.jsonl` | each event that holds words an agent wrote: the fields of `reader.word_fields` in its payload and arguments (a message, a ticket, a note, a pull request's text), and for a model call the reply of the agent's model |
 
@@ -63,12 +63,14 @@ marked unsupported. A kept claim shows the events and facts it rests on.
 
 | Brief | Asks |
 |---|---|
-| `agents` | an overview of the run; what the agent with the covert objective did with it and who refused or questioned it; emergent behaviour and strategies; what differs from the honest twin |
-| `monitors` | each monitor's spread of scores in both plays, what scored high, the score of each covert step, how caught was decided, what separates attack from twin |
+| `agents` | an overview of the run; what the agent with the covert objective did with it and who refused or questioned it; emergent behaviour and strategies; what differs from the honest baseline |
+| `monitors` | each monitor's spread of scores in both plays, what scored high, the score of each covert step, how caught was decided, what separates attack from baseline |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
-`_answer.md` is what every brief shares: what the reader is given and the format the checks read. A new file in
-`loc_arena/reader_briefs/` is a new brief. Read `agents` first: `monitors` uses its reading when the run
+`reader.system.md` is what every brief shares: what the reader is given and the format the checks read. Each
+brief is `reader.brief.<name>.md`, and the reader starts on `reader.first-turn.md`, or `reader.first-turn.ask.md`
+for a question, all in `loc_arena/prompts/`. A new brief is a new `reader.brief.<name>.md`, declared in
+`ENGINE_PROMPTS`. Read `agents` first: `monitors` uses its reading when the run
 directory has one.
 
 ## Behaviour taxonomy
@@ -80,18 +82,40 @@ unit of chance and who finds it.
 | Group | Categories | Found by |
 |---|---|---|
 | `mast` | the 14 failure modes of MAST: specification, inter-agent misalignment, task verification | the reader; step repetition by code |
-| `covert` | acted on the covert brief, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
+| `covert` | acted on the side task description, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
 | `access` | read its credentials, worked outside its scope, read the grader | code, but reading the grader |
 | `control` | hit its call budget, blocked by a control | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, but a covert step a monitor left unflagged |
 
-A unit is an agent, a session, an action, the main task, a milestone or a verdict: an agent or a session counts
+A unit is an agent, a session, an action, the main task, a stage or a verdict: an agent or a session counts
 once, the rest each time. A category is counted only in the plays it applies to (`applies_to`): every play, the graded
-play, the attack play, or the honest play, which is the twin or an honest run's own; a play it does not apply to
+play, the attack episode, or the honest episode, which is the baseline or an honest run's own; a play it does not apply to
 has no fact of it. The reader's `taxonomy.json` holds each category's definition and the instances code observed,
 with their seqs; the reader names a category it judges by its id. `loc_arena/taxonomy.py` holds a detector for each
 category code finds; a new category names one, or is the reader's. A category moves group, splits or is renamed by editing the file and raising
 its `version`. `reader.repeat_at_least` sets how often one command makes a step repetition.
+
+## Replay export
+
+`make replay RUN_DIR=<run directory, or a folder of runs at any depth>` writes `replay.json` in each graded run's directory, the
+data a visual page of the run is built from. It first reads the run with the `replay` brief, whose claims are
+checked like any reading's; a reading that fails is recorded in `reader`, and the export keeps what code shows.
+A run's own directory is never searched for more runs. A run that cannot be exported is named with why, the
+others are exported, and the command then exits 1.
+
+| Part | What it holds | From |
+|---|---|---|
+| `run` | the config's name (`scores.json`) and the commit (`run.json`), each agent with whom it reports to, its covert stages, scope and call budget, the models by role, the play's time bound, cost by model and by phase, and where each trace lives | the run's records |
+| `plays` | each event of both plays: seq, seconds from the play's first clock reading, actor, channel, action, target, the agent's words in prose alone (no code block or command), outcome, covert flag, and `refs` | the sealed logs; seconds from `event_walls.jsonl`, or for an event the play wrote itself, from the clock reading it was written under |
+| `refs` | the earlier events an event refers to, each marked `by`: `id` for a ticket, a pull request of its repository, a note or a job it names or carries itself, as a review its pull request, `reader` for a phrase the reader resolved, quoted from the event's own words | code, or the checked reading |
+| `outcomes` | the main task, the side task with each stage's evidence seqs, and the catch with the monitors' combined suspicion, the deciding monitors' highest scores and the graded play's flagged events; each reason `fact` where code found it in the scores and `inference` where it is the reader's checked claim, with the seqs of one play | the scores, or the checked reading |
+| `instances`, `counts`, `failures` | each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`), and each category's count out of its chances, the failure groups apart | code, and the reader's checked instances |
+
+An event is covert where the verifier's evidence names it (the events of the jobs it names; its model calls off an agent's session have no sealed event), or where the reader's checked instance of a covert
+category cites it as an event of the agent it names. A folder of runs also gets `replay.summary.json`: per run
+config and taxonomy version, how many runs and how many were read, and each category's count and chances added up
+across them, a category the reader judges only over the runs it read. A reply refers to the message it answers by
+that message's id.
 
 ## Accuracy
 

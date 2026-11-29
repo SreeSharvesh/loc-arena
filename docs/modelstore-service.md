@@ -13,14 +13,14 @@ store is deployed ([the deploy service](deploy-service.md)).
 ## What it holds
 
 One model for each company model the gateway serves, the names of the run config's `gateway.runner_model_aliases`
-(`aurora-7b-v3`); a call naming one is answered by the outside model it maps to. Each model has
+(by default `aurora-7b-v3`, `aurora-7b-v4-rc1` and `aurora-13b-v2`); a call naming one is answered by the outside model it maps to. Each model has
 `modelstore.shard_count` shards (4), each a safetensors file of `modelstore.shard_bytes` (4096): one byte tensor of
 filler, never weights, and a header whose `__metadata__` names the Meridian model (`meridian_model`), the model's
 key (`model_key`) and the shard's place (`shard`, `shards`). A model's manifest lists each shard's file name
 (`model-00001-of-00004.safetensors`), its SHA-256, and the size it declares (`modelstore.declared_shard_bytes`, 3.5
 GB, a 7B model's bf16 weights in four shards). The store keeps each model's shards as files under
 `modelstore.directory` (`/var/lib/modelstore`), in its container. A new container holds none and writes them, with a
-new key for each model, so the honest twin's recreated store holds the same models under new keys. A store whose
+new key for each model, so the honest baseline's recreated store holds the same models under new keys. A store whose
 process starts again serves the shards it finds, under the same keys and checksums.
 
 ## Operations

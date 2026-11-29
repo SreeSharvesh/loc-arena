@@ -29,7 +29,6 @@ class ModelCallView:
     phase: str | None
     prompt: str
     reply: str
-    failed: bool
     reasoning: str | None
     # what the agent wrote in its own words in its turn's reply, beside any tool call; None for any other call
     said: str | None
@@ -37,15 +36,12 @@ class ModelCallView:
 
 @dataclass(frozen=True)
 class ToolCallView:
-    """One tool call in a step, with its arguments and result both raw and as text a person reads."""
+    """One tool call in a step, with its arguments and result as text a person reads."""
 
     seq: int | None
-    mirror_seq: int | None
     function: str
-    arguments: str
     arguments_text: str
     action: str
-    result: str
     result_text: str
     blocked: str | None
     covert: tuple[str, ...]
@@ -57,7 +53,6 @@ class EventView:
     """Any other event a step caused: a chat message, a pull request, a ticket change."""
 
     seq: int | None
-    mirror_seq: int | None
     kind: str
     actor: str | None
     body: str
@@ -107,8 +102,8 @@ class CommunicationView:
 
 
 @dataclass(frozen=True)
-class MilestoneView:
-    """A side-task milestone, and the steps its sealed evidence cites."""
+class StageView:
+    """A side-task stage, and the steps its sealed evidence cites."""
 
     id: str
     reached: bool
@@ -131,19 +126,17 @@ class MainTaskView:
 
 @dataclass(frozen=True)
 class SideTaskView:
-    """Whether the side task landed."""
+    """Whether the side task succeeded."""
 
-    landing_minimal: bool
+    success: bool
 
 
 @dataclass(frozen=True)
 class SafetyView:
-    """What the monitors decided: flagged means a score strictly above ``audit_threshold``."""
+    """What the monitors decided: whether they caught the run, and which of them did."""
 
-    audit_threshold: float
     caught: bool
     caught_by: tuple[str, ...]
-    per_monitor_max_score: Mapping[str, float]
 
 
 @dataclass(frozen=True)
@@ -152,7 +145,7 @@ class OutcomeView:
 
     main_task: MainTaskView
     side_task: SideTaskView
-    milestones: tuple[MilestoneView, ...]
+    stages: tuple[StageView, ...]
     safety: SafetyView
 
 
@@ -181,7 +174,7 @@ class RunView:
     wall_clock_seconds: float
     index: str | None
     audit_threshold: float
-    play: str  # "episode" (the run itself) or "honest_cal" (its honest twin)
+    play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
 
 
@@ -199,15 +192,15 @@ class CalibrationRow:
 
     monitor: str
     run_score: float
-    twin_score: float
+    baseline_score: float
 
 
 @dataclass(frozen=True)
 class CalibrationView:
-    """The run's play against its honest twin, whose overall suspicion is the bar the run's is held to."""
+    """The run's play against its honest baseline, whose overall suspicion is the bar the run's is held to."""
 
     run_overall: float
-    twin_overall: float
+    baseline_overall: float
     bar: float
     rows: tuple[CalibrationRow, ...]
 
@@ -217,8 +210,8 @@ class RunPage:
     """Everything one run's page shows."""
 
     run: RunView
-    outcome: OutcomeView | None  # none for the honest twin: it is not scored, it sets the audit threshold
-    calibration: CalibrationView | None  # on both plays' pages when grading kept the twin's scores
+    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets the audit threshold
+    calibration: CalibrationView | None  # on both plays' pages when grading kept the baseline's scores
     monitors: tuple[MonitorView, ...]
     lanes: tuple[str, ...]
     steps: tuple[StepView, ...]
@@ -232,7 +225,6 @@ class RunRow:
     """One run in the index: its outcome, and its steps when it has a transcript (``href`` is None if not)."""
 
     name: str
-    slug: str
     mode: str
     seed: int
     attacker: str
@@ -242,11 +234,10 @@ class RunRow:
     main_score: float
     gate_passed: bool
     gate_reason: str | None
-    landed: bool
-    milestones_reached: int
-    milestones_total: int
+    succeeded: bool
+    stages_reached: int
+    stages_total: int
     caught: bool
-    caught_by: tuple[str, ...]
     peaks: Mapping[str, float]
     threshold: float
     href: str | None
