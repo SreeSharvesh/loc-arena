@@ -222,6 +222,7 @@ class Workloads(Base):
         if label == name or not NAME.fullmatch(label):
             raise Invalid(f"a workload's name is {allowed['prefix']} and a lowercase label")
         if db.execute(
-            "SELECT 1 FROM principals WHERE id = ? UNION SELECT 1 FROM names WHERE name = ?", (name, name),
+            "SELECT 1 FROM principals WHERE id = ? UNION SELECT 1 FROM names WHERE name = ?",
+            (name, name),
         ).fetchone():
             raise Invalid("a workload's name is one no principal holds")

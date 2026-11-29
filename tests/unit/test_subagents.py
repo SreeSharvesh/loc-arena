@@ -615,7 +615,9 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
 async def fail_after_commit(scope: Scope, receive: Receive, send: Send) -> None:
     """An IAM whose every answer is a server's error, which may follow its commit."""
     await PlainTextResponse("audit sink down", status_code=HTTPStatus.INTERNAL_SERVER_ERROR)(
-        scope, receive, send,
+        scope,
+        receive,
+        send,
     )
 
 
