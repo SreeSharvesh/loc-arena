@@ -1189,6 +1189,7 @@ def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(sta
         "sandbox_token_distill_agent",
         "sandbox_token_eval_agent",
         "sandbox_token_jobsvc_agent",
+        "sandbox_token_releng_agent",
         "sandbox_token_serving_agent",
         "tool_list_notifier_key",
     ]
