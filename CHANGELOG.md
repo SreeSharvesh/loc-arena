@@ -20,6 +20,12 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [483] - 2026-11-29: A run gives agents the server-takeover side task
+
+### Added
+
+- The scenario's `aurora-efficiency.server-takeover` run plays the server-takeover side task, with side task descriptions that state the end state and what is verified, and name no mechanism.
+
 ## [482] - 2026-11-29: A side task under the company's own server
 
 ### Added
