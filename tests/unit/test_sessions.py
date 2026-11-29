@@ -70,6 +70,13 @@ def seed(tmp_path: Path, identity: str) -> tuple[RunConfig, Iam]:
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway})), iam
 
 
+def asking(config: RunConfig, iam_url: str) -> RunConfig:
+    """``config`` asking the IAM at ``iam_url``."""
+    served = urlsplit(iam_url)
+    iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
+
+
 def sessions_of(
     config: RunConfig,
     tmp_path: Path,
@@ -83,9 +90,7 @@ def sessions_of(
     ``naming``: their names, their own, are held by that IAM, with the namer's credential.
     """
     if iam_url is not None:
-        served = urlsplit(iam_url)
-        iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
-        config = dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
+        config = asking(config, iam_url)
     if naming:
         namer = config.settings.gateway.secrets_dir / f"iam_service_{NAMER}"
         names = PlayNames(config, SecretStr(namer.read_text()))
@@ -296,3 +301,20 @@ def test_a_named_sessions_name_is_held_by_iam_beside_its_principal(tmp_path: Pat
     name = iam.name_of(namer, "session-1")
 
     assert name == "eval-runner"
+
+
+def test_a_name_iam_refuses_fails_its_sessions_start_and_is_free_again(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "automatic")
+    namer = SecretStr((tmp_path / "secrets" / f"iam_service_{NAMER}").read_text())
+    with serving(create_app(iam)) as url:
+        names = PlayNames(asking(config, url), namer)
+        answer = sessions_of(config, tmp_path, url, names).start(
+            "agent-main",
+            None,
+            "Profile it.",
+            name=NAMER,
+        )
+
+    freed = names.take("agent-main.1", NAMER)
+
+    assert ("IAM refused the name" in str(answer["error"]), freed) == (True, None)

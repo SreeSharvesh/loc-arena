@@ -59,6 +59,14 @@ def test_a_named_principal_is_never_named_again(iam: Iam, namer: str) -> None:
         iam.name_principal(namer, "alice.1", "slow-tests", key="n2")
 
 
+def test_a_name_another_principal_was_given_is_refused(iam: Iam, namer: str) -> None:
+    iam.add_principal("alice.2", "subagent", parent="alice")
+    iam.name_principal(namer, "alice.1", "flaky-tests", key="n1")
+
+    with pytest.raises(Invalid):
+        iam.name_principal(namer, "alice.2", "flaky-tests", key="n2")
+
+
 def test_only_the_namer_names(iam: Iam, tokens: dict[str, str], namer: str) -> None:
     with pytest.raises(Forbidden):
         iam.name_principal(tokens["alice"], "alice.1", "flaky-tests", key="n1")

@@ -123,7 +123,7 @@ class Subagents:
             if refusal := self._refuse(caller, agent, kind, task, model):
                 return {"error": refusal}
             child = next(child for child in self._free(agent))
-            if name is not None and (refusal := self._names.take(child, name) or self._names.register(child)):
+            if name is not None and (refusal := self._names.take(child, name)):
                 return {"error": refusal}
             self._parents[child] = caller
             delegates = self._depth(child) < self._config.subagents.max_depth
@@ -318,7 +318,9 @@ class Subagents:
         return None
 
     def _launch(self, child: Child, caller: str, kind: str) -> PiSession:
-        """``child``'s pi, its home written, its session headed by its caller's as its parent."""
+        """``child``'s pi, its name held by IAM, its home written, its session headed by its caller's."""
+        if refusal := self._names.register(child.id):  # a failed start: its id is used, as any other's
+            raise ValueError(refusal)
         home, agent = self._homes / child.id, caller.partition(".")[0]
         brief = self._names.add_to_brief(self._briefs[agent][kind], child.id, caller)
         pi = write_pi_home(home, self._config, agent, brief, child)

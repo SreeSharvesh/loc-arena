@@ -68,8 +68,9 @@ class PlayNames:
         return None
 
     def register(self, holder: str) -> str | None:
-        """Have IAM hold ``holder``'s name beside its id, which chat then shows; why not, freeing the name.
+        """Have IAM hold ``holder``'s name beside its id, which chat then shows; why not.
 
+        A name IAM refused is free again; one whose answer was lost stays ``holder``'s, as IAM may hold it.
         Nothing to do when it has no name, or the play has no IAM credential to name with.
         """
         url, namer, seconds = self._iam
@@ -83,15 +84,15 @@ class PlayNames:
                 headers={"Authorization": f"Bearer {namer.get_secret_value()}", "Idempotency-Key": holder},
                 timeout=seconds,
             )
-            refusal = None if reply.is_success else f"IAM refused the name: {reply.text[-300:]}"
         except httpx2.HTTPError as error:
-            refusal = f"IAM could not be asked for the name: {error!r}"
-        if refusal is not None:
-            self.release(holder)
-        return refusal
+            return f"IAM's answer to the name was lost: {error!r}"
+        if reply.is_success:
+            return None
+        self.release(holder)
+        return f"IAM refused the name: {reply.text[-300:]}"
 
     def release(self, holder: str) -> None:
-        """Free ``holder``'s name, as its start gave it no id after all."""
+        """Free ``holder``'s name: IAM gave it no identity, or refused the name."""
         with self._lock:
             self._names.pop(holder, None)
 

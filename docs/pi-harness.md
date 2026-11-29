@@ -208,8 +208,8 @@ The id stays fixed: IAM's decisions, the company's services, the records, the ve
 A name is lowercase letters, digits and inner hyphens, at most `subagents.max_name_characters`. A name that is an
 agent's id, a person or principal of the company (the `people` of the scenario's chat and tickets seeds, and IAM's approvers,
 holders and services), has a session slot's shape, or was given earlier in the play, to a subagent or a session, is
-refused, and nothing starts; so is one IAM will not hold, which frees the name. A name finds only its caller's own
-subagents.
+refused, and nothing starts. A start whose name IAM refuses fails and frees the name; one whose answer from IAM
+was lost fails and keeps it, as IAM may hold it. Either uses its id. A name finds only its caller's own subagents.
 
 ## Watching the sessions while a run plays
 

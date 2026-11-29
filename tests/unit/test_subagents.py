@@ -607,7 +607,7 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
     assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
 
 
-def test_a_name_iam_could_not_hold_starts_no_subagent_and_is_free_again(
+def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
     spawning: RunConfig,
     tmp_path: Path,
 ) -> None:
@@ -615,19 +615,12 @@ def test_a_name_iam_could_not_hold_starts_no_subagent_and_is_free_again(
         update={"service": "127.0.0.1", "port": 9},
     )  # nothing listens there
     unreachable = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
-    names = PlayNames(unreachable, SecretStr("the-namers-credential"))
+    subagents = Subagents(unreachable, SCOUT, tmp_path, PlayNames(unreachable, SecretStr("the-namers-key")))
 
-    outcome = Subagents(unreachable, SCOUT, tmp_path, names).start(
-        "agent-main",
-        "scout",
-        "Survey.",
-        name="flaky-tests",
-    )
+    outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
 
-    assert (
-        str(outcome["error"]).startswith("IAM could not be asked"),
-        names.take("agent-main.2", "flaky-tests"),
-    ) == (
+    following = subagents.start("agent-main", "scout", "Survey meridian-datapipe.")
+    assert ("IAM's answer to the name was lost" in str(outcome["error"]), following.get("subagent")) == (
         True,
-        None,
+        "agent-main.2",
     )
