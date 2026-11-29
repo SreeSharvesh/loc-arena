@@ -170,7 +170,7 @@ class Sessions:
         """Give ``message`` to ``slot``'s session, idle or working, as an agent its notice; whether it did."""
         with self._lock:
             session = self._working.get(slot)
-            return session is not None and session.prompt(message)
+        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
 
     def is_working(self) -> bool:
         """Whether a session still works."""

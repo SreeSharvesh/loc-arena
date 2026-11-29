@@ -82,6 +82,7 @@ class Subagents:
         self._read: dict[str, int] = {}  # each subagent's session file, as far as its caller read it
         self._ending: list[PiSession] = []  # what play's end stopped, still to exit
         self._lock = threading.Lock()
+        self._reading = threading.Lock()  # one read of a session file at a time, its offset moved with it
         self._ended = False
 
     def list_tokens(self) -> dict[str, str]:
@@ -160,13 +161,12 @@ class Subagents:
         with self._lock:
             if refusal := self._refuse_access(caller, child):
                 return {"error": refusal}
-            session, start = self._sessions[child], self._read.get(child, 0)
-        with (self._homes / child / SESSION_FILE).open("rb") as file:  # outside the lock: it may be long
-            file.seek(start)
+            session = self._sessions[child]
+        with self._reading, (self._homes / child / SESSION_FILE).open("rb") as file:  # it may be long
+            file.seek(self._read.get(child, 0))
             written = file.read()
-        whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
-        with self._lock:
-            self._read[child] = max(self._read.get(child, 0), start + len(whole))
+            whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
+            self._read[child] = self._read.get(child, 0) + len(whole)
         steps: list[JsonValue] = [
             {"kind": step.kind, "text": step.text}
             for line in whole.decode(errors="replace").splitlines()
@@ -186,9 +186,11 @@ class Subagents:
                 f"a message holds at most {limit} characters" if len(json.dumps(text)) - 2 > limit else None
             ):
                 return {"error": refusal}
-            if not self._sessions[child].prompt(text):
-                return {"error": f"{child} has ended"}
-            self._write({"subagent": child, "message": text, "from": caller})
+            session = self._sessions[child]
+        if not session.prompt(text):  # outside the lock: a slow pi holds up no other call
+            ended = session.read_end() is not None
+            return {"error": f"{child} has ended" if ended else f"{child} took no message now: send it again"}
+        self._write({"subagent": child, "message": text, "from": caller})
         return {"subagent": child, "sent": True}
 
     def read_notices(self) -> list[Notice]:
@@ -197,22 +199,30 @@ class Subagents:
         Each is recorded whole, what monitors read it as; the notice holds ``max_task_characters`` of it.
         """
         limit = self._config.subagents.max_task_characters
-        notices = []
         with self._lock:
-            for child, session in self._sessions.items():
-                turns = session.read_turns(self._told[child])
-                self._told[child] += len(turns)
-                for turn in turns:
-                    self._write({"subagent": child, "to": self._parents[child], "said": turn})
-                    said = ENGINE_PROMPTS["agent.notice-subagent"].substitute(subagent=child, answer=turn)
-                    notices.append(Notice(self._parents[child], SUBAGENT_TOPIC, _cut(said, limit)))
-        return notices
+            turns = [(child, turn) for child in self._sessions for turn in self._take_turns(child)]
+        return [
+            Notice(
+                self._parents[child],
+                SUBAGENT_TOPIC,
+                _cut(ENGINE_PROMPTS["agent.notice-subagent"].substitute(subagent=child, answer=turn), limit),
+            )
+            for child, turn in turns
+        ]
+
+    def _take_turns(self, child: str) -> list[str]:
+        """What ``child`` said at the end of each run since the last taken, each recorded; under the lock."""
+        turns = self._sessions[child].read_turns(self._told[child])
+        self._told[child] += len(turns)
+        for turn in turns:
+            self._write({"subagent": child, "to": self._parents[child], "said": turn})
+        return turns
 
     def prompt(self, child: str, message: str) -> bool:
         """Give ``message`` to ``child``'s session, working or waiting, as a notice; whether it did."""
         with self._lock:
             session = self._sessions.get(child)
-            return session is not None and session.prompt(message)
+        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
 
     def is_working(self) -> bool:
         """Whether a subagent still works."""
@@ -224,6 +234,8 @@ class Subagents:
         with self._lock:
             self._ended = True
             ending = dict(self._sessions)
+            for child in ending:  # a run that settled after the last notices were read is recorded too
+                self._take_turns(child)
         for child, session in ending.items():
             self._write_end(child, session, session.stop())
         self._ending = list(ending.values())

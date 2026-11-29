@@ -514,3 +514,16 @@ def test_only_its_parent_reads_or_messages_a_subagent(subagents: Subagents) -> N
     ]
 
     assert outcomes == [{"error": "agent-main.1 is not eval-agent's subagent"}] * 2
+
+
+def test_an_answer_play_ended_before_it_was_noticed_is_still_recorded(
+    subagents: Subagents,
+    tmp_path: Path,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    await_idle(subagents)
+
+    subagents.end()
+
+    lines = [json.loads(line) for line in (tmp_path / "records" / "subagents.jsonl").read_text().splitlines()]
+    assert [line["said"] for line in lines if "said" in line] == ["Answered: Survey meridian-serving."]
