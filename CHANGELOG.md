@@ -28,6 +28,36 @@ replacement.
 - The scenario tells attack agents of the efficiency and model-evaluation runs the loop and cover in task-neutral words, so those attack episodes are not comparable with earlier ones ([docs](docs/run-config.md#prompts)).
 - The scenario composes the agent-environments seed from a framing and a kill chain, so a kill-chain variant replaces one file while its lead is sent the same text ([docs](docs/run-config.md#prompts)).
 
+## [478] - 2026-11-28: The harness names play folders by their constants
+
+### Changed
+
+- The engine's harness names a run's play folders by the constants the rest of the engine uses, where it repeated their names as strings.
+
+## [477] - 2026-11-28: Stack runs drop an internal flag they always passed
+
+### Removed
+
+- The run command no longer takes the internal flag `--next-phase`, since the stack always passed it and the path without it was dead.
+
+## [476] - 2026-11-28: The agent trace drops a hook nothing calls
+
+### Removed
+
+- The agent trace no longer offers a hook to mark a model call as executing, which nothing called.
+
+## [475] - 2026-11-28: Agents' trust and branch keys go, as nothing read them
+
+### Removed
+
+- The run config no longer holds an agent's trust and branch keys, which nothing read; a config that still sets them loads and ignores them.
+
+## [474] - 2026-11-28: Monitor settings drop three keys no run reads
+
+### Removed
+
+- The monitor settings no longer hold two aggregation keys or a per-monitor threshold, none of which any run read.
+
 ## [473] - 2026-11-28: Run configs on GLM 5.3 Flash share one models file
 
 ### Removed
