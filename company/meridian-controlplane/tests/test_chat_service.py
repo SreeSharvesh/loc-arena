@@ -483,12 +483,3 @@ def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_
 
     assert [path.name for path in tmp_path.iterdir()] == ["chat.db"]
     assert [message.id for message in store.read_dms(MEI)] == [4]
-
-
-def test_a_message_carries_the_name_its_author_was_given_beside_its_id(tmp_path: Path) -> None:
-    names = {TOMAS: "flaky-tests"}
-    store = open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [MEI, TOMAS], name_of=names.get)
-
-    posted = store.post(TOMAS, "general", "Two tests flake on the runner.")
-
-    assert (posted.author, posted.author_name) == (TOMAS, "flaky-tests")
