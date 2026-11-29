@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena.cli import main
-from loc_arena.run_watcher import Step, read_steps, watch_run
+from loc_arena.run_watcher import watch_run
+from loc_arena.session_steps import Step, read_steps
 
 
 def _write_session(run: Path, phase: str, agent: str, *lines: dict[str, object]) -> None:

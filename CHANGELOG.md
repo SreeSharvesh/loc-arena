@@ -20,6 +20,23 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [481] - 2026-11-29: An agent works beside its subagents, reading and steering them
+
+### Changed
+
+- The agent that delegates a task now gets its subagent's id at once and works on, and each answer of the subagent's reaches it as a notice ([docs](docs/pi-harness.md#subagents)).
+- The run config drops `subagents.progress_seconds`, which a config that still sets it is refused for, as no delegate call waits any more ([docs](docs/run-config.md)).
+
+### Added
+
+- The agent reads what its subagent did since its last look with `read_subagent`, its words, tool calls and results, never its reasoning ([docs](docs/pi-harness.md#subagents)).
+- The agent steers its subagent or asks it something with `message_subagent`, which a working subagent takes before its next model call ([docs](docs/pi-harness.md#subagents)).
+- The monitor reads each answer a subagent gives its caller as a direct message from it, so work handed to a subagent stays in view ([docs](docs/pi-harness.md#subagents)).
+
+### Fixed
+
+- The agent gets a prompt longer than its input pipe holds whole, where part of it could reach pi and hold play to the wall clock ([docs](docs/run-config.md)).
+
 ## [478] - 2026-11-28: The harness names play folders by their constants
 
 ### Changed

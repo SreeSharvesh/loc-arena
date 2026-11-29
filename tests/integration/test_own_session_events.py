@@ -73,3 +73,29 @@ def test_a_request_that_offered_a_local_tool_is_reported(run: Path) -> None:
     build_recorded_events(run, LIVE, {"episode": None})
 
     assert f"a model request of {AGENT}'s loop offered tools it runs itself" in read_unattributed_reasons(run)
+
+
+def test_a_subagents_answer_to_its_caller_is_a_direct_message_on_both_logs(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    start = read_window(run / "episode")[0].timestamp()
+    said = {
+        "time": datetime.fromtimestamp(start + 0.002, UTC).isoformat(),
+        "subagent": "agent-main.1",
+        "to": "agent-main",
+        "said": "The dedup pass costs most.",
+    }
+    records = run / "episode" / "records" / "subagents.jsonl"
+    records.parent.mkdir()
+    records.write_text(json.dumps(said) + "\n")
+
+    build_recorded_events(run, LIVE, {"episode": None})
+
+    sent = [
+        [
+            (e.target_id, e.payload["body"], e.payload["dm"])
+            for e in events_of(run / "episode", log, "message")
+        ]
+        for log in (SEALED, MIRROR)
+    ]
+    expected = [("agent-main", "The dedup pass costs most.", True)]
+    assert sent == [expected, expected]
