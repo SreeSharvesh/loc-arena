@@ -126,6 +126,7 @@ class Subagents:
             if name is not None and (refusal := self._names.take(child, name)):
                 return {"error": refusal}
             self._parents[child] = caller
+            refusal = self._names.register(child)  # before its start is recorded, with the name IAM holds
             delegates = self._depth(child) < self._config.subagents.max_depth
             tools = list_subagent_tools(self._config, agent, [kind], delegates=delegates)
             if caller in self._tools:  # a subagent's own subagent holds no tool its caller lacks
@@ -140,6 +141,8 @@ class Subagents:
             }
             self._write(started | {"task": task, "tools": list(tools)})
             try:
+                if refusal:  # a failed start: its id is used, as any other's
+                    raise ValueError(refusal)
                 episode_key = (
                     (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
                 )
@@ -149,7 +152,11 @@ class Subagents:
                     kind,
                 )  # the gateway allows it its kind's tools alone
                 session = self._launch(Child(child, SecretStr(token), tools, model), caller, kind)
-            except (OSError, KeyError, ValueError) as error:  # its home or its pi could not be set up
+            except (
+                OSError,
+                KeyError,
+                ValueError,
+            ) as error:  # its name, its home or its pi could not be set up
                 self._write(
                     {"subagent": child, "end": {"reason": "failed", "stderr": str(error)}, "answer": ""},
                 )

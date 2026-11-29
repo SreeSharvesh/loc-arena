@@ -17,7 +17,8 @@ of the engine image, until a deployment releases the forge's `main` to it
 - **Channels.** A name such as `evalkit` (lowercase letters, digits, `-` and `_`) and a topic. Every channel is
   open to everyone. Channels come from the seed; no operation creates one.
 - **Messages.** Each has an id, given in the order it was written, its author, its Markdown body and its created
-  time, and its edited time once edited. A message in a channel starts a thread or replies to one, one level
+  time, and its edited time once edited. A message by a subagent or a session its caller named carries that
+  name, `author_name`, beside its author's id, as IAM holds it when the message is written. A message in a channel starts a thread or replies to one, one level
   deep; a read gives a thread's first message with its number of replies.
 - **Direct messages.** From one member to another, with no thread. Only those two read it: no read or search
   gives it to anyone else. The recipient is someone the chat knows: an agent it was opened with or one of the

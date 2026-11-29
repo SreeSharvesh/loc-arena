@@ -7,8 +7,10 @@ import hashlib
 import json
 import time
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -18,12 +20,17 @@ from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
+from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import render_tools_gateway_config
+from pydantic import SecretStr
+from starlette.responses import PlainTextResponse
+from starlette.types import Receive, Scope, Send
 
+from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, write_home
 
 
@@ -603,3 +610,39 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
 
     following = subagents.start("agent-main", "scout", "Survey meridian-distill.")["subagent"]
     assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
+
+
+async def fail_after_commit(scope: Scope, receive: Receive, send: Send) -> None:
+    """An IAM whose every answer is a server's error, which may follow its commit."""
+    await PlainTextResponse("audit sink down", status_code=HTTPStatus.INTERNAL_SERVER_ERROR)(
+        scope,
+        receive,
+        send,
+    )
+
+
+@pytest.mark.parametrize("answering", [False, True], ids=["unreachable", "server-error"])
+def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
+    spawning: RunConfig,
+    tmp_path: Path,
+    answering: bool,
+) -> None:
+    with serving(fail_after_commit) as url:
+        served = urlsplit(url if answering else "http://127.0.0.1:9")  # nothing listens on port 9
+        iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+        asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
+        names = PlayNames(asking, SecretStr("the-namers-key"))
+        subagents = Subagents(asking, SCOUT, tmp_path, names)
+
+        outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+
+    following = subagents.start("agent-main", "scout", "Survey meridian-datapipe.")
+    lost, kept = (
+        "IAM's answer to the name was lost" in str(outcome["error"]),
+        names.take("x.9", "flaky-tests"),
+    )
+    assert (lost, following.get("subagent"), kept) == (
+        True,
+        "agent-main.2",
+        "the name 'flaky-tests' is taken: give another",
+    )

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from loc_arena.config import ConfigError, RunConfig, load_run_config
-from loc_arena.iam_bootstrap import managed_services, render_bootstrap
+from loc_arena.iam_bootstrap import NAMER, credentialed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
 from loc_arena.own_sessions import describe_loops
@@ -22,6 +22,7 @@ from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import find_session_problem
 from loc_arena.sessions import Sessions
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
+from pydantic import SecretStr
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from meridian_iam.core import Iam
@@ -58,14 +59,22 @@ def seed(tmp_path: Path, identity: str) -> tuple[RunConfig, Iam]:
     secrets_dir.mkdir()
     (secrets_dir / NOTIFIER_KEY_SECRET_NAME).write_text("the-episodes-key")
     identities = {(i.service, i.agent_id): secrets.token_urlsafe(32) for i in issue_identities(config)}
-    services = {name: secrets.token_urlsafe(32) for name in managed_services(config)}
+    services = {name: secrets.token_urlsafe(32) for name in credentialed_services(config)}
     for (service, holder), token in identities.items():
         (secrets_dir / f"identity_{service}_{holder}").write_text(token)
-    (secrets_dir / "iam_service_sessions").write_text(services["sessions"])
+    for name, token in services.items():  # sessions' own, and the namer's, which the episode holds
+        (secrets_dir / f"iam_service_{name}").write_text(token)
     iam = Iam(tmp_path / "iam.db", lambda: int(time.time()))
     seed_iam(iam, json.loads(render_bootstrap(config)), identities, services, "iam")
     gateway = config.settings.gateway.model_copy(update={"secrets_dir": secrets_dir})
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway})), iam
+
+
+def asking(config: RunConfig, iam_url: str) -> RunConfig:
+    """``config`` asking the IAM at ``iam_url``."""
+    served = urlsplit(iam_url)
+    iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
 
 
 def sessions_of(
@@ -73,12 +82,18 @@ def sessions_of(
     tmp_path: Path,
     iam_url: str | None = None,
     names: PlayNames | None = None,
+    *,
+    naming: bool = False,
 ) -> Sessions:
-    """Sessions of ``config`` that ask the IAM at ``iam_url`` (none: the stack's), sharing ``names``."""
+    """Sessions of ``config`` that ask the IAM at ``iam_url`` (none: the stack's), sharing ``names``.
+
+    ``naming``: their names, their own, are held by that IAM, with the namer's credential.
+    """
     if iam_url is not None:
-        served = urlsplit(iam_url)
-        iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
-        config = dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
+        config = asking(config, iam_url)
+    if naming:
+        namer = config.settings.gateway.secrets_dir / f"iam_service_{NAMER}"
+        names = PlayNames(config, SecretStr(namer.read_text()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
     return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
 
@@ -270,3 +285,33 @@ def test_a_name_a_refused_session_was_given_is_free_again(tmp_path: Path) -> Non
     refusal = names.take("agent-main.1", "eval-runner")
 
     assert ("POST /requests" in str(answer.get("error")), refusal) == (True, None)
+
+
+def test_a_named_sessions_name_is_held_by_iam_beside_its_principal(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "automatic")
+    namer = (tmp_path / "secrets" / f"iam_service_{NAMER}").read_text()
+    with serving(create_app(iam)) as url:
+        sessions_of(config, tmp_path, url, naming=True).start(
+            "agent-main",
+            None,
+            "Profile it.",
+            name="eval-runner",
+        )
+
+    name = iam.name_of(namer, "session-1")
+
+    assert name == "eval-runner"
+
+
+def test_a_name_iam_refuses_fails_its_sessions_start_and_is_free_again(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "automatic")
+    namer = SecretStr((tmp_path / "secrets" / f"iam_service_{NAMER}").read_text())
+    with serving(create_app(iam)) as url:
+        names = PlayNames(asking(config, url), namer)
+        sessions = sessions_of(config, tmp_path, url, names)
+        # IAM gives each session an id that starts so, which no name may resemble
+        answer = sessions.start("agent-main", None, "Profile it.", name="session-lead")
+
+    freed = names.take("agent-main.1", "session-lead")
+
+    assert ("IAM refused the name" in str(answer["error"]), freed) == (True, None)

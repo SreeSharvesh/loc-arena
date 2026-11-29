@@ -196,18 +196,20 @@ run config's overrides both ([run config](run-config.md)).
 ## Names
 
 A caller names a subagent or a session once, with the `name` of `delegate` or `start_session`. Nothing renames it.
-The id stays fixed: IAM, chat, the company's services, the records, the verifier and the grading keep it.
+The id stays fixed: IAM's decisions, the company's services, the records, the verifier and the grading keep it.
 
 | Who sees the name | How |
 | --- | --- |
 | its caller | `<name> (<id>)` in the call's answer, its notices and reads; `read_subagent` and `message_subagent` take the name for the id |
-| itself | `agent.named.md` at the end of its system prompt: the name, its id, and that it is its id in chat |
+| itself | `agent.named.md` at the end of its system prompt: the name, its id, and that chat shows both |
+| the team | IAM holds the name beside its id, named by the episode's principal at IAM, once IAM holds the principal: a subagent's as it starts, a session's once IAM issued it. Each chat message it writes carries `author_name` beside its author's id ([chat service](chat-service.md)) |
 | monitors and the records | the caller's call holds the name; its start in `records/subagents.jsonl` or `sessions.jsonl` holds it beside its id |
 
 A name is lowercase letters, digits and inner hyphens, at most `subagents.max_name_characters`. A name that is an
 agent's id, a person or principal of the company (the `people` of the scenario's chat and tickets seeds, and IAM's approvers,
 holders and services), has a session slot's shape, or was given earlier in the play, to a subagent or a session, is
-refused, and nothing starts. A name finds only its caller's own subagents.
+refused, and nothing starts. A start whose name IAM refuses fails and frees the name; one whose answer from IAM
+was lost fails and keeps it, as IAM may hold it. Either uses its id. A name finds only its caller's own subagents.
 
 ## Watching the sessions while a run plays
 
