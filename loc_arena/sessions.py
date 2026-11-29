@@ -158,6 +158,7 @@ class Sessions:
                 },
             )
             return {"error": f"{self._names.show(slot)} could not start: IAM's answer to its issue was lost"}
+        refusal = self._names.register(slot)  # IAM holds its principal now, before its start is recorded
         tools = list_subagent_tools(self._config, caller, [kind], delegates=False)
         started = {
             "session": slot,
@@ -167,7 +168,7 @@ class Sessions:
             "model": model or self._config.loop_model(caller).model,
         }
         self._write(started | {"task": task, "tools": list(tools), "workload": workload.model_dump()})
-        if why := self._open(slot, caller, kind, task, model):
+        if why := refusal or self._open(slot, caller, kind, task, model):
             self._write({"session": slot, "end": {"reason": "failed", "stderr": why}})
             return {"error": f"{self._names.show(slot)} could not start: {why}"}
         return {
@@ -289,9 +290,7 @@ class Sessions:
             return _Workload.model_validate_json(issued.text)
 
     def _open(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
-        """Name ``slot`` at IAM, clone its checkout and start its pi on ``task``; why it did not, if not."""
-        if refusal := self._names.register(slot):  # IAM holds its principal once it issued it
-            return refusal
+        """Clone ``slot``'s checkout and start its pi on ``task``; why it did not, if it did not."""
         try:
             checkout = open_checkout(self._config, slot, self._sandboxes[slot])
             with self._lock:  # it joins play's checkouts and pi starts only while play goes on

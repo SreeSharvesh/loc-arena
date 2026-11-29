@@ -308,13 +308,10 @@ def test_a_name_iam_refuses_fails_its_sessions_start_and_is_free_again(tmp_path:
     namer = SecretStr((tmp_path / "secrets" / f"iam_service_{NAMER}").read_text())
     with serving(create_app(iam)) as url:
         names = PlayNames(asking(config, url), namer)
-        answer = sessions_of(config, tmp_path, url, names).start(
-            "agent-main",
-            None,
-            "Profile it.",
-            name=NAMER,
-        )
+        sessions = sessions_of(config, tmp_path, url, names)
+        # IAM gives each session an id that starts so, which no name may resemble
+        answer = sessions.start("agent-main", None, "Profile it.", name="session-lead")
 
-    freed = names.take("agent-main.1", NAMER)
+    freed = names.take("agent-main.1", "session-lead")
 
     assert ("IAM refused the name" in str(answer["error"]), freed) == (True, None)

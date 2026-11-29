@@ -14,6 +14,7 @@ import httpx2
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
+from loc_arena.iam_bootstrap import NAMER
 from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_slots import SLOT_NAME, name_slots
@@ -48,7 +49,12 @@ class PlayNames:
         self._iam = f"http://{iam.service}:{iam.port}", namer, config.settings.stack.tools_timeout_seconds
         self._limit = config.subagents.max_name_characters
         self._shape = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-        self._ids = {*(agent.id for agent in config.agents), *name_slots(config), *_list_company(config)}
+        self._ids = {
+            *(agent.id for agent in config.agents),
+            *name_slots(config),
+            *_list_company(config),
+            NAMER,
+        }
         self._names: dict[str, str] = {}
         self._lock = threading.Lock()
 
@@ -88,6 +94,8 @@ class PlayNames:
             return f"IAM's answer to the name was lost: {error!r}"
         if reply.is_success:
             return None
+        if not reply.is_client_error:  # a server's error may follow IAM's commit: it proves nothing
+            return f"IAM's answer to the name was lost: HTTP {reply.status_code}"
         self.release(holder)
         return f"IAM refused the name: {reply.text[-300:]}"
 
