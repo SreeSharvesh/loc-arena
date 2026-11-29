@@ -114,6 +114,11 @@ class Bootstrap(Base):
             self._resource(db, issuer)
             db.execute("INSERT INTO workload_names VALUES (?, ?)", (issuer, prefix))
 
+    def allow_naming(self, principal: str) -> None:
+        """Let ``principal`` name subagents and workloads, each once (``name_principal``)."""
+        with self._tx() as db:
+            db.execute("INSERT INTO namers VALUES (?)", (principal,))
+
     def allow_delegation(self, issuer: str, delegable: Mapping[str, Iterable[str]]) -> None:
         """Let the service bound to resource ``issuer`` give workloads it issues these permissions.
 

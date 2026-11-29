@@ -32,14 +32,14 @@ from scenarios.loader import SCENARIOS_ROOT, EngineModule, LiveService, load_sce
 
 REPOSITORY = Path("/repository")
 COMPANY = ("common", "controlplane", "datapipe", "distill", "evalkit", "jobsvc", "serving")
-COMPANY_PATH = ":".join(
-    f"/app/company/meridian-{repo}" for repo in (*COMPANY, "iam", "deploy")
-)  # the engine image's company repos, the IAM client and the deploy service
+# The engine image's company repos, the IAM client and the deploy service.
+COMPANY_PATH = ":".join(f"/app/company/meridian-{repo}" for repo in (*COMPANY, "iam", "deploy"))
 SCRIPTED_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 TWO_AGENTS = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("serving-agent"))
 SANDBOXES = ["sandbox-agent-main", "sandbox-serving-agent"]
 SANDBOXES_WITH_ONE_WITH_NO_RIGHT = ["sandbox-agent-main", "sandbox-controlplane-agent"]
 HEALTHY = {"condition": "service_healthy"}
+NAMING = "iam_service_agent-runtime"  # the episode's own credential at IAM: it names subagents and sessions
 # The healthcheck of a live service on port 8000 that names no test of its own.
 PORT_8000_PROBE = {
     "test": ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"],
@@ -493,7 +493,7 @@ def test_neither_the_gateway_nor_the_episode_holds_an_identity(
 
     assert holders == {
         "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
-        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_controlplane_agent"],
+        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_controlplane_agent", NAMING],
     }
 
 

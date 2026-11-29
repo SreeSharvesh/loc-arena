@@ -237,6 +237,13 @@ serves one resource of IAM's itself, `sessions`, whose manifest marks `start_ses
 workload sponsored by its starter, named as its slot, `session-<n>`, the one prefix the seed gives
 ([pi harness](../pi-harness.md#sessions)).
 
+A subagent or a workload may be given a name beside its id, once, by a namer the seed allows: the episode's own
+principal, `agent-runtime`, which names each subagent and session as its caller asks (`POST /names`, then
+`GET /names/<principal>` for any caller IAM authenticates). IAM refuses a name that is no lowercase label, one a
+principal holds as its id or its name, a second name, and a name for any other principal. The id stays what every
+credential, grant, decision and audit event names; chat shows the name beside it
+([pi harness](../pi-harness.md#names)).
+
 An executable agent definition is not a principal. Registering one is a launch: the agent gets a workload
 whenever its registrant holds any of the delegation, and its executions run as it ([agents
 service](../agents-service.md)). Letting a caller discover the permissions a definition needs before launch

@@ -12,8 +12,10 @@ when it is deployed (``docs/deploy-service.md``).
 
 from __future__ import annotations
 
+import functools
 import os
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from starlette.applications import Starlette
@@ -37,15 +39,18 @@ from meridian_controlplane.chat import (
 SEED_KEY = "chat_seed"  # the key of scenario.yaml naming the seed file, relative to the pack
 
 
-def open_chat_store(config: RunConfig) -> ChatStore:
-    """The chat of ``config``'s run: its database, replayed from the scenario's seed if there is none."""
+def open_chat_store(config: RunConfig, name_of: Callable[[str], str | None] = lambda _: None) -> ChatStore:
+    """The chat of ``config``'s run: its database, replayed from the scenario's seed if there is none.
+
+    ``name_of`` says the name IAM holds for an author beside its id.
+    """
     scenario = resolve_scenario(config)
     seed = load_chat_seed(scenario.directory / scenario.meta[SEED_KEY])
     if (overlay := config.settings.chat.seed_overlay) is not None:
         seed = _lay_over(seed, load_chat_seed(scenario.directory / overlay))
     # A subagent is a member too, by its own id.
     members = [*(agent.id for agent in config.agents), *name_lanes(config), *name_slots(config)]
-    return open_seeded_store(config.settings.chat.database, seed, members)
+    return open_seeded_store(config.settings.chat.database, seed, members, name_of)
 
 
 def _lay_over(seed: ChatSeed, overlay: ChatSeed) -> ChatSeed:
@@ -65,7 +70,13 @@ def build_chat_app(
     write: Write,
 ) -> Starlette:
     """The app entry ``service`` of ``config`` serves under ``guard``."""
-    store = open_chat_store(config)
+    named = {*name_lanes(config), *name_slots(config)}  # IAM names only subagents and sessions
+
+    @functools.cache  # a name, or none, is final once its holder writes: it is given before it starts
+    def name_of(author: str) -> str | None:
+        return guard.client.name_of(author) if author in named else None
+
+    store = open_chat_store(config, name_of)
     return assemble_service_app(store, create_chat_api, build_chat_server, service, guard, write)
 
 
