@@ -651,7 +651,7 @@ def test_the_tools_gateway_allows_each_agent_exactly_the_tools_its_run_config_li
     rules = route["policies"]["mcpAuthorization"]
 
     workspace = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS])  # every agent's bash, file and notice tools
-    spawner = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS, "delegate"])  # agent-main's scope lets it delegate
+    spawner = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent"])
     assert rules == {
         "rules": [
             {

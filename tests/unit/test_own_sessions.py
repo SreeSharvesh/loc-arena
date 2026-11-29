@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,13 +16,13 @@ from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     TASK,
-    SessionEnd,
     brief_loop,
     describe_loops,
     loop_working_directory,
     play_sessions,
     record_session_ends,
 )
+from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
 from loc_arena.tool_records import append_to
@@ -416,3 +417,21 @@ def test_each_sessions_end_is_recorded_with_its_reason(tmp_path: Path) -> None:
         "agent-main": {"reason": "ceiling", "exit_code": None, "stderr": "late"},
         "eval-agent": {"reason": "finished", "exit_code": 0, "stderr": ""},
     }
+
+
+def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "pi"
+    write_home(home)
+    environment = {"PATH": os.environ["PATH"], "HOME": str(home)}
+    session = PiSession(["pi"], home, home, environment, config.settings.pi.prompt_write_seconds)
+    messages = ["é" * 17000, "Which stage costs most?"]  # the first is 102 kB on the line pi reads
+
+    sent = [session.prompt(message) for message in messages]
+
+    deadline = monotonic() + 10
+    while (not (home / "runs").exists() or len(inputs_of(home)) < len(messages)) and monotonic() < deadline:
+        threading.Event().wait(0.1)
+    assert (sent, inputs_of(home)) == ([True, True], messages)

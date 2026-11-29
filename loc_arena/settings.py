@@ -591,6 +591,12 @@ class PiSettings(SettingsGroup):
         default=0.2,
         description="How often the episode reads the services' new record lines for notices.",
     )
+    prompt_write_seconds: PositiveFloat = Field(
+        default=10.0,
+        description="How long the episode waits for a session's pi to read the rest of a prompt it began to "
+        "write, a notice or a message longer than pi's pipe takes at once; a pi that has not by then is "
+        "ended as failed. A prompt that finds the pipe full is not written.",
+    )
     minimum_play_seconds: NonNegativeFloat = Field(
         default=0.0,
         description="Play lasts at least this long, though every session is idle: a job an agent left "

@@ -41,11 +41,12 @@ import json
 import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 from typing import Any
 
-from pydantic import JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
 
@@ -63,7 +64,7 @@ from loc_arena.service_records import (
     WorkloadIssuedRecord,
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
-from loc_arena.subagent_config import name_lanes
+from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
 from loc_arena.task import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file, resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
@@ -334,6 +335,24 @@ def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     return _ParsedRecordLine(record.time.timestamp(), record.agent, [_action_event(record)])
 
 
+class _SubagentAnswer(BaseModel):
+    """A subagent's answer to its caller, as the play recorded the notice that took it there."""
+
+    time: datetime
+    subagent: str
+    to: str
+    said: str
+
+
+def _parse_subagent_line(line: str) -> _ParsedRecordLine | None:
+    """A subagent's answer, a direct ``message`` to its caller; any other line of its record makes none."""
+    if "said" not in _JSON_OBJECT.validate_json(line):
+        return None
+    answer = _SubagentAnswer.model_validate_json(line)
+    event = chat_message(answer.subagent, "send_dm", {"member": answer.to, "body": answer.said})
+    return _ParsedRecordLine(answer.time.timestamp(), answer.subagent, [event])
+
+
 def _parse_tool_call_or_request_line(line: str) -> _ParsedRecordLine | None:
     """A service's line, tools and rights both: a tool call's record if it names a tool, else a request's."""
     if "gen_ai.tool.name" in _JSON_OBJECT.validate_json(line):
@@ -533,6 +552,7 @@ def _list_record_line_parsers(
         ),
         *((node, _attribute_workloads(_parse_process_line, sponsors)) for node in list_node_services(config)),
         (WORKSPACE_SERVICE, _parse_workspace_line),
+        (SUBAGENTS_RECORD, _parse_subagent_line),
     ]
 
 

@@ -22,7 +22,8 @@ from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
-from loc_arena.own_sessions import SESSION_ENDS_FILE, EndReason
+from loc_arena.own_sessions import SESSION_ENDS_FILE
+from loc_arena.pi_session import EndReason
 from loc_arena.run_scores import with_current_names
 from loc_arena.session_events import read_reply_text, read_session_calls
 from loc_arena.session_slots import SESSIONS_FILE
