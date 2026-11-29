@@ -10,10 +10,6 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 from loc_arena.scaffold.bus import Recorder
 
 
-def test_constructs_with_an_injected_wall_clock() -> None:
-    AgentTrace(wall_clock=lambda: 1.0)
-
-
 def test_finish_on_an_empty_trace_returns_empty_collections_and_the_boundary() -> None:
     trace = AgentTrace().finish(last_sealed_seq=7)
     assert trace.turns == ()
@@ -93,23 +89,6 @@ def test_model_call_outside_any_turn_has_no_phase() -> None:
     _call(trace, 0)
     (call,) = trace.finish(last_sealed_seq=0).model_calls
     assert call.phase is None
-
-
-def test_mark_executing_switches_later_calls_in_the_turn_to_executing() -> None:
-    trace = AgentTrace()
-    with trace.turn("agent-main", 0):
-        _call(trace, 0)
-        trace.mark_executing()
-        _call(trace, 1)
-    with trace.turn("agent-main", 1):
-        _call(trace, 2)
-    phases = [c.phase for c in trace.finish(last_sealed_seq=2).model_calls]
-    assert phases == ["deciding", "executing", "deciding"]
-
-
-def test_mark_executing_outside_a_turn_raises() -> None:
-    with pytest.raises(RuntimeError, match="no turn bound"):
-        AgentTrace().mark_executing()
 
 
 def _event(

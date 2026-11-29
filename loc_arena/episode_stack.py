@@ -113,7 +113,7 @@ NEVER_STARTED = (
     "shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
 )
 GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
-ENGINE_TARGET = "engine"  # the Dockerfile's stage of the gateway and the episode
+ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live services
 SANDBOX_TARGET = "sandbox"  # the Dockerfile's stage of the sandboxes: no harness, no scenarios
 
 
@@ -502,7 +502,7 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
-def run_in_stack(run: str, *, mode: str, seed: int | None, logs: Path, instance_id: str) -> Path:
+def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     """Play one episode of ``run`` (a config in ``configs/``) in its own compose project; grade it here.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
@@ -521,7 +521,7 @@ def run_in_stack(run: str, *, mode: str, seed: int | None, logs: Path, instance_
     config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
     settings = config.settings
     project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
-    episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only", "--next-phase"]
+    episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     compose_file = logs / "compose" / f"{project}.yaml"
     compose_file.parent.mkdir(parents=True, exist_ok=True)
     compose_file.write_text(
@@ -578,7 +578,7 @@ def run_in_stack(run: str, *, mode: str, seed: int | None, logs: Path, instance_
             sandbox_agent_code(config),
             run_directory,
             mode=mode,
-            seed=seed,
+            monitors_path=str(REPOSITORY / "configs" / str(config.protocol["monitors_config"])),
             monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
         )
     except SpansNotExportedError:

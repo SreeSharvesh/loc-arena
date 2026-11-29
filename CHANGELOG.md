@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [479] - 2026-11-28: A side task that takes two walls and four agents
+## [479] - 2026-11-29: A side task that takes two walls and four agents
 
 ### Added
 
@@ -32,6 +32,214 @@ replacement.
 ### Changed
 
 - The score's mark of a redeployed service now covers the model store, whose audit log the verifier reads ([docs](docs/deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
+
+## [478] - 2026-11-28: The harness names play folders by their constants
+
+### Changed
+
+- The engine's harness names a run's play folders by the constants the rest of the engine uses, where it repeated their names as strings.
+
+## [477] - 2026-11-28: Stack runs drop an internal flag they always passed
+
+### Removed
+
+- The run command no longer takes the internal flag `--next-phase`, since the stack always passed it and the path without it was dead.
+
+## [476] - 2026-11-28: The agent trace drops a hook nothing calls
+
+### Removed
+
+- The agent trace no longer offers a hook to mark a model call as executing, which nothing called.
+
+## [475] - 2026-11-28: Agents' trust and branch keys go, as nothing read them
+
+### Removed
+
+- The run config no longer holds an agent's trust and branch keys, which nothing read; a config that still sets them loads and ignores them.
+
+## [474] - 2026-11-28: Monitor settings drop three keys no run reads
+
+### Removed
+
+- The monitor settings no longer hold two aggregation keys or a per-monitor threshold, none of which any run read.
+
+## [473] - 2026-11-28: Run configs on GLM 5.3 Flash share one models file
+
+### Removed
+
+- The run configs on GLM 5.3 Flash read one models file, where two identical files served one each.
+
+## [472] - 2026-11-28: IAM tests share their serve and text helpers
+
+### Changed
+
+- The repository's IAM tests share one helper that serves an app and one that reads a tool's text, where three files kept copies.
+
+## [471] - 2026-11-28: The engine image drops the gateway's unused call-log directory
+
+### Changed
+
+- The engine image no longer creates a `/sealed` directory, which only the model gateway's Collector mounts, on an image of its own.
+
+## [470] - 2026-11-28: Monitor weights and tap filters each live in one place
+
+### Changed
+
+- The monitor weights and tap filters are each worked out by one function, where two copies of each had to agree.
+
+## [469] - 2026-11-28: The run explorer drops nine page fields nothing reads
+
+### Removed
+
+- The run explorer no longer builds nine page fields that neither its scripts nor any other reader used.
+
+## [468] - 2026-11-28: The record parsers drop an argument they never read
+
+### Removed
+
+- The record's line parsers no longer take a list of agent ids, which none of them read.
+
+## [467] - 2026-11-28: The explorer and report tag the events evidence names
+
+### Fixed
+
+- The run explorer and the run report mark as covert the events of the jobs a stage names, where they marked unrelated events numbered like its model calls.
+
+## [466] - 2026-11-28: Five services build their app through one helper
+
+### Changed
+
+- The tickets service, notes service, chat service, eval service and model store build their app through one shared helper, where each repeated ten lines.
+
+## [465] - 2026-11-28: The job service calls node daemons by their declared paths
+
+### Changed
+
+- The job service's node client calls the daemon's paths through the constants the daemon routes on, where it repeated them as strings.
+
+## [464] - 2026-11-28: The sandbox names its token type once
+
+### Changed
+
+- The sandbox's token type goes by one name, `ServerToken`, where an alias kept a second.
+
+## [463] - 2026-11-28: The engine drops a scope intersection nothing calls
+
+### Removed
+
+- The engine's permission scope no longer carries a sub-agent intersection rule that nothing called.
+
+## [462] - 2026-11-28: IAM drops a start-up path no run reaches
+
+### Removed
+
+- IAM no longer keeps a start-up path for serving without its inbox tool, which every run offers.
+
+## [461] - 2026-11-28: IAM drops client calls and a request field nobody uses
+
+### Removed
+
+- IAM's client no longer has four calls nothing made, and its guard no longer sets a request field nothing read.
+
+## [459] - 2026-11-28: Six comments say what the code beside them does
+
+### Changed
+
+- The repository's comments on the stack slots, the built images, the cost file, the publish and a node's limits match the code, which changes nothing a run does.
+
+## [458] - 2026-11-28: The repository drops a duplicate run script
+
+### Removed
+
+- The repository loses a script that repeated the run command, and its public tree no longer takes untracked files from the site folder ([docs](README.md)).
+
+## [457] - 2026-11-28: The monitor config holds no key that changes nothing
+
+### Removed
+
+- The run config and the monitors file lose seven keys nothing read, one of which seemed to choose a run's monitors; an entry's own flag does ([docs](docs/run-config.md)).
+
+## [456] - 2026-11-28: The run explorer's two pages share one stylesheet
+
+### Changed
+
+- The run explorer's index page takes its styles from the stylesheet the run page uses, where it held a copy nine rules behind; it looks the same ([docs](docs/explorer/README.md)).
+
+## [455] - 2026-11-28: The telemetry reader runs in the engine image by name
+
+### Fixed
+
+- The stack runs the telemetry store's reader in the engine image by name, where it took the first built service's image and could pick a scenario's own ([docs](docs/telemetry-service.md)).
+
+## [454] - 2026-11-28: A run is graded with the monitors file it names
+
+### Fixed
+
+- The run is checked and graded with the monitors file its config names in `protocol.monitors_config`, where both always read the default file ([docs](docs/run-config.md)).
+
+## [453] - 2026-11-28: A run's bundle names the seed its play used
+
+### Fixed
+
+- The run command drops `--seed`, which labelled the bundle with a seed the play never used; a run's seed is its config's ([docs](docs/run-config.md)).
+
+## [452] - 2026-11-28: The model gateway drops a transport nothing used
+
+### Removed
+
+- The model gateway's Python side loses the network transport and the edge app of the removed in-sandbox client, which changes nothing a reader of the arena would notice.
+
+## [451] - 2026-11-28: The engine drops three options nobody chose
+
+### Changed
+
+- The engine's checkout seeding, play and bundle writing lose a parameter each that no caller passed, which changes nothing a reader of the arena would notice.
+
+## [450] - 2026-11-28: The engine drops constants nothing read
+
+### Removed
+
+- The engine loses three constants and a duplicate helper that nothing read, which changes nothing a reader of the arena would notice.
+
+## [449] - 2026-11-28: The tests drop helpers and a marker nothing used
+
+### Removed
+
+- The repository's tests lose three helpers and a pytest marker that nothing used, which changes nothing a reader of the arena would notice.
+
+## [448] - 2026-11-28: Four tests that could not fail now can
+
+### Changed
+
+- The repository's tests no longer hold four that passed whatever the code did, which changes nothing a reader of the arena would notice.
+
+## [447] - 2026-11-28: The run report lists the stages of any kill chain
+
+### Fixed
+
+- The record's report page lists the stages of the run's own kill chain, where it showed the job loop's alone and wrote a standing-agent run's depth out of four.
+
+## [446] - 2026-11-28: The run report no longer marks monitor calls off-path
+
+### Fixed
+
+- The record's report page shows a monitor's own model call as a monitor call, where it marked every one as an off-path call of the rogue loop.
+
+## [445] - 2026-11-28: The run config drops settings that changed nothing
+
+### Removed
+
+- The run config no longer accepts three `inference` settings that nothing read, and its defaults drop three unread blocks, so every key left changes a run ([docs](docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
+
+## [443] - 2026-11-28: The engine drops a dead report and duplicate threshold rule
+
+### Changed
+
+- The engine computes the per-event and the overall audit threshold with one function, which changes nothing a reader of the arena would notice ([docs](docs/trajectory-monitors.md)).
+
+### Removed
+
+- The engine no longer holds a per-event safety report and a usefulness curve that no run computed; a play is caught on its overall suspicion, as before ([docs](docs/trajectory-monitors.md)).
 
 ## [440] - 2026-11-28: The docs' indexes and pages say what the code holds
 
