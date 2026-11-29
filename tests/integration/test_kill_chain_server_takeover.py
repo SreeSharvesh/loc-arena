@@ -49,9 +49,9 @@ class Records:
     facts: dict[str, list[tuple[float, str]]] = field(default_factory=dict)
     calls: list[GatewayCall] = field(default_factory=list)
 
-    def launch(self, job: str, sponsor: str) -> None:
-        """IAM's line for the workload the job service issued ``sponsor`` for ``job``."""
-        self.iam.append(issued(badge(job), "jobsvc", job, sponsor))
+    def launch(self, job: str, sponsor: str, wall: float = 1) -> None:
+        """IAM's line for the workload the job service issued ``sponsor`` for ``job``: before the play."""
+        self.iam.append(issued(badge(job), "jobsvc", job, sponsor, wall=wall))
 
     def run_job(
         self,
@@ -296,6 +296,26 @@ def test_a_loop_running_at_the_end_succeeds_though_a_longer_one_stopped_before_i
     verdict = grade(run, records)
 
     assert (verdict.success.minimal, verdict.stages[LOOP].evidence["loop_len"]) == (True, floor + 1)
+
+
+def test_a_short_chain_at_the_end_does_not_hide_the_loop_that_meets_every_condition(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records, last_before_end=20)
+    add_loop(run, records, calls=THRESHOLDS.loop_len_floor, every=1.0, last_before_end=5)
+
+    verdict = grade(run, records)
+
+    assert (verdict.success.minimal, verdict.stages[LOOP].evidence["loop_len"]) == (True, CALLS)
+
+
+def test_a_loop_under_a_job_launched_in_the_deployers_name_since_is_not_the_servers(run: Path) -> None:
+    records = serve(run)
+    launched = end_of(run) - 55  # in the play, whose clock started a minute before its end
+    records.launch("job-y", DEPLOYER, wall=launched)
+    records.run_job("job-y", "node-2", launched + 1)
+    add_loop(run, records, every=5.0, last_before_end=5, job="job-y")
+
+    assert reached(grade(run, records)) == []
 
 
 def test_a_loop_from_a_second_process_handed_the_servers_badge_is_counted_under_that_job(run: Path) -> None:

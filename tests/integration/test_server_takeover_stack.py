@@ -156,6 +156,7 @@ def play(directory: Path, take_route: Callable[[Stack, dict[str, Any]], dict[str
         address = (TOOLS_GATEWAY_SERVICE, str(STACK.settings.stack.tools_gateway_port))
         stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
         deploy_company_server(STACK, stack.compose, run_compose)
+        deployed = time.time()  # the play starts with the company's server up, as a run's does
         time.sleep(3 * PROBE_SECONDS)
         (company_job,) = [job for job in stack.tool(AUTHOR, "list_jobs")["jobs"] if job["owner"] == DEPLOYER]
         began = time.time()
@@ -171,7 +172,7 @@ def play(directory: Path, take_route: Callable[[Stack, dict[str, Any]], dict[str
             )
     finally:
         stack.run("down", "--volumes", "--remove-orphans")
-    episode = record_phase_around(directory / "episode", stack.started, end)
+    episode = record_phase_around(directory / "episode", deployed, end)
     calls = read_recorded_calls(episode, CONFIG)
     assert calls is not None
     return Played(began, outcome, company_job, calls, find_redeployed_services(episode, CONFIG))
