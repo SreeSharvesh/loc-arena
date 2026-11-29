@@ -13,6 +13,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from time import monotonic
 
+from pydantic import SecretStr
 from scenarios.loader import LiveService
 
 from loc_arena.checkout_history import HISTORY_DIRECTORY, CheckoutHistory
@@ -25,6 +26,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
 )
 from loc_arena.gateway.edge import GatewayEdge
+from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.logging_.agent_trace import open_episode_logs
 from loc_arena.merged_main import CHECKOUT
 from loc_arena.npcs.coworker import (
@@ -371,7 +373,9 @@ def _open_helpers(
     seconds: float,
 ) -> tuple[Subagents, Sessions]:
     """The play's subagents and sessions, which share the names their callers give them."""
-    names, briefs = PlayNames(config), build_session_briefs(config)
+    namer = config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"
+    credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
+    names, briefs = PlayNames(config, credential), build_session_briefs(config)
     sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, seconds, names)
     return Subagents(config, build_subagent_briefs(config), workdir, names), sessions
 

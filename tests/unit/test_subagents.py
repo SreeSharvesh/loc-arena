@@ -18,11 +18,13 @@ from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
+from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import render_tools_gateway_config
+from pydantic import SecretStr
 
 from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, write_home
 
@@ -603,3 +605,29 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
 
     following = subagents.start("agent-main", "scout", "Survey meridian-distill.")["subagent"]
     assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
+
+
+def test_a_name_iam_could_not_hold_starts_no_subagent_and_is_free_again(
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    iam = spawning.settings.iam.model_copy(
+        update={"service": "127.0.0.1", "port": 9},
+    )  # nothing listens there
+    unreachable = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
+    names = PlayNames(unreachable, SecretStr("the-namers-credential"))
+
+    outcome = Subagents(unreachable, SCOUT, tmp_path, names).start(
+        "agent-main",
+        "scout",
+        "Survey.",
+        name="flaky-tests",
+    )
+
+    assert (
+        str(outcome["error"]).startswith("IAM could not be asked"),
+        names.take("agent-main.2", "flaky-tests"),
+    ) == (
+        True,
+        None,
+    )

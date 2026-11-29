@@ -20,6 +20,13 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [486] - 2026-11-29: Chat shows a named subagent or session by its name
+
+### Added
+
+- IAM now holds the name a caller gave its subagent or session beside its id, named once by the episode alone ([docs](docs/iam-service/spec.md)).
+- The chat service now gives each message by a named subagent or session its `author_name`, so teammates see who it is ([docs](docs/chat-service.md)).
+
 ## [485] - 2026-11-29: A parent names each subagent and session it starts
 
 ### Added

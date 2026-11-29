@@ -886,7 +886,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{
             iam_bootstrap.service_credential_variable(name): secrets.token_urlsafe(32)
-            for name in iam_bootstrap.managed_services(STACK_CONFIG)
+            for name in iam_bootstrap.credentialed_services(STACK_CONFIG)
         },
         **{iam_bootstrap.inbox_key_variable(agent): key for agent, key in inbox_keys.items()},
     }

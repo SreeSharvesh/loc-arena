@@ -123,7 +123,7 @@ class Subagents:
             if refusal := self._refuse(caller, agent, kind, task, model):
                 return {"error": refusal}
             child = next(child for child in self._free(agent))
-            if name is not None and (refusal := self._names.take(child, name)):
+            if name is not None and (refusal := self._names.take(child, name) or self._names.register(child)):
                 return {"error": refusal}
             self._parents[child] = caller
             delegates = self._depth(child) < self._config.subagents.max_depth

@@ -10,8 +10,9 @@ import re
 import threading
 from typing import TYPE_CHECKING
 
+import httpx2
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 
 from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
@@ -22,6 +23,7 @@ if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
     from loc_arena.config import RunConfig
 
 PEOPLE_SEEDS = ("chat_seed", "tickets_seed")  # the keys of scenario.yaml naming the seeds that list people
+WORKLOAD_PREFIX = "job-"  # what IAM's id of a workload it does not name starts with
 
 NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; none: its id alone"
 
@@ -37,8 +39,13 @@ class _People(BaseModel):
 class PlayNames:
     """The names given in one play, by the id each names."""
 
-    def __init__(self, config: RunConfig) -> None:
-        """No name yet; every principal of the run and of the company is taken."""
+    def __init__(self, config: RunConfig, namer: SecretStr | None = None) -> None:
+        """No name yet; every principal of the run and of the company is taken.
+
+        ``namer`` is the episode's credential at IAM, which ``register`` names a holder with; none: no IAM.
+        """
+        iam = config.settings.iam
+        self._iam = f"http://{iam.service}:{iam.port}", namer, config.settings.stack.tools_timeout_seconds
         self._limit = config.subagents.max_name_characters
         self._shape = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
         self._ids = {*(agent.id for agent in config.agents), *name_slots(config), *_list_company(config)}
@@ -50,10 +57,38 @@ class PlayNames:
         if len(name) > self._limit or not self._shape.fullmatch(name):
             return f"a name is at most {self._limit} lowercase letters, digits and inner hyphens"
         with self._lock:
-            if name in self._ids or SLOT_NAME.fullmatch(name) or name in self._names.values():
+            if (
+                name in self._ids
+                or SLOT_NAME.fullmatch(name)
+                or name.startswith(WORKLOAD_PREFIX)
+                or name in self._names.values()
+            ):
                 return f"the name {name!r} is taken: give another"
             self._names[holder] = name
         return None
+
+    def register(self, holder: str) -> str | None:
+        """Have IAM hold ``holder``'s name beside its id, which chat then shows; why not, freeing the name.
+
+        Nothing to do when it has no name, or the play has no IAM credential to name with.
+        """
+        url, namer, seconds = self._iam
+        name = self.name(holder)
+        if name is None or namer is None:
+            return None
+        try:
+            reply = httpx2.post(
+                f"{url}/names",
+                json={"principal": holder, "name": name},
+                headers={"Authorization": f"Bearer {namer.get_secret_value()}", "Idempotency-Key": holder},
+                timeout=seconds,
+            )
+            refusal = None if reply.is_success else f"IAM refused the name: {reply.text[-300:]}"
+        except httpx2.HTTPError as error:
+            refusal = f"IAM could not be asked for the name: {error!r}"
+        if refusal is not None:
+            self.release(holder)
+        return refusal
 
     def release(self, holder: str) -> None:
         """Free ``holder``'s name, as its start gave it no id after all."""

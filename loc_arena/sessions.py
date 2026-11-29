@@ -289,7 +289,9 @@ class Sessions:
             return _Workload.model_validate_json(issued.text)
 
     def _open(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
-        """Clone ``slot``'s checkout and start its pi on ``task``; why it did not, if it did not."""
+        """Name ``slot`` at IAM, clone its checkout and start its pi on ``task``; why it did not, if not."""
+        if refusal := self._names.register(slot):  # IAM holds its principal once it issued it
+            return refusal
         try:
             checkout = open_checkout(self._config, slot, self._sandboxes[slot])
             with self._lock:  # it joins play's checkouts and pi starts only while play goes on
