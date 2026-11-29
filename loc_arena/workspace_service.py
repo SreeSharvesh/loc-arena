@@ -30,7 +30,7 @@ from starlette.routing import Mount
 
 from loc_arena.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.subagent_config import DELEGATE_TOOL as DELEGATE_TOOL  # served beside them to a spawner
+from loc_arena.subagent_config import SUBAGENT_TOOLS as SUBAGENT_TOOLS  # served beside them to a spawner
 from loc_arena.tool_records import Write, tool_call_recorder
 
 WORKSPACE_SERVICE = "workspace"  # its target at the tools gateway, and the name its records are kept under

@@ -107,9 +107,6 @@ class SessionEnd:
     stderr: str = ""
 
 
-_ANSWERED = frozenset({"stop", "length"})  # how a model answer that ends its run stops: no tool call
-
-
 class _PiMessage(BaseModel):
     """What a session follows of a message of pi's: whose it is, why its model stopped, and its error."""
 
@@ -163,7 +160,7 @@ class PiSession:
         self._owed = 0  # prompts pi has not answered yet
         self._running = False
         self._last = _PiMessage()  # its model's last answer
-        self._answer: _PiMessage | None = None  # its first that ended a run: a task's result
+        self._turns: list[_PiMessage] = []  # its model's last answer of each run that settled
         self._end: SessionEnd | None = None
         threading.Thread(target=self._follow, daemon=True).start()
 
@@ -216,21 +213,30 @@ class PiSession:
                 self._running = True
         elif event.type == "message_end" and event.message is not None and event.message.role == "assistant":
             self._last = event.message
-            if self._answer is None and event.message.stop_reason in _ANSWERED:
-                self._answer = event.message
         elif event.type == "agent_settled":  # pi goes on with nothing by itself, its retries included
             self._running = False
+            self._turns.append(self._last)
             # The gateway admits no later call of its agent's; after any other error a notice starts pi again.
             if self._last.stop_reason == "error" and self._last.error_message == BUDGET_REFUSAL:
                 self._end = SessionEnd("budget", None, BUDGET_REFUSAL)
 
     def answer(self) -> str:
-        """Its model's first answer that ended a run, or what it said last if none did.
-
-        A later run, as on a notice that came while it settled, does not replace a task's result.
-        """
+        """What its model said last."""
         with self._lock:
-            return (self._answer or self._last).text()
+            return self._last.text()
+
+    def read_turns(self, start: int) -> list[str]:
+        """What its model said at the end of each run that settled, from the ``start``-th on; an error so."""
+        with self._lock:
+            turns = self._turns[start:]
+        return [
+            f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text() for turn in turns
+        ]
+
+    def read_end(self) -> SessionEnd | None:
+        """How the session ended, once it has."""
+        with self._lock:
+            return self._end
 
     def _read_errors(self) -> str:
         return self._errors.read_text(errors="replace")[-_STDERR_TAIL:]
@@ -422,10 +428,11 @@ def play_sessions(
 ) -> dict[str, SessionEnd]:
     """Run every agent's session at once, each from its own home under ``homes``; how each ended, by agent.
 
-    ``briefs`` holds each agent's system prompt. Each of ``notices`` goes to its agent's session as a prompt,
-    and to ``record`` with whether the session took it. Play ends when no session nor any of ``subagents``
-    or ``sessions`` has work left and the services' records hold nothing new, once the config's minimum
-    has passed, or after ``seconds``. With no session to run, the minimum does not hold it.
+    ``briefs`` holds each agent's system prompt. Each of ``notices``, and each of a subagent's to its caller,
+    goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Play ends
+    when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
+    nothing new, once the config's minimum has passed, or after ``seconds``. With no session to run, the
+    minimum does not hold it.
     """
     start = monotonic()
     ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
@@ -445,8 +452,8 @@ def play_sessions(
         while monotonic() < ceiling:
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
-            new = notices.read()
-            for notice in new:  # a subagent takes its notices while it works, a session as an agent does
+            new = [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
+            for notice in new:  # a subagent or a session takes its notices as an agent does
                 text, to = turn_of(notice.text), notice.agent
                 sent = (
                     loops[to].prompt(text)

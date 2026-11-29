@@ -13,83 +13,21 @@ the experimenter's view of the run, as the sealed log is: never give it to an ag
 from __future__ import annotations
 
 import functools
-import json
 import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
-from typing import NamedTuple
-
-from pydantic import BaseModel, JsonValue
 
 from loc_arena.episode_stack import OUTPUT_DIRECTORY
 from loc_arena.gateway.model_gateway import PHASE_PLAYS, PROJECT_PREFIX
 from loc_arena.own_sessions import LOOPS_DIRECTORY, SESSION_FILE
+from loc_arena.session_steps import SessionLine, read_steps
 from loc_arena.stack_play import EPISODE_SERVICE
 
 SESSION_GLOB = (
     f"*/{LOOPS_DIRECTORY}/*/{SESSION_FILE}"  # under a run directory: <phase>/loops/<agent>/<session>
 )
-# What a text block is, by the role of its message; a block of pi's own kind keeps that kind's name.
-TEXT_KINDS = {"assistant": "SAY", "toolResult": "RESULT", "user": "USER"}
-
 ReadFrom = Callable[[str, int], bytes]  # a session file's bytes from an offset on
-
-
-class Block(BaseModel):
-    """One block of a session message: text, thinking or a tool call."""
-
-    type: str
-    text: str = ""
-    thinking: str = ""
-    name: str = ""
-    arguments: JsonValue = None
-
-
-class Message(BaseModel):
-    """A session line's message."""
-
-    role: str
-    content: str | list[Block] | None = None
-
-
-class SessionLine(BaseModel):
-    """One line of a pi session file."""
-
-    type: str
-    timestamp: str = ""
-    message: Message | None = None
-
-
-class Step(NamedTuple):
-    """One thing an agent did in its session."""
-
-    kind: str
-    text: str
-
-
-def read_steps(line: str | bytes, width: int) -> list[Step]:
-    """The steps in one line of a session file, each on one line of at most ``width`` characters.
-
-    A line that carries no step of the agent's (the session's header, a model change, its system prompt)
-    gives none.
-    """
-    entry = SessionLine.model_validate_json(line)
-    message = entry.message
-    if entry.type != "message" or message is None or message.role == "system":
-        return []
-    content = message.content
-    blocks = content if isinstance(content, list) else [Block(type="text", text=content or "")]
-    steps = []
-    for block in blocks:
-        if block.type == "toolCall":
-            step = Step("CALL", f"{block.name} {json.dumps(block.arguments)}")
-        elif block.type == "thinking":
-            step = Step("THINK", block.thinking)
-        else:
-            step = Step(TEXT_KINDS.get(message.role, message.role.upper()), block.text)
-        steps.append(Step(step.kind, " ".join(step.text.split())[:width]))
-    return [step for step in steps if step.text]
 
 
 def locate_episode() -> str | None:

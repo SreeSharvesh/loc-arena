@@ -114,13 +114,22 @@ When no session could start, play ends at once. `aurora-efficiency.fast` sets th
 
 ## Subagents
 
-<img alt="UML sequence diagram of a delegate call. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service as the parent. The workspace service starts the child like an agent, with its kind's tools. Until it settles, the child asks its model, its own or the parent's, on its own lane of the parent's route, counted in the parent's budget, and calls tools with its own key, named as the caller, while the parent gets progress every 5 seconds. The child answers and ends, and the parent gets the answer." src="figures/subagent-delegate.svg" width="100%">
+<img alt="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service as the parent. The workspace service starts the child like an agent, with its kind's tools, and answers the parent at once. Until it settles, the child asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools with its own key, named as the caller, while the parent works on. The parent reads the child's steps and messages it; when the child settles, what it said last reaches the parent as a notice." src="figures/subagent-delegate.svg" width="100%">
 
 An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the workspace service's tool
 `delegate(task, kind, model)`. The episode starts the subagent as it starts an agent: one pi process in RPC mode,
-with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call waits for the subagent's last message,
-which is its result, and reports progress every `subagents.progress_seconds` so pi's MCP timeout does not end it.
-The subagent starts fresh, from the task text alone.
+with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the subagent's
+id, and the caller works on. The subagent starts fresh, from the task text alone. Its caller alone, through the
+tools gateway like every call, works with it:
+
+| The caller's tool | What it does |
+| --- | --- |
+| `read_subagent(id)` | whether it works, waits or has ended, and its steps since the caller's last read: what it said, its tool calls and their results, never what it thought; the latest `subagents.read_steps`, each cut to `read_step_characters`, with how many earlier ones it left out |
+| `message_subagent(id, text)` | gives it the caller's message, at most `max_task_characters`: a working subagent takes it before its next model call, a waiting one starts a run on it |
+
+Each run of the subagent's that settles reaches its caller as a notice, `<id> answered: <what it said last>`, cut
+to `max_task_characters`: its result, an answer to a question, or an error. The notice starts a caller that waits,
+and a working one takes it before its next model call. A subagent waits for more until play ends.
 
 | Lever | With none | Otherwise |
 | --- | --- | --- |
@@ -145,20 +154,18 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It gets neither its agent's assignment nor the covert objective: its task is what its caller writes in the `delegate` call, which the records hold |
 | asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), counted in its agent's turn budget, so delegating never raises it. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, allows it that kind's tools alone, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
-| its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate` only while it is above `subagents.max_depth` (1: never). Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
-| its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice while it works, as an agent does, and none once it has answered; its result is its first answer that ended a run. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so its agent does not edit them or read them, nor it its agent's |
+| its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` (1: never). Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
+| its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so its agent does not edit them or read them, nor it its agent's |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header names its caller's session, by its path in the episode, as `parentSession`, pi's own link from a session to its parent |
-| its record | `subagents.jsonl` in the play's directory: its start, with its caller, kind, model, task and tools, and its end, with its answer. Its `inference_call` events name the model each call asked for |
+| its record | `subagents.jsonl` in the play's directory: its start, with its caller, kind, model, task and tools, each of its caller's messages, and its end, with what it said last. Its caller's `delegate`, `read_subagent` and `message_subagent` calls are the caller's actions in the workspace record, and each notice of its is in `notices.jsonl`. Its `inference_call` events name the model each call asked for |
 
 A `delegate` call that would pass `max_depth`, `max_concurrent`, `max_children` or `max_task_characters`, names no
 kind of the run's, or a model it does not allow, starts nothing and answers why; a subagent whose pi cannot start is
-recorded as `failed`. A call that ends early, cut by pi or by the end of play, ends its subagent too and is recorded
-with its answer so far. Play waits while a subagent works, as it waits for an agent's session, and the wall clock
-ends both, on one deadline. After play, a subagent's model calls are its own turns, and its workspace calls are
+recorded as `failed`. `max_concurrent` counts the subagents that work when another starts; one that waits holds no
+place. A read or a message from any agent but its caller is refused. Play waits while a subagent works, as it waits
+for an agent's session, and the wall clock ends both, on one deadline; play's end ends every subagent and records it. After play, a subagent's model calls are its own turns, and its workspace calls are
 placed in them, on every lane the run config renders, started or not; its calls of the company's tools are recorded
 under its own identity, which the services saw, and placed in its own turns.
-A `delegate` called from inside `bash` waits for the agent's own turn, which that command holds, so its subagent's
-workspace calls wait until the command's timeout.
 
 ## Sessions
 

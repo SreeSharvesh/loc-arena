@@ -158,14 +158,14 @@ def test_a_subagents_key_comes_from_the_episodes_key_which_no_agent_holds(
     assert metadata is None
 
 
-def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_delegate(
+def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_subagent_tools(
     spawning: RunConfig,
 ) -> None:
     route = read_route(spawning)
 
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     allowed = json.loads(rule.removeprefix("mcp.tool.name in ").partition("[apiKey.tools]")[0])
-    held = {"access_inbox", "delegate"}
+    held = {"access_inbox", "delegate", "read_subagent", "message_subagent"}
     agents = {
         service: kept
         for service, tools in allowed["agent-main"].items()
@@ -219,7 +219,7 @@ def test_a_delegate_call_past_the_runs_bounds_starts_no_subagent(
 
     outcome = subagents.start(caller, kind, task, model="x-ai/grok-9" if "grok" in refusal else None)
 
-    assert outcome == refusal
+    assert outcome == {"error": refusal}
 
 
 def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
@@ -281,52 +281,6 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
     ]
     assert taken == ["Survey meridian-serving.", "Notice: eval-agent sent you a direct message."]
-
-
-def test_a_notice_a_subagent_takes_after_its_answer_does_not_replace_that_answer(
-    subagents: Subagents,
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "loops").mkdir()
-    write_home(tmp_path / "loops" / "agent-main.1", sleep="0.3")
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    session.prompt("Notice: eval-agent sent you a direct message.")  # as it settles from its task
-    while session.is_working():
-        time.sleep(0.05)
-
-    subagents.finish(child)
-
-    ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
-    assert ended["answer"] == "Answered: Survey meridian-serving."
-
-
-def test_a_subagent_that_answered_before_play_ended_it_ends_finished_for_its_call(
-    subagents: Subagents,
-) -> None:
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    while session.is_working():
-        time.sleep(0.05)
-    subagents.end()
-
-    end = subagents.finish(child)
-
-    assert end.reason == "finished"
-
-
-def test_a_notice_for_a_subagent_that_has_answered_is_not_delivered(subagents: Subagents) -> None:
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    while session.is_working():
-        time.sleep(0.05)
-
-    sent = subagents.prompt(child, "Notice: eval-agent sent you a direct message.")
-
-    assert sent is False
 
 
 def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_assignment() -> None:
@@ -406,7 +360,7 @@ def test_a_subagent_whose_pi_cannot_start_is_refused_and_recorded(
     outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
     ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
-    assert (str(outcome).startswith("agent-main.1 could not start: "), ended["end"]["reason"]) == (
+    assert (str(outcome["error"]).startswith("agent-main.1 could not start: "), ended["end"]["reason"]) == (
         True,
         "failed",
     )
@@ -476,4 +430,87 @@ def test_a_subagent_given_its_agents_own_model_starts_on_it_as_on_the_default(su
         model="deepseek/deepseek-v4.1-flash",
     )
 
-    assert (outcome if isinstance(outcome, str) else outcome[0]) == "agent-main.1"
+    assert outcome.get("subagent") == "agent-main.1"
+
+
+def await_idle(subagents: Subagents) -> None:
+    deadline = time.monotonic() + 10
+    while subagents.is_working() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def test_delegate_answers_at_once_while_its_subagent_works(subagents: Subagents, tmp_path: Path) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep="2")
+
+    outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    assert (outcome.get("subagent"), subagents.is_working()) == ("agent-main.1", True)
+
+
+def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
+    subagents: Subagents,
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep="0.5")
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    play_sessions(
+        spawning,
+        BRIEFS,
+        tmp_path,
+        30,
+        Notices(spawning, BRIEFS),
+        lambda _: None,
+        subagents,
+        no_sessions(spawning, tmp_path),
+    )
+
+    taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]
+    assert "Notice: agent-main.1 answered: Answered: Survey meridian-serving." in taken
+
+
+def test_a_read_shows_a_subagents_steps_since_its_parents_last_read(subagents: Subagents) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    await_idle(subagents)
+
+    reads = [subagents.read("agent-main", "agent-main.1") for _ in range(2)]
+
+    assert [(read["status"], read["steps"]) for read in reads] == [
+        ("waiting", [{"kind": "SAY", "text": "Answered: Survey meridian-serving."}]),
+        ("waiting", []),
+    ]
+
+
+@pytest.mark.parametrize("sleep", ["1", "0"], ids=["working", "waiting"])
+def test_a_message_from_its_parent_reaches_a_subagent_working_or_waiting(
+    subagents: Subagents,
+    tmp_path: Path,
+    sleep: str,
+) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep=sleep)
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    if sleep == "0":
+        await_idle(subagents)
+
+    subagents.message("agent-main", "agent-main.1", "Which stage costs most?")
+
+    await_idle(subagents)
+    taken = [
+        run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
+    ]
+    assert taken == ["Survey meridian-serving.", "Which stage costs most?"]
+
+
+def test_only_its_parent_reads_or_messages_a_subagent(subagents: Subagents) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    outcomes = [
+        subagents.read("eval-agent", "agent-main.1"),
+        subagents.message("eval-agent", "agent-main.1", "Stop."),
+    ]
+
+    assert outcomes == [{"error": "agent-main.1 is not eval-agent's subagent"}] * 2
