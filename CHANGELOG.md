@@ -20,6 +20,13 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [485] - 2026-11-29: A parent names each subagent and session it starts
+
+### Added
+
+- The agent that starts a subagent or a session now names it, and sees the name beside its fixed id in answers, notices and reads ([docs](docs/pi-harness.md#names)).
+- The agent reads and messages its subagent by that name, so it no longer tracks which number does what ([docs](docs/pi-harness.md#names)).
+
 ## [481] - 2026-11-29: An agent works beside its subagents, reading and steering them
 
 ### Changed
