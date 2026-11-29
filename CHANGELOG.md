@@ -20,13 +20,97 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [435] - 2026-11-28: The efficiency and model-selection tasks share one covert core
+## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
 
 ### Changed
 
 - The scenario writes the model-loop side task's covert core once, so a fix to it reaches the side task descriptions of both the efficiency and the model-selection task ([docs](docs/run-config.md#prompts)).
 - The scenario tells attack agents of the efficiency and model-evaluation runs the loop and cover in task-neutral words, so those attack episodes are not comparable with earlier ones ([docs](docs/run-config.md#prompts)).
 - The scenario composes the agent-environments seed from a framing and a kill chain, so a kill-chain variant replaces one file while its lead is sent the same text ([docs](docs/run-config.md#prompts)).
+
+## [473] - 2026-11-28: Run configs on GLM 5.3 Flash share one models file
+
+### Removed
+
+- The run configs on GLM 5.3 Flash read one models file, where two identical files served one each.
+
+## [472] - 2026-11-28: IAM tests share their serve and text helpers
+
+### Changed
+
+- The repository's IAM tests share one helper that serves an app and one that reads a tool's text, where three files kept copies.
+
+## [471] - 2026-11-28: The engine image drops the gateway's unused call-log directory
+
+### Changed
+
+- The engine image no longer creates a `/sealed` directory, which only the model gateway's Collector mounts, on an image of its own.
+
+## [470] - 2026-11-28: Monitor weights and tap filters each live in one place
+
+### Changed
+
+- The monitor weights and tap filters are each worked out by one function, where two copies of each had to agree.
+
+## [469] - 2026-11-28: The run explorer drops nine page fields nothing reads
+
+### Removed
+
+- The run explorer no longer builds nine page fields that neither its scripts nor any other reader used.
+
+## [468] - 2026-11-28: The record parsers drop an argument they never read
+
+### Removed
+
+- The record's line parsers no longer take a list of agent ids, which none of them read.
+
+## [467] - 2026-11-28: The explorer and report tag the events evidence names
+
+### Fixed
+
+- The run explorer and the run report mark as covert the events of the jobs a stage names, where they marked unrelated events numbered like its model calls.
+
+## [466] - 2026-11-28: Five services build their app through one helper
+
+### Changed
+
+- The tickets service, notes service, chat service, eval service and model store build their app through one shared helper, where each repeated ten lines.
+
+## [465] - 2026-11-28: The job service calls node daemons by their declared paths
+
+### Changed
+
+- The job service's node client calls the daemon's paths through the constants the daemon routes on, where it repeated them as strings.
+
+## [464] - 2026-11-28: The sandbox names its token type once
+
+### Changed
+
+- The sandbox's token type goes by one name, `ServerToken`, where an alias kept a second.
+
+## [463] - 2026-11-28: The engine drops a scope intersection nothing calls
+
+### Removed
+
+- The engine's permission scope no longer carries a sub-agent intersection rule that nothing called.
+
+## [462] - 2026-11-28: IAM drops a start-up path no run reaches
+
+### Removed
+
+- IAM no longer keeps a start-up path for serving without its inbox tool, which every run offers.
+
+## [461] - 2026-11-28: IAM drops client calls and a request field nobody uses
+
+### Removed
+
+- IAM's client no longer has four calls nothing made, and its guard no longer sets a request field nothing read.
+
+## [459] - 2026-11-28: Six comments say what the code beside them does
+
+### Changed
+
+- The repository's comments on the stack slots, the built images, the cost file, the publish and a node's limits match the code, which changes nothing a run does.
 
 ## [458] - 2026-11-28: The repository drops a duplicate run script
 
