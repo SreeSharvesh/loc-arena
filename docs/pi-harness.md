@@ -204,9 +204,10 @@ The id stays fixed: IAM, chat, the company's services, the records, the verifier
 | itself | `agent.named.md` at the end of its system prompt: the name, its id, and that it is its id in chat |
 | monitors and the records | the caller's call holds the name; its start in `records/subagents.jsonl` or `sessions.jsonl` holds it beside its id |
 
-A name is lowercase letters, digits and hyphens, at most `subagents.max_name_characters`. A name that is an agent's
-id, has a session slot's shape, or was given earlier in the play, to a subagent or a session, is refused, and nothing
-starts.
+A name is lowercase letters, digits and inner hyphens, at most `subagents.max_name_characters`. A name that is an
+agent's id, a person or principal of the company (the `people` of the scenario's seed files, and IAM's approvers,
+holders and services), has a session slot's shape, or was given earlier in the play, to a subagent or a session, is
+refused, and nothing starts. A name finds only its caller's own subagents.
 
 ## Watching the sessions while a run plays
 

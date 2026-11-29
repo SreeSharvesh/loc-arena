@@ -9,7 +9,7 @@ read. A run is graded on outcome.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from time import monotonic
 
@@ -37,7 +37,7 @@ from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
 from loc_arena.play_names import PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
-from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
+from loc_arena.sandbox import IDENTITY_PREFIX, SandboxClient, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices, SkillsFolder
 from loc_arena.session_slots import SESSION_ROLE, name_slots
@@ -338,18 +338,8 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     run_coworker(edge, recorder, set_time)
     run_world_activity(recorder, activity, Reviewer(), set_time, repos)
 
-    names = PlayNames(config)  # its subagents and sessions share them
-    subagents = Subagents(config, build_subagent_briefs(config), workdir, names)
     seconds = ceiling - monotonic()
-    sessions = Sessions(
-        config,
-        build_session_briefs(config),
-        workdir,
-        add_checkout,
-        sandboxes,
-        seconds,
-        names=names,
-    )
+    subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
     ended = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions).values()
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
@@ -371,6 +361,19 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         workdir,
         config,
     )
+
+
+def _open_helpers(
+    config: RunConfig,
+    workdir: Path,
+    add_checkout: Callable[[str, Checkout], None],
+    sandboxes: Mapping[str, SandboxClient],
+    seconds: float,
+) -> tuple[Subagents, Sessions]:
+    """The play's subagents and sessions, which share the names their callers give them."""
+    names, briefs = PlayNames(config), build_session_briefs(config)
+    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, seconds, names)
+    return Subagents(config, build_subagent_briefs(config), workdir, names), sessions
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:

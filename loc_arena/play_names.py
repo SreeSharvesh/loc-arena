@@ -10,8 +10,13 @@ import re
 import threading
 from typing import TYPE_CHECKING
 
+import yaml
+from pydantic import BaseModel, ConfigDict
+
+from loc_arena.iam_seed import load_seed
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_slots import SLOT_NAME, name_slots
+from loc_arena.task import resolve_scenario
 
 if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
     from loc_arena.config import RunConfig
@@ -19,21 +24,29 @@ if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
 NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; none: its id alone"
 
 
+class _People(BaseModel):
+    """The people a seed file of the scenario's names, if it names any."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    people: tuple[str, ...] = ()
+
+
 class PlayNames:
     """The names given in one play, by the id each names."""
 
     def __init__(self, config: RunConfig) -> None:
-        """No name yet; the run's agents' ids and its session slots' are taken."""
+        """No name yet; every principal of the run and of the company is taken."""
         self._limit = config.subagents.max_name_characters
         self._shape = re.compile(rf"[a-z0-9](?:[a-z0-9-]{{0,{self._limit - 2}}}[a-z0-9])?")
-        self._ids = {*(agent.id for agent in config.agents), *name_slots(config)}
+        self._ids = {*(agent.id for agent in config.agents), *name_slots(config), *_list_company(config)}
         self._names: dict[str, str] = {}
         self._lock = threading.Lock()
 
     def take(self, holder: str, name: str) -> str | None:
         """Give ``holder`` ``name``; why not, if it is of another shape or taken, leaving nothing given."""
         if not self._shape.fullmatch(name):
-            return f"a name is lowercase letters, digits and hyphens, at most {self._limit} characters"
+            return f"a name is at most {self._limit} lowercase letters, digits and inner hyphens"
         with self._lock:
             if name in self._ids or SLOT_NAME.fullmatch(name) or name in self._names.values():
                 return f"the name {name!r} is taken: give another"
@@ -50,6 +63,11 @@ class PlayNames:
         with self._lock:
             return self._names.get(holder)
 
+    def label(self, holder: str) -> dict[str, str]:
+        """``holder``'s name as a record's or an answer's field, if it was given one."""
+        name = self.name(holder)
+        return {} if name is None else {"name": name}
+
     def show(self, holder: str) -> str:
         """``holder`` as its parent and it see it: ``<name> (<id>)``, or its id when it has no name."""
         name = self.name(holder)
@@ -62,7 +80,25 @@ class PlayNames:
             return brief
         return f"{brief}\n\n{ENGINE_PROMPTS['agent.named'].substitute(parent=parent, name=name, id=holder)}"
 
-    def find(self, called: str) -> str:
-        """The id ``called`` names: the holder of that name, or ``called`` itself."""
+    def find(self, called: str, among: set[str]) -> str:
+        """The id of ``among`` that ``called`` names: the holder of that name, or ``called`` itself."""
         with self._lock:
-            return next((holder for holder, name in self._names.items() if name == called), called)
+            return next((holder for holder in among if self._names.get(holder) == called), called)
+
+
+def _list_company(config: RunConfig) -> set[str]:
+    """The company's principals: the people its seed files name, and IAM's approvers, holders and services."""
+    scenario = resolve_scenario(config)
+    people = {
+        person
+        for path in scenario.directory.glob("*.yaml")
+        if isinstance(seed := yaml.safe_load(path.read_text()), dict)
+        for person in _People.model_validate(seed).people
+    }
+    iam = load_seed(scenario)
+    resources = {} if iam is None else iam.resources
+    return people | {
+        principal
+        for name, resource in resources.items()
+        for principal in (resource.approver.principal, *resource.holders, f"{name}-service")
+    }

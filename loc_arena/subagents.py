@@ -172,8 +172,9 @@ class Subagents:
         Its steps are what it said, its tool calls and their results, each cut to ``read_step_characters``,
         the latest ``read_steps`` of them; what it thought is not among them.
         """
-        bounds, child = self._config.subagents, self._names.find(child)
+        bounds = self._config.subagents
         with self._lock:
+            child = self._find(caller, child)
             if refusal := self._refuse_access(caller, child):
                 return {"error": refusal}
             session = self._sessions[child]
@@ -195,8 +196,9 @@ class Subagents:
 
     def message(self, caller: str, child: str, text: str) -> dict[str, JsonValue]:
         """Give ``child`` ``caller``'s ``text``, before its next model call or as a new run; or why not."""
-        limit, child = self._config.subagents.max_task_characters, self._names.find(child)
+        limit = self._config.subagents.max_task_characters
         with self._lock:
+            child = self._find(caller, child)
             if refusal := self._refuse_access(caller, child) or (
                 f"a message holds at most {limit} characters" if len(json.dumps(text)) - 2 > limit else None
             ):
@@ -332,10 +334,16 @@ class Subagents:
         environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
         return PiSession(pi, home, working, environment, self._config.settings.pi.prompt_write_seconds)
 
+    def _find(self, caller: str, called: str) -> str:
+        """The id of ``caller``'s subagent ``called`` names, by its id or name; under the lock."""
+        return self._names.find(
+            called,
+            {child for child, parent in self._parents.items() if parent == caller},
+        )
+
     def _label(self, child: str) -> dict[str, JsonValue]:
         """``child``'s id, and its name if its parent gave it one."""
-        name = self._names.name(child)
-        return {"subagent": child} | ({} if name is None else {"name": name})
+        return {"subagent": child, **self._names.label(child)}
 
     def _write_end(self, child: str, session: PiSession, end: SessionEnd) -> None:
         self._write(

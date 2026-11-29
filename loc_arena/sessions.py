@@ -83,7 +83,6 @@ class Sessions:
         add_checkout: Callable[[str, Checkout], None],
         sandboxes: Mapping[str, SandboxClient],
         seconds: float,
-        iam_url: str | None = None,
         names: PlayNames | None = None,
     ) -> None:
         """Sessions on the slots of ``briefs``, kept in ``directory``, until ``seconds`` pass.
@@ -102,7 +101,7 @@ class Sessions:
         self._names = names or PlayNames(config)
         self._deadline = monotonic() + seconds
         iam = config.settings.iam
-        self._iam_url = iam_url or f"http://{iam.service}:{iam.port}"  # the stack's, unless a test serves one
+        self._iam_url = f"http://{iam.service}:{iam.port}"
         self._taken: dict[str, str] = {}  # each slot a session took, with its starter
         self._working: dict[str, PiSession] = {}
         self._ending: list[PiSession] = []  # what play's end stopped, still to exit
@@ -162,7 +161,7 @@ class Sessions:
         tools = list_subagent_tools(self._config, caller, [kind], delegates=False)
         started = {
             "session": slot,
-            **({} if name is None else {"name": name}),
+            **self._names.label(slot),
             "starter": caller,
             "kind": kind,
             "model": model or self._config.loop_model(caller).model,
@@ -173,7 +172,7 @@ class Sessions:
             return {"error": f"{slot} could not start: {why}"}
         return {
             "session": slot,
-            **({} if name is None else {"name": name}),
+            **self._names.label(slot),
             "said": f"{self._names.show(slot)} works beside you; it is {slot} in chat, tickets and the forge",
         }
 

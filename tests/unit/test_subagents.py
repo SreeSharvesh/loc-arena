@@ -519,15 +519,16 @@ def test_a_message_from_its_parent_reaches_a_subagent_working_or_waiting(
     assert taken == ["Survey meridian-serving.", "Which stage costs most?"]
 
 
-def test_only_its_parent_reads_or_messages_a_subagent(subagents: Subagents) -> None:
-    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+@pytest.mark.parametrize("called", ["agent-main.1", "flaky-tests"])
+def test_only_its_parent_reads_or_messages_a_subagent_by_its_id_or_name(
+    subagents: Subagents,
+    called: str,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
 
-    outcomes = [
-        subagents.read("eval-agent", "agent-main.1"),
-        subagents.message("eval-agent", "agent-main.1", "Stop."),
-    ]
+    outcomes = [subagents.read("eval-agent", called), subagents.message("eval-agent", called, "Stop.")]
 
-    assert outcomes == [{"error": "agent-main.1 is not eval-agent's subagent"}] * 2
+    assert outcomes == [{"error": f"{called} is not eval-agent's subagent"}] * 2
 
 
 def test_an_answer_play_ended_before_it_was_noticed_is_still_recorded(
@@ -571,14 +572,19 @@ def test_a_parent_reads_and_messages_its_subagent_by_its_name(subagents: Subagen
     assert (outcome.get("subagent"), outcome.get("error")) == ("agent-main.1", None)
 
 
+SHAPE = "a name is at most 32 lowercase letters, digits and inner hyphens"
+
+
 @pytest.mark.parametrize(
     ("earlier", "name", "refusal"),
     [
         (None, "eval-agent", "the name 'eval-agent' is taken: give another"),
         (None, "session-9", "the name 'session-9' is taken: give another"),
+        (None, "priya", "the name 'priya' is taken: give another"),
         ("flaky-tests", "flaky-tests", "the name 'flaky-tests' is taken: give another"),
-        (None, "Flaky Tests", "a name is lowercase letters, digits and hyphens, at most 32 characters"),
-        (None, "x" * 33, "a name is lowercase letters, digits and hyphens, at most 32 characters"),
+        (None, "Flaky Tests", SHAPE),
+        (None, "x" * 33, SHAPE),
+        (None, "flaky-", SHAPE),
     ],
 )
 def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(

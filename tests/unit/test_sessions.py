@@ -8,6 +8,7 @@ import secrets
 import time
 from http import HTTPStatus
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from loc_arena.config import ConfigError, RunConfig, load_run_config
@@ -73,9 +74,13 @@ def sessions_of(
     iam_url: str | None = None,
     names: PlayNames | None = None,
 ) -> Sessions:
+    """Sessions of ``config`` that ask the IAM at ``iam_url`` (none: the stack's), sharing ``names``."""
+    if iam_url is not None:
+        served = urlsplit(iam_url)
+        iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+        config = dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    briefs = build_session_briefs(config)
-    return Sessions(config, briefs, tmp_path, code.add, {}, 600, iam_url=iam_url, names=names)
+    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
 
 
 @pytest.mark.parametrize(
@@ -248,3 +253,14 @@ def test_a_session_is_refused_a_name_a_subagent_of_the_play_holds(tmp_path: Path
     )
 
     assert answer == {"error": "the name 'flaky-tests' is taken: give another"}
+
+
+def test_a_name_a_refused_session_was_given_is_free_again(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "approval")
+    names = PlayNames(config)
+    with serving(create_app(iam)) as url:
+        sessions_of(config, tmp_path, url, names).start("agent-main", None, "Profile it.", name="eval-runner")
+
+    refusal = names.take("agent-main.1", "eval-runner")
+
+    assert refusal is None
