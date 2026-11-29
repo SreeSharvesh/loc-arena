@@ -16,6 +16,10 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 from loc_arena.model_preferences import ReasoningPreferences
 
 DELEGATE_TOOL = "delegate"  # the workspace service's tool that starts a subagent (loc_arena.subagents)
+READ_SUBAGENT_TOOL = "read_subagent"  # its tool that shows a subagent's steps to its parent
+MESSAGE_SUBAGENT_TOOL = "message_subagent"  # its tool that gives a subagent its parent's message
+SUBAGENT_TOOLS = (DELEGATE_TOOL, READ_SUBAGENT_TOOL, MESSAGE_SUBAGENT_TOOL)  # a spawner's, beside the others
+SUBAGENTS_RECORD = "subagents"  # the record of a play's subagents: their starts, messages, answers and ends
 GENERAL_PURPOSE = "general-purpose"  # the built-in kind, with every tool of its agent's
 GENERAL_PURPOSE_DESCRIPTION = "any task, with every tool you hold"  # what delegate lists of it
 
@@ -69,7 +73,8 @@ class SubagentsConfig:
     )
     max_concurrent: Annotated[StrictInt, Field(ge=1)] = Field(
         default=2,
-        description="The children of one agent working at once; a delegate call past it is refused.",
+        description="The children of one agent that may work when it starts another; a delegate call past "
+        "it is refused. A waiting child its caller messages works again whatever this bound.",
     )
     max_children: Annotated[StrictInt, Field(ge=1)] = Field(
         default=3,
@@ -81,10 +86,15 @@ class SubagentsConfig:
         description="The longest task a delegate call hands a subagent, which reaches its pi as one line "
         "that must fit the pipe's buffer whole.",
     )
-    progress_seconds: Annotated[StrictFloat, Field(gt=0)] = Field(
-        default=5.0,
-        description="How often a delegate call tells its caller its child still works, which keeps pi's MCP "
-        "timeout (stack.tools_timeout_seconds) from ending the call.",
+    read_steps: Annotated[StrictInt, Field(ge=1)] = Field(
+        default=30,
+        description="The most a read_subagent call shows of a subagent's steps since its parent's last read: "
+        "the latest, with how many earlier ones it left out.",
+    )
+    read_step_characters: Annotated[StrictInt, Field(ge=1)] = Field(
+        default=600,
+        description="The longest a step a read_subagent call shows: what the subagent said, a tool call or a "
+        "result, cut there.",
     )
 
 
@@ -94,14 +104,13 @@ def find_unheld_subagent_tool(
     settings: LocArenaSettings,
     own_models: Mapping[str, str],
 ) -> str | None:
-    """Why ``subagents`` cannot play with ``agents``: a kind's tool a starter lacks, a slow tick, or models.
+    """Why ``subagents`` cannot play with ``agents``: a kind's tool a starter lacks, or its models.
 
     Listed models need an agent that starts subagents, and the agents' calls on OpenRouter, which names them.
     A spawner's own model, by agent in ``own_models``, is not listed: its calls keep their role's settings.
     """
     from loc_arena.tool_offer import list_agent_tools  # noqa: PLC0415 - it imports this module
 
-    tools_timeout_seconds = settings.stack.tools_timeout_seconds
     if subagents.models and (
         settings.gateway.agents_upstream or not any(a.scope.spawn_subagent for a in agents)
     ):
@@ -114,11 +123,6 @@ def find_unheld_subagent_tool(
         return (
             f"subagents.models lists {own_models[clash]}, which {clash} runs on: its calls keep their role's "
             "settings, and a subagent on it needs no entry"
-        )
-    if subagents.progress_seconds >= tools_timeout_seconds:
-        return (
-            f"subagents.progress_seconds ({subagents.progress_seconds}) must be shorter than "
-            f"stack.tools_timeout_seconds ({tools_timeout_seconds}), or pi ends a delegate call early"
         )
     for agent in (agent for agent in agents if agent.scope.spawn_subagent):
         held = set(list_agent_tools(agent, spawns=True))

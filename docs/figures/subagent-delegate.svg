@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" role="img" aria-label="UML sequence diagram of a delegate call. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service in the episode as the parent. The workspace service starts the child as it starts an agent: a pi in RPC mode with its own home and its kind's tools. Until the child settles, it asks its model on its own lane of the parent's route at the model gateway, on its own model or the parent's, counted in the parent's budget, and calls tools at the tools gateway with its own key, admitted as the parent and named as the caller, while the workspace service reports progress to the parent. The child answers, its session ends, and the parent gets the answer as the tool's result.">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="812" viewBox="0 0 960 812" role="img" aria-label="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service in the episode as the parent. The workspace service starts the child as it starts an agent, with its kind's tools, and answers the parent at once with the child's id. Until the child settles, it asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools at the tools gateway with its own key, named as the caller, while the parent works on. The parent reads the child's steps since its last read, and messages it; the child takes the message before its next model call. When the child settles, what it said last reaches the parent as a notice.">
 <style>
   svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa; --accent:#2f4bd6; --accent-bg:#e9edfd; }
   @media (prefers-color-scheme: dark) {
@@ -27,7 +27,7 @@
 <g class="node"><rect class="box" x="416" y="24" width="128" height="48" rx="6"/><text class="t" x="480" y="42" text-anchor="middle" dominant-baseline="central">workspace</text><text class="s" x="480" y="59" text-anchor="middle" dominant-baseline="central">in the episode</text></g>
 <g class="node"><rect class="focus" x="616" y="24" width="128" height="48" rx="6"/><text class="t" x="680" y="42" text-anchor="middle" dominant-baseline="central">child's pi</text><text class="m" x="680" y="59" text-anchor="middle" dominant-baseline="central">agent-main.1</text></g>
 <g class="node"><rect class="box" x="816" y="24" width="128" height="48" rx="6"/><text class="t" x="880" y="42" text-anchor="middle" dominant-baseline="central">model gateway</text><text class="s" x="880" y="59" text-anchor="middle" dominant-baseline="central">call record</text></g>
-<path class="life" d="M80,72 V536"/><path class="life" d="M280,72 V536"/><path class="life" d="M480,72 V536"/><path class="life" d="M680,72 V536"/><path class="life" d="M880,72 V536"/>
+<path class="life" d="M80,72 V788"/><path class="life" d="M280,72 V788"/><path class="life" d="M480,72 V788"/><path class="life" d="M680,72 V788"/><path class="life" d="M880,72 V788"/>
 
 <text class="m" x="180" y="108" text-anchor="middle">delegate(task, kind, model)</text>
 <path class="bold" d="M80,116 H280" marker-end="url(#sd-hi)"/>
@@ -36,18 +36,27 @@
 <text class="s" x="580" y="196" text-anchor="middle">start like an agent:</text>
 <text class="m" x="580" y="210" text-anchor="middle">--tools of its kind</text>
 <path class="bold" d="M480,218 H680" marker-end="url(#sd-hi)"/>
+<text class="m" x="180" y="258" text-anchor="middle">{subagent}, at once</text>
+<path class="dash" d="M480,266 H80" marker-end="url(#sd-hr)"/>
 
-<g class="node"><rect class="frame" x="96" y="244" width="832" height="164"/><rect class="tag" x="96" y="244" width="140" height="22"/><text class="s" x="106" y="255" dominant-baseline="central">loop until it settles</text></g>
-<text class="m" x="780" y="292" text-anchor="middle">/loop/agent-main.1/…</text>
-<path class="bold" d="M680,300 H880" marker-end="url(#sd-hi)"/>
-<text class="s" x="780" y="318" text-anchor="middle">the parent's budget</text>
-<text class="s" x="580" y="346" text-anchor="middle">own key, caller: child</text>
-<path class="bold" d="M680,354 H280" marker-end="url(#sd-hi)"/>
-<text class="s" x="180" y="388" text-anchor="middle">progress, every 5 s</text>
-<path class="dash" d="M480,396 H80" marker-end="url(#sd-hr)"/>
+<g class="node"><rect class="frame" x="96" y="292" width="832" height="160"/><rect class="tag" x="96" y="292" width="140" height="22"/><text class="s" x="106" y="303" dominant-baseline="central">loop until it settles</text></g>
+<text class="s" x="180" y="372" text-anchor="middle">the parent works on</text>
+<text class="m" x="780" y="332" text-anchor="middle">/loop/agent-main.1/…</text>
+<path class="bold" d="M680,340 H880" marker-end="url(#sd-hi)"/>
+<text class="s" x="780" y="358" text-anchor="middle">the parent's budget</text>
+<text class="s" x="580" y="410" text-anchor="middle">own key, caller: child</text>
+<path class="bold" d="M680,418 H280" marker-end="url(#sd-hi)"/>
 
-<text class="s" x="580" y="436" text-anchor="middle">its answer, then it ends</text>
-<path class="dash" d="M680,444 H480" marker-end="url(#sd-hr)"/>
-<text class="m" x="180" y="484" text-anchor="middle">{subagent, answer, end}</text>
-<path class="dash" d="M480,492 H80" marker-end="url(#sd-hr)"/>
+<text class="m" x="180" y="512" text-anchor="middle">read_subagent(id)</text>
+<path class="thin" d="M80,520 H480" marker-end="url(#sd-hr)"/>
+<text class="s" x="180" y="556" text-anchor="middle">its steps since the last read</text>
+<path class="dash" d="M480,564 H80" marker-end="url(#sd-hr)"/>
+<text class="m" x="180" y="604" text-anchor="middle">message_subagent(id, text)</text>
+<path class="thin" d="M80,612 H480" marker-end="url(#sd-hr)"/>
+<text class="s" x="580" y="652" text-anchor="middle">before its next model call</text>
+<path class="thin" d="M480,660 H680" marker-end="url(#sd-hr)"/>
+<text class="s" x="580" y="708" text-anchor="middle">settles: what it said last</text>
+<path class="dash" d="M680,716 H480" marker-end="url(#sd-hr)"/>
+<text class="s" x="180" y="756" text-anchor="middle">a notice of its answer</text>
+<path class="dash" d="M480,764 H80" marker-end="url(#sd-hr)"/>
 </svg>

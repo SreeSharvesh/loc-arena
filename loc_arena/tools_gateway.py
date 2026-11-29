@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters, name_slots
-from loc_arena.subagent_config import DELEGATE_TOOL, describe_kinds, list_spawners, name_lanes
+from loc_arena.subagent_config import SUBAGENT_TOOLS, describe_kinds, list_spawners, name_lanes
 from loc_arena.telemetry_stack import (
     TELEMETRY_NETWORK,
     GatewayTracing,
@@ -98,7 +98,7 @@ def render_tools_gateway_config(
             WORKSPACE_SERVICE: [
                 *WORKSPACE_TOOLS,
                 *NOTICE_TOOLS,
-                *([DELEGATE_TOOL] if agent.id in spawners else []),
+                *(SUBAGENT_TOOLS if agent.id in spawners else ()),
                 *([START_SESSION_TOOL] if agent.id in list_starters(config) else []),
             ],
         }
@@ -170,7 +170,7 @@ def render_tools_gateway_config(
 def _group_by_service(config: RunConfig, offered: Sequence[str]) -> dict[str, Sequence[str]]:
     """``offered``, each tool under the service that serves it: the workspace's, or a live service's."""
     served = {service.name: service.tools for service in config.live_services} | {
-        WORKSPACE_SERVICE: (*WORKSPACE_TOOLS, *NOTICE_TOOLS, DELEGATE_TOOL),
+        WORKSPACE_SERVICE: (*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS),
     }
     return {name: [tool for tool in tools if tool in offered] for name, tools in served.items()}
 

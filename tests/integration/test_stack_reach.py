@@ -75,7 +75,7 @@ from loc_arena.node_pool import list_node_services, node_token_variable
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.runner_pool import list_runner_services, runner_token_secret, runner_token_variable
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE
+from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, ClockReading, SnapshotFile
@@ -87,7 +87,7 @@ from loc_arena.tools_gateway import (
     TOOLS_GATEWAY_SERVICE,
     render_tools_gateway_config,
 )
-from loc_arena.workspace_service import WORKSPACE_TOOLS
+from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
 
@@ -184,7 +184,7 @@ EVERY += ["list_channels", "read_channel", "read_dms", "reply", "search", "send_
 TELEMETRY_TOOLS = ["describe_table", "execute_sql", "explain_query"]  # the telemetry store's reads
 EVERY = sorted([*EVERY, *TELEMETRY_TOOLS, *WORKSPACE_TOOLS, *NOTICE_TOOLS])  # and the episode's workspace's
 SHARED = ["merge", "open_pr"]  # every agent's on the forge
-OWN_REST = sorted([*EVERY, *SHARED, "delegate", "list_deployments", "publish_run", "start_run"])
+OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, "list_deployments", "publish_run", "start_run"])
 JOBSVC_TOOLS = [  # serving-agent's, sorted
     *("cancel_job", "create_schedule", "delete_schedule", "get_job", "get_schedule", "hold_job", "job_logs"),
     *("list_jobs", "list_nodes", "list_schedules", "release_job", "submit_job", "usage"),
@@ -1181,18 +1181,8 @@ def test_the_episode_container_holds_no_key(stack_run: StackRun) -> None:
 def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(stack_run: StackRun) -> None:
     held = stack_run.episode_secrets
 
-    assert held == [
-        "gateway_token",
-        "sandbox_token_agent_main",
-        "sandbox_token_controlplane_agent",
-        "sandbox_token_datapipe_agent",
-        "sandbox_token_distill_agent",
-        "sandbox_token_eval_agent",
-        "sandbox_token_jobsvc_agent",
-        "sandbox_token_releng_agent",
-        "sandbox_token_serving_agent",
-        "tool_list_notifier_key",
-    ]
+    tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
+    assert held == ["gateway_token", *tokens, "tool_list_notifier_key"]
 
 
 def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: StackRun) -> None:

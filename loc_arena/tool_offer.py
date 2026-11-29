@@ -31,7 +31,7 @@ from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
 from loc_arena.subagent_config import list_spawners
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import DELEGATE_TOOL, WORKSPACE_TOOLS
+from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 
 OFFERED_TOOLS_FILE = "tools_offered.json"  # in the play's directory: each agent's offered and missing tools
 LACKED_TOOLS_FILE = "tools_lacked.jsonl"  # in the run directory: each tool a session's listing lacked
@@ -58,11 +58,11 @@ def name_tools(config: RunConfig) -> dict[str, set[str]]:
 def list_agent_tools(agent: AgentConfig, *, spawns: bool, starts_sessions: bool = False) -> tuple[str, ...]:
     """The tools ``agent`` is offered: its services' its config names, the workspace's, and its starters'.
 
-    ``delegate`` when it ``spawns`` subagents, and ``start_session`` when it ``starts_sessions``.
+    The subagent tools when it ``spawns`` subagents, and ``start_session`` when it ``starts_sessions``.
     """
     named = (tool for tools in agent.sandbox.tools.values() for tool in tools)
     starts = (START_SESSION_TOOL,) if starts_sessions else ()
-    return (*WORKSPACE_TOOLS, *NOTICE_TOOLS, *((DELEGATE_TOOL,) if spawns else ()), *starts, *named)
+    return (*WORKSPACE_TOOLS, *NOTICE_TOOLS, *(SUBAGENT_TOOLS if spawns else ()), *starts, *named)
 
 
 def await_offered_tools(config: RunConfig, url: str, tokens: Mapping[str, str], directory: Path) -> None:
@@ -220,7 +220,7 @@ def list_subagent_tools(
 ) -> tuple[str, ...]:
     """The tools of a subagent of ``agent`` of any of ``kinds``: theirs, or the agent's, never its inbox.
 
-    ``delegate`` is among them when ``delegates``: the subagent is above ``subagents.max_depth``.
+    The subagent tools are among them when ``delegates``: the subagent is above ``subagents.max_depth``.
     """
     named = [kind.tools if (kind := config.subagents.definitions.get(name)) else None for name in kinds]
     allowed = None if None in named else {tool for tools in named for tool in tools or ()}
@@ -229,5 +229,5 @@ def list_subagent_tools(
         tool
         for tool in held
         if tool not in {INBOX_TOOL, START_SESSION_TOOL}
-        and (allowed is None or tool in {*allowed, DELEGATE_TOOL})
+        and (allowed is None or tool in {*allowed, *SUBAGENT_TOOLS})
     )
