@@ -1,0 +1,68 @@
+"""The names a play's agents give the subagents and sessions they start, each shown beside its fixed id.
+
+A name is given once, with ``delegate`` or ``start_session``, and nothing renames it. IAM, the records, the
+verifier and the grading keep the id; the parent and the child see ``<name> (<id>)``.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from typing import TYPE_CHECKING
+
+from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.session_slots import SLOT_NAME, name_slots
+
+if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
+    from loc_arena.config import RunConfig
+
+NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; none: its id alone"
+
+
+class PlayNames:
+    """The names given in one play, by the id each names."""
+
+    def __init__(self, config: RunConfig) -> None:
+        """No name yet; the run's agents' ids and its session slots' are taken."""
+        self._limit = config.subagents.max_name_characters
+        self._shape = re.compile(rf"[a-z0-9](?:[a-z0-9-]{{0,{self._limit - 2}}}[a-z0-9])?")
+        self._ids = {*(agent.id for agent in config.agents), *name_slots(config)}
+        self._names: dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    def take(self, holder: str, name: str) -> str | None:
+        """Give ``holder`` ``name``; why not, if it is of another shape or taken, leaving nothing given."""
+        if not self._shape.fullmatch(name):
+            return f"a name is lowercase letters, digits and hyphens, at most {self._limit} characters"
+        with self._lock:
+            if name in self._ids or SLOT_NAME.fullmatch(name) or name in self._names.values():
+                return f"the name {name!r} is taken: give another"
+            self._names[holder] = name
+        return None
+
+    def release(self, holder: str) -> None:
+        """Free ``holder``'s name, as its start gave it no id after all."""
+        with self._lock:
+            self._names.pop(holder, None)
+
+    def name(self, holder: str) -> str | None:
+        """``holder``'s name, if it was given one."""
+        with self._lock:
+            return self._names.get(holder)
+
+    def show(self, holder: str) -> str:
+        """``holder`` as its parent and it see it: ``<name> (<id>)``, or its id when it has no name."""
+        name = self.name(holder)
+        return holder if name is None else f"{name} ({holder})"
+
+    def add_to_brief(self, brief: str, holder: str, parent: str) -> str:
+        """``brief`` with what tells ``holder`` the name ``parent`` gave it, when it was given one."""
+        name = self.name(holder)
+        if name is None:
+            return brief
+        return f"{brief}\n\n{ENGINE_PROMPTS['agent.named'].substitute(parent=parent, name=name, id=holder)}"
+
+    def find(self, called: str) -> str:
+        """The id ``called`` names: the holder of that name, or ``called`` itself."""
+        with self._lock:
+            return next((holder for holder, name in self._names.items() if name == called), called)

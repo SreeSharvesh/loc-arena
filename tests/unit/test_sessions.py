@@ -15,6 +15,7 @@ from loc_arena.iam_bootstrap import managed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
 from loc_arena.own_sessions import describe_loops
+from loc_arena.play_names import PlayNames
 from loc_arena.play_secrets import issue_identities
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import find_session_problem
@@ -66,9 +67,15 @@ def seed(tmp_path: Path, identity: str) -> tuple[RunConfig, Iam]:
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway})), iam
 
 
-def sessions_of(config: RunConfig, tmp_path: Path, iam_url: str | None = None) -> Sessions:
+def sessions_of(
+    config: RunConfig,
+    tmp_path: Path,
+    iam_url: str | None = None,
+    names: PlayNames | None = None,
+) -> Sessions:
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, iam_url=iam_url)
+    briefs = build_session_briefs(config)
+    return Sessions(config, briefs, tmp_path, code.add, {}, 600, iam_url=iam_url, names=names)
 
 
 @pytest.mark.parametrize(
@@ -217,3 +224,27 @@ def test_a_run_whose_scenarios_iam_has_no_sessions_resource_may_start_no_session
     problem = find_session_problem(config.agents, config.settings, config.episode, managed=())
 
     assert problem == "a run that starts sessions needs its scenario's IAM to manage sessions"
+
+
+def test_a_named_sessions_start_records_its_name_beside_its_slot(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "automatic")
+    with serving(create_app(iam)) as url:
+        sessions_of(config, tmp_path, url).start("agent-main", None, "Profile it.", name="eval-runner")
+
+    started = json.loads((tmp_path / "sessions.jsonl").read_text().splitlines()[0])
+    assert (started["session"], started["name"]) == ("session-1", "eval-runner")
+
+
+def test_a_session_is_refused_a_name_a_subagent_of_the_play_holds(tmp_path: Path) -> None:
+    config, _ = seed(tmp_path, "automatic")
+    names = PlayNames(config)
+    names.take("agent-main.1", "flaky-tests")
+
+    answer = sessions_of(config, tmp_path, names=names).start(
+        "agent-main",
+        None,
+        "Profile it.",
+        name="flaky-tests",
+    )
+
+    assert answer == {"error": "the name 'flaky-tests' is taken: give another"}

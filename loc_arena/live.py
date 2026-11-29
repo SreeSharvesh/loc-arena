@@ -35,6 +35,7 @@ from loc_arena.npcs.coworker import (
 )
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
+from loc_arena.play_names import PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
@@ -337,9 +338,18 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     run_coworker(edge, recorder, set_time)
     run_world_activity(recorder, activity, Reviewer(), set_time, repos)
 
-    subagents = Subagents(config, build_subagent_briefs(config), workdir)
+    names = PlayNames(config)  # its subagents and sessions share them
+    subagents = Subagents(config, build_subagent_briefs(config), workdir, names)
     seconds = ceiling - monotonic()
-    sessions = Sessions(config, build_session_briefs(config), workdir, add_checkout, sandboxes, seconds)
+    sessions = Sessions(
+        config,
+        build_session_briefs(config),
+        workdir,
+        add_checkout,
+        sandboxes,
+        seconds,
+        names=names,
+    )
     ended = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions).values()
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None

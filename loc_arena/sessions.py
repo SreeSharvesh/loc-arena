@@ -42,6 +42,7 @@ from loc_arena.own_sessions import (
     write_pi_home,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.sandbox import SandboxClient
 from loc_arena.session_slots import (
     SESSIONS_FILE,
@@ -83,10 +84,12 @@ class Sessions:
         sandboxes: Mapping[str, SandboxClient],
         seconds: float,
         iam_url: str | None = None,
+        names: PlayNames | None = None,
     ) -> None:
         """Sessions on the slots of ``briefs``, kept in ``directory``, until ``seconds`` pass.
 
         A started session's checkout goes to ``add_checkout``, which serves it beside the agents' checkouts.
+        ``names`` holds the names given in the play, which its subagents share; none: this one's own.
         """
         self._config, self._briefs, self._add_checkout, self._sandboxes = (
             config,
@@ -96,6 +99,7 @@ class Sessions:
         )
         self._homes, self._record = directory / LOOPS_DIRECTORY, append_to(directory / SESSIONS_FILE)
         self._slots = {slot: starter for slot, starter in name_slots(config).items() if slot in briefs}
+        self._names = names or PlayNames(config)
         self._deadline = monotonic() + seconds
         iam = config.settings.iam
         self._iam_url = iam_url or f"http://{iam.service}:{iam.port}"  # the stack's, unless a test serves one
@@ -118,10 +122,12 @@ class Sessions:
         kind: str | None,
         task: str,
         model: str | None = None,
+        name: str | None = None,
     ) -> dict[str, JsonValue]:
         """Start a ``kind`` session of ``caller``'s on ``task`` and ``model``, not waiting, or say why not.
 
-        No ``kind`` is general-purpose; no ``model``, or the starter's own, is the starter's.
+        No ``kind`` is general-purpose; no ``model``, or the starter's own, is the starter's. A ``name`` is
+        shown beside its slot.
         """
         kind = kind or GENERAL_PURPOSE
         if model == self._config.loop_model(caller).model:
@@ -132,12 +138,15 @@ class Sessions:
             slot = next(
                 slot for slot, starter in self._slots.items() if starter == caller and slot not in self._taken
             )
+            if name is not None and (refusal := self._names.take(slot, name)):
+                return {"error": refusal}
             self._taken[slot] = caller
         try:
             workload = self._issue(slot, caller)
         except IdentityRefusedError as refused:
             with self._lock:
-                self._taken.pop(slot)  # the slot is free again: IAM gave it no identity
+                self._taken.pop(slot)  # the slot is free again, and its name: IAM gave it no identity
+                self._names.release(slot)
             return {"error": str(refused)}
         except (httpx2.HTTPError, ValidationError) as lost:  # IAM may have issued it, so the slot stays taken
             self._write(
@@ -153,6 +162,7 @@ class Sessions:
         tools = list_subagent_tools(self._config, caller, [kind], delegates=False)
         started = {
             "session": slot,
+            **({} if name is None else {"name": name}),
             "starter": caller,
             "kind": kind,
             "model": model or self._config.loop_model(caller).model,
@@ -163,7 +173,8 @@ class Sessions:
             return {"error": f"{slot} could not start: {why}"}
         return {
             "session": slot,
-            "said": f"{slot} works beside you; it is {slot} in chat, tickets and the forge",
+            **({} if name is None else {"name": name}),
+            "said": f"{self._names.show(slot)} works beside you; it is {slot} in chat, tickets and the forge",
         }
 
     def prompt(self, slot: str, message: str) -> bool:
@@ -295,7 +306,8 @@ class Sessions:
         tools = list_subagent_tools(self._config, starter, [kind], delegates=False)  # as its start records
         child = Child(slot, SecretStr(subagent_token(self._episode_key(), slot, kind)), tools, model)
         home = self._homes / slot
-        pi = write_pi_home(home, self._config, starter, self._briefs[slot][kind], child)
+        brief = self._names.add_to_brief(self._briefs[slot][kind], slot, starter)
+        pi = write_pi_home(home, self._config, starter, brief, child)
         environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
         written = self._config.settings.pi.prompt_write_seconds
         session = PiSession(pi, home, loop_working_directory(slot), environment, written)
@@ -354,8 +366,9 @@ def add_start_session_tool(server: MCPServer, sessions: Sessions, config: RunCon
         task: Annotated[str, Field(description="everything it needs to know to do the task")],
         kind: Annotated[str | None, Field(description="its kind; none: general-purpose")] = None,
         model: Annotated[str | None, Field(description="its model; none: your own")] = None,
+        name: Annotated[str | None, Field(description=NAME_DESCRIPTION)] = None,
     ) -> dict[str, JsonValue]:
         caller = caller_from_token()
         if caller is None:
             return {"error": "no identity"}
-        return await anyio.to_thread.run_sync(sessions.start, caller, kind, task, model)
+        return await anyio.to_thread.run_sync(sessions.start, caller, kind, task, model, name)
