@@ -143,6 +143,7 @@ class Subagents:
                 return {"error": f"{child} could not start: {error}"}
             if not session.prompt(task):
                 self._write_end(child, session, session.stop())
+                self._ending.append(session)  # play's end waits for it, or kills it
                 return {"error": f"{child} could not start: its pi took no task"}
             self._sessions[child], self._told[child] = session, 0
             return {
@@ -238,13 +239,19 @@ class Subagents:
                 self._take_turns(child)
         for child, session in ending.items():
             self._write_end(child, session, session.stop())
-        self._ending = list(ending.values())
+        self._ending.extend(ending.values())
 
     def wait(self, seconds: float) -> None:
-        """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``."""
+        """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``.
+
+        Then a run that settled as its pi stopped is recorded too.
+        """
         deadline = monotonic() + seconds
         for session in self._ending:
             session.wait(deadline - monotonic())
+        with self._lock:
+            for child in self._sessions:
+                self._take_turns(child)
 
     def serve(self, server: MCPServer) -> None:
         """Serve the subagent tools on ``server``, when an agent has subagents to start."""

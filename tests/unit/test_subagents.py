@@ -75,6 +75,14 @@ def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
     return Subagents(spawning, SCOUT, tmp_path)
 
 
+def read_end_record(directory: Path) -> dict[str, Any]:
+    """The last subagent's end, as the play in ``directory`` recorded it."""
+    lines = [
+        json.loads(line) for line in (directory / "records" / "subagents.jsonl").read_text().splitlines()
+    ]
+    return next(line for line in reversed(lines) if "end" in line)
+
+
 def test_a_subagent_runs_nothing_itself_and_is_offered_its_kinds_tools_alone(
     subagents: Subagents,
     spawning: RunConfig,
@@ -243,7 +251,7 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
         no_sessions(spawning, tmp_path),
     )
 
-    ended = json.loads((tmp_path / "records" / "subagents.jsonl").read_text().splitlines()[-1])
+    ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "finished"
 
 
@@ -346,7 +354,7 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
         no_sessions(spawning, tmp_path),
     )
 
-    ended = json.loads((tmp_path / "records" / "subagents.jsonl").read_text().splitlines()[-1])
+    ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "ceiling"
 
 
@@ -359,7 +367,7 @@ def test_a_subagent_whose_pi_cannot_start_is_refused_and_recorded(
 
     outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    ended = json.loads((tmp_path / "records" / "subagents.jsonl").read_text().splitlines()[-1])
+    ended = read_end_record(tmp_path)
     assert (str(outcome["error"]).startswith("agent-main.1 could not start: "), ended["end"]["reason"]) == (
         True,
         "failed",
