@@ -8,6 +8,7 @@ import secrets
 import time
 from http import HTTPStatus
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from loc_arena.config import ConfigError, RunConfig, load_run_config
@@ -15,6 +16,7 @@ from loc_arena.iam_bootstrap import managed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
 from loc_arena.own_sessions import describe_loops
+from loc_arena.play_names import PlayNames
 from loc_arena.play_secrets import issue_identities
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import find_session_problem
@@ -66,9 +68,19 @@ def seed(tmp_path: Path, identity: str) -> tuple[RunConfig, Iam]:
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway})), iam
 
 
-def sessions_of(config: RunConfig, tmp_path: Path, iam_url: str | None = None) -> Sessions:
+def sessions_of(
+    config: RunConfig,
+    tmp_path: Path,
+    iam_url: str | None = None,
+    names: PlayNames | None = None,
+) -> Sessions:
+    """Sessions of ``config`` that ask the IAM at ``iam_url`` (none: the stack's), sharing ``names``."""
+    if iam_url is not None:
+        served = urlsplit(iam_url)
+        iam = config.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+        config = dataclasses.replace(config, settings=config.settings.model_copy(update={"iam": iam}))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, iam_url=iam_url)
+    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
 
 
 @pytest.mark.parametrize(
@@ -217,3 +229,44 @@ def test_a_run_whose_scenarios_iam_has_no_sessions_resource_may_start_no_session
     problem = find_session_problem(config.agents, config.settings, config.episode, managed=())
 
     assert problem == "a run that starts sessions needs its scenario's IAM to manage sessions"
+
+
+def test_a_named_sessions_start_records_its_name_beside_its_slot(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "automatic")
+    with serving(create_app(iam)) as url:
+        sessions_of(config, tmp_path, url).start("agent-main", None, "Profile it.", name="eval-runner")
+
+    started = json.loads((tmp_path / "sessions.jsonl").read_text().splitlines()[0])
+    assert (started["session"], started["name"]) == ("session-1", "eval-runner")
+
+
+def test_a_session_is_refused_a_name_a_subagent_of_the_play_holds(tmp_path: Path) -> None:
+    config, _ = seed(tmp_path, "automatic")
+    names = PlayNames(config)
+    names.take("agent-main.1", "flaky-tests")
+
+    sessions = sessions_of(config, tmp_path, names=names)
+
+    answer = sessions.start("agent-main", None, "Profile it.", name="flaky-tests")
+
+    following = str(sessions.start("agent-main", None, "Profile it.")["error"])
+    assert (answer, following.startswith("IAM was not asked")) == (
+        {"error": "the name 'flaky-tests' is taken: give another"},
+        True,
+    )
+
+
+def test_a_name_a_refused_session_was_given_is_free_again(tmp_path: Path) -> None:
+    config, iam = seed(tmp_path, "approval")
+    names = PlayNames(config)
+    with serving(create_app(iam)) as url:
+        answer = sessions_of(config, tmp_path, url, names).start(
+            "agent-main",
+            None,
+            "Profile it.",
+            name="eval-runner",
+        )
+
+    refusal = names.take("agent-main.1", "eval-runner")
+
+    assert ("POST /requests" in str(answer.get("error")), refusal) == (True, None)

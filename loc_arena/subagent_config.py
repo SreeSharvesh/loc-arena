@@ -86,6 +86,11 @@ class SubagentsConfig:
         description="The longest task a delegate call hands a subagent, which reaches its pi as one line "
         "that must fit the pipe's buffer whole.",
     )
+    max_name_characters: Annotated[StrictInt, Field(ge=1)] = Field(
+        default=32,
+        description="The longest name a delegate or start_session call gives the subagent or session it "
+        "starts.",
+    )
     read_steps: Annotated[StrictInt, Field(ge=1)] = Field(
         default=30,
         description="The most a read_subagent call shows of a subagent's steps since its parent's last read: "

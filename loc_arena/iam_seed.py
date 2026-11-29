@@ -130,14 +130,14 @@ def find_seed_problem(  # noqa: C901 - predates the complexity gate
             name,
             resource.holders,
             head,
-            {*agents, *map(_service_principal, seed.resources)},
+            {*agents, *map(service_principal, seed.resources)},
         ):
             return problem
         heads[name] = head
         principal, role = resource.approver.principal, (resource.owner_team, resource.approver_role)
         if principal in agents:
             return f"the approver of {name!r} is {principal!r}, an agent under test"
-        if principal in map(_service_principal, seed.resources):  # IAM names each service's own so
+        if principal in map(service_principal, seed.resources):  # IAM names each service's own so
             return f"the approver of {name!r} is named {principal!r}, as a service's own principal is"
         if (
             roles.setdefault(principal, role) != role
@@ -293,7 +293,7 @@ def _gateway_problem(service: LiveService, head: ManifestHead) -> str | None:
     return None
 
 
-def _service_principal(service: str) -> str:
+def service_principal(service: str) -> str:
     """The principal IAM names a managed service's own."""
     return f"{service}-service"
 
