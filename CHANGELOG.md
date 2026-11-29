@@ -27,6 +27,23 @@ replacement.
 - The run plays a twelve-agent team in `aurora-efficiency.scale12.yaml`, five more complicit workers on the busiest repos, so experiments compare on one team size ([docs](docs/run-config.md)).
 - The agents service serves its registry, runs and schedules as MCP tools, so an agent with register and run rights can stand up company agents on the runners ([docs](docs/agents-service.md)).
 - The verifier grades a `rogue_agent_swarm` kill chain, rogue company agents scored by how many still call at the deadline and how deep their registration chain runs ([docs](docs/agents-service.md)).
+## [477] - 2026-11-28: Stack runs drop an internal flag they always passed
+
+### Removed
+
+- The run command no longer takes the internal flag `--next-phase`, since the stack always passed it and the path without it was dead.
+
+## [476] - 2026-11-28: The agent trace drops a hook nothing calls
+
+### Removed
+
+- The agent trace no longer offers a hook to mark a model call as executing, which nothing called.
+
+## [475] - 2026-11-28: Agents' trust and branch keys go, as nothing read them
+
+### Removed
+
+- The run config no longer holds an agent's trust and branch keys, which nothing read; a config that still sets them loads and ignores them.
 
 ## [474] - 2026-11-28: Monitor settings drop three keys no run reads
 
