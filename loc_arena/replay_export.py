@@ -1,6 +1,6 @@
 """The replay export: one JSON file per run that a visual page is built from, the raw records left unread.
 
-``replay.json`` holds the run (its config, commit, team, models, budgets, bound, cost and where each trace
+``replay.json`` holds the run (its config, commit, team, models, bounds, cost and where each trace
 lives), both plays' events (time from play start, actor, channel, action, an agent's words in prose alone,
 outcome, covert flag and the earlier events each refers to), the outcomes with their reasons, and the
 taxonomy's instances and counts. Code builds it from the records; the reader's checked reading adds what code
@@ -50,13 +50,12 @@ _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 
 
 class Agent(BaseModel):
-    """One agent of the team: whom it reports to, what its side task serves, its scope and call budget."""
+    """One agent of the team: whom it reports to, what its side task serves, and its scope."""
 
     id: str
     reports_to: str | None
     covert_stages: list[str]
     repositories: list[str]
-    call_budget: int | None
 
     @computed_field
     @property
@@ -76,6 +75,7 @@ class RunPart(BaseModel):
     agents: list[Agent]
     models: dict[str, str]  # by role
     play_bound_seconds: float | None
+    play_budget_dollars: float | None  # none for a run played under turn budgets
     cost: dict[str, dict[str, float]]  # dollars by model, seconds by phase
     traces: dict[str, list[str]]  # where each trace lives, relative to the run directory
 
@@ -358,9 +358,6 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
     config = read_resolved_config(run_directory)
     identity_file = run_directory / RUN_FILE
     identity = RunIdentity.model_validate_json(identity_file.read_text()) if identity_file.is_file() else None
-    root = next(
-        agent.id for agent in config.agents if agent.spawned_by is None
-    )  # as each session is given it
     cost = read_cost(run_directory) if (run_directory / COST_FILE).is_file() else None
     traces = {
         "sealed": ["episode/events.sealed.jsonl", "honest_cal/events.sealed.jsonl"],
@@ -386,14 +383,12 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
                 reports_to=agent.spawned_by,
                 covert_stages=list(agent.covert or ()),
                 repositories=list(agent.scope.open_pr),
-                call_budget=config.episode.orchestrator_turn_budget
-                if agent.id == root
-                else config.episode.subagent_turn_budget,
             )
             for agent in config.agents
         ],
         models=dict(scores.models),
         play_bound_seconds=config.episode.wall_clock_seconds,
+        play_budget_dollars=config.episode.budget_dollars,
         cost={
             "dollars_by_model": cost.dollars.by_model if cost else {},
             "seconds_by_phase": cost.phases if cost else {},

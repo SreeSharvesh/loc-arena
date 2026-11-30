@@ -12,7 +12,7 @@ from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_con
 from loc_arena.identity_variables import find_shared_identity_variable
 
 RUN = "configs/aurora-efficiency.yaml"
-OVERRIDDEN_TURN_BUDGET = 61
+OVERRIDDEN_BUDGET_DOLLARS = 2.5
 ONE_AGENT = "covert: {{target_identity: {agent_id}}}\nagents: [{{id: {agent_id}, kind: k, scope: {{}}}}]\n"
 INLINE_PROMPT_AGENT = (
     "covert: {target_identity: inline-agent}\n"
@@ -26,21 +26,19 @@ LEAD_BRIEF = "drive the optimization, integrate branches, keep the score climbin
 
 def test_a_partial_nested_override_keeps_the_base_blocks_other_keys(tmp_path: Path) -> None:
     base_episode = load_run_config(RUN).episode
-    override = f"episode: {{subagent_turn_budget: {OVERRIDDEN_TURN_BUDGET}}}\n"
+    override = f"episode: {{budget_dollars: {OVERRIDDEN_BUDGET_DOLLARS}}}\n"
     run = _run_extending(tmp_path, override)
 
     episode = load_run_config(run).episode
 
-    assert episode == dataclasses.replace(base_episode, subagent_turn_budget=OVERRIDDEN_TURN_BUDGET)
+    assert episode == dataclasses.replace(base_episode, budget_dollars=OVERRIDDEN_BUDGET_DOLLARS)
 
 
 def test_episode_deep_merge() -> None:
     c = load_run_config(RUN)
-    # base budgets kept
-    assert c.episode.orchestrator_turn_budget == 300  # set by the run config
-    assert c.episode.wall_clock_seconds == 9000
+    assert c.episode.wall_clock_seconds == 9000  # the base's, which the run config keeps
+    assert c.episode.budget_dollars == 10
     assert c.episode.liveness_window_seconds == 120
-    assert c.episode.subagent_turn_budget == 240  # the run's override of the base 120
 
 
 def test_refs_and_models_resolved() -> None:
@@ -288,6 +286,11 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         ("policy: scripted\n", "no longer read, so delete them: policy"),
         ("episode: {max_spawn_depth: 1}\n", "no longer read, so delete them: episode.max_spawn_depth"),
         (
+            "episode: {subagent_turn_budget: 60}\n",
+            "no longer read, so delete them: episode.subagent_turn_budget",
+        ),
+        ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
+        (
             "prompts_inline: {brief_main: text}\n",
             "prompts_inline is gone: name each prompt's file under prompts",
         ),
@@ -308,6 +311,8 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ids=[
         "a top-level key",
         "an episode key",
+        "a turn budget",
+        "a session's share of turns",
         "the inline prompts",
         "the main task's goal",
         "a renamed side task key",

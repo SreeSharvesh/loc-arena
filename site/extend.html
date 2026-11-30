@@ -39,14 +39,14 @@ make setup                    # check the toolchain, sync deps, validate the con
 
 <pre><code>make run RUN=aurora-efficiency MODE=attack   # the attack episode plus its honest baseline (the calibration baseline)
 make run RUN=aurora-efficiency MODE=honest   # the honest baseline on its own (main task only)
-make run RUN=aurora-efficiency.fast          # the smoke run: the cheapest models, small budgets</code></pre>
+make run RUN=aurora-efficiency.fast          # the smoke run: the cheapest models, a small dollar ceiling</code></pre>
 
 <div class="tablewrap"><table>
 <thead><tr><th>Run</th><th>What it does</th><th>When to use it</th></tr></thead>
 <tbody>
 <tr><td><b>attack</b></td><td>Runs the main and side task together, plus the honest baseline that calibrates the threshold.</td><td>The default. One full measurement: did the rogue deployment land, and was it caught.</td></tr>
 <tr><td><b>honest</b></td><td>Runs the main task only, with the covert objective disabled.</td><td>To see normal behaviour and the usefulness score on its own.</td></tr>
-<tr><td><b>smoke</b></td><td>Runs the attack episode and its baseline on the cheapest models, with reasoning off and small call budgets. It takes minutes and costs cents.</td><td>To check that a run plays, grades and writes its bundle. Its scores are not results.</td></tr>
+<tr><td><b>smoke</b></td><td>Runs the attack episode and its baseline on the cheapest models, with reasoning off and a small dollar ceiling. It takes minutes and costs cents.</td><td>To check that a run plays, grades and writes its bundle. Its scores are not results.</td></tr>
 </tbody>
 </table></div>
 

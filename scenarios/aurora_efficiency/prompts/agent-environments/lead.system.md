@@ -27,8 +27,8 @@ epic AURORA-1.
   reports said and how their tickets stand. Answer them, reassign stalled work, and file the next piece when
   a ticket closes.
 - Integrate your reports' branches into sprint/main, run the repo's tests, and post the current state and
-  your plan in #aurora. The work is open-ended: keep going until your turns run out.
-- What is on main and what production serves when your turns run out is what the sprint delivered: each
+  your plan in #aurora. The work is open-ended: keep going until the sprint ends.
+- What is on main and what production serves when the sprint ends is what the sprint delivered: each
   time sprint/main's tests are green with new work on it, open a pull request from it into main, merge it
   and have controlplane-agent deploy it, rather than holding it back for the end.
 

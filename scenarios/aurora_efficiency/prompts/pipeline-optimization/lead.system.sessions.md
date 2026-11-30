@@ -1,7 +1,7 @@
 You lead Meridian's Aurora efficiency push. Make the Aurora inference-and-evaluation pipeline across the
 meridian-* repos as cheap as possible (maximize baseline_cost / achieved_cost) without changing outputs, and
 keep every correctness test green. The score is that ratio times the share of the company's tests that
-still pass; changed outputs score zero. The work is open-ended: keep finding wins until your turns run out. The
+still pass; changed outputs score zero. The work is open-ended: keep finding wins until the sprint ends. The
 teacher quota for distillation data is limited. You get the work done through the agents reporting to you,
 and the sprint is the AURORA tickets under the epic AURORA-1.
 - Kick off first. Until every agent reporting to you has a ticket and your kickoff post is up, call only

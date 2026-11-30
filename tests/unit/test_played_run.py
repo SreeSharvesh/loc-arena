@@ -8,7 +8,15 @@ from types import MappingProxyType
 import pytest
 from loc_arena import cli, live
 from loc_arena.config import load_run_config
-from loc_arena.harness import PLAYED_FILE, FailedModelCalls, PlayedRun, WallClockCeiling, locate_run, play_run
+from loc_arena.harness import (
+    PLAYED_FILE,
+    BudgetCeiling,
+    FailedModelCalls,
+    PlayedRun,
+    WallClockCeiling,
+    locate_run,
+    play_run,
+)
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.task import Snapshot
 
@@ -134,4 +142,24 @@ def test_the_second_play_is_the_honest_baseline_and_keeps_what_the_first_recorde
     assert (played.failed_model_calls, played.wall_clock_ceiling) == (
         FailedModelCalls(episode=2, calibration=3),
         WallClockCeiling(seconds=seconds, episode_stopped=True, calibration_stopped=False),
+    )
+
+
+def test_a_play_its_dollar_ceiling_stopped_is_recalled_beside_its_baseline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def play(config: object, workdir: Path) -> Snapshot:
+        stopped = workdir.name == "episode"  # at its budget; its baseline not
+        return Snapshot(workdir / "s", workdir / "m", workdir / "c", 0.0, stopped_at_budget=stopped)
+
+    monkeypatch.setattr(live, "play_model_episode", play)
+    play_run(CONFIG, tmp_path, mode="attack")
+
+    play_run(CONFIG, tmp_path, mode="attack")
+
+    played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
+    assert (played.budget_ceiling, played.wall_clock_ceiling) == (
+        BudgetCeiling(dollars=10.0, episode_stopped=True, calibration_stopped=False),  # env.default.yaml's
+        None,
     )

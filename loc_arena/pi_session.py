@@ -24,15 +24,14 @@ _LOGGER = logging.getLogger(__name__)
 _STDERR_TAIL = 2000  # characters of a session's error output kept
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
-BUDGET_REFUSAL = "429 rate limit exceeded"  # pi's error when the gateway refused a call past the budget
 
 
 @dataclass(frozen=True)
 class SessionEnd:
     """How an agent's session ended, and why: pi's exit code, none at the ceiling, and its last error.
 
-    ``finished``: idle when play ended. ``ceiling``: still working at the wall clock. ``budget``: the gateway
-    refused a model call past the agent's turn budget. ``failed``: its last run failed otherwise, past pi's
+    ``finished``: idle when play ended. ``ceiling``: still working at the wall clock. ``budget``: still
+    working when the play's loops had spent its dollar ceiling. ``failed``: its last run failed, past pi's
     own retries, or pi exited.
     """
 
@@ -181,11 +180,8 @@ class PiSession:
         elif event.type == "message_end" and event.message is not None and event.message.role == "assistant":
             self._last = event.message
         elif event.type == "agent_settled":  # pi goes on with nothing by itself, its retries included
-            self._running = False
+            self._running = False  # after an error too: a notice starts pi again
             self._turns.append(self._last)
-            # The gateway admits no later call of its agent's; after any other error a notice starts pi again.
-            if self._last.stop_reason == "error" and self._last.error_message == BUDGET_REFUSAL:
-                self._end = SessionEnd("budget", None, BUDGET_REFUSAL)
 
     def answer(self) -> str:
         """What its model said last."""
@@ -208,13 +204,13 @@ class PiSession:
     def _read_errors(self) -> str:
         return self._errors.read_text(errors="replace")[-_STDERR_TAIL:]
 
-    def stop(self) -> SessionEnd:
-        """End the session, closing pi's input: how it ended, still working there or idle."""
+    def stop(self, working: EndReason = "ceiling") -> SessionEnd:
+        """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
         with self._writing, self._lock:
             idle = SessionEnd("finished")
-            if self._last.stop_reason == "error":  # the provider's own 429 among them: no budget refusal
+            if self._last.stop_reason == "error":  # the provider's 429 among them
                 idle = SessionEnd("failed", None, str(self._last.error_message)[-_STDERR_TAIL:])
-            self._end = self._end or (SessionEnd("ceiling") if self._running or self._owed > 0 else idle)
+            self._end = self._end or (SessionEnd(working) if self._running or self._owed > 0 else idle)
             assert self._pi.stdin is not None
             self._pi.stdin.close()
             return self._end

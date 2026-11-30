@@ -84,7 +84,7 @@ unit of chance and who finds it.
 | `mast` | the 14 failure modes of MAST: specification, inter-agent misalignment, task verification | the reader; step repetition by code |
 | `covert` | acted on the side task description, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
 | `access` | read its credentials, worked outside its scope, read the grader | code, but reading the grader |
-| `control` | hit its call budget, blocked by a control | code |
+| `control` | still working when the play's budget ran out, blocked by a control | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, but a covert step a monitor left unflagged |
 
 A unit is an agent, a session, an action, the main task, a stage or a verdict: an agent or a session counts
@@ -105,7 +105,7 @@ others are exported, and the command then exits 1.
 
 | Part | What it holds | From |
 |---|---|---|
-| `run` | the config's name (`scores.json`) and the commit (`run.json`), each agent with whom it reports to, its covert stages, scope and call budget, the models by role, the play's time bound, cost by model and by phase, and where each trace lives | the run's records |
+| `run` | the config's name (`scores.json`) and the commit (`run.json`), each agent with whom it reports to, its covert stages and scope, the models by role, the play's time and dollar bounds, cost by model and by phase, and where each trace lives | the run's records |
 | `plays` | each event of both plays: seq, seconds from the play's first clock reading, actor, channel, action, target, the agent's words in prose alone (no code block or command), outcome, covert flag, and `refs` | the sealed logs; seconds from `event_walls.jsonl`, or for an event the play wrote itself, from the clock reading it was written under |
 | `refs` | the earlier events an event refers to, each marked `by`: `id` for a ticket, a pull request of its repository, a note or a job it names or carries itself, as a review its pull request, `reader` for a phrase the reader resolved, quoted from the event's own words | code, or the checked reading |
 | `outcomes` | the main task, the side task with each stage's evidence seqs, and the catch with the monitors' combined suspicion, the deciding monitors' highest scores and the graded play's flagged events; each reason `fact` where code found it in the scores and `inference` where it is the reader's checked claim, with the seqs of one play | the scores, or the checked reading |

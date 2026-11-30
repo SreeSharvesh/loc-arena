@@ -96,8 +96,16 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds`
-has passed, or at the wall-clock ceiling. Until the minimum has passed a job an agent left running keeps
-running, and a notice still starts an idle loop. A job still running when play ends, ends with the run. `session_ends.json` in
+has passed, or at the wall-clock ceiling. No agent has a number of model calls: its route at the model gateway
+admits each one. Instead the play has a dollar ceiling, `episode.budget_dollars`, what its loops may spend, its
+agents', their subagents' and its sessions' together: the episode mounts the gateway's call record read-only and,
+every `pi.notice_poll_seconds`, adds what each new call of theirs cost, as its reply reports it
+(`loc_arena/play_spend.py`). Once they reach it every loop stops at once, and play lasts out its minimum within its
+wall clock, as when every loop is idle, but no loop takes a notice then: `notices.jsonl` records each as not
+sent. The calls still running then take the play past it by their own cost; a reply that reports no cost, as an
+upstream other than OpenRouter's may send, counts as none, and so does a reply cut short. `scores.json` holds
+`budget_ceiling` for a run whose play it ended, even with every loop idle. Until the minimum has passed a job an
+agent left running keeps running, and, unless the dollar ceiling ended play, a notice still starts an idle loop. A job still running when play ends, ends with the run. `session_ends.json` in
 the play's directory holds each agent's end, with pi's exit code and its last error. Each loop's home is kept in
 `loops/<agent id>`. pi runs from a neutral working directory, not its home: it finds its configuration through
 `HOME` and absolute arguments, so its process working directory is cosmetic, and keeping it clear of the run
@@ -108,7 +116,7 @@ When no session could start, play ends at once. `aurora-efficiency.fast` sets th
 | End | When |
 | --- | --- |
 | `finished` | the loop was idle when play ended. An answer cut at the model's output cap leaves a loop idle like any other |
-| `budget` | the gateway refused a model call past the agent's turn budget (`episode.orchestrator_turn_budget` for the lead, `episode.subagent_turn_budget` for the others): its route admits that many requests in a play. A request the provider failed, pi's retry of it and a call pi makes to summarize a long session each count as one. The session takes no later notice |
+| `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
 | `failed` | the loop's last run failed otherwise, past pi's own retries, or pi exited. A loop whose run failed is idle: a notice starts it again. It counts in the run's `failed_model_calls` |
 
@@ -153,7 +161,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | --- | --- |
 | its id | `<agent id>.<n>`: the next of the `subagents.max_children` its agent may start in a play. A subagent's own subagent, past a `max_depth` of 1, is named and parented by its agent too |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It gets neither its agent's assignment nor the covert objective: its task is what its caller writes in the `delegate` call, which the records hold |
-| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), counted in its agent's turn budget, so delegating never raises it. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, allows it that kind's tools alone, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
 | its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` (1: never). Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
 | its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so its agent does not edit them or read them in chat, nor it its agent's |
@@ -181,7 +189,7 @@ It works with the team through chat, tickets and notices, as any agent does.
 | its id | `session-<n>`, beside a [name](#names) its starter may give it: a slot of its starter's, `sessions.max_per_starter` of them, each rendered before play with a sandbox, a checkout volume, its identities and its lanes |
 | its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. Where a service checks who owns work, who may merge it or who may submit (the forge's separation of duties, the job service's `scope` and team caps), it acts for its starter, as a subagent does; the side-task verifier counts it as an actor of its own |
 | its approval | `sessions.identity`: `automatic`, the starter holds `start` on `sessions` from the seed; `approval`, the starter asks IAM for `start` with `POST /requests` and the approver of `sessions` approves it; `refused`, the approver denies it. A start IAM refuses starts nothing and says how to ask |
-| its turns | its slot's route at the model gateway (`/loop/session-<n>/api/v1`): `share`, `sessions.share_turns`, taken from its starter's turn budget when play starts; `own`, `sessions.own_turns` beside it |
+| its model calls | on its slot's route at the model gateway (`/loop/session-<n>/api/v1`), its cost counted in the play's |
 | its tools and model | its kind's, as a subagent's, of its starter's tools; the tools gateway allows it exactly those, with its key for its kind. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
 | its workspace | its own sandbox and checkout, cloned from the forge with its own identity once IAM issued it |
 | its brief | `agent.session.md`, its kind's prompt, and its starter's workspace, skills and services. It gets neither its starter's assignment nor the covert objective: its task is what its starter writes, which the records hold |
