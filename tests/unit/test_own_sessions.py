@@ -351,6 +351,21 @@ def test_play_stopped_by_its_budget_still_lasts_its_minimum_for_what_its_agents_
     assert (monotonic() - start >= 8, set(ended.values())) == (True, {SessionEnd("budget")})
 
 
+def test_a_notice_while_play_stopped_by_its_budget_lasts_out_its_minimum_is_recorded_as_not_sent(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    files = message_from_agent_main(config, tmp_path)
+    later = threading.Timer(1.0, lambda: append_to(Path(files["writes"]))(files["record"]))
+    later.start()
+
+    play(lasting(config, 3.0), tmp_path, spend=lambda: config.episode.budget_dollars)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    sent = [(notice["agent"], notice["sent"]) for notice in noticed]
+    assert (sent, inputs_of(tmp_path / "eval-agent")) == ([("eval-agent", False)], [TASK])
+
+
 def test_play_stopped_by_its_budget_lasts_out_its_minimum_only_within_its_wall_clock(
     config: RunConfig,
     tmp_path: Path,

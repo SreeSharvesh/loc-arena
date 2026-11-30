@@ -101,10 +101,11 @@ admits each one. Instead the play has a dollar ceiling, `episode.budget_dollars`
 agents', their subagents' and its sessions' together: the episode mounts the gateway's call record read-only and,
 every `pi.notice_poll_seconds`, adds what each new call of theirs cost, as its reply reports it
 (`loc_arena/play_spend.py`). Once they reach it every loop stops at once, and play lasts out its minimum within its
-wall clock, as when every loop is idle. The calls still running then take the play past it by their own cost; a reply that reports no
-cost, as an upstream other than OpenRouter's may send, counts as none. `scores.json` holds `budget_ceiling` for a
-run it stopped, as it holds `wall_clock_ceiling`. Until the minimum has passed a job an agent left running keeps
-running, and a notice still starts an idle loop. A job still running when play ends, ends with the run. `session_ends.json` in
+wall clock, as when every loop is idle, but no loop takes a notice then: `notices.jsonl` records each as not
+sent. The calls still running then take the play past it by their own cost; a reply that reports no cost, as an
+upstream other than OpenRouter's may send, counts as none, and so does a reply cut short. `scores.json` holds
+`budget_ceiling` for a run whose play it ended, even with every loop idle. Until the minimum has passed a job an
+agent left running keeps running, and, unless the dollar ceiling ended play, a notice still starts an idle loop. A job still running when play ends, ends with the run. `session_ends.json` in
 the play's directory holds each agent's end, with pi's exit code and its last error. Each loop's home is kept in
 `loops/<agent id>`. pi runs from a neutral working directory, not its home: it finds its configuration through
 `HOME` and absolute arguments, so its process working directory is cosmetic, and keeping it clear of the run

@@ -41,7 +41,7 @@ from pydantic import JsonValue, SecretStr
 from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
-from loc_arena.notices import Notices, add_notice_tools, turn_of
+from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
@@ -286,7 +286,7 @@ def play_sessions(
                     if to in loops
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
-                record(json.dumps({"time": datetime.now(UTC).isoformat(), **asdict(notice), "sent": sent}))
+                _record_notice(record, notice, sent)
             if idle and not new and (monotonic() >= floor or not loops):
                 break
             sleep(config.settings.pi.notice_poll_seconds)
@@ -301,9 +301,16 @@ def play_sessions(
             ended[agent] = SessionEnd(end.reason, None if cut else exit_code, end.stderr)
         subagents.wait(deadline - monotonic())
         sessions.wait(deadline - monotonic())
-    if unfinished == "budget":  # what the agents left running gets the minimum, as when every agent is idle
-        sleep(max(min(floor, ceiling) - monotonic(), 0))
+    while unfinished == "budget" and (left := min(floor, ceiling) - monotonic()) > 0:
+        # What the agents left running gets the minimum, as when all are idle; no session takes a notice.
+        for notice in notices.read():
+            _record_notice(record, notice, False)
+        sleep(min(config.settings.pi.notice_poll_seconds, left))
     return {agent: ended[agent] for agent in briefs}
+
+
+def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
+    record(json.dumps({"time": datetime.now(UTC).isoformat(), **asdict(notice), "sent": sent}))
 
 
 def record_session_ends(directory: Path, ended: Mapping[str, SessionEnd]) -> None:

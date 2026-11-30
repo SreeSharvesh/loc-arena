@@ -166,14 +166,14 @@ class WallClockCeiling(BaseModel):
 
 
 class BudgetCeiling(BaseModel):
-    """``scores.json``'s ``budget_ceiling``: the dollar ceiling of a play, and which episodes it stopped."""
+    """``scores.json``'s ``budget_ceiling``: a play's dollar ceiling, and which episodes' play it ended."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     dollars: float = Field(description="The play config's episode.budget_dollars.")
-    episode_stopped: bool = Field(description="Whether it stopped the episode's agents still working.")
+    episode_stopped: bool = Field(description="Whether it ended the episode's play.")
     calibration_stopped: bool | None = Field(
-        description="Whether it stopped the honest baseline's: none in honest mode, which has no baseline.",
+        description="Whether it ended the honest baseline's: none in honest mode, which has no baseline.",
     )
 
 

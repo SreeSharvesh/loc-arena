@@ -85,6 +85,33 @@ def test_a_read_adds_the_lines_written_since_and_leaves_a_line_still_being_writt
     assert (first, second, spend.read()) == (0.25, 0.25, 0.75)
 
 
+def test_a_play_that_starts_while_the_collector_writes_a_line_skips_the_rest_of_it(tmp_path: Path) -> None:
+    record = tmp_path / "calls.jsonl"
+    earlier = line(call("/loop/agent-main/chat/completions", 8.0))
+    record.write_text(earlier[:40])
+    spend = PlaySpend(record, "attack")
+    with record.open("a") as appended:
+        appended.write(earlier[40:60])
+    first = spend.read()
+    with record.open("a") as appended:
+        appended.write(earlier[60:] + line(call("/loop/agent-main/chat/completions", 0.25)))
+
+    assert (first, spend.read()) == (0.0, 0.25)
+
+
+def test_spent_is_what_the_last_read_found(tmp_path: Path) -> None:
+    record = tmp_path / "calls.jsonl"
+    record.touch()
+    spend = PlaySpend(record, "attack")
+    with record.open("a") as appended:
+        appended.write(line(call("/loop/agent-main/chat/completions", 0.25)))
+    spend.read()
+    with record.open("a") as appended:
+        appended.write(line(call("/loop/agent-main/chat/completions", 0.5)))
+
+    assert spend.spent == 0.25
+
+
 def test_the_episode_reads_the_gateways_call_record_and_only_the_collector_writes_it() -> None:
     config = load_run_config("configs/aurora-efficiency.fast.yaml")
 

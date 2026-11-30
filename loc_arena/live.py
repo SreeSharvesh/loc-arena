@@ -344,8 +344,17 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     seconds = ceiling - monotonic()
     subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
-    spend = PlaySpend(config.settings.gateway.call_log, PHASE_PLAYS[workdir.name]).read
-    played = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions, spend)
+    spend = PlaySpend(config.settings.gateway.call_log, PHASE_PLAYS[workdir.name])
+    played = play_own_sessions(
+        config,
+        code_services,
+        briefs,
+        workdir,
+        seconds,
+        subagents,
+        sessions,
+        spend.read,
+    )
     ended = played.values()
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
@@ -362,7 +371,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             _DEFAULT_DEADLINE,
             trace=episode_trace,
             stopped_at_wall_clock_ceiling="ceiling" in stopped,
-            stopped_at_budget="budget" in stopped,
+            stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
             failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
             clock=tuple(clk.readings),
         ),

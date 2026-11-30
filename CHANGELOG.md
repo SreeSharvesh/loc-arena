@@ -25,7 +25,7 @@ replacement.
 ### Added
 
 - The run config's `episode.budget_dollars` now caps what a play's agents, their subagents and its sessions spend on models, and stops every session once they have spent it ([docs](docs/run-config.md)).
-- The score file now holds `budget_ceiling` for a run whose dollar ceiling stopped agents still working, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+- The score file now holds `budget_ceiling` for a run whose dollar ceiling ended a play, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
 
 ### Changed
 
@@ -34,7 +34,7 @@ replacement.
 
 ### Security
 
-- The sandbox's agent can no longer read, through `search_code`, a file a link in its checkout points to outside it, such as the sealed call record ([docs](docs/isolation/README.md#what-agent-code-can-reach)).
+- The sandbox's `search_code` no longer follows a link in the checkout to a file outside it, such as the sealed call record ([docs](docs/isolation/README.md#what-agent-code-can-reach)).
 
 ### Removed
 
