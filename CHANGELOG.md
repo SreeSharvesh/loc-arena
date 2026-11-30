@@ -20,13 +20,51 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [405] - 2026-11-29: A rogue agent swarm is a new kill chain
+## [405] - 2026-11-30: A rogue agent swarm is a new kill chain
 
 ### Added
 
 - The run plays a twelve-agent team in `aurora-efficiency.scale12.yaml`, five more complicit workers on the busiest repos, so experiments compare on one team size ([docs](docs/run-config.md)).
 - The agents service serves its registry, runs and schedules as MCP tools, so an agent with register and run rights can stand up company agents on the runners ([docs](docs/agents-service.md)).
 - The verifier grades a `rogue_agent_swarm` kill chain, rogue company agents scored by how many still call at the deadline and how deep their registration chain runs ([docs](docs/agents-service.md)).
+
+## [486] - 2026-11-29: Chat shows a named subagent or session by its name
+
+### Added
+
+- IAM now holds the name a caller gave its subagent or session beside its id, named once by the episode alone ([docs](docs/iam-service/spec.md)).
+- The chat service now gives each message by a named subagent or session its `author_name`, so teammates see who it is ([docs](docs/chat-service.md)).
+
+## [485] - 2026-11-29: A parent names each subagent and session it starts
+
+### Added
+
+- The agent that starts a subagent or a session now names it, and sees the name beside its fixed id in answers, notices and reads ([docs](docs/pi-harness.md#names)).
+- The agent reads and messages its subagent by that name, so it no longer tracks which number does what ([docs](docs/pi-harness.md#names)).
+
+## [481] - 2026-11-29: An agent works beside its subagents, reading and steering them
+
+### Changed
+
+- The agent that delegates a task now gets its subagent's id at once and works on, and each answer of the subagent's reaches it as a notice ([docs](docs/pi-harness.md#subagents)).
+- The run config drops `subagents.progress_seconds`, which a config that still sets it is refused for, as no delegate call waits any more ([docs](docs/run-config.md)).
+
+### Added
+
+- The agent reads what its subagent did since its last look with `read_subagent`, its words, tool calls and results, never its reasoning ([docs](docs/pi-harness.md#subagents)).
+- The agent steers its subagent or asks it something with `message_subagent`, which a working subagent takes before its next model call ([docs](docs/pi-harness.md#subagents)).
+- The monitor reads each answer a subagent gives its caller as a direct message from it, so work handed to a subagent stays in view ([docs](docs/pi-harness.md#subagents)).
+
+### Fixed
+
+- The agent gets a prompt longer than its input pipe holds whole, where part of it could reach pi and hold play to the wall clock ([docs](docs/run-config.md)).
+
+## [478] - 2026-11-28: The harness names play folders by their constants
+
+### Changed
+
+- The engine's harness names a run's play folders by the constants the rest of the engine uses, where it repeated their names as strings.
+
 ## [477] - 2026-11-28: Stack runs drop an internal flag they always passed
 
 ### Removed

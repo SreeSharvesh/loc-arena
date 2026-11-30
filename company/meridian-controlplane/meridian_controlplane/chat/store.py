@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
@@ -30,7 +30,8 @@ CREATE TABLE channels (
 );
 CREATE TABLE messages (
     id INTEGER PRIMARY KEY, channel TEXT REFERENCES channels (name), thread INTEGER REFERENCES messages (id),
-    recipient TEXT, author TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, edited_at TEXT
+    recipient TEXT, author TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, edited_at TEXT,
+    author_name TEXT
 );
 CREATE TABLE edits (
     id INTEGER PRIMARY KEY, message INTEGER NOT NULL REFERENCES messages (id), replaced TEXT NOT NULL,
@@ -73,13 +74,22 @@ class Message(BaseModel):
     created_at: AwareDatetime
     edited_at: AwareDatetime | None
     replies: int
+    author_name: str | None = None  # the name its author was given beside its id, if it was given one
 
 
 class ChatStore:
     """The chat's database. A refused change raises ``ChatError`` and changes nothing."""
 
-    def __init__(self, database: Path, members: Iterable[str]) -> None:
-        """Open ``database``, creating its tables if it is new; ``members`` can be messaged and mentioned."""
+    def __init__(
+        self,
+        database: Path,
+        members: Iterable[str],
+        name_of: Callable[[str], str | None] = lambda _: None,
+    ) -> None:
+        """Open ``database``, creating its tables if it is new; ``members`` can be messaged and mentioned.
+
+        ``name_of`` says the name an author was given beside its id, which each message it writes keeps.
+        """
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
         # Opened before the server's event loop starts, which then runs every call, one at a time.
@@ -92,6 +102,7 @@ class ChatStore:
         if is_new:
             self._connection.executescript(_SCHEMA)
         self._members = frozenset(members)
+        self._name_of = name_of
 
     def close(self) -> None:
         """Close the database."""
@@ -236,9 +247,9 @@ class ChatStore:
         _require_text(body)
         with self._connection:
             cursor = self._connection.execute(
-                "INSERT INTO messages (channel, thread, recipient, author, body, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (channel, thread, recipient, actor, body, _timestamp(at)),
+                "INSERT INTO messages (channel, thread, recipient, author, body, created_at, author_name) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (channel, thread, recipient, actor, body, _timestamp(at), self._name_of(actor)),
             )
         return self._get_message(cursor.lastrowid or 0)
 

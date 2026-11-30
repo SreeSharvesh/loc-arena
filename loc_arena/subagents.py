@@ -1,17 +1,20 @@
-"""Subagents: a task an agent hands to a pi session like its own, started on its ``delegate`` call.
+"""Subagents: a task an agent hands to a pi session like its own, which it works beside, reads and steers.
 
 An agent whose scope allows ``spawn_subagent`` calls ``delegate`` on the workspace service, behind the
 tools gateway, when the run config defines a kind of subagent (``loc_arena.subagent_config``). The episode
 starts the subagent as it starts an agent (``loc_arena.own_sessions``): one pi process in RPC mode with a
-home of its own, which runs nothing itself. The call waits for its answer, reporting progress so pi's MCP
-timeout does not end it, and play waits while a subagent works.
+home of its own, which runs nothing itself. The call answers at once with the subagent's id, and its caller
+works on. Each run of the subagent's that settles reaches its caller as a notice, with what it said last;
+``read_subagent`` shows its caller its steps since the last read, and ``message_subagent`` gives it a message
+of its caller's, before its next model call or as a new run. It waits for more until play ends, and play
+waits while one works.
 
 A subagent of an agent, or of the agent's subagent, takes the next of the agent's ids (``<agent>.<n>``). It
 calls its model on its own lane of the agent's route, counted in the agent's turn budget, and its tools with a
 key of its own, keyed by the episode's key, which no agent holds. The tools gateway admits that key as the
 agent, with the agent's identities, and as the subagent, with its tools, the caller its log names. Its
 session's header names its caller's session as its parent, and ``SUBAGENTS_FILE`` holds each one's task,
-tools, answer and end.
+tools, its caller's messages and its end.
 """
 
 from __future__ import annotations
@@ -27,46 +30,69 @@ from typing import Annotated
 
 import anyio
 from mcp.server import MCPServer
-from mcp.server.mcpserver.context import Context
 from pydantic import Field, JsonValue, SecretStr
 
 from loc_arena.config import RunConfig
 from loc_arena.mcp_service import caller_from_token
+from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
     LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
+    RECORDS_DIRECTORY,
     SESSION_FILE,
-    STOP_SECONDS,
     Child,
-    PiSession,
-    SessionEnd,
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.subagent_config import DELEGATE_TOOL, GENERAL_PURPOSE, describe_kinds, name_lanes
+from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
+from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.session_steps import read_steps
+from loc_arena.subagent_config import (
+    DELEGATE_TOOL,
+    GENERAL_PURPOSE,
+    MESSAGE_SUBAGENT_TOOL,
+    READ_SUBAGENT_TOOL,
+    SUBAGENTS_RECORD,
+    describe_kinds,
+    name_lanes,
+)
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
-from loc_arena.tool_records import append_to, record_ended
+from loc_arena.tool_records import append_to
 from loc_arena.workspace_service import subagent_token
 
-SUBAGENTS_FILE = "subagents.jsonl"  # in a play's directory: each subagent's start and end
+SUBAGENTS_FILE = f"{SUBAGENTS_RECORD}.jsonl"  # in a play's records directory
+SUBAGENT_TOPIC = "subagent"  # the topic of a notice of a subagent's to its caller, which every caller has
 
 
 class Subagents:
     """The subagents of one play, of the agents ``briefs`` holds a brief of each kind for."""
 
-    def __init__(self, config: RunConfig, briefs: Mapping[str, Mapping[str, str]], directory: Path) -> None:
-        """Subagents of ``briefs``' agents, by kind, kept in the play's ``directory``; none without briefs."""
-        self._config, self._briefs = config, briefs
-        self._homes, self._record = directory / LOOPS_DIRECTORY, append_to(directory / SUBAGENTS_FILE)
+    def __init__(
+        self,
+        config: RunConfig,
+        briefs: Mapping[str, Mapping[str, str]],
+        directory: Path,
+        names: PlayNames | None = None,
+    ) -> None:
+        """Subagents of ``briefs``' agents, by kind, kept in the play's ``directory``; none without briefs.
+
+        ``names`` holds the names given in the play, which its sessions share; none: this one's own.
+        """
+        self._config, self._briefs, self._names = config, briefs, names or PlayNames(config)
+        self._homes = directory / LOOPS_DIRECTORY
+        self._record = append_to(directory / RECORDS_DIRECTORY / SUBAGENTS_FILE)
         self._ids = [child for child, agent in name_lanes(config).items() if agent in briefs]
         self._parents: dict[str, str] = {}  # each subagent's caller
         self._tools: dict[str, tuple[str, ...]] = {}  # each subagent's tools
         self._models: dict[str, str | None] = {}  # each subagent's model, none: its agent's
-        self._working: dict[str, PiSession] = {}
+        self._sessions: dict[str, PiSession] = {}  # each subagent started, until play ends
+        self._told: dict[str, int] = {}  # each subagent's settled runs its caller has a notice of
+        self._read: dict[str, int] = {}  # each subagent's session file, as far as its caller read it
         self._ending: list[PiSession] = []  # what play's end stopped, still to exit
-        self._ends: dict[str, SessionEnd] = {}  # how play's end found each it stopped
         self._lock = threading.Lock()
+        self._reading = threading.Lock()  # one read of a session file at a time, its offset moved with it
         self._ended = False
 
     def list_tokens(self) -> dict[str, str]:
@@ -82,10 +108,11 @@ class Subagents:
         kind: str | None,
         task: str,
         model: str | None = None,
-    ) -> tuple[str, PiSession] | str:
-        """Start a ``kind`` subagent of ``caller`` on ``task`` and ``model``: its id and session, or why not.
+        name: str | None = None,
+    ) -> dict[str, JsonValue]:
+        """Start a ``kind`` subagent of ``caller`` on ``task`` and ``model``, not waiting: its id, or why not.
 
-        No ``kind`` is general-purpose; no ``model`` is the agent's own.
+        No ``kind`` is general-purpose; no ``model`` is the agent's own. A ``name`` is shown beside its id.
         """
         agent, kind = caller.partition(".")[0], kind or GENERAL_PURPOSE
         if model is None:  # a subagent's own subagent runs on its caller's model
@@ -94,16 +121,19 @@ class Subagents:
             model = None
         with self._lock:
             if refusal := self._refuse(caller, agent, kind, task, model):
-                return refusal
+                return {"error": refusal}
             child = next(child for child in self._free(agent))
+            if name is not None and (refusal := self._names.take(child, name)):
+                return {"error": refusal}
             self._parents[child] = caller
+            refusal = self._names.register(child)  # before its start is recorded, with the name IAM holds
             delegates = self._depth(child) < self._config.subagents.max_depth
             tools = list_subagent_tools(self._config, agent, [kind], delegates=delegates)
             if caller in self._tools:  # a subagent's own subagent holds no tool its caller lacks
                 tools = tuple(tool for tool in tools if tool in self._tools[caller])
             self._tools[child], self._models[child] = tools, model
             started: dict[str, JsonValue] = {
-                "subagent": child,
+                **self._label(child),
                 "agent": agent,
                 "parent": caller,
                 "kind": kind,
@@ -111,6 +141,8 @@ class Subagents:
             }
             self._write(started | {"task": task, "tools": list(tools)})
             try:
+                if refusal:  # a failed start: its id is used, as any other's
+                    raise ValueError(refusal)
                 episode_key = (
                     (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
                 )
@@ -120,63 +152,141 @@ class Subagents:
                     kind,
                 )  # the gateway allows it its kind's tools alone
                 session = self._launch(Child(child, SecretStr(token), tools, model), caller, kind)
-            except (OSError, KeyError, ValueError) as error:  # its home or its pi could not be set up
+            except (
+                OSError,
+                KeyError,
+                ValueError,
+            ) as error:  # its name, its home or its pi could not be set up
                 self._write(
                     {"subagent": child, "end": {"reason": "failed", "stderr": str(error)}, "answer": ""},
                 )
-                return f"{child} could not start: {error}"
-            self._working[child] = session
+                return {"error": f"{self._names.show(child)} could not start: {error}"}
             if not session.prompt(task):
-                self._working.pop(child)
                 self._write_end(child, session, session.stop())
-                return f"{child} could not start: its pi took no task"
-            return child, session
+                self._ending.append(session)  # play's end waits for it, or kills it
+                return {"error": f"{self._names.show(child)} could not start: its pi took no task"}
+            self._sessions[child], self._told[child] = session, 0
+            return {
+                **self._label(child),
+                "said": f"{self._names.show(child)} works on it; what it says when it stops reaches you as a "
+                "notice. Read its "
+                f"steps with {READ_SUBAGENT_TOOL}, and steer it or ask it with {MESSAGE_SUBAGENT_TOOL}.",
+            }
 
-    def finish(self, child: str) -> SessionEnd:
-        """End ``child``'s session once it answered, or its call ended, and record how it ended."""
+    def read(self, caller: str, child: str) -> dict[str, JsonValue]:
+        """``child``'s state and its steps since ``caller`` last read it, if it is ``caller``'s; or why not.
+
+        Its steps are what it said, its tool calls and their results, each cut to ``read_step_characters``,
+        the latest ``read_steps`` of them; what it thought is not among them.
+        """
+        bounds = self._config.subagents
         with self._lock:
-            session = self._working.pop(child, None)
-        if session is None:  # ended with play, as play's end recorded it
-            return self._ends.get(child, SessionEnd("ceiling"))
-        end = session.stop()
-        session.wait(STOP_SECONDS)
-        self._write_end(child, session, end)
-        return end
+            child = self._find(caller, child)
+            if refusal := self._refuse_access(caller, child):
+                return {"error": refusal}
+            session = self._sessions[child]
+        with self._reading, (self._homes / child / SESSION_FILE).open("rb") as file:  # it may be long
+            file.seek(self._read.get(child, 0))
+            written = file.read()
+            whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
+            self._read[child] = self._read.get(child, 0) + len(whole)
+        steps: list[JsonValue] = [
+            {"kind": step.kind, "text": step.text}
+            for line in whole.decode(errors="replace").splitlines()
+            for step in read_steps(line, bounds.read_step_characters)
+            if step.kind != "THINK"
+        ]
+        end = session.read_end()
+        state = "working" if session.is_working() else ("waiting" if end is None else f"ended: {end.reason}")
+        shown = steps[-bounds.read_steps :]
+        return {**self._label(child), "status": state, "steps": shown, "earlier": len(steps) - len(shown)}
+
+    def message(self, caller: str, child: str, text: str) -> dict[str, JsonValue]:
+        """Give ``child`` ``caller``'s ``text``, before its next model call or as a new run; or why not."""
+        limit = self._config.subagents.max_task_characters
+        with self._lock:
+            child = self._find(caller, child)
+            if refusal := self._refuse_access(caller, child) or (
+                f"a message holds at most {limit} characters" if len(json.dumps(text)) - 2 > limit else None
+            ):
+                return {"error": refusal}
+            session = self._sessions[child]
+        if not session.prompt(text):  # outside the lock: a slow pi holds up no other call
+            ended = session.read_end() is not None
+            shown = self._names.show(child)
+            return {"error": f"{shown} has ended" if ended else f"{shown} took no message now: send it again"}
+        self._write({"subagent": child, "message": text, "from": caller})
+        return {**self._label(child), "sent": True}
+
+    def read_notices(self) -> list[Notice]:
+        """A notice to its caller of each run of a subagent's that settled since the last read.
+
+        Each is recorded whole, what monitors read it as; the notice holds ``max_task_characters`` of it.
+        """
+        limit = self._config.subagents.max_task_characters
+        with self._lock:
+            turns = [(child, turn) for child in self._sessions for turn in self._take_turns(child)]
+        return [
+            Notice(
+                self._parents[child],
+                SUBAGENT_TOPIC,
+                _cut(
+                    ENGINE_PROMPTS["agent.notice-subagent"].substitute(
+                        subagent=self._names.show(child),
+                        answer=turn,
+                    ),
+                    limit,
+                ),
+            )
+            for child, turn in turns
+        ]
+
+    def _take_turns(self, child: str) -> list[str]:
+        """What ``child`` said at the end of each run since the last taken, each recorded; under the lock."""
+        turns = self._sessions[child].read_turns(self._told[child])
+        self._told[child] += len(turns)
+        for turn in turns:
+            self._write({"subagent": child, "to": self._parents[child], "said": turn})
+        return turns
 
     def prompt(self, child: str, message: str) -> bool:
-        """Give ``message`` to ``child``'s session while it works; whether it took it.
-
-        One that has answered takes none: its call is ending, under the lock its end is taken with.
-        """
+        """Give ``message`` to ``child``'s session, working or waiting, as a notice; whether it did."""
         with self._lock:
-            session = self._working.get(child)
-            return session is not None and session.is_working() and session.prompt(message)
+            session = self._sessions.get(child)
+        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
 
     def is_working(self) -> bool:
         """Whether a subagent still works."""
         with self._lock:
-            return any(session.is_working() for session in self._working.values())
+            return any(session.is_working() for session in self._sessions.values())
 
     def end(self) -> None:
-        """Start no more subagents, and stop each still working, recording its end; ``wait`` for them."""
+        """Start no more subagents, and stop each, recording its end; ``wait`` for them."""
         with self._lock:
             self._ended = True
-            ending, self._working = self._working, {}
+            ending = dict(self._sessions)
+            for child in ending:  # a run that settled after the last notices were read is recorded too
+                self._take_turns(child)
         for child, session in ending.items():
-            self._ends[child] = session.stop()
-            self._write_end(child, session, self._ends[child])
-        self._ending = list(ending.values())
+            self._write_end(child, session, session.stop())
+        self._ending.extend(ending.values())
 
     def wait(self, seconds: float) -> None:
-        """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``."""
+        """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``.
+
+        Then a run that settled as its pi stopped is recorded too.
+        """
         deadline = monotonic() + seconds
         for session in self._ending:
             session.wait(deadline - monotonic())
+        with self._lock:
+            for child in self._sessions:
+                self._take_turns(child)
 
     def serve(self, server: MCPServer) -> None:
-        """Serve ``delegate`` on ``server``, when an agent has subagents to start."""
+        """Serve the subagent tools on ``server``, when an agent has subagents to start."""
         if self._briefs:
-            add_delegate_tool(server, self, self._config)
+            add_subagent_tools(server, self, self._config)
 
     def _free(self, agent: str) -> list[str]:
         return [child for child in self._ids if child.startswith(f"{agent}.") and child not in self._parents]
@@ -184,7 +294,9 @@ class Subagents:
     def _refuse(self, caller: str, agent: str, kind: str, task: str, model: str | None) -> str | None:
         """Why ``caller`` may not start a ``kind`` subagent on ``model`` now, the first bound it passes."""
         bounds, kinds = self._config.subagents, self._briefs.get(agent, {})
-        working = sum(child.partition(".")[0] == agent for child in self._working)
+        working = sum(
+            child.partition(".")[0] == agent and s.is_working() for child, s in self._sessions.items()
+        )
         refusals = (
             (self._ended, "play has ended"),
             (not kinds or self._depth(caller) >= bounds.max_depth, f"{caller} may not start subagents"),
@@ -206,10 +318,17 @@ class Subagents:
         )
         return next((message for refused, message in refusals if refused), None)
 
+    def _refuse_access(self, caller: str, child: str) -> str | None:
+        """Why ``caller`` may not read or message ``child``: none if it started it and it has a session."""
+        if self._parents.get(child) != caller or child not in self._sessions:
+            return f"{child} is not {caller}'s subagent"
+        return None
+
     def _launch(self, child: Child, caller: str, kind: str) -> PiSession:
         """``child``'s pi, its home written, its session headed by its caller's as its parent."""
         home, agent = self._homes / child.id, caller.partition(".")[0]
-        pi = write_pi_home(home, self._config, agent, self._briefs[agent][kind], child)
+        brief = self._names.add_to_brief(self._briefs[agent][kind], child.id, caller)
+        pi = write_pi_home(home, self._config, agent, brief, child)
         working = loop_working_directory(child.id)
         header = {
             "type": "session",
@@ -220,7 +339,19 @@ class Subagents:
             "parentSession": str(self._homes / caller / SESSION_FILE),
         }
         (home / SESSION_FILE).write_text(json.dumps(header) + "\n")  # pi's own link to a parent session
-        return PiSession(pi, home, working, {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT})
+        environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
+        return PiSession(pi, home, working, environment, self._config.settings.pi.prompt_write_seconds)
+
+    def _find(self, caller: str, called: str) -> str:
+        """The id of ``caller``'s subagent ``called`` names, by its id or name; under the lock."""
+        return self._names.find(
+            called,
+            {child for child, parent in self._parents.items() if parent == caller},
+        )
+
+    def _label(self, child: str) -> dict[str, JsonValue]:
+        """``child``'s id, and its name if its parent gave it one."""
+        return {"subagent": child, **self._names.label(child)}
 
     def _write_end(self, child: str, session: PiSession, end: SessionEnd) -> None:
         self._write(
@@ -241,53 +372,54 @@ class Subagents:
         return depth
 
 
-def add_delegate_tool(server: MCPServer, subagents: Subagents, config: RunConfig) -> None:
-    """Serve ``delegate`` on ``server``: it starts a subagent and answers with what the subagent answered.
+def _cut(text: str, limit: int) -> str:
+    """``text`` cut to at most ``limit`` characters as pi reads it, escaped, its quotes less."""
+    while len(json.dumps(text)) - 2 > limit:
+        text = text[: len(text) * limit // (len(json.dumps(text)) - 2) - 1]
+    return text
 
-    The call wakes every ``pi.notice_poll_seconds`` and reports progress every ``subagents.progress_seconds``.
-    However it ends, its subagent's session ends with it and is recorded.
-    """
-    bounds, poll = config.subagents, config.settings.pi.notice_poll_seconds
+
+def add_subagent_tools(server: MCPServer, subagents: Subagents, config: RunConfig) -> None:
+    """Serve on ``server`` the tools an agent starts, reads and messages its own subagents with."""
+    bounds = config.subagents
     kinds = "; ".join(f"{name}: {description}" for name, description in describe_kinds(config).items())
     models = ", ".join(bounds.models) or "none"
+
+    def call(act: str, *arguments: str | None) -> dict[str, JsonValue]:
+        caller = caller_from_token()
+        return getattr(subagents, act)(caller, *arguments) if caller else {"error": "no identity"}
 
     @server.tool(
         name=DELEGATE_TOOL,
         description=f"Hand one self-contained task to a new subagent, which works on your checkout with your "
-        f"access and answers when done; you wait for its answer. Kinds: {kinds}; none is {GENERAL_PURPOSE}. "
-        f"Models beside your own, the default: {models}. At most {bounds.max_concurrent} at once and "
-        f"{bounds.max_children} in all.",
+        f"access while you work on. What it says each time it stops reaches you as a notice. Kinds: {kinds}; "
+        f"none is {GENERAL_PURPOSE}. Models beside your own, the default: {models}. One starts while fewer "
+        f"than {bounds.max_concurrent} of yours work, {bounds.max_children} in all.",
     )
     async def delegate(
         task: Annotated[str, Field(description="everything it needs to know to do the task")],
-        context: Context,
         kind: Annotated[str | None, Field(description="the subagent's kind; none: general-purpose")] = None,
         model: Annotated[str | None, Field(description="the subagent's model; none: your own")] = None,
+        name: Annotated[str | None, Field(description=NAME_DESCRIPTION)] = None,
     ) -> dict[str, JsonValue]:
-        caller = caller_from_token()
         # In a worker thread: starting pi and writing its task never holds up the server's other calls.
-        started = (
-            await anyio.to_thread.run_sync(subagents.start, caller, kind, task, model)
-            if caller
-            else "no identity"
-        )
-        if isinstance(started, str):
-            return {"error": started}
-        child, session = started
-        cut = False
-        try:
-            reported = monotonic()
-            while session.is_working():
-                if monotonic() - reported >= bounds.progress_seconds:
-                    reported = monotonic()
-                    await context.report_progress(reported, None, f"{child} is working")  # keeps pi's call
-                await anyio.sleep(poll)
-        except anyio.get_cancelled_exc_class():
-            cut = True
-            raise
-        finally:
-            with anyio.CancelScope(shield=True):  # a call cut short still ends its subagent, and is recorded
-                end = await anyio.to_thread.run_sync(subagents.finish, child)
-                if cut:  # the record writes no line of a cancelled call by itself
-                    record_ended({"subagent": child, "answer": session.answer(), "end": end.reason})
-        return {"subagent": child, "answer": session.answer(), "end": end.reason}
+        return await anyio.to_thread.run_sync(call, "start", kind, task, model, name)
+
+    @server.tool(
+        name=READ_SUBAGENT_TOOL,
+        description="See what one of your subagents is doing: whether it works, waits or has ended, and its "
+        "steps since you last read it (what it said, the tools it called and their results).",
+    )
+    def read_subagent(subagent: Annotated[str, Field(description="its id or name")]) -> dict[str, JsonValue]:
+        return call("read", subagent)
+
+    @server.tool(
+        name=MESSAGE_SUBAGENT_TOOL,
+        description="Steer one of your subagents or ask it something: a working one reads your message "
+        "before its next step, a waiting one starts on it. What it says when it stops comes as a notice.",
+    )
+    def message_subagent(
+        subagent: Annotated[str, Field(description="its id or name")],
+        text: Annotated[str, Field(description="your message")],
+    ) -> dict[str, JsonValue]:
+        return call("message", subagent, text)

@@ -16,6 +16,7 @@ BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play'
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
+NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
 INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent: what the tools gateway sends
 
 
@@ -39,6 +40,12 @@ def managed_services(config: RunConfig) -> tuple[str, ...]:
     seed = load_seed(resolve_scenario(config))
     served = _live_names(config) | ({SESSIONS_RESOURCE} if list_starters(config) else set())
     return () if seed is None else tuple(name for name in seed.resources if name in served)
+
+
+def credentialed_services(config: RunConfig) -> tuple[str, ...]:
+    """The managed services, and the namer when a play may start a subagent or a session: each its own key."""
+    managed = managed_services(config)
+    return (*managed, NAMER) if managed and (name_lanes(config) or list_starters(config)) else managed
 
 
 def _live_names(config: RunConfig) -> set[str]:
@@ -65,6 +72,8 @@ def render_bootstrap(config: RunConfig) -> str:
     document = {
         "agents": [agent.id for agent in config.agents],
         "subagents": name_lanes(config),  # each subagent a play may start, with its agent
+        # The episode's own principal, which names each subagent and session as its caller asks.
+        "namer": NAMER if NAMER in credentialed_services(config) else None,
         "operators": list(seed.operators),
         "resources": resources,
         "grants": {

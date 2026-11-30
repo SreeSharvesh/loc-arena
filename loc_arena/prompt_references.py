@@ -305,6 +305,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
+        "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent or session
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
@@ -314,6 +315,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-job": frozenset({"name", "job", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
+        "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)

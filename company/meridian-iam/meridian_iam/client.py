@@ -11,6 +11,7 @@ import dataclasses
 import json
 import secrets
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -272,6 +273,17 @@ class IamClient:
         if not isinstance(principal, str):
             raise Unavailable("malformed IAM answer")
         return principal
+
+    def name_of(self, principal: str) -> str | None:
+        """``principal``'s name beside its id, if it was given one, asked with this client's credential."""
+        reply = self._call("GET", f"/names/{urllib.parse.quote(principal, safe='')}", safe=True)
+        if (
+            not isinstance(reply, dict)
+            or not isinstance(name := reply.get("name"), str | None)
+            or "name" not in reply
+        ):
+            raise Unavailable("malformed IAM answer")
+        return name
 
     def grants_for(self, token: str, resource: str) -> dict[str, list[str]]:
         """Every principal's active rights on a resource."""

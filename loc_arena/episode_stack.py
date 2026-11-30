@@ -50,7 +50,9 @@ from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
     CREDENTIAL_FILE,
     INBOX_KEY_PREFIX,
+    NAMER,
     SERVICE_CREDENTIAL_PREFIX,
+    credentialed_services,
     inbox_key_variable,
     managed_services,
     manifest_path,
@@ -238,7 +240,7 @@ def render_compose(
                         f"{SERVICE_CREDENTIAL_PREFIX}{name}": {
                             "environment": service_credential_variable(name),
                         }
-                        for name in managed
+                        for name in credentialed_services(config)
                     },
                     **{
                         f"{INBOX_KEY_PREFIX}{agent}": {"environment": inbox_key_variable(agent)}
@@ -306,6 +308,7 @@ def _render_episode(
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,
             *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
+            *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
         ],
         "volumes": volumes,
         "networks": [AGENT_NETWORK],
@@ -444,7 +447,7 @@ def _render_live_service(  # noqa: PLR0913
         mounted = [
             *(identity.secret_name for identity in identities),
             BOOTSTRAP_SECRET,
-            *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in managed),
+            *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
             *(f"{INBOX_KEY_PREFIX}{agent.id}" for agent in config.agents),
         ]
     elif is_managed:

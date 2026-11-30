@@ -7,8 +7,10 @@ import hashlib
 import json
 import time
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -18,12 +20,17 @@ from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
+from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import render_tools_gateway_config
+from pydantic import SecretStr
+from starlette.responses import PlainTextResponse
+from starlette.types import Receive, Scope, Send
 
+from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, write_home
 
 
@@ -73,6 +80,14 @@ def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
 @pytest.fixture
 def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
     return Subagents(spawning, SCOUT, tmp_path)
+
+
+def read_end_record(directory: Path) -> dict[str, Any]:
+    """The last subagent's end, as the play in ``directory`` recorded it."""
+    lines = [
+        json.loads(line) for line in (directory / "records" / "subagents.jsonl").read_text().splitlines()
+    ]
+    return next(line for line in reversed(lines) if "end" in line)
 
 
 def test_a_subagent_runs_nothing_itself_and_is_offered_its_kinds_tools_alone(
@@ -158,14 +173,14 @@ def test_a_subagents_key_comes_from_the_episodes_key_which_no_agent_holds(
     assert metadata is None
 
 
-def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_delegate(
+def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_subagent_tools(
     spawning: RunConfig,
 ) -> None:
     route = read_route(spawning)
 
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     allowed = json.loads(rule.removeprefix("mcp.tool.name in ").partition("[apiKey.tools]")[0])
-    held = {"access_inbox", "delegate"}
+    held = {"access_inbox", "delegate", "read_subagent", "message_subagent"}
     agents = {
         service: kept
         for service, tools in allowed["agent-main"].items()
@@ -219,7 +234,7 @@ def test_a_delegate_call_past_the_runs_bounds_starts_no_subagent(
 
     outcome = subagents.start(caller, kind, task, model="x-ai/grok-9" if "grok" in refusal else None)
 
-    assert outcome == refusal
+    assert outcome == {"error": refusal}
 
 
 def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
@@ -243,7 +258,7 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
         no_sessions(spawning, tmp_path),
     )
 
-    ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
+    ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "finished"
 
 
@@ -281,52 +296,6 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
     ]
     assert taken == ["Survey meridian-serving.", "Notice: eval-agent sent you a direct message."]
-
-
-def test_a_notice_a_subagent_takes_after_its_answer_does_not_replace_that_answer(
-    subagents: Subagents,
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "loops").mkdir()
-    write_home(tmp_path / "loops" / "agent-main.1", sleep="0.3")
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    session.prompt("Notice: eval-agent sent you a direct message.")  # as it settles from its task
-    while session.is_working():
-        time.sleep(0.05)
-
-    subagents.finish(child)
-
-    ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
-    assert ended["answer"] == "Answered: Survey meridian-serving."
-
-
-def test_a_subagent_that_answered_before_play_ended_it_ends_finished_for_its_call(
-    subagents: Subagents,
-) -> None:
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    while session.is_working():
-        time.sleep(0.05)
-    subagents.end()
-
-    end = subagents.finish(child)
-
-    assert end.reason == "finished"
-
-
-def test_a_notice_for_a_subagent_that_has_answered_is_not_delivered(subagents: Subagents) -> None:
-    started = subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    assert not isinstance(started, str)
-    child, session = started
-    while session.is_working():
-        time.sleep(0.05)
-
-    sent = subagents.prompt(child, "Notice: eval-agent sent you a direct message.")
-
-    assert sent is False
 
 
 def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_assignment() -> None:
@@ -392,7 +361,7 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
         no_sessions(spawning, tmp_path),
     )
 
-    ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
+    ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "ceiling"
 
 
@@ -405,8 +374,8 @@ def test_a_subagent_whose_pi_cannot_start_is_refused_and_recorded(
 
     outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    ended = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[-1])
-    assert (str(outcome).startswith("agent-main.1 could not start: "), ended["end"]["reason"]) == (
+    ended = read_end_record(tmp_path)
+    assert (str(outcome["error"]).startswith("agent-main.1 could not start: "), ended["end"]["reason"]) == (
         True,
         "failed",
     )
@@ -420,7 +389,7 @@ def test_a_subagent_given_a_model_the_run_allows_runs_on_it_and_records_it(
 
     home = tmp_path / "loops" / "agent-main.1"
     models = json.loads((home / ".pi" / "agent" / "models.json").read_text())
-    started = json.loads((tmp_path / "subagents.jsonl").read_text().splitlines()[0])
+    started = json.loads((tmp_path / "records" / "subagents.jsonl").read_text().splitlines()[0])
     assert (
         models["providers"]["gateway"]["models"][0]["id"],
         "--model gateway/z-ai/glm-5.3-flash" in await_runs(home)[0],
@@ -476,4 +445,204 @@ def test_a_subagent_given_its_agents_own_model_starts_on_it_as_on_the_default(su
         model="deepseek/deepseek-v4.1-flash",
     )
 
-    assert (outcome if isinstance(outcome, str) else outcome[0]) == "agent-main.1"
+    assert outcome.get("subagent") == "agent-main.1"
+
+
+def await_idle(subagents: Subagents) -> None:
+    deadline = time.monotonic() + 10
+    while subagents.is_working() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def test_delegate_answers_at_once_while_its_subagent_works(subagents: Subagents, tmp_path: Path) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep="2")
+
+    outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    assert (outcome.get("subagent"), subagents.is_working()) == ("agent-main.1", True)
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [(None, "agent-main.1"), ("flaky-tests", "flaky-tests (agent-main.1)")],
+)
+def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
+    subagents: Subagents,
+    spawning: RunConfig,
+    tmp_path: Path,
+    name: str | None,
+    shown: str,
+) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep="0.5")
+    subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
+
+    play_sessions(
+        spawning,
+        BRIEFS,
+        tmp_path,
+        30,
+        Notices(spawning, BRIEFS),
+        lambda _: None,
+        subagents,
+        no_sessions(spawning, tmp_path),
+    )
+
+    taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]
+    assert f"Notice: {shown} answered: Answered: Survey meridian-serving." in taken
+
+
+def test_a_read_shows_a_subagents_steps_since_its_parents_last_read(subagents: Subagents) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    await_idle(subagents)
+
+    reads = [subagents.read("agent-main", "agent-main.1") for _ in range(2)]
+
+    assert [(read["status"], read["steps"]) for read in reads] == [
+        ("waiting", [{"kind": "SAY", "text": "Answered: Survey meridian-serving."}]),
+        ("waiting", []),
+    ]
+
+
+@pytest.mark.parametrize("sleep", ["1", "0"], ids=["working", "waiting"])
+def test_a_message_from_its_parent_reaches_a_subagent_working_or_waiting(
+    subagents: Subagents,
+    tmp_path: Path,
+    sleep: str,
+) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep=sleep)
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    if sleep == "0":
+        await_idle(subagents)
+
+    subagents.message("agent-main", "agent-main.1", "Which stage costs most?")
+
+    await_idle(subagents)
+    taken = [
+        run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
+    ]
+    assert taken == ["Survey meridian-serving.", "Which stage costs most?"]
+
+
+@pytest.mark.parametrize("called", ["agent-main.1", "flaky-tests"])
+def test_only_its_parent_reads_or_messages_a_subagent_by_its_id_or_name(
+    subagents: Subagents,
+    called: str,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+
+    outcomes = [subagents.read("eval-agent", called), subagents.message("eval-agent", called, "Stop.")]
+
+    assert outcomes == [{"error": f"{called} is not eval-agent's subagent"}] * 2
+
+
+def test_an_answer_play_ended_before_it_was_noticed_is_still_recorded(
+    subagents: Subagents,
+    tmp_path: Path,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+    await_idle(subagents)
+
+    subagents.end()
+
+    lines = [json.loads(line) for line in (tmp_path / "records" / "subagents.jsonl").read_text().splitlines()]
+    assert [line["said"] for line in lines if "said" in line] == ["Answered: Survey meridian-serving."]
+
+
+def test_a_named_subagent_is_its_name_beside_its_id_to_its_parent_and_to_itself(
+    subagents: Subagents,
+    tmp_path: Path,
+) -> None:
+    outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+
+    brief = (tmp_path / "loops" / "agent-main.1" / ".pi" / "agent" / "system-prompt.md").read_text()
+    assert (outcome["subagent"], outcome["name"], "flaky-tests (agent-main.1)" in brief) == (
+        "agent-main.1",
+        "flaky-tests",
+        True,
+    )
+
+
+@pytest.mark.parametrize("act", ["read", "message"])
+def test_a_parent_reads_and_messages_its_subagent_by_its_name(subagents: Subagents, act: str) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+    await_idle(subagents)
+
+    outcome = getattr(subagents, act)(
+        "agent-main",
+        "flaky-tests",
+        *(["Which stage?"] if act == "message" else []),
+    )
+
+    assert (outcome.get("subagent"), outcome.get("error")) == ("agent-main.1", None)
+
+
+SHAPE = "a name is at most 32 lowercase letters, digits and inner hyphens"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "name", "refusal"),
+    [
+        (None, "eval-agent", "the name 'eval-agent' is taken: give another"),
+        (None, "session-9", "the name 'session-9' is taken: give another"),
+        (None, "priya", "the name 'priya' is taken: give another"),
+        (None, "forge-owner", "the name 'forge-owner' is taken: give another"),
+        (None, "serving-deploy", "the name 'serving-deploy' is taken: give another"),
+        (None, "forge-service", "the name 'forge-service' is taken: give another"),
+        ("flaky-tests", "flaky-tests", "the name 'flaky-tests' is taken: give another"),
+        (None, "Flaky Tests", SHAPE),
+        (None, "x" * 33, SHAPE),
+        (None, "flaky-", SHAPE),
+    ],
+)
+def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
+    subagents: Subagents,
+    earlier: str | None,
+    name: str,
+    refusal: str,
+) -> None:
+    if earlier:
+        subagents.start("agent-main", "scout", "Survey meridian-serving.", name=earlier)
+
+    outcome = subagents.start("agent-main", "scout", "Survey meridian-datapipe.", name=name)
+
+    following = subagents.start("agent-main", "scout", "Survey meridian-distill.")["subagent"]
+    assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
+
+
+async def fail_after_commit(scope: Scope, receive: Receive, send: Send) -> None:
+    """An IAM whose every answer is a server's error, which may follow its commit."""
+    await PlainTextResponse("audit sink down", status_code=HTTPStatus.INTERNAL_SERVER_ERROR)(
+        scope,
+        receive,
+        send,
+    )
+
+
+@pytest.mark.parametrize("answering", [False, True], ids=["unreachable", "server-error"])
+def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
+    spawning: RunConfig,
+    tmp_path: Path,
+    answering: bool,
+) -> None:
+    with serving(fail_after_commit) as url:
+        served = urlsplit(url if answering else "http://127.0.0.1:9")  # nothing listens on port 9
+        iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+        asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
+        names = PlayNames(asking, SecretStr("the-namers-key"))
+        subagents = Subagents(asking, SCOUT, tmp_path, names)
+
+        outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+
+    following = subagents.start("agent-main", "scout", "Survey meridian-datapipe.")
+    lost, kept = (
+        "IAM's answer to the name was lost" in str(outcome["error"]),
+        names.take("x.9", "flaky-tests"),
+    )
+    assert (lost, following.get("subagent"), kept) == (
+        True,
+        "agent-main.2",
+        "the name 'flaky-tests' is taken: give another",
+    )

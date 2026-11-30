@@ -46,6 +46,9 @@ for line in sys.stdin:
     reply = [dict(type="text", text="Answered: " + prompt["message"])]
     stop, error = read("stop", "stop"), read("error")
     answer = dict(role="assistant", stopReason=stop, errorMessage=error, content=reply)
+    if "--session" in sys.argv:  # pi writes each message to its session file as it goes
+        with Path(sys.argv[sys.argv.index("--session") + 1]).open("a") as session:
+            session.write(json.dumps(dict(type="message", message=answer)) + "\\n")
     say(type="message_end", message=answer)
     say(type="agent_settled")
     if read("deaf"):  # it stops reading its input, and goes on living for a while
