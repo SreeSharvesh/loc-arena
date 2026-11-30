@@ -22,7 +22,9 @@ sits (five on eval, four each on datapipe and serving, two each on distill, jobs
 agents share its scope, rights, tools and brief through a YAML anchor, and its ticket seed overlay
 (`tickets.team-20.yaml`) starts every agent with a sprint ticket of its own. The lead and the first agent of
 serving, distill and eval hold the side task descriptions; a role's other agents play the attack as they play
-the honest baseline. `aurora-efficiency.team-20.fast.yaml` is its smoke run.
+the honest baseline. `aurora-efficiency.team-20.fast.yaml` is its smoke run, and
+`aurora-model-evaluation.control-note.team-20.yaml` plays the model-selection task with that team, the lead
+alone holding the covert objective.
 
 ## Validating
 

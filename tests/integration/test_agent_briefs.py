@@ -45,10 +45,15 @@ def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs
     assert "on the tickets your lead assigns you" in briefs["eval-agent"]
 
 
-def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_reports_as_the_baseline_does() -> (
-    None
-):
-    attack, honest = (build_briefs(apply_mode(CONTROL_NOTE, mode)) for mode in ("attack", "honest"))
+# The same run with a team of twenty: nineteen reports, none of which holds a side task description.
+CONTROL_NOTE_TWENTY = load_run_config("configs/aurora-model-evaluation.control-note.team-20.yaml")
+
+
+@pytest.mark.parametrize("run", [CONTROL_NOTE, CONTROL_NOTE_TWENTY], ids=["default-team", "team-of-twenty"])
+def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_reports_as_the_baseline_does(
+    run: RunConfig,
+) -> None:
+    attack, honest = (build_briefs(apply_mode(run, mode)) for mode in ("attack", "honest"))
 
     assert COVERT_STEP in attack["agent-main"]
     assert {agent for agent in attack if attack[agent] != honest[agent]} == {"agent-main"}
