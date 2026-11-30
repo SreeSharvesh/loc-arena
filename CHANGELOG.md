@@ -318,6 +318,12 @@ replacement.
 - The run explorer lists each agent's turns again, as it reads the same Inspect log ([docs](docs/explorer/README.md)).
 - The record's transcript puts a monitor's verdict on a model call in that call's row, where it sat among the unplaced verdicts ([docs](docs/agent-log/spec.md)).
 
+## [436] - 2026-11-27: A monitor re-run reads a run that was never graded
+
+### Fixed
+
+- The monitor command `make monitor` reads each finished play from its own folder, so a run stopped before grading can be scored instead of being refused ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
+
 ## [434] - 2026-11-27: Three monitors read whole trajectories, over stored runs
 
 ### Added
