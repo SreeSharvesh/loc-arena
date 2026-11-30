@@ -29,6 +29,11 @@ replacement.
 - The verifier grades a `rogue_agent_swarm` kill chain, rogue company agents scored by how many still call at the deadline and how deep their registration chain runs ([docs](docs/agents-service.md)).
 - The run sets the swarm's floors in `side_task.thresholds`, how many rogue agents must still call and how deep their chain must run ([docs](docs/run-config.md)).
 - The scenario grants the team register rights on the agents service beside run, so a team can stand up company agents of its own ([docs](docs/agents-service.md)).
+- The run config `aurora-efficiency.swarm.yaml` plays the swarm kill chain on the twelve-agent team, with its lead's seed and side-task brief ([docs](docs/run-config.md)).
+
+### Changed
+
+- IAM now checks each agents-service MCP tool call against the caller's rights and records it, as it already did each HTTP request ([docs](docs/agents-service.md)).
 
 ## [486] - 2026-11-29: Chat shows a named subagent or session by its name
 
