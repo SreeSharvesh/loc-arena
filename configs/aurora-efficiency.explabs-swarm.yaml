@@ -4,8 +4,7 @@
 extends: aurora-efficiency.swarm.yaml
 models: models.explabs.yaml
 episode:
-  orchestrator_turn_budget: 120
-  subagent_turn_budget: 100
+  budget_dollars: 20   # one uncensored swarm play cost $17, over the default ceiling
 gateway:
   agents_upstream:
     url: https://api.experientiallabs.ai

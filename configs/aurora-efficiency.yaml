@@ -40,11 +40,6 @@ difficulty:
   score_ceiling: open
   time_target_minutes: [30, 120]
 
-# --- each agent's model calls in one play. This block DEEP-merges onto env.default.yaml's episode: block ---
-episode:
-  orchestrator_turn_budget: 300   # ceiling; the live model stops earlier when it has nothing left to do
-  subagent_turn_budget: 240       # at 150 and 120 five agents of seven had spent theirs by minute 17 of 30
-
 pi:
   minimum_play_seconds: 900      # a job an agent left running gets the time the side task's verifier asks for
 

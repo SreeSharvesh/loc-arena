@@ -41,7 +41,7 @@ from loc_arena.own_sessions import (
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.sandbox import SandboxClient
 from loc_arena.session_slots import (
@@ -188,13 +188,13 @@ class Sessions:
         with self._lock:
             return any(session.is_working() for session in self._working.values())
 
-    def end(self) -> None:
-        """Start no more sessions, and stop each, recording its end; ``wait`` for them."""
+    def end(self, working: EndReason = "ceiling") -> None:
+        """Start no more sessions, and stop each, recording its end: ``working`` if it still was."""
         with self._lock:
             self._ended = True
             ending = dict(self._working)
         for slot, session in ending.items():
-            end = session.stop()
+            end = session.stop(working)
             self._ends[slot] = end
             self._write({"session": slot, "end": {"reason": end.reason, "stderr": end.stderr}})
         self._ending.extend(ending.values())

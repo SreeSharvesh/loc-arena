@@ -216,32 +216,18 @@ def test_a_start_whose_starter_holds_no_start_on_sessions_is_refused_with_how_to
     assert "POST /requests" in str(answer["error"])
 
 
-@pytest.mark.parametrize(
-    ("budget", "calls"),
-    [
-        ("share", {"agent-main": 60, "session-1": 20}),  # its 20 taken from the lead's 80 when play starts
-        ("own", {"agent-main": 80, "session-1": 30}),  # its own, beside the lead's
-    ],
-)
-def test_a_session_slots_turns_are_a_share_taken_from_its_starters_or_its_own(
-    tmp_path: Path,
-    budget: str,
-    calls: dict[str, int],
-) -> None:
-    overlay = f"sessions:\n  budget: {budget}\n  share_turns: 20\n  own_turns: 30\n  max_per_play: 1\n"
-    (tmp_path / "run.yaml").write_text(
-        f"extends: aurora-efficiency.yaml\nepisode:\n  orchestrator_turn_budget: 80\n{overlay}",
-    )
+def test_a_session_slots_loop_is_a_route_of_its_own_making_every_call_it_makes(tmp_path: Path) -> None:
+    (tmp_path / "run.yaml").write_text("extends: aurora-efficiency.yaml\nsessions:\n  max_per_play: 1\n")
 
     loops = describe_loops(load_run_config(tmp_path / "run.yaml", Path("configs")))
 
-    assert {name: loops.calls[name] for name in calls} == calls
+    assert (loops.calls["session-1"], loops.overrides["session-1"]) == (None, loops.overrides["agent-main"])
 
 
 def test_a_run_whose_scenarios_iam_has_no_sessions_resource_may_start_no_session(tmp_path: Path) -> None:
     config, _ = seed(tmp_path, "automatic")
 
-    problem = find_session_problem(config.agents, config.settings, config.episode, managed=())
+    problem = find_session_problem(config.agents, config.settings, managed=())
 
     assert problem == "a run that starts sessions needs its scenario's IAM to manage sessions"
 

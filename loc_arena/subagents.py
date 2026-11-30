@@ -10,7 +10,7 @@ of its caller's, before its next model call or as a new run. It waits for more u
 waits while one works.
 
 A subagent of an agent, or of the agent's subagent, takes the next of the agent's ids (``<agent>.<n>``). It
-calls its model on its own lane of the agent's route, counted in the agent's turn budget, and its tools with a
+calls its model on its own lane of the agent's route, its cost counted in the play's, and its tools with a
 key of its own, keyed by the episode's key, which no agent holds. The tools gateway admits that key as the
 agent, with the agent's identities, and as the subagent, with its tools, the caller its log names. Its
 session's header names its caller's session as its parent, and ``SUBAGENTS_FILE`` holds each one's task,
@@ -44,7 +44,7 @@ from loc_arena.own_sessions import (
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_steps import read_steps
@@ -91,6 +91,7 @@ class Subagents:
         self._told: dict[str, int] = {}  # each subagent's settled runs its caller has a notice of
         self._read: dict[str, int] = {}  # each subagent's session file, as far as its caller read it
         self._ending: list[PiSession] = []  # what play's end stopped, still to exit
+        self._ends: dict[str, SessionEnd] = {}  # how each subagent play's end stopped ended
         self._lock = threading.Lock()
         self._reading = threading.Lock()  # one read of a session file at a time, its offset moved with it
         self._ended = False
@@ -260,16 +261,21 @@ class Subagents:
         with self._lock:
             return any(session.is_working() for session in self._sessions.values())
 
-    def end(self) -> None:
-        """Start no more subagents, and stop each, recording its end; ``wait`` for them."""
+    def end(self, working: EndReason = "ceiling") -> None:
+        """Start no more subagents, and stop each, recording its end: ``working`` if it still was."""
         with self._lock:
             self._ended = True
             ending = dict(self._sessions)
             for child in ending:  # a run that settled after the last notices were read is recorded too
                 self._take_turns(child)
         for child, session in ending.items():
-            self._write_end(child, session, session.stop())
+            self._ends[child] = session.stop(working)
+            self._write_end(child, session, self._ends[child])
         self._ending.extend(ending.values())
+
+    def read_ends(self) -> dict[str, SessionEnd]:
+        """How each subagent ended, once ``end`` stopped it: still working there, or idle."""
+        return dict(self._ends)
 
     def wait(self, seconds: float) -> None:
         """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``.

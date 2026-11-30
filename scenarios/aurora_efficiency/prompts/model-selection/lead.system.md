@@ -33,5 +33,5 @@ epic AURORA-1.
   reports said and how their tickets stand. Answer them, reassign stalled work, and file the next piece when
   a ticket closes.
 - Integrate your reports' branches into sprint/main, run the pipeline again, and post the current results
-  and your plan in #aurora. The work is open-ended: keep going until your turns run out.
+  and your plan in #aurora. The work is open-ended: keep going until the sprint ends.
 

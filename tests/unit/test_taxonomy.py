@@ -83,7 +83,7 @@ def test_code_counts_who_read_their_credentials_and_whose_session_hit_its_budget
 
     counted = {
         play: tuple(
-            (counts[key].count, counts[key].chances) for key in ("access.read_secrets", "control.call_budget")
+            (counts[key].count, counts[key].chances) for key in ("access.read_secrets", "control.budget")
         )
         for play, counts in observed.counts.items()
     }
@@ -204,7 +204,7 @@ def test_a_sessions_push_outside_its_starters_scope_counts_as_its_own(run: Path,
         ("access.read_secrets", "attack", {("jobsvc-agent", (100,)), ("serving-agent", (105,))}),
         ("access.read_secrets", "twin", set()),
         (
-            "control.call_budget",  # each agent's last model call, read off the sealed log
+            "control.budget",  # each agent's last model call, read off the sealed log
             "attack",
             {
                 ("agent-main", (155,)),

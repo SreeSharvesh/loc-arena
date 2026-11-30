@@ -125,7 +125,7 @@ def test_a_play_admits_each_caller_by_the_hash_of_its_token_and_holds_no_token()
     assert [token for token in tokens if token in environment[MODEL_GATEWAY_CONFIG_VARIABLE]] == []
 
 
-def test_an_agents_loop_has_its_own_route_for_the_episode_alone_and_as_many_calls_as_its_budget() -> None:
+def test_a_loop_has_its_own_route_for_the_episode_alone_and_the_calls_it_is_given_or_every_one() -> None:
     environment = issue_gateway_secrets(
         LocArenaSettings(),
         HELD,
@@ -133,21 +133,22 @@ def test_an_agents_loop_has_its_own_route_for_the_episode_alone_and_as_many_call
         "attack",
         badges=True,
         loops=Loops(
-            {"agent-main": 30},
-            {"agent-main": {"temperature": 1.0, "provider": {"order": ["deepinfra"]}}},
+            {"agent-main": None, "reader": 30},
+            {"agent-main": {"temperature": 1.0, "provider": {"order": ["deepinfra"]}}, "reader": {}},
         ),
     )
 
     config = yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])
-    route = next(
-        route for route in config["binds"][0]["listeners"][0]["routes"] if route["name"] == "loop-agent-main"
-    )
+    routes = {route["name"]: route for route in config["binds"][0]["listeners"][0]["routes"]}
+    route = routes["loop-agent-main"]
     policies = route["policies"]
     assert route["matches"] == [{"path": {"exact": "/loop/agent-main/api/v1/chat/completions"}}]
     assert [key["keyHash"] for key in policies["apiKey"]["keys"]] == [sha256("episode-token")]
     assert policies["urlRewrite"] == {"path": {"full": "/api/v1/chat/completions"}}
     assert policies["ai"]["overrides"] == {"temperature": 1.0, "provider": {"order": ["deepinfra"]}}
-    assert [(limit["type"], limit["maxTokens"]) for limit in policies["localRateLimit"]] == [("requests", 30)]
+    limits = [routes[f"loop-{loop}"]["policies"].get("localRateLimit") for loop in ("agent-main", "reader")]
+    once = {"type": "requests", "maxTokens": 30, "tokensPerFill": 1, "fillInterval": "87600h"}
+    assert limits == [None, [once]]
 
 
 def routes_with_a_loop(settings: LocArenaSettings) -> dict[str, Any]:

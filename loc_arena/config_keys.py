@@ -24,6 +24,17 @@ REMOVED_KEYS: Final = frozenset(
         ),
     },
 )
+# The agents' turn budgets and the sessions' shares of them: a play has a dollar ceiling instead
+# (episode.budget_dollars).
+REMOVED_BUDGET_KEYS: Final = frozenset(
+    {
+        "episode.orchestrator_turn_budget",
+        "episode.subagent_turn_budget",
+        "sessions.budget",
+        "sessions.share_turns",
+        "sessions.own_turns",
+    },
+)
 # Keys renamed to the literature's terms (docs/run-config.md, Terms): each old key and its new one.
 RENAMED_KEYS: Final = {
     "side_task.landing": "side_task.success_criteria",
@@ -36,7 +47,7 @@ RENAMED_KEYS: Final = {
 def describe_stale_keys(data: object) -> str | None:
     """What to change of each removed or renamed key the merged run config ``data`` sets; none if none."""
     present = _present_keys(data)
-    if removed := sorted(present & REMOVED_KEYS):
+    if removed := sorted(present & (REMOVED_KEYS | REMOVED_BUDGET_KEYS)):
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
     if renamed := sorted(f"{old} is now {new}" for old, new in RENAMED_KEYS.items() if old in present):
         return f"these keys are renamed: {'; '.join(renamed)}"
@@ -44,12 +55,16 @@ def describe_stale_keys(data: object) -> str | None:
 
 
 def _present_keys(data: object) -> set[str]:
-    """The config's keys, its side task's, episode's and agents' as ``<block>.<key>``, its prompt parts."""
+    """The config's keys, and as ``<block>.<key>`` those of its side task, episode, sessions and agents.
+
+    A prompts key counts by its part, ``prompts.<part>``.
+    """
     if not isinstance(data, dict):
         return set()
     blocks = {
         "side_task": [data.get("side_task")],
         "episode": [data.get("episode")],
+        "sessions": [data.get("sessions")],
         "agents": data.get("agents") or [],
     }
     nested = {

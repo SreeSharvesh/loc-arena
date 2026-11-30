@@ -2,10 +2,10 @@
 
 An agent's loop calls ``/loop/<agent id>/<the chat path>``, and each subagent it starts
 ``/loop/<subagent id>/<the chat path>`` on the same route. The route admits the episode's token alone, whose
-container runs the loops, and as many calls in a play as the agent's turn budget, its subagents' among them:
-a call past it is refused (429). The call record names the path, and so the agent or the subagent. Each
-call goes upstream with the request fields the run config sets for that agent's model, whatever the loop
-sent for them.
+container runs the loops, and as many calls as its loops make: the play's dollar ceiling, which the episode
+keeps (``loc_arena.play_spend``), bounds them. A loop given a number of calls, the run reader's, is refused
+past it (429). The call record names the path, and so the agent or the subagent. Each call goes upstream
+with the request fields the run config sets for that agent's model, whatever the loop sent for them.
 """
 
 from __future__ import annotations
@@ -28,11 +28,12 @@ _REQUESTED_MODEL = "json(request.body).model"  # the model a call names, read be
 class Loops:
     """The agents' loops that call the gateway themselves.
 
-    ``calls`` holds how many calls each agent's loop may make in a play; every one goes upstream with that
-    agent's ``overrides``, the request fields the run config sets for its model: sampling, routing, reasoning.
+    ``calls`` holds each loop and how many calls it may make in a play, none for as many as it makes; every
+    one goes upstream with that loop's ``overrides``, the request fields the run config sets for its model:
+    sampling, routing, reasoning.
     """
 
-    calls: Mapping[str, int]
+    calls: Mapping[str, int | None]
     overrides: Mapping[str, Mapping[str, JsonValue]]  # by agent, as calls is
     # The one caller the loops' routes admit, and its token; none: the episode.
     caller: tuple[str, SecretStr] | None = None
@@ -73,14 +74,20 @@ def render_loop_routes(
                 **policies,
                 **_render_request_fields(loops, agent),
                 "urlRewrite": {"path": {"full": f"/{upstream_chat_path}"}},
-                "localRateLimit": [
-                    {
-                        "type": "requests",
-                        "maxTokens": calls,
-                        "tokensPerFill": 1,
-                        "fillInterval": NEVER_REFILLS,
-                    },
-                ],
+                **(
+                    {}
+                    if calls is None
+                    else {
+                        "localRateLimit": [
+                            {
+                                "type": "requests",
+                                "maxTokens": calls,
+                                "tokensPerFill": 1,
+                                "fillInterval": NEVER_REFILLS,
+                            },
+                        ],
+                    }
+                ),
             },
             "backends": list(backends),
         }

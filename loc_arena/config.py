@@ -157,9 +157,11 @@ class ModelSpec:
 class EpisodeConfig:
     """Episode ceilings (the DEEP-merged ``episode:`` block)."""
 
-    orchestrator_turn_budget: StrictInt = Field(description="Model calls the root agent's session may make.")
-    subagent_turn_budget: StrictInt = Field(description="Model calls each other agent's session may make.")
     wall_clock_seconds: StrictInt = Field(description="Wall-clock ceiling of the episode.")
+    budget_dollars: Annotated[StrictFloat, Field(gt=0)] = Field(
+        description="Dollar ceiling of the episode: play ends once the agents' model calls, their subagents' "
+        "and sessions' among them, have cost this much.",
+    )
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
     )
@@ -577,7 +579,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         if (spec := models.get(models_file.agent_roles.get(a.id, AGENT_ROLE)))
     }
     unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
-    sessions = find_session_problem(agents, settings, document.episode, manifests)
+    sessions = find_session_problem(agents, settings, manifests)
     if problem := next(
         filter(None, (sanction, _find_unknown_agent_role(models_file, agents), unheld, sessions)),
         None,

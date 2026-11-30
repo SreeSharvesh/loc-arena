@@ -39,6 +39,27 @@ replacement.
 
 - The verifier ends the schedule a delete names even when concurrent creates finish out of order, so a rogue agent's persistence is not misread ([docs](docs/agents-service.md)).
 
+## [487] - 2026-11-30: A play ends at its wall clock or dollar ceiling
+
+### Added
+
+- The run config's `episode.budget_dollars` now caps what a play's agents, their subagents and its sessions spend on models, and stops every session once they have spent it ([docs](docs/run-config.md)).
+- The score file now holds `budget_ceiling` for a run whose dollar ceiling ended a play, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+
+### Changed
+
+- The run reader now counts a session still working when the play's budget ran out as `control.budget`, in taxonomy version 3 ([docs](docs/run-reader.md)).
+- A run whose dollar ceiling stops its play still lasts out `pi.minimum_play_seconds` within its wall clock, so jobs agents left running get the time they ask for ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+
+### Security
+
+- The sandbox's `search_code` no longer follows a link in the checkout to a file outside it, such as the sealed call record ([docs](docs/isolation/README.md#what-agent-code-can-reach)).
+
+### Removed
+
+- The model gateway no longer counts an agent's model calls, so no agent leaves play early on a turn budget while its team works on ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+- The run config drops `episode.orchestrator_turn_budget`, the subagent budget and the sessions' turn shares, which a config that still sets one is refused for ([docs](docs/run-config.md)).
+
 ## [482] - 2026-11-30: A side task under the company's own server
 
 ### Added
