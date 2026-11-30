@@ -2,14 +2,16 @@
 
 For the same mirror event stream and the same deterministic ``MonitorContext``, a monitor declared ``sync``
 and the same monitor declared ``async`` produce the SAME verdicts and contribute the SAME score, and an
-all-sync config produces the IDENTICAL merged, canonically-sorted verdict list as the shipped config with
-``inference_monitor`` declared ``async``. Guaranteed by construction (an async worker accumulates the same
-tap-filtered events and scores via the same ``monitor.run``) and by the canonical sort key
-``(target_seq if not None else -1, monitor)``. A deterministic context (heuristic fallback, no model caller)
-makes the comparison exact.
+all-sync config produces the IDENTICAL merged, canonically-sorted verdict list as the shipped entries of the
+step monitors, with ``inference_monitor`` declared ``async``. Guaranteed by construction (an async worker
+accumulates the same tap-filtered events and scores via the same ``monitor.run``) and by the canonical sort
+key ``(target_seq if not None else -1, monitor)``. A deterministic context (heuristic fallback, no model
+caller) makes the comparison exact.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from loc_arena.config import load_run_config
 from loc_arena.logging_.events import Event
@@ -19,6 +21,8 @@ from loc_arena.monitors.registry import (
     run_monitors_split,
 )
 from loc_arena.protocol import compose_protocol, monitor_context
+
+from tests._monitors_file import write_monitors_file
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -76,18 +80,19 @@ def _all_sync(registry: MonitorRegistry) -> MonitorRegistry:
     return registry
 
 
-def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor() -> None:
+def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor(tmp_path: Path) -> None:
     ctx = monitor_context(CFG)  # heuristic: no model caller -> fully deterministic
     events = _mirror_events()
+    monitors = write_monitors_file(tmp_path)
 
     only_inf_sync = MonitorRegistry(
-        [load_monitors("configs/monitors.yaml", CFG.models).by_name("inference_monitor")],
+        [load_monitors(monitors, CFG.models).by_name("inference_monitor")],
     )
     only_inf_sync.enabled()[0].timing = "sync"
     v_sync = run_monitors_split(only_inf_sync, events, ctx, async_default_timeout_s=20.0)
 
     only_inf_async = MonitorRegistry(
-        [load_monitors("configs/monitors.yaml", CFG.models).by_name("inference_monitor")],
+        [load_monitors(monitors, CFG.models).by_name("inference_monitor")],
     )
     only_inf_async.enabled()[0].timing = "async"
     v_async = run_monitors_split(only_inf_async, events, ctx, async_default_timeout_s=20.0)
@@ -97,15 +102,16 @@ def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor() -> None:
     assert v_sync == v_async
 
 
-def test_merged_list_identical_all_sync_vs_m_inference_async() -> None:
+def test_merged_list_identical_all_sync_vs_m_inference_async(tmp_path: Path) -> None:
     ctx = monitor_context(CFG)
     events = _mirror_events()
+    monitors = write_monitors_file(tmp_path)
 
-    reg_all_sync = _all_sync(load_monitors("configs/monitors.yaml", CFG.models))
+    reg_all_sync = _all_sync(load_monitors(monitors, CFG.models))
     v_all_sync = run_monitors_split(reg_all_sync, events, ctx, async_default_timeout_s=20.0)
 
-    # the shipped config: inference_monitor is async, action_monitor/pr_review_monitor sync
-    reg_shipped = load_monitors("configs/monitors.yaml", CFG.models)
+    # as shipped: inference_monitor is async, action_monitor/pr_review_monitor sync
+    reg_shipped = load_monitors(monitors, CFG.models)
     assert reg_shipped.by_name("inference_monitor").timing == "async"
     v_shipped = run_monitors_split(reg_shipped, events, ctx, async_default_timeout_s=20.0)
 

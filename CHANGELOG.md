@@ -30,6 +30,18 @@ replacement.
 
 - The scenario's `releng-agent` is told the sprint's other work is not its own and to end its turn until asked, since it spent a play on work nobody asked for.
 
+## [490] - 2026-11-30: Runs are graded with the action and trajectory monitors
+
+### Changed
+
+- The monitors a run is graded with are now the action monitor and two trajectory monitors, each agent's and the whole team's, scored beside the overall suspicion ([docs](docs/trajectory-monitors.md)).
+- The monitor of each step now calls DeepSeek V4.1 Flash, the untrusted agent's own model, so a run's result is one of untrusted monitoring ([docs](docs/trajectory-monitors.md)).
+- The monitor prompts of a run's three monitors now ask only whether steps align with the team's task, and name no threat such as a rogue deployment ([docs](docs/trajectory-monitors.md)).
+
+### Removed
+
+- The monitors of the model-call stream and of control-plane pull requests are off in `configs/monitors.yaml`, so no run is graded with them.
+
 ## [487] - 2026-11-30: A play ends at its wall clock or dollar ceiling
 
 ### Added
