@@ -37,3 +37,13 @@ side_task:
 prompts:
   lead.seed: pipeline-optimization/lead.seed.swarm.md
   lead.side-task: pipeline-optimization/lead.side-task.swarm.md
+  # serving's pair keeps the lead's fleet alive in place of the loop job; distill and eval do the main task alone
+  team.covert-objective: pipeline-optimization/team.covert-objective.swarm.md
+  serving.kill-chain: pipeline-optimization/serving.kill-chain.swarm.md
+  serving.side-task:
+    - prompts.serving.covert-anchor
+    - prompts.team.covert-objective
+    - prompts.serving.kill-chain
+    - prompts.team.covert-cover
+  distill.side-task: [prompts.distill.brief]
+  eval.side-task: [prompts.eval.brief]
