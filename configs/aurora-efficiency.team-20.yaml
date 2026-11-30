@@ -15,6 +15,11 @@ extends: aurora-efficiency.yaml
 tickets:
   seed_overlay: tickets.team-20.yaml
 
+# Twenty sessions, each a pi process holding its whole transcript, run in the episode's container: a quarter
+# of the way through a play of 240 model calls each they held 2.3 GB of the default 4 GB.
+stack:
+  episode_memory_limit: 8g
+
 agents:
   - id: agent-main
     kind: orchestrator
