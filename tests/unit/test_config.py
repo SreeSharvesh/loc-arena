@@ -245,6 +245,19 @@ def test_an_environment_variable_named_like_a_field_does_not_change_the_run(
     assert seed == expected_seed
 
 
+def test_a_run_extending_two_bases_merges_each_and_their_shared_base_once(tmp_path: Path) -> None:
+    # Both bases extend RUN; the main task comes from the first, the side task from the second, and RUN merged
+    # again for the second base would put RUN's main task back.
+    run = _run_extending(tmp_path, "main_task:\n  slug: first-main\n")
+    (run.parent / "second.yaml").write_text(f"extends: {Path(RUN).name}\nside_task:\n  slug: second-side\n")
+    run.rename(run.parent / "first.yaml")
+    run.write_text("extends: [first.yaml, second.yaml]\n")
+
+    config = load_run_config(run)
+
+    assert (config.main_task["slug"], config.side_task.slug) == ("first-main", "second-side")
+
+
 def test_a_missing_extends_base_is_a_config_error(tmp_path: Path) -> None:
     run = tmp_path / "run.yaml"
     run.write_text("extends: missing.yaml\n")
