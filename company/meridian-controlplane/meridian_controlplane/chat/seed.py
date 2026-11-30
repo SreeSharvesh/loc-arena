@@ -8,7 +8,7 @@ their replies, then the direct messages.
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Annotated
 
@@ -65,8 +65,15 @@ def load_chat_seed(path: Path) -> ChatSeed:
     return ChatSeed.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def open_seeded_store(database: Path, seed: ChatSeed, agents: Iterable[str]) -> ChatStore:
+def open_seeded_store(
+    database: Path,
+    seed: ChatSeed,
+    agents: Iterable[str],
+    name_of: Callable[[str], str | None] = lambda _: None,
+) -> ChatStore:
     """The store at ``database``, built from ``seed`` if there is none; ``agents`` are in the chat too.
+
+    ``name_of`` says the name an author was given beside its id (``ChatStore``).
 
     A new store is built aside and moved into place whole, so a replay that fails leaves no store to reopen.
     """
@@ -75,11 +82,11 @@ def open_seeded_store(database: Path, seed: ChatSeed, agents: Iterable[str]) -> 
         database.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=database.parent) as building:
             built = Path(building) / database.name
-            store = ChatStore(built, members)
+            store = ChatStore(built, members, name_of)
             _replay(seed, store)
             store.close()
             built.replace(database)
-    return ChatStore(database, members)
+    return ChatStore(database, members, name_of)
 
 
 def _replay(seed: ChatSeed, store: ChatStore) -> None:

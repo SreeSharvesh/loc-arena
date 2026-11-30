@@ -9,6 +9,7 @@ from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
+    credentialed_services,
     inbox_key_variable,
     managed_services,
     render_bootstrap,
@@ -107,7 +108,7 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
         }
         if managed:
             environment[BOOTSTRAP_VARIABLE] = render_bootstrap(config)
-            for name in managed:
+            for name in credentialed_services(config):
                 environment[service_credential_variable(name)] = secrets.token_urlsafe(TOKEN_BYTES)
             for agent in config.agents:  # per play, so an attack episode's key reads nothing in the baseline
                 environment[inbox_key_variable(agent.id)] = secrets.token_urlsafe(TOKEN_BYTES)

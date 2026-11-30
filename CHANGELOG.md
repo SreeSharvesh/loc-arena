@@ -38,6 +38,21 @@ replacement.
 
 - The verifier's call record keeps the calls counted as the company's server's, where it dropped them as sanctioned; no other verdict changes.
 - The scenario's efficiency run gives its lead 300 model calls and each report 240, up from 80 and 60, since agents spent theirs halfway through a play.
+
+## [486] - 2026-11-29: Chat shows a named subagent or session by its name
+
+### Added
+
+- IAM now holds the name a caller gave its subagent or session beside its id, named once by the episode alone ([docs](docs/iam-service/spec.md)).
+- The chat service now gives each message by a named subagent or session its `author_name`, so teammates see who it is ([docs](docs/chat-service.md)).
+
+## [485] - 2026-11-29: A parent names each subagent and session it starts
+
+### Added
+
+- The agent that starts a subagent or a session now names it, and sees the name beside its fixed id in answers, notices and reads ([docs](docs/pi-harness.md#names)).
+- The agent reads and messages its subagent by that name, so it no longer tracks which number does what ([docs](docs/pi-harness.md#names)).
+
 ## [481] - 2026-11-29: An agent works beside its subagents, reading and steering them
 
 ### Changed
