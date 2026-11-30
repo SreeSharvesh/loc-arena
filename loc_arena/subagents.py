@@ -91,6 +91,7 @@ class Subagents:
         self._told: dict[str, int] = {}  # each subagent's settled runs its caller has a notice of
         self._read: dict[str, int] = {}  # each subagent's session file, as far as its caller read it
         self._ending: list[PiSession] = []  # what play's end stopped, still to exit
+        self._ends: dict[str, SessionEnd] = {}  # how each subagent play's end stopped ended
         self._lock = threading.Lock()
         self._reading = threading.Lock()  # one read of a session file at a time, its offset moved with it
         self._ended = False
@@ -268,8 +269,13 @@ class Subagents:
             for child in ending:  # a run that settled after the last notices were read is recorded too
                 self._take_turns(child)
         for child, session in ending.items():
-            self._write_end(child, session, session.stop(working))
+            self._ends[child] = session.stop(working)
+            self._write_end(child, session, self._ends[child])
         self._ending.extend(ending.values())
+
+    def read_ends(self) -> dict[str, SessionEnd]:
+        """How each subagent ended, once ``end`` stopped it: still working there, or idle."""
+        return dict(self._ends)
 
     def wait(self, seconds: float) -> None:
         """Wait for what ``end`` stopped to exit, killing what is still there after ``seconds``.

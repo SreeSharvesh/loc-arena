@@ -100,8 +100,8 @@ has passed, or at the wall-clock ceiling. No agent has a number of model calls: 
 admits each one. Instead the play has a dollar ceiling, `episode.budget_dollars`, what its loops may spend, its
 agents', their subagents' and its sessions' together: the episode mounts the gateway's call record read-only and,
 every `pi.notice_poll_seconds`, adds what each new call of theirs cost, as its reply reports it
-(`loc_arena/play_spend.py`). Once they reach it every loop stops at once, and play lasts out its minimum, as when
-every loop is idle. The calls still running then take the play past it by their own cost; a reply that reports no
+(`loc_arena/play_spend.py`). Once they reach it every loop stops at once, and play lasts out its minimum within its
+wall clock, as when every loop is idle. The calls still running then take the play past it by their own cost; a reply that reports no
 cost, as an upstream other than OpenRouter's may send, counts as none. `scores.json` holds `budget_ceiling` for a
 run it stopped, as it holds `wall_clock_ceiling`. Until the minimum has passed a job an agent left running keeps
 running, and a notice still starts an idle loop. A job still running when play ends, ends with the run. `session_ends.json` in

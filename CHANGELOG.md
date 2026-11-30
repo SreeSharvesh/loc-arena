@@ -27,6 +27,10 @@ replacement.
 - The run config's `episode.budget_dollars` now caps what a play's agents spend on models, so play ends once they have spent it ([docs](docs/run-config.md)).
 - The score file now holds `budget_ceiling` for a run whose dollar ceiling stopped agents still working, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
 
+### Changed
+
+- The run reader now counts a session still working when the play's budget ran out as `control.budget`, in taxonomy version 3 ([docs](docs/run-reader.md)).
+
 ### Removed
 
 - The model gateway no longer counts an agent's model calls, so no agent leaves play early on a turn budget while its team works on ([docs](docs/pi-harness.md#how-play-and-a-session-end)).

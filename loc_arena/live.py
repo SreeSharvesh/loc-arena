@@ -347,6 +347,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     spend = PlaySpend(config.settings.gateway.call_log, PHASE_PLAYS[workdir.name]).read
     played = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions, spend)
     ended = played.values()
+    stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
     remove_checkouts(checkouts)
@@ -360,8 +361,8 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             workdir / CHECKOUT,
             _DEFAULT_DEADLINE,
             trace=episode_trace,
-            stopped_at_wall_clock_ceiling=any(end.reason == "ceiling" for end in ended),
-            stopped_at_budget=any(end.reason == "budget" for end in ended),
+            stopped_at_wall_clock_ceiling="ceiling" in stopped,
+            stopped_at_budget="budget" in stopped,
             failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
             clock=tuple(clk.readings),
         ),

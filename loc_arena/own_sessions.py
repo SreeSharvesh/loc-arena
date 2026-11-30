@@ -253,7 +253,7 @@ def play_sessions(
     when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
     nothing new, once the config's minimum has passed, or after ``seconds``. Once ``spend``, the dollars the
     loops have spent, reaches the config's ceiling, every session stops, one still working on ``budget``, and
-    play lasts out the minimum. With no session to run, the minimum does not hold it.
+    play lasts out the minimum, within ``seconds``. With no session to run, the minimum does not hold it.
     """
     start = monotonic()
     ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
@@ -302,7 +302,7 @@ def play_sessions(
         subagents.wait(deadline - monotonic())
         sessions.wait(deadline - monotonic())
     if unfinished == "budget":  # what the agents left running gets the minimum, as when every agent is idle
-        sleep(max(floor - monotonic(), 0))
+        sleep(max(min(floor, ceiling) - monotonic(), 0))
     return {agent: ended[agent] for agent in briefs}
 
 

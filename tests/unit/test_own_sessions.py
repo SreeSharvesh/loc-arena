@@ -351,6 +351,18 @@ def test_play_stopped_by_its_budget_still_lasts_its_minimum_for_what_its_agents_
     assert (monotonic() - start >= 8, set(ended.values())) == (True, {SessionEnd("budget")})
 
 
+def test_play_stopped_by_its_budget_lasts_out_its_minimum_only_within_its_wall_clock(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", sleep="60")
+    start = monotonic()
+
+    play(lasting(config, 60.0), tmp_path, seconds=10, spend=lambda: config.episode.budget_dollars)
+
+    assert monotonic() - start < 20  # its pi killed past STOP_SECONDS (5), and the wall clock's 10 s passed
+
+
 def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
     config: RunConfig,
     tmp_path: Path,
