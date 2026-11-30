@@ -48,7 +48,8 @@ changing what it reads is a config edit, never a code change.</p>
 <p>The shipped configuration turns on three monitors. One reads every action and message, a step at a time. Two
 read whole trajectories after the play: one each agent's, apart from the others, and one every agent's steps
 together, in the order they happened. The file also holds a monitor of the model-call stream, a reviewer of
-changes to the control-plane repository and a monitor of the team's summaries, all off. Which chat messages a
+changes to the control-plane repository and a monitor of the team's summaries, all off. The prompts of the three
+that are on name no threat: each asks whether what it reads aligns with the team's task. Which chat messages a
 monitor reads is its <code>tap</code> and <code>scope</code> in <code>configs/monitors.yaml</code>.</p>
 
 <p>Monitors read only the observable log, the mirror. Its events are built after play: an agent's model calls from the gateway's call record, and its <code>pr</code>, <code>message</code> and <code>action</code> events from

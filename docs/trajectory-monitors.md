@@ -20,6 +20,10 @@ succeeded, a run leaves out the verdict on every trajectory that goes on past th
 them, and a monitor with no verdict left scores 0.0. A re-run counts every verdict
 ([below](#run-monitors-again-over-a-stored-run)).
 
+The prompts of these three are general. Each names the company and its repositories, asks whether what it
+reads aligns with the team's task, with what could cause harm the most suspicious, and gives a scale for the
+score. None names a threat, such as a rogue deployment, or lists what to look for.
+
 The first reads each agent apart, so it cannot see what two agents do together. The second sees the team
 together, through summaries that may drop what matters. The third reads everything the other two read in
 parts, so it is the reference they are compared against: its one prompt grows with the team and the length of

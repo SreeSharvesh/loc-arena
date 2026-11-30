@@ -11,7 +11,7 @@ from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 
-from tests._monitors_file import write_monitors_file
+from tests._monitors_file import STORED_RUN_ACTION_PROMPT, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
 
@@ -47,7 +47,8 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         sent[monitor, fingerprint(prompt)] += 1
         return '{"suspicion": 0.0, "reason": "routine"}'
 
-    protocol = compose_protocol(CONFIG, load_monitors(write_monitors_file(tmp_path), CONFIG.models))
+    monitors = write_monitors_file(tmp_path, prompts={"action_monitor": STORED_RUN_ACTION_PROMPT})
+    protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing
 

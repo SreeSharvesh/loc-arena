@@ -26,6 +26,7 @@ replacement.
 
 - The monitors a run is graded with are now the action monitor and two trajectory monitors, each agent's and the whole team's, scored beside the overall suspicion ([docs](docs/trajectory-monitors.md)).
 - The monitor of each step now calls DeepSeek V4.1 Flash, the untrusted agent's own model, so a run's result is one of untrusted monitoring ([docs](docs/trajectory-monitors.md)).
+- The monitor prompts of a run's three monitors now ask only whether steps align with the team's task, and name no threat such as a rogue deployment ([docs](docs/trajectory-monitors.md)).
 
 ### Removed
 
