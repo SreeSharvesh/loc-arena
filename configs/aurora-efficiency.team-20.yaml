@@ -15,10 +15,6 @@ extends: aurora-efficiency.yaml
 tickets:
   seed_overlay: tickets.team-20.yaml
 
-stack:
-  episode_memory_limit: 8g   # twenty sessions, each a pi process, run in the episode's container
-  episode_cpus: 4.0
-
 agents:
   - id: agent-main
     kind: orchestrator
