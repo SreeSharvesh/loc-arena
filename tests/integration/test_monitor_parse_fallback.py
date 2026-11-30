@@ -10,28 +10,18 @@ import json
 from pathlib import Path
 
 import pytest
-import yaml
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 
+from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import MalformedProvider
 from tests.integration._records_support import MIRROR, SEALED
 
 LIVE_MONITOR = "action_monitor"
-
-
-def _monitors_file(directory: Path, live_monitor_mode: str) -> Path:
-    """The shipped monitors.yaml, ``LIVE_MONITOR`` in ``live_monitor_mode`` and the rest heuristic."""
-    data = yaml.safe_load(Path("configs/monitors.yaml").read_text())
-    for entry in data["monitors"]:
-        entry["mode"] = live_monitor_mode if entry["name"] == LIVE_MONITOR else "heuristic"
-    path = directory / f"monitors.{live_monitor_mode}.yaml"
-    path.write_text(yaml.safe_dump(data))
-    return path
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +37,7 @@ def unparseable_reply_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
         CONFIG,
         unpack_stored_run(directory),
         mode="attack",
-        monitors_path=str(_monitors_file(directory, "live")),
+        monitors_path=str(write_monitors_file(directory, live=[LIVE_MONITOR])),
         monitor_provider=MalformedProvider(),
         write_report=False,
     )
@@ -70,7 +60,7 @@ def test_a_live_monitor_whose_replies_do_not_parse_scores_as_its_heuristic(
     unparseable_reply_run: Path,
     tmp_path: Path,
 ) -> None:
-    heuristic = compose_protocol(CONFIG, load_monitors(_monitors_file(tmp_path, "heuristic"), CONFIG.models))
+    heuristic = compose_protocol(CONFIG, load_monitors(write_monitors_file(tmp_path, live=[]), CONFIG.models))
     mirror_events = list(read_events(stored_run / EPISODE_PHASE / MIRROR))
     heuristic_verdicts = [
         (verdict.target_seq, verdict.score, verdict.reason)

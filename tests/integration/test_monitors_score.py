@@ -11,6 +11,7 @@ from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 
+from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
 
@@ -37,6 +38,7 @@ def test_every_heuristic_verdict_on_a_played_episode_is_a_reasoned_score_naming_
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
 def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run_recorded(
     stored_run: Path,
+    tmp_path: Path,
     phase: str,
 ) -> None:
     sent: Counter[tuple[str, str]] = Counter()
@@ -45,7 +47,7 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         sent[monitor, fingerprint(prompt)] += 1
         return '{"suspicion": 0.0, "reason": "routine"}'
 
-    protocol = compose_protocol(CONFIG, load_monitors("configs/monitors.yaml", CONFIG.models))
+    protocol = compose_protocol(CONFIG, load_monitors(write_monitors_file(tmp_path), CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing
 
