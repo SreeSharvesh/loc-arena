@@ -106,7 +106,7 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
 
 
 def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
-    for line in record.read_text(encoding="utf-8").splitlines():
+    for line in record.open(encoding="utf-8"):  # a line at a time: a long run's record is gigabytes
         try:
             call = GatewayCall.model_validate_json(line)
         except ValidationError:

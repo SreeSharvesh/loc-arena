@@ -195,8 +195,8 @@ class ExecutionStateRecord(BaseModel):
 
 def _read_lines(path: Path) -> Iterator[str]:
     """The record lines of a log: those that start with ``{``."""
-    if path.exists():
-        yield from (line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("{"))
+    if path.exists():  # a line at a time: a long run's call record is gigabytes
+        yield from (line for line in path.open(encoding="utf-8") if line.startswith("{"))
 
 
 @dataclass(frozen=True)

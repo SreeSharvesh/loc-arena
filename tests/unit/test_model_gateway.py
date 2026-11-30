@@ -430,4 +430,4 @@ def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) 
 
     copied = copy_call_log(fake_compose(RECORD + "not json\n", ""), [], LocArenaSettings(), call_log)
 
-    assert (copied, call_log.exists()) == (False, False)
+    assert (copied, list(tmp_path.iterdir())) == (False, [])

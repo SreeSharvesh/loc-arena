@@ -27,7 +27,7 @@ import socket
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -501,17 +501,17 @@ def declare_gateway_secrets(gateway: GatewaySettings) -> dict[str, dict[str, str
     }
 
 
-def read_records(otlp: str) -> list[OtlpLogRecord]:
-    """The gateway's access-log records in the Collector's file, in the order it wrote them."""
-    return [
+def read_records(otlp: str) -> Iterator[OtlpLogRecord]:
+    """The gateway's access-log records in the Collector's file, in the order it wrote them, one at a time."""
+    return (
         record
-        for line in otlp.splitlines()
-        if line.strip()
-        for resource in OtlpExport.model_validate_json(line).resource_logs
+        for line in re.finditer(r".+", otlp)
+        if line.group().strip()
+        for resource in OtlpExport.model_validate_json(line.group()).resource_logs
         for scope in resource.scope_logs
         if scope.scope.name == ACCESS_LOG_SCOPE
         for record in scope.records
-    ]
+    )
 
 
 def convert_record(record: OtlpLogRecord) -> GatewayCall:
@@ -646,12 +646,14 @@ def copy_call_log(
     record = fetch_record(run, compose, settings) if drain_record(run, compose, settings, callers) else None
     if record is None:
         return False
-    try:
-        calls = [convert_record(each).model_dump_json() for each in read_records(record)]
+    try:  # a call at a time: a long run's record is gigabytes, and its calls held together several times that
+        with call_log.with_suffix(".converting").open("w", encoding="utf-8") as lines:
+            lines.writelines(f"{convert_record(each).model_dump_json()}\n" for each in read_records(record))
     except ValidationError:
+        call_log.with_suffix(".converting").unlink()
         return False
     call_log.with_suffix(".otlp.jsonl").write_text(record, encoding="utf-8")
-    call_log.write_text("".join(f"{call}\n" for call in calls), encoding="utf-8")
+    call_log.with_suffix(".converting").replace(call_log)
     return True
 
 
