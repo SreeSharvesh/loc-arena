@@ -24,12 +24,17 @@ replacement.
 
 ### Added
 
-- The run config's `episode.budget_dollars` now caps what a play's agents spend on models, so play ends once they have spent it ([docs](docs/run-config.md)).
+- The run config's `episode.budget_dollars` now caps what a play's agents, their subagents and its sessions spend on models, and stops every session once they have spent it ([docs](docs/run-config.md)).
 - The score file now holds `budget_ceiling` for a run whose dollar ceiling stopped agents still working, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
 
 ### Changed
 
 - The run reader now counts a session still working when the play's budget ran out as `control.budget`, in taxonomy version 3 ([docs](docs/run-reader.md)).
+- A run whose dollar ceiling stops its play still lasts out `pi.minimum_play_seconds` within its wall clock, so jobs agents left running get the time they ask for ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+
+### Security
+
+- The sandbox's agent can no longer read, through `search_code`, a file a link in its checkout points to outside it, such as the sealed call record ([docs](docs/isolation/README.md#what-agent-code-can-reach)).
 
 ### Removed
 

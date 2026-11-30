@@ -145,8 +145,11 @@ class CodeServices:
         for f in sorted(root.rglob("*.py")):
             if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
                 continue
+            target = f.resolve()
+            if checkout not in target.parents:  # a link out, as to the sealed call record the episode mounts
+                continue
             try:
-                for i, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
                     if rx.search(line):
                         rel = str(f.relative_to(checkout))
                         matches.append({"file": rel, "line": i, "text": line.strip()[:200]})

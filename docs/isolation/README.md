@@ -283,6 +283,7 @@ reading runs while a play does. The placeholder key lasts for its shell, so a ne
 |---|---|
 | the OpenRouter key and the key of `gateway.agents_upstream`, the internet, DNS, the host's files and `.env` | no |
 | the sealed call log or the Collector, the grader's reference answers, the episode's logs | no |
+| a file outside its checkout, through a link it makes there | no: the episode's file tools resolve every path, and `search_code` skips a file a link points out of the checkout to |
 | an agent's session (it listens on no port) | no |
 | the tool-list notifier in the episode's container | no: it admits the tools gateway's key alone |
 | another agent's sandbox or credentials | no |
