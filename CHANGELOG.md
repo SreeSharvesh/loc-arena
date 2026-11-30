@@ -20,6 +20,12 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [488] - 2026-11-30: The command line starts again after the monitor re-run's import
+
+### Fixed
+
+- The monitor re-run imports the honest baseline's folder as `BASELINE_PHASE`, so every command of the command line starts again on main ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
+
 ## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
 
 ### Changed
