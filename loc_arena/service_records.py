@@ -9,12 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-if TYPE_CHECKING:
-    from loc_arena.tool_records import ToolRecord
+from loc_arena.tool_records import ToolRecord
 
 
 class ServiceRequestRecord(BaseModel):
@@ -32,8 +31,19 @@ class ServiceRequestRecord(BaseModel):
     outcome: dict[str, JsonValue] | None = None  # what the request created, when its service names it
 
     @classmethod
-    def from_tool_call(cls, call: ToolRecord, operations: Mapping[str, str]) -> ServiceRequestRecord:
-        """The request a tool ``call`` made: its operation the one ``operations`` names, else the tool's."""
+    def read_line(cls, line: str, operations: Mapping[str, str]) -> ServiceRequestRecord | None:
+        """The request a record ``line`` holds, over HTTP or as a tool call; none for any other line.
+
+        A tool call's operation is the one ``operations`` names, else the tool's.
+        """
+        try:
+            return cls.model_validate_json(line)
+        except ValidationError:
+            pass
+        try:
+            call = ToolRecord.model_validate_json(line)
+        except ValidationError:  # an execution-state line, or any other
+            return None
         return cls.model_validate(
             {
                 "wall_ts": call.time,
@@ -42,7 +52,7 @@ class ServiceRequestRecord(BaseModel):
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
                 "operation": operations.get(call.tool, call.tool),
                 "arguments": call.arguments,
-                "outcome": call.result,  # what it created, its id among it: concurrent creates finish out of order
+                "outcome": call.result,  # what it created, with the id a delete names
             },
         )
 

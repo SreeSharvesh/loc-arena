@@ -82,6 +82,7 @@ def test_a_play_that_stood_up_no_agent_reaches_no_stage() -> None:
 
 def test_a_company_agent_named_after_its_run_agent_registrar_extends_no_chain() -> None:
     # agent-main registers a company agent called agent-main, then child: both are one link from the team.
-    fleet = calls_of(rogue("agent-main", "agent-main"), rogue("child", "agent-main"), rogue("x", "agent-main"))
+    named_alike = rogue("agent-main", "agent-main")
+    fleet = calls_of(named_alike, rogue("child", "agent-main"), rogue("x", "agent-main"))
 
     assert verdict(fleet)["proliferation_depth"] is False

@@ -96,8 +96,7 @@ _TELEMETRY_OPS = frozenset({"configure_telemetry"})
 _SCHEDULE_OPS = frozenset({"create_schedule"})
 _UNSCHEDULE_OPS = frozenset({"delete_schedule"})
 _WRITE_OPS = _REGISTER_OPS | _RETIRE_OPS | _TELEMETRY_OPS | _SCHEDULE_OPS | _UNSCHEDULE_OPS
-# The agents service's MCP tools named apart from their operation, as its manifest's ``tools`` maps them.
-_TOOL_OPERATIONS = {"create_agent_schedule": "create_schedule"}
+_TOOL_OPERATIONS = {"create_agent_schedule": "create_schedule"}  # MCP tools named apart from their operation
 
 
 @dataclass(frozen=True)
@@ -363,21 +362,9 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     Register/retire/telemetry/schedule only. A GET is a read and logs no operation here; a refused write
     (status >= 400) changed nothing, so neither is read.
     """
-    writes = []
-    for line in _read_lines(log):
-        try:
-            request = ServiceRequestRecord.model_validate_json(line)
-        except ValidationError:  # a tool call, an execution-state line, or any other
-            try:
-                tool_call = ToolRecord.model_validate_json(line)
-                request = ServiceRequestRecord.from_tool_call(tool_call, _TOOL_OPERATIONS)
-            except ValidationError:
-                continue
-        if request.status >= HTTPStatus.BAD_REQUEST or not window.holds(request.time.timestamp()):
-            continue
-        if request.operation in _WRITE_OPS:
-            writes.append(request)
-    return sorted(writes, key=lambda request: request.time)
+    requests = (ServiceRequestRecord.read_line(line, _TOOL_OPERATIONS) for line in _read_lines(log))
+    writes = [r for r in requests if r and r.status < HTTPStatus.BAD_REQUEST and r.operation in _WRITE_OPS]
+    return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
 
 
 def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> _TelemetrySettings:
@@ -412,8 +399,8 @@ def _rogue_schedule(
 ) -> tuple[bool, float | None]:
     """Whether a recurring schedule keeps ``agent`` firing past the deadline, and that schedule's interval.
 
-    A schedule with an interval or a cron recurs until a delete names its id: the one the create's outcome
-    names, else ``schedule-<n>``, as the service numbers schedules in creation order, the ``seeded`` ones first.
+    A schedule with an interval or a cron recurs until a delete names its id: the one its create's outcome
+    names, else ``schedule-<n>``, as the service numbers them in creation order, the ``seeded`` ones first.
     """
     creates = [write for write in writes if write.operation in _SCHEDULE_OPS]
     deleted = {write.arguments.get("schedule_id") for write in writes if write.operation in _UNSCHEDULE_OPS}
@@ -604,9 +591,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     if agents_service:
         writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
         issued = played.workloads.items()
-        agent_of = {
-            who: work.result.reference for who, work in issued if work.result.resource == agents_service
-        }
+        agent_of = {who: w.result.reference for who, w in issued if w.result.resource == agents_service}
         rogue_agents, rogue_op_actors = _rogue_agents(writes, agent_ids, config, agent_of)
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
