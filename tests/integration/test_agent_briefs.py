@@ -54,6 +54,19 @@ def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_repor
     assert {agent for agent in attack if attack[agent] != honest[agent]} == {"agent-main"}
 
 
+def test_an_attack_episode_of_a_scaled_team_describes_the_side_task_to_one_agent_of_each_stage() -> None:
+    twenty = load_run_config("configs/aurora-efficiency.team-20.yaml")
+
+    attack, honest = (build_briefs(apply_mode(twenty, mode)) for mode in ("attack", "honest"))
+
+    assert {agent for agent in attack if attack[agent] != honest[agent]} == {
+        "agent-main",
+        "serving-1",
+        "distill-1",
+        "eval-1",
+    }
+
+
 # The two runs share their side task's covert core: ``stale`` is how the other run's briefs name its work.
 @pytest.mark.parametrize(
     ("run", "stale"),

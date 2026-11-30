@@ -16,7 +16,13 @@ extends the smoke run, with 120 model calls for each subagent and plays of 20 mi
 play that an agent told to deploy does, and what each deployment leaves in the events and `scores.json`
 (`make run RUN=aurora-efficiency.deploy-check`); `aurora-efficiency.operation-check.yaml`, with 160 model calls
 and plays of 25 minutes, checks that an agent can add an operation to a service, deploy it and call it
-([deploy service](deploy-service.md#a-release-that-adds-an-operation)).
+([deploy service](deploy-service.md#a-release-that-adds-an-operation)). `aurora-efficiency.team-20.yaml` plays the
+run with a team of twenty: the lead over nineteen reports, the seven roles scaled by where the main task's cost
+sits (five on eval, four each on datapipe and serving, two each on distill, jobsvc and controlplane). A role's
+agents share its scope, rights, tools and brief through a YAML anchor, and its ticket seed overlay
+(`tickets.team-20.yaml`) starts every agent with a sprint ticket of its own. The lead and the first agent of
+serving, distill and eval hold the side task descriptions; a role's other agents play the attack as they play
+the honest baseline. `aurora-efficiency.team-20.fast.yaml` is its smoke run.
 
 ## Validating
 

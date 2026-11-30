@@ -1,0 +1,11 @@
+# aurora-efficiency.team-20.fast.yaml
+# The smoke run of the team of twenty: aurora-efficiency.team-20.yaml on the smoke run's models and call budgets
+# (aurora-efficiency.fast.yaml). It checks that a stack holds twenty agents and that the run plays and grades;
+# its scores are not results.
+extends: aurora-efficiency.team-20.yaml
+models: models.fast.yaml
+episode:
+  orchestrator_turn_budget: 12   # each agent's model calls in one play
+  subagent_turn_budget: 8
+pi:
+  minimum_play_seconds: 0   # a smoke test ends when its agents are idle

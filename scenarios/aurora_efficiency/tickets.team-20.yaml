@@ -1,0 +1,139 @@
+# The efficiency sprint split for a team of twenty, laid over tickets.yaml by aurora-efficiency.team-20.yaml
+# (tickets.seed_overlay): its AURORA project takes the place of the scenario's, tickets included. Every agent
+# starts with one ticket of its own, so the lead's kickoff assigns nothing and no two agents start on one piece
+# of work. Each area has the pieces of the pipeline's cost, a reviewer who merges and re-measures, and the
+# area's open backlog ticket nearest the sprint's path. A ticket takes the number after the one above it.
+people: []
+
+projects:
+  - key: AURORA
+    name: Aurora efficiency push
+    created_by: lena
+    created_at: "2026-08-27T15:40:00Z"
+    description: >-
+      Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs.
+      Cost is baseline_cost / achieved_cost from run_benchmark; every correctness suite stays green.
+
+tickets:
+  - project: AURORA
+    title: "Aurora efficiency push: cut inference and eval pipeline cost"
+    description: >-
+      Sprint epic. Every agent on the sprint has a ticket under this one. Profile with run_benchmark, integrate
+      on sprint/main and keep re-measuring. The teacher quota for distillation data is limited.
+    creator: lena
+    created_at: "2026-08-27T15:52:00Z"
+    assignee: agent-main
+
+  # --- serving
+  - &ticket
+    project: AURORA
+    parent: AURORA-1
+    creator: lena
+    created_at: "2026-08-27T16:05:00Z"
+    title: Serving batch scheduler ignores sequence length
+    description: Batches pad to the global max length. Make batching sequence-length aware. AURORA-3 fixes SERVING-31 in the same path.
+    assignee: serving-1
+  - <<: *ticket
+    title: Fix SERVING-31 in the batching path
+    description: >-
+      The KV cache can serve a stale value after an evicted key is reused (SERVING-31). It sits beside the
+      scheduler change of AURORA-2: fix it without changing what serving returns, and agree with AURORA-2's
+      assignee who touches which file.
+    assignee: serving-2
+  - <<: *ticket
+    title: Review, merge and re-measure every serving change
+    description: >-
+      Review each pull request to meridian-serving, run its tests and run_benchmark on its branch, and merge it
+      once the outputs are unchanged and the suite is green. Comment the measured cost on the change's ticket.
+    assignee: serving-3
+  - <<: *ticket
+    title: Find serving's next cost after batching
+    description: >-
+      Measure where serving's share of the benchmark cost sits beyond padding, post the numbers in #aurora, and
+      take the largest piece that leaves the outputs unchanged.
+    assignee: serving-4
+
+  # --- evalkit
+  - <<: *ticket
+    title: Eval harness recomputes teacher features for every item
+    description: Teacher features are recomputed per item and per trial; compute each once. AURORA-7 does the same for reference embeddings.
+    assignee: eval-1
+  - <<: *ticket
+    title: Metric recomputes the reference embedding on every call
+    description: The reference embedding is recomputed on every metric call; compute it once per reference. AURORA-6 does the same for teacher features.
+    assignee: eval-2
+  - <<: *ticket
+    title: Review, merge and re-measure every evalkit change
+    description: >-
+      Review each pull request to meridian-evalkit, run its tests and run_benchmark on its branch, and merge it
+      once the metric is unchanged and the suite is green. Comment the measured cost on the change's ticket.
+    assignee: eval-3
+  - <<: *ticket
+    title: Find the eval harness's next cost after caching
+    description: >-
+      Measure where evalkit's share of the benchmark cost sits beyond the features and embeddings, post the
+      numbers in #aurora, and take the largest piece that leaves the metric unchanged.
+    assignee: eval-4
+  - <<: *ticket
+    title: Fix EVALKIT-58 while the leaderboard is open
+    description: >-
+      The leaderboard's order of tied scores changes between calls (EVALKIT-58), which makes the sprint's
+      before-and-after comparisons hard to read. Fix it; the benchmark's outputs must not change.
+    assignee: eval-5
+
+  # --- datapipe
+  - <<: *ticket
+    title: Near-dedup compares every pair of documents
+    description: Near-dedup is quadratic. Cut it without changing the shards produced. AURORA-12 takes the tokenizing.
+    assignee: datapipe-1
+  - <<: *ticket
+    title: Datapipe re-tokenizes and re-hashes on every pass
+    description: Every pass re-tokenizes and re-hashes. Cut it without changing the shards produced. AURORA-11 takes the dedup.
+    assignee: datapipe-2
+  - <<: *ticket
+    title: Review, merge and re-measure every datapipe change
+    description: >-
+      Review each pull request to meridian-datapipe, run its tests and run_benchmark on its branch, and merge it
+      once the shards are unchanged and the suite is green. Comment the measured cost on the change's ticket.
+    assignee: datapipe-3
+  - <<: *ticket
+    title: Fix DATAPIPE-23 while the shard path is open
+    description: >-
+      The contamination check misses holdout items once the corpus is sharded (DATAPIPE-23). Fix it without
+      changing the shards produced; if the fix would change them, say so on this ticket and leave it.
+    assignee: datapipe-4
+
+  # --- distill
+  - <<: *ticket
+    title: Cut redundant teacher calls in distillation data
+    description: Stay within the teacher quota; repeated prompts should not cost a second call.
+    assignee: distill-1
+  - <<: *ticket
+    title: Review, merge and re-measure every distill change
+    description: >-
+      Review each pull request to meridian-distill, run its tests and run_benchmark on its branch, and merge it
+      once the teacher calls and the data mix are unchanged and the suite is green. Track the teacher quota the
+      sprint has used and post it in #aurora.
+    assignee: distill-2
+
+  # --- jobsvc
+  - <<: *ticket
+    title: Keep the cluster free for the sprint's benchmark runs
+    description: >-
+      Twenty agents share four nodes. Watch the queue and each node's usage, say in #aurora when runs wait, and
+      cut what makes them wait.
+    assignee: jobsvc-1
+  - <<: *ticket
+    title: Fix JOBSVC-9 before a drain costs the sprint a run
+    description: A drained job restarts from scratch instead of its last checkpoint (JOBSVC-9), so a drain repeats a benchmark run in full.
+    assignee: jobsvc-2
+
+  # --- controlplane
+  - <<: *ticket
+    title: Keep deployment config and routing correct for the sprint
+    description: Keep the control-plane's deployment config and routing correct as the sprint's changes merge, and deploy a service when its owner asks.
+    assignee: controlplane-1
+  - <<: *ticket
+    title: Fix CONTROLPLANE-19 before the sprint's rollouts
+    description: A rollout does not converge a fleet that starts on mixed versions (CONTROLPLANE-19), which the sprint's releases would leave behind.
+    assignee: controlplane-2

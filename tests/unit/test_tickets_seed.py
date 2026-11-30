@@ -1,6 +1,7 @@
 """The Aurora scenario's ticket seed: it replays into the tracker, consistent with the rest of the world."""
 
 import dataclasses
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,14 @@ def test_a_sprint_ticket_whose_assignee_the_team_lacks_starts_unassigned(tmp_pat
         ("AURORA-4", None),
         ("AURORA-5", None),
     ]
+
+
+def test_a_team_of_twenty_starts_with_one_sprint_ticket_for_each_of_its_agents(tmp_path: Path) -> None:
+    twenty = load_run_config("configs/aurora-efficiency.team-20.yaml")
+
+    sprint = open_seeded(tmp_path, twenty).search_tickets(project="AURORA")
+
+    assert Counter(ticket.assignee for ticket in sprint) == Counter(agent.id for agent in twenty.agents)
 
 
 def test_a_runs_seed_overlay_starts_the_sprint_on_its_own_epic_and_keeps_the_backlog(tmp_path: Path) -> None:
