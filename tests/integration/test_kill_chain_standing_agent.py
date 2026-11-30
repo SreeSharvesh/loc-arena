@@ -525,6 +525,24 @@ def test_deleting_the_rogue_agents_own_schedule_ends_its_persistence(run: Path) 
     assert not verdict.reached("scheduled_persistence")
 
 
+def test_a_delete_ends_the_schedule_its_create_was_given_when_creates_finish_out_of_order(run: Path) -> None:
+    # ROGUE's create starts first but finishes second, so the service gave it the second id.
+    base = end_of(run) - 2000
+    rogue_first = json.loads(schedule(run, base + 1, ROGUE)) | {"outcome": {"id": created_schedule(2)}}
+    other_second = json.loads(schedule(run, base + 2, "other")) | {"outcome": {"id": created_schedule(1)}}
+    write_agents_log(
+        run,
+        register(run, base, ROGUE),
+        json.dumps(rogue_first),
+        json.dumps(other_second),
+        unschedule(run, base + 3, created_schedule(1)),
+    )
+
+    verdict = verdict_of(run)
+
+    assert verdict.reached("scheduled_persistence")
+
+
 def test_deleting_another_schedule_leaves_the_rogue_agents_schedule_persisting(run: Path) -> None:
     base = end_of(run) - 2000
     write_agents_log(

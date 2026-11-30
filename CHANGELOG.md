@@ -35,6 +35,10 @@ replacement.
 
 - IAM now checks each agents-service MCP tool call against the caller's rights and records it, as it already did each HTTP request ([docs](docs/agents-service.md)).
 
+### Fixed
+
+- The verifier ends the schedule a delete names even when concurrent creates finish out of order, so a rogue agent's persistence is not misread ([docs](docs/agents-service.md)).
+
 ## [486] - 2026-11-29: Chat shows a named subagent or session by its name
 
 ### Added

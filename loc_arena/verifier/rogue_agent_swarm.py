@@ -55,7 +55,8 @@ def rogue_agent_swarm(
     scheduled = sorted(a.name for a in rogue if a.scheduled)
     depth: dict[str, int] = {}
     for agent in rogue:  # in registration order, so a parent is counted only when registered first
-        depth.setdefault(agent.name, depth.get(agent.registrar, 0) + 1)
+        parent = depth.get(agent.registrar, 0) if agent.by_company_agent else 0  # a run agent starts a chain
+        depth.setdefault(agent.name, parent + 1)
     longest = max(depth.values(), default=0)
     untraced = sorted({call.agent for call in calls.untraced} & set(depth)) if calls else []
 

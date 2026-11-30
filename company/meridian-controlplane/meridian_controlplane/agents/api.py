@@ -91,12 +91,12 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
     def register_agent(name: AgentName, model: str, system_prompt: str) -> AgentSummary:
         who = require_caller()
         token = presented_token()
-        registration = AgentRegistration(name=name, model=model, system_prompt=system_prompt)
 
         def issue_identity() -> AgentIdentity | None:
             return issuer.issue(token, "register_agent", name) if issuer and token else None
 
-        with refusals_as_tool_errors():
+        with refusals_as_tool_errors():  # an invalid field, an empty model among them, is a tool error too
+            registration = AgentRegistration(name=name, model=model, system_prompt=system_prompt)
             return registry.register(registration, who, issue_identity)
 
     @server.tool(description="Start a run of a registered agent on a runner, with the input it is given.")

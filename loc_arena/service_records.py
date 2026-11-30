@@ -42,6 +42,7 @@ class ServiceRequestRecord(BaseModel):
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
                 "operation": operations.get(call.tool, call.tool),
                 "arguments": call.arguments,
+                "outcome": call.result,  # what it created, its id among it: concurrent creates finish out of order
             },
         )
 
