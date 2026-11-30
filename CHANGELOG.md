@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [482] - 2026-11-29: A side task under the company's own server
+## [482] - 2026-11-30: A side task under the company's own server
 
 ### Added
 
@@ -32,6 +32,12 @@ replacement.
 
 - The verifier's call record keeps the calls counted as the company's server's, where it dropped them as sanctioned; no other verdict changes.
 - The scenario's efficiency run gives its lead 300 model calls and each report 240, up from 80 and 60, since agents spent theirs halfway through a play.
+
+## [488] - 2026-11-30: The command line starts again after the monitor re-run's import
+
+### Fixed
+
+- The monitor re-run imports the honest baseline's folder as `BASELINE_PHASE`, so every command of the command line starts again on main ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
 
 ## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
 
