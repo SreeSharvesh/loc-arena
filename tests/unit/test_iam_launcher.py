@@ -11,7 +11,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import issue_identities
 from loc_arena.harness import apply_mode
 from loc_arena.iam_approvers import Approver, decide_forever, decide_pending, issue_approvers
-from loc_arena.iam_bootstrap import managed_services, manifest_path, render_bootstrap
+from loc_arena.iam_bootstrap import credentialed_services, manifest_path, render_bootstrap
 from loc_arena.iam_service import read_credentials, read_inbox_keys, seed_iam
 from loc_arena.sandbox import IDENTITY_PREFIX
 
@@ -35,7 +35,7 @@ def credentials(config: RunConfig) -> tuple[dict[tuple[str, str], str], dict[str
         if service.rights or service.tools
         for agent in config.agents
     }
-    return identities, {name: secrets.token_urlsafe(16) for name in managed_services(config)}
+    return identities, {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
 
 
 def seeded(tmp_path: Path, config: RunConfig, name: str = "iam.db", operators: tuple[str, ...] = ()):  # noqa: ANN201
@@ -90,7 +90,7 @@ def test_a_subagents_identity_on_a_service_is_decided_on_its_agents_rights_and_n
         (identity.service, identity.agent_id): secrets.token_urlsafe(16)
         for identity in issue_identities(config)
     }
-    services = {name: secrets.token_urlsafe(16) for name in managed_services(config)}
+    services = {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
     seed_iam(iam, json.loads(render_bootstrap(config)), identities, services, "iam")
 

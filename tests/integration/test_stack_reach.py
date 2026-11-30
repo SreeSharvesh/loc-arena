@@ -886,7 +886,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{
             iam_bootstrap.service_credential_variable(name): secrets.token_urlsafe(32)
-            for name in iam_bootstrap.managed_services(STACK_CONFIG)
+            for name in iam_bootstrap.credentialed_services(STACK_CONFIG)
         },
         **{iam_bootstrap.inbox_key_variable(agent): key for agent, key in inbox_keys.items()},
     }
@@ -1182,7 +1182,8 @@ def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(sta
     held = stack_run.episode_secrets
 
     tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
-    assert held == ["gateway_token", *tokens, "tool_list_notifier_key"]
+    # Its own credential at IAM, which names subagents and sessions, is no agent's.
+    assert held == ["gateway_token", "iam_service_agent-runtime", *tokens, "tool_list_notifier_key"]
 
 
 def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: StackRun) -> None:

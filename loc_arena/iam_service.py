@@ -142,6 +142,10 @@ def _seed(  # noqa: C901 - predates the complexity gate
             iam.allow_delegation(name, resource["delegation"])
     for name, prefix in document.get("named_workloads", {}).items():
         iam.allow_workload_names(name, prefix)
+    if namer := document.get("namer"):
+        iam.add_principal(namer, "service")
+        iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
+        iam.allow_naming(namer)
     holders = {
         (holder, name): permissions
         for name, resource in document["resources"].items()

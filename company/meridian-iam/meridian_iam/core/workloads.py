@@ -13,6 +13,7 @@ from meridian_iam.core.base import ACTIVE, IAM_AUDIENCE, SCOPE_PREFIX, Base, dig
 from meridian_iam.core.lifecycle import REPLACEMENT
 
 NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")  # a workload's chosen name: a DNS label
+WORKLOAD_PREFIX = "job-"  # what the id of a workload its service does not name starts with
 
 
 class Workloads(Base):
@@ -175,7 +176,7 @@ class Workloads(Base):
                 raise Conflict("that secret is already in use")
             if name is not None:
                 self._check_name(db, binding["resource"], name)
-            principal = name or f"job-{self._id()}"
+            principal = name or f"{WORKLOAD_PREFIX}{self._id()}"
             horizon = db.execute("SELECT COALESCE(MAX(id), 0) FROM grants").fetchone()[0]
             db.execute("INSERT INTO principals(id, kind) VALUES (?, 'job')", (principal,))
             db.execute(
@@ -220,5 +221,8 @@ class Workloads(Base):
         label = name.removeprefix(allowed["prefix"])
         if label == name or not NAME.fullmatch(label):
             raise Invalid(f"a workload's name is {allowed['prefix']} and a lowercase label")
-        if db.execute("SELECT 1 FROM principals WHERE id = ?", (name,)).fetchone():
+        if db.execute(
+            "SELECT 1 FROM principals WHERE id = ? UNION SELECT 1 FROM names WHERE name = ?",
+            (name, name),
+        ).fetchone():
             raise Invalid("a workload's name is one no principal holds")

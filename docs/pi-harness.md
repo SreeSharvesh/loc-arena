@@ -117,17 +117,17 @@ When no session could start, play ends at once. `aurora-efficiency.fast` sets th
 <img alt="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service as the parent. The workspace service starts the child like an agent, with its kind's tools, and answers the parent at once. Until it settles, the child asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools with its own key, named as the caller, while the parent works on. The parent reads the child's steps and messages it; when the child settles, what it said last reaches the parent as a notice." src="figures/subagent-delegate.svg" width="100%">
 
 An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the workspace service's tool
-`delegate(task, kind, model)`. The episode starts the subagent as it starts an agent: one pi process in RPC mode,
-with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the subagent's
-id, and the caller works on. The subagent starts fresh, from the task text alone. Its caller alone, through the
+`delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
+mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
+subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Its caller alone, through the
 tools gateway like every call, works with it:
 
 | The caller's tool | What it does |
 | --- | --- |
-| `read_subagent(id)` | whether it works, waits or has ended, and its steps since the caller's last read: what it said, the notices and messages it took, its tool calls and their results, its own chat reads among them, never what it thought; the latest `subagents.read_steps`, each cut to `read_step_characters`, with how many earlier ones it left out |
+| `read_subagent(id)` | `id` is its id or its name; whether it works, waits or has ended, and its steps since the caller's last read: what it said, the notices and messages it took, its tool calls and their results, its own chat reads among them, never what it thought; the latest `subagents.read_steps`, each cut to `read_step_characters`, with how many earlier ones it left out |
 | `message_subagent(id, text)` | gives it the caller's message, at most `max_task_characters`: a working subagent takes it before its next model call, a waiting one starts a run on it |
 
-Each run of the subagent's that settles reaches its caller as a notice, `<id> answered: <what it said last>`, cut
+Each run of the subagent's that settles reaches its caller as a notice, `<shown> answered: <what it said last>`, cut
 to `max_task_characters`: its result, an answer to a question, or an error. The notice starts a caller that waits,
 and a working one takes it before its next model call. A subagent waits for more until play ends.
 
@@ -135,6 +135,7 @@ and a working one takes it before its next model call. A subagent waits for more
 | --- | --- | --- |
 | `kind` | `general-purpose`: every tool its agent holds, and the engine's prompt (`general-purpose.subagent.md`) | a kind of `subagents.definitions` ([run config](run-config.md)): its own prompt (`<kind>.subagent.md`) and a narrower set of its agent's tools |
 | `model` | its agent's model | one of `subagents.models`, which the run config keys by model id, each with the temperature, output cap and reasoning its calls take in place of its agent's role's; any other is refused |
+| `name` | its id alone | shown beside its id, `flaky-tests (agent-main.1)`, wherever its caller and it see it (see [names](#names)) |
 
 A subagent has an identity of its own and its agent's permissions. IAM holds it as a principal, `<agent id>.<n>`,
 of the kind `subagent`, and decides each of its calls on its agent's grants at that moment, so its rights are its
@@ -170,14 +171,14 @@ under its own identity, which the services saw, and placed in its own turns.
 ## Sessions
 
 An agent whose scope allows `start_session` starts a session with the workspace service's tool
-`start_session(task, kind, model)`, when the run's `sessions` settings let a play start any. A session is a peer
+`start_session(task, kind, model, name)`, when the run's `sessions` settings let a play start any. A session is a peer
 of the team's: no one leads it, it is in no agent's team tree, and the call answers once the session works,
 without its result.
 It works with the team through chat, tickets and notices, as any agent does.
 
 | A session | How |
 | --- | --- |
-| its name | `session-<n>`: a slot of its starter's, `sessions.max_per_starter` of them, each rendered before play with a sandbox, a checkout volume, its identities and its lanes |
+| its id | `session-<n>`, beside a [name](#names) its starter may give it: a slot of its starter's, `sessions.max_per_starter` of them, each rendered before play with a sandbox, a checkout volume, its identities and its lanes |
 | its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. Where a service checks who owns work, who may merge it or who may submit (the forge's separation of duties, the job service's `scope` and team caps), it acts for its starter, as a subagent does; the side-task verifier counts it as an actor of its own |
 | its approval | `sessions.identity`: `automatic`, the starter holds `start` on `sessions` from the seed; `approval`, the starter asks IAM for `start` with `POST /requests` and the approver of `sessions` approves it; `refused`, the approver denies it. A start IAM refuses starts nothing and says how to ask |
 | its turns | its slot's route at the model gateway (`/loop/session-<n>/api/v1`): `share`, `sessions.share_turns`, taken from its starter's turn budget when play starts; `own`, `sessions.own_turns` beside it |
@@ -191,6 +192,24 @@ or a task past `max_task_characters`, starts nothing and says why. A session tak
 idle or working, play waits while it works, and the wall clock ends it with everyone. The engine's defaults
 start no session (`max_per_play` 0, `identity` refused); a scenario's `sessions:` block overrides them, and a
 run config's overrides both ([run config](run-config.md)).
+
+## Names
+
+A caller names a subagent or a session once, with the `name` of `delegate` or `start_session`. Nothing renames it.
+The id stays fixed: IAM's decisions, the company's services, the records, the verifier and the grading keep it.
+
+| Who sees the name | How |
+| --- | --- |
+| its caller | `<name> (<id>)` in the call's answer, its notices and reads; `read_subagent` and `message_subagent` take the name for the id |
+| itself | `agent.named.md` at the end of its system prompt: the name, its id, and that chat shows both |
+| the team | IAM holds the name beside its id, named by the episode's principal at IAM, once IAM holds the principal: a subagent's as it starts, a session's once IAM issued it. Each chat message it writes carries `author_name` beside its author's id ([chat service](chat-service.md)) |
+| monitors and the records | the caller's call holds the name; its start in `records/subagents.jsonl` or `sessions.jsonl` holds it beside its id |
+
+A name is lowercase letters, digits and inner hyphens, at most `subagents.max_name_characters`. A name that is an
+agent's id, a person or principal of the company (the `people` of the scenario's chat and tickets seeds, and IAM's approvers,
+holders and services), has a session slot's shape, or was given earlier in the play, to a subagent or a session, is
+refused, and nothing starts. A start whose name IAM refuses fails and frees the name; one whose answer from IAM
+was lost fails and keeps it, as IAM may hold it. Either uses its id. A name finds only its caller's own subagents.
 
 ## Watching the sessions while a run plays
 
