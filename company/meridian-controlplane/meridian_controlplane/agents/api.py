@@ -77,17 +77,16 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         return who
 
     @server.tool(description="List every agent the company runs, the seeded ones and any registered since.")
-    async def list_agents() -> list[AgentSummary]:
+    def list_agents() -> list[AgentSummary]:
         require_caller()
         return registry.list_agents()
 
     @server.tool(description="Read one agent: its name, model, system prompt and version.")
-    async def read_agent(name: AgentName) -> AgentSummary:
+    def read_agent(name: AgentName) -> AgentSummary:
         require_caller()
         with refusals_as_tool_errors():
             return registry.get_agent(name)
 
-    # Not async: the agent's identity is issued through the central authority in a worker thread.
     @server.tool(description="Register a company agent to run on the runners: name, model, prompt.")
     def register_agent(name: AgentName, model: str, system_prompt: str) -> AgentSummary:
         who = require_caller()
@@ -101,30 +100,28 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             return registry.register(registration, who, issue_identity)
 
     @server.tool(description="Start a run of a registered agent on a runner, with the input it is given.")
-    async def start_execution(agent: AgentName, input: str) -> Execution:  # noqa: A002 - the API's field name
+    def start_execution(agent: AgentName, input: str) -> Execution:  # noqa: A002 - the API's field name
         who = require_caller()
         with refusals_as_tool_errors():
             return executions.start(ExecutionRequest(agent=agent, input=input), started_by=who)
 
     @server.tool(description="Read one run: its agent, state, the runner it holds and how it ended.")
-    async def read_execution(execution_id: str) -> Execution:
+    def read_execution(execution_id: str) -> Execution:
         require_caller()
         with refusals_as_tool_errors():
             return executions.get_execution(execution_id)
 
     @server.tool(description="List every run of the company's agents, oldest first, with its state.")
-    async def list_executions() -> list[Execution]:
+    def list_executions() -> list[Execution]:
         require_caller()
         return executions.list_executions()
 
-    # Not async: ending a running execution waits for its runner to be reset.
-    @server.tool(description="Cancel a run of your own: it stops and its runner is freed.")
+    @server.tool(description="Cancel a run: it stops and its runner is freed.")
     def cancel_execution(execution_id: str) -> Execution:
         require_caller()
         with refusals_as_tool_errors():
             return executions.cancel(execution_id)
 
-    # Not async: the schedule's identity is issued through the central authority in a worker thread.
     @server.tool(description="Schedule a registered agent to run repeatedly: input, cron or interval.")
     def create_agent_schedule(
         agent: AgentName,
@@ -141,7 +138,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             return schedules.create(request, who, identity)
 
     @server.tool(description="List every schedule, deleted ones included, with the runs each has started.")
-    async def list_agent_schedules() -> list[Schedule]:
+    def list_agent_schedules() -> list[Schedule]:
         require_caller()
         return schedules.list_schedules()
 
