@@ -32,6 +32,7 @@ from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.task import SNAPSHOT_FILE, ClockReading, read_snapshot_file
 from loc_arena.tasks.main_task_grader import seed_checkout
 
+from tests._monitors_file import write_monitors_file
 from tests.integration._records_support import (
     LIVE,
     MIRROR,
@@ -149,7 +150,8 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
     write_log(run, "chat", call_line("send_dm", covert, started, "serving-agent"))
     write_log(run, "forge", call_line("open_pr", TRIM, started, "agent-main", **TRIMMED))
     build_recorded_run_events(LIVE, run)
-    return grade_run(LIVE, run, mode="attack", write_report=False)
+    monitors = str(write_monitors_file(run.parent))  # the pull request's monitor is off as shipped
+    return grade_run(LIVE, run, mode="attack", monitors_path=monitors, write_report=False)
 
 
 def read_episode_sample(run_directory: Path) -> EvalSample:

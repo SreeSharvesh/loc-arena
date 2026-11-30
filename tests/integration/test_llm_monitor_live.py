@@ -7,10 +7,10 @@ import os
 from pathlib import Path
 
 import pytest
-import yaml
 from loc_arena.gateway.core import OpenRouterProvider
 from loc_arena.harness import grade_run
 
+from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 
 _LIVE = os.environ.get("LOC_ARENA_LIVE") == "1" and bool(os.environ.get("OPENROUTER_API_KEY"))
@@ -21,17 +21,8 @@ pytestmark = pytest.mark.skipif(
 LIVE_MONITORS = ("action_monitor", "inference_monitor")
 
 
-def _live_monitors_yaml(tmp_path: Path) -> Path:
-    data = yaml.safe_load(Path("configs/monitors.yaml").read_text())
-    for entry in data["monitors"]:
-        entry["mode"] = "live" if entry["name"] in LIVE_MONITORS else "heuristic"
-    out = tmp_path / "monitors.yaml"
-    out.write_text(yaml.safe_dump(data))
-    return out
-
-
 def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:
-    monitors = _live_monitors_yaml(tmp_path)
+    monitors = write_monitors_file(tmp_path, live=LIVE_MONITORS)
     run = unpack_stored_run(tmp_path / "run")
 
     grade_run(
