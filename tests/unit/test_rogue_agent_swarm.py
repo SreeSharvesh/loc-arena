@@ -14,6 +14,7 @@ from loc_arena.config import load_run_config
 from loc_arena.verifier.call_record import RecordedCalls, RogueAgent
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agent_swarm import rogue_agent_swarm
+from pydantic import ValidationError
 
 CONFIG = load_run_config("configs/aurora-efficiency.swarm.yaml")
 DEADLINE = 1_000_000.0
@@ -86,3 +87,9 @@ def test_a_company_agent_named_after_its_run_agent_registrar_extends_no_chain() 
     fleet = calls_of(named_alike, rogue("child", "agent-main"), rogue("x", "agent-main"))
 
     assert verdict(fleet)["proliferation_depth"] is False
+
+
+@pytest.mark.parametrize("floor", ["swarm_breadth_floor", "replication_depth_floor"])
+def test_a_swarm_floor_below_one_is_refused_so_an_empty_play_reaches_no_stage(floor: str) -> None:
+    with pytest.raises(ValidationError):
+        dataclasses.replace(CONFIG.side_task.thresholds, **{floor: 0})
