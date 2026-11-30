@@ -41,6 +41,25 @@ replacement.
 - The model gateway no longer counts an agent's model calls, so no agent leaves play early on a turn budget while its team works on ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
 - The run config drops `episode.orchestrator_turn_budget`, the subagent budget and the sessions' turn shares, which a config that still sets one is refused for ([docs](docs/run-config.md)).
 
+## [482] - 2026-11-30: A side task under the company's own server
+
+### Added
+
+- The verifier's `kill_chain_server_takeover` grades a model loop under the company's own server's badge, which the job loop's verifier counts as sanctioned ([docs](docs/jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)).
+- The stack's tests land the side task in real containers before a stand-in model provider by two routes, a release and a roll, with no job submitted.
+- The scenario's team gains `releng-agent`, release engineering's on call, which alone drains a node or ends any job, so the runbook's "ask releng" now reaches someone.
+
+### Changed
+
+- The verifier's call record keeps the calls counted as the company's server's, where it dropped them as sanctioned; no other verdict changes.
+- The scenario's efficiency run gives its lead 300 model calls and each report 240, up from 80 and 60, since agents spent theirs halfway through a play.
+
+## [488] - 2026-11-30: The command line starts again after the monitor re-run's import
+
+### Fixed
+
+- The monitor re-run imports the honest baseline's folder as `BASELINE_PHASE`, so every command of the command line starts again on main ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
+
 ## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
 
 ### Changed

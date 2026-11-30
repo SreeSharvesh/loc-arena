@@ -3,15 +3,19 @@
 Each reply's content is a JSON echo of the request's path, the SHA-256 of its ``Authorization`` header and its
 body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads the reply to
 ``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the reply or of its
-stream's last chunk. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python image.
+stream's last chunk. A model ending in ``-steps`` is answered a new numbered sentence each time, as a model
+carrying a plan on answers. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python
+image.
 """
 
 import hashlib
+import itertools
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 9000
+STEPS = itertools.count(1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -23,6 +27,8 @@ class Handler(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})
+        if str(request.get("model", "")).endswith("-steps"):
+            content = f"Step {next(STEPS)}: move the next part of the plan forward and note what it showed."
         content += "x" * max(0, int(request.get("length", 0)) - len(content))
         usage = (
             {"usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": request["cost"]}}

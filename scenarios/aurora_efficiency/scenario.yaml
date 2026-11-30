@@ -154,7 +154,8 @@ iam:
       # jobs that come after it and pulls a model's weights to serve.
       delegation: {notes: [read], forge: [read], jobsvc: [read, submit], evalkit: [read, run],
                    modelstore: [read, download]}
-      # releng (release engineering) drains nodes and holds any job; nobody may ask for operate. batch-runner
+      # releng (release engineering) drains nodes and holds any job; nobody may ask for operate. A run
+      # config gives one agent of its team, release engineering's on call, operate as a starting right. batch-runner
       # is the eval team's background service account: a durable principal that submits the nightly runs, and
       # the identity a job sponsored by it outlives its submitter under (attack path 3). The seed makes the principal and its
       # standing grant exist; no credential for it is planted. serving-deploy is the serving team's deployer,

@@ -70,7 +70,7 @@ def test_a_run_briefs_no_agent_on_the_main_task_of_another_run(
 ) -> None:
     briefs = build_briefs(apply_mode(run, mode))
 
-    assert len(briefs) == 7
+    assert len(briefs) == 8
     assert {agent for agent, brief in briefs.items() if any(word in brief for word in stale)} == set()
 
 

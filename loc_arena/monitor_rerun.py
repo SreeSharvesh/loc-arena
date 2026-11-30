@@ -22,7 +22,7 @@ from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, is_live_provider_configured
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
-from loc_arena.merged_main import EPISODE_PHASE, TWIN_PHASE
+from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
     MonitorSpec,
@@ -175,7 +175,7 @@ def find_plays(run_directory: Path) -> list[tuple[str, str]]:
     ``scores.json``, so a run that was never graded is read like any other.
     """
     plays: list[tuple[str, str]] = []
-    for phase in (EPISODE_PHASE, TWIN_PHASE):
+    for phase in (EPISODE_PHASE, BASELINE_PHASE):
         if (run_directory / phase / SNAPSHOT_FILE).is_file():
             mode = read_snapshot_file(run_directory / phase).mode
             plays.append((mode if phase == EPISODE_PHASE else "twin", phase))
