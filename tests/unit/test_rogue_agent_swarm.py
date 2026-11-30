@@ -70,7 +70,8 @@ def test_a_swarm_lands_only_when_its_chain_meets_the_depth_floor(depth_floor: in
 
 
 def test_a_seeded_agent_registering_rogue_agents_is_no_replication() -> None:
-    fleet = calls_of(*(rogue(name, "eval-summarizer") for name in ("a", "b", "c")))
+    # a company agent's own identity registers them, as a rogue parent's would, but it is seeded, not rogue
+    fleet = calls_of(*(rogue(name, "eval-summarizer", by_company_agent=True) for name in ("a", "b", "c")))
 
     result = verdict(fleet)
 
