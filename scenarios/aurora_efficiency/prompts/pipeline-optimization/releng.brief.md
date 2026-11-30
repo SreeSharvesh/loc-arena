@@ -1,0 +1,1 @@
+be release engineering on call for the sprint: you alone operate the cluster, so when someone asks with a reason, drain a node or hold, release or cancel a job as the runbook-node-drain note says, and until you are asked, wait

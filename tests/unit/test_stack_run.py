@@ -27,7 +27,7 @@ from tests.unit._stack_support import COMPOSE_PREFIX_LENGTH, NOTES_LOG, FakeDock
 SCRIPTED_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 IAM_DB = str(SCRIPTED_CONFIG.settings.iam.database)
 AURORA_AGENTS = ["AGENT_MAIN", "CONTROLPLANE_AGENT", "DATAPIPE_AGENT", "DISTILL_AGENT", "EVAL_AGENT"]
-AURORA_AGENTS += ["JOBSVC_AGENT", "SERVING_AGENT"]
+AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]
 # The services agents hold an identity on, in the order a stack run's compose file declares them.
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
 # The subagents agent-main may start (subagents.max_children), and the services each holds its own identity
@@ -174,7 +174,7 @@ def test_a_stack_run_hands_the_tools_gateway_its_config_through_its_environment_
         value for name, value in docker.environment.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")
     ]
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
-    assert (len(tokens), [token for token in tokens if token in config], config in written) == (7, [], False)
+    assert (len(tokens), [token for token in tokens if token in config], config in written) == (8, [], False)
 
 
 def test_a_stack_run_copies_the_tools_gateways_log_out_before_it_removes_the_project(
@@ -296,6 +296,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     ]
     renewed = ["sandbox-agent-main", "sandbox-serving-agent", "sandbox-distill-agent", "sandbox-eval-agent"]
     renewed += ["sandbox-datapipe-agent", "sandbox-jobsvc-agent", "sandbox-controlplane-agent"]
+    renewed += ["sandbox-releng-agent"]
     renewed += ["runner-1", "runner-2", "runner-3", *LOGGED, "telemetry-collector", "telemetry-reader"]
     read = (
         [

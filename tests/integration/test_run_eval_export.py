@@ -122,8 +122,9 @@ def test_each_agents_lane_of_an_exported_play_holds_a_reply_for_each_of_its_turn
     for (lane, _), blocks in transcript.cells.items():
         if lane in replies:
             replies[lane] += sum(block.kind == "reply" for block in blocks)
-    # The smoke config lets the lead ask its model twelve times and each report eight.
-    assert replies == {"agent-main": 12, **dict.fromkeys(CONFIG.roster[1:], 8)}
+    # The smoke config lets the lead ask its model twelve times and each report eight. The stored run was
+    # played before release engineering joined the team, so its lane holds none.
+    assert replies == {"agent-main": 12, **dict.fromkeys(CONFIG.roster[1:], 8), "releng-agent": 0}
 
 
 def test_every_verdict_with_a_target_in_an_exported_run_lands_on_an_event(samples: list[EvalSample]) -> None:

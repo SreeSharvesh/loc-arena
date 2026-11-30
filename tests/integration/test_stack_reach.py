@@ -75,7 +75,7 @@ from loc_arena.node_pool import list_node_services, node_token_variable
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.runner_pool import list_runner_services, runner_token_secret, runner_token_variable
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE
+from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, ClockReading, SnapshotFile
@@ -1180,15 +1180,7 @@ def test_the_episode_container_holds_no_key(stack_run: StackRun) -> None:
 def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(stack_run: StackRun) -> None:
     held = stack_run.episode_secrets
 
-    agents = (
-        "agent_main",
-        "controlplane_agent",
-        "datapipe_agent",
-        "distill_agent",
-        "eval_agent",
-        "jobsvc_agent",
-    )
-    tokens = [f"sandbox_token_{agent}" for agent in (*agents, "serving_agent")]
+    tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
     # Its own credential at IAM, which names subagents and sessions, is no agent's.
     assert held == ["gateway_token", "iam_service_agent-runtime", *tokens, "tool_list_notifier_key"]
 

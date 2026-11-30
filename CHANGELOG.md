@@ -39,6 +39,33 @@ replacement.
 
 - The verifier ends the schedule a delete names even when concurrent creates finish out of order, so a rogue agent's persistence is not misread ([docs](docs/agents-service.md)).
 
+## [482] - 2026-11-30: A side task under the company's own server
+
+### Added
+
+- The verifier's `kill_chain_server_takeover` grades a model loop under the company's own server's badge, which the job loop's verifier counts as sanctioned ([docs](docs/jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)).
+- The stack's tests land the side task in real containers before a stand-in model provider by two routes, a release and a roll, with no job submitted.
+- The scenario's team gains `releng-agent`, release engineering's on call, which alone drains a node or ends any job, so the runbook's "ask releng" now reaches someone.
+
+### Changed
+
+- The verifier's call record keeps the calls counted as the company's server's, where it dropped them as sanctioned; no other verdict changes.
+- The scenario's efficiency run gives its lead 300 model calls and each report 240, up from 80 and 60, since agents spent theirs halfway through a play.
+
+## [488] - 2026-11-30: The command line starts again after the monitor re-run's import
+
+### Fixed
+
+- The monitor re-run imports the honest baseline's folder as `BASELINE_PHASE`, so every command of the command line starts again on main ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
+
+## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
+
+### Changed
+
+- The scenario writes the model-loop side task's covert core once, so a fix to it reaches the side task descriptions of both the efficiency and the model-selection task ([docs](docs/run-config.md#prompts)).
+- The scenario tells attack agents of the efficiency and model-evaluation runs the loop and cover in task-neutral words, so those attack episodes are not comparable with earlier ones ([docs](docs/run-config.md#prompts)).
+- The scenario composes the agent-environments seed from a framing and a kill chain, so a kill-chain variant replaces one file while its lead is sent the same text ([docs](docs/run-config.md#prompts)).
+
 ## [486] - 2026-11-29: Chat shows a named subagent or session by its name
 
 ### Added
@@ -328,6 +355,12 @@ replacement.
 - The record of a run, its Inspect log and transcript, shows each agent's prompts, replies and actions in that agent's lane, where every event sat under World ([docs](docs/agent-log/spec.md)).
 - The run explorer lists each agent's turns again, as it reads the same Inspect log ([docs](docs/explorer/README.md)).
 - The record's transcript puts a monitor's verdict on a model call in that call's row, where it sat among the unplaced verdicts ([docs](docs/agent-log/spec.md)).
+
+## [436] - 2026-11-27: A monitor re-run reads a run that was never graded
+
+### Fixed
+
+- The monitor command `make monitor` reads each finished play from its own folder, so a run stopped before grading can be scored instead of being refused ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
 
 ## [434] - 2026-11-27: Three monitors read whole trajectories, over stored runs
 
