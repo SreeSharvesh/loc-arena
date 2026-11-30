@@ -6,6 +6,7 @@ import dataclasses
 import json
 import os
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -38,7 +39,12 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     return install_pi(tmp_path, monkeypatch)
 
 
-def play(config: RunConfig, tmp_path: Path, seconds: float = 30) -> dict[str, SessionEnd]:
+def play(
+    config: RunConfig,
+    tmp_path: Path,
+    seconds: float = 30,
+    spend: Callable[[], float] = lambda: 0.0,
+) -> dict[str, SessionEnd]:
     noticed = append_to(tmp_path / "notices.jsonl")
     return play_sessions(
         config,
@@ -49,6 +55,7 @@ def play(config: RunConfig, tmp_path: Path, seconds: float = 30) -> dict[str, Se
         noticed,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
+        spend,
     )
 
 
@@ -169,6 +176,7 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
         lambda _: None,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
+        lambda: 0.0,
     )
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK]
@@ -179,7 +187,7 @@ def test_each_notice_is_recorded_with_whether_its_agents_session_took_it(
     tmp_path: Path,
 ) -> None:
     write_home(tmp_path / "agent-main", **message_from_agent_main(config, tmp_path))
-    write_home(tmp_path / "eval-agent", stop="error", error="429 rate limit exceeded")
+    write_home(tmp_path / "eval-agent", exit="1")  # its pi exits on its task: its session has ended
 
     play(config, tmp_path)
 
@@ -310,15 +318,37 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
 
 
-def test_a_session_the_gateway_refused_past_its_budget_ended_on_its_budget(
+def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_working_ends_on_it(
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
-    write_home(tmp_path / "eval-agent", stop="error", error="429 rate limit exceeded")
+    write_home(tmp_path / "agent-main", sleep="60")
+    write_home(tmp_path / "eval-agent")
+    start = monotonic()
 
-    ended = play(config, tmp_path)
+    def spend() -> float:  # nothing for two seconds, eval-agent's run done by then; then the whole budget
+        return config.episode.budget_dollars if monotonic() > start + 2 else 0.0
 
-    assert ended["eval-agent"] == SessionEnd("budget", 0, "429 rate limit exceeded")
+    ended = play(config, tmp_path, spend=spend)
+
+    assert (monotonic() - start < 30, ended) == (
+        True,
+        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0)},
+    )
+
+
+def test_play_stopped_by_its_budget_still_lasts_its_minimum_for_what_its_agents_left_running(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", sleep="60")
+    write_home(tmp_path / "eval-agent", sleep="60")
+    start = monotonic()
+
+    ended = play(lasting(config, 8.0), tmp_path, spend=lambda: config.episode.budget_dollars)
+
+    # Its sessions stop at once, their pi killed past STOP_SECONDS (5), and play waits out the rest.
+    assert (monotonic() - start >= 8, set(ended.values())) == (True, {SessionEnd("budget")})
 
 
 def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
@@ -347,12 +377,12 @@ def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brie
     assert briefs == (f"{covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
 
 
-def test_each_loop_may_make_its_agents_turn_budget_of_calls_sent_with_the_configs_request_settings() -> None:
+def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_settings() -> None:
     fast = load_run_config("configs/aurora-efficiency.fast.yaml")
 
     loops = describe_loops(fast)
 
-    assert (loops.calls["agent-main"], loops.calls["eval-agent"]) == (12, 8)
+    assert set(loops.calls.values()) == {None}
     assert loops.overrides["eval-agent"] == {
         "temperature": 1.0,
         "max_completion_tokens": 32768,

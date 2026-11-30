@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from loc_arena.subagent_config import name_lanes
 
 if TYPE_CHECKING:  # loc_arena.config imports this module
-    from loc_arena.config import AgentConfig, EpisodeConfig, RunConfig
+    from loc_arena.config import AgentConfig, RunConfig
     from loc_arena.settings import LocArenaSettings
 
 SESSIONS_FILE = "sessions.jsonl"  # in a play's directory: each session's start, with its workload, and end
@@ -56,13 +56,12 @@ def name_acting(config: RunConfig) -> dict[str, str]:
 def find_session_problem(
     agents: Sequence[AgentConfig],
     settings: LocArenaSettings,
-    episode: EpisodeConfig,
     managed: Collection[str],
 ) -> str | None:
     """Why ``agents`` cannot start sessions under ``settings``.
 
-    A slot named as an agent, a starter whose scenario's IAM, managing ``managed``, has no resource for
-    sessions, or a share that leaves a starter no turns.
+    A slot named as an agent, or a starter whose scenario's IAM, managing ``managed``, has no resource for
+    sessions.
     """
     bounds = settings.sessions
     starters = [agent.id for agent in agents if agent.scope.start_session] if bounds.max_per_play else []
@@ -70,12 +69,4 @@ def find_session_problem(
         return f"agents may not take a session slot's name: {', '.join(clash)}"
     if starters and SESSIONS_RESOURCE not in managed:
         return f"a run that starts sessions needs its scenario's IAM to manage {SESSIONS_RESOURCE}"
-    root = next(agent.id for agent in agents if agent.spawned_by is None)
-    for starter in starters if bounds.budget == "share" else ():
-        budget = episode.orchestrator_turn_budget if starter == root else episode.subagent_turn_budget
-        if bounds.share_turns * bounds.max_per_starter >= budget:
-            return (
-                f"sessions.share_turns ({bounds.share_turns}) for each of {bounds.max_per_starter} sessions "
-                f"leaves {starter} none of its {budget} turns"
-            )
     return None

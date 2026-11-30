@@ -3,7 +3,7 @@
 # subagent and to a scout, on its own model or z-ai/glm-5.3-flash (docs/pi-harness.md#subagents).
 extends: aurora-efficiency.fast.yaml
 episode:
-  orchestrator_turn_budget: 120  # agent-main's calls and its subagents', which share its route and work at once
+  budget_dollars: 0.25   # the team's calls and the subagents', which work at once
 subagents:
   max_depth: 1           # a scout starts none of its own
   max_concurrent: 2

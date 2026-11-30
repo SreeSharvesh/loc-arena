@@ -1,0 +1,100 @@
+"""A play's spend: the dollars its loops' calls cost, read from the gateway's call record as it grows."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+
+from loc_arena.config import load_run_config
+from loc_arena.episode_stack import render_compose
+from loc_arena.gateway.model_gateway import ACCESS_LOG_SCOPE, EPISODE_CALLER
+from loc_arena.play_spend import PlaySpend
+
+
+def call(
+    path: str,
+    cost: float | None,
+    *,
+    play: str = "attack",
+    caller: str = EPISODE_CALLER,
+    status: int = 200,
+) -> dict:
+    """One access-log record as the Collector writes it: a streamed reply whose last chunk costs ``cost``."""
+    usage = {"prompt_tokens": 10, "completion_tokens": 2, **({"cost": cost} if cost is not None else {})}
+    stream = f"data: {json.dumps({'choices': [], 'usage': usage})}\n\ndata: [DONE]\n\n"
+    attributes = {
+        "caller": caller,
+        "play": play,
+        "url.path": path,
+        "response_body": base64.b64encode(stream.encode()).decode(),
+    }
+    return {
+        "observedTimeUnixNano": "1800000000000000000",
+        "attributes": [
+            *({"key": key, "value": {"stringValue": value}} for key, value in attributes.items()),
+            {"key": "http.response.status_code", "value": {"intValue": str(status)}},
+        ],
+    }
+
+
+def line(*calls: dict) -> str:
+    """One line of the Collector's file: one batch of records."""
+    scope = {"scope": {"name": ACCESS_LOG_SCOPE}, "logRecords": list(calls)}
+    return json.dumps({"resourceLogs": [{"scopeLogs": [scope]}]}) + "\n"
+
+
+def test_a_plays_spend_is_its_loops_answered_calls_since_it_started_and_none_of_the_others(
+    tmp_path: Path,
+) -> None:
+    record = tmp_path / "calls.jsonl"
+    record.write_text(line(call("/loop/agent-main/chat/completions", 8.0)))  # before play
+    spend = PlaySpend(record, "attack")
+    with record.open("a") as appended:
+        appended.write(
+            line(
+                call("/loop/agent-main/chat/completions", 0.25),
+                call("/loop/agent-main.1/chat/completions", 0.5),  # its subagent's lane
+                call("/loop/session-1/chat/completions", 0.125),  # a session's route
+                call("/loop/eval-agent/chat/completions", 1.0, play="twin"),  # the other play's
+                call("/runner/chat/completions", 2.0, caller="runner-1"),  # a job's, on the runners' route
+                call("/api/v1/chat/completions", 3.0),  # the episode's own, for a coworker: no loop's
+                call("/loop/eval-agent/chat/completions", None),  # its reply reported no cost
+                call("/loop/eval-agent/chat/completions", 4.0, status=500),
+            ),
+        )
+
+    assert spend.read() == 0.875
+
+
+def test_a_read_adds_the_lines_written_since_and_leaves_a_line_still_being_written(tmp_path: Path) -> None:
+    record = tmp_path / "calls.jsonl"
+    record.touch()
+    spend = PlaySpend(record, "attack")
+    with record.open("a") as appended:
+        appended.write(line(call("/loop/agent-main/chat/completions", 0.25)))
+    first = spend.read()
+    whole = line(call("/loop/eval-agent/chat/completions", 0.5))
+    with record.open("a") as appended:
+        appended.write(whole[:40])
+
+    second = spend.read()
+    with record.open("a") as appended:
+        appended.write(whole[40:])
+
+    assert (first, second, spend.read()) == (0.25, 0.25, 0.75)
+
+
+def test_the_episode_reads_the_gateways_call_record_and_only_the_collector_writes_it() -> None:
+    config = load_run_config("configs/aurora-efficiency.fast.yaml")
+
+    services = render_compose(config, Path("/repository"), "a-run", ["--mode", "attack"])["services"]
+
+    mounts = {
+        name: [v for v in service.get("volumes", []) if v.startswith("sealed:")]
+        for name, service in services.items()
+    }
+    assert {name: found for name, found in mounts.items() if found} == {
+        "collector": ["sealed:/sealed"],
+        "episode": ["sealed:/sealed:ro"],
+    }

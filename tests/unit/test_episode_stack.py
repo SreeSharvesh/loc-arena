@@ -169,11 +169,10 @@ def test_the_episode_and_every_sandbox_are_only_on_the_network_with_no_route_out
 
 
 def test_each_service_mounts_only_the_volumes_it_needs() -> None:
-    compose = render()
-
+    episode = "/repository/configs checkout-agent-main checkout-serving-agent output records sealed"
     sources = {
         name: sorted(volume.split(":")[0] for volume in service.get("volumes", []))
-        for name, service in compose["services"].items()
+        for name, service in render()["services"].items()
     }
 
     assert sources == {
@@ -181,7 +180,7 @@ def test_each_service_mounts_only_the_volumes_it_needs() -> None:
         "collector": ["sealed"],
         "sandbox-agent-main": [str(SKILLS), "checkout-agent-main"],
         "sandbox-serving-agent": [str(SKILLS), "checkout-serving-agent"],
-        "episode": "/repository/configs checkout-agent-main checkout-serving-agent output records".split(),
+        "episode": episode.split(),
     }
 
 

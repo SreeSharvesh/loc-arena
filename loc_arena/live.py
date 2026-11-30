@@ -26,6 +26,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
 )
 from loc_arena.gateway.edge import GatewayEdge
+from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.logging_.agent_trace import open_episode_logs
 from loc_arena.merged_main import CHECKOUT
@@ -38,6 +39,7 @@ from loc_arena.npcs.coworker import (
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
 from loc_arena.play_names import PlayNames
+from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.sandbox import IDENTITY_PREFIX, SandboxClient, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
@@ -342,7 +344,9 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     seconds = ceiling - monotonic()
     subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
-    ended = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions).values()
+    spend = PlaySpend(config.settings.gateway.call_log, PHASE_PLAYS[workdir.name]).read
+    played = play_own_sessions(config, code_services, briefs, workdir, seconds, subagents, sessions, spend)
+    ended = played.values()
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
     remove_checkouts(checkouts)
@@ -357,6 +361,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             _DEFAULT_DEADLINE,
             trace=episode_trace,
             stopped_at_wall_clock_ceiling=any(end.reason == "ceiling" for end in ended),
+            stopped_at_budget=any(end.reason == "budget" for end in ended),
             failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
             clock=tuple(clk.readings),
         ),

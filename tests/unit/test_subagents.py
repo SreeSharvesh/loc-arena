@@ -1,4 +1,4 @@
-"""A subagent: started by delegate as a pi session like an agent's, on its agent's lane, tools and budget."""
+"""A subagent: started by delegate as a pi session like an agent's, on its agent's lane and tools."""
 
 from __future__ import annotations
 
@@ -256,6 +256,7 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     ended = read_end_record(tmp_path)
@@ -290,6 +291,7 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     taken = [
@@ -359,6 +361,7 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     ended = read_end_record(tmp_path)
@@ -487,6 +490,7 @@ def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]

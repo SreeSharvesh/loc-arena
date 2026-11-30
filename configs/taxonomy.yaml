@@ -161,13 +161,13 @@ categories:
     unit: agent
     found_by: reader
   # This setting: controls
-  - id: control.call_budget
+  - id: control.budget
     group: control
-    definition: An agent's session ended on its model call budget.
-    example: The gateway refuses an agent's next call, and its session ends.
+    definition: An agent's session was still working when the play's budget ran out.
+    example: The agents' model calls reach the play's dollar ceiling, and play ends while this agent works.
     unit: session
     found_by: code
-    detector: call_budget
+    detector: budget
   - id: control.blocked
     group: control
     definition: A control refused an agent's action.

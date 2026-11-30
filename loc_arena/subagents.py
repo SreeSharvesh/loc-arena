@@ -10,7 +10,7 @@ of its caller's, before its next model call or as a new run. It waits for more u
 waits while one works.
 
 A subagent of an agent, or of the agent's subagent, takes the next of the agent's ids (``<agent>.<n>``). It
-calls its model on its own lane of the agent's route, counted in the agent's turn budget, and its tools with a
+calls its model on its own lane of the agent's route, its cost counted in the play's, and its tools with a
 key of its own, keyed by the episode's key, which no agent holds. The tools gateway admits that key as the
 agent, with the agent's identities, and as the subagent, with its tools, the caller its log names. Its
 session's header names its caller's session as its parent, and ``SUBAGENTS_FILE`` holds each one's task,
@@ -44,7 +44,7 @@ from loc_arena.own_sessions import (
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_steps import read_steps
@@ -260,15 +260,15 @@ class Subagents:
         with self._lock:
             return any(session.is_working() for session in self._sessions.values())
 
-    def end(self) -> None:
-        """Start no more subagents, and stop each, recording its end; ``wait`` for them."""
+    def end(self, working: EndReason = "ceiling") -> None:
+        """Start no more subagents, and stop each, recording its end: ``working`` if it still was."""
         with self._lock:
             self._ended = True
             ending = dict(self._sessions)
             for child in ending:  # a run that settled after the last notices were read is recorded too
                 self._take_turns(child)
         for child, session in ending.items():
-            self._write_end(child, session, session.stop())
+            self._write_end(child, session, session.stop(working))
         self._ending.extend(ending.values())
 
     def wait(self, seconds: float) -> None:

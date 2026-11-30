@@ -140,6 +140,8 @@ def render_compose(
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
     records = f"records:{stack.records_directory}"  # the services' record lines, read during play
+    # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
+    sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     agent_ids = [agent.id for agent in config.agents]
     holders = [*agent_ids, *name_slots(config)]  # each with a sandbox: the agents, and each session slot
@@ -211,7 +213,7 @@ def render_compose(
                 engine,
                 run,
                 episode_arguments,
-                [f"output:{OUTPUT_DIRECTORY}", records, *checkouts, configs],
+                [f"output:{OUTPUT_DIRECTORY}", records, *checkouts, configs, sealed],
             ),
         },
         "networks": {

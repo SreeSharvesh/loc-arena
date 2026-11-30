@@ -36,11 +36,13 @@ from loc_arena.gateway.model_gateway import (
     RunCompose,
     copy_call_log,
     declare_gateway_secrets,
+    fetch_record,
     issue_gateway_secrets,
     issue_held_tokens,
     render_gateway_services,
     start_gateway,
 )
+from loc_arena.play_spend import PlaySpend
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue
 
@@ -378,6 +380,29 @@ def test_a_spawners_route_refuses_a_model_the_run_does_not_allow(stack: Stack) -
     reply = call(stack, "m-other", token=stack.episode_token, path=f"/loop/agent-main.1{CHAT}", **LOOP_FIELDS)
 
     assert reply.status_code == HTTPStatus.FORBIDDEN
+
+
+def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(stack: Stack) -> None:
+    record = stack.directory / "spend.otlp.jsonl"
+    record.write_text(fetch_record(stack.run, stack.compose, SETTINGS) or "")
+    # From where the record ends: the earlier tests' calls are not its own.
+    spend = PlaySpend(record, "attack")
+    lane = f"/loop/agent-main.1{CHAT}"
+    body = {"model": "m-child", "messages": [], "stream": True, "cost": 0.5}
+    headers = {"authorization": f"Bearer {stack.episode_token}"}
+
+    call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}", cost=0.25)
+    with httpx2.stream("POST", stack.url + lane, json=body, headers=headers, timeout=60) as streamed:
+        streamed.read()  # its subagent's, streamed: the cost is in the last chunk
+    call(stack, "a-sandboxs-call-with-a-cost", cost=1.0)  # on no loop's route
+    call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}")  # it reports none
+    deadline, spent = time.monotonic() + 15, 0.0
+    while spent < 0.75 and time.monotonic() < deadline:  # the Collector writes each call as its reply ends
+        time.sleep(0.5)
+        record.write_text(fetch_record(stack.run, stack.compose, SETTINGS) or "")  # the same lines, and more
+        spent = spend.read()
+
+    assert spent == 0.75
 
 
 # The tests below restart part of the stack, so they run last.

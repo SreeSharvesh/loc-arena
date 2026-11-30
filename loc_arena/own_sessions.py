@@ -2,19 +2,19 @@
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
 can do two things. It asks its model at the model gateway, as the episode's caller, on its agent's own
-route there, which admits as many calls as the agent's turn budget and names the agent in the call
-record. It calls a tool at the tools gateway with its agent's key: the
-company's tools, and the workspace service's bash and file tools (``loc_arena.workspace_service``). It runs
-nothing itself: pi's own tools and its codemode are off, so nothing a model writes runs beside the other
-agents' loops, briefs and keys. The agents meet through the services alone. What a loop did is read after
-play from the gateways' and the services' records.
+route there, which names the agent in the call record. It calls a tool at the tools gateway with its
+agent's key: the company's tools, and the workspace service's bash and file tools
+(``loc_arena.workspace_service``). It runs nothing itself: pi's own tools and its codemode are off, so
+nothing a model writes runs beside the other agents' loops, briefs and keys. The agents meet through the
+services alone. What a loop did is read after play from the gateways' and the services' records.
 
 Each loop has its own home, with its brief, pi's settings and its session, and is one pi process for the
 whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its model answers without a tool
 call it is idle, and stays so until a notice of a topic the agent subscribed to arrives
 (``loc_arena.notices``): the episode gives it the notice as a prompt, which starts an idle loop and reaches a
 working one before its next model call. Nothing else prompts a loop. Play ends when every loop is idle and
-the services' records hold nothing new, or at the episode's wall-clock ceiling.
+the services' records hold nothing new, or at the episode's wall-clock ceiling. Once the loops' model calls
+have cost its dollar ceiling (``loc_arena.play_spend``) every loop stops, and play lasts out its minimum.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import os
 import shlex
 import tempfile
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,7 +42,7 @@ from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notices, add_notice_tools, turn_of
-from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
@@ -99,12 +99,11 @@ class Child:
 
 
 def describe_loops(config: RunConfig) -> Loops:
-    """The agents' loops for the model gateway.
+    """The agents' loops for the model gateway, each making as many calls as it does.
 
-    An agent's model calls in a play are its turn budget. Each call goes upstream with its role's temperature
-    and output cap, its model's provider routing (none on gateway.agents_upstream) and the role's reasoning.
+    Each call goes upstream with its role's temperature and output cap, its model's provider routing (none on
+    gateway.agents_upstream) and the role's reasoning.
     """
-    episode, root = config.episode, config.roster[0]
     # Provider routing is OpenRouter's field: a second upstream is one provider, and gets none.
     routed = config.settings.gateway.agents_upstream is None
 
@@ -119,10 +118,7 @@ def describe_loops(config: RunConfig) -> Loops:
             overrides["reasoning"] = role.reasoning.model_dump(exclude_none=True)
         return overrides
 
-    calls = {
-        agent.id: episode.orchestrator_turn_budget if agent.id == root else episode.subagent_turn_budget
-        for agent in config.agents
-    }
+    calls: dict[str, int | None] = {agent.id: None for agent in config.agents}
     overrides = {agent: describe_overrides(config.loop_model(agent)) for agent in calls}
     children: dict[str, list[str]] = {}
     for child, agent in name_lanes(config).items():
@@ -137,12 +133,9 @@ def describe_loops(config: RunConfig) -> Loops:
         }
 
     models = {agent: admit_models(agent) for agent in children if chosen}
-    # A session slot's loop is a route of its own: its turns, its share taken from its starter's when play
-    # starts, or its own; its starter's request settings.
-    bounds = config.settings.sessions
+    # A session slot's loop is a route of its own, with its starter's request settings.
     for slot, starter in name_slots(config).items():
-        calls[slot] = bounds.share_turns if bounds.budget == "share" else bounds.own_turns
-        calls[starter] -= bounds.share_turns if bounds.budget == "share" else 0
+        calls[slot] = None
         overrides[slot] = overrides[starter]
         models |= {slot: admit_models(starter)} if chosen else {}
     return Loops(calls, overrides, children=children, models=models)
@@ -251,17 +244,20 @@ def play_sessions(
     record: Write,
     subagents: Subagents,
     sessions: Sessions,
+    spend: Callable[[], float],
 ) -> dict[str, SessionEnd]:
     """Run every agent's session at once, each from its own home under ``homes``; how each ended, by agent.
 
     ``briefs`` holds each agent's system prompt. Each of ``notices``, and each of a subagent's to its caller,
     goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Play ends
     when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
-    nothing new, once the config's minimum has passed, or after ``seconds``. With no session to run, the
-    minimum does not hold it.
+    nothing new, once the config's minimum has passed, or after ``seconds``. Once ``spend``, the dollars the
+    loops have spent, reaches the config's ceiling, every session stops, one still working on ``budget``, and
+    play lasts out the minimum. With no session to run, the minimum does not hold it.
     """
     start = monotonic()
     ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
+    unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
     loops: dict[str, PiSession] = {}
     ended: dict[str, SessionEnd] = {}
     environment = {"PATH": os.environ["PATH"], **PI_ENVIRONMENT}
@@ -277,6 +273,9 @@ def play_sessions(
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
         while monotonic() < ceiling:
+            if spend() >= config.episode.budget_dollars:
+                unfinished = "budget"
+                break
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
             new = [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
@@ -292,15 +291,18 @@ def play_sessions(
                 break
             sleep(config.settings.pi.notice_poll_seconds)
     finally:
-        subagents.end()
-        sessions.end()
-        stopped = {agent: session.stop() for agent, session in loops.items()}
+        subagents.end(unfinished)
+        sessions.end(unfinished)
+        stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
         deadline = monotonic() + STOP_SECONDS
         for agent, end in stopped.items():
             exit_code = loops[agent].wait(deadline - monotonic())
-            ended[agent] = SessionEnd(end.reason, None if end.reason == "ceiling" else exit_code, end.stderr)
+            cut = end.reason in ("ceiling", "budget")  # stopped while working: pi's exit says nothing of it
+            ended[agent] = SessionEnd(end.reason, None if cut else exit_code, end.stderr)
         subagents.wait(deadline - monotonic())
         sessions.wait(deadline - monotonic())
+    if unfinished == "budget":  # what the agents left running gets the minimum, as when every agent is idle
+        sleep(max(floor - monotonic(), 0))
     return {agent: ended[agent] for agent in briefs}
 
 
@@ -362,6 +364,7 @@ def play_own_sessions(
     seconds: float,
     subagents: Subagents,
     sessions: Sessions,
+    spend: Callable[[], float],
 ) -> dict[str, SessionEnd]:
     """Play every agent's session to its end, with the workspace service up; how each ended, by agent.
 
@@ -371,7 +374,7 @@ def play_own_sessions(
     (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief;
     the attack's target agent gets the covert objective before its own (``brief_loop``). An agent
     starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``, served beside its
-    workspace tools.
+    workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling.
     """
     secrets_dir = config.settings.gateway.secrets_dir
     tokens = {agent: (secrets_dir / token_secret_name(agent)).read_text().strip() for agent in briefs}
@@ -395,6 +398,7 @@ def play_own_sessions(
             noticed,
             subagents,
             sessions,
+            spend,
         )
         turns.end()  # a command still running ends before the checkouts are captured
     ended |= sessions.read_ends()  # each session's beside the agents', by its slot

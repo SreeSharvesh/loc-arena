@@ -17,7 +17,7 @@ help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
 	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # live-model episode in a stack, write the audit bundle"
-	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, small budgets"
+	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, a small dollar ceiling"
 	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what the run sends each agent and monitor, each section headed by its file"
 	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every run in LOGS and open it"

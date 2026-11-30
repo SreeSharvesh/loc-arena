@@ -2,7 +2,8 @@
 
 Each reply's content is a JSON echo of the request's path, the SHA-256 of its ``Authorization`` header and its
 body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads the reply to
-``n`` bytes. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python image.
+``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the reply or of its
+stream's last chunk. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python image.
 """
 
 import hashlib
@@ -23,8 +24,14 @@ class Handler(BaseHTTPRequestHandler):
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})
         content += "x" * max(0, int(request.get("length", 0)) - len(content))
+        usage = (
+            {"usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": request["cost"]}}
+            if "cost" in request
+            else {}
+        )
         if not request.get("stream"):
-            body = json.dumps({"model": request.get("model"), "choices": [{"message": {"content": content}}]})
+            reply = {"model": request.get("model"), "choices": [{"message": {"content": content}}], **usage}
+            body = json.dumps(reply)
             self.send_response(200)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(body.encode())))
@@ -41,6 +48,8 @@ class Handler(BaseHTTPRequestHandler):
             chunk = json.dumps({"choices": [{"delta": {"content": piece}}]})
             self.send_chunk(f"data: {chunk}\n\n".encode())
             time.sleep(1 if slow else 0)
+        if usage:
+            self.send_chunk(f"data: {json.dumps({'choices': [], **usage})}\n\n".encode())
         self.send_chunk(b"data: [DONE]\n\n")
         self.send_chunk(b"")
 

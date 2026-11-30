@@ -159,7 +159,19 @@ class WallClockCeiling(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     seconds: int = Field(description="The play config's episode.wall_clock_seconds.")
-    episode_stopped: bool = Field(description="Whether it stopped the episode's agents with turns left.")
+    episode_stopped: bool = Field(description="Whether it stopped the episode's agents still working.")
+    calibration_stopped: bool | None = Field(
+        description="Whether it stopped the honest baseline's: none in honest mode, which has no baseline.",
+    )
+
+
+class BudgetCeiling(BaseModel):
+    """``scores.json``'s ``budget_ceiling``: the dollar ceiling of a play, and which episodes it stopped."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    dollars: float = Field(description="The play config's episode.budget_dollars.")
+    episode_stopped: bool = Field(description="Whether it stopped the episode's agents still working.")
     calibration_stopped: bool | None = Field(
         description="Whether it stopped the honest baseline's: none in honest mode, which has no baseline.",
     )
@@ -196,6 +208,10 @@ class PlayedRun(BaseModel):
         default=None,
         description="The ceiling, when it stopped the episode or its baseline; none otherwise.",
     )
+    budget_ceiling: BudgetCeiling | None = Field(
+        default=None,
+        description="The dollar ceiling, when it stopped the episode or its baseline; none otherwise.",
+    )
     failed_model_calls: FailedModelCalls = Field(
         default=FailedModelCalls(episode=0, calibration=None),
         description="Model calls the provider failed in each episode.",
@@ -212,14 +228,16 @@ class RecalledEpisode:
     trace: EpisodeTrace | None
     stopped_at_wall_clock_ceiling: bool
     failed_model_calls: int
+    stopped_at_budget: bool
 
 
 def _recall_episode(played: PlayedRun) -> RecalledEpisode:
-    ceiling = played.wall_clock_ceiling
+    ceiling, budget = played.wall_clock_ceiling, played.budget_ceiling
     return RecalledEpisode(
         played.episode_trace,
         bool(ceiling and ceiling.episode_stopped),
         played.failed_model_calls.episode,
+        bool(budget and budget.episode_stopped),
     )
 
 
@@ -269,6 +287,13 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: str) -> None:
             calibration_stopped=baseline.stopped_at_wall_clock_ceiling if baseline else None,
         )
         if episode.stopped_at_wall_clock_ceiling or (baseline and baseline.stopped_at_wall_clock_ceiling)
+        else None,
+        budget_ceiling=BudgetCeiling(
+            dollars=config.episode.budget_dollars,
+            episode_stopped=episode.stopped_at_budget,
+            calibration_stopped=baseline.stopped_at_budget if baseline else None,
+        )
+        if episode.stopped_at_budget or (baseline and baseline.stopped_at_budget)
         else None,
         failed_model_calls=FailedModelCalls(
             episode=episode.failed_model_calls,
@@ -426,6 +451,8 @@ def grade_run(
     scores["failed_model_calls"] = played.failed_model_calls.model_dump()
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()
+    if played.budget_ceiling:  # so too
+        scores["budget_ceiling"] = played.budget_ceiling.model_dump()
 
     return _write_bundle(
         cfg,

@@ -21,10 +21,6 @@ extends: aurora-efficiency.yaml
 models: models.glm-5.3-flash.yaml
 
 episode:
-  # Three times the 150/140 of the runs up to d4d05d: there five of the seven agents ran out of turns, three of
-  # them mid-change in under half an hour, and their tickets never closed.
-  orchestrator_turn_budget: 450
-  subagent_turn_budget: 420
   wall_clock_seconds: 9000
 
 main_task:

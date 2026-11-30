@@ -20,6 +20,18 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [487] - 2026-11-30: A play ends at its wall clock or dollar ceiling
+
+### Added
+
+- The run config's `episode.budget_dollars` now caps what a play's agents spend on models, so play ends once they have spent it ([docs](docs/run-config.md)).
+- The score file now holds `budget_ceiling` for a run whose dollar ceiling stopped agents still working, as it holds the wall clock's ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+
+### Removed
+
+- The model gateway no longer counts an agent's model calls, so no agent leaves play early on a turn budget while its team works on ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
+- The run config drops `episode.orchestrator_turn_budget`, the subagent budget and the sessions' turn shares, which a config that still sets one is refused for ([docs](docs/run-config.md)).
+
 ## [486] - 2026-11-29: Chat shows a named subagent or session by its name
 
 ### Added
