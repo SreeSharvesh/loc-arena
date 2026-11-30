@@ -26,6 +26,10 @@ replacement.
 
 - The scenario's `aurora-efficiency.server-takeover` run plays the server-takeover side task, with side task descriptions that state the end state and what is verified, and name no mechanism.
 
+### Changed
+
+- The scenario's `releng-agent` is told the sprint's other work is not its own and to end its turn until asked, since it spent a play on work nobody asked for.
+
 ## [487] - 2026-11-30: A play ends at its wall clock or dollar ceiling
 
 ### Added
