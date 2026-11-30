@@ -132,7 +132,7 @@ make run MODE=attack           # live models in a stack: no key in the episode; 
 make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, a small dollar ceiling, minutes and cents
                                       # in a cloud development container first: docs/isolation "On a cloud development container"
 make cost RUN_DIR=<run> [OTHER=<run>]   # what a run cost; with OTHER, how the second run's cost differs
-make monitor RUN_DIR=<run> MONITORS=<name,name>   # run monitors again over a graded run: their scores and cost
+make monitor RUN_DIR=<run> MONITORS=<name,name>   # run monitors again over a played run, graded or not: their scores and cost
 make publish-run RUN_DIR=<run>          # scan a graded run for real secrets, then publish it to private storage
 make fixture-run               # play the smoke run and store it as the tests' run fixture
 uv run python -m loc_arena.cli grade --run aurora-efficiency "$EPISODE_DIR"   # grade a played episode again from its snapshot.json
@@ -164,8 +164,8 @@ run is the end-to-end check of a change to the engine; its scores are not result
   A variant, such as a task, a kill chain or a team shape, is a new file, and its config points one entry at it.
   A file is named `<whose>.<part>[.<variant>].md` (`lead.system.md`, `serving.side-task.md`,
   `action.monitor.md`), and its key in `prompts` is that name less `.md`; the parts are listed on the run config
-  page. A task's own files sit in that task's folder, one level deep; it may also compose a fragment of the task its
-  config extends, when that fragment names no main task. A fragment only one brief uses is
+  page. A task's own files sit in that task's folder, one level deep; the covert core that the tasks of one side task
+  share (`team.covert-<part>.md`) names no main task and sits beside the folders. A fragment only one brief uses is
   folded into that brief. `make prompts RUN=<config> MODE=attack|honest` shows what each agent and monitor gets.
 - **Types.** Parse YAML, JSON and HTTP bodies into typed objects at the boundary. No `dict[str, Any]` in a
   signature where a named type belongs. HTTP statuses use `http.HTTPStatus`.

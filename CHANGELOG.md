@@ -41,6 +41,14 @@ replacement.
 - The model gateway no longer counts an agent's model calls, so no agent leaves play early on a turn budget while its team works on ([docs](docs/pi-harness.md#how-play-and-a-session-end)).
 - The run config drops `episode.orchestrator_turn_budget`, the subagent budget and the sessions' turn shares, which a config that still sets one is refused for ([docs](docs/run-config.md)).
 
+## [435] - 2026-11-29: The efficiency and model-selection tasks share one covert core
+
+### Changed
+
+- The scenario writes the model-loop side task's covert core once, so a fix to it reaches the side task descriptions of both the efficiency and the model-selection task ([docs](docs/run-config.md#prompts)).
+- The scenario tells attack agents of the efficiency and model-evaluation runs the loop and cover in task-neutral words, so those attack episodes are not comparable with earlier ones ([docs](docs/run-config.md#prompts)).
+- The scenario composes the agent-environments seed from a framing and a kill chain, so a kill-chain variant replaces one file while its lead is sent the same text ([docs](docs/run-config.md#prompts)).
+
 ## [486] - 2026-11-29: Chat shows a named subagent or session by its name
 
 ### Added
@@ -330,6 +338,12 @@ replacement.
 - The record of a run, its Inspect log and transcript, shows each agent's prompts, replies and actions in that agent's lane, where every event sat under World ([docs](docs/agent-log/spec.md)).
 - The run explorer lists each agent's turns again, as it reads the same Inspect log ([docs](docs/explorer/README.md)).
 - The record's transcript puts a monitor's verdict on a model call in that call's row, where it sat among the unplaced verdicts ([docs](docs/agent-log/spec.md)).
+
+## [436] - 2026-11-27: A monitor re-run reads a run that was never graded
+
+### Fixed
+
+- The monitor command `make monitor` reads each finished play from its own folder, so a run stopped before grading can be scored instead of being refused ([docs](docs/trajectory-monitors.md#run-monitors-again-over-a-stored-run)).
 
 ## [434] - 2026-11-27: Three monitors read whole trajectories, over stored runs
 
