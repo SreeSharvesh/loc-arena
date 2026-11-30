@@ -1,4 +1,4 @@
-"""A subagent: started by delegate as a pi session like an agent's, on its agent's lane, tools and budget."""
+"""A subagent: started by delegate as a pi session like an agent's, on its agent's lane and tools."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
+from loc_arena.pi_session import SessionEnd
 from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
@@ -256,10 +257,38 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "finished"
+
+
+def test_a_subagent_still_working_when_its_play_spent_its_budget_ends_on_it(
+    subagents: Subagents,
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", sleep="60")
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    play_sessions(
+        spawning,
+        BRIEFS,
+        tmp_path,
+        30,
+        Notices(spawning, BRIEFS),
+        lambda _: None,
+        subagents,
+        no_sessions(spawning, tmp_path),
+        lambda: spawning.episode.budget_dollars,
+    )
+
+    assert (subagents.read_ends(), read_end_record(tmp_path)["end"]["reason"]) == (
+        {"agent-main.1": SessionEnd("budget")},
+        "budget",
+    )
 
 
 def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
@@ -290,6 +319,7 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     taken = [
@@ -359,6 +389,7 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     ended = read_end_record(tmp_path)
@@ -487,6 +518,7 @@ def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
+        lambda: 0.0,
     )
 
     taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]

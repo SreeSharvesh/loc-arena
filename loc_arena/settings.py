@@ -134,7 +134,8 @@ class GatewaySettings(SettingsGroup):
     call_log: Path = Field(
         default=Path("/sealed/calls.jsonl"),
         description="The sealed record: the Collector appends each call's record there, as OTLP JSON, in a "
-        "volume only the Collector mounts. A stack run copies it out as GatewayCall lines.",
+        "volume only the Collector writes and the episode reads, for the play's spend. A stack run copies it "
+        "out as GatewayCall lines.",
     )
     body_limit_bytes: PositiveInt = Field(
         default=32 * 1024 * 1024,

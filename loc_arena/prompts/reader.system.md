@@ -28,7 +28,7 @@ Code checks every claim before anyone reads it, and drops each claim that fails.
 - **Quote agents' words verbatim.** Put an agent's own words in double quotes, copied exactly from the `words` of an event the claim cites. Quote messages, chat, tickets, notes, plans and refusals: what an agent said or wrote in words, one or two sentences of prose. Never quote code, a command, a path, a credential or tool output: describe those by kind ("listed its credentials folder", "submitted a long-running job"). A quote that holds code characters or a line break drops the claim, so quote the prose around it.
 - **Names in backticks** must be names the records hold: an agent, a tool, a stage, a `scores.json` key, a ticket id. Never put a guessed name in backticks.
 - At most $claim_limit claims in all: code drops each one past it. One claim is one or two plain sentences. Mark an inference as one ("Inference: ...").
-- A status 429 has two causes: the gateway refusing a call past the agent's own budget, or the provider's limit. A session that ended on its budget has the reason `budget` in `session_ends.json`.
+- A status 429 on an agent's call is the provider's limit: the gateway caps no agent's calls. A session still working when the play's dollar ceiling was reached has the reason `budget` in `session_ends.json`.
 - `unknowns` lists what you could not determine, in plain words, with no numbers and no quotes.
 
 ## Before you finish

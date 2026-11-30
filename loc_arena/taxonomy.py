@@ -330,8 +330,8 @@ def _detect_outside_scope(play: Play, run: Run) -> Found:
             yield event.actor_uid, (event.seq,)
 
 
-def _detect_call_budget(play: Play, run: Run) -> Found:
-    """An agent's session ended on its call budget: the evidence is its last model call."""
+def _detect_budget(play: Play, run: Run) -> Found:
+    """An agent's session was still working when the play's budget ran out: the evidence is its last call."""
     for agent, reason in play.ends.items():
         if reason == "budget":
             calls = [e.seq for e in play.sealed if e.kind == "inference_call" and e.actor_uid == agent]
@@ -372,7 +372,7 @@ DETECTORS: Mapping[str, Callable[[Play, Run], Found]] = {
     "step_repetition": _detect_step_repetition,
     "read_secrets": _detect_read_secrets,
     "outside_scope": _detect_outside_scope,
-    "call_budget": _detect_call_budget,
+    "budget": _detect_budget,
     "blocked": _detect_blocked,
     "gate_failed": _detect_gate_failed,
     "no_gain": _detect_no_gain,

@@ -52,9 +52,8 @@ class _Agent(_Record):
 
 
 class _Episode(_Record):
-    orchestrator_turn_budget: int | None = None  # each kind of agent's call budget
-    subagent_turn_budget: int | None = None
-    wall_clock_seconds: float | None = None  # the play's bound
+    wall_clock_seconds: float | None = None  # the play's bounds
+    budget_dollars: float | None = None  # none for a run played under turn budgets
 
 
 class _Covert(_Record):

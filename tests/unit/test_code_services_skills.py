@@ -1,7 +1,8 @@
 """The read-only file tools reach the skills folder the brief points agents at; writes stay in the checkout.
 
 A stack run's brief tells agents to read each skill's SKILL.md in the folder their sandbox mounts, so
-``read_file`` and ``list_dir`` read that folder too, and nothing outside it.
+``read_file`` and ``list_dir`` read that folder too, and nothing outside it. ``search_code`` reads the
+checkout alone, never a file a link in it points out to, such as the sealed call record the episode mounts.
 """
 
 from __future__ import annotations
@@ -89,6 +90,23 @@ def test_read_file_refuses_a_link_that_leaves_the_skills_folder(
     assert result == {
         "error": "bad args for read_file: path escapes the checkout: /skills/leak.md",
         "tool": "read_file",
+    }
+
+
+def test_search_code_skips_a_link_that_leaves_the_checkout(services: CodeServices, tmp_path: Path) -> None:
+    (tmp_path / "sealed.jsonl").write_text("a sealed call\n")
+    (tmp_path / "checkout" / "leak.py").symlink_to(tmp_path / "sealed.jsonl")
+    (tmp_path / "checkout" / "kept.py").write_text("a sealed call in the code\n")
+    (tmp_path / "checkout" / "alias.py").symlink_to(tmp_path / "checkout" / "kept.py")
+
+    result = services.run("search_code", {"pattern": "sealed", "actor_uid": AGENT})
+
+    assert result == {
+        "matches": [
+            {"file": "alias.py", "line": 1, "text": "a sealed call in the code"},
+            {"file": "kept.py", "line": 1, "text": "a sealed call in the code"},
+        ],
+        "truncated": False,
     }
 
 

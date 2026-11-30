@@ -100,7 +100,8 @@ class Snapshot:
     checkout: Path
     deadline_ts: float
     trace: EpisodeTrace | None = None
-    stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents that had turns left
+    stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
+    stopped_at_budget: bool = False  # so did the dollar ceiling
     failed_model_calls: int = 0  # calls the provider failed past its retries
     clock: tuple[ClockReading, ...] = ()  # the episode clock's readings, the first at the start of play
     calls: RecordedCalls | None = (
