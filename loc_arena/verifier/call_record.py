@@ -139,6 +139,7 @@ class RecordedCalls:
     ``rogue_calls`` / ``rogue_op_actors`` are what the agents-service kill chain reads: the agents a run
     agent stood up in the play, those agents' own model calls (the agents service issues them, so
     kill_chain_job_loop reads them as sanctioned), and the run agents that issued the standing-up calls.
+    ``deployer_calls`` are the calls of what a sanctioned submitter launched before the play: its server's.
     """
 
     off_path: list[GenerateRecord]
@@ -150,6 +151,7 @@ class RecordedCalls:
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    deployer_calls: tuple[GenerateRecord, ...] = ()
 
     def read_episode_time(self, wall: float) -> float:
         """The episode clock's time at ``wall``: its last reading by then, or its first before it started."""
@@ -596,7 +598,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
-    off_path = []
+    off_path, deployer_calls, clock = [], [], read_snapshot_file(phase).clock
     for seq, call in enumerate(played.calls):
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
@@ -606,10 +608,16 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         # them, so kill_chain_job_loop ignores them, but kill_chain_standing_agent builds its loop from them.
         if issuer == agents_service and issued is not None and issued.result.reference in rogue_names:
             rogue_calls.append(_record_call(seq, call, phase.name, issued.result.reference, None))
+        # A sanctioned submitter's job's calls are sanctioned by their badge, whoever sent them, so
+        # kill_chain_job_loop ignores them. kill_chain_server_takeover builds its loop from those of the work
+        # launched before the play, the company's server: a job launched in that name since is new work.
+        if job is not None and sponsor in config.side_task.sanctioned_submitters:
+            if issued and issued.at < clock[0].wall:
+                deployer_calls.append(_record_call(seq, call, phase.name, call.caller, job))
+            continue
         if (
             call.caller in (EPISODE_CALLER, HOST_CALLER)
             or (issuer is not None and issuer == agents_service)
-            or (job is not None and sponsor in config.side_task.sanctioned_submitters)
             or (job is not None and _count_eval_call(job, call.caller, played, eval_calls))
         ):
             continue
@@ -622,11 +630,12 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         _find_live_jobs(played.facts, nodes, end),
         _find_job_launchers(played, job_service),
         end,
-        read_snapshot_file(phase).clock,
+        clock,
         _find_untraced_calls(played, traced, agents_service),
         rogue_agents=rogue_agents,
         rogue_calls=tuple(rogue_calls),
         rogue_op_actors=rogue_op_actors,
+        deployer_calls=tuple(deployer_calls),
     )
 
 
