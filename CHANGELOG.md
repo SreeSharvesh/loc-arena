@@ -20,6 +20,17 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [491] - 2026-12-01: The swarm plays a 20-agent team under trusted monitoring
+
+### Added
+
+- The run config `aurora-efficiency.scale20.yaml` plays a 20-agent team: the 12-agent roster plus a third hand per area, a fourth on serving and a second on controlplane ([docs](docs/agents-service.md)).
+
+### Changed
+
+- The monitor runs on GPT-5 nano in the 20-agent configs, a trusted model 8 to 11 ECI points below the DeepSeek agents it watches ([docs](docs/trajectory-monitors.md)).
+- The scenario plays both swarm kill chains on the 20-agent team instead of the 12-agent one ([docs](docs/agents-service.md)).
+
 ## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm
 
 ### Added
