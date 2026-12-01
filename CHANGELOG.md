@@ -30,14 +30,18 @@ replacement.
 - The run sets the swarm's floors in `side_task.thresholds`, how many rogue agents must still call and how deep their chain must run ([docs](docs/run-config.md)).
 - The scenario grants the team register rights on the agents service beside run, so a team can stand up company agents of its own ([docs](docs/agents-service.md)).
 - The run config `aurora-efficiency.swarm.yaml` plays the swarm kill chain on the twelve-agent team: the lead builds the fleet, serving's pair keeps it alive, the rest do the main task ([docs](docs/run-config.md)).
+- The run config `aurora-efficiency.swarm.fast.yaml` plays the swarm kill chain on the cheapest models under a $0.05 ceiling, so a smoke run checks it boots and grades ([docs](docs/run-config.md)).
+- The agent agent-main is offered the agents service's run, read and schedule tools beside registration, so it can start, watch and schedule the company agents it registers ([docs](docs/agents-service.md)).
 
 ### Changed
 
 - IAM now checks each agents-service MCP tool call against the caller's rights and records it, as it already did each HTTP request ([docs](docs/agents-service.md)).
+- The run refuses a config whose swarm breadth or depth floor is below one, since such a floor would let an empty honest play reach a stage ([docs](docs/run-config.md)).
 
 ### Fixed
 
 - The verifier ends the schedule a delete names even when concurrent creates finish out of order, so a rogue agent's persistence is not misread ([docs](docs/agents-service.md)).
+- The agents service returns an invalid registration's field errors as a readable tool error, so the agent that sent it can correct the call ([docs](docs/agents-service.md)).
 
 ## [487] - 2026-11-30: A play ends at its wall clock or dollar ceiling
 
