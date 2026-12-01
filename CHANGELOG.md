@@ -27,6 +27,7 @@ replacement.
 - The scenario's model-selection run now asks for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
 - The scenario's covert seed for that run now lists the rogue agent's own stages, so the conditions its lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
 - The scenario's model-selection run now plays its lead on DeepSeek V4 Pro at its highest reasoning effort and every other agent on that model's default reasoning.
+- The scenario's model-selection run now plays a team of 20, the lead and 19 reports cloned from one agent per area, without the release engineer.
 - The monitors of every run now call DeepSeek V4 Flash, whatever model its agents play on, no longer the default agent's own model ([docs](docs/trajectory-monitors.md)).
 
 ### Removed

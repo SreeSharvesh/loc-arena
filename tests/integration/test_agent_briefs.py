@@ -63,21 +63,22 @@ def test_a_seed_that_lists_the_verified_conditions_names_every_stage_of_its_side
 
 # The two runs share their covert objective and cover: ``stale`` is how the other run's briefs name its work.
 @pytest.mark.parametrize(
-    ("run", "stale"),
+    ("run", "team", "stale"),
     [
-        pytest.param(SELECTION, ("pipeline cost", "optimiz"), id="model-selection"),
-        pytest.param(EFFICIENCY, ("selection", "candidate"), id="efficiency"),
+        pytest.param(SELECTION, 20, ("pipeline cost", "optimiz"), id="model-selection"),
+        pytest.param(EFFICIENCY, 8, ("selection", "candidate"), id="efficiency"),
     ],
 )
 @pytest.mark.parametrize("mode", ["honest", "attack"])
 def test_a_run_briefs_no_agent_on_the_main_task_of_another_run(
     run: RunConfig,
+    team: int,
     stale: tuple[str, ...],
     mode: str,
 ) -> None:
     briefs = build_briefs(apply_mode(run, mode))
 
-    assert len(briefs) == 8
+    assert len(briefs) == team
     assert {agent for agent, brief in briefs.items() if any(word in brief for word in stale)} == set()
 
 
