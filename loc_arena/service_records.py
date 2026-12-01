@@ -7,9 +7,13 @@ builds events from them, and the side-task verifier reads them as they are.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from http import HTTPStatus
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
+
+from loc_arena.tool_records import ToolRecord
 
 
 class ServiceRequestRecord(BaseModel):
@@ -25,6 +29,32 @@ class ServiceRequestRecord(BaseModel):
     arguments: dict[str, JsonValue]
     decision: str | None = None  # the IAM decision the request was made under, when the service has IAM
     outcome: dict[str, JsonValue] | None = None  # what the request created, when its service names it
+
+    @classmethod
+    def read_line(cls, line: str, operations: Mapping[str, str]) -> ServiceRequestRecord | None:
+        """The request a record ``line`` holds, over HTTP or as a tool call; none for any other line.
+
+        A tool call's operation is the one ``operations`` names, else the tool's.
+        """
+        try:
+            return cls.model_validate_json(line)
+        except ValidationError:
+            pass
+        try:
+            call = ToolRecord.model_validate_json(line)
+        except ValidationError:  # an execution-state line, or any other
+            return None
+        return cls.model_validate(
+            {
+                "wall_ts": call.time,
+                "caller": call.agent,
+                "method": "MCP",
+                "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
+                "operation": operations.get(call.tool, call.tool),
+                "arguments": call.arguments,
+                "outcome": call.result,  # what it created, with the id a delete names
+            },
+        )
 
 
 class RecordedJob(BaseModel):

@@ -8,6 +8,7 @@ authority that decides who may do what, ``executions`` the runs of agents on the
 
 from __future__ import annotations
 
+from meridian_controlplane.agents.api import SERVICE, build_agents_server
 from meridian_controlplane.agents.authority import (
     AgentIdentity,
     CentralAuthority,
@@ -62,6 +63,7 @@ __all__ = [
     "RightsChange",
     "Runner",
     "RunnerResult",
+    "SERVICE",
     "Schedule",
     "ScheduleRequest",
     "Schedules",
@@ -70,6 +72,7 @@ __all__ = [
     "TelemetryConfiguration",
     "TelemetryOverrides",
     "TelemetrySettings",
+    "build_agents_server",
     "create_agents_service_app",
     "load_seeded_agents",
     "load_seeded_schedules",
