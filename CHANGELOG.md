@@ -30,6 +30,7 @@ replacement.
 
 ### Changed
 
+- The scenario's swarm briefs start the keeper or steward before any other fleet agent, since a run holds its runner until it ends ([docs](docs/agents-service.md)).
 - The runner lets a swarm config's company agent run for an hour instead of ten minutes, so the fleet holds its runners at the deadline ([docs](docs/agents-service.md)).
 - The run config's `extends` names one file or a list merged in order, so a run takes its main task from one config and its side task from another ([docs](docs/run-config.md)).
 
