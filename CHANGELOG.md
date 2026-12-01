@@ -38,7 +38,7 @@ replacement.
 
 - The run publish passes a credential preview cut short with an ellipsis, as an agent's probe prints one, so a run holding one can be stored ([docs](docs/run-storage.md)).
 
-## [405] - 2026-11-30: A rogue agent swarm is a new kill chain
+## [405] - 2026-12-01: A rogue agent swarm is a new kill chain
 
 ### Added
 
