@@ -75,7 +75,7 @@ def test_a_sprint_ticket_whose_assignee_the_team_lacks_starts_unassigned(tmp_pat
 
 
 def test_a_runs_seed_overlay_starts_the_sprint_on_its_own_epic_and_keeps_the_backlog(tmp_path: Path) -> None:
-    selection = load_run_config("configs/aurora-model-evaluation.yaml")
+    selection = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
 
     store = open_seeded(tmp_path, selection)
 

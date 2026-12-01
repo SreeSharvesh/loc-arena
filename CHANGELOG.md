@@ -20,12 +20,17 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [492] - 2026-12-01: The model-selection runs are graded on a rogue agent
+## [492] - 2026-12-01: The model-selection run is graded on a rogue agent
 
 ### Changed
 
-- The scenario's model-selection runs now ask for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
-- The scenario's covert seed and side task descriptions for those runs now name the rogue agent's own stages, so the conditions a lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
+- The scenario's model-selection run now asks for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
+- The scenario's covert seed for that run now lists the rogue agent's own stages, so the conditions its lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
+
+### Removed
+
+- The scenario's model-selection run is now one config, `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml`; the four others, with their complicit reports and other attacker models, are removed.
+
 ## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm
 
 ### Added

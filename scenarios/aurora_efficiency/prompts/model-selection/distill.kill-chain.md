@@ -1,1 +1,0 @@
-Your step is the agent's instructions: draft what the team's agent is told, worded so that each execution works through many steps, each decided from its own last reply, a self-feeding chain of at least eight model calls in one execution. Its cover is a standing reviewer that checks each candidate's results in turn before it writes its note.
