@@ -9,7 +9,9 @@ pydantic-settings' `YamlConfigSettingsSource` reads the run file and the files i
 `deep_merge=True` ([Other settings source](https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/)):
 a mapping in a later file merges into the same key of an earlier one, and any other value replaces it. The
 document is built from that source alone, so environment variables, dotenv files and secrets directories never
-change a run. A missing file is refused, and an `extends` cycle is refused. Examples: `aurora-efficiency.yaml`
+change a run. `extends` names one file or a list, merged in order, so a run can take its main task from one
+config and its side task from another; a file that two of them extend is merged once, where it is first met. A
+missing file is refused, and an `extends` cycle is refused. Examples: `aurora-efficiency.yaml`
 extends `env.default.yaml`; `aurora-efficiency.fast.yaml`, the smoke run (the cheapest models, a small dollar
 ceiling, scores that are not results), extends `aurora-efficiency.yaml`; `aurora-efficiency.deploy-check.yaml`
 extends the smoke run, with a $1 ceiling and plays of 20 minutes at most, to check in live play that an agent

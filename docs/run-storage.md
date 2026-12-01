@@ -77,7 +77,8 @@ configs hold tokens of 32 random URL-safe bytes. A workload, a job or a company 
 badge IAM signed for it: a JWT whose header names IAM's key `iam-1` and whose claims open with IAM as issuer and
 the model gateway as audience. A credential of either form (`publish.in_world_token_pattern`) is part of the run
 and stays; any other JWT in an `Authorization` header is refused. A credential is still refused when it equals a
-value of the machine's environment.
+value of the machine's environment. A credential cut short with `...`, shorter than `publish.elided_credential_max_length`
+before it, is a preview a script printed and authenticates nothing: it stays.
 
 ## Nothing is replaced
 

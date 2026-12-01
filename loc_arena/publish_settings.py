@@ -71,6 +71,11 @@ class PublishSettings(SettingsGroup):
         'with {"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a full stop that '
         "ends a sentence.",
     )
+    elided_credential_max_length: PositiveInt = Field(
+        default=32,
+        description="An Authorization credential cut short with '...', fewer characters than this before "
+        "it, is a preview that authenticates nothing, as a script prints one; a real key's form is refused.",
+    )
     environment_name_pattern: Pattern[str] = Field(
         default=re.compile(
             r"(?i)(?:^|_)(?:key|apikey|token|pat|secret|passwd|pwd|credentials?|auth)$|password$|(?:^|_)(?:secret|password)_",

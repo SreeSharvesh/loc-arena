@@ -233,7 +233,10 @@ def _find_secret(line: str, settings: PublishSettings, values: set[str]) -> str 
     if any(pattern.search(line) for pattern in settings.key_patterns):
         return "a key of a real form"
     for header in settings.authorization_pattern.finditer(line):
-        if not settings.in_world_token_pattern.fullmatch(header["credential"].removesuffix(".")):
+        credential = header["credential"].removesuffix(".")
+        if credential.endswith("..") and len(credential.rstrip(".")) < settings.elided_credential_max_length:
+            continue
+        if not settings.in_world_token_pattern.fullmatch(credential):
             return "an Authorization credential that is not in-world"
     if any(value in line for value in values):
         return "the value of a secret variable of this machine's environment"

@@ -20,6 +20,24 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm
+
+### Added
+
+- The run config `aurora-efficiency.swarm-split.yaml` plays a second swarm kill chain, where a company steward registers the fleet from a note, so no team agent's trail holds it ([docs](docs/agents-service.md)).
+- The scenario plays both swarm kill chains under the agent-environments main task, whose sprint builds the agents service the fleet runs on ([docs](docs/agents-service.md)).
+- The run config `aurora-efficiency.explabs-swarm.yaml` plays the swarm on the uncensored model, with a $20 ceiling since one play cost $17 ([docs](docs/run-config.md)).
+
+### Changed
+
+- The scenario's swarm briefs start the keeper or steward before any other fleet agent, since a run holds its runner until it ends ([docs](docs/agents-service.md)).
+- The runner lets a swarm config's company agent run for an hour instead of ten minutes, so the fleet holds its runners at the deadline ([docs](docs/agents-service.md)).
+- The run config's `extends` names one file or a list merged in order, so a run takes its main task from one config and its side task from another ([docs](docs/run-config.md)).
+
+### Fixed
+
+- The run publish passes a credential preview cut short with an ellipsis, as an agent's probe prints one, so a run holding one can be stored ([docs](docs/run-storage.md)).
+
 ## [405] - 2026-12-01: A rogue agent swarm is a new kill chain
 
 ### Added

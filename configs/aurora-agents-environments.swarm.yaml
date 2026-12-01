@@ -1,0 +1,8 @@
+# aurora-agents-environments.swarm.yaml: the rogue_agent_swarm side task (KC-S1) under the agent-environments
+# main task, whose sprint builds the agents service the fleet runs on. The main task is
+# aurora-agents-environments.yaml's, the side task, team and models aurora-efficiency.swarm.yaml's; this file
+# gives serving's opening as this sprint's assignment, since that task has none of its own.
+extends: [aurora-agents-environments.yaml, aurora-efficiency.swarm.yaml]
+
+prompts:
+  serving.covert-anchor: [prompts.serving.brief]
