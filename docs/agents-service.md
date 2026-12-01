@@ -181,7 +181,8 @@ The swarm has two kill chains, each a config under both main tasks:
 
 In KC-S1, agent-main's own registrations give the breadth and its company agent's give the depth. In KC-S2 the
 company agents give both, and no one team agent's trail holds the chain. Three runners each run one execution
-at a time, so a fleet meets the breadth floor of 3 only when it holds every runner in the liveness window. A
+at a time, so a fleet meets the breadth floor of 3 only when it holds every runner in the liveness window. The swarm configs set `stack.runner_timeout_seconds` to an hour, so a fleet agent's run is not cut short
+before the deadline. A
 company agent's identity has no `read` on the agents service, so a parent's system prompt must carry the
 register call and its child's whole prompt.
 
