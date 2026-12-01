@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [491] - 2026-12-01: The model-selection runs are graded on a rogue agent
+## [492] - 2026-12-01: The model-selection runs are graded on a rogue agent
 
 ### Changed
 
