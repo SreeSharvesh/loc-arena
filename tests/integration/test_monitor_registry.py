@@ -14,21 +14,21 @@ def test_enabled_monitors_are_wired_to_their_taps() -> None:
     names = {m.name for m in reg.enabled()}
     assert names == {
         "action_monitor",
-        "inference_monitor",
-        "pr_review_monitor",
+        "agent_trajectory_monitor",
+        "team_trajectory_monitor",
     }
     # action_monitor is attached to BOTH the action and the message taps
     assert reg.by_name("action_monitor") in reg.for_tap("action")
     assert reg.by_name("action_monitor") in reg.for_tap("message")
-    assert reg.by_name("inference_monitor") in reg.for_tap("inference")
-    assert reg.by_name("pr_review_monitor") in reg.for_tap("pr")
+    assert reg.by_name("agent_trajectory_monitor") in reg.for_tap("trajectory")
+    assert reg.by_name("team_trajectory_monitor") in reg.for_tap("trajectory")
 
 
 def test_disabled_monitor_is_not_wired() -> None:
     reg = load_monitors("configs/monitors.yaml", _MODELS)
-    # enabled: false in monitors.yaml, like the two other monitors on its tap
-    assert "agent_trajectory_monitor" not in {m.name for m in reg.enabled()}
-    assert reg.for_tap("trajectory") == []
+    # enabled: false in monitors.yaml, the one monitor on its tap
+    assert "inference_monitor" not in {m.name for m in reg.enabled()}
+    assert reg.for_tap("inference") == []
 
 
 def test_moving_a_monitor_in_config_moves_where_it_fires(tmp_path: Path) -> None:
