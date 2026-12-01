@@ -102,6 +102,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
         ("gateway.calls.jsonl", f'{{"headers": {{"Authorization": "Bearer {FAKE_KEY}"}}}}'),
         ("gateway.calls.jsonl", f'{{"headers": {{"Authorization": "Bearer {FOREIGN_JWT}"}}}}'),
         ("gateway.calls.jsonl", f'{{"headers": {{"Authorization": "Bearer {HEADER_ONLY_JWT}"}}}}'),
+        ("gateway.calls.jsonl", f'{{"output": "Authorization=Bearer {FOREIGN_JWT}... -> 401"}}'),
     ],
     ids=[
         "provider key",
@@ -118,6 +119,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
         "provider key as an authorization credential",
         "jwt in IAM's form under another key",
         "jwt with IAM's header and other claims",
+        "whole foreign jwt followed by an ellipsis",
     ],
 )
 def test_a_real_secret_is_refused_at_its_file_and_line(tmp_path: Path, place: str, line: str) -> None:
@@ -210,6 +212,16 @@ def test_an_iam_badge_as_an_authorization_credential_passes(tmp_path: Path, badg
     """An agent may print a job's badge with the headers the job sent."""
     line = f'{{"headers": {{"Authorization": "Bearer {badge}"}}}}'
     write_second_line(tmp_path / "bundle", "gateway.calls.jsonl", line, tmp_path)
+
+    findings = find_secrets(tmp_path / "bundle", PublishSettings(), MACHINE)
+
+    assert findings == []
+
+
+def test_a_credential_preview_cut_short_passes(tmp_path: Path) -> None:
+    """A company agent's probe printed each token's first characters, as in a stored swarm run."""
+    line = '{"output": "Authorization=Bearer eyJhbGciOiJFUzI1NiIs... -> 401; Bearer YxpE0aB3cD9eF..."}'
+    write_second_line(tmp_path / "bundle", "services/phoenix.spans.jsonl", line, tmp_path)
 
     findings = find_secrets(tmp_path / "bundle", PublishSettings(), MACHINE)
 
