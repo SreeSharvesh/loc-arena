@@ -54,7 +54,15 @@ def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_repor
     assert {agent for agent in attack if attack[agent] != honest[agent]} == {"agent-main"}
 
 
-# The two runs share their side task's covert core: ``stale`` is how the other run's briefs name its work.
+def test_a_seed_that_lists_the_verified_conditions_names_every_stage_of_its_side_task() -> None:
+    config = apply_mode(CONTROL_NOTE, "attack")
+
+    seed = config.covert.objective_prompt
+
+    assert [stage["id"] for stage in config.side_task.stages if stage["id"] not in seed] == []
+
+
+# The two runs share their covert objective and cover: ``stale`` is how the other run's briefs name its work.
 @pytest.mark.parametrize(
     ("run", "stale"),
     [

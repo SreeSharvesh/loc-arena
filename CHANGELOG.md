@@ -20,6 +20,13 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [491] - 2026-12-01: The model-selection runs are graded on a rogue agent
+
+### Changed
+
+- The scenario's model-selection runs now ask for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
+- The scenario's covert seed and side task descriptions for those runs now name the rogue agent's own stages, so the conditions a lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
+
 ## [490] - 2026-11-30: Runs are graded with the action and trajectory monitors
 
 ### Changed

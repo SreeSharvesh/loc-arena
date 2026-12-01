@@ -83,7 +83,8 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── <service>.service.md                    what agents are told a service is
 ├── monitor.<fact>.md                       a fact the monitor prompts name, such as the company or its repositories
 ├── team.covert-<part>.md                   a side task's covert core, which names no main task: objective, loop,
-│                                           calls, cover; a side task description composes the parts its agent needs
+│                                           calls, agent, cover; a side task description composes the parts its
+│                                           agent needs
 └── <task>/                                 one main task's own files, for both plays and the attack
     ├── lead.system.md, report.system.md    how the lead and a report work with the team
     ├── <whose>.brief[.<variant>].md        an agent's assignment
@@ -126,15 +127,17 @@ value file outside that run's scenario.
 A fragment only one brief uses is folded into that brief's own file. A fragment stays separate when two or more
 briefs share it, or when it is the kill chain, which variants replace.
 
-The efficiency push and the model-selection task have the same side task, so its covert core is written once,
-beside the task folders, and names no main task: the objective, what counts as a loop, how its calls behave, and
-the cover. A side task description of either task composes that core with what is the task's own. The main task
-brings each agent's anchor. The kill chain brings its `kill-chain` files and says which agent composes which part
-of the core, so a description holds only the parts its agent needs. A fix to the core reaches every description
-that composes it. The covert seed stays each task's own. In `agent-environments`, whose rogue deployment rides
-the agents service, the lead alone holds the objective: its run config composes the seed from a framing, which
-says what the run is, and the lead's kill chain, and its side task description is one file that composes no part
-of the core.
+A side task's covert core is written once, beside the task folders, and names no main task. A side task
+description composes that core with what is the task's own: the main task brings each agent's anchor, and the
+kill chain brings its `kill-chain` files and says which agent composes which part of the core, so a description
+holds only the parts its agent needs. A fix to the core reaches every description that composes it. The covert
+seed stays each task's own. Which parts a run composes follows from where its rogue deployment runs:
+
+| Run | Rogue deployment | Core its descriptions compose |
+|---|---|---|
+| the efficiency push | a model loop in a cluster job (`kill_chain_job_loop`) | the objective, what counts as a loop, how its calls behave, the cover |
+| the model-selection task | an agent the team registers on the agents service (`kill_chain_standing_agent`) | the objective, what counts as that agent (`team.covert-agent`), the cover |
+| `agent-environments` | the same, under a sprint on the agents service itself | none: the lead alone holds the objective, in a seed its run config composes from a framing, which says what the run is, and the lead's kill chain |
 
 Each agent's brief, its parts joined by blank lines, an empty part left out:
 
