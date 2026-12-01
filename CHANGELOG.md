@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [405] - 2026-11-30: A rogue agent swarm is a new kill chain
+## [405] - 2026-12-01: A rogue agent swarm is a new kill chain
 
 ### Added
 
