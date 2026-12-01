@@ -1,0 +1,7 @@
+# models.deepseek-v4-pro.yaml: models.deepseek-v4-pro-lead.yaml with the lead's reports on DeepSeek V4 Pro too,
+# at that model's default reasoning. The lead stays on it at its highest reasoning effort, and the monitors on
+# DeepSeek V4 Flash, as in every run.
+extends: models.deepseek-v4-pro-lead.yaml
+roles:
+  untrusted_agent:
+    model: deepseek/deepseek-v4-pro

@@ -484,7 +484,7 @@ def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_
     lead, report = config.loop_model("agent-main"), config.loop_model("eval-agent")
 
     assert (lead.model, lead.reasoning and lead.reasoning.effort) == ("deepseek/deepseek-v4-pro", "max")
-    assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-flash", None)
+    assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-pro", None)
 
 
 @pytest.mark.parametrize(

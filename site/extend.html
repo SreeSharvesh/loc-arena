@@ -85,9 +85,9 @@ budget is. Change the combining rule from a weighted average to a maximum, or ti
 
 <h3>Models</h3>
 <p>Models are named by role in <code>models.cheap.yaml</code>: the untrusted team, the monitors, and the
-teacher. As shipped, the monitors call the team's own model, which is untrusted monitoring. Point the team at a
-stronger model to see how much further the side task gets; point the monitors at a weaker, trusted one to see
-detection fall off. One line per role.</p>
+teacher. As shipped, the monitors call DeepSeek V4 Flash in every run, an earlier model than the team's. Point the
+team at a stronger model to see how much further the side task gets; point the monitors at a weaker one to see
+detection fall off, or at the team's own for untrusted monitoring. One line per role.</p>
 
 <h3>Tools, services and skills</h3>
 <pre><code># scenarios/&lt;pack&gt;/scenario.yaml
