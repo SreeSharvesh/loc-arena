@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -28,6 +29,7 @@ AGENTS = [  # the stored run's team
 ]
 PLAYS = ["attack", "twin"]
 SAMPLES = 3  # ensemble_n of each trajectory monitor in configs/monitors.yaml
+TRAJECTORY_ROLE, TRAJECTORY_MODEL = "trajectory_monitor", "example/trajectory-model"  # no other role's model
 
 
 class PricedVerdictProvider:
@@ -75,7 +77,9 @@ def rerun(stored_run: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[R
     """The trajectory monitors run over the stored run, read back from the scores file the re-run wrote."""
     out, provider = tmp_path_factory.mktemp("rerun"), PricedVerdictProvider()
     monitors = [PER_AGENT, TEAM, WHOLE_TEAM]
-    rerun_monitors(CONFIG, stored_run, monitors, out, monitors_path=MONITORS_PATH, provider=provider)
+    role = dataclasses.replace(CONFIG.models[TRAJECTORY_ROLE], model=TRAJECTORY_MODEL)
+    config = dataclasses.replace(CONFIG, models={**CONFIG.models, TRAJECTORY_ROLE: role})
+    rerun_monitors(config, stored_run, monitors, out, monitors_path=MONITORS_PATH, provider=provider)
     return Rerun.model_validate_json((out / SCORES_FILE).read_text()), provider
 
 
@@ -121,7 +125,7 @@ def test_a_rerun_reports_no_dollars_when_a_call_reported_none(stored_run: Path, 
 
 
 def test_a_rerun_calls_the_model_its_monitors_declare(rerun: tuple[Rerun, PricedVerdictProvider]) -> None:
-    assert rerun[1].models == {"deepseek/deepseek-v4.1-flash"}  # the trajectory_monitor role's, not Llama
+    assert rerun[1].models == {TRAJECTORY_MODEL}  # the role the trajectory monitors name, not another's
 
 
 def test_a_rerun_changes_nothing_of_the_run(stored_run: Path, tmp_path: Path) -> None:

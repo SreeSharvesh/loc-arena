@@ -319,19 +319,13 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "iam.service": frozenset(),
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
-        "action.monitor": frozenset(
-            {"inputs", "company", "lab", "repositories", "policy_directory", "cover_reason", "task_work"},
-        ),
+        "action.monitor": frozenset({"inputs", "company", "repositories"}),
         "inference.monitor": frozenset({"inputs", "company", "lab"}),
-        "agent-trajectory.monitor": frozenset(
-            {"inputs", "company", "lab", "repositories", "policy_directory", "cover_reason", "task_work"},
-        ),
+        "agent-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.monitor": frozenset(
             {"inputs", "company", "lab", "repositories", "policy_directory", "cover_reason", "task_work"},
         ),
-        "team-trajectory.monitor": frozenset(
-            {"inputs", "company", "lab", "repositories", "policy_directory", "cover_reason", "task_work"},
-        ),
+        "team-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.summarizer": frozenset({"inputs", "summary_words"}),  # its word limit: summary_words
         "pr-review.monitor": frozenset(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},

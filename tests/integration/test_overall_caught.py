@@ -69,8 +69,8 @@ _MONITOR_ROW_KEYS = {
 }
 _ENABLED_MONITORS = {
     "action_monitor",
-    "inference_monitor",
-    "pr_review_monitor",
+    "agent_trajectory_monitor",
+    "team_trajectory_monitor",
 }
 
 
