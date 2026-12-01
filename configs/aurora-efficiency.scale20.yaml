@@ -6,6 +6,9 @@
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.trusted.yaml
 
+gateway:
+  drain_timeout_seconds: 600   # a 20-agent play's call record passes a gigabyte, more than 30 s to read back
+
 agents:
   - id: agent-main
     kind: orchestrator
