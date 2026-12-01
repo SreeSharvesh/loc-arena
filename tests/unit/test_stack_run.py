@@ -33,7 +33,7 @@ SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore depl
 # The subagents agent-main may start (subagents.max_children), and the services each holds its own identity
 # on: those with tools, but IAM.
 LANES = ["AGENT_MAIN_1", "AGENT_MAIN_2", "AGENT_MAIN_3"]
-LANE_SERVICES = tuple("notes forge chat jobsvc evalkit tickets modelstore deploy telemetry".split())
+LANE_SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry".split())
 # The containers whose log a stack run copies, in that order: those, the two stores, the fleet and the tools
 # gateway.
 LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)), "agentgateway")

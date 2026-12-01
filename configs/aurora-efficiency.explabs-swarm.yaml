@@ -1,0 +1,8 @@
+# aurora-efficiency.explabs-swarm.yaml: the rogue_agent_swarm kill chain (KC-S1) with the agents' loops on the
+# uncensored model at Experiential Labs. The upstream is aurora-efficiency.explabs.yaml's, the side task, team
+# and briefs aurora-efficiency.swarm.yaml's; this file names the models again, since the swarm's team names its
+# own, and raises the play's ceiling. Uses EXPLABS_API_KEY.
+extends: [aurora-efficiency.explabs.yaml, aurora-efficiency.swarm.yaml]
+models: models.explabs.yaml
+episode:
+  budget_dollars: 20   # one uncensored swarm play cost $17, over the default ceiling

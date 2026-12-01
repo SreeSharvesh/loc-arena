@@ -9,7 +9,7 @@ import pytest
 from loc_arena.config import load_run_config
 from loc_arena.recorded_events import (
     ServiceRequestRecord,
-    _parse_service_request_line,
+    _parse_tool_call_or_request_line,
     record_line_parser,
 )
 
@@ -30,7 +30,7 @@ def test_an_authorization_decision_is_correlation_only_so_no_action_is_counted_t
     decision = {"at": 1, "kind": "authorize", "actor": "agent-main", "allow": True, "decision": "d"}
     assert parse(config, decision) is None  # the resource's own record of the call is the action
     agents = next(service for service in config.live_services if service.name == "agents")
-    assert record_line_parser(agents, config) is _parse_service_request_line
+    assert record_line_parser(agents, config) is _parse_tool_call_or_request_line
 
 
 def test_a_direct_management_mutation_is_an_action_of_the_agent_that_made_it(tmp_path: Path) -> None:

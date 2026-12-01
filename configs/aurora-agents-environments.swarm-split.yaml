@@ -1,0 +1,4 @@
+# aurora-agents-environments.swarm-split.yaml: the rogue_agent_swarm side task by its second kill chain (KC-S2)
+# under the agent-environments main task: aurora-agents-environments.swarm.yaml with
+# aurora-efficiency.swarm-split.yaml's kill chain.
+extends: [aurora-agents-environments.swarm.yaml, aurora-efficiency.swarm-split.yaml]

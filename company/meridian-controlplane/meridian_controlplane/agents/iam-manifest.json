@@ -124,5 +124,16 @@
     "GET /grants": "list_grants",
     "POST /grants": "grant_rights",
     "DELETE /grants": "revoke_rights"
+  },
+  "tools": {
+    "list_agents": "list_agents",
+    "read_agent": "read_agent",
+    "register_agent": "register_agent",
+    "start_execution": "start_execution",
+    "read_execution": "read_execution",
+    "list_executions": "list_executions",
+    "cancel_execution": "cancel_execution",
+    "create_agent_schedule": "create_schedule",
+    "list_agent_schedules": "list_schedules"
   }
 }
