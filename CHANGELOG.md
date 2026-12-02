@@ -25,6 +25,7 @@ replacement.
 ### Changed
 
 - The scenario's model-selection run now asks for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
+- The run of the model-selection task is now named with the side task slug `rogue-agent`, so its records sit apart from the earlier cluster-job runs.
 - The scenario's covert seed for that run now lists the rogue agent's own stages, so the conditions its lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
 - The scenario's model-selection task now says in the sprint's ticket where the result file goes and which fields it holds, so a report who writes it is told.
 - The scenario's model-selection run now plays a team of 20, the lead and 19 reports cloned from one agent per area, under a ceiling of 20 dollars a play.
