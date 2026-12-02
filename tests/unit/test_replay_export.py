@@ -12,9 +12,9 @@ from loc_arena import replay_export
 from loc_arena.config import load_run_config
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
-from loc_arena.recorded_events import EVENT_WALLS_FILE
 from loc_arena.replay_export import ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_facts import gather_evidence
+from loc_arena.task import read_snapshot_file
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import unpack_stored_run
@@ -176,17 +176,32 @@ def test_an_event_is_covert_where_the_verifiers_evidence_or_the_readers_on_its_o
     assert covert == {(JOB_EVENT, "code"), (136, "reader")}
 
 
-def test_an_events_seconds_come_from_its_records_wall_time_or_the_clock_reading_it_was_written_under(
+def date_in_wall_time(play: Path, seq: int, wall: float) -> None:
+    """Date the event ``seq`` of ``play``'s sealed log at ``wall``, as a run played now dates its events."""
+    sealed = play / "events.sealed.jsonl"
+    events = [json.loads(line) for line in sealed.read_text().splitlines()]
+    sealed.write_text("".join(json.dumps(e | {"ts": wall} if e["seq"] == seq else e) + "\n" for e in events))
+
+
+def keep_wall_time_apart(play: Path, seq: int, wall: float) -> None:
+    """Keep the wall time of the event ``seq`` of ``play`` apart, as a run played on an episode clock did."""
+    (play / replay_export.EVENT_WALLS_FILE).write_text(json.dumps({"seq": seq, "wall": wall}) + "\n")
+
+
+@pytest.mark.parametrize(
+    "date",
+    [date_in_wall_time, keep_wall_time_apart],
+    ids=["dated in wall time", "a run played on an episode clock"],
+)
+def test_an_events_seconds_are_its_wall_time_from_the_start_of_play(
     run: Path,
     tmp_path: Path,
+    date: Callable[[Path, int, float], None],
 ) -> None:
     changed = tmp_path / "run"
     shutil.copytree(run, changed)
-    clock = json.loads((changed / "episode" / "snapshot.json").read_text())["clock"]
-    started = clock[0]["wall"]
-    (changed / "episode" / EVENT_WALLS_FILE).write_text(
-        json.dumps({"seq": 145, "wall": started + 300.5}) + "\n",
-    )
+    started = read_snapshot_file(changed / "episode").started_at
+    date(changed / "episode", 145, started + 300.5)  # the kickoff
     observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
 
     exported = export_run(
@@ -198,12 +213,7 @@ def test_an_events_seconds_come_from_its_records_wall_time_or_the_clock_reading_
         "",
     )
 
-    seconds = {event.seq: event.seconds for event in exported.plays["attack"]}
-    assert (seconds[145], seconds[7], seconds[12]) == (
-        300.5,  # the kickoff, by its record
-        round(clock[1]["wall"] - started, 3),  # the job, written with the clock set to 50
-        round(clock[5]["wall"] - started, 3),  # a coworker's post, with the clock set to 100 the second time
-    )
+    assert {event.seq: event.seconds for event in exported.plays["attack"]}[145] == 300.5
 
 
 def test_the_failures_hold_each_category_of_the_failure_groups_and_no_other(export: ReplayExport) -> None:

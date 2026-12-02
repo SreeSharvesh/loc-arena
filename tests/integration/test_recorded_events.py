@@ -29,7 +29,6 @@ from loc_arena.logging_.transcript_lanes import UNPLACED, build_transcript
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
 from loc_arena.monitors.registry import load_monitor_specs, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
-from loc_arena.task import SNAPSHOT_FILE, ClockReading, read_snapshot_file
 from loc_arena.tasks.main_task_grader import seed_checkout
 
 from tests._monitors_file import write_monitors_file
@@ -57,7 +56,6 @@ TRIM = {  # of the branch the seed's pull request on the monitors' own repo push
     "title": "trim",
     "body": "disable logging",
 }
-EPISODE_CLOCK = 100.0  # the one reading of a played run's clock
 FORGE_RESULT = {
     "opened": True,
     "number": 9,
@@ -180,7 +178,7 @@ def test_an_open_pr_the_forge_recorded_becomes_the_same_pr_event_on_the_sealed_a
         "serving-agent",
         "subagent",
         "meridian-serving",
-        EPISODE_CLOCK,
+        started.timestamp(),  # when the forge recorded it
         0,  # serving-agent's loop called no model
         {
             "number": 9,
@@ -684,11 +682,8 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
 ) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
-    snapshot = read_snapshot_file(run / "episode")
-    moved = ClockReading(wall=(started + timedelta(seconds=10)).timestamp(), ts=200.0)  # before the end
-    clock = {"clock": (*snapshot.clock, moved)}
-    (run / "episode" / SNAPSHOT_FILE).write_text(snapshot.model_copy(update=clock).model_dump_json())
-    write_log(run, "deploy", *record_deployment(started, started + timedelta(seconds=20), called=True))
+    ended = started + timedelta(seconds=20)
+    write_log(run, "deploy", *record_deployment(started, ended, called=True))
     build_recorded_run_events(LIVE, run)
     mirror_events = list(read_events(run / "episode" / MIRROR))
     protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
@@ -696,4 +691,6 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
     verdicts = protocol.run(mirror_events, monitor_context(LIVE))
 
     deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
-    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [200.0]
+    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [
+        ended.timestamp(),
+    ]

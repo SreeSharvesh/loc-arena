@@ -20,6 +20,13 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
+
+### Fixed
+
+- The score counts a monitor's catch only at or before the harm step, since events, the harm step and verdicts are now all dated in wall time ([docs](docs/trajectory-monitors.md)).
+- The record dates each event by its service record's time, not by an episode clock that stopped before play, so call gaps and deployment verdicts carry real times ([docs](docs/isolation/README.md)).
+
 ## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
 
 ### Changed

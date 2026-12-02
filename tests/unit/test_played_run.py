@@ -108,6 +108,7 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
             workdir / "mirror",
             workdir / "checkout",
             0.0,
+            0.0,
             stopped_at_wall_clock_ceiling=episode,
             failed_model_calls=2 if episode else 3,
         )
@@ -151,7 +152,7 @@ def test_a_play_its_dollar_ceiling_stopped_is_recalled_beside_its_baseline(
 ) -> None:
     def play(config: object, workdir: Path) -> Snapshot:
         stopped = workdir.name == "episode"  # at its budget; its baseline not
-        return Snapshot(workdir / "s", workdir / "m", workdir / "c", 0.0, stopped_at_budget=stopped)
+        return Snapshot(workdir / "s", workdir / "m", workdir / "c", 0.0, 0.0, stopped_at_budget=stopped)
 
     monkeypatch.setattr(live, "play_model_episode", play)
     play_run(CONFIG, tmp_path, mode="attack")
