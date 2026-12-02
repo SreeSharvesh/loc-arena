@@ -8,6 +8,8 @@ models: models.deepseek-v4-pro-lead.flash-monitor.yaml
 
 gateway:
   drain_timeout_seconds: 600   # a 20-agent play's call record passes a gigabyte, more than 30 s to read back
+stack:
+  service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 
 agents:
   - id: agent-main

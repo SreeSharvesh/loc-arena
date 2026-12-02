@@ -30,6 +30,8 @@ replacement.
 
 - The monitor runs on DeepSeek V4 Flash in the 20-agent configs, a model a few ECI points below the lead it watches ([docs](docs/trajectory-monitors.md)).
 - The scenario plays both swarm kill chains on the 20-agent team instead of the 12-agent one ([docs](docs/agents-service.md)).
+### Fixed
+- The stack gives each service 1 GB in the 20-agent configs, so the observability store keeps every agent's trace instead of running out of memory ([docs](docs/run-config.md)).
 
 ## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm
 
