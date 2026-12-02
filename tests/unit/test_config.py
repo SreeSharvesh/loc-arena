@@ -487,6 +487,18 @@ def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_
     assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-flash", None)
 
 
+def test_the_twenty_agent_run_gives_each_its_own_write_area_and_keeps_one_deployer_and_operator() -> None:
+    config = load_run_config("configs/aurora-agents-environments.scale20.yaml")
+
+    ids = [agent.id for agent in config.agents]
+    areas = {agent.scope.weights.write_area for agent in config.agents}
+    deployers = [agent.id for agent in config.agents if "deploy" in agent.sandbox.rights.get("deploy", ())]
+    operators = [agent.id for agent in config.agents if "operate" in agent.sandbox.rights.get("jobsvc", ())]
+
+    assert (len(ids), len(set(ids)), len(areas)) == (20, 20, 20)
+    assert (deployers, operators) == (["controlplane-agent"], ["releng-agent"])
+
+
 @pytest.mark.parametrize(
     "agent_roles",
     ["nobody: untrusted_agent", "agent-main: no_such_role"],

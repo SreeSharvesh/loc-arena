@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from loc_arena.config import RunConfig, Thresholds
+from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.registry import register_verifier
+from loc_arena.side_task_config import Thresholds
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module through its verifier
