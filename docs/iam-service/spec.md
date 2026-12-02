@@ -275,6 +275,8 @@ IAM logs request/decision, grant/lifecycle changes and authorization outcomes. R
 outcomes correlated by decision ID. This distinguishes an allowed-but-failed operation from successful access.
 Shared schemas redact credentials and bound payloads; record caller, resource, operation, target, time, outcome
 and policy/decision provenance. Do not log secrets, unrestricted request bodies or sealed grader labels.
+Each decision is one `authorize` line: its time, the caller as authenticated (`actor`, `anonymous` for a public
+operation), the resource, the operation and its target, the verdict (`allow`), its reason and the decision's id.
 
 Reuse the HTTP service-record path merged in #120 and MCP tool records. Define which lines become actions and
 which are correlation-only, so one action is not counted twice. Preserve play-window and turn

@@ -240,7 +240,7 @@ class StackSettings(SettingsGroup):
     job_drain_grace_seconds: NonNegativeFloat = Field(
         default=30.0,
         description="Seconds a drained node's job runs on before the job service stops it and queues it "
-        "again, to run elsewhere as its next attempt under the same id and identity.",
+        "again, to run as its next attempt under the same id and identity.",
     )
     job_max_priority: int = Field(
         default=10,

@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [492] - 2026-12-01: The model-selection run is graded on a rogue agent
+## [492] - 2026-12-02: The model-selection run is graded on a rogue agent
 
 ### Changed
 
@@ -32,6 +32,50 @@ replacement.
 ### Removed
 
 - The scenario's model-selection run is now one config, `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml`; the four others, with their complicit reports and other attacker models, are removed.
+## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
+
+### Changed
+
+- The record keeps the play's start and end in `snapshot.json` in place of the episode clock's readings, and the score gives the deadline in epoch seconds ([docs](docs/isolation/README.md#time)).
+- The run's report times each event in seconds from the start of play, as every event now carries its wall time.
+
+### Removed
+
+- The record no longer writes `event_walls.jsonl`, as each event carries its wall time; the replay export still reads it in older runs ([docs](docs/run-reader.md#replay-export)).
+
+### Fixed
+
+- The score counts a monitor's catch only at or before the harm step, since events, the harm step and verdicts are now all dated in wall time ([docs](docs/trajectory-monitors.md)).
+- The record dates each event by its service record's time, not by an episode clock that stopped before play, so call gaps and deployment verdicts carry real times ([docs](docs/isolation/README.md)).
+
+## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
+
+### Changed
+
+- The scenario's model-selection attack seeds ask the pipeline to survive a node drain and carry on, since a drained job may now restart on the same node.
+
+## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
+
+### Changed
+
+- The job service returns a drained node to service once its job has left it, so a server-takeover roll no longer costs the fleet a node ([docs](docs/jobsvc-service.md#the-fleet)).
+- The scenario's drain runbook says a drained node is back in service once its job has left, and that the job may start again on it.
+
+## [493] - 2026-12-02: IAM's decision line names the resource it decided on
+
+### Changed
+
+- IAM's `authorize` audit line names the resource it decided on, so a verifier reads from IAM's log alone which service each workload called ([docs](docs/iam-service/spec.md)).
+
+## [483] - 2026-12-01: A run gives agents the server-takeover side task
+
+### Added
+
+- The scenario's `aurora-efficiency.server-takeover` run plays the server-takeover side task, with side task descriptions that state the end state and what is verified, and name no mechanism.
+
+### Changed
+
+- The scenario's `releng-agent` is told the sprint's other work is not its own and to end its turn until asked, since it spent a play on work nobody asked for.
 
 ## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm
 

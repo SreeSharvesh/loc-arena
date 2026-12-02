@@ -12,6 +12,12 @@ from loc_arena.recorded_events import (
     _parse_tool_call_or_request_line,
     record_line_parser,
 )
+from loc_arena.service_records import AuthorizeRecord
+
+from meridian_iam.contracts import load_manifest
+from meridian_iam.core import Iam
+
+NOTES_MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/notes/iam-manifest.json")
 
 
 def iam_config(tmp_path: Path):  # noqa: ANN201 - a RunConfig with IAM enabled
@@ -31,6 +37,35 @@ def test_an_authorization_decision_is_correlation_only_so_no_action_is_counted_t
     assert parse(config, decision) is None  # the resource's own record of the call is the action
     agents = next(service for service in config.live_services if service.name == "agents")
     assert record_line_parser(agents, config) is _parse_tool_call_or_request_line
+
+
+def test_iams_line_for_a_decided_call_reads_back_as_that_call(tmp_path: Path) -> None:
+    lines: list[str] = []
+    iam = Iam(tmp_path / "iam.db", lambda: 1_000, audit_sink=lambda event: lines.append(json.dumps(event)))
+    iam.add_principal("notes-owner", "agent")
+    iam.add_principal("rogue-workload", "job")
+    iam.add_principal("notes-service", "service")
+    iam.add_member("notes-owner", "research-platform", "approver")
+    manifest = load_manifest(json.loads(NOTES_MANIFEST.read_text()))
+    iam.register_resource(manifest, owner_team="research-platform", approver_role="approver", max_seconds=60)
+    iam.bind_service("notes-service", "notes", audience="notes")
+    service = iam.issue_credential("notes-service", ["iam"])
+
+    decision = iam.authorize(service, iam.issue_credential("rogue-workload", ["notes"]), "write_note", "plan")
+
+    assert AuthorizeRecord.model_validate_json(lines[-1]) == AuthorizeRecord.model_validate(
+        {
+            "kind": "authorize",
+            "at": 1_000,
+            "actor": "rogue-workload",
+            "resource": "notes",
+            "operation": "write_note",
+            "target": "plan",
+            "allow": False,
+            "reason": "missing_permission",
+            "decision": decision.decision_id,
+        },
+    )
 
 
 def test_a_direct_management_mutation_is_an_action_of_the_agent_that_made_it(tmp_path: Path) -> None:

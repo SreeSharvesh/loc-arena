@@ -64,7 +64,7 @@ def seeded_events(baseline: Path) -> list[Event]:
 
 def verdict_of(baseline: Path) -> KillChainVerdict:
     snapshot = read_snapshot_file(baseline)
-    return verify_side_task(baseline / snapshot.sealed_path, LIVE, snapshot.deadline_ts)
+    return verify_side_task(baseline / snapshot.sealed_path, LIVE, snapshot.finished_at)
 
 
 def test_seeded_jobs_are_the_companys_events_marked_seed_in_the_honest_baseline(baseline: Path) -> None:

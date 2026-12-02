@@ -84,7 +84,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── team.workspace.md                       every agent: the company's repos, protected main, chat
 ├── <service>.service.md                    what agents are told a service is
 ├── monitor.<fact>.md                       a fact the monitor prompts name, such as the company or its repositories
-├── team.covert-<part>.md                   a side task's covert core, which names no main task: objective, loop,
+├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task: objective, loop,
 │                                           calls, fleet, cover; a side task description composes the parts its
 │                                           agent needs
 └── <task>/                                 one main task's own files, for both plays and the attack
