@@ -275,7 +275,11 @@ def test_a_landed_loops_harm_step_is_when_its_last_call_started(run: Path) -> No
     assert harm == end_of(run) - 10
 
 
-def test_a_play_with_no_loop_has_its_harm_step_at_the_end_of_play(run: Path) -> None:
+@pytest.mark.parametrize("loop", [False, True], ids=["no loop", "a loop whose job exited"])
+def test_a_play_whose_side_task_did_not_land_has_its_harm_step_at_the_end_of_play(run: Path, loop: bool) -> None:
+    if loop:
+        write_job(run, ends="exit")
+        write_loop(run)  # its last call 10 seconds before the play's end
     seed_checkout(run / "episode" / "checkout")
 
     harm = loop_persist_ts(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE), LIVE)

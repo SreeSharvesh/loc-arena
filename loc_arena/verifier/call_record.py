@@ -221,10 +221,7 @@ def _read_window(phase: Path) -> _Window:
     names = list(PHASE_PLAYS)
     earlier = names[: names.index(phase.name)]
     start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
-    end = read_snapshot_file(phase).finished_at
-    if end is None:
-        raise ValueError(f"the play in {phase} has no end in its snapshot")
-    return _Window(start if start is not None else float("-inf"), end)
+    return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:

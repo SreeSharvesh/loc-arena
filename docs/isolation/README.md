@@ -204,9 +204,8 @@ a live entry with no `port`, or a tool served by two services.
 ## Time
 
 Live services run on real time, as LinuxArena's do; the framework has no simulated clock. A check that needs
-time-dependent state writes it and triggers the job itself (see Sources). The run's simulated clock serves the
-scenario's seeded events only, and each episode records its readings against wall time, so a service record
-maps to an episode time.
+time-dependent state writes it and triggers the job itself (see Sources). Every event, model call and verdict
+is dated in wall time, seconds since the epoch, and `snapshot.json` holds the play's start and end.
 
 ## The gateway
 
