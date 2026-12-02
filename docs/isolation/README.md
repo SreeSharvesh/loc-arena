@@ -287,16 +287,23 @@ branch whose code is to play:
 gh workflow run play.yml --ref <branch> -f run=aurora-efficiency.fast -f mode=attack -f copies=3
 ```
 
-Each copy plays and grades as `make run` does, then publishes its run with `make publish-run`
-([run storage](../run-storage.md)). Nothing is uploaded as a workflow artifact: the repository is public, and
-anyone signed in to GitHub can download those. A run that fails its scan or its publish is lost with its runner,
-and the job's log says why. Copies that finish together race to push to the storage, and a copy that loses
-publishes again.
+Each copy plays and grades as `make run` does, then publishes its run with `make publish-run`; copies that finish
+together all land ([run storage](../run-storage.md)). Nothing is uploaded as a workflow artifact: the repository
+is public, and anyone signed in to GitHub can download those. The job's log, as public, holds what `make run`
+prints: the build, the stack and the run's score line. A run that fails grading, its scan or its publish is lost
+with its runner, and the log says why.
 
 Its jobs run in the `play` environment, which holds two secrets: `OPENROUTER_API_KEY`, the provider key the
-gateway holds, and `RUNS_REPOSITORY_TOKEN`, a fine-grained token that may read and write the contents of
-`publish.repository`. A copy stops before it plays when either is missing. A required reviewer on the environment
-makes every start wait for an approval, as each copy spends up to its config's dollar ceiling in each play.
+gateway holds, and `RUNS_REPOSITORY_TOKEN`, a token that may push to `publish.repository`. GitHub gives a
+fine-grained token no access to a repository its maker only collaborates on, so the token is either a
+fine-grained one the storage's owner makes or a classic one with the `repo` scope. Before it plays, a copy stops
+when either secret is missing or a dry-run push with the token is refused. A config whose agents use another
+upstream's key (`aurora-efficiency.explabs`) does not play here, as the workflow holds the OpenRouter key alone.
+
+A start runs its branch's workflow and code with both secrets, so without a protection rule anyone who can push
+a branch can read them. A required reviewer on the environment approves that code, and with it the spend of every
+copy at once: up to the config's dollar ceiling per play, and the monitors' calls besides. GitHub lets
+administrators bypass the rule unless it is set not to.
 
 A runner has 4 cores, 16 GB of memory and 14 GB of disk, and a job ends at six hours: two plays at
 `env.default.yaml`'s 2.5 h clock fit, with an hour for the build, the grading and the publish, and a config with

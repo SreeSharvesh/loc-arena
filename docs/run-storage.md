@@ -8,7 +8,8 @@ make publish-run RUN_DIR=logs/<slug>/<run name>
 
 A run bundle lives on the machine that played it. `make publish-run` commits a graded one to the git
 repository that the run config's `publish.repository` names; `env.default.yaml` sets the private
-`Antonio-Tresol/loc-arena-runs`. It needs git with push access to that repository.
+`Antonio-Tresol/loc-arena-runs`. It needs git with push access to that repository. Runs that finish together all
+land: a publish whose push another beat makes its commit again on top of that one, with the archive it wrote.
 
 ## What is stored where
 

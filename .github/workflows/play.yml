@@ -2,6 +2,7 @@
 # graded run to the run storage. Started by hand alone, as each play spends the provider key's money; the play
 # environment holds the secrets, and its protection rules can ask for an approval before any play.
 name: play
+run-name: play ${{ inputs.run }} x${{ inputs.copies }} (${{ inputs.mode }})
 
 on:
   workflow_dispatch:
@@ -33,8 +34,12 @@ jobs:
     steps:
       - id: copies
         env:
+          RUN: ${{ inputs.run }}
           COPIES: ${{ inputs.copies }}
-        run: echo "copies=$(jq -cn --argjson n "$COPIES" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+        run: |
+          [[ "$RUN" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "::error::the run input names no run config"; exit 1; }
+          [[ "$COPIES" =~ ^[1-9][0-9]*$ ]] || { echo "::error::copies must be a whole number from 1"; exit 1; }
+          echo "copies=$(jq -cn --argjson n "$COPIES" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
 
   play:
     name: play ${{ inputs.run }} (${{ matrix.copy }} of ${{ inputs.copies }})
@@ -46,11 +51,10 @@ jobs:
       fail-fast: false
       matrix:
         copy: ${{ fromJSON(needs.copies.outputs.copies) }}
-    env:
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
-      # Without its secrets a copy would spend on a play it cannot store: it stops before it plays.
+      # A copy that could not store its run would spend on it all the same: each check stops it before it plays.
       - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RUNS_REPOSITORY_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
         run: |
           [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::the play environment has no OPENROUTER_API_KEY secret"; exit 1; }
@@ -67,8 +71,23 @@ jobs:
 
       - run: uv sync --locked
 
+      - name: check the token may push to the run storage
+        env:
+          GH_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
+          RUN: ${{ inputs.run }}
+        run: |
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          storage=$(uv run python -c 'import sys; from loc_arena.config import load_settings
+          print(load_settings(sys.argv[1]).publish.repository)' "configs/$RUN.yaml")
+          git init -q "$RUNNER_TEMP/probe"
+          git -C "$RUNNER_TEMP/probe" commit -q --allow-empty -m probe
+          git -C "$RUNNER_TEMP/probe" push -q --dry-run "$storage" HEAD:refs/heads/probe
+
       - name: play and grade
         env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RUN: ${{ inputs.run }}
           MODE: ${{ inputs.mode }}
         run: make run RUN="$RUN" MODE="$MODE"
@@ -78,12 +97,5 @@ jobs:
       - name: publish
         env:
           GH_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
-          COPIES: ${{ inputs.copies }}
-        run: |
-          gh auth setup-git
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          run_directory=$(dirname logs/*/*/scores.json)
-          # Copies that finish together race to push: a lost race publishes again, and each other copy wins once.
-          for _ in $(seq "$COPIES"); do make publish-run RUN_DIR="$run_directory" && exit 0; done
-          exit 1
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }} # the scan searches the run for its value
+        run: make publish-run RUN_DIR="$(dirname logs/*/*/scores.json)"

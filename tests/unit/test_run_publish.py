@@ -395,3 +395,33 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
 
     with pytest.raises(PublishError, match="holds another run, run__abc123"):
         publish_run(run_bundle, LABEL, settings, [])
+
+
+def test_a_publish_that_another_beats_to_the_storage_files_its_run_on_top(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    landing = (
+        hooks / "post-checkout"
+    )  # git runs it after each clone: the first lands another run on the storage
+    landing.write_text(
+        f"""#!/bin/sh
+[ -e "{tmp_path}/landed" ] && exit 0
+touch "{tmp_path}/landed"
+unset $(git rev-parse --local-env-vars)
+git clone -q "{storage}" "{tmp_path}/other" && cd "{tmp_path}/other" && mkdir -p runs/other &&
+echo '{{}}' > runs/other/scores.json && git add runs && git commit -qm other && git push -q origin HEAD:main
+""",
+    )
+    landing.chmod(0o755)
+    (tmp_path / "gitconfig").write_text(f"[core]\n\thooksPath = {hooks}\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+
+    publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
+
+    filed = git("--git-dir", storage.removeprefix("file://"), "ls-tree", "-r", "--name-only", "main", "runs")
+    assert {"runs/other/scores.json", f"{LABEL.directory}/scores.json"} <= set(filed.split())

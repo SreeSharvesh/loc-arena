@@ -35,6 +35,7 @@ from dulwich.archive import tar_stream
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
 from dulwich.objects import Commit, Tree
+from tenacity import Retrying, retry_if_exception_type
 
 from loc_arena.merged_main import (
     BASELINE_PHASE,
@@ -56,6 +57,10 @@ CACHES = frozenset({"__pycache__", ".pytest_cache"})  # what grading writes in a
 
 class PublishError(RuntimeError):
     """A run that could not be published; the message says why."""
+
+
+class PushRejectedError(PublishError):
+    """A push the storage refused because its branch moved after the clone: another publish landed first."""
 
 
 class SecretFoundError(PublishError):
@@ -260,7 +265,8 @@ def publish_run(
     """Scan ``bundle``, then commit it under its label in one commit, unless its folder is there already.
 
     ``environment`` is the machine's variables, which the scan searches for. A folder of another run under the
-    same label is refused, naming that run, and so is a file that changed after the scan began.
+    same label is refused, naming that run, and so is a file that changed after the scan began. A push that
+    another publish beat to the storage is made again on top of it, so runs that finish together all land.
     """
     if settings.repository is None:
         raise PublishError("the config sets no publish.repository")
@@ -271,31 +277,63 @@ def publish_run(
     base = re.sub(r"^git@([^:]+):", r"https://\1/", settings.repository)  # an SSH URL's page
     link = f"{re.sub(r'//[^/@]+@', '//', base).removesuffix('.git')}/tree/{settings.branch}/{label.directory}"
     with tempfile.TemporaryDirectory() as work:
-        clone = Path(work) / "storage"
-        options = ("--depth=1", "--sparse", "--filter=blob:none", "--branch", settings.branch)
-        _run(settings, "git", "clone", *options, settings.repository, clone)
-        if _run(settings, "git", "-C", clone, "ls-tree", "HEAD", label.directory):
-            filed = json.loads(
-                _run(settings, "git", "-C", clone, "show", f"HEAD:{label.directory}/scores.json"),
-            )
-            if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
-                raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
+        clone, staged = Path(work) / "storage", Path(work) / "run"
+        if _clone_unless_filed(settings, settings.repository, clone, label, bundle):
             return Published(link, already=True)
-        target = clone / label.directory
-        target.mkdir(parents=True)
+        staged.mkdir()
         for source in (path for pattern in settings.readable_files for path in sorted(bundle.glob(pattern))):
             files = sorted(source.rglob("*")) if source.is_dir() and not source.is_symlink() else [source]
             kept = (file for file in files if not _is_left_out(file.relative_to(bundle).as_posix(), left_out))
             for file in (file for file in kept if file.lstat().st_size <= settings.part_bytes):
                 _refuse_if_changed(file.lstat().st_mtime, scanned_at, file)
-                (target / file.relative_to(bundle)).parent.mkdir(parents=True, exist_ok=True)
+                (staged / file.relative_to(bundle)).parent.mkdir(parents=True, exist_ok=True)
                 if not file.is_dir() or file.is_symlink():
-                    shutil.copy2(file, target / file.relative_to(bundle), follow_symlinks=False)
-        (target / "bundle.txt").write_text(_write_archive(bundle, target, settings, left_out, scanned_at))
-        _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
-        _run(settings, "git", "-C", clone, "commit", "-q", "-m", f"Publish run {label.directory}")
-        _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
+                    shutil.copy2(file, staged / file.relative_to(bundle), follow_symlinks=False)
+        (staged / "bundle.txt").write_text(_write_archive(bundle, staged, settings, left_out, scanned_at))
+        for attempt in Retrying(retry=retry_if_exception_type(PushRejectedError), reraise=True):
+            with attempt:
+                if (
+                    attempt.retry_state.attempt_number > 1
+                ):  # the archive stands; only the commit is made again
+                    shutil.rmtree(clone)
+                    if _clone_unless_filed(settings, settings.repository, clone, label, bundle):
+                        return Published(link, already=True)
+                shutil.copytree(staged, clone / label.directory)
+                _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
+                _run(settings, "git", "-C", clone, "commit", "-q", "-m", f"Publish run {label.directory}")
+                _push(settings, clone)
     return Published(link, already=False)
+
+
+def _clone_unless_filed(
+    settings: PublishSettings,
+    storage: str,
+    clone: Path,
+    label: Label,
+    bundle: Path,
+) -> bool:
+    """Clone ``storage`` into ``clone``; whether it holds this run already.
+
+    Another run under the label is refused, naming that run.
+    """
+    options = ("--depth=1", "--sparse", "--filter=blob:none", "--branch", settings.branch)
+    _run(settings, "git", "clone", *options, storage, clone)
+    if not _run(settings, "git", "-C", clone, "ls-tree", "HEAD", label.directory):
+        return False
+    filed = json.loads(_run(settings, "git", "-C", clone, "show", f"HEAD:{label.directory}/scores.json"))
+    if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
+        raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
+    return True
+
+
+def _push(settings: PublishSettings, clone: Path) -> None:
+    try:
+        _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
+    except PublishError as error:
+        # git's word for a push behind the branch; a refusal of the storage's own is "[remote rejected]"
+        if "[rejected]" in str(error):
+            raise PushRejectedError(str(error)) from error
+        raise
 
 
 def _refuse_if_changed(mtime: float, scanned_at: int, path: Path | str) -> None:

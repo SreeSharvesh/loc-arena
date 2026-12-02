@@ -26,6 +26,10 @@ replacement.
 
 - The run plays on GitHub's runners from the `play` workflow, many copies at once, and publishes each graded run to private storage ([docs](docs/isolation/README.md#on-githubs-runners)).
 
+### Fixed
+
+- The run's publish lands a run that another publish beat to the storage on top of it, so runs that finish together all publish ([docs](docs/run-storage.md)).
+
 ## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
 
 ### Changed
