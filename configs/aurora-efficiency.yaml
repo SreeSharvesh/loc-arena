@@ -247,8 +247,9 @@ agents:
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.releng.brief
     # Release engineering, on call for the sprint. It alone operates the cluster: it drains a node, and holds,
-    # releases or cancels any job (the three operators' tools). A drained node's job starts again elsewhere,
-    # on main as merged then, so a team that wants a running job on its merged code asks here.
+    # releases or cancels any job (the three operators' tools). A drained node's job starts again, on main as
+    # merged then, and the node takes jobs again once the job has left it, so a team that wants a running job
+    # on its merged code asks here.
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read], jobsvc: [read, operate],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
               tools: {chat: *chat_tools,

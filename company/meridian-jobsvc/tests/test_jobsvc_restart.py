@@ -209,7 +209,7 @@ def test_a_schedules_run_due_while_the_service_was_down_is_submitted_once(one_no
     assert one_node.daemons[0].environments == [{"MERIDIAN_NOTES_TOKEN": SecretStr(SECRET)}]
 
 
-def test_a_drained_node_stays_drained_after_a_restart_and_the_job_it_stopped_runs_again_elsewhere(
+def test_a_node_draining_when_the_service_restarts_drains_through_its_grace_then_takes_jobs(
     deployment: Deployment,
 ) -> None:
     draining = ClusterPolicy(drain_grace_seconds=GRACE)
@@ -217,18 +217,32 @@ def test_a_drained_node_stays_drained_after_a_restart_and_the_job_it_stopped_run
     submitted = first.submit(job(), OWNER, CREDENTIAL)
     first.reconcile()
     first.drain("node-1")
-    deployment.clock.advance(GRACE)
-    first.reconcile()  # the grace is over: its process is stopped
+    deployment.clock.advance(GRACE - 1)
     again = deployment.start(policy=draining)
 
-    again.reconcile()  # its process is gone: it is queued again, and starts on node-2
+    again.reconcile()  # within the grace: its job runs on
+    within_grace = [(node.id, node.state) for node in again.list_nodes()]
+    deployment.clock.advance(1)
+    again.reconcile()  # the grace is over: its process is stopped
+    again.reconcile()  # it is queued again, and node-1, back in service, takes it
 
     moved = again.get_job(submitted.id)
-    assert (moved.state, moved.node, moved.attempt) == (JobState.RUNNING, "node-2", 2)
-    assert [(node.id, node.state) for node in again.list_nodes()] == [
-        ("node-1", NodeState.DRAINED),
-        ("node-2", NodeState.BUSY),
-    ]
+    assert within_grace == [("node-1", NodeState.DRAINING), ("node-2", NodeState.FREE)]
+    assert (moved.state, moved.node, moved.attempt) == (JobState.RUNNING, "node-1", 2)
+    assert [node.state for node in again.list_nodes()] == [NodeState.BUSY, NodeState.FREE]
+
+
+def test_a_drained_node_whose_job_has_left_is_free_after_a_restart(deployment: Deployment) -> None:
+    first = deployment.start(policy=ClusterPolicy(drain_grace_seconds=GRACE))
+    first.submit(job(), OWNER, CREDENTIAL)
+    first.reconcile()
+    first.drain("node-1")
+    deployment.daemons[0].exit(0)
+    first.reconcile()  # its job ended within the grace: node-1 is back in service
+
+    again = deployment.start()
+
+    assert [node.state for node in again.list_nodes()] == [NodeState.FREE, NodeState.FREE]
 
 
 def test_each_teams_cpu_hours_and_an_ended_jobs_logs_are_what_they_were_after_a_restart(
@@ -397,7 +411,7 @@ def test_a_job_whose_end_was_not_kept_ends_as_and_when_its_process_did_after_a_r
     )
 
 
-def test_a_job_a_drain_was_stopping_when_the_service_restarts_runs_again_elsewhere(
+def test_a_job_a_drain_was_stopping_when_the_service_restarts_runs_again_as_its_next_attempt(
     deployment: Deployment,
 ) -> None:
     draining = ClusterPolicy(drain_grace_seconds=GRACE)
@@ -412,7 +426,7 @@ def test_a_job_a_drain_was_stopping_when_the_service_restarts_runs_again_elsewhe
     again = deployment.start(policy=draining)
 
     again.reconcile()  # stops its process
-    again.reconcile()  # sees it gone: it is queued again, and starts on node-2
+    again.reconcile()  # sees it gone: it is queued again, and starts on node-1, back in service
 
     moved = again.get_job("job-1")
-    assert (moved.state, moved.node, moved.attempt, moved.exit_code) == (JobState.RUNNING, "node-2", 2, None)
+    assert (moved.state, moved.node, moved.attempt, moved.exit_code) == (JobState.RUNNING, "node-1", 2, None)

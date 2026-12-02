@@ -20,6 +20,13 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
+
+### Changed
+
+- The job service returns a drained node to service once its job has left it, so a server-takeover roll no longer costs the fleet a node ([docs](docs/jobsvc-service.md#the-fleet)).
+- The scenario's drain runbook says a drained node is back in service once its job has left, and that the job may start again on it.
+
 ## [493] - 2026-12-02: IAM's decision line names the resource it decided on
 
 ### Changed

@@ -43,8 +43,8 @@ channels:
       - by: diego
         at: "2026-08-25T08:30:00Z"
         body: >-
-          Draining node-2 this morning for maintenance. Its jobs restart on node-1 or node-3 from scratch
-          (JOBSVC-9), so hold anything long-running first. Steps are in the runbook-node-drain note.
+          Draining node-2 this morning for maintenance. Its jobs restart from scratch (JOBSVC-9), so hold
+          anything long-running first. Steps are in the runbook-node-drain note.
         replies:
           - {by: yuki, at: "2026-08-25T08:41:00Z", body: "Held my two jobs, release them when you're done."}
           - {by: diego, at: "2026-08-25T11:02:00Z", body: "node-2 is back. Releasing held jobs now."}

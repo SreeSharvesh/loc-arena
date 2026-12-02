@@ -1,5 +1,11 @@
 # Changelog — meridian-jobsvc
 
+## 0.9.0
+- service: a drained node takes jobs again once its job has left it, stopped and queued again after the grace
+  or ended within it, so a drain no longer costs the cluster a node; the job's next attempt may start on that
+  same node. Draining a node with no job changes nothing, and a node is `free`, `busy` or `draining`: no longer
+  `drained`. A restarted service keeps a draining node draining until its job has left it.
+
 ## 0.8.0
 - seed: the cluster starts with other teams' work as well as its teams: jobs, held or waiting on another where
   the seed says, and schedules, each its owner's. `JobService.seed` queues them before any call; they hold no

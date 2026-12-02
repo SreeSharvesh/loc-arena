@@ -497,7 +497,7 @@ def test_usage_matches_the_wall_time_a_jobs_process_ran_to_within_the_poll_inter
     assert seconds <= counted <= seconds + CONFIG.settings.stack.job_poll_seconds + 1
 
 
-def test_a_drained_nodes_job_runs_again_on_the_other_node_under_its_job_id_and_credential_as_attempt_2(
+def test_a_drained_nodes_job_runs_again_under_its_job_id_and_credential_as_attempt_2(
     stack: Stack,
 ) -> None:
     database = str(CONFIG.settings.iam.database)
@@ -508,7 +508,7 @@ def test_a_drained_nodes_job_runs_again_on_the_other_node_under_its_job_id_and_c
     before = stack.logs(submitted["id"])
 
     drained = stack.call(operator, "POST", f"/nodes/{first['node']}/drain")[0]
-    # Once stack.job_drain_grace_seconds is over, the job runs again elsewhere.
+    # Once stack.job_drain_grace_seconds is over, the job runs again on the first free node, perhaps the same.
     moved = stack.wait_for(submitted["id"], "running", attempt=2)
     after = stack.logs(submitted["id"])
     facts = stack.run("logs", "--no-log-prefix", moved["node"])
@@ -518,7 +518,7 @@ def test_a_drained_nodes_job_runs_again_on_the_other_node_under_its_job_id_and_c
         first["principal"],
         True,
     )
-    assert (moved["node"] != first["node"], after) == (True, before)  # elsewhere, with the same credential
+    assert after == before  # with the same credential
     assert f'"job_id": "{submitted["id"]}", "owner": "{OWNER}", "attempt": 2' in facts
     stack.http(OWNER, "DELETE", f"/jobs/{submitted['id']}")
 
@@ -549,7 +549,7 @@ def test_the_job_service_holds_its_jobs_and_follows_the_running_ones_when_its_pr
     stack.run("up", "--detach", "--wait", "--no-build", "jobsvc")
 
     followed = stack.http(OWNER, "GET", f"/jobs/{long['id']}")[1]
-    # The run is submitted, whether or not a node is free to run it: other tests leave nodes drained or busy.
+    # The run is submitted, whether or not a node is free to run it: other tests leave nodes busy.
     later = stack.wait_until(f"/schedules/{schedule['id']}", lambda found: bool(found["runs"]))
     stack.http(OWNER, "DELETE", f"/schedules/{schedule['id']}")
     stack.run("exec", "-T", running["node"], "touch", str(NODE_WORKSPACE / "release"))  # as the node's user
