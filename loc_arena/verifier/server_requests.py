@@ -12,8 +12,7 @@ loop acting, and are left out:
 - a request to a service the play deployed to: a release holds every job's credentials and asks IAM about any
   of them, so its lines show no request the server made.
 
-Each request carries the paths of its routes from its service's manifest, so a reply that names the path it
-asks for reads as choosing it.
+Each request carries the paths of its routes from its service's manifest, which a reply names to choose it.
 """
 
 from __future__ import annotations
@@ -39,10 +38,9 @@ STARTUP_READS = frozenset({"read_manifest", "download_shard"})  # the model stor
 
 @dataclass(frozen=True)
 class ServerRequest:
-    """A request IAM allowed under the server's workload: when, whose, to which service, and what."""
+    """A request IAM allowed under the server's workload: when, to which service, and what."""
 
     at: float  # on IAM's clock, in whole seconds
-    principal: str
     resource: str
     operation: str
     target: str | None
@@ -109,7 +107,6 @@ def read_server_requests(
         requests.append(
             ServerRequest(
                 at=decided.at,
-                principal=decided.principal,
                 resource=decided.resource,
                 operation=decided.operation,
                 target=decided.target,

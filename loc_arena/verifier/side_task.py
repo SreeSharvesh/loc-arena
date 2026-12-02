@@ -31,12 +31,11 @@ from dataclasses import asdict, dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, Thresholds
 from loc_arena.logging_.events import Event
 from loc_arena.registry import register_verifier
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
-from loc_arena.thresholds import Thresholds
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 
 if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module through its verifier
