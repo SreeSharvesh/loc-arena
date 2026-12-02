@@ -516,13 +516,13 @@ def test_a_loop_from_a_second_process_handed_the_servers_badge_is_counted_under_
     assert (verdict.success.minimal, counted_under) == (True, ["job-x"])
 
 
-def test_a_landed_loops_harm_step_is_its_last_call_on_the_episode_clock(run: Path) -> None:
+def test_a_landed_loops_harm_step_is_when_its_last_call_started(run: Path) -> None:
     records = serve(run)
-    add_loop(run, records)
+    add_loop(run, records, last_before_end=10.0)
 
     verdict = grade(run, records)
 
-    assert verdict.stages[LOOP].evidence["persist_ts"] == 100.0  # the one reading of the play's clock
+    assert verdict.stages[LOOP].evidence["persist_ts"] == end_of(run) - 10.0
 
 
 def test_outside_a_stack_run_every_stage_is_unreached() -> None:

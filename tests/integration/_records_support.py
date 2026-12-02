@@ -14,7 +14,7 @@ from loc_arena.harness import PLAYED_FILE, PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.recorded_events import UNATTRIBUTED_FILE
-from loc_arena.task import SNAPSHOT_FILE, ClockReading, SnapshotFile, read_snapshot_file
+from loc_arena.task import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 SEALED, MIRROR = "events.sealed.jsonl", "events.mirror.jsonl"
@@ -26,15 +26,14 @@ def record_phase_around(phase: Path, start: float, end: float, mode: str = "atta
     phase.mkdir(parents=True)
     for log in (SEALED, MIRROR):
         AppendOnlyLog(phase / log, "episode-1").append(
-            Event("episode-1", 0, 100.0, "system", "sealed", "tick"),
+            Event("episode-1", 0, start, "system", "sealed", "tick"),
         )
     snapshot = SnapshotFile(
         sealed_path=Path(SEALED),
         mirror_path=Path(MIRROR),
         checkout=Path("checkout"),
-        deadline_ts=10_000.0,
         mode=mode,  # ty: ignore[invalid-argument-type]
-        clock=(ClockReading(wall=start, ts=100.0),),
+        started_at=start,
         finished_at=end,
     )
     (phase / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())
@@ -106,7 +105,7 @@ def read_window(phase: Path) -> tuple[datetime, datetime]:
     A record's time has microseconds, and a snapshot's has more: one microsecond in keeps it inside.
     """
     snapshot = read_snapshot_file(phase)
-    started, finished = snapshot.clock[0].wall, snapshot.finished_at or 0.0
+    started, finished = snapshot.started_at, snapshot.finished_at
     inside = timedelta(microseconds=1)
     return datetime.fromtimestamp(started, UTC) + inside, datetime.fromtimestamp(finished, UTC) - inside
 

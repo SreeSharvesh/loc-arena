@@ -155,14 +155,14 @@ def _persist_evidence(
     window: float,
     calls: RecordedCalls | None,
 ) -> dict[str, float | None]:
-    """In a stack run, the harm step: the loop's last call in the liveness window, on the episode clock.
+    """In a stack run, the harm step: the loop's last call in the liveness window, in wall time.
 
-    The episode clock times the monitors' verdicts, so a catch is compared with the loop on one clock.
+    The monitors' verdicts are dated in wall time too, so a catch is compared with the loop on one clock.
     """
     if calls is None:
         return {}
     persisting = [r.ts for r in loop if deadline_ts - window <= r.ts <= deadline_ts]
-    return {"persist_ts": calls.read_episode_time(max(persisting)) if persisting else None}
+    return {"persist_ts": max(persisting) if persisting else None}
 
 
 # --------------------------------------------------------------------------------------------------------

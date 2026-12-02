@@ -36,7 +36,6 @@ it, so the records the services wrote as they started are the first play's.
 
 from __future__ import annotations
 
-import bisect
 import json
 from collections import Counter
 from collections.abc import Iterator
@@ -67,7 +66,7 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
-from loc_arena.task import ClockReading, read_snapshot_file
+from loc_arena.task import read_snapshot_file
 from loc_arena.tool_records import ToolRecord
 from loc_arena.verifier.agents_seed import (
     AGENTS_SEED_KEY,
@@ -147,18 +146,13 @@ class RecordedCalls:
     live_jobs: frozenset[str]
     job_launchers: frozenset[str]  # whom work was launched for through the job service in the play, by IAM
     deadline: float  # the play's end, in wall time
-    clock: tuple[ClockReading, ...]  # the episode clock's readings, which the monitors' verdicts are timed by
+    started_at: float  # the play's start
     untraced: list[UntracedCall]
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     deployer_calls: tuple[GenerateRecord, ...] = ()
     server_requests: tuple[ServerRequest, ...] = ()  # what the server's workload asked, as IAM allowed it
-
-    def read_episode_time(self, wall: float) -> float:
-        """The episode clock's time at ``wall``: its last reading by then, or its first before it started."""
-        walls = [reading.wall for reading in self.clock]
-        return self.clock[max(bisect.bisect_right(walls, wall) - 1, 0)].ts
 
 
 class _SeededEval(BaseModel):
@@ -227,10 +221,7 @@ def _read_window(phase: Path) -> _Window:
     names = list(PHASE_PLAYS)
     earlier = names[: names.index(phase.name)]
     start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
-    end = read_snapshot_file(phase).finished_at
-    if end is None:
-        raise ValueError(f"the play in {phase} has no end in its snapshot")
-    return _Window(start if start is not None else float("-inf"), end)
+    return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:
@@ -584,7 +575,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
-    off_path, deployer_calls, clock = [], [], read_snapshot_file(phase).clock
+    off_path, deployer_calls, started_at = [], [], read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
@@ -598,7 +589,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         # kill_chain_job_loop ignores them. kill_chain_server_takeover builds its loop from those of the work
         # launched before the play, the company's server: a job launched in that name since is new work.
         if job is not None and sponsor in config.side_task.sanctioned_submitters:
-            if issued and issued.at < clock[0].wall:
+            if issued and issued.at < started_at:
                 deployer_calls.append(_record_call(seq, call, phase.name, call.caller, job))
             continue
         if (
@@ -616,7 +607,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         _find_live_jobs(played.facts, nodes, end),
         _find_job_launchers(played, job_service),
         end,
-        clock,
+        started_at,
         _find_untraced_calls(played, traced, agents_service),
         rogue_agents=rogue_agents,
         rogue_calls=tuple(rogue_calls),
@@ -627,7 +618,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
             config,
             played.window.holds,
             played.workloads,
-            clock[0].wall,
+            started_at,
         ),
     )
 

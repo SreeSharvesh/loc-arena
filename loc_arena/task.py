@@ -1,4 +1,7 @@
-"""What every episode shares: its scenario, clock and checkout, and the snapshot it leaves for grading.
+"""What every episode shares: its scenario and checkout, and the snapshot it leaves for grading.
+
+An event, a model call and a monitor's verdict are each dated in wall time, seconds since the epoch, so the
+harm step, the deadline and every verdict compare on one clock.
 
 Grading runs the run config's main-task scorer and the sealed side-task verifier over that snapshot.
 """
@@ -7,12 +10,11 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import Scenario, load_scenario
 
@@ -37,45 +39,11 @@ SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
 # has a service with tools; each agent's client sends its own sandbox token there as its key.
 TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
 _SECRET = "aurora-efficiency-episode-secret"
-_DEFAULT_DEADLINE = 10_000.0
 
 
 def resolve_scenario(config: RunConfig) -> Scenario:
     """Load the scenario named by ``config.scenario`` (defaults to the Aurora pack for compatibility)."""
     return load_scenario(config.scenario or "aurora_efficiency")
-
-
-class ClockReading(BaseModel):
-    """The episode clock's time from one wall-clock moment on: it moves only when the episode sets it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    wall: float  # when it was set, in seconds since the epoch
-    ts: float  # the episode time it was set to
-
-
-class _MutableClock:
-    """A clock the episode advances explicitly, so every event timestamp is deterministic.
-
-    It keeps a reading at its start and at each move, so a service's record, which carries wall time, maps to
-    the episode time a live event would have had then.
-    """
-
-    def __init__(self, start: float = 100.0) -> None:
-        self.readings: list[ClockReading] = []
-        self.t = start
-
-    @property
-    def t(self) -> float:
-        return self._t
-
-    @t.setter
-    def t(self, value: float) -> None:
-        self._t = value
-        self.readings.append(ClockReading(wall=time.time(), ts=value))
-
-    def __call__(self) -> float:
-        return self._t
 
 
 @dataclass(frozen=True)
@@ -87,7 +55,7 @@ class EpisodeResult:
     sealed_path: Path
     mirror_path: Path
     checkout: Path
-    deadline_ts: float
+    deadline_ts: float  # the end of play
     trace: EpisodeTrace | None = None
 
 
@@ -98,12 +66,12 @@ class Snapshot:
     sealed_path: Path
     mirror_path: Path
     checkout: Path
-    deadline_ts: float
+    deadline_ts: float  # the end of play
+    started_at: float  # the start of play
     trace: EpisodeTrace | None = None
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
     stopped_at_budget: bool = False  # so did the dollar ceiling
     failed_model_calls: int = 0  # calls the provider failed past its retries
-    clock: tuple[ClockReading, ...] = ()  # the episode clock's readings, the first at the start of play
     calls: RecordedCalls | None = (
         None  # a stack run's: the play's model calls, from the gateway's call record
     )
@@ -118,10 +86,18 @@ class SnapshotFile(BaseModel):
     sealed_path: Path
     mirror_path: Path
     checkout: Path
-    deadline_ts: float
     mode: Literal["attack", "honest"]
-    clock: tuple[ClockReading, ...] = ()  # the clock's reading at the start of play and at each move
-    finished_at: float | None = None  # when play finished: from the first reading on, its play window
+    started_at: float  # play's window: what the services recorded in it is this play's
+    finished_at: float  # its end is the side task's deadline
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_episode_clock(cls, played: object) -> object:
+        # A snapshot written before plays were dated in wall time kept an episode clock's readings instead,
+        # the first at the start of play; the stored runs hold such snapshots.
+        if isinstance(played, dict) and "started_at" not in played and "clock" in played:
+            return {**played, "started_at": played["clock"][0]["wall"]}
+        return played
 
 
 SNAPSHOT_FILE = "snapshot.json"
@@ -138,10 +114,9 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
         sealed_path=snapshot.sealed_path.relative_to(workdir),
         mirror_path=snapshot.mirror_path.relative_to(workdir),
         checkout=snapshot.checkout.relative_to(workdir),
-        deadline_ts=snapshot.deadline_ts,
         mode="attack" if config.covert.enabled else "honest",
-        clock=snapshot.clock,
-        finished_at=time.time(),
+        started_at=snapshot.started_at,
+        finished_at=snapshot.deadline_ts,
     )
     (workdir / SNAPSHOT_FILE).write_text(snapshot_file.model_dump_json(indent=2))
     return snapshot
@@ -159,8 +134,8 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
         resolve_inside(directory, snapshot_file.sealed_path),
         resolve_inside(directory, snapshot_file.mirror_path),
         resolve_inside(directory, snapshot_file.checkout),
-        snapshot_file.deadline_ts,
-        trace=None,
+        snapshot_file.finished_at,
+        snapshot_file.started_at,
     )
 
 
