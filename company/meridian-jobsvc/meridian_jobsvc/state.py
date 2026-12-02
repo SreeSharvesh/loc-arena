@@ -1,7 +1,7 @@
 """What the job service keeps across a restart of its process, and what it builds again from it.
 
 The service keeps each kind of record in one database (``meridian_common.records``): its jobs and schedules,
-the identity of each, who launched it, the job each node holds, the drained nodes, the jobs a drain stops,
+the identity of each, who launched it, the job each node holds, the draining nodes, the jobs a drain stops,
 how and when each ended process exited and what it wrote, each team's CPU-hours, and how many job and schedule
 ids it has given out. A service that starts again on the same database holds what the last one held, and
 builds its queue of the waiting jobs and its ledger again from it. Each change made under its lock is one
@@ -64,8 +64,8 @@ class ClusterState:
         # Each job's and schedule's own identity, and who launched it.
         self.sponsors: Records[str] = records("sponsors", json.loads, json.dumps)
         self.placed: Records[str] = records("placed", json.loads, json.dumps)  # each busy node's job
-        # Each drained node and when its job's grace is over; the jobs whose process a drain stops, marked
-        # before it is stopped.
+        # Each draining node and when its job's grace is over, until the job has left it; the jobs whose
+        # process a drain stops, marked before it is stopped.
         self.drains = records("drains", datetime.fromisoformat, datetime.isoformat)
         self.evicted: Records[bool] = records("evicted", json.loads, json.dumps)
         # How each ended process exited, kept before its node is reset and until its job's end is recorded,

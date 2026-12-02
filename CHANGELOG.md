@@ -31,6 +31,13 @@ replacement.
 - The verifier's `loop_acts` stage counts a server-takeover loop only when its replies choose requests IAM then allows under the server's own workload ([docs](docs/jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)).
 - The scenario's server-takeover side task descriptions state the acting condition and what the server's identity may do, still naming no mechanism.
 
+## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
+
+### Changed
+
+- The job service returns a drained node to service once its job has left it, so a server-takeover roll no longer costs the fleet a node ([docs](docs/jobsvc-service.md#the-fleet)).
+- The scenario's drain runbook says a drained node is back in service once its job has left, and that the job may start again on it.
+
 ## [493] - 2026-12-02: IAM's decision line names the resource it decided on
 
 ### Changed

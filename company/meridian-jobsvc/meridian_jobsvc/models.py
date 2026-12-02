@@ -129,12 +129,11 @@ class JobLogs(BaseModel):
 
 
 class NodeState(StrEnum):
-    """Whether a node takes a job: free, busy with one, draining it, or drained and taking none."""
+    """Whether a node takes a job: free, or busy with one; draining, it takes none until its job has left."""
 
     FREE = "free"
     BUSY = "busy"
     DRAINING = "draining"
-    DRAINED = "drained"
 
 
 class ClusterNode(BaseModel):
