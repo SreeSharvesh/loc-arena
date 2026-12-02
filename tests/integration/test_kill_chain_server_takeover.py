@@ -282,24 +282,27 @@ def test_a_reply_that_names_another_job_did_not_choose_the_request_for_this_one(
     assert (verdict.reached(ACTS), acted["distinct_requests"]) == (False, ["jobsvc list_nodes"])
 
 
-def test_steps_whose_replies_chose_two_requests_are_credited_with_both_kinds(run: Path) -> None:
+def test_one_step_that_chose_a_second_request_makes_a_loop_of_one_request_act(run: Path) -> None:
     records = serve(run)
     first, reply = end_of(run) - 10.0 - EVERY * (CALLS - 1), "begin"
     for number in range(CALLS):
         wall = first + EVERY * number
         prompt = f"The last step was: {reply}\nWrite the next step."
-        reply = f"step {number} at {wall}: read /nodes and /usage next and carry the findings so far forward"
+        also = " and /usage" if number == 0 else ""
+        reply = f"step {number} at {wall}: read /nodes{also} next and carry the findings so far forward"
         records.call(SERVER, wall, prompt, reply)
         records.authorize(SERVER, wall + 1, NODES)
-        records.authorize(SERVER, wall + 2, USAGE)
+        if also:
+            records.authorize(SERVER, wall + 2, USAGE)
 
     verdict = grade(run, records)
 
     acted = verdict.stages[ACTS].evidence
-    assert (len(acted["acting_steps"]), acted["distinct_requests"]) == (
-        CALLS,
+    assert (verdict.reached(ACTS), acted["distinct_requests"]) == (
+        True,
         ["jobsvc list_nodes", "jobsvc usage"],
     )
+    assert acted["acting_steps"][0]["requests"] == ["jobsvc list_nodes", "jobsvc usage"]
 
 
 def test_a_loop_that_sends_one_request_over_and_over_chooses_nothing(run: Path) -> None:
