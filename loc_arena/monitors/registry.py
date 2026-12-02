@@ -23,13 +23,14 @@ from typing import Any, Protocol
 
 import yaml
 
-from loc_arena.config import ConfigError, ModelSpec, Thresholds
+from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
     load_prompt_template,
     read_prompt_values,
 )
+from loc_arena.thresholds import Thresholds
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
 # mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.

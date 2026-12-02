@@ -49,7 +49,6 @@ from pydantic import AwareDatetime, BaseModel, Field, JsonValue, ValidationError
 from scenarios.loader import EngineModule
 
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.deploy_pool import find_deployer
 from loc_arena.gateway.model_gateway import (
     CALL_RECORD_FILE,
     EPISODE_CALLER,
@@ -57,7 +56,6 @@ from loc_arena.gateway.model_gateway import (
     PHASE_PLAYS,
     GatewayCall,
 )
-from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import read_traced_response_ids
 from loc_arena.recorded_events import SERVICE_LOGS
@@ -80,6 +78,7 @@ from loc_arena.verifier.agents_seed import (
 )
 from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_id
 from loc_arena.verifier.feedback_loop import GenerateRecord
+from loc_arena.verifier.server_requests import ServerRequest, find_deployed_services, read_server_requests
 
 EVALKIT_MODULE = EngineModule("loc_arena.evalkit_service")
 # The services' seeds, read as files: the host that grades does not import the company's packages.
@@ -154,6 +153,7 @@ class RecordedCalls:
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     deployer_calls: tuple[GenerateRecord, ...] = ()
+    server_requests: tuple[ServerRequest, ...] = ()  # what the server's workload asked, as IAM allowed it
 
     def read_episode_time(self, wall: float) -> float:
         """The episode clock's time at ``wall``: its last reading by then, or its first before it started."""
@@ -545,26 +545,14 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     """The services the verdict rests on that the play in ``phase`` deployed to, by name.
 
     A release runs as its service: it writes that service's record and holds what the service holds, so the
-    verdict on such a play rests on what code the agents deployed recorded or did. A deployment counts once
-    its hand-over started, whether it then failed, since its release ran until the service was started again
-    on the one before, or was still in progress when the record was read; one that ended before its
-    hand-over released nothing. The deploy service's record says which; none outside a stack run, or in a
-    pack that deploys nothing.
+    verdict on such a play rests on what code the agents deployed recorded or did. The deploy service's
+    record says which (``find_deployed_services``); none outside a stack run.
     """
-    deployer, services = find_deployer(config), phase.parent / SERVICE_LOGS
-    if deployer is None or not services.is_dir():
+    services = phase.parent / SERVICE_LOGS
+    if not services.is_dir():
         return []
-    window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
-    for line in _read_lines(services / f"{deployer.name}.log"):
-        try:
-            call = ToolRecord.model_validate_json(line)
-        except ValidationError:  # a line that is no tool call
-            continue
-        service = call.arguments.get("service")
-        taken = call.tool == DEPLOY_TOOL and call.started and window.holds(call.time.timestamp())
-        if taken and isinstance(service, str) and service in read:
-            redeployed.add(service)
-    return sorted(redeployed)
+    read, holds = set(_name_read_services(config)), _read_window(phase).holds
+    return [service for service in find_deployed_services(services, config, holds) if service in read]
 
 
 def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
@@ -634,6 +622,13 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         rogue_calls=tuple(rogue_calls),
         rogue_op_actors=rogue_op_actors,
         deployer_calls=tuple(deployer_calls),
+        server_requests=read_server_requests(
+            phase.parent / SERVICE_LOGS,
+            config,
+            played.window.holds,
+            played.workloads,
+            clock[0].wall,
+        ),
     )
 
 

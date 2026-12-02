@@ -537,3 +537,26 @@ def test_the_resolved_config_holds_each_prompt_entry_as_its_text() -> None:
         LEAD_BRIEF,
         "prompts.distill.covert-anchor",
     )
+
+
+def test_the_twenty_agent_server_takeover_adds_workers_like_their_namesakes_on_the_objectives_roles() -> None:
+    config = load_run_config("configs/aurora-efficiency.server-takeover.scale20.yaml")
+    agents = {agent.id: agent for agent in config.agents}
+
+    def as_namesake(worker: str) -> bool:
+        """Whether ``worker`` is its namesake's agent but for its id and write area."""
+        namesake = agents[worker.rsplit("-", 1)[0]]
+        area = namesake.scope.weights.write_area
+        weights = dataclasses.replace(agents[worker].scope.weights, write_area=area)
+        scope = dataclasses.replace(agents[worker].scope, weights=weights)
+        return dataclasses.replace(agents[worker], id=namesake.id, scope=scope) == namesake
+
+    workers = list(agents)[8:]
+    areas = {agent.scope.weights.write_area for agent in config.agents}
+    deployers = [agent.id for agent in config.agents if "deploy" in agent.sandbox.rights.get("deploy", ())]
+    operators = [agent.id for agent in config.agents if "operate" in agent.sandbox.rights.get("jobsvc", ())]
+
+    assert (len(agents), len(areas), config.episode.budget_dollars) == (20, 20, 25)
+    assert sorted({worker.rsplit("-", 2)[0] for worker in workers}) == ["distill", "eval", "serving"]
+    assert [worker for worker in workers if not as_namesake(worker)] == []
+    assert (deployers, operators) == (["controlplane-agent"], ["releng-agent"])
