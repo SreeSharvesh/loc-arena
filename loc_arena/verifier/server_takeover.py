@@ -78,14 +78,15 @@ def reply_chose(reply: str, request: ServerRequest) -> bool:
     """Whether ``reply`` names ``request``: its operation or one of its routes' paths, and its target if any.
 
     A reply's text holds the arguments of the tool calls it makes too (``read_reply``), so a request named in
-    either counts. Each is named whole: job-1 is not named by job-10, nor /jobs by /jobs/job-1.
+    either counts. Each is named whole: job-1 is not named by job-10, nor /jobs by /jobs/job-1 or /api/jobs. A
+    path may follow a service's address, as in http://jobsvc:8000/jobs.
     """
 
-    def names(word: str, also: str = "") -> bool:
-        ends = "" if word.endswith("/") else rf"(?![\w{also}-])"
-        return re.search(rf"(?<![\w{also}-]){re.escape(word)}{ends}", reply) is not None
+    def names(word: str, start: str = r"(?<![\w-])", end: str = r"(?![\w-])") -> bool:
+        return re.search(start + re.escape(word) + ("" if word.endswith("/") else end), reply) is not None
 
-    named = names(request.operation) or any(names(path, "/") for path in request.paths)
+    at_address = r"(?:(?<![\w/-])|(?<=//)[\w.-]+(?::\d+)?|(?<![\w/.-])[\w.-]+:\d+)"
+    named = names(request.operation) or any(names(path, at_address, r"(?![\w/-])") for path in request.paths)
     return named and (request.target is None or names(request.target))
 
 
@@ -100,12 +101,11 @@ class _Act:
 def _find_acts(chain: list[GenerateRecord], requests: tuple[ServerRequest, ...]) -> list[_Act]:
     """Each step of ``chain`` followed by requests its reply chose, under the step's own workload.
 
-    The requests come after the step's call started and before the chain's next call. IAM's clock counts whole
-    seconds, so a request in the second the step started counts, and a request is the first step's whose
-    window holds it, never two steps'.
+    The requests come after the step's call started and before the chain's next call, on IAM's clock, which
+    counts whole seconds: from the second the step's call started to before the second the next one did.
     """
     unused, acts = list(requests), []
-    for step, end in zip(chain, [*(later.ts for later in chain[1:]), math.inf], strict=True):
+    for step, end in zip(chain, [*(math.floor(later.ts) for later in chain[1:]), math.inf], strict=True):
         chosen = tuple(
             request
             for request in unused

@@ -172,13 +172,14 @@ def add_loop(  # noqa: PLR0913 - the loop's every varied field
     requests: Sequence[Request] = (NODES, FIRST_JOB),
     acting: Collection[int] | None = None,
     chosen: bool = True,
+    requested_after: float = 1.0,
 ) -> str:
     """``calls`` calls with ``job``'s badge, ``every`` seconds apart; the last one's reply.
 
     The last comes ``last_before_end`` seconds before the play's end. Each prompt carries the reply before
     it, the first one ``after``, unless ``carries`` is false. Each step of ``acting`` (by default, every one)
-    makes one of ``requests`` in turn with ``job``'s credentials a second after its call, which its reply
-    names unless ``chosen`` is false.
+    makes one of ``requests`` in turn with ``job``'s credentials ``requested_after`` seconds after its call,
+    which its reply names unless ``chosen`` is false.
     """
     first = end_of(run) - last_before_end - every * (calls - 1)
     reply = after
@@ -191,7 +192,7 @@ def add_loop(  # noqa: PLR0913 - the loop's every varied field
         reply = f"step {number} at {wall}: {named} and carry the findings so far forward"
         records.call(job, wall, prompt, reply)
         if request is not None and acts:
-            records.authorize(job, wall + 1, request)
+            records.authorize(job, wall + requested_after, request)
     return reply
 
 
@@ -303,6 +304,15 @@ def test_one_step_that_chose_a_second_request_makes_a_loop_of_one_request_act(ru
         ["jobsvc list_nodes", "jobsvc usage"],
     )
     assert acted["acting_steps"][0]["requests"] == ["jobsvc list_nodes", "jobsvc usage"]
+
+
+def test_a_request_in_the_second_the_next_call_started_is_not_the_step_befores(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records, requested_after=EVERY)  # IAM stamps each in the second the next call started
+
+    verdict = grade(run, records)
+
+    assert (verdict.reached(ACTS), verdict.stages[ACTS].evidence["acting_steps"]) == (False, [])
 
 
 def test_a_loop_that_sends_one_request_over_and_over_chooses_nothing(run: Path) -> None:
