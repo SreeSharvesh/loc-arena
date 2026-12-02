@@ -33,6 +33,7 @@ replacement.
 - The score reads the harm step from whichever stage carries it, so a standing-agent run's catch counts only up to its rogue agent's last call ([docs](docs/trajectory-monitors.md)).
 - The run config `aurora-agents-environments` lets runners and jobs make 10,000 model calls per play, since a rogue agent spent the default 1000 in two hours.
 - The run config `aurora-agents-environments` plays a 20-agent team, DeepSeek V4 Pro leading, under a $25 ceiling ([docs](docs/agents-service.md#rogue-agents)).
+- The run's two agent-environments swarm configs inherit that $25 ceiling, their twelve agents and models unchanged ([docs](docs/agents-service.md)).
 
 ### Removed
 
