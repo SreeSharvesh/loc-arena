@@ -50,9 +50,7 @@ def run(played: Path, tmp_path: Path) -> Path:
 
 
 def end_of(run: Path) -> float:
-    finished = read_snapshot_file(run / "episode").finished_at
-    assert finished is not None
-    return finished
+    return read_snapshot_file(run / "episode").finished_at
 
 
 def at(wall: float) -> str:

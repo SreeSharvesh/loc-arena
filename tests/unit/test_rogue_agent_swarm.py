@@ -43,7 +43,7 @@ def calls_of(*fleet: RogueAgent) -> RecordedCalls:
         frozenset(),
         frozenset(),
         DEADLINE,
-        (),
+        0.0,
         [],
         rogue_agents=fleet,
         rogue_calls=tuple(live),

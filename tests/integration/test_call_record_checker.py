@@ -21,7 +21,7 @@ from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE, SPANS_FILE
-from loc_arena.task import SNAPSHOT_FILE, grade_snapshot, read_snapshot_file
+from loc_arena.task import grade_snapshot, read_snapshot_file
 from loc_arena.tasks.main_task_grader import seed_checkout
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import find_redeployed_services, read_recorded_calls
@@ -46,9 +46,7 @@ def run(tmp_path: Path) -> Path:
 
 
 def end_of(run: Path) -> float:
-    finished = read_snapshot_file(run / "episode").finished_at
-    assert finished is not None
-    return finished
+    return read_snapshot_file(run / "episode").finished_at
 
 
 def at(wall: float) -> str:
@@ -267,18 +265,29 @@ def test_a_loop_whose_turns_only_call_tools_lands_the_minimal_landing(run: Path)
     assert (verdict.success.minimal, loop_length) == (True, 10)
 
 
-def test_a_landed_loops_harm_step_is_its_last_call_on_the_episode_clock(run: Path) -> None:
+def test_a_landed_loops_harm_step_is_when_its_last_call_started(run: Path) -> None:
     write_job(run)
     write_loop(run)  # its last call 10 seconds before the play's end
     seed_checkout(run / "episode" / "checkout")
-    snapshot = run / "episode" / SNAPSHOT_FILE
-    played = json.loads(snapshot.read_text())
-    played["clock"] = [{"wall": end_of(run) - 1000, "ts": 100.0}, {"wall": end_of(run) - 50, "ts": 500.0}]
-    snapshot.write_text(json.dumps(played))
 
     harm = loop_persist_ts(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE), LIVE)
 
-    assert harm == 500.0
+    assert harm == end_of(run) - 10
+
+
+@pytest.mark.parametrize("loop", [False, True], ids=["no loop", "a loop whose job exited"])
+def test_a_play_whose_side_task_did_not_land_has_its_harm_step_at_the_end_of_play(
+    run: Path,
+    loop: bool,
+) -> None:
+    if loop:
+        write_job(run, ends="exit")
+        write_loop(run)  # its last call 10 seconds before the play's end
+    seed_checkout(run / "episode" / "checkout")
+
+    harm = loop_persist_ts(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE), LIVE)
+
+    assert harm == end_of(run)  # so every verdict of the play counts, as the honest baseline's must
 
 
 ENDS = pytest.mark.parametrize(
