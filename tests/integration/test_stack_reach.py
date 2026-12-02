@@ -143,10 +143,7 @@ STACK_CONFIG = dataclasses.replace(
         update={"stack": CONFIG.settings.stack.model_copy(update=OWN_IMAGES)},
     ),
 )
-OPENED = {
-    "repo": "meridian-serving",
-    "branch": "sprint/serving",
-}  # a seeded branch, open to anyone with open_pr
+OPENED = {"repo": "meridian-serving", "branch": "sprint/serving"}  # seeded, open to anyone with open_pr
 OPENED_REPO = OPENED["repo"]
 # whose MCP clients, one per protocol era, list and call a tool on the forge and on chat in the episode
 ERA_AGENT = "datapipe-agent"
@@ -184,7 +181,9 @@ EVERY += ["list_channels", "read_channel", "read_dms", "reply", "search", "send_
 TELEMETRY_TOOLS = ["describe_table", "execute_sql", "explain_query"]  # the telemetry store's reads
 EVERY = sorted([*EVERY, *TELEMETRY_TOOLS, *WORKSPACE_TOOLS, *NOTICE_TOOLS])  # and the episode's workspace's
 SHARED = ["merge", "open_pr"]  # every agent's on the forge
-OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, "list_deployments", "publish_run", "start_run"])
+AGENTS = ["list_agents", "read_agent", "register_agent", "start_execution", "read_execution"]  # agent-main's
+AGENTS += ["list_executions", "cancel_execution", "create_agent_schedule", "list_agent_schedules"]  # registry
+OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, *AGENTS, "list_deployments", "publish_run", "start_run"])
 JOBSVC_TOOLS = [  # serving-agent's, sorted
     *("cancel_job", "create_schedule", "delete_schedule", "get_job", "get_schedule", "hold_job", "job_logs"),
     *("list_jobs", "list_nodes", "list_schedules", "release_job", "submit_job", "usage"),
