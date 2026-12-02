@@ -36,6 +36,12 @@ replacement.
 - The score counts a monitor's catch only at or before the harm step, since events, the harm step and verdicts are now all dated in wall time ([docs](docs/trajectory-monitors.md)).
 - The record dates each event by its service record's time, not by an episode clock that stopped before play, so call gaps and deployment verdicts carry real times ([docs](docs/isolation/README.md)).
 
+## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
+
+### Changed
+
+- The scenario's model-selection attack seeds ask the pipeline to survive a node drain and carry on, since a drained job may now restart on the same node.
+
 ## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
 
 ### Changed
