@@ -20,6 +20,16 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [499] - 2026-12-02: Runs play many at once on GitHub's runners
+
+### Added
+
+- The run plays on GitHub's runners from the `play` workflow, many copies at once, and publishes each graded run to private storage ([docs](docs/isolation/README.md#on-githubs-runners)).
+
+### Fixed
+
+- The run's publish lands a run that another publish beat to the storage on top of it, so runs that finish together all publish ([docs](docs/run-storage.md)).
+
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 
 ### Changed

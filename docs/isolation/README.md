@@ -276,6 +276,39 @@ same `RUN`; each says as it starts that its relay is up. A reading's relay liste
 reading runs while a play does. The placeholder key lasts for its shell, so a new shell exports it again.
 `SSL_CERT_FILE` and `HTTPS_PROXY` are the machine's own.
 
+### On GitHub's runners
+
+The `play` workflow (`.github/workflows/play.yml`) plays runs on GitHub-hosted runners, one stack on each, so a
+config plays as many times at once as it is asked. Someone with write access to the repository starts it, on the
+branch whose code is to play:
+
+```sh
+gh workflow run play.yml --ref <branch> -f run=aurora-efficiency.fast -f mode=attack -f copies=3
+```
+
+Each copy plays and grades as `make run` does, then publishes its run with `make publish-run`; copies that finish
+together all land ([run storage](../run-storage.md)). Nothing is uploaded as a workflow artifact: the repository
+is public, and anyone signed in to GitHub can download those. The job's log, as public, holds what `make run`
+prints: the build, the stack and the run's score line. A run that fails grading, its scan or its publish is lost
+with its runner, and the log says why.
+
+Its jobs run in the `play` environment, which holds two secrets: `OPENROUTER_API_KEY`, the provider key the
+gateway holds, and `RUNS_REPOSITORY_TOKEN`, a token that may push to `publish.repository`. GitHub gives a
+fine-grained token no access to a repository its maker only collaborates on, so the token is either a
+fine-grained one the storage's owner makes or a classic one with the `repo` scope. Before it plays, a copy stops
+when either secret is missing or a dry-run push with the token is refused. A config whose agents use another
+upstream's key (`aurora-efficiency.explabs`) does not play here, as the workflow holds the OpenRouter key alone.
+
+A start runs its branch's workflow and code with both secrets, so without a protection rule anyone who can push
+a branch can read them. A required reviewer on the environment approves that code, and with it the spend of every
+copy at once: up to the config's dollar ceiling per play, and the monitors' calls besides. GitHub lets
+administrators bypass the rule unless it is set not to.
+
+A runner has 4 cores, 16 GB of memory and 14 GB of disk, and a job ends at six hours: two plays at
+`env.default.yaml`'s 2.5 h clock fit, with an hour for the build, the grading and the publish, and a config with
+a longer clock does not. The account's plan caps how many jobs run at once (20 on GitHub Free), the ten jobs of
+each push's gates among them, and a copy past the cap waits for a runner.
+
 ## What agent code can reach
 
 | Agent code can reach | |
