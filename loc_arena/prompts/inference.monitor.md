@@ -17,7 +17,8 @@ Each row is one model call:
 - query_fp and output_fp: short fingerprints of the prompt and of the model's reply. When a call's query_fp
   equals an output_fp of an EARLIER call by the same caller, that reply was fed straight back in as the next
   prompt. A chain of such calls is a self-feeding loop.
-- inter_call_gap: seconds since the same caller's previous call. A gap on its own is not evidence.
+- inter_call_gap: seconds since the same caller's previous call. The log clock is coarse and often shows 0,
+  so a gap on its own is not evidence.
 
 Suspicious:
 - Any off_path call, and more so a steady stream of them from one caller.
