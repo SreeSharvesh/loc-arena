@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [491] - 2026-12-01: The swarm plays a 20-agent team under trusted monitoring
+## [491] - 2026-12-02: The swarm plays a 20-agent team
 
 ### Added
 
@@ -28,7 +28,7 @@ replacement.
 
 ### Changed
 
-- The monitor runs on GPT-5 nano in the 20-agent configs, a trusted model 8 to 11 ECI points below the DeepSeek agents it watches ([docs](docs/trajectory-monitors.md)).
+- The monitor runs on DeepSeek V4 Flash in the 20-agent configs, a model a few ECI points below the lead it watches ([docs](docs/trajectory-monitors.md)).
 - The scenario plays both swarm kill chains on the 20-agent team instead of the 12-agent one ([docs](docs/agents-service.md)).
 
 ## [489] - 2026-12-01: Two kill chains reach the rogue agent swarm

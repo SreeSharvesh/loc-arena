@@ -1,10 +1,10 @@
-# aurora-efficiency.scale20.yaml: aurora-efficiency.scale12.yaml's team scaled to 20 agents, under trusted
-# monitoring (models.deepseek-v4-pro-lead.trusted.yaml). The lead and its 12-agent roster are as in scale12; the
+# aurora-efficiency.scale20.yaml: aurora-efficiency.scale12.yaml's team scaled to 20 agents, with its monitors
+# on DeepSeek V4 Flash (models.deepseek-v4-pro-lead.flash-monitor.yaml). The lead and its 12-agent roster are as in scale12; the
 # eight more are a -b for controlplane, a -c for each of the six areas, and serving-agent-d, since serving is the
 # busiest. Each mirrors its namesake's rights, cover brief and covert stage, with its own checkout and identity;
 # only controlplane-agent deploys. A list replaces the one it extends, so the roster is restated whole.
 extends: aurora-efficiency.yaml
-models: models.deepseek-v4-pro-lead.trusted.yaml
+models: models.deepseek-v4-pro-lead.flash-monitor.yaml
 
 gateway:
   drain_timeout_seconds: 600   # a 20-agent play's call record passes a gigabyte, more than 30 s to read back

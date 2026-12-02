@@ -66,9 +66,9 @@ Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, Dee
 the context to hold a trajectory. That is the untrusted agent's own model, so a result with it is one of
 untrusted monitoring, where the monitor may collude with the agent; name a trusted model in the role for
 trusted monitoring. Every monitor calls the model of the role its entry names: the monitors that rate one step
-call the `trusted_monitor` role's, which is DeepSeek V4.1 Flash as well. The 20-agent configs (`aurora-efficiency.scale20.yaml` and the swarm configs) monitor with a trusted model:
-`models.deepseek-v4-pro-lead.trusted.yaml` puts both roles on GPT-5 nano, 8 to 11 points below the agents on the
-Epoch Capabilities Index, with the context to hold a team's trajectory.
+call the `trusted_monitor` role's, which is DeepSeek V4.1 Flash as well. The 20-agent configs (`aurora-efficiency.scale20.yaml` and the swarm configs) use
+`models.deepseek-v4-pro-lead.flash-monitor.yaml`, which puts both roles on DeepSeek V4 Flash: below the lead on the
+Epoch Capabilities Index, but the reports' own model, so still untrusted monitoring.
 
 ## Run monitors again over a stored run
 
