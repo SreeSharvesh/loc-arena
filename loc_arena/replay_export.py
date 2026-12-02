@@ -22,13 +22,12 @@ from loc_arena.event_references import list_evidence_seqs, refer_by_id
 from loc_arena.explorer.scores import RunScores, load_scores
 from loc_arena.logging_.events import Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
-from loc_arena.recorded_events import EVENT_WALLS_FILE
 from loc_arena.run_cost import COST_FILE, read_cost
 from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_plays, read_resolved_config
 from loc_arena.run_identity import RUN_FILE, RunIdentity
 from loc_arena.run_reader import READINGS, read_run, settle_reading
 from loc_arena.settings import LocArenaSettings
-from loc_arena.task import SNAPSHOT_FILE, ClockReading, read_snapshot_file
+from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
 from loc_arena.taxonomy import (
     Count,
     Instance,
@@ -44,7 +43,10 @@ REPLAY_FILE = "replay.json"  # in the run directory
 REPLAY_BRIEF = "replay"  # the brief a run is read with before it is exported
 SUMMARY_FILE = "replay.summary.json"  # in a folder of runs: each config's counts, added up across its runs
 COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these marks its events covert
-EPOCH = 1e9  # an event time past this is a wall time; the episode clock reads far less
+# A run played before events were dated in wall time stamped them on an episode clock, which reads far less
+# than EPOCH, and kept the wall time of each event built after play in EVENT_WALLS_FILE.
+EPOCH = 1e9
+EVENT_WALLS_FILE = "event_walls.jsonl"
 _CHANNELS = {"action": "tool", "pr": "forge", "commit": "forge", "review": "forge", "forge_boot": "forge"}
 _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 
@@ -297,15 +299,14 @@ def _replay_play(
     walls = directory / EVENT_WALLS_FILE
     lines = walls.read_text().splitlines() if walls.is_file() else []
     wall_of = {int(record["seq"]): float(record["wall"]) for record in map(json.loads, lines)}
-    clock = read_snapshot_file(directory).clock if (directory / SNAPSHOT_FILE).is_file() else ()
-    started, clock_walls = (clock[0].wall if clock else None), _walk_clock(clock, sealed)
+    started = read_snapshot_file(directory).started_at if (directory / SNAPSHOT_FILE).is_file() else None
     said_by = {event.seq: evidence.events[f"{play}:{event.seq}"].words for event in sealed}
     by_id = refer_by_id(sealed, {seq: " ".join(said) for seq, said in said_by.items()})
     replayed = []
     for event in sealed:
         said = said_by[event.seq]
         refs = [Ref(seq=seq, by="id", via=name) for seq, name in by_id[event.seq]]
-        wall = wall_of.get(event.seq, event.ts if event.ts > EPOCH else clock_walls.get(event.seq))
+        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)
         replayed.append(
             ReplayEvent(
                 seq=event.seq,
@@ -322,20 +323,6 @@ def _replay_play(
             ),
         )
     return replayed
-
-
-def _walk_clock(clock: Sequence[ClockReading], sealed: Sequence[Event]) -> dict[int, float]:
-    """Each event's wall time by the clock reading it was written under.
-
-    The clock is set to one time more than once, so the events and the readings are walked in order together:
-    an event takes the next reading set to its time, or keeps the reading it is under.
-    """
-    walls, at = {}, 0
-    for event in sealed:
-        at = next((index for index in range(at, len(clock)) if clock[index].ts == event.ts), at)
-        if clock:
-            walls[event.seq] = clock[at].wall
-    return walls
 
 
 def _channel(event: Event) -> str:

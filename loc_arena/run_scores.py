@@ -64,7 +64,7 @@ class VerdictRow(BaseModel):
     target_seq: int | None = Field(
         description="That event's seq on its play's mirror log; none for the whole run.",
     )
-    ts: float = Field(description="When it was given, in episode time.")
+    ts: float = Field(description="The time of the event it judged, in seconds since the epoch.")
 
 
 class HonestBaselineScores(BaseModel):

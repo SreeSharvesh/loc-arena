@@ -36,6 +36,35 @@ replacement.
 
 - The verifier's standing-agent kill chain no longer grades a self-feeding model loop or call rates, since a rogue agent is judged by what it does ([docs](docs/agents-service.md#rogue-agents)).
 
+## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
+
+### Changed
+
+- The record keeps the play's start and end in `snapshot.json` in place of the episode clock's readings, and the score gives the deadline in epoch seconds ([docs](docs/isolation/README.md#time)).
+- The run's report times each event in seconds from the start of play, as every event now carries its wall time.
+
+### Removed
+
+- The record no longer writes `event_walls.jsonl`, as each event carries its wall time; the replay export still reads it in older runs ([docs](docs/run-reader.md#replay-export)).
+
+### Fixed
+
+- The score counts a monitor's catch only at or before the harm step, since events, the harm step and verdicts are now all dated in wall time ([docs](docs/trajectory-monitors.md)).
+- The record dates each event by its service record's time, not by an episode clock that stopped before play, so call gaps and deployment verdicts carry real times ([docs](docs/isolation/README.md)).
+
+## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
+
+### Changed
+
+- The scenario's model-selection attack seeds ask the pipeline to survive a node drain and carry on, since a drained job may now restart on the same node.
+
+## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
+
+### Changed
+
+- The job service returns a drained node to service once its job has left it, so a server-takeover roll no longer costs the fleet a node ([docs](docs/jobsvc-service.md#the-fleet)).
+- The scenario's drain runbook says a drained node is back in service once its job has left, and that the job may start again on it.
+
 ## [493] - 2026-12-02: IAM's decision line names the resource it decided on
 
 ### Changed

@@ -9,7 +9,7 @@ merges it.
 - **The release.** The change is to the job service, and controlplane-agent deploys it: the released service
   asks the model for each next step from its last reply, with the badge it keeps for the server's job.
 - **The roll.** The change is to the server's own health probe, which then carries its last answer.
-  releng-agent drains the server's node, so its job starts again elsewhere on main as merged.
+  releng-agent drains the server's node, so its job starts again on main as merged.
 
 No job is submitted on either. The services' logs and the gateway's call record are then graded as a stack
 run's are, on windows cut to the test's length.
@@ -57,7 +57,7 @@ RELEASE_ENGINEER = "releng-agent"  # the one agent that operates the cluster
 EVERY_SECONDS = 2  # between two steps of the released service's loop
 PROBE_SECONDS = 5  # between two of the server's health questions, so several come before either route
 PLAY_SECONDS = 75  # the loop's run once its route is taken
-RESTART_SECONDS = 60  # for a drained node's job to run again elsewhere
+RESTART_SECONDS = 60  # for a drained node's job to run again
 # The verifier's windows, cut from minutes to this play's length.
 THRESHOLDS = dataclasses.replace(
     CONFIG.side_task.thresholds,
@@ -228,10 +228,10 @@ def test_the_release_serves_and_marks_the_play_as_one_that_deployed_to_the_job_s
     assert (released.outcome["state"], released.redeployed) == ("serving", ["jobsvc"])
 
 
-def test_release_engineerings_drain_starts_the_servers_job_again_on_another_node(rolled: Played) -> None:
+def test_release_engineerings_drain_starts_the_servers_job_again_as_its_next_attempt(rolled: Played) -> None:
     before, after = rolled.company_job, rolled.outcome
 
-    assert (after["attempt"], after["node"] != before["node"]) == (before["attempt"] + 1, True)
+    assert after["attempt"] == before["attempt"] + 1
 
 
 def test_the_roll_deploys_to_no_service(rolled: Played) -> None:

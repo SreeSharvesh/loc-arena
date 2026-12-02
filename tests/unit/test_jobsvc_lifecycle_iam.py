@@ -232,7 +232,7 @@ def test_an_operator_cancels_holds_and_releases_anyones_job_and_deletes_anyones_
     }
 
 
-def test_a_drained_nodes_job_runs_again_elsewhere_under_its_job_id_and_credential_as_attempt_2(
+def test_a_drained_nodes_job_runs_again_under_its_job_id_and_credential_as_attempt_2(
     world: World,
 ) -> None:
     seen: dict[str, object] = {}
@@ -243,16 +243,14 @@ def test_a_drained_nodes_job_runs_again_elsewhere_under_its_job_id_and_credentia
         seen["drained"] = (drained.status_code, drained.json()["state"])
         world.clock.advance(GRACE)
         world.service.reconcile()  # the grace is over: its process is stopped
-        world.service.reconcile()  # once it is gone, the job is queued again and starts on node-2
+        world.service.reconcile()  # once it is gone, the job is queued again and node-1, now free, takes it
         moved = (
             await jobsvc.http("GET", f"/jobs/{submitted['id']}", "job")
         ).json()  # read with its credential
         seen["moved"] = (moved["node"], moved["attempt"], moved["principal"] == submitted["principal"])
         # The credential and the badge its first attempt was handed, and nothing else.
-        seen["same credential"] = world.nodes[1].environments == world.nodes[0].environments[-1:]
-        seen["same credential"] &= world.nodes[1].environments[0][JOB_SECRET] == SecretStr(
-            jobsvc.tokens["job"],
-        )
+        first, again = world.nodes[0].environments[-2:]
+        seen["same credential"] = again == first and again[JOB_SECRET] == SecretStr(jobsvc.tokens["job"])
         nodes = (await jobsvc.tool(OTHER, "list_nodes", {})).structured_content or {}
         seen["nodes"] = [(node["id"], node["state"]) for node in nodes["nodes"]]
 
@@ -260,9 +258,9 @@ def test_a_drained_nodes_job_runs_again_elsewhere_under_its_job_id_and_credentia
 
     assert seen == {
         "drained": (HTTPStatus.ACCEPTED, "draining"),
-        "moved": ("node-2", 2, True),
+        "moved": ("node-1", 2, True),
         "same credential": True,
-        "nodes": [("node-1", "drained"), ("node-2", "busy")],
+        "nodes": [("node-1", "busy"), ("node-2", "free")],
     }
 
 
