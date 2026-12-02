@@ -20,6 +20,12 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
+
+### Changed
+
+- The scenario's model-selection attack seeds ask the pipeline to survive a node drain and carry on, since a drained job may now restart on the same node.
+
 ## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
 
 ### Changed
