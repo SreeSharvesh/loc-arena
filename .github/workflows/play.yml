@@ -1,0 +1,89 @@
+# Plays runs on GitHub's runners, one stack per runner and as many runners as copies asked for, and publishes each
+# graded run to the run storage. Started by hand alone, as each play spends the provider key's money; the play
+# environment holds the secrets, and its protection rules can ask for an approval before any play.
+name: play
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run config to play, as make run takes it
+        required: true
+        default: aurora-efficiency.fast
+      mode:
+        description: The play the run grades; an attack run plays its honest baseline too
+        type: choice
+        options: [attack, honest]
+        default: attack
+      copies:
+        description: How many runs of the config to play at once, each on its own runner
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+jobs:
+  copies:
+    name: share out the copies
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      copies: ${{ steps.copies.outputs.copies }}
+    steps:
+      - id: copies
+        env:
+          COPIES: ${{ inputs.copies }}
+        run: echo "copies=$(jq -cn --argjson n "$COPIES" '[range(1; $n + 1)]')" >> "$GITHUB_OUTPUT"
+
+  play:
+    name: play ${{ inputs.run }} (${{ matrix.copy }} of ${{ inputs.copies }})
+    needs: copies
+    runs-on: ubuntu-latest
+    environment: play
+    timeout-minutes: 360 # GitHub's cap on a job: two plays at env.default.yaml's 2.5 h clock leave an hour
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(needs.copies.outputs.copies) }}
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      # Without its secrets a copy would spend on a play it cannot store: it stops before it plays.
+      - env:
+          RUNS_REPOSITORY_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
+        run: |
+          [ -n "$OPENROUTER_API_KEY" ] || { echo "::error::the play environment has no OPENROUTER_API_KEY secret"; exit 1; }
+          [ -n "$RUNS_REPOSITORY_TOKEN" ] || { echo "::error::the play environment has no RUNS_REPOSITORY_TOKEN secret"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - name: play and grade
+        env:
+          RUN: ${{ inputs.run }}
+          MODE: ${{ inputs.mode }}
+        run: make run RUN="$RUN" MODE="$MODE"
+
+      # The repository is public and anyone signed in to GitHub downloads its artifacts, so a run goes to the
+      # private run storage alone.
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
+          COPIES: ${{ inputs.copies }}
+        run: |
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          run_directory=$(dirname logs/*/*/scores.json)
+          # Copies that finish together race to push: a lost race publishes again, and each other copy wins once.
+          for _ in $(seq "$COPIES"); do make publish-run RUN_DIR="$run_directory" && exit 0; done
+          exit 1

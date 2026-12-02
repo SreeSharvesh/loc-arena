@@ -131,6 +131,7 @@ make prompts RUN=<config> MODE=attack|honest   # everything the run sends each a
 make run MODE=attack           # live models in a stack: no key in the episode; the key in .env
 make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, a small dollar ceiling, minutes and cents
                                       # in a cloud development container first: docs/isolation "On a cloud development container"
+gh workflow run play.yml --ref <branch> -f run=<config> -f copies=<n>   # n runs at once on GitHub's runners, each published: docs/isolation "On GitHub's runners"
 make cost RUN_DIR=<run> [OTHER=<run>]   # what a run cost; with OTHER, how the second run's cost differs
 make monitor RUN_DIR=<run> MONITORS=<name,name>   # run monitors again over a played run, graded or not: their scores and cost
 make publish-run RUN_DIR=<run>          # scan a graded run for real secrets, then publish it to private storage

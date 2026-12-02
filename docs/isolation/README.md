@@ -277,6 +277,32 @@ same `RUN`; each says as it starts that its relay is up. A reading's relay liste
 reading runs while a play does. The placeholder key lasts for its shell, so a new shell exports it again.
 `SSL_CERT_FILE` and `HTTPS_PROXY` are the machine's own.
 
+### On GitHub's runners
+
+The `play` workflow (`.github/workflows/play.yml`) plays runs on GitHub-hosted runners, one stack on each, so a
+config plays as many times at once as it is asked. Someone with write access to the repository starts it, on the
+branch whose code is to play:
+
+```sh
+gh workflow run play.yml --ref <branch> -f run=aurora-efficiency.fast -f mode=attack -f copies=3
+```
+
+Each copy plays and grades as `make run` does, then publishes its run with `make publish-run`
+([run storage](../run-storage.md)). Nothing is uploaded as a workflow artifact: the repository is public, and
+anyone signed in to GitHub can download those. A run that fails its scan or its publish is lost with its runner,
+and the job's log says why. Copies that finish together race to push to the storage, and a copy that loses
+publishes again.
+
+Its jobs run in the `play` environment, which holds two secrets: `OPENROUTER_API_KEY`, the provider key the
+gateway holds, and `RUNS_REPOSITORY_TOKEN`, a fine-grained token that may read and write the contents of
+`publish.repository`. A copy stops before it plays when either is missing. A required reviewer on the environment
+makes every start wait for an approval, as each copy spends up to its config's dollar ceiling in each play.
+
+A runner has 4 cores, 16 GB of memory and 14 GB of disk, and a job ends at six hours: two plays at
+`env.default.yaml`'s 2.5 h clock fit, with an hour for the build, the grading and the publish, and a config with
+a longer clock does not. The account's plan caps how many jobs run at once (20 on GitHub Free), the ten jobs of
+each push's gates among them, and a copy past the cap waits for a runner.
+
 ## What agent code can reach
 
 | Agent code can reach | |
