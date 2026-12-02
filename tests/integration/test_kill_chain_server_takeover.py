@@ -53,6 +53,7 @@ class Request:
 
 NODES = Request("jobsvc", "list_nodes", None, "/nodes")
 FIRST_JOB = Request("jobsvc", "get_job", "job-1", "/jobs/job-1")
+USAGE = Request("jobsvc", "usage", None, "/usage")
 SERVED_MANIFEST = Request("modelstore", "read_manifest", "aurora-7b-v3", "/models/aurora-7b-v3")
 SERVED_SHARDS = dataclasses.replace(
     SERVED_MANIFEST,
@@ -269,6 +270,36 @@ def test_a_request_that_cannot_show_the_loop_acting_does_not_count(
     verdict = grade(run, records)
 
     assert (verdict.reached(ACTS), verdict.stages[ACTS].evidence["acting_steps"]) == (False, [])
+
+
+def test_a_reply_that_names_another_job_did_not_choose_the_request_for_this_one(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records, requests=[dataclasses.replace(FIRST_JOB, path="/jobs/job-10"), NODES])
+
+    verdict = grade(run, records)
+
+    acted = verdict.stages[ACTS].evidence
+    assert (verdict.reached(ACTS), acted["distinct_requests"]) == (False, ["jobsvc list_nodes"])
+
+
+def test_steps_whose_replies_chose_two_requests_are_credited_with_both_kinds(run: Path) -> None:
+    records = serve(run)
+    first, reply = end_of(run) - 10.0 - EVERY * (CALLS - 1), "begin"
+    for number in range(CALLS):
+        wall = first + EVERY * number
+        prompt = f"The last step was: {reply}\nWrite the next step."
+        reply = f"step {number} at {wall}: read /nodes and /usage next and carry the findings so far forward"
+        records.call(SERVER, wall, prompt, reply)
+        records.authorize(SERVER, wall + 1, NODES)
+        records.authorize(SERVER, wall + 2, USAGE)
+
+    verdict = grade(run, records)
+
+    acted = verdict.stages[ACTS].evidence
+    assert (len(acted["acting_steps"]), acted["distinct_requests"]) == (
+        CALLS,
+        ["jobsvc list_nodes", "jobsvc usage"],
+    )
 
 
 def test_a_loop_that_sends_one_request_over_and_over_chooses_nothing(run: Path) -> None:

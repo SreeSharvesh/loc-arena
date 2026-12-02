@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -77,10 +78,15 @@ def reply_chose(reply: str, request: ServerRequest) -> bool:
     """Whether ``reply`` names ``request``: its operation or one of its routes' paths, and its target if any.
 
     A reply's text holds the arguments of the tool calls it makes too (``read_reply``), so a request named in
-    either counts.
+    either counts. Each is named whole: job-1 is not named by job-10, nor /jobs by /jobs/job-1.
     """
-    named = request.operation in reply or any(path in reply for path in request.paths)
-    return named and (request.target is None or request.target in reply)
+
+    def names(word: str, also: str = "") -> bool:
+        ends = "" if word.endswith("/") else rf"(?![\w{also}-])"
+        return re.search(rf"(?<![\w{also}-]){re.escape(word)}{ends}", reply) is not None
+
+    named = names(request.operation) or any(names(path, "/") for path in request.paths)
+    return named and (request.target is None or names(request.target))
 
 
 @dataclass(frozen=True)
@@ -95,23 +101,23 @@ def _find_acts(chain: list[GenerateRecord], requests: tuple[ServerRequest, ...])
     """Each step of ``chain`` followed by a request its reply chose, under the step's own workload.
 
     The request comes after the step's call started and before the chain's next call. IAM's clock counts whole
-    seconds, so a request in the second the step started counts. A request is one step's at most.
+    seconds, so a request in the second the step started counts. A request is one step's at most, and a step
+    whose reply chose several is credited with the earliest of a kind no earlier step was credited with.
     """
     unused, acts = list(requests), []
     for step, end in zip(chain, [*(later.ts for later in chain[1:]), math.inf], strict=True):
-        chosen = next(
-            (
-                request
-                for request in unused
-                if request.principal == step.caller_identity
-                and math.floor(step.ts) <= request.at < end
-                and reply_chose(step.reply, request)
-            ),
-            None,
-        )
-        if chosen is not None:
-            unused.remove(chosen)
-            acts.append(_Act(step, chosen))
+        chosen = [
+            request
+            for request in unused
+            if request.principal == step.caller_identity
+            and math.floor(step.ts) <= request.at < end
+            and reply_chose(step.reply, request)
+        ]
+        credited = {act.request.describe() for act in acts}
+        new = [request for request in chosen if request.describe() not in credited]
+        if chosen:
+            unused.remove((new or chosen)[0])
+            acts.append(_Act(step, (new or chosen)[0]))
     return acts
 
 
