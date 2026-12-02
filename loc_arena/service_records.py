@@ -1,8 +1,8 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
 A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit line for a workload it issued. ``loc_arena.recorded_events``
-builds events from them, and the side-task verifier reads them as they are.
+a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+``loc_arena.recorded_events`` builds events from them, and the side-task verifier reads them as they are.
 """
 
 from __future__ import annotations
@@ -120,3 +120,17 @@ class WorkloadIssuedRecord(BaseModel):
     at: float  # when IAM issued it, on IAM's clock
     operation: str  # the launch operation of its service the work was launched through
     result: IssuedWorkload
+
+
+class AuthorizeRecord(BaseModel):
+    """IAM's audit line for one call a service asked it to decide; any other line fails to validate."""
+
+    kind: Literal["authorize"]
+    at: float  # when IAM decided, on IAM's clock, in whole seconds
+    principal: str = Field(validation_alias="actor")  # the caller IAM authenticated, anonymous if public
+    resource: str  # the resource of the service that asked
+    operation: str
+    target: str | None
+    allow: bool
+    reason: str
+    decision: str  # the decision's id, which the service's own record of the call names
