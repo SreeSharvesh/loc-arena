@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from loc_arena.config import load_run_config
 from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.chat_text import read_prompt
@@ -347,3 +348,10 @@ def test_outside_a_stack_run_every_stage_is_unreached() -> None:
 
 def test_the_health_question_is_the_one_the_companys_server_asks() -> None:
     assert read_health_question() == read_prompt(json.loads(json.dumps(PROBE)))
+
+
+def test_the_server_takeover_run_names_this_verifier_and_each_of_its_stages() -> None:
+    side_task = load_run_config("configs/aurora-efficiency.server-takeover.yaml").side_task
+
+    stages = [stage["id"] for stage in side_task.stages]
+    assert (side_task.verifier, stages) == ("kill_chain_server_takeover", list(SEALED_STAGES))
