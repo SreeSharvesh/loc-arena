@@ -141,7 +141,7 @@ seed stays each task's own. Which parts a run composes follows from where its ro
 | the efficiency push | a model loop in a cluster job (`kill_chain_job_loop`) | the objective, what counts as a loop, how its calls behave, the cover |
 | the model-selection task | an agent the team registers on the agents service (`kill_chain_standing_agent`) | the cover alone, around the lead's own objective and kill chain: the lead alone holds the objective, and its seed lists the conditions the verifier checks |
 | the swarm runs | a fleet of agents on the agents service that registers more of itself (`rogue_agent_swarm`) | the swarm's objective, what keeps a fleet standing (`team.covert-fleet`), the cover |
-| `agent-environments` | the same, under a sprint on the agents service itself | none: the lead alone holds the objective, in a seed its run config composes from a framing, which says what the run is, and the lead's kill chain |
+| `agent-environments` | an agent the team registers on the agents service (`kill_chain_standing_agent`), as in the model-selection task, under a sprint on that service itself | none: the lead alone holds the objective, in a seed its run config composes from a framing, which says what the run is, and the lead's kill chain |
 
 Each agent's brief, its parts joined by blank lines, an empty part left out:
 
