@@ -330,8 +330,9 @@ def _push(settings: PublishSettings, clone: Path) -> None:
     try:
         _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
     except PublishError as error:
-        # git's word for a push behind the branch; a refusal of the storage's own is "[remote rejected]"
-        if "[rejected]" in str(error):
+        # beaten, a push is "[rejected]", or "[remote rejected]" if both land at once: the branch tells
+        tip = _run(settings, "git", "-C", clone, "ls-remote", "origin", f"refs/heads/{settings.branch}")
+        if tip.split()[:1] != [_run(settings, "git", "-C", clone, "rev-parse", "HEAD^").strip()]:
             raise PushRejectedError(str(error)) from error
         raise
 

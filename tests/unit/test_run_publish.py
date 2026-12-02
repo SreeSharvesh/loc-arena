@@ -397,24 +397,32 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
         publish_run(run_bundle, LABEL, settings, [])
 
 
-def test_a_publish_that_another_beats_to_the_storage_files_its_run_on_top(
+@pytest.mark.parametrize(
+    ("hook", "then"),
+    [
+        ("post-checkout", "exit 0"),  # the other lands after the clone: git rejects the push as behind
+        ("pre-receive", "exit 1"),  # the other lands as the push is received: the storage refuses it
+    ],
+)
+def test_a_publish_that_another_beats_to_the_storage_files_its_run_on_top(  # noqa: PLR0913
     tmp_path: Path,
     storage: str,
     run_bundle: Path,
     monkeypatch: pytest.MonkeyPatch,
+    hook: str,
+    then: str,
 ) -> None:
     hooks = tmp_path / "hooks"
     hooks.mkdir()
-    landing = (
-        hooks / "post-checkout"
-    )  # git runs it after each clone: the first lands another run on the storage
+    landing = hooks / hook  # its first run lands another run on the storage
     landing.write_text(
         f"""#!/bin/sh
 [ -e "{tmp_path}/landed" ] && exit 0
 touch "{tmp_path}/landed"
-unset $(git rev-parse --local-env-vars)
+unset $(git rev-parse --local-env-vars) GIT_QUARANTINE_PATH
 git clone -q "{storage}" "{tmp_path}/other" && cd "{tmp_path}/other" && mkdir -p runs/other &&
 echo '{{}}' > runs/other/scores.json && git add runs && git commit -qm other && git push -q origin HEAD:main
+{then}
 """,
     )
     landing.chmod(0o755)
@@ -425,3 +433,20 @@ echo '{{}}' > runs/other/scores.json && git add runs && git commit -qm other && 
 
     filed = git("--git-dir", storage.removeprefix("file://"), "ls-tree", "-r", "--name-only", "main", "runs")
     assert {"runs/other/scores.json", f"{LABEL.directory}/scores.json"} <= set(filed.split())
+
+
+def test_a_push_the_storage_refuses_fails_the_publish(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    (hooks / "pre-receive").write_text("#!/bin/sh\nexit 1\n")
+    (hooks / "pre-receive").chmod(0o755)
+    (tmp_path / "gitconfig").write_text(f"[core]\n\thooksPath = {hooks}\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+
+    with pytest.raises(PublishError, match="pre-receive hook declined"):
+        publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
