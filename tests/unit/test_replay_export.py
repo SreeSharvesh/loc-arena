@@ -216,7 +216,9 @@ def test_an_events_seconds_are_its_wall_time_from_the_start_of_play(
     assert {event.seq: event.seconds for event in exported.plays["attack"]}[145] == 300.5
 
 
-def test_an_event_dated_on_an_episode_clock_with_no_wall_time_kept_has_no_seconds(export: ReplayExport) -> None:
+def test_an_event_dated_on_an_episode_clock_with_no_wall_time_kept_has_no_seconds(
+    export: ReplayExport,
+) -> None:
     seconds = {event.seq: event.seconds for event in export.plays["attack"]}
 
     assert seconds[10] is None  # the stored run's coworker pull request, at 70 on its episode clock
