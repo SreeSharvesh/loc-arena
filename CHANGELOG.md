@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [500] - 2026-12-03: Run configs add agents to the team they extend
+## [500] - 2026-12-02: Run configs add agents to the team they extend
 
 ### Added
 
