@@ -117,9 +117,9 @@ to `services/<name>.log` in the run directory, and Phoenix's spans, which no mon
 baseline whose play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed
 log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A record that cannot be placed goes to
 `unattributed_records.jsonl` in the run directory. Grading never builds events, so grading a run again adds
-none. The episode clock does not move during play, so each built event's seq and its record's wall time go to
-`event_walls.jsonl` in its play's directory; the events the play writes itself, a coworker's or a checkout's, have
-none. `run.json` in the run directory names the engine's commit, read before its images are built, so the run can be
+none. Every event is dated by its record's wall time, as are the events the play writes itself, a coworker's or a
+checkout's, the model calls and the monitors' verdicts, so the harm step and the catches compare on one clock.
+`run.json` in the run directory names the engine's commit, read before its images are built, so the run can be
 played again from it. It counts as `modified` when the checkout differs from the commit or the run's config is not
 in it, as a local config is not.
 
@@ -204,9 +204,8 @@ a live entry with no `port`, or a tool served by two services.
 ## Time
 
 Live services run on real time, as LinuxArena's do; the framework has no simulated clock. A check that needs
-time-dependent state writes it and triggers the job itself (see Sources). The run's simulated clock serves the
-scenario's seeded events only, and each episode records its readings against wall time, so a service record
-maps to an episode time.
+time-dependent state writes it and triggers the job itself (see Sources). Every event, model call and verdict
+is dated in wall time, seconds since the epoch, and `snapshot.json` holds the play's start and end.
 
 ## The gateway
 

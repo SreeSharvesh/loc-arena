@@ -114,8 +114,8 @@ def test_a_copied_run_keeps_its_place_by_when_it_finished_playing(
             "sealed_path": "s",
             "mirror_path": "m",
             "checkout": "c",
-            "deadline_ts": 1.0,
             "mode": "attack",
+            "started_at": 1.0,
         }
         snapshot["finished_at"] = finished
         (bundle / "episode").mkdir()
@@ -132,7 +132,7 @@ def test_a_run_whose_snapshot_holds_no_real_time_is_placed_by_its_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     damaged = _graded_bundle(tmp_path, "run-x", written=2_000.0)
-    snapshot = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "deadline_ts": 1.0, "mode": "attack"}
+    snapshot = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "mode": "attack", "started_at": 1.0}
     (damaged / "episode").mkdir()
     (damaged / "episode" / "snapshot.json").write_text(json.dumps({**snapshot, "finished_at": "nan"}))
 

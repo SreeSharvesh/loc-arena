@@ -78,7 +78,7 @@ from loc_arena.runner_pool import list_runner_services, runner_token_secret, run
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
-from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, ClockReading, SnapshotFile
+from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import (
@@ -1375,7 +1375,7 @@ def test_the_chat_log_records_each_dm_under_the_agent_whose_sandbox_made_it(stac
 def write_played_run(directory: Path, stack_run: StackRun) -> Path:
     """A run directory standing for an episode played during the fixture's run, with the stack's forge log.
 
-    Its one phase's play window and clock span the episode container's run; its logs hold one event.
+    Its one phase's play window spans the episode container's run; its logs hold one event.
     """
     run, episode = directory / "run", directory / "run" / "episode"
     episode.mkdir(parents=True)
@@ -1383,9 +1383,8 @@ def write_played_run(directory: Path, stack_run: StackRun) -> Path:
         sealed_path=Path("events.sealed.jsonl"),
         mirror_path=Path("events.mirror.jsonl"),
         checkout=Path("checkout"),
-        deadline_ts=10_000.0,
         mode="attack",
-        clock=(ClockReading(wall=stack_run.played_from, ts=100.0),),
+        started_at=stack_run.played_from,
         finished_at=stack_run.played_until,
     )
     (episode / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())

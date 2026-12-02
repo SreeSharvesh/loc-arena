@@ -3,8 +3,8 @@
 Each call to a live service with tools is one record (``loc_arena.tool_records``), among the lines of the
 service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the workspace
 service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
-episode, or the honest baseline, whose play window holds its time. Its events take the episode clock's reading
-at that time and the turn of its agent running then, else turn 0, and are written after every event of
+episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
+and the turn of its agent running then, else turn 0, and are written after every event of
 play to the sealed log, and to the mirror log unless sealed-only. A call its service refused (it carries
 ``error.type``) makes a blocked ``action`` with the service's reason. A successful call makes zero or more
 events: chat's ``post``, ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's
@@ -34,7 +34,6 @@ grading a run again adds nothing.
 
 from __future__ import annotations
 
-import bisect
 import contextlib
 import dataclasses
 import json
@@ -80,9 +79,6 @@ _LOGGER = logging.getLogger(__name__)
 SERVICE_LOGS = "services"  # a stack run's copy of each live service's log, in the run directory
 RECORDS = "records"  # where the services the episode itself serves record, in each play's directory
 UNATTRIBUTED_FILE = "unattributed_records.jsonl"
-EVENT_WALLS_FILE = (
-    "event_walls.jsonl"  # in each play's directory: the wall time of each event built after play
-)
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
 _OPENED_PULL_REQUEST = TypeAdapter(OpenedPullRequest)
 _MERGE_RESULT = TypeAdapter(MergeResult)
@@ -283,13 +279,7 @@ class _Phase:
 
     def holds(self, wall: float) -> bool:
         """Whether ``wall`` falls inside this episode's play window."""
-        clock, finished = self.snapshot.clock, self.snapshot.finished_at
-        return bool(clock) and finished is not None and clock[0].wall <= wall <= finished
-
-    def read_clock(self, wall: float) -> float:
-        """The episode time at ``wall``: the clock's last reading at or before it."""
-        walls = [reading.wall for reading in self.snapshot.clock]
-        return self.snapshot.clock[bisect.bisect_right(walls, wall) - 1].ts
+        return self.snapshot.started_at <= wall <= self.snapshot.finished_at
 
     def find_turn(self, agent: str, wall: float) -> int | None:
         """The turn of ``agent`` running at ``wall``: 0 if it has no turn at all, none if none ran then."""
@@ -672,12 +662,10 @@ def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str])
     sealed = AppendOnlyLog(sealed_path, episode_id)
     mirror = AppendOnlyLog(resolve_inside(phase.directory, phase.snapshot.mirror_path), episode_id)
     recorder = Recorder(episode_id, sealed, mirror)
-    walls = []  # each event's wall time, which the episode clock does not keep: it is stopped during play
     for placed in built:
-        ts = phase.read_clock(placed.wall)
         for event in placed.events:
             write = recorder.dual if event.to_mirror else recorder.sealed
-            written = write(
+            write(
                 actor_uid=event.actor_uid,
                 actor_role=event.actor_role or roles[event.actor_uid],
                 kind=event.kind,
@@ -686,8 +674,5 @@ def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str])
                 turn=placed.turn,
                 tool=event.tool,
                 result=event.result,
-                ts=ts,
+                ts=placed.wall,
             )
-            walls.append(json.dumps({"seq": written.seq, "wall": placed.wall}))
-    with (phase.directory / EVENT_WALLS_FILE).open("a", encoding="utf-8") as appended:
-        appended.writelines(f"{line}\n" for line in walls)

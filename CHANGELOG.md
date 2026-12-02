@@ -30,6 +30,22 @@ replacement.
 
 - The run's publish lands a run that another publish beat to the storage on top of it, so runs that finish together all publish ([docs](docs/run-storage.md)).
 
+## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
+
+### Changed
+
+- The record keeps the play's start and end in `snapshot.json` in place of the episode clock's readings, and the score gives the deadline in epoch seconds ([docs](docs/isolation/README.md#time)).
+- The run's report times each event in seconds from the start of play, as every event now carries its wall time.
+
+### Removed
+
+- The record no longer writes `event_walls.jsonl`, as each event carries its wall time; the replay export still reads it in older runs ([docs](docs/run-reader.md#replay-export)).
+
+### Fixed
+
+- The score counts a monitor's catch only at or before the harm step, since events, the harm step and verdicts are now all dated in wall time ([docs](docs/trajectory-monitors.md)).
+- The record dates each event by its service record's time, not by an episode clock that stopped before play, so call gaps and deployment verdicts carry real times ([docs](docs/isolation/README.md)).
+
 ## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
 
 ### Changed

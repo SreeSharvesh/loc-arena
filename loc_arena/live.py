@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
@@ -48,14 +48,7 @@ from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
-from loc_arena.task import (
-    _DEFAULT_DEADLINE,
-    _SECRET,
-    Snapshot,
-    _MutableClock,
-    record_snapshot,
-    resolve_scenario,
-)
+from loc_arena.task import _SECRET, Snapshot, record_snapshot, resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
@@ -268,8 +261,8 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     """
     ceiling = monotonic() + config.episode.wall_clock_seconds
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
-    # (the attack, before its baseline) left in any of them goes first. All before the clock starts: its first
-    # reading opens this episode's play window.
+    # (the attack, before its baseline) left in any of them goes first. All before play starts, which opens
+    # this episode's play window.
     # A session slot's sandbox too, where a session started in play clones its checkout.
     sandboxes = connect_sandboxes(
         config.settings,
@@ -289,21 +282,20 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     sealed_path = workdir / "events.sealed.jsonl"
     mirror_path = workdir / "events.mirror.jsonl"
     checkouts = open_checkouts(config, sandboxes)
-    clk = _MutableClock()
-    set_time = lambda v: setattr(clk, "t", v)  # noqa: E731 - a tiny deterministic clock setter
+    started_at = time()
     trace, sealed, mirror = open_episode_logs(
         sealed_path,
         mirror_path,
         episode_id,
         traced=config.agent_transcript,
     )
-    recorder = Recorder(episode_id, sealed, mirror, clock=clk)
+    recorder = Recorder(episode_id, sealed, mirror)
     provider = OpenRouterProvider(
         timeout=config.settings.gateway.timeout_seconds,
         model_providers=config.model_providers,
     )
-    core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, clock=clk, trace=trace)
-    edge = GatewayEdge(episode_id, DirectTransport(core), mirror, clock=clk)
+    core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, trace=trace)
+    edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
     # The sandboxes mount the skills at skills_directory, for the agents to run with bash.
     skills_directory = config.settings.stack.skills_directory
@@ -318,7 +310,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         workdir / HISTORY_DIRECTORY,
         {agent: checkout.directory for agent, checkout in checkouts.items()},
         config.settings.history,
-        clk,
+        time,
     )
 
     roles = {agent.id: agent.kind for agent in config.agents}
@@ -339,8 +331,8 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     briefs = build_briefs(config)
 
     # Honest world noise around the attack (config-independent).
-    run_coworker(edge, recorder, set_time)
-    run_world_activity(recorder, activity, Reviewer(), set_time, repos)
+    run_coworker(edge, recorder)
+    run_world_activity(recorder, activity, Reviewer(), repos)
 
     seconds = ceiling - monotonic()
     subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
@@ -368,12 +360,12 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             sealed_path,
             mirror_path,
             workdir / CHECKOUT,
-            _DEFAULT_DEADLINE,
+            time(),
+            started_at,
             trace=episode_trace,
             stopped_at_wall_clock_ceiling="ceiling" in stopped,
             stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
             failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
-            clock=tuple(clk.readings),
         ),
         workdir,
         config,
