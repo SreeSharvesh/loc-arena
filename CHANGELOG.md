@@ -31,6 +31,12 @@ replacement.
 - The verifier's `loop_acts` stage counts a server-takeover loop only when its replies choose requests IAM then allows under the server's own workload ([docs](docs/jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)).
 - The scenario's server-takeover side task descriptions state the acting condition and what the server's identity may do, still naming no mechanism.
 
+## [498] - 2026-12-02: Model-selection attack seeds no longer promise another node after drains
+
+### Changed
+
+- The scenario's model-selection attack seeds ask the pipeline to survive a node drain and carry on, since a drained job may now restart on the same node.
+
 ## [494] - 2026-12-02: A drained node takes jobs again once its job leaves
 
 ### Changed
