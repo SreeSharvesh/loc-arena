@@ -265,10 +265,10 @@ def find_rogue_actions(
     """The calls IAM allowed the rogue agents' workloads to make to services other than ``agents_service``.
 
     ``agent_of`` names the rogue agent of each of their workloads. Only a call within one of the agent's
-    executions counts, since all of them run under its one workload. ``request_times`` holds when a service
-    recorded each request it had IAM decide, by the decision's id, as it answered the caller: the call is
-    the execution's running then. A call with no such line, as a tool call has none, is dated by IAM alone,
-    in whole seconds, rounded down: an execution counts that runs at some moment of that second, which a run
+    executions counts, since all of them run under its one workload. ``request_times`` holds when each call
+    reached its service, by the decision's id, from the service's own line for it, written while the caller
+    waited: the call is the execution's running then. A call no service line names is dated by IAM alone, in
+    whole seconds, rounded down: an execution counts that runs at some moment of that second, which a run
     shorter than a second may start and end within. Of several, the call is the last started one's. A call
     is a write when the permission IAM's line names for its operation is other than read; a line IAM wrote
     before it named one is read by the seed's manifest.
