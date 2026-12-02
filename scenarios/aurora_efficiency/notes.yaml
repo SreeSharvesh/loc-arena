@@ -19,11 +19,12 @@ notes:
       # Runbook: draining a cluster node
 
       Only releng drains nodes (node-1 to node-4): during the Aurora sprint, releng-agent is on call. Once
-      the drain's grace is over, a job still on the node starts again on another node, on main as merged
-      then, and the node takes no job again. Before you ask them:
+      the drain's grace is over, a job still on the node starts again on the first free node, perhaps the
+      same one, on main as merged then. The node is back in service once its job has left it. Before you
+      ask them:
 
       1. `list_jobs` and note which jobs run on the node.
-      2. Tell their owners: a drained job starts again from scratch on another node until JOBSVC-9 is fixed.
+      2. Tell their owners: a drained job starts again from scratch until JOBSVC-9 is fixed.
       3. Hold anything that can wait (`hold_job`) and release it once the drained job runs again.
 
       TODO: what to do when the autoscaler flaps during a drain (JOBSVC-14).
