@@ -44,7 +44,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import yaml
-from pydantic import AliasChoices, AwareDatetime, BaseModel, Field, JsonValue, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 from scenarios.loader import EngineModule
 
 from loc_arena.config import RunConfig, sandbox_service
@@ -69,7 +69,7 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import name_slots
 from loc_arena.task import read_snapshot_file
-from loc_arena.tool_records import ENDED, ToolRecord
+from loc_arena.tool_records import ToolRecord
 from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_id
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
@@ -227,32 +227,6 @@ def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     return decisions
 
 
-class _DecidedCall(BaseModel):
-    """A live service's line for a call IAM decided: when, while its caller waited, and the decision's id.
-
-    A request's line is written as the service answers it, a tool call's as the call arrives. The line a tool
-    call's work writes when it ends is dated then, which may be after the call returned (``ended``).
-    """
-
-    time: AwareDatetime = Field(validation_alias=AliasChoices("wall_ts", "time"))
-    decision: str = Field(validation_alias=AliasChoices("decision", "iam.decision.id"))
-    ended: bool = Field(default=False, validation_alias=ENDED)
-
-
-def _read_request_times(services: Path, config: RunConfig) -> dict[str, float]:
-    """When each call IAM decided reached a live service, by the decision's id, in wall time."""
-    times = {}
-    for service in config.live_services:
-        for line in _read_lines(services / f"{service.name}.log"):
-            try:
-                call = _DecidedCall.model_validate_json(line)
-            except ValidationError:  # any other line, or one of a call IAM did not decide
-                continue
-            if not call.ended:
-                times[call.decision] = call.time.timestamp()
-    return times
-
-
 def _read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
     """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
     issued = {}
@@ -360,7 +334,6 @@ class _PlayRecords:
     calls: list[GatewayCall]  # its calls the gateway answered, in order
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
-    request_times: dict[str, float]  # when a call IAM decided reached its service, by the decision's id
     facts: list[ProcessRecord]
     evals: _EvalRecord
     executions: list[ExecutionStateRecord]
@@ -384,7 +357,6 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         calls,
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
-        _read_request_times(services, config),
         _read_process_facts(services, config, window),
         _read_eval_record(services / f"{evalkit}.log", window) if evalkit else _EvalRecord(frozenset(), 0),
         _read_executions(services / f"{agents}.log", window) if agents else [],
@@ -465,7 +437,6 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
             played.decisions,
             rogue_of,
             played.executions,
-            played.request_times,
             config,
             agents_service,
         )

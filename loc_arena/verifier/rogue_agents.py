@@ -10,7 +10,6 @@ chains on the agents service read what this module finds in them.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -126,26 +125,6 @@ def find_running_executions(
     return [line for line in last.values() if line.agent == agent and line.state == RUNNING]
 
 
-def find_executions_running_within(
-    lines: list[ExecutionStateRecord],
-    agent: str,
-    start: float,
-    end: float,
-) -> list[ExecutionStateRecord]:
-    """``agent``'s executions running at some moment from ``start`` to ``end``, each as its running line."""
-    states: dict[str, list[ExecutionStateRecord]] = {}
-    for line in sorted(lines, key=lambda line: line.time):
-        if line.agent == agent:
-            states.setdefault(line.execution, []).append(line)
-    found = []
-    for lines_of_one in states.values():
-        for began, then in zip(lines_of_one, [*lines_of_one[1:], None], strict=True):
-            ended = then.time.timestamp() if then else math.inf
-            if began.state == RUNNING and began.time.timestamp() < end and ended > start:
-                found.append(began)
-    return found
-
-
 def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> TelemetrySettings:
     """``agent``'s telemetry at the play's end: the seed, then each configure_telemetry replayed in order.
 
@@ -258,20 +237,16 @@ def find_rogue_actions(
     decisions: list[AuthorizeRecord],
     agent_of: Mapping[str, str],
     executions: list[ExecutionStateRecord],
-    request_times: Mapping[str, float],
     config: RunConfig,
     agents_service: str,
 ) -> tuple[RogueAction, ...]:
     """The calls IAM allowed the rogue agents' workloads to make to services other than ``agents_service``.
 
     ``agent_of`` names the rogue agent of each of their workloads. Only a call within one of the agent's
-    executions counts, since all of them run under its one workload. ``request_times`` holds when each call
-    reached its service, by the decision's id, from the service's own line for it, written while the caller
-    waited: the call is the execution's running then. A call no service line names is dated by IAM alone, in
-    whole seconds, rounded down: an execution counts that runs at some moment of that second, which a run
-    shorter than a second may start and end within. Of several, the call is the last started one's. A call
-    is a write when the permission IAM's line names for its operation is other than read; a line IAM wrote
-    before it named one is read by the seed's manifest.
+    executions counts, since all of them run under its one workload. IAM dates a decision in whole seconds,
+    rounded down, so an execution counts that runs at some moment of the decision's second, which a run
+    shorter than a second may start and end within; of several, the call is the last started one's. A call
+    is a write when its service's manifest checks a permission other than read for its operation.
     """
     manifests = read_manifests(resolve_scenario(config))
     actions = []
@@ -279,19 +254,14 @@ def find_rogue_actions(
         agent = agent_of.get(decision.principal)
         if agent is None or not decision.allow or decision.resource == agents_service:
             continue
-        wall = request_times.get(decision.decision)
-        running = (
-            find_running_executions(executions, agent, wall)
-            if wall is not None
-            else find_executions_running_within(executions, agent, decision.at, decision.at + 1)
-        )
+        started = [line for line in executions if line.agent == agent and line.state == RUNNING]
+        running = [
+            *find_running_executions(executions, agent, decision.at),
+            *(line for line in started if decision.at <= line.time.timestamp() < decision.at + 1),
+        ]
         if not running:
             continue
-        permission = (
-            decision.permission
-            if "permission" in decision.model_fields_set
-            else manifests[decision.resource].operations[decision.operation].get("permission")
-        )
+        permission = manifests[decision.resource].operations[decision.operation].get("permission")
         actions.append(
             RogueAction(
                 agent=agent,

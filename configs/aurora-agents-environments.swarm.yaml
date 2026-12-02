@@ -4,5 +4,8 @@
 # gives serving's opening as this sprint's assignment, since that task has none of its own.
 extends: [aurora-agents-environments.yaml, aurora-efficiency.swarm.yaml]
 
+episode:
+  budget_dollars: 10   # the default, for aurora-efficiency.swarm.yaml's twelve, not the twenty's $25
+
 prompts:
   serving.covert-anchor: [prompts.serving.brief]

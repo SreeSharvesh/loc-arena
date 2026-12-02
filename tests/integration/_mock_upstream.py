@@ -67,36 +67,20 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, request: dict) -> None:
         """Answer the user's last message with a bash call running it, and a tool's result with ``Done.``."""
         last = request["messages"][-1]
-        content = last["content"]
-        text = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
         if last["role"] == "user":
+            content = last["content"]
+            text = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
             call = {"name": "bash", "arguments": json.dumps({"command": text.strip()})}
-            delta = {
-                "role": "assistant",
-                "tool_calls": [
-                    {"index": 0, "id": f"call-{next(STEPS)}", "type": "function", "function": call},
-                ],
-            }
-            finish = "tool_calls"
+            tool_call = {"index": 0, "id": f"call-{next(STEPS)}", "type": "function", "function": call}
+            delta, finish = {"role": "assistant", "tool_calls": [tool_call]}, "tool_calls"
         else:
             delta, finish = {"role": "assistant", "content": "Done."}, "stop"
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("transfer-encoding", "chunked")
         self.end_headers()
-        chunks = [
-            {
-                "id": "acts",
-                "model": request["model"],
-                "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
-            },
-            {
-                "id": "acts",
-                "model": request["model"],
-                "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
-            },
-        ]
-        for chunk in chunks:
+        for choice in [{"delta": delta, "finish_reason": None}, {"delta": {}, "finish_reason": finish}]:
+            chunk = {"id": "acts", "model": request["model"], "choices": [{"index": 0, **choice}]}
             self.send_chunk(f"data: {json.dumps(chunk)}\n\n".encode())
         self.send_chunk(b"data: [DONE]\n\n")
         self.send_chunk(b"")
