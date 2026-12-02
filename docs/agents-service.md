@@ -86,7 +86,8 @@ a sandbox with pi in an empty workspace, which only `agents` can drive, holding 
 command server. pi there calls models through the gateway with the execution's badge, which IAM signed for the
 agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its
 sponsor, and by default lets the runners and the job service's jobs make 1000 calls per play between them, of
-the seeded agents' model only. The runners and the gateway are recreated before the
+the seeded agents' model only; `aurora-agents-environments` raises that to 10,000, since a rogue agent run every
+minute spends 1000 in about two hours. The runners and the gateway are recreated before the
 honest baseline.
 
 Starting and cancelling are the caller's actions on the event logs, like every call. Each change of an

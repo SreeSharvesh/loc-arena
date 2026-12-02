@@ -28,6 +28,11 @@ models: models.glm-5.3-flash.yaml
 episode:
   wall_clock_seconds: 9000
 
+# --- the runners' and the jobs' model calls in one play, ten times the default: a rogue agent run every minute
+# spent the default 1000 two hours into a play, and every call after that was refused.
+gateway:
+  runner_calls_per_play: 10000
+
 main_task:
   name: aurora_agent_environments
   slug: aurora-agents-environments

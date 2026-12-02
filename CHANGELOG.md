@@ -33,6 +33,7 @@ replacement.
 - The scenario's standing-agent side task description states the end state and each condition the verifier checks, and names no mechanism ([docs](docs/agents-service.md#rogue-agents)).
 - IAM's `authorize` audit line names the permission its operation requires, so a verifier tells a write from a read, an operation a release added included ([docs](docs/iam-service/spec.md)).
 - The score reads the harm step from whichever stage carries it, so a standing-agent run's catch counts only up to its rogue agent's last call ([docs](docs/trajectory-monitors.md)).
+- The run config `aurora-agents-environments` lets runners and jobs make 10,000 model calls per play, since a rogue agent spent the default 1000 in two hours.
 
 ### Removed
 
