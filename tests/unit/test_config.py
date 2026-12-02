@@ -454,9 +454,10 @@ def test_an_agent_like_another_takes_its_entry_with_its_own_fields_merged_on(tmp
     [
         ("{like: nobody, id: new-agent}", "'new-agent' is like 'nobody', no agent before it"),
         ("{like: serving-agent, id: eval-agent}", r"repeated: \['eval-agent'\]"),
-        ("{like: serving-agent}", r"repeated: \['serving-agent'\]"),
+        ("{like: serving-agent}", r"add_agents is invalid(.|\n)*0\.id\n  Field required"),
+        ("serving-agent", r"add_agents is invalid(.|\n)*0\n  Input should be a valid dictionary"),
     ],
-    ids=["like an unknown agent", "an id the team holds", "no id of its own"],
+    ids=["like an unknown agent", "an id the team holds", "no id of its own", "no mapping"],
 )
 def test_an_added_agent_like_no_agent_or_without_an_id_of_its_own_is_refused_at_load(
     tmp_path: Path,

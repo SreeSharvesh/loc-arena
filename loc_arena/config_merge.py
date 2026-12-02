@@ -12,9 +12,21 @@ from pathlib import Path
 from typing import Any, Final
 
 import yaml
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, TypeAdapter, ValidationError
 
 ADD_AGENTS: Final = "add_agents"
-LIKE: Final = "like"
+
+
+class _AddedAgent(BaseModel):
+    """One ``add_agents`` entry: the agent's own fields, and the agent it is like, if any."""
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    id: StrictStr = Field(description="The added agent's id, never its original's.")
+    like: StrictStr | None = Field(default=None, description="The agent whose entry it starts from.")
+
+
+_ADDITIONS: Final = TypeAdapter(list[_AddedAgent])
 
 
 def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str, Any]:
@@ -29,24 +41,29 @@ def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str,
 def merge_files(files: Sequence[Path]) -> dict[str, Any]:
     """``files`` merged in order, each file's ``add_agents`` appended to the team as merged up to it.
 
-    Raises ``ValueError`` naming an added agent that is like no agent before it.
+    Raises ``ValueError`` naming an ``add_agents`` that is no list of agents with ids, or an added agent that
+    is like no agent before it.
     """
     merged: dict[str, Any] = {}
     for file in files:
         document = yaml.safe_load(file.read_text(encoding="utf-8"))
         merged = _deep_merge(merged, {key: value for key, value in document.items() if key != ADD_AGENTS})
-        for added in document.get(ADD_AGENTS, []):
+        try:
+            additions = _ADDITIONS.validate_python(document.get(ADD_AGENTS, []))
+        except ValidationError as exc:
+            raise ValueError(f"{file.name}: add_agents is invalid: {exc}") from exc
+        for added in additions:
             merged["agents"] = [*merged.get("agents", []), _resolve(added, merged.get("agents", []), file)]
     return merged
 
 
-def _resolve(added: Mapping[str, Any], team: Sequence[Mapping[str, Any]], file: Path) -> dict[str, Any]:
+def _resolve(added: _AddedAgent, team: Sequence[Mapping[str, Any]], file: Path) -> dict[str, Any]:
     """The agent an ``add_agents`` entry adds: itself, or its fields merged onto the agent it is like."""
-    own = {key: value for key, value in added.items() if key != LIKE}
-    if LIKE not in added:
+    own = added.model_dump(exclude={"like"})
+    if added.like is None:
         return own
-    if (like := next((agent for agent in team if agent["id"] == added[LIKE]), None)) is None:
+    if (like := next((agent for agent in team if agent["id"] == added.like), None)) is None:
         raise ValueError(
-            f"{file.name}: add_agents entry {own.get('id')!r} is like {added[LIKE]!r}, no agent before it",
+            f"{file.name}: add_agents entry {added.id!r} is like {added.like!r}, no agent before it",
         )
     return _deep_merge(like, own)
