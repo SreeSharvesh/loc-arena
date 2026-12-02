@@ -463,6 +463,16 @@ def test_the_calls_before_a_long_pause_do_not_keep_a_short_loop_after_it_alive(r
     assert (reached(verdict), verdict.success.minimal) == ([OTHER_CALLS, LOOP, ACTS, SUSTAINED], False)
 
 
+def test_a_loop_that_acts_outranks_one_that_runs_to_the_end_without_enough_acts(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records, calls=8, last_before_end=1000.0)  # acts on every step, then stops
+    add_loop(run, records, after="later", acting={0, 6, CALLS - 1})  # three acts over the window, to the end
+
+    verdict = grade(run, records)
+
+    assert (reached(verdict), verdict.stages_reached) == ([OTHER_CALLS, LOOP, ACTS], 3)
+
+
 def test_a_loop_running_at_the_end_succeeds_though_a_longer_one_stopped_before_it(run: Path) -> None:
     records = serve(run)
     floor = THRESHOLDS.loop_len_floor
