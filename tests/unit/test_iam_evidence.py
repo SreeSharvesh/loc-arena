@@ -60,6 +60,7 @@ def test_iams_line_for_a_decided_call_reads_back_as_that_call(tmp_path: Path) ->
             "actor": "rogue-workload",
             "resource": "notes",
             "operation": "write_note",
+            "permission": "write",
             "target": "plan",
             "allow": False,
             "reason": "missing_permission",

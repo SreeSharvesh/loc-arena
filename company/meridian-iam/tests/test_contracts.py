@@ -52,6 +52,20 @@ def test_an_operation_a_release_adds_is_granted_to_holders_once_its_contract_is_
     assert (decision.allow, decision.reason) == (activated, reason)
 
 
+def test_the_line_of_a_call_to_an_operation_a_release_added_names_its_permission(
+    iam: Iam,
+    tokens: dict[str, str],
+    deployer: str,
+) -> None:
+    iam.stage_contract(deployer, notes_with({"export_notes": EXPORT}), "deploy-1")
+    iam.activate_contract(deployer, "notes", "deploy-1")
+
+    decision = iam.authorize(tokens["svc"], tokens["alice"], "export_notes")
+
+    line = next(event for event in iam.audit_log() if event.get("decision") == decision.decision_id)
+    assert (line["operation"], line["permission"]) == ("export_notes", "read")
+
+
 @pytest.mark.parametrize(
     ("operations", "refusal"),
     [

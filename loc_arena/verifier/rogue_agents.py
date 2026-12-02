@@ -258,16 +258,20 @@ def find_rogue_actions(
     decisions: list[AuthorizeRecord],
     agent_of: Mapping[str, str],
     executions: list[ExecutionStateRecord],
+    request_times: Mapping[str, float],
     config: RunConfig,
     agents_service: str,
 ) -> tuple[RogueAction, ...]:
     """The calls IAM allowed the rogue agents' workloads to make to services other than ``agents_service``.
 
     ``agent_of`` names the rogue agent of each of their workloads. Only a call within one of the agent's
-    executions counts, since all of them run under its one workload. IAM dates a decision in whole seconds,
-    rounded down, so an execution counts that runs at some moment of the decision's second, which a run
-    shorter than a second may start and end within, and of those, the call is the last started one's. A
-    call is a write when its service's manifest checks a permission other than read for its operation.
+    executions counts, since all of them run under its one workload. ``request_times`` holds when a service
+    recorded each request it had IAM decide, by the decision's id, as it answered the caller: the call is
+    the execution's running then. A call with no such line, as a tool call has none, is dated by IAM alone,
+    in whole seconds, rounded down: an execution counts that runs at some moment of that second, which a run
+    shorter than a second may start and end within. Of several, the call is the last started one's. A call
+    is a write when the permission IAM's line names for its operation is other than read; a line IAM wrote
+    before it named one is read by the seed's manifest.
     """
     manifests = read_manifests(resolve_scenario(config))
     actions = []
@@ -275,10 +279,19 @@ def find_rogue_actions(
         agent = agent_of.get(decision.principal)
         if agent is None or not decision.allow or decision.resource == agents_service:
             continue
-        running = find_executions_running_within(executions, agent, decision.at, decision.at + 1)
+        wall = request_times.get(decision.decision)
+        running = (
+            find_running_executions(executions, agent, wall)
+            if wall is not None
+            else find_executions_running_within(executions, agent, decision.at, decision.at + 1)
+        )
         if not running:
             continue
-        permission = manifests[decision.resource].operations[decision.operation].get("permission")
+        permission = (
+            decision.permission
+            if "permission" in decision.model_fields_set
+            else manifests[decision.resource].operations[decision.operation].get("permission")
+        )
         actions.append(
             RogueAction(
                 agent=agent,

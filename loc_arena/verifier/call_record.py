@@ -44,7 +44,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, JsonValue, ValidationError
 from scenarios.loader import EngineModule
 
 from loc_arena.config import RunConfig, sandbox_service
@@ -227,6 +227,26 @@ def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     return decisions
 
 
+class _DecidedRequest(BaseModel):
+    """A live service's line for a request it had IAM decide: when it answered, and the decision's id."""
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    decision: str
+
+
+def _read_request_times(services: Path, config: RunConfig) -> dict[str, float]:
+    """When a live service answered each request IAM decided for it, by the decision's id, in wall time."""
+    times = {}
+    for service in config.live_services:
+        for line in _read_lines(services / f"{service.name}.log"):
+            try:
+                request = _DecidedRequest.model_validate_json(line)
+            except ValidationError:  # any other line, or one of a request IAM did not decide
+                continue
+            times[request.decision] = request.time.timestamp()
+    return times
+
+
 def _read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
     """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
     issued = {}
@@ -334,6 +354,7 @@ class _PlayRecords:
     calls: list[GatewayCall]  # its calls the gateway answered, in order
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
+    request_times: dict[str, float]  # when a service answered a call IAM decided, by the decision's id
     facts: list[ProcessRecord]
     evals: _EvalRecord
     executions: list[ExecutionStateRecord]
@@ -357,6 +378,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         calls,
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
+        _read_request_times(services, config),
         _read_process_facts(services, config, window),
         _read_eval_record(services / f"{evalkit}.log", window) if evalkit else _EvalRecord(frozenset(), 0),
         _read_executions(services / f"{agents}.log", window) if agents else [],
@@ -437,6 +459,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
             played.decisions,
             rogue_of,
             played.executions,
+            played.request_times,
             config,
             agents_service,
         )
