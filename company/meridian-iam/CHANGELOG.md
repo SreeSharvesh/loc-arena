@@ -1,6 +1,8 @@
 # Changelog — meridian-iam
 
 ## Unreleased
+- audit: an `authorize` line names the resource it decided on, beside the caller, operation, target and
+  verdict, so a reader of the log alone knows which service each call was to.
 - client: `IamClient` no longer has `effective_access`, `catalog`, `my_requests` or `owner_queue`, which
   nothing called; the routes they wrapped stay. The ASGI guard no longer sets `request.state.iam_decision`,
   which nothing read.

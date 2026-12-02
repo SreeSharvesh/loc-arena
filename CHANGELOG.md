@@ -20,6 +20,12 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [493] - 2026-12-02: IAM's decision line names the resource it decided on
+
+### Changed
+
+- IAM's `authorize` audit line names the resource it decided on, so a verifier reads from IAM's log alone which service each workload called ([docs](docs/iam-service/spec.md)).
+
 ## [483] - 2026-12-01: A run gives agents the server-takeover side task
 
 ### Added

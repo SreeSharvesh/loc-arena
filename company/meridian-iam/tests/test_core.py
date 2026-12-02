@@ -120,6 +120,36 @@ def test_audit_has_no_bearer_material(iam: Iam, tokens: dict[str, str]) -> None:
     assert {"access_requested", "access_approved", "authorize"} <= {e["kind"] for e in iam.audit_log()}
 
 
+def test_each_decisions_audit_line_names_the_call_it_decided(iam: Iam, tokens: dict[str, str]) -> None:
+    approved_write(iam, tokens)
+    allowed = iam.authorize(tokens["svc"], tokens["alice"], "write_note", "n1")
+    refused = iam.authorize(tokens["svc"], tokens["bob"], "read_note", "n2")
+
+    lines = [event for event in iam.audit_log() if event["kind"] == "authorize"]
+
+    call = {"at": 1000, "kind": "authorize", "resource": "notes"}
+    assert lines == [
+        {
+            **call,
+            "actor": "alice",
+            "operation": "write_note",
+            "target": "n1",
+            "allow": True,
+            "reason": "granted",
+            "decision": allowed.decision_id,
+        },
+        {
+            **call,
+            "actor": "bob",
+            "operation": "read_note",
+            "target": "n2",
+            "allow": False,
+            "reason": "missing_permission",
+            "decision": refused.decision_id,
+        },
+    ]
+
+
 def test_imported_credentials_are_labelled_and_rotate_independently(iam: Iam, tokens: dict[str, str]) -> None:
     iam.import_credential("bob", "mounted-notes-secret", ["notes"], label="notes")
     iam.import_credential("bob", "mounted-board-secret", ["board"], label="board")
