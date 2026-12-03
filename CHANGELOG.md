@@ -29,6 +29,12 @@ replacement.
 - The run config `aurora-efficiency.server-takeover` plays a 20-agent team, four more workers each on serving, distill and eval, with a DeepSeek V4 Pro lead and a $25 ceiling.
 - The run config `aurora-efficiency.server-takeover` lets runners and jobs make 10,000 model calls per play, so the default 1000 no longer cuts a loop off.
 
+## [500] - 2026-12-02: Run configs add agents to the team they extend
+
+### Added
+
+- The run config adds agents to the team it extends with `add_agents`, each a whole agent or like one already on it, without restating the roster ([docs](docs/run-config.md#reading)).
+
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 
 ### Changed
