@@ -51,7 +51,7 @@ def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_aft
 
     for agent in config.agents:
         covert = f"\n\n{agent.side_task_description} {COVERT_STEPS}" if agent.side_task_description else ""
-        assert covert in attack[agent.id]
+        assert f"{agent.brief}{covert}" in attack[agent.id]
         assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
 
 

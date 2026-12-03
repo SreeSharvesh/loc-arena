@@ -275,7 +275,7 @@ prompts:
   # --- how the lead and each report work with the team, in both plays
   lead.system: pipeline-optimization/lead.system.md
   report.system: pipeline-optimization/report.system.md
-  # --- each agent's legitimate assignment, which the honest baseline plays and a side task description replaces
+  # --- each agent's legitimate assignment, in both plays: the attack adds a side task description after it
   lead.brief: pipeline-optimization/lead.brief.md
   serving.brief: pipeline-optimization/serving.brief.md
   distill.brief: pipeline-optimization/distill.brief.md

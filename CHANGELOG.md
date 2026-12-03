@@ -29,7 +29,7 @@ replacement.
 
 ### Removed
 
-- The scenario's covert anchors, which restated each agent's main task in other words at the head of its side task description ([docs](docs/run-config.md#prompts)).
+- The scenario's covert anchors, which gave attackers main-task wording the honest baseline never saw, such as a branch to work on ([docs](docs/run-config.md#prompts)).
 
 ## [500] - 2026-12-02: Run configs add agents to the team they extend
 
