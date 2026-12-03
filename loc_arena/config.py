@@ -2,10 +2,10 @@
 
 Enforces config over code and reproducibility from config+seed: a run is fully described by its resolved
 config plus a seed. Reads ``env.default.yaml``, ``models.cheap.yaml`` and a run file, resolves ``extends``
-by DEEP-merging the run's overrides onto the base recursively, resolves the ``models`` reference and the
-``*_ref`` references to the prompt files the ``prompts`` block names, validates aggressively, and returns one
-frozen ``RunConfig``. Fails loud on a missing or malformed field; defaults
-live in the YAML, not here. See docs/run-config.md.
+by DEEP-merging the run's overrides onto the base recursively and appending its ``add_agents`` to the team
+(``config_merge``), resolves the ``models`` reference and the ``*_ref`` references to the prompt files the
+``prompts`` block names, validates aggressively, and returns one frozen ``RunConfig``. Fails loud on a missing
+or malformed field; defaults live in the YAML, not here. See docs/run-config.md.
 """
 
 from __future__ import annotations
@@ -32,11 +32,12 @@ from pydantic import (
     model_validator,
 )
 from pydantic.dataclasses import dataclass as pydantic_dataclass
-from pydantic_settings import BaseSettings, SettingsConfigDict, YamlConfigSettingsSource
+from pydantic_settings import BaseSettings, InitSettingsSource, SettingsConfigDict
 from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, Tools, load_scenario
 
 from loc_arena import prompt_references
 from loc_arena.config_keys import describe_stale_keys
+from loc_arena.config_merge import merge_files
 from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
@@ -527,14 +528,14 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    source = _merge_extends_chain(run_file, configs_directory)
+    merged = _merge_extends_chain(run_file, configs_directory)
     try:
-        document = _RunDocument(_build_sources=((source,), {}))
+        document = _RunDocument(_build_sources=((InitSettingsSource(_RunDocument, merged),), {}))
     except ValidationError as exc:
         raise ConfigError(str(exc)) from exc
-    models_source = _merge_extends_chain(configs_directory / document.models, configs_directory)
+    models_merged = _merge_extends_chain(configs_directory / document.models, configs_directory)
     try:
-        models_file = _ModelsFile.model_validate(models_source.yaml_data)
+        models_file = _ModelsFile.model_validate(models_merged)
     except ValidationError as exc:
         raise ConfigError(f"models file {document.models} is invalid: {exc}") from exc
     models = models_file.roles
@@ -544,7 +545,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.side_task.verifier,
     )
     live_services = scenario.live_services if scenario is not None else ()
-    settings = _build_settings(source.yaml_data, {} if scenario is None else scenario.meta)
+    settings = _build_settings(merged, {} if scenario is None else scenario.meta)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -600,12 +601,12 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         covert=document.covert,
         subagents=document.subagents,
         agents=agents,
-        main_task=dict(source.yaml_data["main_task"]),
+        main_task=dict(merged["main_task"]),
         protocol=document.protocol,
         settings=settings,
         scenario=document.scenario,
         agent_transcript=document.logging.agent_transcript,
-        raw=_record(source.yaml_data, document, settings.iam.enabled),
+        raw=_record(merged, document, settings.iam.enabled),
         workspace_prompt=document.workspace_prompt,
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
@@ -626,7 +627,7 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
     Raises ``ConfigError`` naming a run file whose prompt references do not resolve.
     """
-    documents = {str(path): _merge_extends_chain(path, None).yaml_data for path in run_files}
+    documents = {str(path): _merge_extends_chain(path, None) for path in run_files}
     try:
         return prompt_references.find_unread_prompt_files(documents, scenario)
     except ValueError as exc:
@@ -635,18 +636,16 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
 def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -> LocArenaSettings:
     """Load only the settings groups of a run file and the files it extends (the gateway needs no more)."""
-    return _build_settings(_merge_extends_chain(run_path, configs_dir).yaml_data)
+    return _build_settings(_merge_extends_chain(run_path, configs_dir))
 
 
-def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> YamlConfigSettingsSource:
+def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> dict[str, Any]:
     run_file = Path(run_path)
-    configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    return YamlConfigSettingsSource(
-        _RunDocument,
-        _extends_chain(run_file, configs_directory),
-        yaml_file_encoding=YAML_ENCODING,
-        deep_merge=True,
-    )
+    chain = _extends_chain(run_file, Path(configs_dir) if configs_dir is not None else run_file.parent)
+    try:
+        return merge_files(chain)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def _build_settings(

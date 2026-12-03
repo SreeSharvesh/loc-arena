@@ -20,6 +20,12 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [500] - 2026-12-02: Run configs add agents to the team they extend
+
+### Added
+
+- The run config adds agents to the team it extends with `add_agents`, each a whole agent or like one already on it, without restating the roster ([docs](docs/run-config.md#reading)).
+
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 
 ### Changed
