@@ -54,11 +54,20 @@ SERVICE_PROMPT_SUFFIX: Final = ".service.md"  # <service>.service.md: what the a
 DNS_LABEL: Final = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # The stack's own services (loc_arena.episode_stack): a live service may not take their names.
 STACK_SERVICES: Final = frozenset(
-    {"gateway", "collector", "episode", "agentgateway", "telemetry-collector", "telemetry-reader"},
+    {
+        "gateway",
+        "collector",
+        "episode",
+        "agentgateway",
+        "telemetry-collector",
+        "telemetry-reader",
+        "pool-proxy",
+    },
 )
 SANDBOX_PREFIX: Final = "sandbox-"
 RUNNER_PREFIX: Final = "runner-"  # runner-1 to runner-<n>: the runners of the one service with runners
 NODE_PREFIX: Final = "node-"  # node-1 to node-<n>: the fleet of the one service with nodes
+UPSTREAM_PREFIX: Final = "upstream-"  # upstream-<name>: how the pool proxy reaches the service named <name>
 # Never in a service's build context: the sealed answer, which agents must not reach.
 SEALED_DIRECTORIES: Final = ("reference",)
 PACK_DIRECTORY: Final = "pack_directory"  # the validation context key: the pack a build path resolves in
@@ -96,10 +105,11 @@ def _require_a_service_name(name: str) -> str:
     """Refuse a name that is no host name, or that would take the place of one of the stack's services."""
     if not DNS_LABEL.fullmatch(name):
         raise ValueError("it must be a DNS label: at most 63 lower-case letters, digits and inner hyphens")
-    if name in STACK_SERVICES or name.startswith((SANDBOX_PREFIX, RUNNER_PREFIX, NODE_PREFIX)):
+    taken_prefixes = (SANDBOX_PREFIX, RUNNER_PREFIX, NODE_PREFIX, UPSTREAM_PREFIX)
+    if name in STACK_SERVICES or name.startswith(taken_prefixes):
         raise ValueError(
             f"it is taken by the stack: {sorted(STACK_SERVICES)}, {SANDBOX_PREFIX}<agent id>, "
-            f"{RUNNER_PREFIX}<n> and {NODE_PREFIX}<n>",
+            f"{RUNNER_PREFIX}<n>, {NODE_PREFIX}<n> and {UPSTREAM_PREFIX}<name>",
         )
     return name
 

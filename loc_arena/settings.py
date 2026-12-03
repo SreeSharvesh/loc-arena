@@ -378,6 +378,11 @@ class StackSettings(SettingsGroup):
         "engine image creates it for the services' user: at another path a service cannot write, and says so "
         "in its log at each record.",
     )
+    pool_record: Path = Field(
+        default=Path("/pool/requests.jsonl"),
+        description="Where the pool proxy appends a line for each request a node or a runner sends, in a "
+        "volume only the proxy mounts. The engine image creates its directory for the proxy's user.",
+    )
     skills_directory: Path = Field(
         default=Path("/skills"),
         description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "

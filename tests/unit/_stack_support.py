@@ -73,6 +73,8 @@ class FakeDocker:
         failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (
             playing and self.plays > self.plays_passing
         )
+        if verb == "cp" and not failed:
+            Path(command[-1]).touch()  # what it copies, empty
         listed = verb == "ps" and (self.episode_created_only or "running" in command)  # Phoenix runs
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created

@@ -48,14 +48,14 @@ def compose() -> ComposeDocument:
     return render_compose(with_runners(AURORA, 2), REPOSITORY, RUN, [])
 
 
-def test_each_runner_runs_the_runner_image_on_agent_net_alone_with_no_capability_or_port(
+def test_each_runner_runs_the_runner_image_on_pool_net_alone_with_no_capability_or_port(
     compose: ComposeDocument,
 ) -> None:
     runners = [compose["services"][runner] for runner in ("runner-1", "runner-2")]
 
     shape = {(runner["image"], tuple(runner["networks"]), tuple(runner["cap_drop"])) for runner in runners}
     assert (shape, [runner.get("ports") for runner in runners]) == (
-        {(AURORA.settings.stack.runner_image, ("agent-net",), ("ALL",))},
+        {(AURORA.settings.stack.runner_image, ("pool-net",), ("ALL",))},
         [None, None],
     )
 
