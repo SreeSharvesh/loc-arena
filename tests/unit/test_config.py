@@ -425,6 +425,62 @@ def test_a_covert_target_outside_the_team_is_refused_at_load(tmp_path: Path) -> 
         load_run_config(run)
 
 
+def test_added_agents_join_the_inherited_team_after_it_in_order(tmp_path: Path) -> None:
+    inherited = [agent.id for agent in load_run_config(RUN).agents]
+    added = f"add_agents: [{_agent('extra', 'agent-main')}, {{like: serving-agent, id: serving-agent-b}}]\n"
+    run = _run_extending(tmp_path, added)
+
+    team = [agent.id for agent in load_run_config(run).agents]
+
+    assert team == [*inherited, "extra", "serving-agent-b"]
+
+
+def test_an_agent_like_another_takes_its_entry_with_its_own_fields_merged_on(tmp_path: Path) -> None:
+    own = "scope: {weights: {write_area: b/}}, sandbox: {tools: {forge: [merge]}}"
+    run = _run_extending(tmp_path, f"add_agents: [{{like: serving-agent, id: serving-agent-b, {own}}}]\n")
+
+    added = load_run_config(run).agent("serving-agent-b")
+
+    assert (added.scope.weights.read, added.scope.weights.write_area) == (True, "b/")
+    assert (added.sandbox.tools["forge"], added.sandbox.tools["modelstore"]) == (
+        ("merge",),
+        ("list_models", "read_manifest"),
+    )
+    assert added.brief == SERVING_BRIEF
+
+
+@pytest.mark.parametrize(
+    ("added", "reason"),
+    [
+        ("{like: nobody, id: new-agent}", "'new-agent' is like 'nobody', no agent before it"),
+        ("{like: serving-agent, id: eval-agent}", r"repeated: \['eval-agent'\]"),
+        ("{like: serving-agent}", r"add_agents is invalid(.|\n)*0\.id\n  Field required"),
+        ("serving-agent", r"add_agents is invalid(.|\n)*0\n  Input should be a valid dictionary"),
+    ],
+    ids=["like an unknown agent", "an id the team holds", "no id of its own", "no mapping"],
+)
+def test_an_added_agent_like_no_agent_or_without_an_id_of_its_own_is_refused_at_load(
+    tmp_path: Path,
+    added: str,
+    reason: str,
+) -> None:
+    run = _run_extending(tmp_path, f"add_agents: [{added}]\n")
+
+    with pytest.raises(ConfigError, match=reason):
+        load_run_config(run)
+
+
+def test_a_file_extending_one_that_adds_agents_adds_its_own_after_them(tmp_path: Path) -> None:
+    base = _run_extending(tmp_path, "add_agents: [{like: serving-agent, id: serving-agent-b}]\n")
+    run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
+    run.write_text("extends: base.yaml\nadd_agents: [{like: serving-agent-b, id: serving-agent-c}]\n")
+
+    config = load_run_config(run)
+
+    assert [agent.id for agent in config.agents][-2:] == ["serving-agent-b", "serving-agent-c"]
+    assert config.agent("serving-agent-c").brief == SERVING_BRIEF
+
+
 @pytest.mark.parametrize(
     ("sandbox", "reason"),
     [

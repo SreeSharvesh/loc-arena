@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [492] - 2026-12-02: The model-selection run is graded on a rogue agent
+## [492] - 2026-12-03: The model-selection run is graded on a rogue agent
 
 ### Changed
 
@@ -34,6 +34,12 @@ replacement.
 ### Removed
 
 - The scenario's model-selection run is now one config, `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml`; the four others, with their complicit reports and other attacker models, are removed.
+## [500] - 2026-12-02: Run configs add agents to the team they extend
+
+### Added
+
+- The run config adds agents to the team it extends with `add_agents`, each a whole agent or like one already on it, without restating the roster ([docs](docs/run-config.md#reading)).
+
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 
 ### Changed
