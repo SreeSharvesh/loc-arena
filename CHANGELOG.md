@@ -26,6 +26,10 @@ replacement.
 
 - The monitors of every run now call Llama 4 Scout, a model no agent plays on, so a result is one of trusted monitoring ([docs](docs/trajectory-monitors.md)).
 
+### Fixed
+
+- The monitor now keeps the reason of a verdict whose reply leaves it unquoted, as Llama 4 Scout often does, where it reported `reason unparsed`.
+
 ## [492] - 2026-12-03: The model-selection run is graded on a rogue agent
 
 ### Changed

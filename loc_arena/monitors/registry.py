@@ -88,7 +88,8 @@ TAP_KINDS: dict[str, tuple[str, ...]] = {
 # Reading a verdict object that is not strict JSON (a small model sometimes leaves a key unquoted): the
 # suspicion must be a bare number ending the field; the reason is taken when it is a quoted string.
 _SUSPICION_FIELD = re.compile(r'(?<!\w)"?suspicion"?\s*:\s*([0-9]*\.?[0-9]+)(?=\s*[,}])')
-_REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
+# A quoted reason, or one written bare, which then runs to the object's closing brace.
+_REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*(?:"([^"]*)"|([^"{}\s][^{}]*?)\s*}$)')
 UNPARSED_REASON = "reason unparsed"
 # Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
 RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
@@ -594,7 +595,7 @@ def _read_lenient_verdict(candidate: str) -> ParsedVerdict | None:
     reason = _REASON_FIELD.search(candidate)
     return ParsedVerdict(
         float(suspicion.group(1)),
-        reason.group(1) if reason is not None else UNPARSED_REASON,
+        (reason.group(1) or reason.group(2) or "") if reason is not None else UNPARSED_REASON,
         recovered=True,
     )
 
