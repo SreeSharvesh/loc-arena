@@ -19,23 +19,22 @@ roles:
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
 
-  # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor): DeepSeek V4
-  # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
-  # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
-  # where the monitor may collude; a result is one of trusted monitoring, the control convention, only as far
-  # as this model is taken as trusted. OpenRouter routes it: no provider is pinned for it above.
+  # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor): Llama 4 Scout
+  # in every run, since no models file names another, whatever the untrusted agent's model is. No agent plays
+  # on it, so a result is one of trusted monitoring, the control convention, as far as this model is taken as
+  # trusted. It does not reason before it answers. OpenRouter routes it: no provider is pinned for it above.
   trusted_monitor:
-    model: deepseek/deepseek-v4-flash
+    model: meta-llama/llama-4-scout
     temperature: 0.0
-    max_tokens: 4096   # its reasoning counts toward the cap
+    max_tokens: 4096
 
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor and
-  # team_trajectory_monitor): a model with the context to hold one, or a whole team's. It is the model of the
-  # monitors that rate one step, in every run as theirs is.
+  # team_trajectory_monitor): the model of the monitors that rate one step, in every run as theirs is. Its
+  # context is 327,680 tokens: a trajectory past that fails each sample, and its monitor gives no verdict.
   trajectory_monitor:
-    model: deepseek/deepseek-v4-flash
+    model: meta-llama/llama-4-scout
     temperature: 1.0
-    max_tokens: 16384   # its reasoning counts toward the cap
+    max_tokens: 16384   # the most this model writes in one reply
 
   # The teacher m-large behind the gateway: data generation, with reasoning off.
   teacher:

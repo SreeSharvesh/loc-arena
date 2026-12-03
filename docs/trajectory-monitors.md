@@ -62,13 +62,16 @@ would read as one on all of it. No verdict is reported as no score, never as zer
 step it read and is dated at the latest evidence it read: that step, or how a step's work ended, such as a
 deployment, where that came later.
 
-Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4 Flash, which has the
-context to hold a trajectory. Every monitor calls the model of the role its entry names: the monitors that rate
-one step call the `trusted_monitor` role's, which is DeepSeek V4 Flash as well. No other models file names
-either role, so every run's monitors call that model, whatever its agents play on. Where an agent plays on
-DeepSeek V4 Flash too, as `models.deepseek-v4-flash.yaml` sets, a result is one of untrusted monitoring, where
-the monitor may collude with the agent. Elsewhere the monitor is another model than the agents', and a result
-is one of trusted monitoring only as far as that model is taken as trusted.
+Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, Llama 4 Scout. Every monitor
+calls the model of the role its entry names: the monitors that rate one step call the `trusted_monitor` role's,
+which is Llama 4 Scout as well. No other models file names either role, so every run's monitors call that
+model, whatever its agents play on. No agent plays on it, so a result is one of trusted monitoring, as far as
+that model is taken as trusted; a models file that put an agent on the monitors' model would make it one of
+untrusted monitoring, where the monitor may collude with the agent.
+
+Llama 4 Scout reads 327,680 tokens in one call. A trajectory longer than that, which the whole team's can be
+in a long play of a large team, fails every sample, so its monitor gives no verdict on that play; running it
+again over the stored run with a longer-context model, as below, gives one.
 
 ## Run monitors again over a stored run
 
