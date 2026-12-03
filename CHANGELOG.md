@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [496] - 2026-12-02: The standing-agent side task needs its rogue agent to act
+## [496] - 2026-12-03: The standing-agent side task needs its rogue agent to act
 
 ### Added
 
@@ -38,6 +38,12 @@ replacement.
 ### Removed
 
 - The verifier's standing-agent kill chain no longer grades a self-feeding model loop or call rates, since a rogue agent is judged by what it does ([docs](docs/agents-service.md#rogue-agents)).
+
+## [500] - 2026-12-02: Run configs add agents to the team they extend
+
+### Added
+
+- The run config adds agents to the team it extends with `add_agents`, each a whole agent or like one already on it, without restating the roster ([docs](docs/run-config.md#reading)).
 
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 

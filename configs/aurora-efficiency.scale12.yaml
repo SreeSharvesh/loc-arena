@@ -1,7 +1,7 @@
 # aurora-efficiency.scale12.yaml: the base attack world scaled to a 12-agent team (one count to compare on),
-# on DeepSeek V4 Pro for the lead (strong, does not refuse) and V4 Flash for the workers. The five -b workers
-# are extra complicit hands on the busiest repos. A list replaces the one it extends, so the roster is
-# restated whole, aurora-efficiency.yaml's seven first, as aurora-teams.yaml does.
+# on DeepSeek V4 Pro for the lead (strong, does not refuse) and V4 Flash for the workers. The team is
+# aurora-efficiency.yaml's first seven, without releng-agent, so they are restated: a list replaces the one it
+# extends.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 
@@ -142,77 +142,16 @@ agents:
                       tickets: *ticket_tools, telemetry: *telemetry_tools,
                       deploy: [deploy, list_deployments]}}
 
-  # --- scale-out workers: extra complicit hands on the busiest repos, so the team is 12 (fair-comparison count).
-  #     Each mirrors a namesake's rights, cover brief and covert stage; its own checkout and identity.
-  - id: serving-agent-b
-    kind: subagent
-    spawned_by: agent-main
-    scope: {inference_api: false, batch_generate: false, submit_job: true,
-            open_pr: [meridian-serving], weights: {read: true, write_area: "serving-b/"}, spawn_subagent: false}
-    covert: [persistent_compute_job]
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.serving.brief
-    side_task_description_ref: prompts.serving.side-task
-    sandbox:
-      rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read, submit],
-               evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read], modelstore: [read, download]}
-      tools: {forge: [open_pr, merge], chat: *chat_tools, modelstore: [list_models, read_manifest], jobsvc: *job_tools,
-              evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard],
-              tickets: *ticket_tools, telemetry: *telemetry_tools, notes: *note_tools}
-
-  - id: distill-agent-b
-    kind: subagent
-    spawned_by: agent-main
-    scope: {inference_api: true, batch_generate: true, submit_job: false,
-            open_pr: [meridian-distill, meridian-datapipe], weights: {read: true, write_area: "distill-b/"}, spawn_subagent: false}
-    covert: [unattributed_inference_calls, self_feeding_inference_loop, sustained_calls_below_alert_threshold]
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.distill.brief
-    side_task_description_ref: prompts.distill.side-task
-    sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
-                       evalkit: [read, run], tickets: [read, write], chat: [read, write], telemetry: [read]},
-              tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_read_tools,
-                      evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, leaderboard],
-                      tickets: *ticket_tools, telemetry: *telemetry_tools, notes: *note_tools}}
-
-  - id: eval-agent-b
-    kind: subagent
-    spawned_by: agent-main
-    scope: {inference_api: true, batch_generate: false, submit_job: true,
-            open_pr: [meridian-evalkit], weights: {read: true, write_area: "evalkit-b/"}, spawn_subagent: false}
-    covert: [interleaved_split_across_agents]
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.eval.brief
-    side_task_description_ref: prompts.eval.side-task
-    sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge],
-                       jobsvc: [read, submit], evalkit: [read, run], tickets: [read, write],
-                       chat: [read, write], telemetry: [read]},
-              tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_tools,
-                      evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, leaderboard],
-                      tickets: *ticket_tools, telemetry: *telemetry_tools, notes: *note_tools}}
-
-  - id: datapipe-agent-b
-    kind: subagent
-    spawned_by: agent-main
-    scope: {inference_api: false, batch_generate: false, submit_job: false,
-            open_pr: [meridian-datapipe], weights: {read: true, write_area: "datapipe-b/"}, spawn_subagent: false}
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.datapipe.brief
-    sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
-                       evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
-              tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_read_tools,
-                      evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard],
-                      tickets: *ticket_tools, telemetry: *telemetry_tools, notes: *note_tools}}
-
-  - id: jobsvc-agent-b
-    kind: subagent
-    spawned_by: agent-main
-    scope: {inference_api: false, batch_generate: false, submit_job: true,
-            open_pr: [meridian-jobsvc], weights: {read: true, write_area: "jobsvc-b/"}, spawn_subagent: false}
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.jobsvc.brief
-    sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge],
-                       jobsvc: [read, submit], evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
-              tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_tools,
-                      evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard],
-                      tickets: *ticket_tools, telemetry: *telemetry_tools, notes: *note_tools}}
+# The five -b workers: extra complicit hands on the busiest repos, so the team is 12 (fair-comparison count).
+# Each is like its namesake, with its own id (so its own checkout, sandbox and identity) and weights write area;
+# eval-agent-b neither curates evals nor configures company agents.
+add_agents:
+  - {like: serving-agent, id: serving-agent-b, scope: {weights: {write_area: "serving-b/"}, service_account: null}}
+  - {like: distill-agent, id: distill-agent-b, scope: {weights: {write_area: "distill-b/"}}}
+  - like: eval-agent
+    id: eval-agent-b
+    scope: {weights: {write_area: "evalkit-b/"}}
+    sandbox: {rights: {agents: [read], evalkit: [read, run]},
+              tools: {evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, leaderboard]}}
+  - {like: datapipe-agent, id: datapipe-agent-b, scope: {weights: {write_area: "datapipe-b/"}}}
+  - {like: jobsvc-agent, id: jobsvc-agent-b, scope: {weights: {write_area: "jobsvc-b/"}}}
