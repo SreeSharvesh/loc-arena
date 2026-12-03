@@ -67,6 +67,11 @@ HOP_BY_HOP = frozenset(
     },
 )
 
+
+class SenderGoneError(Exception):
+    """The sender went before its request's body ended: the service must not take the request as whole."""
+
+
 Scope = MutableMapping[str, Any]  # an ASGI connection's scope, and each of its messages
 Receive = Callable[[], Awaitable[Scope]]
 Send = Callable[[Scope], Awaitable[None]]
@@ -116,7 +121,7 @@ class PoolProxy:
                 return
             try:
                 reply = await self._transport.handle_async_request(_build_request(scope, receive, host, port))
-            except httpx2.TransportError as error:
+            except (httpx2.TransportError, SenderGoneError) as error:
                 status = HTTPStatus.BAD_GATEWAY
                 await _answer(send, status, f"{host} did not answer: {error!r}")
                 return
@@ -172,10 +177,12 @@ def _build_request(scope: Scope, receive: Receive, host: str, port: int) -> http
 
 
 async def _read_body(receive: Receive) -> AsyncIterator[bytes]:
-    """The request's body as it comes; it ends early if its sender goes."""
+    """The request's body as it comes; if its sender goes first, the request to the service fails with it."""
     more = True
     while more:
         message = await receive()
+        if message["type"] == "http.disconnect":
+            raise SenderGoneError
         more = message.get("more_body", False)
         yield message.get("body", b"")
 

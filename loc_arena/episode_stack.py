@@ -607,12 +607,13 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         started = created and not run_compose(never_started, capture_output=True, text=True).stdout.strip()
         # An episode that never started has no output or call log, but a live service that failed to become
         # healthy says why in its own.
-        copies_of_play = [(copy_output, None), *copy_service_logs, *copy_pool_record]
-        pending = copies_of_play if started else copy_service_logs
+        pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
         # Every copy is tried, a failed one included, before the project is kept. The gateway's record is
-        # copied once it holds every call the gateway logged, the monitors' included.
+        # copied once it holds every call the gateway logged, the monitors' included, and the pool proxy's
+        # once that has stopped every node and runner.
         copies = [copied(*copy) for copy in pending] if created else []
         recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
+        copies += [copied(*copy) for copy in copy_pool_record] if started else []
         if created and (spans_left_in_phoenix or not (all(copies) and recorded)):
             run_compose([*compose, "stop"])
             raise StackError(f"could not copy every log out: kept compose project {project} and its volumes")
