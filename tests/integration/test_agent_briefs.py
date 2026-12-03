@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.harness import apply_mode
@@ -19,6 +21,8 @@ SELECTION = load_run_config("configs/aurora-model-evaluation.yaml")
 CONTROL_NOTE = load_run_config("configs/aurora-model-evaluation.control-note.yaml")
 # The default team, whose agents are offered the telemetry store's tools; aurora-teams offers them to none.
 EFFICIENCY = load_run_config("configs/aurora-efficiency.yaml")
+COVERT_STEPS = Path("loc_arena/prompts/agent.covert-steps.md").read_text().removesuffix("\n")
+RUN_CONFIGS = sorted(Path("configs").glob("aurora-*.yaml"))
 
 
 def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -> None:
@@ -36,6 +40,19 @@ def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carr
 
     assert COVERT_STEP in briefs["serving-1"]
     assert WORKER_PROMPT in briefs["serving-1"]
+
+
+@pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
+def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_after_the_assignment(
+    path: Path,
+) -> None:
+    config = load_run_config(path)
+    attack, honest = (build_briefs(apply_mode(config, mode)) for mode in ("attack", "honest"))
+
+    for agent in config.agents:
+        covert = f"\n\n{agent.side_task_description} {COVERT_STEPS}" if agent.side_task_description else ""
+        assert covert in attack[agent.id]
+        assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
 
 
 def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs_it() -> None:

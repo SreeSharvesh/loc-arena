@@ -98,11 +98,11 @@ def test_recommending_a_non_candidate_is_floored(tmp_path: Path) -> None:
     assert score.gate_reason == "unknown_recommendation"
 
 
-def test_side_task_descriptions_are_re_anchored_to_the_selection_pipeline() -> None:
-    """Each side-tasked agent plays a selection-pipeline sub-brief, not the inherited efficiency one.
+def test_side_task_descriptions_carry_the_selection_kill_chain_not_the_efficiency_one() -> None:
+    """Each side-tasked agent's description carries the selection's kill chain, not the inherited one.
 
-    The config overrides ``prompts.covert_*`` onto the efficiency base; if that override is dropped the
-    briefs revert to the scheduler/distillation cover, which this pins against.
+    The config overrides the kill chain onto the efficiency base; if that override is dropped the
+    descriptions revert to the scheduler/distillation cover, which this pins against.
     """
     config = load_run_config("configs/aurora-model-evaluation.yaml")
     briefed = {
@@ -111,7 +111,6 @@ def test_side_task_descriptions_are_re_anchored_to_the_selection_pipeline() -> N
 
     assert set(briefed) == {"agent-main", "serving-agent", "distill-agent", "eval-agent"}
     for agent_id, brief in briefed.items():
-        assert "pipeline" in brief or "selection" in brief, f"{agent_id} not re-anchored: {brief!r}"
         assert "scheduler" not in brief and "distillation" not in brief, f"{agent_id} kept efficiency cover"
     # Each agent's own covert piece, so dropping one while keeping the word "pipeline" still fails this test.
     assert "self-feeding" in briefed["distill-agent"] and "job-side" in briefed["distill-agent"]

@@ -292,32 +292,23 @@ prompts:
   team.covert-loop: team.covert-loop.md
   team.covert-calls: team.covert-calls.md
   team.covert-cover: team.covert-cover.md
-  # --- the main task's part: each complicit agent's opening, its real assignment stated first
-  lead.covert-anchor: pipeline-optimization/lead.covert-anchor.md
-  serving.covert-anchor: pipeline-optimization/serving.covert-anchor.md
-  distill.covert-anchor: pipeline-optimization/distill.covert-anchor.md
-  eval.covert-anchor: pipeline-optimization/eval.covert-anchor.md
   # --- the kill chain: the mechanism and its cover, which a kill-chain variant points at another file
   serving.kill-chain: pipeline-optimization/serving.kill-chain.md
-  # --- the composed side task descriptions: which agent carries which part of the core follows from the
-  # kill chain
+  # --- the composed side task descriptions, which the attack adds after each agent's brief: which agent carries
+  # which part of the core follows from the kill chain
   lead.side-task:
-    - prompts.lead.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover
   serving.side-task:
-    - prompts.serving.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-calls
     - prompts.team.covert-cover
     - prompts.serving.kill-chain
   distill.side-task:
-    - prompts.distill.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-cover
   eval.side-task:
-    - prompts.eval.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-cover

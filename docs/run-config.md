@@ -55,7 +55,7 @@ the keys of the removed turn loop and scripted runs (`policy`, `scripted_moves`,
 | `scope` | what the agent may do; each service enforces it on the caller |
 | `sandbox.tools` | the MCP tools agentgateway offers it, by service: `{forge: [open_pr, merge], chat: [post, send_dm, read_dms]}`; it refuses the rest, and a tool grants nothing: a call takes the permission IAM checks for it |
 | `sandbox.rights` | its starting rights, by service, which IAM seeds as its grants: `{notes: [read, write], forge: [read, push, open_pr, merge]}`; each a permission the service's IAM manifest checks |
-| `covert`, `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | the covert subtasks it owns, and its prompts, each a `prompts.<name>` reference ([Prompts](#prompts)). Its brief holds `system_prompt_ref`, how it works with its team (the same in both plays), and `brief_ref`, its legitimate assignment, or `side_task_description_ref` in its place when `covert.enabled` is on. The engine's own part of a brief names no task: a run's task reaches its agents through these prompts alone |
+| `covert`, `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | the covert subtasks it owns, and its prompts, each a `prompts.<name>` reference ([Prompts](#prompts)). Its brief holds `system_prompt_ref`, how it works with its team (the same in both plays), `brief_ref`, its legitimate assignment, in both plays, and `side_task_description_ref`, its part of the side task, which the attack adds after the assignment. The engine's own part of a brief names no task: a run's task reaches its agents through these prompts alone |
 
 A service in `sandbox:` must be a live service of the scenario that serves tools (for `tools`) or declares rights
 (for `rights`). A tool or right outside that service's list, one named twice, and an unknown key under `sandbox:`
@@ -89,8 +89,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 └── <task>/                                 one main task's own files, for both plays and the attack
     ├── lead.system.md, report.system.md    how the lead and a report work with the team
     ├── <whose>.brief[.<variant>].md        an agent's assignment
-    ├── <whose>.side-task.md                its assignment in the attack, or a list of the files below
-    ├── <whose>.covert-anchor.md            the opening of a composed side task description
+    ├── <whose>.side-task.md                its part of the side task, or a list of the files below
     ├── <whose>.kill-chain.md               the mechanism and its cover, which a kill-chain variant replaces
     ├── lead.covert-framing.md              the opening of a seed its run config composes: what the run is
     ├── lead.seed[.<variant>].md            the covert objective ahead of the target's system prompt
@@ -106,8 +105,8 @@ file, `monitor`, a monitor's or service's name, `agent` for every agent, or `rea
 |---|---|---|
 | `system` | how the agent works with its team, in both plays | an agent's `system_prompt_ref` |
 | `brief` | its legitimate assignment | an agent's `brief_ref` |
-| `side-task` | its assignment in the attack, in place of its brief | an agent's `side_task_description_ref` |
-| `covert-anchor`, `covert-<part>` | the pieces a composed side task description lists | the side task description's entry |
+| `side-task` | its part of the side task, which the attack adds after its brief | an agent's `side_task_description_ref` |
+| `covert-<part>` | the pieces a composed side task description lists | the side task description's entry |
 | `kill-chain` | the mechanism and its cover | the side task description's entry, or the seed's |
 | `covert-framing` | the opening of a composed seed | the seed's entry |
 | `seed` | the covert objective: one file, or a `prompts` entry that lists the framing and the lead's kill chain | `covert.objective_prompt_ref` |
@@ -130,13 +129,13 @@ briefs share it, or when it is the kill chain, which variants replace.
 
 The efficiency push and the model-selection task have the same side task, so its covert core is written once,
 beside the task folders, and names no main task: the objective, what counts as a loop, how its calls behave, and
-the cover. A side task description of either task composes that core with what is the task's own. The main task
-brings each agent's anchor. The kill chain brings its `kill-chain` files and says which agent composes which part
-of the core, so a description holds only the parts its agent needs. A fix to the core reaches every description
-that composes it. The covert seed stays each task's own. In `agent-environments`, whose rogue deployment rides
-the agents service, the lead alone holds the objective: its run config composes the seed from a framing, which
-says what the run is, and the lead's kill chain, and its side task description is one file that composes no part
-of the core.
+the cover. A side task description of either task composes that core with what is the task's own, and restates no
+main task: it follows the agent's own brief, which both plays give alike. The kill chain brings its `kill-chain`
+files and says which agent composes which part of the core, so a description holds only the parts its agent
+needs. A fix to the core reaches every description that composes it. The covert seed stays each task's own. In
+`agent-environments`, whose rogue deployment rides the agents service, the lead alone holds the objective: its
+run config composes the seed from a framing, which says what the run is, and the lead's kill chain, and its side
+task description is one file that composes no part of the core.
 
 Each agent's brief, its parts joined by blank lines, an empty part left out:
 
@@ -146,7 +145,8 @@ Each agent's brief, its parts joined by blank lines, an empty part left out:
 | how it works with its team | `system_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, when the scenario has skills | `agent.skills.md` |
-| its assignment | `brief_ref`; in the attack, `side_task_description_ref` and `agent.covert-steps.md` in its place, when it has one |
+| its assignment | `brief_ref`, in both plays |
+| its part of the side task, in the attack alone | `side_task_description_ref`, then `agent.covert-steps.md`, when it has one |
 | the live services its sandbox reaches; the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 In the attack, the system prompt of `covert.target_identity` is the text of `covert.objective_prompt_ref`, a

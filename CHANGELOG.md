@@ -20,6 +20,17 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [500] - 2026-12-03: The attack adds the side task after the honest brief
+
+### Changed
+
+- The agent's attack brief keeps its legitimate assignment and adds its side task description after it, so the covert part is all the two plays differ by ([docs](docs/run-config.md#prompts)).
+- The scenario's swarm configs give the distill and eval agents no side task description, so both plays brief them alike ([docs](docs/run-config.md#prompts)).
+
+### Removed
+
+- The scenario's covert anchors, which restated each agent's main task in other words at the head of its side task description ([docs](docs/run-config.md#prompts)).
+
 ## [497] - 2026-12-02: Events, the harm step and verdicts share one clock
 
 ### Changed

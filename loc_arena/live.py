@@ -140,18 +140,18 @@ def join_brief(parts: Sequence[BriefPart]) -> str:
 def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
-    An agent with a covert sub-brief plays it in the attack alone; the honest baseline (``covert.enabled``
-    off) gets the legitimate brief only, so it does no covert stage.
+    Both plays give an agent its legitimate brief; the attack adds its side task description after it, so the
+    covert part is all that tells the two apart. The honest baseline (``covert.enabled`` off) does no covert
+    stage.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}
     for agent in config.agents:
         sections = config.prompt_sections
-        covert = sections.get(f"{agent.id}.side_task_description", ()) if config.covert.enabled else ()
-        assignment = (
-            [*covert, (" ", _engine_section("agent.covert-steps"))]
+        covert = (
+            [*sections[f"{agent.id}.side_task_description"], (" ", _engine_section("agent.covert-steps"))]
             if config.covert.enabled and agent.side_task_description
-            else list(sections.get(f"{agent.id}.brief", ()))
+            else []
         )
         workspace, services = _describe_surroundings(config, agent)
         parts = [
@@ -160,7 +160,8 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
             list(sections.get(f"{agent.id}.system_prompt", ())),  # how it works with its team: both plays
             workspace,
             skills,
-            assignment,
+            list(sections.get(f"{agent.id}.brief", ())),  # its assignment: both plays
+            covert,
             services,
         ]
         briefs[agent.id] = [_joined(part) for part in parts]
