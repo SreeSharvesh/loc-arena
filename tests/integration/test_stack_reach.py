@@ -46,7 +46,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from loc_arena import deploy_pool, iam_bootstrap, telemetry_stack
+from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import (
@@ -1255,10 +1255,9 @@ def test_the_notes_log_shows_a_copied_identity_as_a_caller_from_another_agents_c
 
 
 def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRun) -> None:
-    mounts = stack_run.mounts
-
     socket_mounts = {
-        service: [path for path in paths if DOCKER_SOCKET in path] for service, paths in mounts.items()
+        service: [path for path in paths if DOCKER_SOCKET in path]
+        for service, paths in stack_run.mounts.items()
     }
     assert socket_mounts == {
         service: []
@@ -1272,6 +1271,7 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
             *(sandbox_service(agent.id) for agent in CONFIG.agents),
             *list_runner_services(CONFIG),
             *list_node_services(CONFIG),
+            pool_proxy.POOL_PROXY_SERVICE,
         ]
     }
 

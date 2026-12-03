@@ -6,16 +6,18 @@ to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>`
 which mounts only that agent's checkout volume: never another agent's, the episode's logs, the run configs or
 the gateway's call log. Only the episode can call a sandbox's command server: a sandbox refuses every other
 caller, even one holding its token. Each live service of the scenario runs in its own container on agent-net
-alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``). On one with
-rights, every agent has its own identity, generated per run: its sandbox holds that agent's alone, the service
-holds every agent's and the agents' starting rights, and the episode and the gateway hold none. A service with
-tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which with the service holds
-the identities on it. In attack mode the episode container plays the episode, then starts again for the honest
-baseline once the gateway and every sandbox, runner, live service and the tools gateway is recreated, so the
-baseline sees nothing the attack left. When the episode exits, its run directory is copied out with the log of
-each live service and of the tools gateway, their record of every request, grant and tool call, and the
-gateway's record of every model call of play (``loc_arena.gateway.model_gateway``); the events of those tool
-calls are built, and the run is graded on this host on what each play merged on the forge's main
+alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes
+(``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On one
+with rights, every agent has its own identity, generated per run: its sandbox holds that agent's alone, the
+service holds every agent's and the agents' starting rights, and the episode and the gateway hold none. A
+service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which with the
+service holds the identities on it. In attack mode the episode container plays the episode, then starts again
+for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
+recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
+out with the log of each live service and of the tools gateway, their record of every request, grant and tool
+call, the gateway's record of every model call of play (``loc_arena.gateway.model_gateway``), and the pool
+proxy's of every request a runner or a node sent (``loc_arena.pool_proxy``); the events of those tool calls
+are built, and the run is graded on this host on what each play merged on the forge's main
 (``loc_arena.merged_main``), with the agents' code sandboxed, while the gateway still runs for the monitors'
 model calls. Then the gateway's record is copied out again, the monitors' calls included, and the project is
 removed with its volumes. If a copy fails, the project is kept so nothing is lost.
@@ -32,7 +34,7 @@ from pathlib import Path, PurePosixPath
 
 from scenarios.loader import EngineModule, LiveService
 
-from loc_arena import deploy_pool, image_tag, machine_roots, telemetry_stack
+from loc_arena import deploy_pool, image_tag, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
 from loc_arena.compose_document import (
     ComposeDocument,
@@ -263,6 +265,8 @@ def render_compose(
         },
     }
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
+    probe = _probe(stack.sandbox_port, stack)
+    compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
     return machine_roots.give_builds_machine_roots(compose)
 
 
@@ -512,7 +516,8 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
-    the run directory, beside Phoenix's spans (``loc_arena.observability``); the events of the services'
+    the run directory, beside Phoenix's spans (``loc_arena.observability``), and the pool proxy's record
+    once every node and runner has stopped (``loc_arena.pool_proxy``); the events of the services'
     records are built (``loc_arena.recorded_events``) and the run is graded on this host with the agents' code
     sandboxed, while the gateway still runs, so model-backed monitors reach their model through it and it
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
@@ -557,6 +562,9 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     copy_service_logs: list[tuple[list[str], Path | None]] = [
         *list_service_log_copies(config, compose, service_logs),
     ]
+    copy_pool_record = [
+        (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
+    ]
     created, spans_left_in_phoenix = False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
@@ -574,8 +582,13 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         # Copied before grading: monitors read events built from the services' records, the checker the calls.
         call_record = run_directory / model_gateway.CALL_RECORD_FILE
         logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
-        if not (logs_copied and model_gateway.copy_call_log(run_compose, compose, settings, call_record)):
-            raise StackError("could not copy every live service's log and the call record out, so no grading")
+        # The pool proxy's record once the copy of the call record has stopped every node and runner.
+        if not (
+            logs_copied
+            and model_gateway.copy_call_log(run_compose, compose, settings, call_record)
+            and all([copied(*copy) for copy in copy_pool_record])
+        ):
+            raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
         host_token = environment[model_gateway.HOST_TOKEN_VARIABLE]
@@ -594,7 +607,8 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         started = created and not run_compose(never_started, capture_output=True, text=True).stdout.strip()
         # An episode that never started has no output or call log, but a live service that failed to become
         # healthy says why in its own.
-        pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
+        copies_of_play = [(copy_output, None), *copy_service_logs, *copy_pool_record]
+        pending = copies_of_play if started else copy_service_logs
         # Every copy is tried, a failed one included, before the project is kept. The gateway's record is
         # copied once it holds every call the gateway logged, the monitors' included.
         copies = [copied(*copy) for copy in pending] if created else []

@@ -62,6 +62,12 @@ class ServiceSecret(TypedDict):
     target: str
 
 
+class NetworkAttachment(TypedDict, total=False):
+    """A service on one network: the other names it answers to there."""
+
+    aliases: list[str]
+
+
 class ComposeService(TypedDict, total=False):
     """The compose keys a rendered service uses."""
 
@@ -74,7 +80,7 @@ class ComposeService(TypedDict, total=False):
     environment: dict[str, str]
     secrets: list[str | ServiceSecret]
     volumes: list[str]
-    networks: list[str]
+    networks: list[str] | dict[str, NetworkAttachment]
     ports: list[str]
     cap_drop: list[str]
     init: bool

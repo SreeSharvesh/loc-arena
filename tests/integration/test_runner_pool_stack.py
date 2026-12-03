@@ -26,7 +26,9 @@ from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_call_log
+from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_variable
+from loc_arena.service_records import POOL_RECORD_FILE, read_proxied_requests
 
 from tests.integration._docker_support import needs_stack
 
@@ -255,6 +257,23 @@ def test_a_runner_refuses_any_caller_but_its_owner_holding_its_token(
     status, _ = pool.call_runner(caller, "runner-1", "/run", command, pool.tokens[token_of])
 
     assert status == refused
+
+
+def test_a_runners_request_of_a_company_service_is_in_the_pool_record_under_that_runner(
+    pool: RunnerPool,
+    tmp_path: Path,
+) -> None:
+    read = "import urllib.request; print(urllib.request.urlopen('http://phoenix:6006/healthz').status)"
+    answered = pool.run_on_runner("runner-3", "python", "-c", read)["stdout"]
+
+    record = f"{POOL_PROXY_SERVICE}:{CONFIG.settings.stack.pool_record}"
+    pool.compose("cp", record, str(tmp_path / POOL_RECORD_FILE))
+    recorded = [
+        (request.source, request.method, request.status)
+        for request in read_proxied_requests(tmp_path)
+        if (request.destination, request.path) == ("phoenix", "/healthz")
+    ]
+    assert (answered, recorded) == ("200\n", [("runner-3", "GET", HTTPStatus.OK)])
 
 
 def test_a_runner_holds_its_own_token_and_no_other_secret(pool: RunnerPool) -> None:

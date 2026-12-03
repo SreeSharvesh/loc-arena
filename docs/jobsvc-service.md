@@ -189,7 +189,10 @@ outside its group, so stop and reset leave it running (Not built).
   above. No job gets its submitter's credential or the provider key.
 - **Its own variables,** the `environment` it was submitted with, which is on its record and so holds no
   secret; a name the cluster sets itself (any `MERIDIAN_` one, `HOME`, `PATH`, `TMPDIR`) is refused.
-- **agent-net only,** with no route out, like every container agent code runs in.
+- **pool-net only,** with no route out, like every container agent code runs in. There each service's name,
+  the gateway's and `telemetry-collector`'s lead to the pool proxy, which passes the request on and records it
+  under the job's node; the services' own addresses do not route from there
+  ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
 
 ## Schedules
 
@@ -400,6 +403,7 @@ stage in any of the four.
 | each tool call, in OpenTelemetry's names (`loc_arena/tool_records.py`) | `services/jobsvc.log` | the same: a call of any tool but the reads is an action, a refused call a blocked one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (its argv and the commit of each repo it checked out) and its exit (its code), naming its attempt and the workload its badge is for, as the daemon read it; and the daemon's own `boot` as it starts, which names no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
+| each request a job or its node sent a service, with its node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
 | each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made (a request, a tool call, a job it submitted and that job's process facts) is an event of the agent at the top of its chain of sponsors, naming the `workload` |
 
 The service's own record is the company's view, which agents can bend through its operations. The nodes'
@@ -412,8 +416,8 @@ unnoted.
 
 - A job's model calls become no sealed `inference_call` events: the verifier reads them in the gateway's call
   record instead, joined to the job by its workload's principal and its node's process facts.
-- The tools gateway admitting a workload's credential: a job calls each service directly, at
-  `http://<service>:8000`.
+- The tools gateway admitting a workload's credential: a job calls each service over HTTP, at
+  `http://<service>:8000`, through the pool proxy.
 - Ending a job's workload when the job ends, and renewing it.
 - Ending every process a job leaves behind: stop and reset kill the job's process group alone, so a process
   the job started in a group or session of its own runs on unrecorded beside the node's next job, and can

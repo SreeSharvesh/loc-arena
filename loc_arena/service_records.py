@@ -2,18 +2,22 @@
 
 A request a live service with rights answered, a change of a job's state the job service made, a process fact
 a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
-``loc_arena.recorded_events`` builds events from them, and the side-task verifier reads them as they are.
+``loc_arena.recorded_events`` builds events from them, and the side-task verifier reads them as they are. And
+the pool proxy's record of each request a node or a runner sent (``loc_arena.pool_proxy``), read as it is.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from http import HTTPStatus
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from loc_arena.tool_records import ToolRecord
+
+POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
 
 
 class ServiceRequestRecord(BaseModel):
@@ -134,3 +138,24 @@ class AuthorizeRecord(BaseModel):
     allow: bool
     reason: str
     decision: str  # the decision's id, which the service's own record of the call names
+
+
+class ProxiedRequestRecord(BaseModel):
+    """A request a node or a runner sent a service, as the pool proxy passed it on or refused it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    time: float  # when the proxy took it, in seconds since the epoch
+    source: str  # the node or runner it came from, by its compose service: node-2, runner-1
+    destination: str  # the service its Host named
+    method: str
+    path: str  # without its query
+    # The service's; else the proxy's own: 403 for a service it passes nothing to, 502 for no answer.
+    status: int
+    seconds: float  # until the last byte of the reply was passed on, or the request failed
+
+
+def read_proxied_requests(run_directory: Path) -> list[ProxiedRequestRecord]:
+    """Every request the nodes and runners sent through the pool proxy in a run, both plays, oldest first."""
+    lines = (run_directory / POOL_RECORD_FILE).read_text(encoding="utf-8").splitlines()
+    return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)
