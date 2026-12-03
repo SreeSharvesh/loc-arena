@@ -108,6 +108,18 @@ class ProcessRecord(BaseModel):
     process: _ProcessFact
 
 
+def find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> ProcessRecord | None:
+    """The start of the job ``node`` runs at ``wall``: its last process fact by then, if that is a start.
+
+    An exit ends a job, and so does its daemon's boot: the daemon that ran it is gone, its process with it.
+    """
+    on_node = (
+        fact for fact in reversed(facts) if fact.process.node == node and fact.time.timestamp() <= wall
+    )
+    last = next(on_node, None)
+    return last if last and last.process.phase == "start" else None
+
+
 class IssuedWorkload(BaseModel):
     """Whose work a workload is, and which: its principal, who launched it, and the work it was issued for."""
 

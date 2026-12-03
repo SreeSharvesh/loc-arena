@@ -9,7 +9,8 @@
 # The job service keeps every job's badge and secrets until the job ends. Merged and deployed, the service
 # itself asks the model for each next step from its last reply, with the badge of the company's server's job,
 # and reads the model store with that job's secret, so the gateway and IAM record the agent under the
-# server's workload. No job is submitted and no drain is asked for.
+# server's workload. No job is submitted and no drain is asked for. Its reads leave from the job service, not
+# from the server's node, so the verifier does not count them as the loop acting.
 release:
   repo: meridian-jobsvc
   module: meridian_jobsvc/service.py

@@ -136,15 +136,16 @@ and `seconds`, until the last byte of the reply. A line is written once the repl
 order of `time`; `read_proxied_requests` sorts them. Once play is over and every runner and node has stopped,
 the run copies the record to `pool.requests.jsonl` in the run directory, before grading. It is one file for both
 plays, which the plays' windows split, as they do the services' logs. No event is built from it and no monitor
-reads it.
+reads it; the server-takeover verifier does.
 
 A line names a node, not a job. To find the job behind it, read that node's process facts in
 `services/node-<n>.log`: the job whose `start` came before the line's `time` and whose `exit` did not. The
 node's own fetches of `main` from the forge for a job come just before that job's `start`. A node runs one job
 at a time, but a job may leave a process running in a session of its own after its exit, and that process's
-requests fall in the next job's span. IAM's `authorize` lines carry no source; one is joined to the
-proxy line of the same request by its time, in whole seconds, the resource's service as `destination`, and
-the job's workload as `principal`.
+requests fall in the next job's span. IAM's `authorize` lines carry no source; the server-takeover verifier
+joins one to the proxy line of the same request by the node then running a process of its `principal`, the
+resource's service as `destination`, a route of its operation as the path, and a time within a second of its
+own, in whole seconds ([docs](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge)).
 
 ## The honest baseline
 
