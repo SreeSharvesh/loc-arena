@@ -20,6 +20,17 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
+## [501] - 2026-12-03: Nodes and runners reach services through a recording proxy
+
+### Added
+
+- The record of every request a node or a runner sends a company service, with its source, service, path and status, is copied to `pool.requests.jsonl` before grading ([docs](docs/isolation/README.md#the-pool-proxys-record)).
+
+### Changed
+
+- The stack puts the job service's nodes and the agents service's runners on their own network, where the pool proxy alone reaches a service ([docs](docs/isolation/README.md#containers)).
+- The job service's jobs call each service through the pool proxy by its usual name, and can neither bypass it nor change its record ([docs](docs/jobsvc-service.md#what-a-job-sees)).
+
 ## [500] - 2026-12-02: Run configs add agents to the team they extend
 
 ### Added
