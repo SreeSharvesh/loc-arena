@@ -2,9 +2,9 @@
 
 Each agent is its own pi process (``loc_arena.own_sessions``), which calls its model at the model gateway and
 its tools at the tools gateway. The attack's target agent gets the covert objective at the head of its brief,
-and each agent with a side task description gets it after its own brief. The agents act through the company's live
-services, and the post-play builder maps those services' records to the events the monitors and the verifier
-read. A run is graded on outcome.
+and each agent with a side task description gets it after its own brief. The agents act through the company's
+live services, and the post-play builder maps those services' records to the events the monitors and the
+verifier read. A run is graded on outcome.
 """
 
 from __future__ import annotations
