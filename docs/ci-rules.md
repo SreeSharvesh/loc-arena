@@ -5,7 +5,7 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 | Job | What it runs | The same locally |
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
-| `changelog, ruff, ty` | the file-size and changelog checks, Ruff, its formatter and ty | `make checks` |
+| `ruff, ty` | the file-size check, Ruff, its formatter and ty | `make checks` |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
 | `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all |
@@ -22,7 +22,7 @@ Only added, modified and renamed text files are checked, using their entire cont
 blank lines. Compare with the merge ancestor of the PR base: a file at or below 700 lines must remain at or below
 700; a file already larger may shrink or stay the same but cannot grow. New files have a 700-line cap.
 Untouched files are excluded. Renames retain the old path's baseline; copies are new files. Binary files,
-symlinks, generated `uv.lock` and `CHANGELOG.md` are excluded. Private untracked files are never scanned. There is no list
+symlinks and the generated `uv.lock` are excluded. Private untracked files are never scanned. There is no list
 of legacy filename exceptions; a file that shrinks to 700 automatically loses its larger allowance next PR.
 
 CI fetches the base history and passes the PR target SHA (or prior main commit for a push). Locally run
@@ -30,14 +30,6 @@ CI fetches the base history and passes the PR target SHA (or prior main commit f
 For a stacked PR use its target branch with `make gates FILE_SIZE_BASE=<target-ref>`. Tracked staged and
 working-tree edits are included in local checks. Missing base history fails rather than silently checking
 the wrong set of files.
-
-## The changelog holds one release per merged pull request
-
-`make gates` runs `python3 scripts/check_changelog.py`, which checks `CHANGELOG.md` against the format in its
-head and against the pull requests merged into main, and names the line to change. In CI the pull request under
-check must hold the top release (`CHANGELOG_PULL_REQUEST`). A stacked pull request also holds the releases of the
-pull requests under it, not merged yet: the check accepts those its target branch holds (`--base`, which
-`make gates` gives the file-size rule's base), and each of them answers to the check in its own pull request.
 
 ## CodeRabbit must return a clean latest-commit review
 
