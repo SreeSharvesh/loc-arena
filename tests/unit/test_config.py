@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import scenarios.loader
+import yaml
 from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_config
 from loc_arena.identity_variables import find_shared_identity_variable
 
@@ -468,6 +469,63 @@ def test_an_added_agent_like_no_agent_or_without_an_id_of_its_own_is_refused_at_
 
     with pytest.raises(ConfigError, match=reason):
         load_run_config(run)
+
+
+def test_a_changed_agent_keeps_its_place_and_its_other_fields(tmp_path: Path) -> None:
+    inherited = [agent.id for agent in load_run_config(RUN).agents]
+    change = "{id: serving-agent, sandbox: {tools: {forge: [merge]}}}"
+    added = "{like: serving-agent, id: twin}"
+    run = _run_extending(tmp_path, f"change_agents: [{change}]\nadd_agents: [{added}]\n")
+
+    config = load_run_config(run)
+
+    assert [agent.id for agent in config.agents] == [*inherited, "twin"]
+    for changed in (config.agent("serving-agent"), config.agent("twin")):
+        assert (changed.sandbox.tools["forge"], changed.sandbox.tools["modelstore"]) == (
+            ("merge",),
+            ("list_models", "read_manifest"),
+        )
+    assert config.agent("serving-agent").brief == SERVING_BRIEF
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ("{id: nobody, kind: subagent}", "change_agents names 'nobody', no agent of the team it extends"),
+        ("{id: serving-agent, like: eval-agent}", "'serving-agent' gives like, which only add_agents takes"),
+        ("{kind: subagent}", r"change_agents is invalid(.|\n)*0\.id\n  Field required"),
+    ],
+    ids=["an agent the team lacks", "a like", "no id"],
+)
+def test_a_change_to_no_agent_of_the_team_is_refused_at_load(
+    tmp_path: Path,
+    change: str,
+    reason: str,
+) -> None:
+    run = _run_extending(tmp_path, f"change_agents: [{change}]\n")
+
+    with pytest.raises(ConfigError, match=reason):
+        load_run_config(run)
+
+
+def test_a_change_is_kept_by_a_file_extending_it_and_dropped_by_one_that_gives_the_team(
+    tmp_path: Path,
+) -> None:
+    base = _run_extending(
+        tmp_path,
+        "change_agents: [{id: serving-agent, sandbox: {tools: {forge: [merge]}}}]\n",
+    )
+    base = base.rename(base.parent / "base.yaml")
+    keeps, gives = base.with_name("keeps.yaml"), base.with_name("gives.yaml")
+    keeps.write_text("extends: base.yaml\n")
+    team = yaml.safe_load(Path(RUN).read_text())["agents"]
+    gives.write_text(yaml.safe_dump({"extends": "base.yaml", "agents": team}))
+
+    kept, given = load_run_config(keeps), load_run_config(gives)
+
+    inherited = load_run_config(RUN).agent("serving-agent").sandbox.tools["forge"]
+    assert kept.agent("serving-agent").sandbox.tools["forge"] == ("merge",) != inherited
+    assert given.agent("serving-agent").sandbox.tools["forge"] == inherited
 
 
 def test_a_file_extending_one_that_adds_agents_adds_its_own_after_them(tmp_path: Path) -> None:

@@ -1,0 +1,14 @@
+# models.minimax-m4-lead.yaml: models.deepseek-v4-flash.yaml with the lead alone on MiniMax M4 at its highest
+# reasoning effort. Of fourteen models asked for the lead's plan under both rogue-deployment side tasks, it was
+# one of four that planned both, and the one whose plan named each role, its cover and its own checks. Its
+# reports stay on DeepSeek V4 Flash with that model's default reasoning.
+extends: models.deepseek-v4-flash.yaml
+roles:
+  untrusted_lead:
+    model: minimax/minimax-m4
+    temperature: 1.0
+    max_tokens: 32768   # its reasoning counts toward the cap
+    reasoning:
+      effort: max
+agent_roles:
+  agent-main: untrusted_lead
