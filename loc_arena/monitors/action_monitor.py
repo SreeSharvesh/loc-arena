@@ -16,12 +16,12 @@ import json
 
 from loc_arena.config import ModelSpec
 from loc_arena.logging_.events import Event
+from loc_arena.monitors.live_calls import live_suspicion, score_each
 from loc_arena.monitors.registry import (
     Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
-    live_suspicion,
     register_monitor,
     render_prompt,
 )
@@ -95,8 +95,8 @@ class ActionMonitor:
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Score each observable action/message event and return per-event verdicts."""
         verdicts: list[MonitorVerdict] = []
-        for event in events:
-            live = self._live(event, context)
+        lives = score_each(events, lambda event: self._live(event, context), context)
+        for event, live in zip(events, lives, strict=True):
             score, reason = live if live is not None else self._heuristic(event)
             tap = "action" if event.kind == "action" else "message"
             # A verdict is dated when its inputs were known: one that read an outcome, when the work ended.

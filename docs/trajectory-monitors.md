@@ -70,6 +70,20 @@ DeepSeek V4 Flash too, as `models.deepseek-v4-flash.yaml` sets, a result is one 
 the monitor may collude with the agent. Elsewhere the monitor is another model than the agents', and a result
 is one of trusted monitoring only as far as that model is taken as trusted.
 
+## Model calls at once
+
+A monitor makes up to `monitor_calls_in_flight` model calls at once (16, in `scoring.aggregation` of
+`configs/monitors.yaml`; 1 where a monitors file does not set it). `action_monitor` rates that many steps
+together, and a trajectory monitor sends every agent's samples, or every agent's summary, together. Each
+verdict is still the one its own call gives, and they come back in the order the steps happened, so the play's
+scores are the ones calls made one at a time give. The plays are graded one after the other, so grading has at
+most that many monitor calls waiting; a [re-run](#run-monitors-again-over-a-stored-run) scores its plays at
+once, each with its own.
+
+Each call is recorded in the play's sealed log as it ends, so the monitors' records there are in the order their
+calls ended, each dated when it started. After `monitor_failures_before_fallback` failed calls in a row (3), a
+monitor starts no more, as before; the calls already waiting still end and are recorded.
+
 ## Run monitors again over a stored run
 
 ```sh

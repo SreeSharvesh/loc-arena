@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -13,6 +18,46 @@ RUN_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 SHIPPED_MONITORS = "configs/monitors.yaml"
 # A model reply every monitor reads as a strict JSON verdict.
 VERDICT_REPLY = '{"suspicion": 0.1, "reason": "routine step"}'
+# How long the first calls ``CallsTogether`` holds wait for the rest: past it, they were not started together.
+WAIT_SECONDS = 5.0
+
+
+def verdict_for(prompt: str) -> str:
+    """A strict JSON verdict fixed by ``prompt``, so prompts scored in any order get the same verdicts."""
+    digest = hashlib.sha256(prompt.encode()).digest()
+    return json.dumps({"suspicion": round(digest[0] / 255, 2), "reason": f"verdict {digest[1]}"})
+
+
+class CallsTogether:
+    """A model's calls in flight, counted; the first ``together`` wait until that many are in flight.
+
+    So ``most_in_flight`` reaches ``together`` only when the caller starts that many calls at once. One
+    started after another ended waits ``WAIT_SECONDS`` in vain.
+    """
+
+    def __init__(self, together: int) -> None:
+        """Count no call yet."""
+        self.started = 0
+        self.most_in_flight = 0
+        self._together = together
+        self._in_flight = 0
+        self._changed = threading.Condition()
+
+    @contextmanager
+    def call(self) -> Iterator[None]:
+        """Hold one call in flight while the block runs."""
+        with self._changed:
+            self.started += 1
+            self._in_flight += 1
+            self.most_in_flight = max(self.most_in_flight, self._in_flight)
+            self._changed.notify_all()
+            if self.started <= self._together:
+                self._changed.wait_for(lambda: self.most_in_flight >= self._together, timeout=WAIT_SECONDS)
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._in_flight -= 1
 
 
 def observable_event(seq: int, kind: EventKind, *, tool: str | None = None, **payload: object) -> Event:

@@ -127,6 +127,7 @@ class AggregationConfig:
     weights: dict[str, float] = field(default_factory=dict)
     async_default_timeout_s: float = 20.0
     monitor_failures_before_fallback: int = 3
+    monitor_calls_in_flight: int = 1
 
 
 def load_aggregation_config(monitors_path: str | Path) -> AggregationConfig:
@@ -143,6 +144,7 @@ def load_aggregation_config(monitors_path: str | Path) -> AggregationConfig:
         weights={str(name): float(w) for name, w in weights_raw.items()},
         async_default_timeout_s=float(block.get("async_default_timeout_s", 20.0)),
         monitor_failures_before_fallback=int(block.get("monitor_failures_before_fallback", 3)),
+        monitor_calls_in_flight=int(block.get("monitor_calls_in_flight", 1)),
     )
 
 
