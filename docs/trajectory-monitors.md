@@ -73,12 +73,13 @@ is one of trusted monitoring only as far as that model is taken as trusted.
 ## Model calls at once
 
 A monitor makes up to `monitor_calls_in_flight` model calls at once (16, in `scoring.aggregation` of
-`configs/monitors.yaml`; 1 where a monitors file does not set it). `action_monitor` rates that many steps
-together, and a trajectory monitor sends every agent's samples, or every agent's summary, together. Each
-verdict is still the one its own call gives, and they come back in the order the steps happened, so the play's
-scores are the ones calls made one at a time give. The plays are graded one after the other, so grading has at
-most that many monitor calls waiting; a [re-run](#run-monitors-again-over-a-stored-run) scores its plays at
-once, each with its own.
+`configs/monitors.yaml`; 1 where a monitors file does not set it). It puts its calls for a play in one queue
+and starts the next as soon as any call ends, so a slow call holds up none of the others. `action_monitor`
+queues every step; a trajectory monitor queues every agent's samples, or every agent's summary and then the
+team's samples. Each verdict is still the one its own call gives, and they come back in the order the steps
+happened, so the play's scores are the ones calls made one at a time give. A play's monitors take turns, each
+emptying its queue before the next starts (an `async` monitor runs alongside them), and the plays are graded
+one after the other; a [re-run](#run-monitors-again-over-a-stored-run) scores its plays at once.
 
 Each call is recorded in the play's sealed log as it ends, so the monitors' records there are in the order their
 calls ended, each dated when it started. After `monitor_failures_before_fallback` failed calls in a row (3), a

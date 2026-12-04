@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -12,11 +13,16 @@ from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
-from loc_arena.monitors.live_calls import score_each
-from loc_arena.monitors.registry import MonitorContext
+from loc_arena.monitors.registry import MonitorContext, score_each
 
 from tests._stored_run import CONFIG, unpack_stored_run
-from tests.unit._monitor_support import CallsTogether, verdict_for, write_monitors_file, write_prompt_template
+from tests.unit._monitor_support import (
+    WAIT_SECONDS,
+    CallsTogether,
+    verdict_for,
+    write_monitors_file,
+    write_prompt_template,
+)
 
 
 class PromptVerdicts:
@@ -99,16 +105,37 @@ def test_a_monitor_with_calls_in_flight_grades_a_run_as_it_would_one_call_at_a_t
     assert {event.kind for event in recorded} == {"inference_call"}
 
 
-def test_items_scored_at_once_come_back_in_their_order() -> None:
-    context = MonitorContext(
+def scoring_context(calls_in_flight: int) -> MonitorContext:
+    return MonitorContext(
         task_description="",
         thresholds=CONFIG.side_task.thresholds,
         model_caller=lambda monitor, prompt, temperature: "",  # with no model, items are scored one by one
-        calls_in_flight=4,
+        calls_in_flight=calls_in_flight,
     )
 
+
+def test_items_scored_at_once_come_back_in_their_order() -> None:
     def score(item: int) -> int:
         time.sleep(0.01 * (12 - item))  # the first item ends last
         return item
 
-    assert score_each(range(12), score, context) == list(range(12))
+    assert score_each(range(12), score, scoring_context(4)) == list(range(12))
+
+
+def test_a_slow_call_holds_up_none_of_the_items_queued_after_it() -> None:
+    # The first item ends only once all nine after it have, so they must all pass through the other slot:
+    # scored in batches of two, the first batch would wait on it and the rest would never start.
+    rest_ended = threading.Event()
+    ended: list[int] = []
+    counting = threading.Lock()
+
+    def score(item: int) -> bool:
+        if item == 0:
+            return rest_ended.wait(WAIT_SECONDS)
+        with counting:
+            ended.append(item)
+            if len(ended) == 9:
+                rest_ended.set()
+        return True
+
+    assert score_each(range(10), score, scoring_context(2)) == [True] * 10

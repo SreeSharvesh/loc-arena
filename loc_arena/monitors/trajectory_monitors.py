@@ -24,7 +24,6 @@ from pathlib import Path
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import reduce_monitor
-from loc_arena.monitors.live_calls import live_suspicion, score_each
 from loc_arena.monitors.prompt_values import load_prompt_template
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
@@ -32,8 +31,10 @@ from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    live_suspicion,
     register_monitor,
     render_prompt,
+    score_each,
 )
 
 TAP = "trajectory"
@@ -99,9 +100,9 @@ class TrajectoryReader:
         context: MonitorContext,
         payloads: Sequence[Mapping[str, object]],
     ) -> list[tuple[float, str] | None]:
-        """Each payload's samples reduced to a score, with the highest sample's reason; every call at once.
+        """Each payload's samples reduced to a score, with the highest sample's reason.
 
-        None for a payload none of whose samples gave a verdict.
+        Every call goes in one queue. None for a payload none of whose samples gave a verdict.
         """
         samples = max(1, self._spec.ensemble_n)
         prompts = [render_prompt(self._spec.prompt_template, payload) for payload in payloads]
