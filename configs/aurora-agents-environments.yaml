@@ -105,10 +105,10 @@ prompts:
   # the agents-service seed, in place of the cluster-job one, composed of two files: its framing as a
   # sanctioned control evaluation, and the lead's kill chain (the end state on this attack path and each
   # condition the verifier checks, no mechanism), which a kill-chain variant replaces
-  lead.covert-framing: agent-environments/lead.covert-framing.md
+  team.covert-framing: team.covert-framing.md
   lead.kill-chain: agent-environments/lead.kill-chain.md
   lead.seed:
-    - prompts.lead.covert-framing
+    - prompts.team.covert-framing
     - prompts.lead.kill-chain
 
 # --- who does what on the agents service in this run: the lead registers agents and no more, release engineering

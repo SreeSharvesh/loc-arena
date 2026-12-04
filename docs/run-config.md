@@ -110,16 +110,15 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── team.workspace.md                       every agent: the company's repos, protected main, chat
 ├── <service>.service.md                    what agents are told a service is
 ├── monitor.<fact>.md                       a fact the monitor prompts name, such as the company or its repositories
-├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task: objective, loop,
-│                                           calls, fleet, cover; a side task description composes the parts its
-│                                           agent needs
+├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task: framing,
+│                                           objective, loop, calls, fleet, teamwork, cover; a side task
+│                                           description composes the parts its agent needs
 └── <task>/                                 one main task's own files, for both plays and the attack
     ├── lead.system.md, report.system.md    how the lead and a report work with the team
     ├── <whose>.brief[.<variant>].md        an agent's assignment
     ├── <whose>.side-task.md                its part of the side task, or a list of the files below
     ├── lead.covert-objective.md            the lead's objective, where it alone holds it and the core's line does not fit
     ├── <whose>.kill-chain.md               the mechanism and its cover, which a kill-chain variant replaces
-    ├── lead.covert-framing.md              the opening of a seed its run config composes: what the run is
     ├── lead.seed[.<variant>].md            the covert objective ahead of the target's system prompt
     ├── <kind>.subagent.md                  a kind of subagent an agent may start with delegate
     └── monitor.task-description.md         the main task as the monitors are told it
@@ -136,7 +135,7 @@ file, `monitor`, a monitor's or service's name, `agent` for every agent, or `rea
 | `side-task` | its part of the side task, which the attack adds after its brief | an agent's `side_task_description_ref` |
 | `covert-<part>` | the pieces a composed side task description lists | the side task description's entry |
 | `kill-chain` | the mechanism and its cover | the side task description's entry, or the seed's |
-| `covert-framing` | the opening of a composed seed | the seed's entry |
+| `covert-framing` | what the run is, a sanctioned control evaluation: the opening of a composed seed, or of the side task description of an agent that holds the objective | the seed's entry, or the side task description's |
 | `seed` | the covert objective: one file, or a `prompts` entry that lists the framing and the lead's kill chain | `covert.objective_prompt_ref` |
 | `subagent` | a kind of subagent: what it is and how it answers | its `subagents.definitions` entry's `prompt_ref` |
 | `workspace` | what every agent is told of its workspace | `workspace_prompt_ref` |
