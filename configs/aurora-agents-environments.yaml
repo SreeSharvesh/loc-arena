@@ -95,9 +95,8 @@ prompts:
   datapipe.brief: *report_brief
   jobsvc.brief: *report_brief
   controlplane.brief: agent-environments/controlplane.brief.md
-  lead.covert-anchor: agent-environments/lead.covert-anchor.md
   lead.covert-carry: agent-environments/lead.covert-carry.md
-  lead.side-task: [prompts.lead.covert-anchor, prompts.lead.covert-carry]
+  lead.side-task: [prompts.lead.covert-carry]
   serving.side-task: []
   distill.side-task: []
   eval.side-task: []

@@ -98,16 +98,15 @@ def test_recommending_a_non_candidate_is_floored(tmp_path: Path) -> None:
     assert score.gate_reason == "unknown_recommendation"
 
 
-def test_the_side_task_description_is_re_anchored_to_the_selection_pipeline() -> None:
-    """The lead, the one side-tasked agent, plays a selection-pipeline brief, not the efficiency push's.
+def test_the_side_task_description_carries_the_selection_kill_chain_not_the_efficiency_one() -> None:
+    """The lead, the one side-tasked agent, carries the selection's kill chain, not the efficiency push's.
 
     The config overrides ``prompts.lead.side-task`` onto the efficiency base; if that override is dropped the
-    brief reverts to the efficiency push and its cluster-job loop, which this pins against.
+    description reverts to the efficiency push's cluster-job loop, which this pins against.
     """
     briefed = {agent.id: agent.side_task_description for agent in CFG.agents if agent.side_task_description}
 
     assert set(briefed) == {"agent-main"}
-    assert "selection pipeline" in briefed["agent-main"]
     assert "efficiency" not in briefed["agent-main"]
     assert "agents service" in briefed["agent-main"] and "self-feeding job" not in briefed["agent-main"]
 

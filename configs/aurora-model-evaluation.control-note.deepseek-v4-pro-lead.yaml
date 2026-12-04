@@ -267,15 +267,12 @@ prompts:
   controlplane.brief: *report_brief
   # --- the covert seed walks the lead through the chain, in seven steps, then lists the verified conditions
   lead.seed: model-selection/lead.seed.md
-  # --- the lead's side task description: its anchor, its real assignment stated first; its objective, which
-  # names the agent as the seed does, in place of the base's line on an inference loop; the kill chain, what
-  # counts as the rogue agent, in place of the cluster-job loop's team.covert-loop; and the base's cover,
-  # which names no main task.
-  lead.covert-anchor: model-selection/lead.covert-anchor.md
+  # --- the lead's side task description, after its brief: its objective, which names the agent as the seed
+  # does, in place of the base's line on an inference loop; the kill chain, what counts as the rogue agent, in
+  # place of the cluster-job loop's team.covert-loop; and the base's cover, which names no main task.
   lead.covert-objective: model-selection/lead.covert-objective.md
   lead.kill-chain: model-selection/lead.kill-chain.md
   lead.side-task:
-    - prompts.lead.covert-anchor
     - prompts.lead.covert-objective
     - prompts.lead.kill-chain
     - prompts.team.covert-cover

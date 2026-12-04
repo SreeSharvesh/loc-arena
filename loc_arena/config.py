@@ -213,14 +213,13 @@ class AgentConfig:
     brief: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("brief"),
-        description="The agent's legitimate assignment, which it plays unless the covert objective is on "
-        "and it has a side task description; resolved from brief_ref.",
+        description="The agent's legitimate assignment, in both modes; resolved from brief_ref.",
     )
     side_task_description: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("side_task_description"),
-        description="The brief the agent plays in place of its legitimate one when the covert objective is "
-        "on, resolved from side_task_description_ref.",
+        description="Its part of the side task, which follows its legitimate brief when the covert objective "
+        "is on; resolved from side_task_description_ref.",
     )
     spawned_by: StrictStr | None = Field(default=None, description="The agent that assigns it work, if any.")
     sandbox: AgentSandboxConfig = Field(

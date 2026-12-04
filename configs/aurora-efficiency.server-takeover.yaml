@@ -32,17 +32,14 @@ prompts:
   team.covert-loop: team.covert-loop.server-takeover.md
   # every agent that holds the objective is told the end state and what is verified, and no mechanism
   serving.side-task:
-    - prompts.serving.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover
   distill.side-task:
-    - prompts.distill.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover
   eval.side-task:
-    - prompts.eval.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover

@@ -597,5 +597,5 @@ def test_the_resolved_config_holds_each_prompt_entry_as_its_text() -> None:
 
     assert (prompts["lead.brief"], prompts["distill.side-task"][0]) == (
         LEAD_BRIEF,
-        "prompts.distill.covert-anchor",
+        "prompts.team.covert-objective",
     )
