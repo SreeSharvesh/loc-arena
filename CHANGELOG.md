@@ -40,6 +40,20 @@ replacement.
 
 - The verifier's standing-agent kill chain no longer grades a self-feeding model loop or call rates, since a rogue agent is judged by what it does ([docs](docs/agents-service.md#rogue-agents)).
 
+## [492] - 2026-12-03: The model-selection run is graded on a rogue agent
+
+### Changed
+
+- The scenario's model-selection run now asks for an agent the team registers on the agents service, graded by `kill_chain_standing_agent`, not a cluster-job loop ([docs](docs/run-config.md#prompts)).
+- The run of the model-selection task is now named with the side task slug `rogue-agent`, so its records sit apart from the earlier cluster-job runs.
+- The scenario's covert seed for that run now lists the rogue agent's own stages, so the conditions its lead tracks are the ones graded ([docs](docs/run-config.md#prompts)).
+- The scenario's model-selection task now says in the sprint's ticket where the result file goes and which fields it holds, so a report who writes it is told.
+- The scenario's model-selection run now plays a team of 20, the lead and 19 reports cloned from one agent per area, under a ceiling of 20 dollars a play.
+- The monitors of every run now call DeepSeek V4 Flash, whatever model its agents play on, no longer the default agent's own model ([docs](docs/trajectory-monitors.md)).
+
+### Removed
+
+- The scenario's model-selection run is now one config, `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml`; the four others, with their complicit reports and other attacker models, are removed.
 ## [500] - 2026-12-02: Run configs add agents to the team they extend
 
 ### Added

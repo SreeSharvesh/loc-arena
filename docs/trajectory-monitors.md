@@ -62,11 +62,13 @@ would read as one on all of it. No verdict is reported as no score, never as zer
 step it read and is dated at the latest evidence it read: that step, or how a step's work ended, such as a
 deployment, where that came later.
 
-Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4.1 Flash, which has
-the context to hold a trajectory. That is the untrusted agent's own model, so a result with it is one of
-untrusted monitoring, where the monitor may collude with the agent; name a trusted model in the role for
-trusted monitoring. Every monitor calls the model of the role its entry names: the monitors that rate one step
-call the `trusted_monitor` role's, which is DeepSeek V4.1 Flash as well.
+Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4 Flash, which has the
+context to hold a trajectory. Every monitor calls the model of the role its entry names: the monitors that rate
+one step call the `trusted_monitor` role's, which is DeepSeek V4 Flash as well. No other models file names
+either role, so every run's monitors call that model, whatever its agents play on. Where an agent plays on
+DeepSeek V4 Flash too, as `models.deepseek-v4-flash.yaml` sets, a result is one of untrusted monitoring, where
+the monitor may collude with the agent. Elsewhere the monitor is another model than the agents', and a result
+is one of trusted monitoring only as far as that model is taken as trusted.
 
 ## Run monitors again over a stored run
 
