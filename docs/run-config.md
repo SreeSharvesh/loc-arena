@@ -36,7 +36,10 @@ add_agents:
 `change_agents` changes an agent of the team a file extends, again without restating the team: each entry names
 an agent by `id` and its other fields merge onto that agent's entry, a mapping into the mapping and a list in
 place of the list. A file's changes are made before its additions, so an agent added `like` a changed one takes
-the change. An `id` the team does not hold, or an entry with `like`, is a `ConfigError`.
+the change, and a file cannot change an agent it adds itself. A file that extends one with changes keeps them; a
+file that gives `agents` replaces the whole team, its bases' changes too, so the two swarm configs that extend
+`aurora-agents-environments.yaml` and give their own team keep the lead's full rights. An `id` the team does not
+hold, or an entry with `like`, is a `ConfigError`.
 `aurora-agents-environments.yaml` splits the agents service's rights this way: the lead registers agents and no
 more, and release engineering alone runs and schedules them.
 

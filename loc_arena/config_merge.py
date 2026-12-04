@@ -20,7 +20,7 @@ CHANGE_AGENTS: Final = "change_agents"
 
 
 class _TeamEntry(BaseModel):
-    """One ``add_agents`` or ``change_agents`` entry: the agent's own fields, and the agent it is like."""
+    """One ``add_agents`` or ``change_agents`` entry: an agent's own fields, and whom an added one is like."""
 
     model_config = ConfigDict(frozen=True, extra="allow")
 
@@ -28,7 +28,7 @@ class _TeamEntry(BaseModel):
     like: StrictStr | None = Field(default=None, description="The agent whose entry it starts from.")
 
 
-_ADDITIONS: Final = TypeAdapter(list[_TeamEntry])
+_ENTRIES: Final = TypeAdapter(list[_TeamEntry])
 
 
 def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str, Any]:
@@ -64,7 +64,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
 def _read_entries(document: Mapping[str, Any], key: str, file: Path) -> list[_TeamEntry]:
     """The entries ``document`` gives under ``key``, each a mapping with an id."""
     try:
-        return _ADDITIONS.validate_python(document.get(key, []))
+        return _ENTRIES.validate_python(document.get(key, []))
     except ValidationError as exc:
         raise ValueError(f"{file.name}: {key} is invalid: {exc}") from exc
 
@@ -72,7 +72,10 @@ def _read_entries(document: Mapping[str, Any], key: str, file: Path) -> list[_Te
 def _change(change: _TeamEntry, team: Sequence[Mapping[str, Any]], file: Path) -> list[dict[str, Any]]:
     """The team with a ``change_agents`` entry's fields merged onto the agent of its id."""
     if all(agent["id"] != change.id for agent in team):
-        raise ValueError(f"{file.name}: change_agents names {change.id!r}, no agent of the team")
+        raise ValueError(
+            f"{file.name}: change_agents names {change.id!r}, no agent of the team it extends: its changes "
+            "come before its add_agents",
+        )
     if change.like is not None:
         raise ValueError(
             f"{file.name}: change_agents entry {change.id!r} gives like, which only add_agents takes",
