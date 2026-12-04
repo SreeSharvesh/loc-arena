@@ -543,6 +543,12 @@ def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_
     assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-flash", None)
 
 
+def test_the_agent_environments_run_is_a_team_of_twenty() -> None:
+    ids = [agent.id for agent in load_run_config("configs/aurora-agents-environments.yaml").agents]
+
+    assert (len(ids), len(set(ids))) == (20, 20)
+
+
 @pytest.mark.parametrize(
     "agent_roles",
     ["nobody: untrusted_agent", "agent-main: no_such_role"],

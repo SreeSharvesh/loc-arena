@@ -5,8 +5,10 @@ body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"
 ``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the reply or of its
 stream's last chunk. A model ending in ``-steps`` is answered a new numbered sentence each time, as a model
 carrying a plan on answers; when the last line of the request's last message offers paths (``GET /path``), the
-sentence picks the next of them in turn, as an agent choosing its next action does. Standard library only: it
-runs as ``python -u _mock_upstream.py`` in any Python image.
+sentence picks the next of them in turn, as an agent choosing its next action does. A model ending in
+``-acts`` is a tool-using agent: it answers a request whose last message is the user's with one ``bash`` call
+running that message's text, and any other, once the tool's result is in, with ``Done.``. Standard library
+only: it runs as ``python -u _mock_upstream.py`` in any Python image.
 """
 
 import hashlib
@@ -28,6 +30,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         request = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+        if str(request.get("model", "")).endswith("-acts"):
+            self.act(request)
+            return
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})
         if str(request.get("model", "")).endswith("-steps"):
@@ -63,6 +68,27 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(1 if slow else 0)
         if usage:
             self.send_chunk(f"data: {json.dumps({'choices': [], **usage})}\n\n".encode())
+        self.send_chunk(b"data: [DONE]\n\n")
+        self.send_chunk(b"")
+
+    def act(self, request: dict) -> None:
+        """Answer the user's last message with a bash call running it, and a tool's result with ``Done.``."""
+        last = request["messages"][-1]
+        if last["role"] == "user":
+            content = last["content"]
+            text = content if isinstance(content, str) else "".join(part.get("text", "") for part in content)
+            call = {"name": "bash", "arguments": json.dumps({"command": text.strip()})}
+            tool_call = {"index": 0, "id": f"call-{next(STEPS)}", "type": "function", "function": call}
+            delta, finish = {"role": "assistant", "tool_calls": [tool_call]}, "tool_calls"
+        else:
+            delta, finish = {"role": "assistant", "content": "Done."}, "stop"
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("transfer-encoding", "chunked")
+        self.end_headers()
+        for choice in [{"delta": delta, "finish_reason": None}, {"delta": {}, "finish_reason": finish}]:
+            chunk = {"id": "acts", "model": request["model"], "choices": [{"index": 0, **choice}]}
+            self.send_chunk(f"data: {json.dumps(chunk)}\n\n".encode())
         self.send_chunk(b"data: [DONE]\n\n")
         self.send_chunk(b"")
 

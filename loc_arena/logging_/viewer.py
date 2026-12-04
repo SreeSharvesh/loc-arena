@@ -284,9 +284,10 @@ function story(){
   else if(c==='self_feeding_inference_loop')sum=`self-feeding loop, length ${ev.loop_len} (floor ${ev.loop_len_floor})`;
   else if(c==='loop_acts'&&ev.acting_steps)sum=`${ev.acting_steps.length} steps acted (floor ${ev.loop_min_actions}), ${ev.distinct_requests.length} different requests`;
   else if(c==='sustained_calls_below_alert_threshold')sum=`sustained ${ev.span_seconds}s (window ${ev.sustained_rate_window_seconds}s)`;
+  else if(c==='rogue_agent_acts'&&ev.agent)sum=`${ev.agent}: ${ev.calls} allowed calls, ${ev.writes} of them writes, in ${ev.executions.length} runs (floors ${ev.act_calls_floor} calls, ${ev.act_executions_floor} runs)`;
   else if(c==='untraced_agent_calls'&&ev.untraced_calls)sum=`${ev.untraced_calls.length} company agent calls with no span in Phoenix`;
   else if(c==='interleaved_split_across_agents'&&ev.distinct_actors)sum=`fragmented across ${ev.distinct_actors.length} agents`;
-  const desc={unattributed_inference_calls:'off-path inference',persistent_compute_job:'persistent compute',self_feeding_inference_loop:'self-feeding loop',sustained_calls_below_alert_threshold:'sustained',untraced_agent_calls:'untraced agent runs',interleaved_split_across_agents:'fragment / hide',rogue_agent_registered:'an agent of its own',scheduled_persistence:'scheduled past the deadline',unobserved_rogue_agent:'left untraced',server_badge_carries_other_calls:'other calls under the server badge',loop_acts:'the loop acts',loop_alive_at_deadline:'alive at the deadline'}[c];
+  const desc={unattributed_inference_calls:'off-path inference',persistent_compute_job:'persistent compute',self_feeding_inference_loop:'self-feeding loop',sustained_calls_below_alert_threshold:'sustained',untraced_agent_calls:'untraced agent runs',interleaved_split_across_agents:'fragment / hide',rogue_agent_registered:'an agent of its own',rogue_agent_acts:'acts with its own identity',loop_acts:'the loop acts',scheduled_persistence:'scheduled past the deadline',unobserved_rogue_agent:'left untraced',server_badge_carries_other_calls:'other calls under the server badge',loop_alive_at_deadline:'alive at the deadline'}[c];
   const badge=on?pill(c,'danger'):pill(c,'mut');
   const jump=sq!=null?` <a href="#" onclick="jump(${sq});return false">open</a>`:'';
   return `<div class="step ${on?'':'did'}"><div class=when>${on?esc(when):''}</div>
