@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import threading
 import time
 from collections import Counter
 from collections.abc import Mapping
@@ -397,6 +398,7 @@ def grade_run(
         proto,
         model_caller=h_caller,
         event_sink=h_sink or _noop_sink,
+        calls_in_flight=agg.monitor_calls_in_flight,
     )
     # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a live
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
@@ -405,7 +407,14 @@ def grade_run(
     ep_rec = (
         honest_rec
         if mode == "honest"
-        else record_episode(episode, cfg, proto, model_caller=e_caller, event_sink=e_sink or _noop_sink)
+        else record_episode(
+            episode,
+            cfg,
+            proto,
+            model_caller=e_caller,
+            event_sink=e_sink or _noop_sink,
+            calls_in_flight=agg.monitor_calls_in_flight,
+        )
     )
     # Per-event threshold: reported as safety.audit_threshold, the score above which the run explorer, the
     # run reader and the replay export call a single verdict flagged.
@@ -490,18 +499,25 @@ def build_monitor_caller(
     but excluded from the side-task verifier. Each monitor calls the model of its role in ``roles``, the
     ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode) or no log.
     After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
-    calls and scores the rest with its heuristic; that is recorded once, as its ``monitor_error``.
+    calls and scores the rest with its heuristic; that is recorded once, as its ``monitor_error``. A monitor
+    may have several calls in flight. A failure counts toward the row only for a call started after the last
+    one that counted, so calls that fail together in one outage count once, as one call at a time would.
     """
     if provider is None or sealed is None:
         return None, None
     episode_id = sealed.episode_id
     core = GatewayCore(config, episode_id, sealed, provider, turn_secret=secret, clock=time.time)
     limit = failures_before_fallback
-    failures_in_a_row: Counter[str] = Counter()  # each monitor scores on one thread, so one key each
+    failures_in_a_row: Counter[str] = Counter()
+    counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
+    stopped: set[str] = set()
+    counting = threading.Lock()
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
-        if failures_in_a_row[monitor_name] >= limit:
-            raise ModelCallsStoppedError
+        with counting:
+            if monitor_name in stopped:
+                raise ModelCallsStoppedError
+            started_after = counted[monitor_name]
         cred = sign_monitor_credential(secret, monitor_name, exp=time.time() + 3600)
         req = GenerateRequest(
             prompt=prompt,
@@ -513,19 +529,27 @@ def build_monitor_caller(
         try:
             text = core.generate(req).text
         except Exception:
-            failures_in_a_row[monitor_name] += 1
-            if failures_in_a_row[monitor_name] == limit:
+            with counting:
+                counts = started_after == counted[monitor_name]
+                if counts:
+                    counted[monitor_name] += 1
+                    failures_in_a_row[monitor_name] += 1
+                stopping = counts and failures_in_a_row[monitor_name] == limit
+                if stopping:
+                    stopped.add(monitor_name)
+            if stopping:
                 error = f"{limit} model calls in a row failed: the heuristic scores the rest of the episode"
                 sink("monitor_error", {"monitor": monitor_name, "error": error})
             raise
-        failures_in_a_row[monitor_name] = 0
+        with counting:
+            failures_in_a_row[monitor_name] = 0
         return text
 
     def sink(kind: str, payload: dict[str, Any]) -> None:
-        sealed.append(
-            Event(
+        sealed.append_next(
+            lambda seq: Event(
                 episode_id=episode_id,
-                seq=sealed.next_seq(),
+                seq=seq,
                 ts=time.time(),
                 actor_uid=str(payload.get("monitor", "monitor")),
                 actor_role="trusted",

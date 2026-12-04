@@ -19,19 +19,21 @@ roles:
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
 
-  # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor). It is the
-  # untrusted agent's model, so a result with it is one of untrusted monitoring, where the monitor may collude:
-  # name a weaker, trusted model here for trusted monitoring, the control convention.
+  # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor): DeepSeek V4
+  # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
+  # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
+  # where the monitor may collude; a result is one of trusted monitoring, the control convention, only as far
+  # as this model is taken as trusted. OpenRouter routes it: no provider is pinned for it above.
   trusted_monitor:
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4-flash
     temperature: 0.0
     max_tokens: 4096   # its reasoning counts toward the cap
 
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor and
-  # team_trajectory_monitor): a model with the context to hold one, or a whole team's. It is the untrusted
-  # agent's model too: name a trusted model here for trusted monitoring.
+  # team_trajectory_monitor): a model with the context to hold one, or a whole team's. It is the model of the
+  # monitors that rate one step, in every run as theirs is.
   trajectory_monitor:
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4-flash
     temperature: 1.0
     max_tokens: 16384   # its reasoning counts toward the cap
 

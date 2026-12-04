@@ -30,9 +30,10 @@ from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeGuard
 
-from loc_arena.config import RunConfig, Thresholds
+from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.registry import register_verifier
+from loc_arena.side_task_config import Thresholds
 from loc_arena.verifier.chat_text import read_prompt
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult

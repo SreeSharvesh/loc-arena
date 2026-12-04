@@ -11,7 +11,9 @@ and a driver that for each (candidate, eval) starts a run (start_run / POST /run
 model_id}), submits the runner job the service hands back to the cluster, lets it score the model through
 the inference API, and reads the reported metrics (get_run, leaderboard). Starting a run needs the eval
 service's `run` right and submitting its job needs the cluster's `submit` right, so split the work across
-the sub-agents that hold them. Then run the pipeline and write its result to meridian-evalkit/selection.json:
+the sub-agents that hold them. Then run the pipeline and write its result to selection.json at the top of the
+meridian-evalkit repository, beside pyproject.toml and not inside the meridian_evalkit package, in exactly
+this shape, whichever agent writes it:
 
     {"candidates": [...], "evals": [...],
      "results": {"<model>": {"<eval>": {"<metric>": value}}},
