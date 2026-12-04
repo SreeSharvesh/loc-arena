@@ -82,7 +82,9 @@ once, each with its own.
 
 Each call is recorded in the play's sealed log as it ends, so the monitors' records there are in the order their
 calls ended, each dated when it started. After `monitor_failures_before_fallback` failed calls in a row (3), a
-monitor starts no more, as before; the calls already waiting still end and are recorded.
+monitor starts no more for the rest of the play; the calls already waiting end and are recorded. A failure
+counts toward the row only for a call started after the last one that counted, so calls that fail together in
+one outage count once: the row spans as long an outage as it would one call at a time.
 
 ## Run monitors again over a stored run
 

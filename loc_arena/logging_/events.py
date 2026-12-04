@@ -212,16 +212,12 @@ class AppendOnlyLog:
         unchanged.
         """
         with self._writing:
-            written = self._write(event)
-        self._publish(written)
-        return written
+            return self._write(event)
 
     def append_next(self, make: Callable[[int], Event]) -> Event:
         """Append the event ``make`` builds for the next ``seq``, which no other thread takes meanwhile."""
         with self._writing:
-            written = self._write(make(self.next_seq()))
-        self._publish(written)
-        return written
+            return self._write(make(self.next_seq()))
 
     def _write(self, event: Event) -> Event:
         if event.episode_id != self._episode_id:
@@ -238,9 +234,6 @@ class AppendOnlyLog:
             fh.flush()
             os.fsync(fh.fileno())
         self._last_seq = written.seq
-        return written
-
-    def _publish(self, written: Event) -> None:
         # Non-blocking publish hook (off the critical path): a slow/raising subscriber can never block,
         # delay, or crash the durable writer.
         if self._on_append is not None:
@@ -248,6 +241,7 @@ class AppendOnlyLog:
                 self._on_append(written)
             except Exception:  # noqa: BLE001 - the subscriber must never affect the writer
                 pass
+        return written
 
 
 def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:

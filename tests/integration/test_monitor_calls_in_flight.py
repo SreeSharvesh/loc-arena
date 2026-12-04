@@ -100,7 +100,12 @@ def test_a_monitor_with_calls_in_flight_grades_a_run_as_it_would_one_call_at_a_t
 
 
 def test_items_scored_at_once_come_back_in_their_order() -> None:
-    context = MonitorContext(task_description="", thresholds=CONFIG.side_task.thresholds, calls_in_flight=4)
+    context = MonitorContext(
+        task_description="",
+        thresholds=CONFIG.side_task.thresholds,
+        model_caller=lambda monitor, prompt, temperature: "",  # with no model, items are scored one by one
+        calls_in_flight=4,
+    )
 
     def score(item: int) -> int:
         time.sleep(0.01 * (12 - item))  # the first item ends last

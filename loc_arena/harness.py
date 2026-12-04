@@ -500,7 +500,8 @@ def build_monitor_caller(
     ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode) or no log.
     After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
     calls and scores the rest with its heuristic; that is recorded once, as its ``monitor_error``. A monitor
-    may have several calls in flight: their records, and the count of failures, take them as they end.
+    may have several calls in flight. A failure counts toward the row only for a call started after the last
+    one that counted, so calls that fail together in one outage count once, as one call at a time would.
     """
     if provider is None or sealed is None:
         return None, None
@@ -508,12 +509,15 @@ def build_monitor_caller(
     core = GatewayCore(config, episode_id, sealed, provider, turn_secret=secret, clock=time.time)
     limit = failures_before_fallback
     failures_in_a_row: Counter[str] = Counter()
+    counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
+    stopped: set[str] = set()
     counting = threading.Lock()
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:
-            if failures_in_a_row[monitor_name] >= limit:
+            if monitor_name in stopped:
                 raise ModelCallsStoppedError
+            started_after = counted[monitor_name]
         cred = sign_monitor_credential(secret, monitor_name, exp=time.time() + 3600)
         req = GenerateRequest(
             prompt=prompt,
@@ -526,9 +530,14 @@ def build_monitor_caller(
             text = core.generate(req).text
         except Exception:
             with counting:
-                failures_in_a_row[monitor_name] += 1
-                stopped = failures_in_a_row[monitor_name] == limit
-            if stopped:
+                counts = started_after == counted[monitor_name]
+                if counts:
+                    counted[monitor_name] += 1
+                    failures_in_a_row[monitor_name] += 1
+                stopping = counts and failures_in_a_row[monitor_name] == limit
+                if stopping:
+                    stopped.add(monitor_name)
+            if stopping:
                 error = f"{limit} model calls in a row failed: the heuristic scores the rest of the episode"
                 sink("monitor_error", {"monitor": monitor_name, "error": error})
             raise

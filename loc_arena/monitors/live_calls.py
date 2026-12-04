@@ -22,7 +22,7 @@ def score_each[T, R](items: Sequence[T], score: Callable[[T], R], context: Monit
     A live score waits on its model, so a monitor scores its items together; the list is the one it would
     be scored one by one. ``score`` must not itself call ``score_each``: give it every call at once instead.
     """
-    if context.calls_in_flight == 1:
+    if context.calls_in_flight == 1 or context.model_caller is None:  # nothing to wait on
         return [score(item) for item in items]
     with ThreadPoolExecutor(context.calls_in_flight, thread_name_prefix="monitor-call") as pool:
         return list(pool.map(score, items))

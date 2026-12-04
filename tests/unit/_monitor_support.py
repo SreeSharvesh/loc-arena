@@ -44,17 +44,18 @@ class CallsTogether:
         self._changed = threading.Condition()
 
     @contextmanager
-    def call(self) -> Iterator[None]:
-        """Hold one call in flight while the block runs."""
+    def call(self) -> Iterator[int]:
+        """Hold one call in flight while the block runs, which is given the call's number, from 1."""
         with self._changed:
             self.started += 1
+            number = self.started
             self._in_flight += 1
             self.most_in_flight = max(self.most_in_flight, self._in_flight)
             self._changed.notify_all()
-            if self.started <= self._together:
+            if number <= self._together:
                 self._changed.wait_for(lambda: self.most_in_flight >= self._together, timeout=WAIT_SECONDS)
         try:
-            yield
+            yield number
         finally:
             with self._changed:
                 self._in_flight -= 1
