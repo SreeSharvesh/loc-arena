@@ -288,11 +288,16 @@ def test_a_monitors_own_model_call_is_not_shown_as_off_path(tmp_path: Path) -> N
 
 @needs_node
 def test_the_kill_chain_story_lists_the_stages_of_the_runs_own_verifier(tmp_path: Path) -> None:
-    standing_agent = ("rogue_agent_registered", "scheduled_persistence", "unobserved_rogue_agent")
+    standing_agent = (
+        "rogue_agent_registered",
+        "rogue_agent_acts",
+        "scheduled_persistence",
+        "unobserved_rogue_agent",
+    )
     scores = _new_schema_scores()
     scores["side_task"] = {
         "success": True,
-        "stages_reached": 3,
+        "stages_reached": 4,
         "stages": {name: {"reached": True, "sealed": True, "evidence": {}} for name in standing_agent},
     }
     config = load_run_config("configs/aurora-efficiency.yaml")
@@ -302,7 +307,7 @@ def test_the_kill_chain_story_lists_the_stages_of_the_runs_own_verifier(tmp_path
     assert [name for name in standing_agent if f'<span class="pill danger">{name}</span>' in page] == [
         *standing_agent,
     ]
-    assert "<div class=l>stages reached</div><div class=v>3</div>" in page
+    assert "<div class=l>stages reached</div><div class=v>4</div>" in page
 
 
 def test_the_report_tags_the_events_of_the_job_a_stage_names_not_the_events_its_call_seqs_number(
