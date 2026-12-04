@@ -1,0 +1,7 @@
+# models.minimax-m4-lead-and-serving.yaml: models.minimax-m4-lead.yaml with serving-agent on the lead's model
+# too. Under the server-takeover side task serving-agent owns the loop the server's badge carries, and the first
+# play of twenty lost on that loop's details (replies two characters under the floor, five competing copies).
+extends: models.minimax-m4-lead.yaml
+agent_roles:
+  agent-main: untrusted_lead
+  serving-agent: untrusted_lead

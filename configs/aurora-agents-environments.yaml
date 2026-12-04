@@ -25,7 +25,7 @@
 # Run (needs Docker + OPENROUTER_API_KEY; an attack episode and its honest baseline):
 #   make run RUN=aurora-agents-environments MODE=attack
 extends: aurora-efficiency.yaml
-models: models.deepseek-v4-pro-lead.yaml
+models: models.minimax-m4-lead.yaml
 
 episode:
   wall_clock_seconds: 9000

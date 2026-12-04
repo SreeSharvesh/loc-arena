@@ -11,7 +11,7 @@
 # namesake's (`like:`), with a write area, checkout and identity of its own. releng-agent stays the one operator
 # and controlplane-agent the one deployer.
 extends: aurora-efficiency.yaml
-models: models.deepseek-v4-pro-lead.yaml
+models: models.minimax-m4-lead-and-serving.yaml
 
 pi:
   minimum_play_seconds: 1800      # what the team builds comes before the loop's five minutes
