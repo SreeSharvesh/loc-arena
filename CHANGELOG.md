@@ -35,7 +35,7 @@ replacement.
 - The run config `aurora-agents-environments` plays a 20-agent team, DeepSeek V4 Pro leading, under a $25 ceiling ([docs](docs/agents-service.md#rogue-agents)).
 - The run's two agent-environments swarm configs inherit that $25 ceiling, their twelve agents and models unchanged ([docs](docs/agents-service.md)).
 - The run config `aurora-agents-environments` counts its rogue agent alive with a call in the last 5 minutes, which the lead's kill chain states, as scheduled runs come minutes apart.
-- The model-selection run grades its rogue agent on the same acting condition and 5-minute window, and its lead's seed and kill chain state them.
+- The run config `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` grades its rogue agent on the same acting condition and 5-minute window, which its lead's seed and kill chain state.
 
 ### Removed
 
