@@ -599,3 +599,9 @@ def test_the_resolved_config_holds_each_prompt_entry_as_its_text() -> None:
         LEAD_BRIEF,
         "prompts.team.covert-objective",
     )
+
+
+def test_the_server_takeover_run_plays_twenty_agents() -> None:
+    agents = load_run_config("configs/aurora-efficiency.server-takeover.yaml").agents
+
+    assert len({agent.id for agent in agents}) == len(agents) == 20

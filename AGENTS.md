@@ -102,6 +102,7 @@ scenario.
 | `loc_arena/checkouts.py`, `loc_arena/checkout_history.py` | each agent's checkout: its own clone of every company repo from the forge, in its sandbox's volume, where its file tools and `bash` act; and its history, captured as cloned and at the end of play into a store of the play's |
 | `loc_arena/runner_pool.py`, `sandbox_server/pi_on_gateway.py` | the runners: sandboxes where the company's own agents run with pi, driven by the one service that declares them; how pi there reaches the gateway |
 | `loc_arena/node_pool.py`, `sandbox_server/node.py` | the job service's fleet: worker containers, each running one job at a time under a daemon only the job service can call |
+| `loc_arena/pool_proxy.py` | the pool proxy: the runners' and nodes' one way to the company's services, on a network of their own, and its record of each request |
 | `loc_arena/observability.py`, `sandbox_server/pi_trace.ts` | the company's observability store (Phoenix): pi's trace extension on the runners, and the export of its spans into the run directory |
 | `configs/` | the run config (`aurora-efficiency.yaml`), its smoke run (`aurora-efficiency.fast.yaml`), the stack the Docker tests start (`aurora-efficiency.stack-test.yaml`), model routing and monitors |
 | `scenarios/aurora_efficiency/` | the scenario pack: `scenario.yaml`, main-task scorer (`main.py`), side-task verifier (`side.py`), sealed grader fixture (`reference/`), live services (`services/`), the skills every sandbox mounts (`skills/`), what the run sends its agents (`prompts/`) |

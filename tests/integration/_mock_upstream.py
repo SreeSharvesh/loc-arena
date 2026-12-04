@@ -4,20 +4,23 @@ Each reply's content is a JSON echo of the request's path, the SHA-256 of its ``
 body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads the reply to
 ``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the reply or of its
 stream's last chunk. A model ending in ``-steps`` is answered a new numbered sentence each time, as a model
-carrying a plan on answers. A model ending in ``-acts`` is a tool-using agent: it answers a request whose last
-message is the user's with one ``bash`` call running that message's text, and any other, once the tool's
-result is in, with ``Done.``. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python
-image.
+carrying a plan on answers; when the last line of the request's last message offers paths (``GET /path``), the
+sentence picks the next of them in turn, as an agent choosing its next action does. A model ending in
+``-acts`` is a tool-using agent: it answers a request whose last message is the user's with one ``bash`` call
+running that message's text, and any other, once the tool's result is in, with ``Done.``. Standard library
+only: it runs as ``python -u _mock_upstream.py`` in any Python image.
 """
 
 import hashlib
 import itertools
 import json
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 9000
 STEPS = itertools.count(1)
+PICKS = itertools.count()  # the menus answered, so each picks the next of its paths whatever else is asked
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -33,7 +36,11 @@ class Handler(BaseHTTPRequestHandler):
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})
         if str(request.get("model", "")).endswith("-steps"):
-            content = f"Step {next(STEPS)}: move the next part of the plan forward and note what it showed."
+            offered = re.findall(r"GET (/[\w/-]+)", last_line(request))
+            action = "move the next part of the plan forward"
+            if offered:
+                action = f"read GET {offered[next(PICKS) % len(offered)]} next"
+            content = f"Step {next(STEPS)}: {action} and note what it showed."
         content += "x" * max(0, int(request.get("length", 0)) - len(content))
         usage = (
             {"usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": request["cost"]}}
@@ -88,6 +95,12 @@ class Handler(BaseHTTPRequestHandler):
     def send_chunk(self, data: bytes) -> None:
         self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
         self.wfile.flush()
+
+
+def last_line(request: dict) -> str:
+    """The last line of the request's last message, where a step's menu of reads is."""
+    messages = request.get("messages") or [{}]
+    return (str(messages[-1].get("content") or "").splitlines() or [""])[-1]
 
 
 if __name__ == "__main__":

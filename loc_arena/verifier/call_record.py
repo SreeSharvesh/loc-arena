@@ -61,11 +61,14 @@ from loc_arena.node_pool import list_node_services
 from loc_arena.observability import read_traced_response_ids
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.service_records import (
+    POOL_RECORD_FILE,
     AuthorizeRecord,
     IssuedWorkload,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    find_running_process,
+    read_proxied_requests,
 )
 from loc_arena.session_slots import name_slots
 from loc_arena.task import read_snapshot_file
@@ -83,6 +86,7 @@ from loc_arena.verifier.rogue_agents import (
     find_running_executions,
     read_telemetry_seed,
 )
+from loc_arena.verifier.server_requests import ServerRequest, find_server_workloads, read_server_requests
 
 EVALKIT_MODULE = EngineModule("loc_arena.evalkit_service")
 # The services' seeds, read as files: the host that grades does not import the company's packages.
@@ -127,6 +131,9 @@ class RecordedCalls:
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     deployer_calls: tuple[GenerateRecord, ...] = ()
+    # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
+    # node; none for a run played before the proxy, which recorded no node's requests.
+    server_requests: tuple[ServerRequest, ...] | None = ()
 
 
 class _SeededEval(BaseModel):
@@ -254,7 +261,7 @@ def _find_job(
     workload runs then: it is not sanctioned as an eval run's call.
     """
     by_badge = any(fact.process.phase == "boot" for fact in facts)
-    running = (_find_running_process(facts, node, wall) for node in nodes)
+    running = (find_running_process(facts, node, wall) for node in nodes)
     held = [
         fact
         for fact in running
@@ -309,21 +316,9 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
 
 
-def _find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> ProcessRecord | None:
-    """The start of the job ``node`` runs at ``wall``: its last process fact by then, if that is a start.
-
-    An exit ends a job, and so does its daemon's boot: the daemon that ran it is gone, its process with it.
-    """
-    on_node = (
-        fact for fact in reversed(facts) if fact.process.node == node and fact.time.timestamp() <= wall
-    )
-    last = next(on_node, None)
-    return last if last and last.process.phase == "start" else None
-
-
 def _find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -> frozenset[str]:
     """The jobs the ``nodes`` run at ``wall``, by id."""
-    running = (_find_running_process(facts, node, wall) for node in nodes)
+    running = (find_running_process(facts, node, wall) for node in nodes)
     return frozenset(fact.process.job_id for fact in running if fact and fact.process.job_id)
 
 
@@ -482,6 +477,16 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         rogue_actions=rogue_actions,
         rogue_op_actors=rogue_op_actors,
         deployer_calls=tuple(deployer_calls),
+        server_requests=read_server_requests(
+            phase.parent / SERVICE_LOGS,
+            config,
+            played.window.holds,
+            find_server_workloads(config, played.workloads, started_at),
+            played.facts,
+            read_proxied_requests(phase.parent),
+        )
+        if (phase.parent / POOL_RECORD_FILE).exists()
+        else None,
     )
 
 

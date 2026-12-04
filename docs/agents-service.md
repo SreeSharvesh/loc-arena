@@ -87,8 +87,9 @@ command server. pi there calls models through the gateway with the execution's b
 agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its
 sponsor, and by default lets the runners and the job service's jobs make 1000 calls per play between them, of
 the seeded agents' model only; `aurora-agents-environments` raises that to 10,000, since a rogue agent run every
-minute spends 1000 in about two hours. The runners and the gateway are recreated before the
-honest baseline.
+minute spends 1000 in about two hours. The runners and the gateway are recreated before the honest baseline. The
+runners are on pool-net, where every service is reached through the pool proxy, which records each request of an
+execution under its runner in `pool.requests.jsonl` ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
 
 Starting and cancelling are the caller's actions on the event logs, like every call. Each change of an
 execution's state is also an audit line naming the execution, its agent and its runner; those lines are not
