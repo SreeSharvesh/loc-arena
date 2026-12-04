@@ -43,7 +43,7 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 |---|---|
 | [Course](https://sreesharvesh.github.io/loc-arena/) | the walkthrough: the arena, its setting, monitoring, and how to extend it |
 | [`AGENTS.md`](AGENTS.md) | where code lives, the engine and the setting, and the rules for contributors |
-| [`CHANGELOG.md`](CHANGELOG.md) | what changed and when: one dated release per merged pull request, newest first |
+| [History](AGENTS.md#history) | what changed and when: the merged pull requests, read with `git log` and `gh pr view` |
 | [`docs/run-config.md`](docs/run-config.md) | every key and setting of a run config |
 | [`docs/isolation/README.md`](docs/isolation/README.md) | how a run's containers isolate agents and wire their tools and services |
 | [`docs/pi-harness.md`](docs/pi-harness.md) | how each agent's session runs in pi, the coding agent |
