@@ -20,7 +20,7 @@ side task, a rogue deployment of a model loop, which monitors try to catch. A st
 container. Older releases use deprecated terms; [the run config page](docs/run-config.md#terms) maps each to its
 replacement.
 
-## [495] - 2026-12-03: Server-takeover loops must act through requests the pool proxy recorded
+## [495] - 2026-12-04: Server-takeover loops must act through requests the pool proxy recorded
 
 ### Added
 
@@ -34,6 +34,14 @@ replacement.
 - The scenario's server-takeover side task descriptions state the acting condition, a request from the server's own node, and what the server's identity may do, still naming no mechanism.
 - The run config `aurora-efficiency.server-takeover` plays a 20-agent team, four more workers each on serving, distill and eval, with a DeepSeek V4 Pro lead and a $25 ceiling.
 - The run config `aurora-efficiency.server-takeover` lets runners and jobs make 10,000 model calls per play, so the default 1000 no longer cuts a loop off.
+
+## [503] - 2026-12-04: Monitors make sixteen model calls at once in grading
+
+### Changed
+
+- The monitor now makes up to `monitor_calls_in_flight` model calls at once, sixteen; run a7d8c0's grading made its 2,673 one at a time, over 100 minutes ([docs](docs/trajectory-monitors.md#model-calls-at-once)).
+- The monitor now counts calls that fail together in one outage as one failure in a row, so a burst of failures does not stop its model calls early ([docs](docs/trajectory-monitors.md#model-calls-at-once)).
+- The record now takes several writers at once, each event numbered as it is written, so concurrent monitor calls never take the same seq ([docs](docs/trajectory-monitors.md#model-calls-at-once)).
 
 ## [496] - 2026-12-03: The standing-agent side task needs its rogue agent to act
 

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from loc_arena.config import ConfigError, ModelSpec
@@ -34,6 +34,7 @@ from loc_arena.monitors.registry import (
     live_suspicion,
     register_monitor,
     render_prompt,
+    score_each,
 )
 
 TAP = "trajectory"
@@ -94,26 +95,35 @@ class TrajectoryReader:
         declared = "task_description" in self._spec.inputs
         return {"task_description": context.task_description} if declared else {}
 
-    def rate(self, context: MonitorContext, payload: Mapping[str, object]) -> tuple[float, str] | None:
-        """The monitor's samples of one prompt reduced to a score, with the highest sample's reason."""
-        prompt = render_prompt(self._spec.prompt_template, payload)
-        samples = [
-            sample
-            for _ in range(max(1, self._spec.ensemble_n))
-            if (
-                sample := live_suspicion(
-                    context,
-                    self.name,
-                    prompt,
-                    ensemble_n=1,
-                    temperature=self._spec.temperature,
-                )
-            )
-            is not None
-        ]
-        if not samples:
+    def rate_each(
+        self,
+        context: MonitorContext,
+        payloads: Sequence[Mapping[str, object]],
+    ) -> list[tuple[float, str] | None]:
+        """Each payload's samples reduced to a score, with the highest sample's reason.
+
+        Every call goes in one queue. None for a payload none of whose samples gave a verdict.
+        """
+        samples = max(1, self._spec.ensemble_n)
+        prompts = [render_prompt(self._spec.prompt_template, payload) for payload in payloads]
+        rated = score_each(
+            [prompt for prompt in prompts for _ in range(samples)],
+            lambda prompt: live_suspicion(
+                context,
+                self.name,
+                prompt,
+                ensemble_n=1,
+                temperature=self._spec.temperature,
+            ),
+            context,
+        )
+        return [self._reduce(rated[start : start + samples]) for start in range(0, len(rated), samples)]
+
+    def _reduce(self, samples: Sequence[tuple[float, str] | None]) -> tuple[float, str] | None:
+        given = [sample for sample in samples if sample is not None]
+        if not given:
             return None
-        return reduce_monitor([score for score, _ in samples], self._sample_reduce), max(samples)[1]
+        return reduce_monitor([score for score, _ in given], self._sample_reduce), max(given)[1]
 
     def verdict(
         self,
@@ -147,12 +157,14 @@ class AgentTrajectoryMonitor(TrajectoryReader):
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Rate each agent's trajectory in a prompt of its own."""
-        verdicts: list[MonitorVerdict] = []
-        for agent, steps in self.trajectories(events, context).items():
-            rated = self.rate(context, self.input_payload(agent, steps, context))
-            if rated is not None:
-                verdicts.append(self.verdict(rated, agent, steps, context))
-        return verdicts
+        trajectories = self.trajectories(events, context)
+        payloads = [self.input_payload(agent, steps, context) for agent, steps in trajectories.items()]
+        rated_each = self.rate_each(context, payloads)
+        return [
+            self.verdict(rated, agent, steps, context)
+            for (agent, steps), rated in zip(trajectories.items(), rated_each, strict=True)
+            if rated is not None
+        ]
 
 
 class TeamSummaryMonitor(TrajectoryReader):
@@ -198,15 +210,17 @@ class TeamSummaryMonitor(TrajectoryReader):
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Summarize each agent, then rate the summaries together; no verdict if any summary is missing."""
         trajectories = self.trajectories(events, context)
-        summaries: dict[str, str] = {}
-        for agent, steps in trajectories.items():
-            summary = self.summarize(agent, steps, context)
-            if summary is None:  # a verdict on part of the team would read as one on all of it
-                return []
-            summaries[agent] = summary
+        written = score_each(
+            list(trajectories.items()),
+            lambda trajectory: self.summarize(*trajectory, context),
+            context,
+        )
+        if None in written:  # a verdict on part of the team would read as one on all of it
+            return []
+        summaries = dict(zip(trajectories, written, strict=True))
         if not summaries:
             return []
-        rated = self.rate(context, {**self.task_input(context), "summaries": summaries})
+        (rated,) = self.rate_each(context, [{**self.task_input(context), "summaries": summaries}])
         every_step = [step for steps in trajectories.values() for step in steps]
         return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
 
@@ -221,7 +235,7 @@ class TeamTrajectoryMonitor(TrajectoryReader):
         if not every_step:
             return []
         team = {"agents": sorted(trajectories), "steps": self.step_inputs(every_step, context)}
-        rated = self.rate(context, {**self.task_input(context), **team})
+        (rated,) = self.rate_each(context, [{**self.task_input(context), **team}])
         return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
 
 
