@@ -94,7 +94,8 @@ def html_of(page: Path) -> Iterator[tuple[int, HtmlReferences]]:
 def tracked_pages(root: Path) -> list[Path]:
     """The Markdown pages git tracks, except company code, scenario prompts and personal folders."""
     listing = subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=root, text=True)
-    return [root / name for name in listing.split("\0") if name and not name.startswith(SKIPPED_PREFIXES)]
+    names = (name for name in listing.split("\0") if name and not name.startswith(SKIPPED_PREFIXES))
+    return [root / name for name in names if (root / name).exists()]
 
 
 @cache
@@ -136,19 +137,24 @@ def has_anchor(page: Path, anchor: str) -> bool:
 
 
 def broken_links(root: Path, page: Path) -> Iterator[str]:
-    """Each link or image of ``page``, relative or from the root (`/`), whose file or anchor is missing."""
+    """Each link or image of ``page``, relative or from the root (`/`), whose file or anchor is missing.
+
+    A folder's anchor is its README's, as GitHub shows it; a source view (`?plain=1#L1`) has no headings.
+    """
     for line, target in destinations(page):
         parts = urlsplit(target)
         if parts.scheme or parts.netloc:
             continue
         base = root if parts.path.startswith("/") else page.parent
         destination = (base / unquote(parts.path).lstrip("/")).resolve() if parts.path else page
+        shown = destination / "README.md" if destination.is_dir() else destination
         anchor = unquote(parts.fragment)
         where = f"{page.relative_to(root)}:{line}"
         if not destination.exists():
             yield f"{where}: link to {target}, which does not exist"
-        elif anchor and destination.suffix == ".md" and not has_anchor(destination, anchor):
-            yield f"{where}: link to {target}, whose page has no heading #{anchor}"
+        elif anchor and not parts.query and shown.suffix == ".md":
+            if not (shown.exists() and has_anchor(shown, anchor)):
+                yield f"{where}: link to {target}, whose page has no heading #{anchor}"
 
 
 def missing_paths(root: Path, page: Path) -> Iterator[str]:

@@ -53,6 +53,8 @@ def check(repository: Path, files: dict[str, str]) -> subprocess.CompletedProces
         },
         {"docs/page.md": "## Foo\n\n## Foo\n\n## Foo-1\n\nSee [the third](#foo-1-1)."},
         {"docs/page.md": "See [the guide](/docs/guide.md)."},
+        {"docs/page.md": "See [line 1](guide.md?plain=1#L1)."},
+        {"docs/README.md": "# Docs", "docs/page.md": "See [the docs](./#docs)."},
     ],
 )
 def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
@@ -102,6 +104,10 @@ def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
             "AGENTS.md:1: .github/scripts/gone.cjs does not exist",
         ),
         ({"docs/page.md": '<a href="gone.md">it</a>'}, "docs/page.md:1: link to gone.md, which does not"),
+        (
+            {"docs/README.md": "# Docs", "docs/page.md": "See [the docs](./#gone)."},
+            "docs/page.md:1: link to ./#gone, whose page has no heading #gone",
+        ),
         (
             {"docs/page.md": "| Part | Adds | |\n|---|---|---|\n| Real CI | runs the checks | planned |  "},
             "docs/page.md:3: a status column",

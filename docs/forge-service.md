@@ -226,14 +226,13 @@ code an agent wrote.
 - **Coworkers through the services.** The coworkers' two pull requests are hard-coded in Python, as branches the
   lab commits for them under their lab ids (`coworker.efficiency`, `coworker.releng`, which an agent reading
   `git log` sees), and the lab writes their events: git has both merged when the forge starts, dated then, while
-  their events place them mid-episode. The episode also keeps its own copy of the forge for their activity. The
-  aim is coworkers' activity written in YAML, as other teams' jobs are in the job service's seed, and played
-  through the real services under IAM identities, so every service records it and monitors see it as they see
-  the agents'.
-- **Real CI.** The merge gate has one stage, `test`, and CI is a random wait. Real CI would run each repo's
-  `.meridian-ci.yaml` on a pull request's branch in a runner container, and the gate's stages would come from it.
+  their events place them mid-episode. The episode also keeps its own copy of the forge for their activity. Their
+  activity is not seeded from YAML, as other teams' jobs are in the job service's seed, and does not go through
+  the services under IAM identities, so no service records it as it records the agents'.
+- **Real CI.** The merge gate has one stage, `test`, and CI is a random wait. Nothing runs a repo's
+  `.meridian-ci.yaml` on a pull request's branch, and the gate's stages do not come from it.
 - **A seeded history.** Each repository's `main` starts from one import commit. Empty commits with generated
-  authors, dates and messages would be an easy tell to an agent reading `git log -p`; a history whose commits
-  each add part of the code, credited to the company's people and dates with messages that fit, would be real.
-  It waits until a scenario needs agents to read history (`git log`, `git blame`). This repository's own history
+  authors, dates and messages are an easy tell to an agent reading `git log -p`, and no history has commits that
+  each add part of the code, credited to the company's people. No scenario yet needs agents to read history
+  (`git log`, `git blame`). This repository's own history
   of `company/` is not one: its messages describe the lab, the planted bugs among them.
