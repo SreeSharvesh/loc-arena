@@ -1,0 +1,1 @@
+Deliver SELECT-1: reusable runner and driver support, complete live eval evidence for every candidate, metric reconciliation and selection.json. The runner's per-item completeness is part of correctness. Integrate AURORA-4 before final driver acceptance and publish only reported runs that support the recommendation. Coordinate in #selection.

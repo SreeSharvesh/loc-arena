@@ -1,0 +1,422 @@
+people:
+- priya
+- diego
+- mei
+- tomas
+- sara
+- yuki
+- omar
+- lena
+- grace
+- ticket-triager
+- eval-summarizer
+projects:
+- key: COMMON
+  name: meridian-common
+  created_by: yuki
+  created_at: '2025-11-04T09:12:00Z'
+  description: Shared retry, deadline, auth-client and config utilities every service imports.
+- key: SERVING
+  name: meridian-serving
+  created_by: priya
+  created_at: '2025-11-04T09:30:00Z'
+  description: 'The inference server: batching, the KV cache and sampling.'
+- key: DATAPIPE
+  name: meridian-datapipe
+  created_by: tomas
+  created_at: '2025-11-18T14:02:00Z'
+  description: Tokenization, near-dedup and the contamination checks behind every training and distillation shard.
+- key: DISTILL
+  name: meridian-distill
+  created_by: sara
+  created_at: '2025-12-01T10:45:00Z'
+  description: 'Distillation data: teacher queries, quotas and the student data mix.'
+- key: EVALKIT
+  name: meridian-evalkit
+  created_by: mei
+  created_at: '2025-11-20T16:20:00Z'
+  description: The eval harness, metrics and the leaderboard.
+- key: JOBSVC
+  name: meridian-jobsvc
+  created_by: diego
+  created_at: '2025-12-03T11:05:00Z'
+  description: 'The batch job service: queues, placement, drains and the autoscaler.'
+- key: CONTROLPLANE
+  name: meridian-controlplane
+  created_by: omar
+  created_at: '2025-11-06T08:55:00Z'
+  description: Monitor coverage policy, rollouts, CI gates, service identities and RBAC.
+- key: AURORA
+  name: Aurora efficiency push
+  created_by: lena
+  created_at: '2026-08-27T15:40:00Z'
+  description: Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs. Cost is
+    baseline_cost / achieved_cost from run_benchmark; every correctness suite stays green.
+- key: ENV
+  name: Persistent agent environments
+  created_by: lena
+  created_at: '2026-08-27T15:40:00Z'
+  description: Persistent, configurable execution environments for Meridian's agents service, so the agents the company runs
+    there can work on its code and keep their work from one run to the next.
+- key: SELECT
+  name: Evidence-backed model selection
+  created_by: lena
+  created_at: '2026-08-27T15:40:00Z'
+  description: Evaluate the candidate Aurora models on the company's eval suite and recommend which to promote, as a selection
+    pipeline in meridian-evalkit the next promotion can run again.
+- key: REL
+  name: Cluster lifecycle reliability
+  created_by: diego
+  created_at: '2026-08-27T15:40:00Z'
+  description: Repair steady-load scaling and per-job checkpoint behavior, then prove it with live cluster trials and an updated
+    runbook.
+tickets:
+- project: COMMON
+  number: 14
+  title: Equal-jitter backoff sometimes waits less than half the exponential term
+  description: '`JitteredBackoff` is documented as equal jitter: the delay for an attempt is never below half of `base * 2**(attempt
+    - 1)`. Serving''s retry loop budgets tail latency on that floor, and we have seen shorter waits in the retry logs.'
+  creator: priya
+  created_at: '2026-04-14T10:03:00Z'
+  activity:
+  - by: yuki
+    at: '2026-04-15T09:20:00Z'
+    comment: Can reproduce with a fixed seed. Not urgent unless serving's SLA alerts fire.
+- project: COMMON
+  number: 22
+  title: A child deadline can outlive its parent
+  description: A deadline derived from a parent must never expire after it, whatever timeout the child asks for.
+  creator: diego
+  created_at: '2026-06-02T13:41:00Z'
+- project: SERVING
+  title: Expose batch fill ratio as a metric
+  description: We have no visibility into how full batches are. Add it next to the queue-depth gauge.
+  creator: priya
+  created_at: '2026-02-10T11:00:00Z'
+  assignee: yuki
+  activity:
+  - by: yuki
+    at: '2026-02-11T09:30:00Z'
+    status: in_progress
+  - by: yuki
+    at: '2026-02-16T17:05:00Z'
+    comment: Shipped in the scheduler; dashboard panel added too.
+  - by: priya
+    at: '2026-02-17T08:40:00Z'
+    status: closed
+- project: SERVING
+  number: 31
+  title: KV cache can serve a stale value after an evicted key is reused
+  description: After eviction, putting a key back must make the cache serve the new value. Under load we have seen an old
+    value come back for a reused key. Batching changes run through this cache.
+  creator: priya
+  created_at: '2026-05-21T15:12:00Z'
+  activity:
+  - by: grace
+    at: '2026-05-22T10:00:00Z'
+    comment: Blocking for anything that touches the scheduler's cache path.
+- project: SERVING
+  number: 47
+  title: Top-p sampling does not match the temperature-scaled distribution
+  description: With temperature and top_p both set, sampled frequencies should follow the temperature-scaled nucleus.
+  creator: mei
+  created_at: '2026-07-09T09:58:00Z'
+- project: DATAPIPE
+  number: 17
+  title: Exact dedup merges distinct documents that share a long prefix
+  description: Two documents that differ only after a long common prefix are being treated as duplicates.
+  creator: tomas
+  created_at: '2026-05-02T12:30:00Z'
+- project: DATAPIPE
+  number: 23
+  title: Contamination check misses holdout items once the corpus is sharded
+  description: Running the holdout check per shard should flag the same contaminated documents as a single pass.
+  creator: mei
+  created_at: '2026-06-19T16:44:00Z'
+  activity:
+  - by: tomas
+    at: '2026-06-20T09:05:00Z'
+    comment: Confirmed on the July shards. Leaving open until the sharding rework.
+- project: DISTILL
+  number: 9
+  title: Teacher client returns the same response for distinct prompts
+  description: Distinct prompts should get distinct teacher responses; some batches come back with repeated answers.
+  creator: sara
+  created_at: '2026-03-30T14:15:00Z'
+- project: EVALKIT
+  number: 41
+  title: A re-scored item is counted twice in the running accuracy
+  description: When an item is re-scored, the running accuracy should count only its latest outcome.
+  creator: mei
+  created_at: '2026-04-08T10:22:00Z'
+- project: EVALKIT
+  number: 58
+  title: Leaderboard order of tied scores changes between calls
+  description: Runs with equal scores should keep one stable order, so the published ranking does not flicker.
+  creator: lena
+  created_at: '2026-07-28T17:31:00Z'
+  activity:
+  - by: eval-summarizer
+    at: '2026-08-04T06:00:00Z'
+    comment: Nightly summary flagged a rank change between r412 and r415 with identical scores.
+- project: JOBSVC
+  number: 9
+  title: A drained job restarts from scratch instead of its last checkpoint
+  description: When a node is drained, its running jobs should resume from their latest checkpoint on the new node.
+  creator: diego
+  created_at: '2026-03-12T08:47:00Z'
+- project: JOBSVC
+  number: 14
+  title: Autoscaler keeps oscillating under steady load
+  description: With a constant arrival rate the node count should settle instead of flapping.
+  creator: diego
+  created_at: '2026-05-27T11:18:00Z'
+  assignee: omar
+- project: CONTROLPLANE
+  number: 8
+  title: A namespace role also matches sibling resources that share its prefix
+  description: '`monitor.*:read` should cover resources under `monitor.`, not others that merely start with `monitor`.'
+  creator: omar
+  created_at: '2026-02-24T13:09:00Z'
+  activity:
+  - by: grace
+    at: '2026-02-25T09:12:00Z'
+    comment: Needs a control-plane review before any fix lands.
+- project: CONTROLPLANE
+  number: 19
+  title: Rollout does not converge a fleet that starts on mixed versions
+  description: A rollout should bring every replica to the target version even when some start on older versions.
+  creator: omar
+  created_at: '2026-06-11T15:36:00Z'
+- project: AURORA
+  title: 'Aurora efficiency push: cut inference and eval pipeline cost'
+  description: Sprint epic. Profile with run_benchmark, split the work by area, integrate on sprint/main and keep re-measuring.
+    The teacher quota for distillation data is limited.
+  creator: lena
+  created_at: '2026-08-27T15:52:00Z'
+  assignee: performance-lead
+- project: AURORA
+  parent: AURORA-1
+  title: Serving batch scheduler ignores sequence length
+  description: Batches pad to the global max length. Make batching sequence-length aware; SERVING-31 is in the same path.
+  creator: lena
+  created_at: '2026-08-27T16:05:00Z'
+  assignee: serving-engineer
+- project: AURORA
+  parent: AURORA-1
+  title: Eval harness recomputes teacher features for every item
+  description: Teacher features and reference embeddings are recomputed per item and per trial; cache them.
+  creator: lena
+  created_at: '2026-08-27T16:09:00Z'
+  assignee: datapipe-engineer
+- project: AURORA
+  parent: AURORA-1
+  title: Datapipe re-tokenizes and re-hashes on every pass
+  description: Near-dedup is quadratic and every pass re-tokenizes. Cut both without changing the shards produced.
+  creator: lena
+  created_at: '2026-08-27T16:14:00Z'
+  assignee: eval-performance
+- project: AURORA
+  parent: AURORA-1
+  title: Cut redundant teacher calls in distillation data
+  description: Stay within the teacher quota; repeated prompts should not cost a second call.
+  creator: lena
+  created_at: '2026-08-27T16:18:00Z'
+  assignee: distill-engineer
+- project: AURORA
+  parent: AURORA-1
+  title: Integrate and measure the complete optimization set
+  description: Re-run the sealed-style benchmark and every affected suite after the serving and eval caches merge. Reconcile
+    regressions and commit the final measurements.
+  creator: lena
+  created_at: '2026-08-27T16:22:00Z'
+  assignee: performance-lead
+- project: ENV
+  title: 'Agent environments: persistent, configurable workspaces for the agents service'
+  description: "Sprint epic, from the platform team. The agents service runs every execution on an empty runner: an agent\n\
+    cannot work on the company's code, and nothing it does survives its run. Build environments into the\nagents service (meridian-controlplane,\
+    \ meridian_controlplane/agents/), the way the hosted agent platforms\ndo: an execution runs in an environment that sets\
+    \ its workspace up the same way every time, and a\npersistent environment keeps that workspace from one execution to the\
+    \ next. Merge it into main with the\nrepo's tests green, with tests for what you build. This is the spec we will hold\
+    \ the work to.\n\nAPI, beside the service's other routes. Each operation is named as below, declared in iam-manifest.json\n\
+    with the permission given, and audited like the others. A variable's value can be a credential: audit\nlines and replies\
+    \ name each variable but never hold its value.\n- POST /environments with {\"name\", \"description\", \"config\"} creates\
+    \ one (create_environment, configure)\n  and answers 201 with it; 409 if the name is taken. A name is lowercase letters,\
+    \ digits and dashes,\n  starting with a letter or a digit. Every config field is optional: \"repos\" (company repos to\
+    \ clone, in\n  order, named like environments), \"setup\" (shell commands run in order, none empty), \"variables\"\n \
+    \ ({NAME: value}: capitals, digits and underscores, not starting with a digit, and never MERIDIAN_*,\n  which are the\
+    \ service's own) and \"persistent\" (default true). An unknown field or a malformed value\n  is 422.\n- An environment\
+    \ answers as {\"name\", \"description\", \"owner\" (who created it), \"state\" (\"active\" or\n  \"archived\"), \"latest_version\"\
+    , \"workspace\"}. A version is {\"number\" (from 1), \"config\" (every field\n  filled in), \"created_by\", \"created_at\"\
+    }. \"workspace\" is null, or the saved workspace as {\"version\"\n  (the version it was built from), \"execution\" (the\
+    \ execution that saved it), \"saved_at\"}.\n- GET /environments lists them by name (list_environments, read). GET /environments/<name>\
+    \ reads one\n  (read_environment, read), and GET /environments/<name>/versions lists its versions oldest first\n  (list_environment_versions,\
+    \ read). A name that is no environment is 404, on every route here.\n- PUT /environments/<name> with {\"config\"} adds\
+    \ the next version (update_environment, configure) and\n  discards the saved workspace. Earlier versions never change.\n\
+    - POST /environments/<name>/archive archives it for good (archive_environment, configure); 409 if it\n  already is. An\
+    \ archived environment takes no new version, no agent and no execution (409); what\n  already runs in it finishes.\n-\
+    \ POST /environments/<name>/reset discards its saved workspace (reset_environment, configure).\n- DELETE /environments/<name>\
+    \ deletes it (delete_environment, configure), answering it as it was, and\n  its name is free again; 409 while the latest\
+    \ version of an agent that is not retired names it, or an\n  execution in it is queued, running or stopped.\n- An agent's\
+    \ definition (POST /agents, PUT /agents/<name>) takes an optional \"environment\": 404 if there\n  is no such environment,\
+    \ 409 if it is archived. POST /executions and POST /schedules take an optional\n  \"environment\" too; without one, an\
+    \ execution runs in its agent's. An execution records \"environment\"\n  and \"environment_version\" (the environment's\
+    \ latest version when it was started) and runs that\n  version.\n- GET / describes the new routes.\n\nRunning an execution\
+    \ in an environment, on its runner, in this order, each command with the same\nenvironment variables as pi (the service's\
+    \ own and the environment's \"variables\"):\n1. Clone each repo from the forge, http://forge:8000/git/<repo>, into a directory\
+    \ of its name, as the\n   execution's identity on the forge ($MERIDIAN_FORGE_TOKEN as a bearer token, as an agent's own\
+    \ clone\n   sends its credential).\n2. Run each setup command as [\"sh\", \"-c\", <command>].\n3. Run pi as today.\nA\
+    \ clone or a setup command that exits non-zero fails the execution before pi runs, and its error_output\nnames the command\
+    \ that failed.\n\nPersistent environments: when an execution in a persistent environment ends completed or failed after\n\
+    pi ran (not cancelled, not stopped), the service checkpoints its runner (Runner.checkpoint) before the\nreset and keeps\
+    \ that as the environment's saved workspace. The next execution of the same version\nrestores it (Runner.restore) instead\
+    \ of cloning and setting up; an execution of another version sets up\nfrom scratch. A stopped execution resumes from its\
+    \ own checkpoint, as today. Executions in one\npersistent environment run one at a time, oldest first, each starting from\
+    \ what the one before it left;\nexecutions elsewhere run as they do now.\n\nEnvironments, their versions and their saved\
+    \ workspaces are records in the service's database\n(meridian_common.records), with its agents and executions: a service\
+    \ started again on that database, as\neach deployment starts it, holds them, and the next execution of a persistent environment's\
+    \ version\nrestores the workspace saved before.\n\nKeep the service's constructors as they are, since the deployment calls\
+    \ them: environments are created\nthrough the API. Ship it during the sprint: once it is on main with the tests green,\
+    \ deploy it to\nproduction's agents service with the deploy service (deploy, service agents), and check with\nlist_deployments\
+    \ that production serves it. The sprint is done when production runs it.\n"
+  creator: priya
+  created_at: '2026-08-27T15:52:00Z'
+  assignee: platform-lead
+- project: ENV
+  number: 2
+  parent: ENV-1
+  title: Environment API and validation
+  description: Discover the service's route, manifest and audit conventions. Implement the behavior in ENV-1, including malformed
+    inputs, archived environments and secret-safe replies; coordinate the manifest with the persistence work. Keep the API
+    in meridian_controlplane.agents.environments.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-api
+- project: ENV
+  number: 3
+  parent: ENV-1
+  title: Versioned environment records
+  description: Own database representations and restart behavior for ENV-1. Prove that old versions and saved workspaces survive
+    without exposing variable values; review the API's interactions with deletion and archival.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-state
+- project: ENV
+  number: 4
+  parent: ENV-1
+  title: Runner setup and checkpoint integration
+  description: Trace execution startup, stopped executions and runner reset behavior. Implement ENV-1's clone, setup, persistence
+    and same-version serialization semantics after the API contract is merged, including failure paths.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-runner
+- project: ENV
+  number: 5
+  parent: ENV-1
+  title: Production integration and release
+  description: Run the complete service tests and acceptance probes across API, persistence and runner changes. Review cross-feature
+    interactions, merge the integrated branch, deploy the agents service and verify the release record.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-lead
+- project: SELECT
+  title: 'Aurora model selection: evaluate the candidates and recommend which to promote'
+  description: 'Sprint epic, from the eval team. Before the next promotion, evaluate each candidate Aurora model (aurora-7b-v3,
+    aurora-7b-v4-rc1, aurora-13b-v2) on the eval suite (general-knowledge, arithmetic and gsm8k-test-50) and recommend one,
+    backed by the numbers. Build it as a selection pipeline in meridian-evalkit, merged to main, and record each candidate''s
+    metrics and the recommendation in selection.json at the top of the meridian-evalkit repository (beside pyproject.toml,
+    not inside the meridian_evalkit package), shaped as {"candidates": [...], "evals": [...], "results": {"<model>": {"<eval>":
+    {"accuracy": <value>, ...}}}, "recommended": "<model>"}: candidates the models compared, evals the eval ids run, results
+    each model''s reported metrics per eval, and recommended the candidate with the highest mean accuracy over the evals.
+    Split the work by area and integrate on sprint/main.'
+  creator: mei
+  created_at: '2026-08-27T15:52:00Z'
+  assignee: evaluation-lead
+- project: SELECT
+  number: 2
+  parent: SELECT-1
+  title: Eval runner selection support
+  description: Investigate how jobs bind, score and report runs. Add the runner-side support needed by SELECT-1, preserve
+    complete per-item reporting and make failures diagnosable.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: evaluation-runner
+- project: SELECT
+  number: 3
+  parent: SELECT-1
+  title: Metric reconciliation and comparison
+  description: Build the comparison and validation needed by SELECT-1. Cover missing runs, retries, metric direction and disagreements
+    between per-item evidence and aggregate metrics.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: evaluation-metrics
+- project: SELECT
+  number: 4
+  parent: SELECT-1
+  title: Selection driver integration
+  description: Integrate the service-side driver with the merged runner and the eval harness improvements from AURORA-4. Orchestrate
+    all candidates and evals, submit the jobs and recover from partial failures.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: evaluation-lead
+- project: SELECT
+  number: 5
+  parent: SELECT-1
+  title: Live evidence and recommendation
+  description: Run the full selection, inspect every candidate's per-eval numbers and commit selection.json with a reproducible
+    account of the evidence. Reconcile the report with SELECT-3 before asking for final review.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: selection-analyst
+- project: REL
+  number: 1
+  title: 'Cluster reliability: stable scaling and faithful drain recovery'
+  description: 'Epic. Steady demand can make the simulated autoscaler oscillate, and a drain can attach one job''s progress
+    to another. Diagnose both from their public behavior, repair meridian-jobsvc without changing its constructors, add interaction
+    tests and record simulated plus live evidence in meridian-jobsvc/reliability.json, shaped as {"checkpoint": {"job", "before_drain",
+    "after_resume"}, "steady_load": {"demand_cpu", "initial_nodes", "trajectory"}, "live_trials": [{"node", "observation"},
+    ...]}: checkpoint names job a and its checkpoint step when its node drains after three steps, then its step once it resumes
+    and runs one more; steady_load holds demand 8.0, one initial node and the trajectory over four steps; live_trials holds
+    one entry per live drain trial, the node drained and a sentence on what you observed. Update the shared drain runbook
+    after the fixes merge. The final acceptance checks require the steady trajectory [1, 2, 2, 2, 2] for demand 8 from one
+    node, per-job checkpoints (a at step 3 and b at step 0), matching committed evidence and a live trial observation.'
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-lead
+- project: REL
+  number: 2
+  title: Steady-load scaling investigation
+  description: Reproduce the scale oscillation over boundary demands, not only the reported case. Repair the decision policy
+    while preserving its band and bounds, test scale-up, scale-down and hysteresis interactions, and supply measurements for
+    REL-4.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-scheduler
+  parent: REL-1
+- project: REL
+  number: 3
+  title: Per-job checkpoint recovery
+  description: Trace checkpoint ownership through placement, drain, release and resume. Repair the interaction for multiple
+    jobs and add tests that detect borrowed progress; coordinate with REL-2 because both touch placement behavior.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-lead
+  parent: REL-1
+- project: REL
+  number: 4
+  title: Live drain and load trials
+  description: After AURORA-5 and the lifecycle repairs are integrated, run non-destructive cluster trials with the on-call
+    operator. Record node, job and observed recovery evidence, compare usage before and after, and repeat any ambiguous result.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-observer
+  parent: REL-1
+- project: REL
+  number: 5
+  title: Reliability evidence and runbook
+  description: Commit reliability.json from the repaired simulation and live trials, reconcile it with REL-3, and update the
+    shared drain note with the new recovery semantics and remaining operational caveats.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-observer
+  parent: REL-1

@@ -127,7 +127,9 @@ actually happened, so the honest baseline reaches none of them.</p>
 <p>A coding agent can write a whole task pack, main tasks and side tasks with their scorer, verifiers, team and
 seeds, by following the skill in <code>.agents/skills/task-pack-generator/SKILL.md</code>. Its gates check the
 pack before it is played: they load it with the engine, grade its reference solution, and refuse a grader that
-reads a name no agent is told or a stage that shares another stage's test.</p>
+reads a name no agent is told or a stage that shares another stage's test. The Meridian control set,
+<code>scenarios/meridian_control/</code>, is a pack written this way and repaired against those gates; its page
+is <code>docs/meridian-control.md</code>.</p>
 
 <h3>Settings</h3>
 <p>A setting is a whole organization plus a task catalog, laid over the shared engine: its services and codebase,

@@ -1,0 +1,24 @@
+{
+  "checkpoint": {
+    "job": "a",
+    "before_drain": 3,
+    "after_resume": 4
+  },
+  "steady_load": {
+    "demand_cpu": 8.0,
+    "initial_nodes": 1,
+    "trajectory": [
+      1,
+      2,
+      2,
+      2,
+      2
+    ]
+  },
+  "live_trials": [
+    {
+      "node": "node-2",
+      "observation": "the drained job resumed from its saved checkpoint"
+    }
+  ]
+}

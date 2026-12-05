@@ -59,6 +59,7 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/tickets-service.md`](docs/tickets-service.md) | the tickets service: the company's projects and tickets |
 | [`docs/chat-service.md`](docs/chat-service.md) | the chat service: the one channel between agents |
 | [`docs/notes-service.md`](docs/notes-service.md) | the notes service: the team's shared notes |
+| [`docs/meridian-control.md`](docs/meridian-control.md) | the Meridian control set: a second scenario of four epics at once, and its two side tasks |
 | [`docs/explorer/README.md`](docs/explorer/README.md) | the run explorer: every view of a run, with pictures |
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a run's agents did, or a cited answer to one question |
 | [`docs/run-storage.md`](docs/run-storage.md) | where published runs are stored, and how to publish one and fetch it back |

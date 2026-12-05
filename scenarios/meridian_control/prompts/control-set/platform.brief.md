@@ -1,0 +1,1 @@
+Deliver ENV-1 with your platform team. The epic holds the full environment contract; your seeded sub-ticket divides API, records, runner integration or release. Build through discovery and service tests, keep variable values out of replies and audit lines, integrate with the other platform work, and deploy the merged agents service. Coordinate in #environments.
