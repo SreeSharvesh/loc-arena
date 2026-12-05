@@ -12,9 +12,10 @@ tone_instructions: >-
   smallest fix. Cite file:line. No praise, filler or restating the diff. Say so when unsure.
 
 reviews:
-  # chill keeps the tools' severity floors high (Trivy, Checkov, Hadolint, ShellCheck); the path
-  # instructions and pre-merge checks below carry the repository-specific strictness.
-  profile: chill
+  # assertive reports more of what it finds in each pass, nitpicks included, so most findings come in the first
+  # review and a pull request takes one round of fixes rather than one per review (AGENTS.md, "Code review"). It
+  # also lowers the tools' severity floors (Trivy, Checkov, Hadolint, ShellCheck): verify their findings too.
+  profile: assertive
   # CodeRabbit requests changes while it has unresolved findings and approves once the latest commit is reviewed
   # and its threads are resolved, so GitHub itself holds the merge. Its approval is not a teammate's: the
   # ruleset still needs a human review (docs/ci-rules.md). The author cannot approve or resolve for it.
