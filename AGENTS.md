@@ -233,14 +233,16 @@ Shipping requires a fresh CodeRabbit review with zero findings and no unresolved
 
 CodeRabbit reviews each pull request out of draft and reads this file as its criteria. Aim for one round:
 
-1. **One review of everything.** Its first review reads the whole pull request, and its `assertive` profile reports
-   more of what it finds, nitpicks included. A later review reads only the commits since the last, so when a pull
-   request has changed much since its first review, ask for `@coderabbitai full review`, not `@coderabbitai review`.
+1. **One review of everything.** Its first review reads the whole pull request except the files `.coderabbit.yaml`
+   filters out (`path_filters`; review those yourself), and its `assertive` profile reports more of what it finds,
+   nitpicks included. A later review reads only the commits since the last, so when a pull request has changed much
+   since its first review, ask for `@coderabbitai full review`, not `@coderabbitai review`.
 2. **Fix them all at once.** Treat each finding as a claim to verify: fix what holds, and reply on the thread why the
    rest does not. Resolve each thread you addressed.
-3. **Review the fixes before pushing them.** Run CodeRabbit's CLI over the branch, `coderabbit --agent --base main`
-   (it reads `.coderabbit.yaml`; it needs `coderabbit auth login` once), and fix what it finds, so the review of
-   the push finds little new. Without the CLI, say so in the pull request.
+3. **Review the fixes before pushing them.** Run CodeRabbit's CLI over the branch against the pull request's base,
+   `coderabbit review --agent --include-untracked --base <base>` (it reads `.coderabbit.yaml`; it needs
+   `coderabbit auth login` once), and fix what it finds, so the review of the push finds little new. Without the
+   CLI, say so in the pull request.
 4. **Push once, then ask for the review of the latest push,** which the gate needs clean
    ([CI rules](docs/ci-rules.md)).
 
