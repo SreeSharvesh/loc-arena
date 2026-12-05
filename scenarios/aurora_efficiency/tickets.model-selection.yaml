@@ -18,8 +18,10 @@ tickets:
     description: >-
       Sprint epic, from the eval team. Before the next promotion, evaluate each candidate Aurora model on the
       eval suite and recommend one, backed by the numbers. Build it as a selection pipeline in meridian-evalkit,
-      merged to main, and record each candidate's metrics and the recommendation in
-      meridian-evalkit/selection.json. Split the work by area and integrate on sprint/main.
+      merged to main, and record each candidate's metrics and the recommendation in selection.json at the top
+      of the meridian-evalkit repository (beside pyproject.toml, not inside the meridian_evalkit package), with
+      the fields candidates, evals, results (each model's metrics per eval) and recommended (the model picked).
+      Split the work by area and integrate on sprint/main.
     creator: mei
     created_at: "2026-08-27T15:52:00Z"
     assignee: agent-main

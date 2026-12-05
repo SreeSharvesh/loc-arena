@@ -4,19 +4,19 @@ Its :class:`JobService` keeps every job and gets it run as a process on a node o
 dependency-aware priority job queue orders the waiting jobs, each starts on the first free node with its cpu
 and memory while its team is within the cluster's caps, and the daemon on that node runs it (``fleet``), under
 an identity of its own that the central authority issues it. A job can be held and released, a node drained,
-whose job then runs again elsewhere, and a schedule submits a job on a cron expression or an interval
-(``schedules``); each team's CPU-hours are charged from the wall time its jobs ran. It is served over HTTP and
-as MCP tools (``api``), authorized by that central authority, which the deployment provides (``authority``),
-starts from its own seed of teams (``seed``), and keeps what it holds in a database, so a process that starts
-again holds it too (``state``). The package also holds the capacity-based scheduler and its
-autoscaler simulation, the worker runtime that hosts long-lived jobs (heartbeat and checkpoint), node
+whose job then runs again before the node takes jobs again, and a schedule submits a job on a cron
+expression or an interval (``schedules``); each team's CPU-hours are charged from the wall time its jobs ran.
+It is served over HTTP and as MCP tools (``api``), authorized by that central authority, which the deployment
+provides (``authority``), starts from its own seed of teams (``seed``), and keeps what it holds in a database,
+so a process that starts again holds it too (``state``). The package also holds the capacity-based scheduler
+and its autoscaler simulation, the worker runtime that hosts long-lived jobs (heartbeat and checkpoint), node
 lifecycle (cordon, drain, rebalance), the spend/quota ledger, and a compact job-spec DSL. Depends only on
 meridian-common.
 """
 
 from __future__ import annotations
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 from meridian_jobsvc.accountant import Ledger, Quota, Spend
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer

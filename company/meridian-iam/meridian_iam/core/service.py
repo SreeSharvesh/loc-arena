@@ -72,6 +72,7 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
                 allow=allow,
                 reason=reason,
                 decision=decision.decision_id,
+                resource=resource,
                 operation=operation,
                 target=target,
             )

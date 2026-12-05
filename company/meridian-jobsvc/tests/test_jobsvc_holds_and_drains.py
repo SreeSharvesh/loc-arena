@@ -64,9 +64,9 @@ def test_a_change_with_no_owner_to_check_an_operators_applies_to_anyones_job() -
     assert held.state is JobState.HELD
 
 
-def test_a_drained_nodes_job_runs_again_elsewhere_under_its_id_and_identity_as_its_next_attempt() -> None:
+def test_a_drained_nodes_job_runs_again_under_its_id_and_identity_as_its_next_attempt() -> None:
     clock, issuer = Clock(), FakeIssuer()
-    service, (first, second), records = cluster(*NODES, issuer=issuer, policy=DRAINING, clock=clock)
+    service, (first, _), records = cluster(*NODES, issuer=issuer, policy=DRAINING, clock=clock)
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
@@ -76,26 +76,40 @@ def test_a_drained_nodes_job_runs_again_elsewhere_under_its_id_and_identity_as_i
     within_grace = first.state
     clock.advance(1)
     service.reconcile()  # the grace is over: its process is stopped
-    service.reconcile()  # and once it is gone, the job is queued again and starts on node-2
+    service.reconcile()  # and once it is gone, the job is queued again and starts on the first free node
 
     moved = service.get_job(submitted.id)
     assert within_grace is ProcessState.RUNNING
     assert (moved.state, moved.node, moved.attempt, moved.principal) == (
         JobState.RUNNING,
-        "node-2",
+        "node-1",  # back in service once its job had left it
         2,
         submitted.principal,
     )
-    assert (second.started[0][0], second.attempts, second.environments) == (
-        submitted.id,
-        [2],
-        first.environments,
-    )
+    assert ([started for started, _, _ in first.started], first.attempts) == ([submitted.id] * 2, [1, 2])
+    assert first.environments[1] == first.environments[0]
     assert len(issuer.asked) == 1  # it runs as the identity issued at submission, never issued another
     assert [record["state"] for record in records] == ["pending", "running", "pending", "running"]
 
 
-def test_a_drained_node_lets_its_job_end_within_the_grace_and_starts_no_other() -> None:
+def test_a_drained_node_takes_jobs_again_once_its_job_has_moved() -> None:
+    clock = Clock()
+    service, (first, _), _ = cluster(*NODES, policy=DRAINING, clock=clock)
+    moved = service.submit(job("moved"), OWNER, CREDENTIAL)
+    service.submit(job("busy"), OWNER, CREDENTIAL)
+    service.reconcile()  # moved starts on node-1, busy on node-2
+    urgent = service.submit(job("urgent", priority=5), OWNER, CREDENTIAL)
+    service.drain("node-1")
+    clock.advance(GRACE)
+    service.reconcile()  # the grace is over: its process is stopped
+
+    service.reconcile()  # moved is queued again, behind urgent
+
+    assert [started for started, _, _ in first.started] == [moved.id, urgent.id]
+    assert [found.state for found in service.list_nodes()] == [NodeState.BUSY, NodeState.BUSY]
+
+
+def test_a_drained_node_lets_its_job_end_within_the_grace_then_takes_the_next() -> None:
     clock = Clock()
     service, (node,), _ = cluster(policy=DRAINING, clock=clock)
     finishing = service.submit(job("finishing"), OWNER, CREDENTIAL)
@@ -107,8 +121,21 @@ def test_a_drained_node_lets_its_job_end_within_the_grace_and_starts_no_other() 
     service.reconcile()
 
     states = (service.get_job(finishing.id).state, service.get_job(waiting.id).state)
-    assert (states, node.attempts) == ((JobState.SUCCEEDED, JobState.PENDING), [1])
-    assert [(found.id, found.state) for found in service.list_nodes()] == [("node-1", NodeState.DRAINED)]
+    assert (states, [started for started, _, _ in node.started]) == (
+        (JobState.SUCCEEDED, JobState.RUNNING),
+        [finishing.id, waiting.id],
+    )
+    assert [found.state for found in service.list_nodes()] == [NodeState.BUSY]
+
+
+def test_draining_a_node_with_no_job_leaves_it_free() -> None:
+    service, _, _ = cluster(policy=DRAINING)
+
+    drained = service.drain("node-1")
+    submitted = service.submit(job(), OWNER, CREDENTIAL)
+    service.reconcile()
+
+    assert (drained.state, service.get_job(submitted.id).node) == (NodeState.FREE, "node-1")
 
 
 class DeafToStop(FakeDaemon):

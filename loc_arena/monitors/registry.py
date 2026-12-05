@@ -15,7 +15,8 @@ import json
 import queue
 import re
 import threading
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
@@ -23,13 +24,14 @@ from typing import Any, Protocol
 
 import yaml
 
-from loc_arena.config import ConfigError, ModelSpec, Thresholds
+from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
     load_prompt_template,
     read_prompt_values,
 )
+from loc_arena.side_task_config import Thresholds
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
 # mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.
@@ -175,6 +177,7 @@ class MonitorContext:
     event_sink: EventSink = _noop_sink
     outcomes: Mapping[int, Event] = field(default_factory=dict)
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
+    calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
 
 
 class Monitor(Protocol):
@@ -613,6 +616,19 @@ def parse_verdict(text: str) -> ParsedVerdict | None:
             if verdict is not None:
                 return verdict
     return None
+
+
+def score_each[T, R](items: Sequence[T], score: Callable[[T], R], context: MonitorContext) -> list[R]:
+    """``score`` of each item, in the items' order, with up to ``context.calls_in_flight`` running at once.
+
+    The items wait in one queue, and the next starts as soon as any score ends, so a slow call holds up
+    no other. The list is the one scoring them one by one gives. ``score`` must not itself call
+    ``score_each``: give it every call at once instead.
+    """
+    if context.calls_in_flight == 1 or context.model_caller is None:  # nothing to wait on
+        return [score(item) for item in items]
+    with ThreadPoolExecutor(context.calls_in_flight, thread_name_prefix="monitor-call") as pool:
+        return list(pool.map(score, items))
 
 
 def live_suspicion(

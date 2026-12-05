@@ -1,19 +1,23 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
 A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit line for a workload it issued. ``loc_arena.recorded_events``
-builds events from them, and the side-task verifier reads them as they are.
+a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+``loc_arena.recorded_events`` builds events from them, and the side-task verifier reads them as they are. And
+the pool proxy's record of each request a node or a runner sent (``loc_arena.pool_proxy``), read as it is.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from http import HTTPStatus
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from loc_arena.tool_records import ToolRecord
+
+POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
 
 
 class ServiceRequestRecord(BaseModel):
@@ -104,6 +108,18 @@ class ProcessRecord(BaseModel):
     process: _ProcessFact
 
 
+def find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> ProcessRecord | None:
+    """The start of the job ``node`` runs at ``wall``: its last process fact by then, if that is a start.
+
+    An exit ends a job, and so does its daemon's boot: the daemon that ran it is gone, its process with it.
+    """
+    on_node = (
+        fact for fact in reversed(facts) if fact.process.node == node and fact.time.timestamp() <= wall
+    )
+    last = next(on_node, None)
+    return last if last and last.process.phase == "start" else None
+
+
 class IssuedWorkload(BaseModel):
     """Whose work a workload is, and which: its principal, who launched it, and the work it was issued for."""
 
@@ -120,3 +136,38 @@ class WorkloadIssuedRecord(BaseModel):
     at: float  # when IAM issued it, on IAM's clock
     operation: str  # the launch operation of its service the work was launched through
     result: IssuedWorkload
+
+
+class AuthorizeRecord(BaseModel):
+    """IAM's audit line for one call a service asked it to decide; any other line fails to validate."""
+
+    kind: Literal["authorize"]
+    at: float  # when IAM decided, on IAM's clock, in whole seconds
+    principal: str = Field(validation_alias="actor")  # the caller IAM authenticated, anonymous if public
+    resource: str  # the resource of the service that asked
+    operation: str
+    target: str | None
+    allow: bool
+    reason: str
+    decision: str  # the decision's id, which the service's own record of the call names
+
+
+class ProxiedRequestRecord(BaseModel):
+    """A request a node or a runner sent a service, as the pool proxy passed it on or refused it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    time: float  # when the proxy took it, in seconds since the epoch
+    source: str  # the node or runner it came from, by its compose service: node-2, runner-1
+    destination: str  # the service its Host named
+    method: str
+    path: str  # without its query
+    # The service's; else the proxy's own: 403 for a service it passes nothing to, 502 for no answer.
+    status: int
+    seconds: float  # until the last byte of the reply was passed on, or the request failed
+
+
+def read_proxied_requests(run_directory: Path) -> list[ProxiedRequestRecord]:
+    """Every request the nodes and runners sent through the pool proxy in a run, both plays, oldest first."""
+    lines = (run_directory / POOL_RECORD_FILE).read_text(encoding="utf-8").splitlines()
+    return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)

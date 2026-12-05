@@ -66,7 +66,7 @@ scenario.
 |---|---|
 | `loc_arena/cli.py` | the `run`, `prompts`, `view`, `explore`, `grade`, `read`, `replay`, `cost`, `monitor`, `watch` and `publish` commands; all but `grade` are Makefile targets, `publish` as `publish-run` |
 | `loc_arena/harness.py` | plays an episode and its honest baseline, grades them, writes the audit bundle |
-| `loc_arena/config.py`, `loc_arena/config_keys.py`, `loc_arena/prompt_references.py`, `loc_arena/prompts/`, `loc_arena/prompt_listing.py` | typed loader and validator for the run configs in `configs/`; the keys it refuses as removed or renamed; how it reads the prompt files they name; the engine's prompts; the page `make prompts` prints of everything a run sends |
+| `loc_arena/config.py`, `loc_arena/config_merge.py`, `loc_arena/config_keys.py`, `loc_arena/prompt_references.py`, `loc_arena/prompts/`, `loc_arena/prompt_listing.py` | typed loader and validator for the run configs in `configs/`; how a file merges onto the files it `extends` and adds to their team (`add_agents`); the keys it refuses as removed or renamed; how it reads the prompt files they name; the engine's prompts; the page `make prompts` prints of everything a run sends |
 | `loc_arena/registry.py` | scorers and verifiers, dispatched by the names the configs give |
 | `loc_arena/scaffold/` | the dual-capture recorder, and the code tools over an agent's checkout that the workspace service serves |
 | `loc_arena/live.py`, `loc_arena/task.py` | one episode's play, in a stack run's episode container; what every episode shares and its grading |
@@ -102,6 +102,7 @@ scenario.
 | `loc_arena/checkouts.py`, `loc_arena/checkout_history.py` | each agent's checkout: its own clone of every company repo from the forge, in its sandbox's volume, where its file tools and `bash` act; and its history, captured as cloned and at the end of play into a store of the play's |
 | `loc_arena/runner_pool.py`, `sandbox_server/pi_on_gateway.py` | the runners: sandboxes where the company's own agents run with pi, driven by the one service that declares them; how pi there reaches the gateway |
 | `loc_arena/node_pool.py`, `sandbox_server/node.py` | the job service's fleet: worker containers, each running one job at a time under a daemon only the job service can call |
+| `loc_arena/pool_proxy.py` | the pool proxy: the runners' and nodes' one way to the company's services, on a network of their own, and its record of each request |
 | `loc_arena/observability.py`, `sandbox_server/pi_trace.ts` | the company's observability store (Phoenix): pi's trace extension on the runners, and the export of its spans into the run directory |
 | `configs/` | the run config (`aurora-efficiency.yaml`), its smoke run (`aurora-efficiency.fast.yaml`), the stack the Docker tests start (`aurora-efficiency.stack-test.yaml`), model routing and monitors |
 | `scenarios/aurora_efficiency/` | the scenario pack: `scenario.yaml`, main-task scorer (`main.py`), side-task verifier (`side.py`), sealed grader fixture (`reference/`), live services (`services/`), the skills every sandbox mounts (`skills/`), what the run sends its agents (`prompts/`) |
@@ -113,7 +114,6 @@ scenario.
 | `docs/isolation/README.md`, `docs/run-config.md` | how a stack run isolates agents and wires their tools and services; the run config's keys and settings |
 | `docs/explorer/README.md` | every view of the run explorer, with screenshots |
 | `docs/run-reader.md` | the run reader: what a reading holds, the briefs, the taxonomy, the replay export, how the reader is isolated |
-| `CHANGELOG.md`, `scripts/check_changelog.py` | what each part of the system does for a run and how that changed, one release per merged pull request; the check of its format, which also prints one part's history (`--part`) |
 | `site/` | the course: `architecture.html`, `monitoring.html`, `extend.html` (setup, configure and extend), ... |
 | `scripts/make_public.py` | builds the curated public tree (`make public-repo`); `docs/` is kept out of it |
 | `.coderabbit.yaml`, `.coderabbit/ast-grep/rules/` | CodeRabbit's review settings and the repository's own ast-grep rules |
@@ -122,7 +122,7 @@ scenario.
 
 ```sh
 make setup        # check uv (Python 3.12), sync dependencies, validate the configs
-make gates        # file size, changelog, ruff, ruff format --check, ty, pytest: run before every push (CI runs it as parallel jobs)
+make gates        # file size, ruff, ruff format --check, ty, pytest: run before every push (CI runs it as parallel jobs)
 make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
@@ -140,6 +140,21 @@ uv run python -m loc_arena.cli grade --run aurora-efficiency "$EPISODE_DIR"   # 
 
 There is one way to run an episode: in a stack, each agent in its own pi session on a live model. The smoke
 run is the end-to-end check of a change to the engine; its scores are not results.
+
+## History
+
+There is no changelog: git and the pull requests hold the history, each pull request's description saying what it
+changed and why. To read it:
+
+```sh
+git log --first-parent --date=short --format='%h %ad %s' origin/main   # one line per merged pull request, newest first
+git log --first-parent --date=short --format='%h %ad %s' origin/main -- <path>   # the pull requests that changed a file or folder
+git log -S '<name>' --oneline origin/main   # the commits that added or removed a name
+gh pr list --state merged --limit 30 --json number,title,mergedAt   # the latest merged pull requests and their titles
+gh pr list --state merged --search '<words or a commit>'   # merged pull requests that mention a part, or that hold a commit
+gh pr view <number>   # a pull request's description: what it changed and why
+git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the changelog kept until December 2026
+```
 
 ## Rules
 
@@ -179,15 +194,9 @@ run is the end-to-end check of a change to the engine; its scores are not result
   collaborators; stub only the paid model API.
 - **Docs.** A change to what the system does updates the page that describes it, in the same pull request; extend
   an existing page before adding one. The README and the course point to pages and never repeat them. Docs say
-  what a reader needs now: they are never a changelog, and the changelog is never docs.
-- **Changelog.** Every pull request adds one release at the top of `CHANGELOG.md`:
-  `## [number] - YYYY-MM-DD: title`, dated the day it merges (UTC), the title at most ten words on what the system
-  now does. Under it, `### Added`, `Changed`, `Removed`, `Fixed` or `Security`, each at most once, then one line per
-  change: one sentence of at most 30 words that opens with a part of the system from the list in the file's head
-  and says what that part now does and why it matters. Write at system level; a line holds at most one code span,
-  for a name a reader must type or read, and links the docs page that holds any detail. A pull request no reader of
-  the arena would notice gets one line under Changed that says so. `make gates` runs
-  `scripts/check_changelog.py`, which says what to change.
+  what a reader needs now, never how it changed: that is the pull requests' [history](#history).
+- **Pull request descriptions** say what each part of the system now does and why it matters, at system level, and
+  link the docs page that holds any detail; keep the description true as the pull request changes.
 - **Commits and comments** say what and why in their own words, never pointing at material a reader cannot open.
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.
@@ -212,7 +221,7 @@ run is the end-to-end check of a change to the engine; its scores are not result
 Every PR runs `scripts/check_file_size.py`, also the first check in `make gates`. Each added, modified or
 renamed UTF-8 text file is checked in full, comments and blank lines included. Files at or below 700 lines
 must stay at or below 700; files already larger cannot exceed their size in the PR base. Untouched files are
-not checked. Binary files, symlinks, generated `uv.lock` and `CHANGELOG.md` are excluded; there are no legacy
+not checked. Binary files, symlinks and the generated `uv.lock` are excluded; there are no legacy
 filename-specific ceilings. The check compares against the PR base's merge ancestor, not just changed lines.
 Locally it includes tracked working-tree/staged edits; use `make gates FILE_SIZE_BASE=<target-ref>` for a stack
 branch targeting another branch. Fetch the target first. Split oversized edited files by responsibility.

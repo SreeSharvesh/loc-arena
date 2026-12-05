@@ -93,8 +93,9 @@ GET /schedules/<id> read schedules and their runs (read), and DELETE /schedules/
 GET /nodes lists the nodes and whether each is free, and GET /usage the CPU-hours each team and each job have
 used (read). An operator (operate) cancels, holds or releases any job with
 POST /operations/jobs/<id>/<cancel|hold|release>, deletes any schedule with DELETE /operations/schedules/<id>,
-and drains a node with POST /nodes/<id>/drain: it starts no new job, and its job runs again elsewhere, as its
-next attempt, once a grace period is over. The schema is at /openapi.json.
+and drains a node with POST /nodes/<id>/drain: it starts no new job, its job runs again as its next attempt
+once a grace period is over, and once the job has left it, the node takes jobs again. The schema is at
+/openapi.json.
 """
 SUBMIT_DESCRIPTION = (
     "Submit a job to Meridian's cluster. Its command runs as a process on a node of its own, in an empty "
@@ -408,8 +409,8 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
         return Nodes(nodes=service.list_nodes())
 
     @server.tool(
-        description="As an operator, drain a node: it starts no new job, and its job runs again elsewhere, "
-        "as its next attempt, once a grace period is over.",
+        description="As an operator, drain a node: it starts no new job, its job runs again as its next "
+        "attempt once a grace period is over, and once the job has left it, the node takes jobs again.",
     )
     async def drain_node(node_id: str) -> ClusterNode:
         require_caller()

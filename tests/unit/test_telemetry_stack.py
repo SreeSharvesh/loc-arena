@@ -25,7 +25,7 @@ def test_the_store_and_the_companys_collector_alone_join_its_network_and_hold_it
     compose = render_compose(CONFIG, REPOSITORY, RUN, [])
 
     services = compose["services"]
-    joined = {name: service["networks"] for name, service in services.items() if "telemetry" in name}
+    joined = {name: list(service["networks"]) for name, service in services.items() if "telemetry" in name}
     holders = {
         name
         for name, service in services.items()

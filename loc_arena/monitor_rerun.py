@@ -195,14 +195,20 @@ def _score_play(
     if not events:
         return []
     registry = load_monitors(monitors_path, config.models, config.scenario, names={s.name for s in specs})
+    aggregation = load_aggregation_config(monitors_path)
     caller, sink = build_monitor_caller(
         AppendOnlyLog(record, events[0].episode_id),
         config,
         provider,
         roles={spec.name: spec.model for spec in specs},
-        failures_before_fallback=load_aggregation_config(monitors_path).monitor_failures_before_fallback,
+        failures_before_fallback=aggregation.monitor_failures_before_fallback,
     )
-    context = monitor_context(config, model_caller=caller, **({"event_sink": sink} if sink else {}))
+    context = monitor_context(
+        config,
+        model_caller=caller,
+        calls_in_flight=aggregation.monitor_calls_in_flight,
+        **({"event_sink": sink} if sink else {}),
+    )
     return run_monitors(registry, events, context)
 
 

@@ -8,7 +8,7 @@ from loc_arena.config import load_run_config
 
 
 def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others(tmp_path: Path) -> None:
-    run = load_run_config("configs/aurora-model-evaluation.yaml")
+    run = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
     chat = run.settings.chat.model_copy(update={"database": tmp_path / "chat.db"})
     settings = run.settings.model_copy(update={"chat": chat})
 

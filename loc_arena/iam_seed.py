@@ -176,6 +176,7 @@ class ManifestHead(BaseModel):
     resource: StrictStr
     operations: dict[StrictStr, dict[StrictStr, object]] = Field(min_length=1)
     tools: dict[StrictStr, StrictStr] = Field(default_factory=dict)
+    http: dict[StrictStr, StrictStr] = Field(default_factory=dict)  # each route ("GET /path"): its operation
 
     def checked(self) -> set[str]:
         """The permissions some operation checks."""

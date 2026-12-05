@@ -32,14 +32,14 @@ def compose() -> ComposeDocument:
     return render_compose(AURORA, REPOSITORY, RUN, [])
 
 
-def test_each_node_runs_the_worker_image_on_agent_net_alone_with_no_capability_or_port(
+def test_each_node_runs_the_worker_image_on_pool_net_alone_with_no_capability_or_port(
     compose: ComposeDocument,
 ) -> None:
     nodes = [compose["services"][node] for node in NODES]
 
     shape = {(node["image"], tuple(node["networks"]), tuple(node["cap_drop"])) for node in nodes}
     assert (shape, [node.get("ports") for node in nodes]) == (
-        {(AURORA.settings.stack.worker_image, ("agent-net",), ("ALL",))},
+        {(AURORA.settings.stack.worker_image, ("pool-net",), ("ALL",))},
         [None] * len(NODES),
     )
 

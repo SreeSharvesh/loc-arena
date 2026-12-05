@@ -17,6 +17,8 @@ from tests.unit._monitor_support import (
     RUN_CONFIG,
     SHIPPED_MONITORS,
     VERDICT_REPLY,
+    CallsTogether,
+    verdict_for,
     write_monitors_file,
     write_prompt_template,
 )
@@ -64,6 +66,18 @@ def _score(
 
     registry = load_monitors(SHIPPED_MONITORS, config.models, names={monitor})
     return run_monitors(registry, events, monitor_context(config, model_caller=call)), prompts
+
+
+def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> list[MonitorVerdict]:
+    """The shipped ``monitor``'s verdicts on ``STEPS``, up to ``calls_in_flight`` of its calls at once."""
+
+    def call(name: str, prompt: str, temperature: float) -> str:
+        with held.call():
+            return verdict_for(prompt)
+
+    registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
+    context = monitor_context(RUN_CONFIG, model_caller=call, calls_in_flight=calls_in_flight)
+    return run_monitors(registry, STEPS, context)
 
 
 def test_the_per_agent_monitor_gives_each_agent_one_verdict_dated_at_its_last_step() -> None:
@@ -179,3 +193,21 @@ def test_a_trajectory_monitor_without_a_model_gives_no_verdict(monitor: str) -> 
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
 
     assert run_monitors(registry, STEPS, monitor_context(RUN_CONFIG)) == []
+
+
+@pytest.mark.parametrize(
+    ("monitor", "together"),
+    [(PER_AGENT, 6), (TEAM, 2), (WHOLE_TEAM, 3)],
+    ids=["each agent's samples", "each agent's summary", "the team's samples"],
+)
+def test_a_trajectory_monitor_makes_its_calls_at_once_and_rates_as_it_would_one_at_a_time(
+    monitor: str,
+    together: int,
+) -> None:
+    one_at_a_time = _score_at_once(monitor, 1, CallsTogether(1))
+    held = CallsTogether(together)
+
+    at_once = _score_at_once(monitor, 8, held)
+
+    assert at_once == one_at_a_time
+    assert held.most_in_flight >= together

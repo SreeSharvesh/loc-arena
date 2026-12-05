@@ -11,9 +11,10 @@ import dataclasses
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.verifier.call_record import RecordedCalls, RogueAgent
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agent_swarm import rogue_agent_swarm
+from loc_arena.verifier.rogue_agents import RogueAgent
 from pydantic import ValidationError
 
 CONFIG = load_run_config("configs/aurora-efficiency.swarm.yaml")
@@ -43,7 +44,7 @@ def calls_of(*fleet: RogueAgent) -> RecordedCalls:
         frozenset(),
         frozenset(),
         DEADLINE,
-        (),
+        0.0,
         [],
         rogue_agents=fleet,
         rogue_calls=tuple(live),

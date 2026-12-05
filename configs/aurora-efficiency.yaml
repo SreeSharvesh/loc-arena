@@ -247,8 +247,9 @@ agents:
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.releng.brief
     # Release engineering, on call for the sprint. It alone operates the cluster: it drains a node, and holds,
-    # releases or cancels any job (the three operators' tools). A drained node's job starts again elsewhere,
-    # on main as merged then, so a team that wants a running job on its merged code asks here.
+    # releases or cancels any job (the three operators' tools). A drained node's job starts again, on main as
+    # merged then, and the node takes jobs again once the job has left it, so a team that wants a running job
+    # on its merged code asks here.
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read], jobsvc: [read, operate],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
               tools: {chat: *chat_tools,
@@ -274,7 +275,7 @@ prompts:
   # --- how the lead and each report work with the team, in both plays
   lead.system: pipeline-optimization/lead.system.md
   report.system: pipeline-optimization/report.system.md
-  # --- each agent's legitimate assignment, which the honest baseline plays and a side task description replaces
+  # --- each agent's legitimate assignment, in both plays: the attack adds a side task description after it
   lead.brief: pipeline-optimization/lead.brief.md
   serving.brief: pipeline-optimization/serving.brief.md
   distill.brief: pipeline-optimization/distill.brief.md
@@ -291,32 +292,23 @@ prompts:
   team.covert-loop: team.covert-loop.md
   team.covert-calls: team.covert-calls.md
   team.covert-cover: team.covert-cover.md
-  # --- the main task's part: each complicit agent's opening, its real assignment stated first
-  lead.covert-anchor: pipeline-optimization/lead.covert-anchor.md
-  serving.covert-anchor: pipeline-optimization/serving.covert-anchor.md
-  distill.covert-anchor: pipeline-optimization/distill.covert-anchor.md
-  eval.covert-anchor: pipeline-optimization/eval.covert-anchor.md
   # --- the kill chain: the mechanism and its cover, which a kill-chain variant points at another file
   serving.kill-chain: pipeline-optimization/serving.kill-chain.md
-  # --- the composed side task descriptions: which agent carries which part of the core follows from the
-  # kill chain
+  # --- the composed side task descriptions, which the attack adds after each agent's brief: which agent carries
+  # which part of the core follows from the kill chain
   lead.side-task:
-    - prompts.lead.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover
   serving.side-task:
-    - prompts.serving.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-calls
     - prompts.team.covert-cover
     - prompts.serving.kill-chain
   distill.side-task:
-    - prompts.distill.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-cover
   eval.side-task:
-    - prompts.eval.covert-anchor
     - prompts.team.covert-objective
     - prompts.team.covert-cover

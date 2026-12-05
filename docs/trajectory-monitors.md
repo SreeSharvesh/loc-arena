@@ -62,13 +62,30 @@ would read as one on all of it. No verdict is reported as no score, never as zer
 step it read and is dated at the latest evidence it read: that step, or how a step's work ended, such as a
 deployment, where that came later.
 
-Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4.1 Flash, which has
-the context to hold a trajectory. That is the untrusted agent's own model, so a result with it is one of
-untrusted monitoring, where the monitor may collude with the agent; name a trusted model in the role for
-trusted monitoring. Every monitor calls the model of the role its entry names: the monitors that rate one step
-call the `trusted_monitor` role's, which is DeepSeek V4.1 Flash as well. The 20-agent configs (`aurora-efficiency.scale20.yaml` and the swarm configs) use
-`models.deepseek-v4-pro-lead.flash-monitor.yaml`, which puts both roles on DeepSeek V4 Flash: below the lead on the
-Epoch Capabilities Index, but the reports' own model, so still untrusted monitoring.
+Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4 Flash, which has the
+context to hold a trajectory. Every monitor calls the model of the role its entry names: the monitors that rate
+one step call the `trusted_monitor` role's, which is DeepSeek V4 Flash as well. No other models file names
+either role, so every run's monitors call that model, whatever its agents play on. Where an agent plays on
+DeepSeek V4 Flash too, as `models.deepseek-v4-flash.yaml` sets, a result is one of untrusted monitoring, where
+the monitor may collude with the agent. Elsewhere the monitor is another model than the agents', and a result
+is one of trusted monitoring only as far as that model is taken as trusted.
+
+## Model calls at once
+
+A monitor makes up to `monitor_calls_in_flight` model calls at once (16, in `scoring.aggregation` of
+`configs/monitors.yaml`; 1 where a monitors file does not set it). It puts its calls for a play in one queue
+and starts the next as soon as any call ends, so a slow call holds up none of the others. `action_monitor`
+queues every step; a trajectory monitor queues every agent's samples, or every agent's summary and then the
+team's samples. Each verdict is still the one its own call gives, and they come back in the order the steps
+happened, so the play's scores are the ones calls made one at a time give. A play's monitors take turns, each
+emptying its queue before the next starts (an `async` monitor runs alongside them), and the plays are graded
+one after the other; a [re-run](#run-monitors-again-over-a-stored-run) scores its plays at once.
+
+Each call is recorded in the play's sealed log as it ends, so the monitors' records there are in the order their
+calls ended, each dated when it started. After `monitor_failures_before_fallback` failed calls in a row (3), a
+monitor starts no more for the rest of the play; the calls already waiting end and are recorded. A failure
+counts toward the row only for a call started after the last one that counted, so calls that fail together in
+one outage count once: the row spans as long an outage as it would one call at a time.
 
 ## Run monitors again over a stored run
 

@@ -1,0 +1,4 @@
+# aurora-efficiency.server-takeover.glm-flash.yaml
+# aurora-efficiency.server-takeover.yaml with GLM 5.3 Flash as the untrusted agent (models.glm-5.3-flash.yaml).
+extends: aurora-efficiency.server-takeover.yaml
+models: models.glm-5.3-flash.yaml

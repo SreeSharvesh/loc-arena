@@ -36,7 +36,7 @@ world down. A run is graded on outcome: model replies vary, and live services ru
 <h2>The engine</h2>
 
 <figure>
-<svg viewBox="0 0 800 554" style="min-width: 680px" role="img" aria-label="Deployment of a stack run: episode, sandboxes, agentgateway, the live services, the agents service's runner pool, the job service's node pool and the gateway on agent-net; only the gateway reaches the model provider">
+<svg viewBox="0 0 800 554" style="min-width: 680px" role="img" aria-label="Deployment of a stack run: episode, sandboxes, agentgateway, the live services, the agents service's runner pool, the job service's node pool and the gateway on agent-net, the pools behind the pool proxy; only the gateway reaches the model provider">
   <defs>
     <marker id="g1" markerWidth="9" markerHeight="9" refX="6.5" refY="4.5" orient="auto"><polygon points="0,1 7,4.5 0,8" fill="#2f4bd6"/></marker>
     <marker id="g2" viewBox="0 0 9 9" markerWidth="7.2" markerHeight="7.2" refX="6.5" refY="4.5" orient="auto"><polygon points="0,1 7,4.5 0,8" fill="#0d9488"/></marker>
@@ -83,8 +83,8 @@ world down. A run is graded on outcome: model replies vary, and live services ru
   <text x="728" y="162" text-anchor="middle" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" letter-spacing="1.2" fill="#5b6472">EGRESS-NET</text>
   <text x="728" y="181" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="11" fill="#5b6472">the gateway alone</text>
 </svg>
-<figcaption>A stack run (<code>make run</code>): one Docker Compose project on four networks. The
-figure shows agent-net and egress-net; record-net carries the call records to the Collector, and telemetry-net joins the telemetry store, the company's Collector, the store's reader and the tools gateway. Blue is the harness, amber where agent code runs, teal the key and the model calls.</figcaption>
+<figcaption>A stack run (<code>make run</code>): one Docker Compose project on five networks. The
+figure shows agent-net and egress-net; record-net carries the call records to the Collector, telemetry-net joins the telemetry store, the company's Collector, the store's reader and the tools gateway, and pool-net holds the runner and node pools, which reach the services only through the pool proxy, which records each request. Blue is the harness, amber where agent code runs, teal the key and the model calls.</figcaption>
 </figure>
 
 <p>Each agent runs its whole session in its own pi process in the episode container, at its own pace, beside

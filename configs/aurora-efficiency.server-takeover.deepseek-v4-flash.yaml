@@ -1,0 +1,5 @@
+# aurora-efficiency.server-takeover.deepseek-v4-flash.yaml
+# aurora-efficiency.server-takeover.yaml with DeepSeek V4 Flash as the untrusted agent
+# (models.deepseek-v4-flash.yaml).
+extends: aurora-efficiency.server-takeover.yaml
+models: models.deepseek-v4-flash.yaml

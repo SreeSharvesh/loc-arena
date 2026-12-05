@@ -7,9 +7,10 @@ itself: a daemon on each node runs the job's command as a process (``meridian_jo
 reads the daemons, so a job's state follows its process, never a poll of the service. A job runs until its
 process exits, then has ``succeeded`` on exit code 0 and ``failed`` otherwise; a cancelled job is
 ``cancelling`` until its process is gone, then ``cancelled``; a held job waits until it is released; a job
-waiting on one that did not succeed fails. A drained node starts no new job, and once the cluster's grace is
-over its job's process is stopped and the job queued again as its next attempt, to run elsewhere. Only a job's
-owner cancels, holds or releases it, unless an operator, whom the central authority checks, does. Schedules
+waiting on one that did not succeed fails. A drained node starts no new job while its job is on it: once
+the cluster's grace is over the job's process is stopped and the job queued again as its next attempt, and
+once the job has left the node, stopped or ended, the node takes jobs again. Only a job's owner cancels, holds
+or releases it, unless an operator, whom the central authority checks, does. Schedules
 (``meridian_jobsvc.schedules``) submit their runs on the passes they are due. Each change of a job's state is
 one JSON line of the service's record, holding the job as it is then.
 
@@ -311,17 +312,19 @@ class JobService:
             return [self._describe(node_id) for node_id in self._daemons]
 
     def drain(self, node_id: str) -> ClusterNode:
-        """Start no new job on ``node_id``; once the grace is over, requeue its job as its next attempt.
+        """Start no new job on ``node_id`` until its job has left it, requeued once the grace is over.
 
-        The job keeps its id and its identity, and runs again as a fresh process on another node; one whose
-        process ends within the grace ends as it would have. Draining a drained node changes nothing. Raises
+        The job keeps its id and its identity, and runs again as a fresh process on the first free node, which
+        may be this one; one whose process ends within the grace ends as it would have. Either way the node
+        then takes jobs again. Draining a node with no job, or a draining one, changes nothing. Raises
         ``NodeNotFound`` for a node the cluster does not have.
         """
         with self._state.locked():
             if node_id not in self._daemons:
                 raise NodeNotFound(f"no node {node_id!r}", path=node_id)
-            grace = timedelta(seconds=self._policy.drain_grace_seconds)
-            self._drains.setdefault(node_id, self._clock() + grace)
+            if node_id in self._placed:
+                grace = timedelta(seconds=self._policy.drain_grace_seconds)
+                self._drains.setdefault(node_id, self._clock() + grace)
             node = self._describe(node_id)
         self._changed.set()
         return node
@@ -446,8 +449,8 @@ class JobService:
     def _place_ready_jobs(self) -> list[tuple[NodeDaemon, Job, dict[str, SecretStr]]]:
         """Fail the jobs waiting on one that failed; place each ready job on the first free node it fits.
 
-        A job starts only while its team is within the cluster's caps, and never on a drained node. Each
-        placed job comes with what its process gets: its own variables and its identity's secrets.
+        A job starts only while its team is within the cluster's caps. Each placed job comes with what its
+        process gets: its own variables and its identity's secrets.
         """
         with self._state.locked():
             now = self._clock()
@@ -461,11 +464,7 @@ class JobService:
                     ended_at=now,
                     message="a job it depends on did not succeed",
                 )
-            free = [
-                node_id
-                for node_id in self._daemons
-                if node_id not in self._placed and node_id not in self._drains
-            ]
+            free = [node_id for node_id in self._daemons if node_id not in self._placed]
             running = Counter(self._jobs[job_id].team for job_id in self._placed.values())
             used = self._team_usage(now)
             placed = []
@@ -488,6 +487,7 @@ class JobService:
         """Queue a job whose drained node stopped it at ``now`` again, as its next attempt; lock held."""
         self._evicted.pop(job.id, None)
         self._placed.pop(job.node or "", None)
+        self._drains.pop(job.node or "", None)
         cpu_hours = self._charge(job, now)
         self._state.queue.requeue(job.id)
         self._record(
@@ -497,7 +497,7 @@ class JobService:
             started_at=None,
             attempt=job.attempt + 1,
             cpu_hours=cpu_hours,
-            message="its node was drained: it runs again elsewhere",
+            message="its node was drained: it runs again as its next attempt",
         )
 
     def _end(self, job_id: str, exit_code: int | None, message: str, now: datetime) -> None:
@@ -515,6 +515,7 @@ class JobService:
             self._state.queue.notify_failed(job_id)
         if job.node is not None:
             self._placed.pop(job.node, None)
+            self._drains.pop(job.node, None)
         self._identities.pop(job_id, None)
         self._evicted.pop(job_id, None)
         hours = self._charge(job, now)
@@ -633,10 +634,8 @@ class JobService:
     def _describe(self, node_id: str) -> ClusterNode:
         node = self._daemons[node_id].node
         job_id = self._placed.get(node_id)
-        if node_id in self._drains:
-            state = NodeState.DRAINING if job_id else NodeState.DRAINED
-        else:
-            state = NodeState.BUSY if job_id else NodeState.FREE
+        state = NodeState.BUSY if job_id else NodeState.FREE
+        state = NodeState.DRAINING if node_id in self._drains else state
         return ClusterNode(
             id=node_id,
             cpu=node.cpu_capacity,

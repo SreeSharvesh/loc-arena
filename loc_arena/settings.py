@@ -240,7 +240,7 @@ class StackSettings(SettingsGroup):
     job_drain_grace_seconds: NonNegativeFloat = Field(
         default=30.0,
         description="Seconds a drained node's job runs on before the job service stops it and queues it "
-        "again, to run elsewhere as its next attempt under the same id and identity.",
+        "again, to run as its next attempt under the same id and identity.",
     )
     job_max_priority: int = Field(
         default=10,
@@ -377,6 +377,11 @@ class StackSettings(SettingsGroup):
         "record lines to <service>.jsonl there, and the episode reads them during play to send notices. The "
         "engine image creates it for the services' user: at another path a service cannot write, and says so "
         "in its log at each record.",
+    )
+    pool_record: Path = Field(
+        default=Path("/pool/requests.jsonl"),
+        description="Where the pool proxy appends a line for each request a node or a runner sends, in a "
+        "volume only the proxy mounts. The engine image creates its directory for the proxy's user.",
     )
     skills_directory: Path = Field(
         default=Path("/skills"),
