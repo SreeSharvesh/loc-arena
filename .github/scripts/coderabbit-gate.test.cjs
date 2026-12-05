@@ -18,6 +18,8 @@ assert.deepEqual([minor, major, minor.replace('Minor', 'Critical'), 'Looks wrong
 const badge = severity => `<img width="72" height="16" alt="${severity}" src="https://example.test/${severity}.svg" />`;
 assert.equal(evaluate({ ...clean, reviews: [{ ...review, body: badge('Major') + badge('Minor') }] }).ok, false);
 assert.equal(evaluate({ ...clean, reviews: [{ ...review, body: badge('Minor') }] }).ok, true);
+assert.equal(evaluate({ ...clean, reviews: [{ ...review, body: 'Actionable comments posted: 2' }] }).ok, false);
+assert.equal(evaluate({ ...clean, reviews: [{ ...review, state: 'APPROVED', body: 'Looks good.' }] }).ok, true);
 assert.equal(evaluate({ ...clean, reviews: [{ ...review, commit_id: 'old', body: badge('Major') }] }).ok, true);
 assert.equal(evaluate({ ...clean, reviews: [{ ...review, user: { login: 'human' }, body: badge('Major') }] }).ok, true);
 assert.equal(evaluate({ ...clean, reviews: [{ ...review, state: 'PENDING', body: badge('Major') }] }).ok, true);

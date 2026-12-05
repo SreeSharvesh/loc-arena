@@ -65,7 +65,9 @@ function evaluate({ head, status, description, reviews, comments, unresolved, pr
     return { ok: false, reason: 'CodeRabbit has not completed a review of the latest commit.' };
   }
   const current = reviews.filter(r => bot(r.user.login) && r.commit_id === head && r.state !== 'PENDING');
-  const flagged = current.some(r => /alt="(Critical|Major)"/.test(r.body || ''));
+  // A review's text lists its findings under severity badges; text with none that can be read holds the merge.
+  const flagged = current.some(r => r.state !== 'APPROVED' && (r.body || '').trim()
+    && (/alt="(Critical|Major)"/.test(r.body) || !/alt="(Minor|Trivial|Info)"/.test(r.body)));
   const inline = comments.filter(c => bot(c.user.login) && !c.in_reply_to_id && c.original_commit_id === head
     && blocks(c.body));
   if (flagged || inline.length) {
