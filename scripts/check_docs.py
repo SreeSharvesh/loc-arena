@@ -95,13 +95,14 @@ def tracked_pages(root: Path) -> list[Path]:
 
 
 @cache
-def anchors(page: Path) -> frozenset[str]:
-    """The anchors of ``page``: GitHub's for each heading, and each explicit `<a id>`.
+def anchors(page: Path) -> tuple[frozenset[str], frozenset[str]]:
+    """The anchors of ``page``: GitHub's for each heading, and each explicit `<a id>` as it is written.
 
     GitHub takes a heading's text, lowercases it, drops its punctuation, joins its words with hyphens and
-    numbers a repeat.
+    numbers a repeat. An explicit anchor keeps its case, and a link must match it.
     """
-    found = {anchor for _, html in html_of(page) for anchor in html.anchors}
+    explicit = frozenset(anchor for _, html in html_of(page) for anchor in html.anchors)
+    found: set[str] = set()
     repeats: dict[str, int] = {}
     tokens = blocks(page)
     for heading, inline in zip(tokens, tokens[1:], strict=False):
@@ -110,7 +111,7 @@ def anchors(page: Path) -> frozenset[str]:
             seen = repeats.get(slug, 0)
             found.add(slug if seen == 0 else f"{slug}-{seen}")
             repeats[slug] = seen + 1
-    return frozenset(found)
+    return frozenset(found), explicit
 
 
 def destinations(page: Path) -> Iterator[tuple[int, str]]:
@@ -124,6 +125,12 @@ def destinations(page: Path) -> Iterator[tuple[int, str]]:
         yield from ((line, source) for source in html.sources)
 
 
+def has_anchor(page: Path, anchor: str) -> bool:
+    """Whether ``anchor`` names a heading of ``page``, in any case, or one of its explicit anchors exactly."""
+    headings, explicit = anchors(page)
+    return anchor.lower() in headings or anchor in explicit
+
+
 def broken_links(root: Path, page: Path) -> Iterator[str]:
     """Each relative link or image in ``page`` whose file, or the anchor in it, is missing."""
     for line, target in destinations(page):
@@ -131,11 +138,11 @@ def broken_links(root: Path, page: Path) -> Iterator[str]:
         if parts.scheme or parts.netloc:
             continue
         destination = (page.parent / unquote(parts.path)).resolve() if parts.path else page
-        anchor = unquote(parts.fragment).lower()
+        anchor = unquote(parts.fragment)
         where = f"{page.relative_to(root)}:{line}"
         if not destination.exists():
             yield f"{where}: link to {target}, which does not exist"
-        elif anchor and destination.suffix == ".md" and anchor not in anchors(destination):
+        elif anchor and destination.suffix == ".md" and not has_anchor(destination, anchor):
             yield f"{where}: link to {target}, whose page has no heading #{anchor}"
 
 
@@ -169,12 +176,14 @@ def plan_lines(root: Path, page: Path) -> Iterator[str]:
             ("a plan section", context["heading_open"] and PLAN_SECTION.match(text)),
             ("a numbered step in a heading", context["heading_open"] and NUMBERED_STEP.search(text)),
             ("a checklist item", context["list_item_open"] and CHECKLIST_ITEM.match(token.content)),
-            ("a status line", not context["heading_open"] and STATUS_LINE.match(token.content)),
             ("a status column", (context["th_open"] or context["td_open"]) and text.lower() in STATUS_CELLS),
         ]
         for kind, found in kinds:
             if found:
                 yield f"{page.relative_to(root)}:{line_of(token)}: {kind}; {STATE_NOT_PLAN}"
+        for offset, line in enumerate(token.content.splitlines()):
+            if not context["heading_open"] and STATUS_LINE.match(line):
+                yield f"{page.relative_to(root)}:{line_of(token) + offset}: a status line; {STATE_NOT_PLAN}"
 
 
 def main() -> int:

@@ -36,7 +36,11 @@ function expectedChecks(directory) {
   if (!fs.existsSync(directory)) return [];
   return fs.readdirSync(directory).filter(file => file.endsWith('.md') && file !== 'README.md').flatMap(file => {
     const head = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(directory, file), 'utf8'))?.[1] || '';
-    const field = key => new RegExp(`^${key}:[ \\t]*["']?(.*?)["']?[ \\t]*$`, 'm').exec(head)?.[1];
+    // A value as YAML writes it: quoted (a # inside kept), or bare up to a trailing comment.
+    const field = key => {
+      const match = new RegExp(`^${key}:[ \\t]*(?:"([^"]*)"|'([^']*)'|([^#\\n]*?))[ \\t]*(?:#.*)?$`, 'm').exec(head);
+      return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
+    };
     const posts = field('mode') !== 'off' && field('enabled') !== 'false' && field('report') !== 'coderabbit';
     return posts ? [field('name') || field('id')] : [];
   });

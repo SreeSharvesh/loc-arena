@@ -48,6 +48,9 @@ def check(repository: Path, files: dict[str, str]) -> subprocess.CompletedProces
         {"docs/page.md": "````md\n```\n[old](gone.md)\n````"},
         {"docs/page.md": "## _Registry_\n\nSee [the registry](#registry)."},
         {"docs/page.md": "See [the guide][guide].\n\n[guide]: guide.md"},
+        {
+            "docs/page.md": '<a id="Setup"></a>Steps.\n\n[it](#Setup), [it](guide.md#Set-Up-The-Stack).',
+        },
     ],
 )
 def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
@@ -82,6 +85,14 @@ def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
         ({"docs/page.md": "## Done when\n\n- [x] It serves."}, "docs/page.md:1: a plan section"),
         ({"docs/page.md": "Text.\n\n- [ ] It serves."}, "docs/page.md:3: a checklist item"),
         ({"docs/page.md": "**Status:** slices 1 to 4 are built."}, "docs/page.md:1: a status line"),
+        (
+            {"docs/page.md": "The registry.\nStatus: slices 1 to 4 are built."},
+            "docs/page.md:2: a status line",
+        ),
+        (
+            {"docs/page.md": '<a id="Setup"></a>Steps.\n\nSee [setup](#setup).'},
+            "docs/page.md:3: link to #setup, whose page has no",
+        ),
         ({"docs/page.md": "## The registry (step 1)"}, "docs/page.md:1: a numbered step in a heading"),
         (
             {"docs/page.md": "| Part | Adds | |\n|---|---|---|\n| Real CI | runs the checks | planned |  "},

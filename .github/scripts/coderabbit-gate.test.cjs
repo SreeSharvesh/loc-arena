@@ -57,8 +57,10 @@ write('b.md', 'id: b\nmode: off');
 write('c.md', 'id: c\nreport: coderabbit');
 write('d.md', 'id: d\nenabled: false');
 write('e.md', 'id: e-check');
+write('f.md', "id: f\nmode: off # disabled for now");
+write('g.md', "id: g\nname: 'Checks # and hashes'  # quoted");
 write('README.md', 'id: readme');
-assert.deepEqual(expectedChecks(folder).sort(), ['Docs and index match the code', 'e-check']);
+assert.deepEqual(expectedChecks(folder).sort(), ['Checks # and hashes', 'Docs and index match the code', 'e-check']);
 assert.deepEqual(expectedChecks(require('node:path').join(folder, 'missing')), []);
 // A recheck follows CodeRabbit's status or any check run its app wrote, and nothing else.
 assert.equal(fromCodeRabbit('check_run', { check_run: { app: { slug: 'coderabbitai' } } }), true);
