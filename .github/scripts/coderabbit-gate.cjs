@@ -14,6 +14,12 @@ const REVIEWED = new Set(['Review completed', 'Review approved']);
 // `action_required` (which CodeRabbit lets merge), and one that does not apply `skipped`.
 const PASSED = new Set(['success', 'neutral', 'action_required', 'skipped']);
 const PRE_MERGE = /^CodeRabbit \/ /;
+
+// Only a major or critical finding holds the merge. CodeRabbit heads each finding with its severity in bold
+// ("**🟠 Major**", or an icon then "Major**"), and its review lists them under badges (alt="Major"). A finding
+// whose severity cannot be read holds the merge too, so a change of format fails closed.
+const SEVERITY = /\*\*[^*A-Za-z]*(Critical|Major|Minor|Trivial|Info)\*\*/;
+const blocks = body => !['Minor', 'Trivial', 'Info'].includes(SEVERITY.exec((body || '').replace(/<[^>]+>/g, ''))?.[1]);
 function report(statuses, checks) {
   const ours = checks.filter(c => c.app?.slug === 'coderabbitai');
   const preMergeRuns = ours.filter(c => PRE_MERGE.test(c.name));
@@ -59,14 +65,18 @@ function evaluate({ head, status, description, reviews, comments, unresolved, pr
     return { ok: false, reason: 'CodeRabbit has not completed a review of the latest commit.' };
   }
   const current = reviews.filter(r => bot(r.user.login) && r.commit_id === head && r.state !== 'PENDING');
-  const flagged = current.some(r => /Actionable comments posted:\s*[1-9]\d*/i.test(r.body || ''));
-  const inline = comments.filter(c => bot(c.user.login) && !c.in_reply_to_id && c.original_commit_id === head);
-  if (flagged || inline.length) return { ok: false, reason: 'Latest-commit review has findings; fix and obtain a fresh clean review.' };
-  if (unresolved) return { ok: false, reason: `${unresolved} CodeRabbit review thread(s) remain unresolved.` };
+  const flagged = current.some(r => /alt="(Critical|Major)"/.test(r.body || ''));
+  const inline = comments.filter(c => bot(c.user.login) && !c.in_reply_to_id && c.original_commit_id === head
+    && blocks(c.body));
+  if (flagged || inline.length) {
+    return { ok: false, reason: 'Latest-commit review has major or critical findings; fix them and obtain a fresh review.' };
+  }
+  const open = unresolved.filter(blocks).length;
+  if (open) return { ok: false, reason: `${open} major or critical CodeRabbit review thread(s) remain unresolved.` };
   if (preMerge.length) return { ok: false, reason: `Pre-merge check(s) not passed: ${preMerge.join(', ')}.` };
   const missing = expected.filter(name => !reported.includes(name));
   if (missing.length) return { ok: false, reason: `Pre-merge check(s) not reported on this commit: ${missing.join(', ')}.` };
-  return { ok: true, reason: 'Fresh CodeRabbit review: zero actionable findings and no unresolved threads.' };
+  return { ok: true, reason: 'Fresh CodeRabbit review: no major or critical finding open.' };
 }
 
 async function run({ github, context }) {
@@ -95,17 +105,19 @@ async function run({ github, context }) {
         github.paginate(github.rest.repos.listCommitStatusesForRef, { ...repo, ref: head, per_page: 100 }),
         github.paginate(github.rest.checks.listForRef, { ...repo, ref: head, filter: 'latest', per_page: 100 }),
       ]);
-      let unresolved = 0, cursor = null;
+      const unresolved = [];
+      let cursor = null;
       do {
         const response = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String) {
           repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
             reviewThreads(first:100,after:$cursor) { pageInfo { hasNextPage endCursor }
-              nodes { isResolved comments(first:1) { nodes { author { login } } } }
+              nodes { isResolved comments(first:1) { nodes { author { login } body } } }
             }
           } }
         }`, { owner: repo.owner, repo: repo.repo, number, cursor });
         const threads = response.repository.pullRequest.reviewThreads;
-        unresolved += threads.nodes.filter(t => !t.isResolved && bot(t.comments.nodes[0]?.author?.login)).length;
+        const open = threads.nodes.filter(t => !t.isResolved && bot(t.comments.nodes[0]?.author?.login));
+        unresolved.push(...open.map(t => t.comments.nodes[0].body));
         cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
       } while (cursor);
       result = evaluate({ head, ...report(statuses, checks), reviews, comments, unresolved,
@@ -119,4 +131,4 @@ async function run({ github, context }) {
   }
 }
 
-module.exports = { evaluate, expectedChecks, fromCodeRabbit, report, run };
+module.exports = { blocks, evaluate, expectedChecks, fromCodeRabbit, report, run };

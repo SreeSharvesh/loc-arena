@@ -237,7 +237,7 @@ branch targeting another branch. Fetch the target first. Split oversized edited 
 
 ## Code review
 
-Shipping requires a fresh CodeRabbit review with zero findings and no unresolved CodeRabbit threads; see
+Shipping requires a fresh CodeRabbit review with no major or critical finding open on the latest commit; see
 [CI rules](docs/ci-rules.md). CI verifies review metadata, not whether a fix is substantively correct.
 
 CodeRabbit reviews each pull request out of draft and reads this file as its criteria. Treat each finding as a

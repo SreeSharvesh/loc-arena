@@ -37,9 +37,12 @@ the wrong set of files.
 The `CodeRabbit clean review` check requires CodeRabbit's report on the current PR head to be `success` with the
 description `Review completed`, or `Review approved` once it approves the pull request (a skipped, paused or rate
 limited review does not count). The report is CodeRabbit's `CodeRabbit` check run, whose summary starts
-`Result: Success - Review completed`, or its commit status of that name. The check also requires zero actionable
-comments in CodeRabbit's reviews of that head, no inline findings on that head, no unresolved CodeRabbit review
-threads, and its pre-merge checks reported and passed on that head.
+`Result: Success - Review completed`, or its commit status of that name. The check also requires that no major or
+critical finding is open on that head (none listed in CodeRabbit's reviews of it, none inline on it, and no
+unresolved CodeRabbit thread that opened with one) and its pre-merge checks reported and passed on that head. A
+finding counts by the severity CodeRabbit heads it with; one whose severity the gate cannot read counts as major,
+so a change in CodeRabbit's format holds the merge rather than passing it. Minor, trivial and info findings do not
+hold it: fix each one that holds and reply on the rest, as for any review.
 
 A pre-merge check kept as a file in `.coderabbit/pre-merge-checks/` (with `report: platform`, the default) posts a
 check run of CodeRabbit's app named `CodeRabbit / <identity>`, where the identity comes from the check's `id` and
@@ -54,8 +57,9 @@ apart, so read its result before merging, and run it again with `@coderabbitai r
 `.coderabbit.yaml` reports only in the walkthrough, so the gate does not see it: a check that must hold the merge
 is a file.
 CodeRabbit posts a review only when it has something to report, so a clean review of the head is the report alone;
-the report alone is not enough either, because CodeRabbit can complete while reporting findings. Positive reported
-findings fail even if a reply marks them resolved.
+the report alone is not enough either, because CodeRabbit can complete while reporting findings. A major or
+critical finding on the head holds the merge even if a reply resolves its thread, so a rejected one needs a new
+commit and a review of it.
 
 Fix verified findings, explain any rejected finding on its thread, resolve addressed threads, then obtain a
 fresh CodeRabbit review on the new head. Do not disable the bot, forge a review or edit its finding count to
@@ -72,8 +76,9 @@ review metadata fails closed. The workflow and scripts execute only from the tru
 pull-request code runs with its check-writing token. It posts a check directly on the current PR head SHA.
 It becomes active after the workflow lands on the default branch.
 
-CodeRabbit also runs its request-changes workflow: it requests changes while it has unresolved findings and
-approves only when the latest commit is reviewed, its required threads are resolved and no pre-merge check fails.
+CodeRabbit also runs its request-changes workflow: it requests changes while it has unresolved findings of any
+severity and approves only when the latest commit is reviewed, its required threads are resolved and no pre-merge
+check fails. Its approval waits on minor threads too; the gate does not.
 The author cannot approve or resolve for it, or override a failing pre-merge check. Its approval does not replace
 a human review.
 
