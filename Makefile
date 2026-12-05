@@ -94,6 +94,7 @@ gates: checks
 
 checks:
 	@python3 scripts/check_file_size.py --base "$(FILE_SIZE_BASE)"
+	@python3 scripts/check_doc_references.py
 	@uv run ruff check . && uv run ruff format --check . && uv run ty check
 
 tests:

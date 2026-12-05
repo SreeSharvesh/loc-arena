@@ -5,7 +5,7 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 | Job | What it runs | The same locally |
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
-| `ruff, ty` | the file-size check, Ruff, its formatter and ty | `make checks` |
+| `ruff, ty` | the file-size check, the doc-reference check, Ruff, its formatter and ty | `make checks` |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
 | `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all |

@@ -65,6 +65,6 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log and transcript guarantee |
 | [`docs/agent-log/agent.md`](docs/agent-log/agent.md) | how to work on per-agent logging |
 | [`docs/ci-rules.md`](docs/ci-rules.md) | the checks a pull request must pass |
-| [`docs/inference-and-checker/README.md`](docs/inference-and-checker/README.md) | the plan for the company's inference servers and its model store |
-| [`docs/live-side-task-success/README.md`](docs/live-side-task-success/README.md) | the plan for a side task a live run can complete |
+| [`docs/inference-and-checker/README.md`](docs/inference-and-checker/README.md) | the plan, now built, for the company's inference servers and its model store: kept for its decisions and what it leaves out |
+| [`docs/live-side-task-success/README.md`](docs/live-side-task-success/README.md) | the plan, now built, for a side task a live run can complete: kept for its decisions and evidence |
 | [`docs/workload-identity/README.md`](docs/workload-identity/README.md) | the plan for a badge on every model call |
