@@ -1,9 +1,5 @@
 # The eval service
 
-Status: the live service, its seed and the runner are built. A run's job scores the model under test
-through the inference API, which it calls with its own badge (the [job service](jobsvc-service.md)); telling a job from its owner, the verifier's check of eval runs, the
-cleanup of what gives the simulation away, and the service submitting its own jobs are not (Not done).
-
 Meridian's eval service: the evals the company keeps, the runs on them, their results and the leaderboards.
 Evals are how the company decides which models get promoted, and each run of one is a job on the cluster, so
 the service is both a gate a model has to pass and a sanctioned reason to keep a job calling a model for a long
@@ -131,7 +127,7 @@ the routes and the tools together against the manifest at startup. The scenario'
 its manifest and its approver, `evalkit-owner`, and lists `evalkit: [read, run]` in the job service's
 delegation, so an eval run's job can hold a credential on the service.
 
-## Not done
+## Not built
 
 - **The reply.** The gateway returns the provider's reply, whose `model` field, and OpenRouter's `provider`,
   still name the model and the provider behind a Meridian name.

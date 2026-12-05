@@ -219,8 +219,20 @@ reviews:
 
     - path: "**/*.md"
       instructions: &docs |
+        A page describes the system as it is after this pull request (AGENTS.md, "Docs"). Its reader wants to
+        know what the system does now and why, not what someone intends to do.
         - Check each claim against the code: commands, paths, config keys, defaults and numbers must match.
-          Flag a reference to a file, function or line that does not exist.
+          Flag a reference to a file, function or line that does not exist, and a sentence the diff's code
+          change has made untrue.
+        - Flag a page, or a section of one, written as a plan: a checklist (`- [ ]`, `- [x]`), a "Status:"
+          line, a Plan, Roadmap, Done when, Next steps or Where this goes section, step or slice numbers in
+          headings or prose ("step 3 will..."), a built/planned/next column, a table of the pull requests
+          that will ship it, or future tense for work that is not built. Ask instead for: what is built, in the
+          present tense, in the page of the part it belongs to; the decisions behind it as reasons beside what
+          they explain; and what is not built as plain statements in a `## Not built` section at the end.
+        - Flag a new page that covers a part an existing page already describes: the existing page is extended.
+        - Flag history in a page ("we used to", "previously", "now changed to", "was renamed"): the pull
+          requests hold history.
         - Flag references to material a reader of the repository cannot open (private plans, chat threads,
           work-package labels).
     - path: "site/**"
@@ -246,6 +258,9 @@ reviews:
         Start with an imperative verb in sentence case and say what the change does, like the titles on main
         ("Validate the run config with pydantic"). An issue prefix such as "Fix #28:" is fine. No
         conventional-commit prefixes (feat:, chore:, fix(...):), no trailing period, at most 80 characters.
+    # A check here reports in the walkthrough alone. A check that must hold the merge is a file in
+    # .coderabbit/pre-merge-checks/ with `report: platform`: it posts a GitHub check run, which the
+    # `CodeRabbit clean review` gate requires to pass (docs/ci-rules.md).
     custom_checks:
       - name: "Model calls only through the gateway"
         mode: warning
@@ -320,13 +335,6 @@ reviews:
           branches, error handling or config keys) and adds or changes no test under tests/. Pass if tests
           change with it; if the change is only docs, comments, formatting or a rename; if the pull request
           states the refactor keeps behaviour; or if the pull request explains why no test is possible.
-      - name: "Docs and index match the code"
-        mode: warning
-        instructions: >-
-          Fail if the diff adds, renames or removes any of these without updating the document that lists
-          it: a path in the index table of AGENTS.md; a Makefile target or CLI command named in AGENTS.md or
-          README.md; a run-config key or block described in docs/run-config.md. Pass if no such item changes,
-          or if the matching document changes in the same pull request.
 
   finishing_touches:
     simplify:

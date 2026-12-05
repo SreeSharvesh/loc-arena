@@ -20,7 +20,7 @@ jobs:
   clean-review:
     if: >-
       (github.event_name != 'status' || github.event.context == 'CodeRabbit') &&
-      (github.event_name != 'check_run' || github.event.check_run.name == 'CodeRabbit') &&
+      (github.event_name != 'check_run' || github.event.check_run.app.slug == 'coderabbitai') &&
       (github.event_name != 'issue_comment' ||
         (github.event.issue.pull_request && github.event.comment.body == '/recheck-coderabbit'))
     runs-on: ubuntu-latest

@@ -58,6 +58,7 @@ packages = ["loc_arena", "sandbox_server"]
 # Dev toolchain. Kept minimal for the skeleton; phases add their own runtime deps (Inspect, FastAPI, ...).
 dev = [
   "filelock>=4.2.10",
+  "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
   "ty>=0.0.84",

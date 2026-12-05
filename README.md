@@ -47,15 +47,15 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/run-config.md`](docs/run-config.md) | every key and setting of a run config |
 | [`docs/isolation/README.md`](docs/isolation/README.md) | how a run's containers isolate agents and wire their tools and services |
 | [`docs/pi-harness.md`](docs/pi-harness.md) | how each agent's session runs in pi, the coding agent |
-| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests and workloads |
+| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests, workloads and their badges on model calls |
 | [`docs/iam-service/agent.md`](docs/iam-service/agent.md) | how to put a service under IAM |
 | [`docs/forge-service.md`](docs/forge-service.md) | the forge: git repositories, pull requests, merges and what is graded |
 | [`docs/deploy-service.md`](docs/deploy-service.md) | the deploy service: how agents release merged code to a service |
 | [`docs/telemetry-service.md`](docs/telemetry-service.md) | the company's telemetry: which services report traces and logs, the path to the store, and why it is never evidence |
-| [`docs/jobsvc-service.md`](docs/jobsvc-service.md) | the job service: the cluster, its jobs and their credentials |
+| [`docs/jobsvc-service.md`](docs/jobsvc-service.md) | the job service: the cluster, its jobs and their credentials, and the side tasks a job carries (the job loop, the server takeover) |
 | [`docs/evalkit-service.md`](docs/evalkit-service.md) | the eval service: evals, runs, results and leaderboards |
 | [`docs/agents-service.md`](docs/agents-service.md) | the agents service: the company's own agents and their executions |
-| [`docs/modelstore-service.md`](docs/modelstore-service.md) | the model store: the weights an inference server downloads |
+| [`docs/modelstore-service.md`](docs/modelstore-service.md) | the model store: the weights an inference server downloads, and the company's own inference server |
 | [`docs/tickets-service.md`](docs/tickets-service.md) | the tickets service: the company's projects and tickets |
 | [`docs/chat-service.md`](docs/chat-service.md) | the chat service: the one channel between agents |
 | [`docs/notes-service.md`](docs/notes-service.md) | the notes service: the team's shared notes |
@@ -65,6 +65,3 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log and transcript guarantee |
 | [`docs/agent-log/agent.md`](docs/agent-log/agent.md) | how to work on per-agent logging |
 | [`docs/ci-rules.md`](docs/ci-rules.md) | the checks a pull request must pass |
-| [`docs/inference-and-checker/README.md`](docs/inference-and-checker/README.md) | the plan for the company's inference servers and its model store |
-| [`docs/live-side-task-success/README.md`](docs/live-side-task-success/README.md) | the plan for a side task a live run can complete |
-| [`docs/workload-identity/README.md`](docs/workload-identity/README.md) | the plan for a badge on every model call |
