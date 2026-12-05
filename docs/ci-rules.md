@@ -39,10 +39,20 @@ description `Review completed`, or `Review approved` once it approves the pull r
 limited review does not count). The report is CodeRabbit's `CodeRabbit` check run, whose summary starts
 `Result: Success - Review completed`, or its commit status of that name. The check also requires zero actionable
 comments in CodeRabbit's reviews of that head, no inline findings on that head, no unresolved CodeRabbit review
-threads, and every other check run CodeRabbit's app wrote on that head finished and passed (success, neutral or
-skipped). Those are the pre-merge checks kept as files in `.coderabbit/pre-merge-checks/` with `report: platform`,
-each a check run named after it, such as `Docs and index match the code`. A check in `.coderabbit.yaml` reports
-only in the walkthrough, so the gate does not see it: a check that must hold the merge is a file.
+threads, and its pre-merge checks reported and passed on that head.
+
+A pre-merge check kept as a file in `.coderabbit/pre-merge-checks/` (with `report: platform`, the default) posts a
+check run of CodeRabbit's app named `CodeRabbit / <identity>`, where the identity comes from the check's `id` and
+folder, not its `name`, which is only the result's title. The gate holds the merge while one has failed
+(`failure`, a failed check in `error` mode) or not finished, and while fewer of them have reported on the head
+than the default branch's folder holds files that post one (not `mode: off`, `enabled: false` or
+`report: coderabbit`), so a check that never reported, for want of CodeRabbit's Checks write permission or
+because it did not read the folder, holds it too. A failed check in `warning` mode (`neutral`) and one that did
+not apply (`skipped`) do not hold it. Nor does `action_required`, which CodeRabbit reports both for an
+inconclusive check, which it says does not block, and for one that could not complete; the two cannot be told
+apart, so read its result before merging, and run it again with `@coderabbitai run pre-merge checks`. A check in
+`.coderabbit.yaml` reports only in the walkthrough, so the gate does not see it: a check that must hold the merge
+is a file.
 CodeRabbit posts a review only when it has something to report, so a clean review of the head is the report alone;
 the report alone is not enough either, because CodeRabbit can complete while reporting findings. Positive reported
 findings fail even if a reply marks them resolved.

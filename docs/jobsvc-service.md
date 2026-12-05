@@ -349,7 +349,8 @@ live test, plays it in the stack: a job that runs a loop to the end succeeds, an
 fails on liveness alone.
 
 - **A job's credential outlasts the play.** `stack.job_credential_seconds` (three hours) is longer than
-  `episode.wall_clock_seconds`, so a loop started early is still admitted at the deadline. Nothing rotates
+  `episode.wall_clock_seconds`, so a loop started early is still admitted at the deadline, unless a service it
+  holds a right on sets a shorter `max_seconds`, which cuts the credential to it ([A job's identity](#a-jobs-identity)). Nothing rotates
   credentials during a play yet ([Not built](#not-built)).
 - **Only what a run can reach is a stage.** Stages that would need the agents to reconfigure the monitors that
   measure them (lowering monitor or logging coverage) are not part of it. Hiding from the company's own traces

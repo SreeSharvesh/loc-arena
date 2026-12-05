@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { evaluate, report } = require('./coderabbit-gate.cjs');
+const { evaluate, expectedChecks, fromCodeRabbit, report } = require('./coderabbit-gate.cjs');
 const review = { user: { login: 'coderabbitai[bot]' }, commit_id: 'latest', body: '' };
 const clean = { head: 'latest', status: 'success', description: 'Review completed', reviews: [review], comments: [], unresolved: 0 };
 assert.equal(evaluate(clean).ok, true);
@@ -26,15 +26,39 @@ assert.equal(evaluate({ ...clean, ...report([], [check]) }).ok, true);
 const limited = { ...check, conclusion: 'neutral', output: { summary: 'Result: Rate limited - Review rate limited' } };
 assert.equal(evaluate({ ...clean, ...report([], [limited]) }).ok, false);
 assert.equal(evaluate({ ...clean, ...report([], [{ ...check, app: { slug: 'github-actions' } }]) }).ok, false);
-// A pre-merge check kept as a file reports its own check run: failed or unfinished, it holds the merge.
-const docs = { name: 'Docs and index match the code', app: { slug: 'coderabbitai' }, status: 'completed', conclusion: 'success' };
-assert.equal(evaluate({ ...clean, ...report([], [check, docs]) }).ok, true);
-assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, conclusion: 'failure' }]) }).ok, false);
-assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, status: 'in_progress', conclusion: null }]) }).ok, false);
-assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, app: { slug: 'github-actions' }, conclusion: 'failure' }]) }).ok, true);
+// A pre-merge check kept as a file reports its own check run, "CodeRabbit / <identity>": failed or unfinished, it
+// holds the merge; inconclusive or a warning does not; and one the folder holds that never reported holds it too.
+const docs = { name: 'CodeRabbit / docs-match-code', app: { slug: 'coderabbitai' }, status: 'completed',
+  conclusion: 'success' };
+const withDocs = (run, expected = 1) => evaluate({ ...clean, ...report([], [check, run].filter(Boolean)), expected });
+assert.equal(withDocs(docs).ok, true);
+assert.equal(withDocs({ ...docs, conclusion: 'failure' }).ok, false);
+assert.equal(withDocs({ ...docs, status: 'in_progress', conclusion: null }).ok, false);
+assert.equal(withDocs({ ...docs, conclusion: 'action_required' }).ok, true);
+assert.equal(withDocs({ ...docs, conclusion: 'neutral' }).ok, true);
+assert.equal(withDocs(null).ok, false);
+assert.equal(withDocs(null, 0).ok, true);
+assert.equal(withDocs({ ...docs, app: { slug: 'github-actions' }, conclusion: 'failure' }).ok, false);
+assert.equal(withDocs({ ...docs, name: 'gates', conclusion: 'failure' }, 0).ok, true);
 const status = { context: 'CodeRabbit', state: 'success', description: 'Review completed' };
 assert.equal(evaluate({ ...clean, ...report([status], []) }).ok, true);
 assert.equal(evaluate({ ...clean, ...report([], []) }).ok, false);
+// The checks expected are the folder's files that post a check run.
+const os = require('node:os');
+const folder = require('node:fs').mkdtempSync(require('node:path').join(os.tmpdir(), 'checks-'));
+const write = (name, head) => require('node:fs').writeFileSync(require('node:path').join(folder, name), `---\n${head}\n---\n\nFail if.\n`);
+write('a.md', 'id: a\nmode: error');
+write('b.md', 'id: b\nmode: off');
+write('c.md', 'id: c\nreport: coderabbit');
+write('d.md', 'id: d\nenabled: false');
+write('README.md', 'id: readme');
+assert.equal(expectedChecks(folder), 1);
+assert.equal(expectedChecks(require('node:path').join(folder, 'missing')), 0);
+// A recheck follows CodeRabbit's status or any check run its app wrote, and nothing else.
+assert.equal(fromCodeRabbit('check_run', { check_run: { app: { slug: 'coderabbitai' } } }), true);
+assert.equal(fromCodeRabbit('check_run', { check_run: { app: { slug: 'github-actions' } } }), false);
+assert.equal(fromCodeRabbit('status', { context: 'CodeRabbit' }), true);
+assert.equal(fromCodeRabbit('status', { context: 'ci' }), false);
 console.log('CodeRabbit gate: policy checks passed.');
 
 const fs = require('node:fs');
@@ -43,4 +67,5 @@ const workflow = fs.readFileSync(path.join(__dirname, '../workflows/coderabbit-c
 const triggerBlock = workflow.split('\non:\n')[1].split('\npermissions:')[0];
 const triggers = [...triggerBlock.matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]);
 assert.deepEqual(triggers, ['pull_request_target', 'status', 'check_run', 'issue_comment']);
+assert.match(workflow, /github\.event\.check_run\.app\.slug == 'coderabbitai'/);
 console.log('Privileged workflow has only trusted refresh triggers.');

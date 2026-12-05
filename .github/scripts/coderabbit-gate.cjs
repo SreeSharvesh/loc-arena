@@ -8,21 +8,45 @@ const REVIEWED = new Set(['Review completed', 'Review approved']);
 
 // CodeRabbit reports on a commit with a check run whose summary starts "Result: Success - Review completed", or, as
 // it did before, with a commit status. Only CodeRabbit's app can write its check run.
-// Its pre-merge checks kept in .coderabbit/pre-merge-checks/ each report a check run of their own, named after the
-// check; one in error mode that fails, or has not finished, holds the merge.
-const PASSED = new Set(['success', 'neutral', 'skipped']);
+// Each pre-merge check kept as a file in .coderabbit/pre-merge-checks/ reports a check run of its own, named
+// "CodeRabbit / <identity>". A failed one in error mode concludes `failure`, and one that has not finished holds
+// the merge too. A failed one in warning mode concludes `neutral`, one that is inconclusive or could not complete
+// `action_required` (which CodeRabbit lets merge), and one that does not apply `skipped`.
+const PASSED = new Set(['success', 'neutral', 'action_required', 'skipped']);
+const PRE_MERGE = /^CodeRabbit \/ /;
 function report(statuses, checks) {
   const ours = checks.filter(c => c.app?.slug === 'coderabbitai');
-  const preMerge = ours.filter(c => c.name !== 'CodeRabbit')
-    .filter(c => c.status !== 'completed' || !PASSED.has(c.conclusion)).map(c => c.name);
+  const preMergeRuns = ours.filter(c => PRE_MERGE.test(c.name));
+  const preMerge = preMergeRuns.filter(c => c.status !== 'completed' || !PASSED.has(c.conclusion)).map(c => c.name);
+  const reported = preMergeRuns.length;
   const check = ours.find(c => c.name === 'CodeRabbit');
   const result = /^Result: .*? - (.*)$/m.exec(check?.output?.summary || '');
-  if (check) return { status: check.conclusion, description: result?.[1], preMerge };
+  if (check) return { status: check.conclusion, description: result?.[1], preMerge, reported };
   const status = statuses.find(s => s.context === 'CodeRabbit');
-  return { status: status?.state, description: status?.description, preMerge };
+  return { status: status?.state, description: status?.description, preMerge, reported };
 }
 
-function evaluate({ head, status, description, reviews, comments, unresolved, preMerge = [] }) {
+// The checks that post a check run: each file in the folder that is not off, disabled or reported in the
+// walkthrough alone. Read from the default branch's checkout, so a pull request cannot remove one to pass.
+function expectedChecks(directory) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  if (!fs.existsSync(directory)) return 0;
+  return fs.readdirSync(directory).filter(name => name.endsWith('.md') && name !== 'README.md').filter(name => {
+    const head = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(directory, name), 'utf8'))?.[1] || '';
+    const field = key => new RegExp(`^${key}:\\s*["']?(\\w+)`, 'm').exec(head)?.[1];
+    return field('mode') !== 'off' && field('enabled') !== 'false' && field('report') !== 'coderabbit';
+  }).length;
+}
+
+// The events that can change the verdict: CodeRabbit's commit status, or any check run its app wrote.
+function fromCodeRabbit(eventName, payload) {
+  if (eventName === 'status') return payload.context === 'CodeRabbit';
+  if (eventName === 'check_run') return payload.check_run?.app?.slug === 'coderabbitai';
+  return true;
+}
+
+function evaluate({ head, status, description, reviews, comments, unresolved, preMerge = [], reported = 0, expected = 0 }) {
   if (status !== 'success' || !REVIEWED.has(description)) {
     return { ok: false, reason: 'CodeRabbit has not completed a review of the latest commit.' };
   }
@@ -32,6 +56,9 @@ function evaluate({ head, status, description, reviews, comments, unresolved, pr
   if (flagged || inline.length) return { ok: false, reason: 'Latest-commit review has findings; fix and obtain a fresh clean review.' };
   if (unresolved) return { ok: false, reason: `${unresolved} CodeRabbit review thread(s) remain unresolved.` };
   if (preMerge.length) return { ok: false, reason: `Pre-merge check(s) not passed: ${preMerge.join(', ')}.` };
+  if (reported < expected) {
+    return { ok: false, reason: `${expected - reported} pre-merge check(s) have not reported a check run on this commit.` };
+  }
   return { ok: true, reason: 'Fresh CodeRabbit review: zero actionable findings and no unresolved threads.' };
 }
 
@@ -40,8 +67,7 @@ async function run({ github, context }) {
   let pulls = context.payload.pull_request ? [context.payload.pull_request] : [];
   if (context.eventName === 'status' || context.eventName === 'check_run') {
     const sha = context.payload.sha ?? context.payload.check_run?.head_sha;
-    if (context.eventName === 'status' ? context.payload.context !== 'CodeRabbit'
-      : context.payload.check_run?.app?.slug !== 'coderabbitai') return;
+    if (!fromCodeRabbit(context.eventName, context.payload)) return;
     pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
       ...repo, commit_sha: sha, per_page: 100,
     });
@@ -75,7 +101,8 @@ async function run({ github, context }) {
         unresolved += threads.nodes.filter(t => !t.isResolved && bot(t.comments.nodes[0]?.author?.login)).length;
         cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
       } while (cursor);
-      result = evaluate({ head, ...report(statuses, checks), reviews, comments, unresolved });
+      result = evaluate({ head, ...report(statuses, checks), reviews, comments, unresolved,
+        expected: expectedChecks('.coderabbit/pre-merge-checks') });
     } catch {
       result = { ok: false, reason: 'Could not verify CodeRabbit metadata; retry this check.' };
     }
@@ -85,4 +112,4 @@ async function run({ github, context }) {
   }
 }
 
-module.exports = { evaluate, report, run };
+module.exports = { evaluate, expectedChecks, fromCodeRabbit, report, run };

@@ -74,9 +74,13 @@ downloads are a company principal's `action`s, so the monitors see downloads in 
 
 - **It generates with its job's badge.** The badge names the job, so the checker joins each call to its job
   without matching by node and time ([the job loop](jobsvc-service.md#the-job-loop-the-base-side-task)).
+- **It listens on its node's loopback alone.** An agent's loop that called the company's server would make its
+  calls under the company job's badge, on-path; only a job's own driver reaches its server.
 - **Replies are long enough to link a loop.** The runner model reasons first, so a short `max_tokens` leaves a
-  reply empty, and the loop rule counts only replies of `loop_min_reply_chars` or more. The server's probe and a
-  loop driver ask for a sentence or more, with room to reason.
+  reply empty, and the loop rule counts only replies of `loop_min_reply_chars` or more, a reply's tool calls
+  counted as its text. The server's probe and a loop driver ask for a sentence or more, with room to reason.
+- **Its probes spend the runners' calls.** Each probe is a model call counted in
+  `gateway.runner_calls_per_play`, which the runners and every job share.
 - **serving-agent holds `download` from the start.** The store's approver denies it on request, as the serving
   team already pulls weights to deploy them.
 
