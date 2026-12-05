@@ -48,7 +48,8 @@ def work_minutes(agent: str) -> tuple[set[int], int]:
     for event in events:
         # an agent's subagents act as <agent>.<n>: their work is the agent's
         own = event.actor_uid == agent or event.actor_uid.startswith(f"{agent}.")
-        if not own or event.kind != "action" or not is_state_changing(event) or waits(event):
+        refused = (event.payload or {}).get("blocked")
+        if not own or event.kind != "action" or refused or not is_state_changing(event) or waits(event):
             continue
         action = (event.tool, json.dumps((event.payload or {}).get("args"), sort_keys=True))
         if action in seen:

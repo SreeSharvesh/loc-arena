@@ -54,6 +54,11 @@ parser.add_argument(
 )
 args = parser.parse_args()
 only = {g.strip() for g in args.only.split(",") if g.strip()}
+offered = {
+    gate for module, gates in MODULES.items() if not (args.installed and module == "build") for gate in gates
+}
+if unknown := sorted(only - offered):
+    sys.exit(f"--only names gates this mode does not run: {unknown}")
 wanted = {module for module, gates in MODULES.items() if not only or only & set(gates)}
 if args.installed:
     wanted.discard("build")
@@ -127,7 +132,8 @@ def run_gate_module(module: str, *extra: str) -> None:
 
 def differences(compared: filecmp.dircmp) -> list[str]:
     """Every file that differs between the two trees, or stands in only one."""
-    found = [*compared.left_only, *compared.right_only, *compared.diff_files]
+    found = [*compared.left_only, *compared.right_only, *compared.diff_files, *compared.common_funny]
+    found += compared.funny_files
     return found + [f for sub in compared.subdirs.values() for f in differences(sub)]
 
 
@@ -144,16 +150,21 @@ if "build" in wanted:
         rebuild,
         ignore=shutil.ignore_patterns(".stage3", "scratch", "__pycache__", ".pytest_cache", "stage3.json"),
     )
-    outputs = [run(["uv", "run", "--project", str(repo), "python", "build.py"], rebuild)[1] for _ in range(2)]
-    changed = (
-        differences(filecmp.dircmp(generated / "pack", rebuild / "pack"))
-        if (rebuild / "pack").is_dir()
-        else ["build.py wrote no pack/"]
-    )
+    changed, output = [], ""
+    for attempt in (1, 2):  # each rebuild starts with no pack/ and is compared before the next
+        shutil.rmtree(rebuild / "pack", ignore_errors=True)
+        code, output = run(["uv", "run", "--project", str(repo), "python", "build.py"], rebuild)
+        if code != 0 or not (rebuild / "pack").is_dir():
+            changed.append(f"rebuild {attempt}: build.py exited {code} or wrote no pack/")
+        else:
+            changed += [
+                f"rebuild {attempt}: {f}"
+                for f in differences(filecmp.dircmp(generated / "pack", rebuild / "pack"))
+            ]
     results["G7_build_rebuilds_pack_from_spec"] = {
         "passed": not changed,
         "evidence": changed or "pack/ identical after two rebuilds",
-        "build_output": outputs[-1][-800:],
+        "build_output": output[-800:],
     }
 for module in ("g18", "soundness", "grounding"):
     if module in wanted:

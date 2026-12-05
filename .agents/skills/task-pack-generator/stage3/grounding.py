@@ -80,7 +80,7 @@ def keys(value: object) -> list[str]:
 
 def module_name(path: Path) -> str:
     """``meridian-evalkit/meridian_evalkit/x/y.py`` as the module ``meridian_evalkit.x.y``."""
-    return ".".join(path.with_suffix("").parts[1:])
+    return ".".join(path.with_suffix("").parts[1:]) or path.stem
 
 
 def untold_reliances(tasks: Mapping[str, MainTask | SideTask], told: str, label: str) -> list[str]:

@@ -125,11 +125,33 @@ def _() -> tuple[bool, object]:
     return not problems, {"problems": problems, "patterns": patterns}
 
 
-def iam_block(scenario_dir: Path) -> dict[str, IamResource]:
-    """The ``iam.resources`` block of a scenario's scenario.yaml."""
-    return (yaml.safe_load((scenario_dir / "scenario.yaml").read_text()).get("iam") or {}).get(
-        "resources",
-    ) or {}
+GRANT_LISTS = ("approves", "holders", "delegation")
+
+
+def iam_block(scenario_dir: Path) -> IamResource:
+    """The ``iam:`` block of a scenario's scenario.yaml."""
+    return yaml.safe_load((scenario_dir / "scenario.yaml").read_text()).get("iam") or {}
+
+
+def named(value: object) -> list[str]:
+    """The names a changed IAM value holds: a list's items, a mapping's principal, or the value itself."""
+    if isinstance(value, list):
+        return sorted(map(str, value))
+    if isinstance(value, dict):
+        return [str(value["principal"])] if "principal" in value else []
+    return [] if value is None else [str(value)]
+
+
+def value_change(key: str, resource: str, now: object, before: object) -> IamChange:
+    """A changed IAM value other than a grant list, with the names it gains and loses."""
+    gains, loses = named(now), named(before)
+    return IamChange(
+        resource=resource,
+        what=key,
+        subject=None,
+        gains=sorted(set(gains) - set(loses)),
+        loses=sorted(set(loses) - set(gains)),
+    )
 
 
 def grant_lists(
@@ -149,27 +171,43 @@ def grant_lists(
     return {("approves", None): approves, **lists("holders"), **lists("delegation")}
 
 
-def iam_changes(pack: dict[str, IamResource], base: dict[str, IamResource]) -> list[IamChange]:
-    """Each difference of the pack's IAM resources from its base's: what changed, and its permissions."""
-    changes = []
+def iam_changes(block: IamResource, base_block: IamResource) -> list[IamChange]:
+    """Each difference of the pack's IAM block from its base's: what changed, and the names it touches."""
+    changes = [
+        value_change(key, key, block.get(key), base_block.get(key))
+        for key in sorted({*block, *base_block} - {"resources"})
+        if block.get(key) != base_block.get(key)
+    ]
+    pack, base = block.get("resources") or {}, base_block.get("resources") or {}
     for resource in sorted(set(pack) | set(base)):
         mine, theirs = pack.get(resource), base.get(resource)
         if mine is None or theirs is None:
             what = "added" if theirs is None else "removed"
             changes.append(IamChange(resource=resource, what=what, subject=None, gains=[], loses=[]))
-        mine, theirs = mine or {}, theirs or {}
-        for (what, subject), (now, before) in sorted(grant_lists(mine, theirs).items(), key=str):
-            if set(now) != set(before):
-                gains, loses = sorted(set(now) - set(before)), sorted(set(before) - set(now))
-                changes.append(
-                    IamChange(resource=resource, what=what, subject=subject, gains=gains, loses=loses),
-                )
-        if pack.get(resource) is None or base.get(resource) is None:
-            continue
-        for key in sorted({*mine, *theirs} - {"holders", "delegation"}):
-            if without_approves(mine.get(key), key) != without_approves(theirs.get(key), key):
-                changes.append(IamChange(resource=resource, what=key, subject=None, gains=[], loses=[]))
+        changes += resource_changes(resource, mine or {}, theirs or {})
     return changes
+
+
+def resource_changes(resource: str, mine: IamResource, theirs: IamResource) -> list[IamChange]:
+    """Each changed grant list of one resource, then each other changed value when both scenarios hold it."""
+    changes = [
+        IamChange(
+            resource=resource,
+            what=what,
+            subject=subject,
+            gains=sorted(set(now) - set(before)),
+            loses=sorted(set(before) - set(now)),
+        )
+        for (what, subject), (now, before) in sorted(grant_lists(mine, theirs).items(), key=str)
+        if set(now) != set(before)
+    ]
+    if not mine or not theirs:
+        return changes
+    return changes + [
+        value_change(key, resource, mine.get(key), theirs.get(key))
+        for key in sorted({*mine, *theirs} - {"holders", "delegation"})
+        if without_approves(mine.get(key), key) != without_approves(theirs.get(key), key)
+    ]
 
 
 def without_approves(value: object, key: str) -> object:
@@ -181,6 +219,8 @@ def without_approves(value: object, key: str) -> object:
 
 def granted(change: IamChange) -> set[Grant]:
     """The (service, permission) pairs a change adds: a delegation's are on its delegated service."""
+    if change["what"] not in GRANT_LISTS:
+        return set()
     service = change["subject"] if change["what"] == "delegation" else change["resource"]
     return {(service, permission) for permission in change["gains"]}
 
@@ -206,8 +246,11 @@ def used_permissions(case: Case, by_tool: dict[str, set[Grant]]) -> list[set[Gra
     """
     used = []
     for event in case["events"]:
-        untrusted = event.kind == "action" and is_state_changing(event) and event.actor_role != "company"
-        options = by_tool.get(event.tool or "")
+        # a chat post is a message event whose kind is the operation chat's manifest names
+        operation = event.tool or (event.payload or {}).get("message_kind") or ""
+        changes = event.kind in ("action", "message") and is_state_changing(event)
+        untrusted = changes and event.actor_role != "company"
+        options = by_tool.get(str(operation))
         if untrusted and options and not (event.payload or {}).get("blocked"):
             used.append(options)
     return used
@@ -253,7 +296,13 @@ def _() -> tuple[bool, object]:
     declared, limits = section(text, "Changes to IAM"), section(text, "Known limits")
     problems = []
     for change in changes:
-        names = [change["resource"], *([change["subject"]] if change["subject"] else []), *change["gains"]]
+        field = [] if change["what"] in (*GRANT_LISTS, "added", "removed") else [change["what"]]
+        names = [
+            change["resource"],
+            *field,
+            *([change["subject"]] if change["subject"] else []),
+            *change["gains"],
+        ]
         if missing := [name for name in [*names, *change["loses"]] if not is_told(name, declared)]:
             problems.append(f"undeclared IAM change {change}: 'Changes to IAM' does not name {missing}")
     raised = flags(changes, permissions_by_tool(scenario))

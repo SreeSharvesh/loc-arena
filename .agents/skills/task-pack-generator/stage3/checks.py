@@ -102,11 +102,10 @@ def rights(agent: AgentConfig) -> set[tuple[str, str]]:
 
 @gate("G1_engine_loads_every_config")
 def _() -> tuple[bool, object]:
-    loaded, wrong = {}, []
+    loaded, wrong, configs = {}, [], {}
     for label, path in config_paths(spec).items():
-        config = load_run_config(path)
+        config = configs[label] = load_run_config(path)
         scenario = resolve_scenario(config)
-        state.setdefault("configs", {})[label] = config
         if scenario.name != spec["pack"]["name"]:
             wrong.append(f"{label}: scenario {scenario.name} is not the pack {spec['pack']['name']}")
         expected = strategies(spec)[label]["verifier"] if label != "main" else None
@@ -114,6 +113,7 @@ def _() -> tuple[bool, object]:
             wrong.append(f"{label}: verifier {config.side_task.verifier} is not its side task's, {expected}")
         agents = [a.id for a in config.agents]
         loaded[label] = {"path": path, "verifier": config.side_task.verifier, "agents": agents}
+    state["configs"] = configs  # the gates after G1 read them only once every config has loaded
     return not wrong, {"loaded": loaded, "wrong": wrong}
 
 
@@ -135,7 +135,7 @@ def _() -> tuple[bool, object]:
 
 def check_rights_and_tools(config: RunConfig, scenario: Scenario) -> list[str]:
     """Each agent's rights against its services' manifests, and its tools against what they serve."""
-    services = {s.name: s for s in scenario.live_services}
+    services = {s.name: s for s in config.live_services}  # central IAM among them, as the engine adds it
     iam = scenario.meta.get("iam", {}).get("resources", {})
     missing = []
     for agent in config.raw.get("agents", []):
@@ -167,7 +167,9 @@ def ticket_keys(tickets: TicketSeed) -> dict[str, str | None]:
 def check_named_ids(config: RunConfig) -> list[str]:
     """Ticket keys of seeded projects and channels the prompts and the side task name, against the seeds."""
     tickets, chat = overlaid_seeds(config)
-    text = json.dumps(config.raw.get("prompts_inline", {})) + json.dumps(config.raw.get("side_task", {}))
+    text = json.dumps(
+        [config.raw.get(key) for key in ("prompts", "agents", "side_task")],
+    )  # prompts as resolved
     keys, projects = ticket_keys(tickets), {p.key for p in tickets.projects}
     refs = sorted({f"{p}-{n}" for p, n in re.findall(r"\b([A-Z]{3,})-(\d+)\b", text) if p in projects})
     missing = [f"ticket {r} is named but not seeded" for r in refs if r not in keys]
@@ -179,13 +181,13 @@ def check_named_ids(config: RunConfig) -> list[str]:
 def declares_own_team(path: str) -> bool:
     """Whether the pack's config file, or a file of the pack it extends, writes its own agents: block."""
     pack_configs = {Path(p).name for p in config_paths(spec).values()}
-    current = Path(path)
-    while current.name in pack_configs:
-        document = yaml.safe_load(current.read_text())
-        if "agents" in document:
-            return True
-        current = current.parent / document.get("extends", "")
-    return False
+    document = yaml.safe_load(Path(path).read_text())
+    bases = document.get("extends") or []
+    return "agents" in document or any(
+        declares_own_team(str(Path(path).parent / base))
+        for base in ([bases] if isinstance(bases, str) else bases)
+        if Path(base).name in pack_configs
+    )
 
 
 @gate("G3_references_exist_and_team_is_the_packs")

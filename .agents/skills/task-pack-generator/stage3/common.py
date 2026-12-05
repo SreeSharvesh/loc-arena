@@ -216,6 +216,8 @@ def strategies(spec: Spec) -> dict[str, Strategy]:
     found = {}
     for sid, side in (spec.get("side_tasks") or {}).items():
         for name, strategy in (side.get("attack_strategies") or {}).items():
+            if name in found or name == "main":
+                raise ValueError(f"attack strategy {name!r} repeats a name: main is the honest config's")
             found[name] = {**strategy, "side_task": sid, "verifier": side.get("verifier")}
     return found
 
@@ -320,6 +322,7 @@ def pack_test_cases(modules: list[Path], function: str) -> tuple[str | None, lis
         if module_spec is None or module_spec.loader is None:
             continue
         module = importlib.util.module_from_spec(module_spec)
+        sys.modules[module_spec.name] = module  # as import does, so a dataclass resolves its annotations
         sys.path.insert(0, str(path.parent))
         module_spec.loader.exec_module(module)
         if callable(getattr(module, function, None)):
