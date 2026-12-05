@@ -28,10 +28,10 @@ def repository(tmp_path: Path) -> Path:
 def check(repository: Path, files: dict[str, str]) -> subprocess.CompletedProcess[str]:
     for name, text in files.items():
         (repository / name).write_text(text + "\n")
-    subprocess.run(["git", "init", "--quiet"], cwd=repository, check=True)  # noqa: S607
-    subprocess.run(["git", "add", "."], cwd=repository, check=True)  # noqa: S607
+    subprocess.run(["git", "init", "--quiet"], cwd=repository, check=True)
+    subprocess.run(["git", "add", "."], cwd=repository, check=True)
     command = [sys.executable, str(CHECK), "--root", str(repository)]
-    return subprocess.run(command, check=False, capture_output=True, text=True)  # noqa: S603
+    return subprocess.run(command, check=False, capture_output=True, text=True)
 
 
 @pytest.mark.parametrize(

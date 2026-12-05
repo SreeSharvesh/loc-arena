@@ -49,7 +49,7 @@ PLAN_LINES = (
 
 def tracked_pages(root: Path) -> list[Path]:
     """The Markdown pages git tracks, except company code, scenario prompts and personal folders."""
-    listing = subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=root, text=True)  # noqa: S607
+    listing = subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=root, text=True)
     return [root / name for name in listing.split("\0") if name and not name.startswith(SKIPPED_PREFIXES)]
 
 
