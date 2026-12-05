@@ -116,6 +116,7 @@ scenario.
 | `docs/run-reader.md` | the run reader: what a reading holds, the briefs, the taxonomy, the replay export, how the reader is isolated |
 | `site/` | the course: `architecture.html`, `monitoring.html`, `extend.html` (setup, configure and extend), ... |
 | `scripts/make_public.py` | builds the curated public tree (`make public-repo`); `docs/` is kept out of it |
+| `.agents/skills/task-pack-generator/`, `.claude/skills/`, `tests/fixtures/kimi-c-pack.tar.gz` | the skill a coding agent follows to generate a task pack for Meridian (pi reads `.agents/skills/`; `.claude/skills/` links it for Claude Code); its gates, which `stage3/stage3.py` runs on a generated or installed pack, and `stage3/size_check.py`, which reads an honest episode against the size bar; a generated pack the gates must refuse |
 | `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
 | `.coderabbit.yaml`, `.coderabbit/ast-grep/rules/`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, the repository's own ast-grep rules, and the pre-merge checks that post a check run the gate requires |
 
