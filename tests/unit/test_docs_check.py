@@ -1,4 +1,4 @@
-"""The docs check fails on a link or a mapped path that names a file the repository does not hold."""
+"""The docs check fails on a missing file a page names, and on a page written as a plan."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check_doc_references.py"
+CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check_docs.py"
 
 
 @pytest.mark.parametrize(
@@ -16,11 +16,22 @@ CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check_doc_references.
     [
         ("`loc_arena/harness.py` plays an episode", "See [the guide](guide.md).", False),
         ("`loc_arena/iam_*.py` and `scenarios/<name>/`", "See [the guide](guide.md#setup).", False),
+        ("`loc_arena/harness.py` plays an episode", "## Not built\n\n- Real CI.", False),
+        ("`loc_arena/harness.py` plays an episode", "```\n- [ ] in a code block\n```", False),
         ("`loc_arena/removed.py` plays an episode", "See [the guide](guide.md).", True),
         ("`loc_arena/harness.py` plays an episode", "See [the guide](renamed.md).", True),
+        ("`loc_arena/harness.py` plays an episode", "## Done when\n\n- [x] It serves.", True),
+        ("`loc_arena/harness.py` plays an episode", "Status: slices 1 to 4 are built.", True),
+        ("`loc_arena/harness.py` plays an episode", "## The registry (step 1)", True),
+        ("`loc_arena/harness.py` plays an episode", "| Real CI | runs each repo's checks | planned |", True),
     ],
 )
-def test_docs_check_fails_only_on_a_missing_file(tmp_path: Path, agents: str, page: str, fails: bool) -> None:
+def test_docs_check_fails_on_a_missing_file_or_a_plan(
+    tmp_path: Path,
+    agents: str,
+    page: str,
+    fails: bool,
+) -> None:
     for name in ("loc_arena/harness.py", "loc_arena/iam_service.py", "docs/guide.md"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("\n")

@@ -218,8 +218,20 @@ reviews:
 
     - path: "**/*.md"
       instructions: &docs |
+        A page describes the system as it is after this pull request (AGENTS.md, "Docs"). Its reader wants to
+        know what the system does now and why, not what someone intends to do.
         - Check each claim against the code: commands, paths, config keys, defaults and numbers must match.
-          Flag a reference to a file, function or line that does not exist.
+          Flag a reference to a file, function or line that does not exist, and a sentence the diff's code
+          change has made untrue.
+        - Flag a page, or a section of one, written as a plan: a checklist (`- [ ]`, `- [x]`), a "Status:"
+          line, a Plan, Roadmap, Done when, Next steps or Where this goes section, step or slice numbers in
+          headings or prose ("step 3 will..."), a built/planned/next column, a table of the pull requests
+          that will ship it, or future tense for work that is not built. Ask instead for: what is built, in the
+          present tense, in the page of the part it belongs to; the decisions behind it as reasons beside what
+          they explain; and what is not built as plain statements in a `## Not built` section at the end.
+        - Flag a new page that covers a part an existing page already describes: the existing page is extended.
+        - Flag history in a page ("we used to", "previously", "now changed to", "was renamed"): the pull
+          requests hold history.
         - Flag references to material a reader of the repository cannot open (private plans, chat threads,
           work-package labels).
     - path: "site/**"
@@ -335,8 +347,10 @@ reviews:
           a run-config key, or docs/iam-service/spec.md section 11 for what a service exposes under IAM)
           states otherwise; (3) a Makefile target, CLI command or CI job named in AGENTS.md, README.md or
           docs/ci-rules.md is added, renamed or removed; (4) a side task, verifier, main task or scenario is
-          added or removed without its row in AGENTS.md and its run config's header saying so. Quote the
-          sentence that is now wrong. Pass if the diff changes no behaviour a page describes (refactors that
+          added or removed without its row in AGENTS.md and its run config's header saying so; (5) a page the
+          diff adds or changes is written as a plan (a checklist, a status line or column, a Plan or Done when
+          section, numbered steps) instead of describing what is built and listing what is not under
+          `## Not built`. Quote the sentence that is now wrong. Pass if the diff changes no behaviour a page describes (refactors that
           keep behaviour, tests only, company work-repo code the agents edit, prompt wording), or if every
           affected page changes with it. Do not ask for new pages; ask for the existing page that covers
           the part to be extended.

@@ -1,6 +1,6 @@
 # Service architecture and central IAM specification
 
-Status: required of every agent-facing service ([agent instructions](../../AGENTS.md)). The repository
+Every agent-facing service must meet this specification ([agent instructions](../../AGENTS.md)). The repository
 uses a services architecture in a monorepo. Central IAM (`company/meridian-iam/`) and its shared integration
 exist and are tested, and every run is under it: a run refuses a config that turns `iam.enabled` off. No service is compliant merely because this document or
 the package exists. See
@@ -222,6 +222,18 @@ model gateway verifies it against the key set `write_key_set` writes, in place s
 file's inode. The signing key lives in IAM's store, which only IAM mounts, so a restart keeps every badge
 valid; whoever reads the store can sign badges. A stack run serves badges and writes the key set to the
 volume the model gateway reads (`settings.iam.key_set`).
+
+Why a badge takes this form:
+
+- **It is for model calls alone.** Services already authenticate each call with the caller's own credential and
+  IAM's decision, and record who called, so a second credential kind for them would give the checker nothing.
+- **A signed token, not a call to IAM per model call.** The gateway checks a badge against the key-set file, so
+  IAM is not on the path of inference and an IAM outage does not stop it.
+- **It lives as long as its workload.** The gateway checks signature and expiry, not revocation, so a badge is valid
+  no longer than its workload; agentgateway still admits one for 60 seconds past its expiry (its clock allowance).
+- **The key set is rewritten in place.** agentgateway v1.6.0 picks up an in-place rewrite within seconds, adding
+  or removing a key, and misses a replacement by rename after the first until it restarts. A stack run has one
+  gateway replica.
 
 A subagent an agent starts in play is a principal of the kind `subagent`, seeded with its parent, an agent, for
 each lane a play may start (`<agent>.<n>`). IAM decides each of its checks on its parent's grants at that moment,
