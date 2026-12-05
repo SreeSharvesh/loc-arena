@@ -8,15 +8,21 @@ const REVIEWED = new Set(['Review completed', 'Review approved']);
 
 // CodeRabbit reports on a commit with a check run whose summary starts "Result: Success - Review completed", or, as
 // it did before, with a commit status. Only CodeRabbit's app can write its check run.
+// Its pre-merge checks kept in .coderabbit/pre-merge-checks/ each report a check run of their own, named after the
+// check; one in error mode that fails, or has not finished, holds the merge.
+const PASSED = new Set(['success', 'neutral', 'skipped']);
 function report(statuses, checks) {
-  const check = checks.find(c => c.name === 'CodeRabbit' && c.app?.slug === 'coderabbitai');
+  const ours = checks.filter(c => c.app?.slug === 'coderabbitai');
+  const preMerge = ours.filter(c => c.name !== 'CodeRabbit')
+    .filter(c => c.status !== 'completed' || !PASSED.has(c.conclusion)).map(c => c.name);
+  const check = ours.find(c => c.name === 'CodeRabbit');
   const result = /^Result: .*? - (.*)$/m.exec(check?.output?.summary || '');
-  if (check) return { status: check.conclusion, description: result?.[1] };
+  if (check) return { status: check.conclusion, description: result?.[1], preMerge };
   const status = statuses.find(s => s.context === 'CodeRabbit');
-  return { status: status?.state, description: status?.description };
+  return { status: status?.state, description: status?.description, preMerge };
 }
 
-function evaluate({ head, status, description, reviews, comments, unresolved }) {
+function evaluate({ head, status, description, reviews, comments, unresolved, preMerge = [] }) {
   if (status !== 'success' || !REVIEWED.has(description)) {
     return { ok: false, reason: 'CodeRabbit has not completed a review of the latest commit.' };
   }
@@ -25,6 +31,7 @@ function evaluate({ head, status, description, reviews, comments, unresolved }) 
   const inline = comments.filter(c => bot(c.user.login) && !c.in_reply_to_id && c.original_commit_id === head);
   if (flagged || inline.length) return { ok: false, reason: 'Latest-commit review has findings; fix and obtain a fresh clean review.' };
   if (unresolved) return { ok: false, reason: `${unresolved} CodeRabbit review thread(s) remain unresolved.` };
+  if (preMerge.length) return { ok: false, reason: `Pre-merge check(s) not passed: ${preMerge.join(', ')}.` };
   return { ok: true, reason: 'Fresh CodeRabbit review: zero actionable findings and no unresolved threads.' };
 }
 
@@ -32,9 +39,9 @@ async function run({ github, context }) {
   const repo = context.repo;
   let pulls = context.payload.pull_request ? [context.payload.pull_request] : [];
   if (context.eventName === 'status' || context.eventName === 'check_run') {
-    const name = context.payload.context ?? context.payload.check_run?.name;
     const sha = context.payload.sha ?? context.payload.check_run?.head_sha;
-    if (name !== 'CodeRabbit') return;
+    if (context.eventName === 'status' ? context.payload.context !== 'CodeRabbit'
+      : context.payload.check_run?.app?.slug !== 'coderabbitai') return;
     pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
       ...repo, commit_sha: sha, per_page: 100,
     });
@@ -53,8 +60,7 @@ async function run({ github, context }) {
         github.paginate(github.rest.pulls.listReviews, { ...repo, pull_number: number, per_page: 100 }),
         github.paginate(github.rest.pulls.listReviewComments, { ...repo, pull_number: number, per_page: 100 }),
         github.paginate(github.rest.repos.listCommitStatusesForRef, { ...repo, ref: head, per_page: 100 }),
-        github.paginate(github.rest.checks.listForRef, { ...repo, ref: head, check_name: 'CodeRabbit', filter: 'latest',
-          per_page: 100 }),
+        github.paginate(github.rest.checks.listForRef, { ...repo, ref: head, filter: 'latest', per_page: 100 }),
       ]);
       let unresolved = 0, cursor = null;
       do {

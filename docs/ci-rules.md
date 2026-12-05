@@ -5,6 +5,7 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 | Job | What it runs | The same locally |
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
+| `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `python3 scripts/check_docs.py` |
 | `ruff, ty` | the file-size check, the docs check, Ruff, its formatter and ty | `make checks` |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
@@ -37,8 +38,11 @@ The `CodeRabbit clean review` check requires CodeRabbit's report on the current 
 description `Review completed`, or `Review approved` once it approves the pull request (a skipped, paused or rate
 limited review does not count). The report is CodeRabbit's `CodeRabbit` check run, whose summary starts
 `Result: Success - Review completed`, or its commit status of that name. The check also requires zero actionable
-comments in CodeRabbit's reviews of that head, no inline findings on that head, and no unresolved CodeRabbit review
-threads.
+comments in CodeRabbit's reviews of that head, no inline findings on that head, no unresolved CodeRabbit review
+threads, and every other check run CodeRabbit's app wrote on that head finished and passed (success, neutral or
+skipped). Those are the pre-merge checks kept as files in `.coderabbit/pre-merge-checks/` with `report: platform`,
+each a check run named after it, such as `Docs and index match the code`. A check in `.coderabbit.yaml` reports
+only in the walkthrough, so the gate does not see it: a check that must hold the merge is a file.
 CodeRabbit posts a review only when it has something to report, so a clean review of the head is the report alone;
 the report alone is not enough either, because CodeRabbit can complete while reporting findings. Positive reported
 findings fail even if a reply marks them resolved.
@@ -48,7 +52,7 @@ fresh CodeRabbit review on the new head. Do not disable the bot, forge a review 
 pass. This check does not assess the correctness of a fix or cover non-inline nitpicks in summary issue comments;
 normal review remains necessary. Human review requirements are separate.
 
-The gate refreshes on PR opening/new commits and CodeRabbit's status or check run updates. Review-event triggers are
+The gate refreshes on PR opening/new commits and on CodeRabbit's status or any of its check runs completing. Review-event triggers are
 excluded because their workflow YAML can come from the PR merge ref, before any trusted checkout occurs.
 After resolving a thread without a new commit or CodeRabbit report, post `/recheck-coderabbit` as a new PR comment.
 That issue-comment event runs default-branch workflow code; it cannot select an arbitrary execution ref.

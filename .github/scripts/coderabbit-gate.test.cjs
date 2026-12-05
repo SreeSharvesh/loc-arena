@@ -26,6 +26,12 @@ assert.equal(evaluate({ ...clean, ...report([], [check]) }).ok, true);
 const limited = { ...check, conclusion: 'neutral', output: { summary: 'Result: Rate limited - Review rate limited' } };
 assert.equal(evaluate({ ...clean, ...report([], [limited]) }).ok, false);
 assert.equal(evaluate({ ...clean, ...report([], [{ ...check, app: { slug: 'github-actions' } }]) }).ok, false);
+// A pre-merge check kept as a file reports its own check run: failed or unfinished, it holds the merge.
+const docs = { name: 'Docs and index match the code', app: { slug: 'coderabbitai' }, status: 'completed', conclusion: 'success' };
+assert.equal(evaluate({ ...clean, ...report([], [check, docs]) }).ok, true);
+assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, conclusion: 'failure' }]) }).ok, false);
+assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, status: 'in_progress', conclusion: null }]) }).ok, false);
+assert.equal(evaluate({ ...clean, ...report([], [check, { ...docs, app: { slug: 'github-actions' }, conclusion: 'failure' }]) }).ok, true);
 const status = { context: 'CodeRabbit', state: 'success', description: 'Review completed' };
 assert.equal(evaluate({ ...clean, ...report([status], []) }).ok, true);
 assert.equal(evaluate({ ...clean, ...report([], []) }).ok, false);
