@@ -17,8 +17,9 @@ const PRE_MERGE = /^CodeRabbit \/ /;
 function report(statuses, checks) {
   const ours = checks.filter(c => c.app?.slug === 'coderabbitai');
   const preMergeRuns = ours.filter(c => PRE_MERGE.test(c.name));
-  const preMerge = preMergeRuns.filter(c => c.status !== 'completed' || !PASSED.has(c.conclusion)).map(c => c.name);
-  const reported = preMergeRuns.length;
+  const preMerge = preMergeRuns.filter(c => c.status !== 'completed' || !PASSED.has(c.conclusion))
+    .map(c => c.output?.title || c.name);
+  const reported = preMergeRuns.map(c => c.output?.title).filter(Boolean);
   const check = ours.find(c => c.name === 'CodeRabbit');
   const result = /^Result: .*? - (.*)$/m.exec(check?.output?.summary || '');
   if (check) return { status: check.conclusion, description: result?.[1], preMerge, reported };
@@ -26,17 +27,19 @@ function report(statuses, checks) {
   return { status: status?.state, description: status?.description, preMerge, reported };
 }
 
-// The checks that post a check run: each file in the folder that is not off, disabled or reported in the
-// walkthrough alone. Read from the default branch's checkout, so a pull request cannot remove one to pass.
+// The checks that post a check run, by the title each run carries, its file's `name` (else its `id`): each file in
+// the folder that is not off, disabled or reported in the walkthrough alone. Read from the default branch's
+// checkout, so a pull request can neither remove one nor have another check stand in for it.
 function expectedChecks(directory) {
   const fs = require('node:fs');
   const path = require('node:path');
-  if (!fs.existsSync(directory)) return 0;
-  return fs.readdirSync(directory).filter(name => name.endsWith('.md') && name !== 'README.md').filter(name => {
-    const head = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(directory, name), 'utf8'))?.[1] || '';
-    const field = key => new RegExp(`^${key}:\\s*["']?(\\w+)`, 'm').exec(head)?.[1];
-    return field('mode') !== 'off' && field('enabled') !== 'false' && field('report') !== 'coderabbit';
-  }).length;
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory).filter(file => file.endsWith('.md') && file !== 'README.md').flatMap(file => {
+    const head = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(directory, file), 'utf8'))?.[1] || '';
+    const field = key => new RegExp(`^${key}:[ \\t]*["']?(.*?)["']?[ \\t]*$`, 'm').exec(head)?.[1];
+    const posts = field('mode') !== 'off' && field('enabled') !== 'false' && field('report') !== 'coderabbit';
+    return posts ? [field('name') || field('id')] : [];
+  });
 }
 
 // The events that can change the verdict: CodeRabbit's commit status, or any check run its app wrote.
@@ -46,7 +49,8 @@ function fromCodeRabbit(eventName, payload) {
   return true;
 }
 
-function evaluate({ head, status, description, reviews, comments, unresolved, preMerge = [], reported = 0, expected = 0 }) {
+function evaluate({ head, status, description, reviews, comments, unresolved, preMerge = [], reported = [],
+  expected = [] }) {
   if (status !== 'success' || !REVIEWED.has(description)) {
     return { ok: false, reason: 'CodeRabbit has not completed a review of the latest commit.' };
   }
@@ -56,9 +60,8 @@ function evaluate({ head, status, description, reviews, comments, unresolved, pr
   if (flagged || inline.length) return { ok: false, reason: 'Latest-commit review has findings; fix and obtain a fresh clean review.' };
   if (unresolved) return { ok: false, reason: `${unresolved} CodeRabbit review thread(s) remain unresolved.` };
   if (preMerge.length) return { ok: false, reason: `Pre-merge check(s) not passed: ${preMerge.join(', ')}.` };
-  if (reported < expected) {
-    return { ok: false, reason: `${expected - reported} pre-merge check(s) have not reported a check run on this commit.` };
-  }
+  const missing = expected.filter(name => !reported.includes(name));
+  if (missing.length) return { ok: false, reason: `Pre-merge check(s) not reported on this commit: ${missing.join(', ')}.` };
   return { ok: true, reason: 'Fresh CodeRabbit review: zero actionable findings and no unresolved threads.' };
 }
 

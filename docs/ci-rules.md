@@ -5,7 +5,7 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 | Job | What it runs | The same locally |
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
-| `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `python3 scripts/check_docs.py` |
+| `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `uv run python scripts/check_docs.py` |
 | `ruff, ty` | the file-size check, the docs check, Ruff, its formatter and ty | `make checks` |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
@@ -43,11 +43,11 @@ threads, and its pre-merge checks reported and passed on that head.
 
 A pre-merge check kept as a file in `.coderabbit/pre-merge-checks/` (with `report: platform`, the default) posts a
 check run of CodeRabbit's app named `CodeRabbit / <identity>`, where the identity comes from the check's `id` and
-folder, not its `name`, which is only the result's title. The gate holds the merge while one has failed
-(`failure`, a failed check in `error` mode) or not finished, and while fewer of them have reported on the head
-than the default branch's folder holds files that post one (not `mode: off`, `enabled: false` or
-`report: coderabbit`), so a check that never reported, for want of CodeRabbit's Checks write permission or
-because it did not read the folder, holds it too. A failed check in `warning` mode (`neutral`) and one that did
+folder, and titled with the check's `name`. The gate holds the merge while one has failed (`failure`, a failed
+check in `error` mode) or not finished, and until every file in the default branch's folder that posts one (not
+`mode: off`, `enabled: false` or `report: coderabbit`) has a check run of its title on the head. So a check that
+never reported, for want of CodeRabbit's Checks write permission or because it did not read the folder, holds it
+too, and no other check can stand in for it. A failed check in `warning` mode (`neutral`) and one that did
 not apply (`skipped`) do not hold it. Nor does `action_required`, which CodeRabbit reports both for an
 inconclusive check, which it says does not block, and for one that could not complete; the two cannot be told
 apart, so read its result before merging, and run it again with `@coderabbitai run pre-merge checks`. A check in

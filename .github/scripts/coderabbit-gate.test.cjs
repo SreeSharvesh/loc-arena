@@ -26,34 +26,40 @@ assert.equal(evaluate({ ...clean, ...report([], [check]) }).ok, true);
 const limited = { ...check, conclusion: 'neutral', output: { summary: 'Result: Rate limited - Review rate limited' } };
 assert.equal(evaluate({ ...clean, ...report([], [limited]) }).ok, false);
 assert.equal(evaluate({ ...clean, ...report([], [{ ...check, app: { slug: 'github-actions' } }]) }).ok, false);
-// A pre-merge check kept as a file reports its own check run, "CodeRabbit / <identity>": failed or unfinished, it
-// holds the merge; inconclusive or a warning does not; and one the folder holds that never reported holds it too.
-const docs = { name: 'CodeRabbit / docs-match-code', app: { slug: 'coderabbitai' }, status: 'completed',
-  conclusion: 'success' };
-const withDocs = (run, expected = 1) => evaluate({ ...clean, ...report([], [check, run].filter(Boolean)), expected });
+// A pre-merge check kept as a file reports its own check run, "CodeRabbit / <identity>", titled with its name, as
+// CodeRabbit wrote it on pull request 506's head: failed or unfinished, it holds the merge; inconclusive or a
+// warning does not; and a check the folder holds that never reported holds it too, whatever else reported.
+const docs = { name: 'CodeRabbit / cd701b572dfd', app: { slug: 'coderabbitai' }, status: 'completed',
+  conclusion: 'success', output: { title: 'Docs and index match the code' } };
+const required = ['Docs and index match the code'];
+const withDocs = (run, expected = required) => evaluate({ ...clean, ...report([], [check, run].filter(Boolean)),
+  expected });
 assert.equal(withDocs(docs).ok, true);
 assert.equal(withDocs({ ...docs, conclusion: 'failure' }).ok, false);
 assert.equal(withDocs({ ...docs, status: 'in_progress', conclusion: null }).ok, false);
 assert.equal(withDocs({ ...docs, conclusion: 'action_required' }).ok, true);
 assert.equal(withDocs({ ...docs, conclusion: 'neutral' }).ok, true);
 assert.equal(withDocs(null).ok, false);
-assert.equal(withDocs(null, 0).ok, true);
-assert.equal(withDocs({ ...docs, app: { slug: 'github-actions' }, conclusion: 'failure' }).ok, false);
-assert.equal(withDocs({ ...docs, name: 'gates', conclusion: 'failure' }, 0).ok, true);
+assert.match(withDocs(null).reason, /Docs and index match the code/);
+assert.equal(withDocs(null, []).ok, true);
+assert.equal(withDocs({ ...docs, name: 'CodeRabbit / 0a1b2c3d4e5f', output: { title: 'Another check' } }).ok, false);
+assert.equal(withDocs({ ...docs, app: { slug: 'github-actions' } }).ok, false);
+assert.equal(withDocs({ ...docs, name: 'gates', conclusion: 'failure' }, []).ok, true);
 const status = { context: 'CodeRabbit', state: 'success', description: 'Review completed' };
 assert.equal(evaluate({ ...clean, ...report([status], []) }).ok, true);
 assert.equal(evaluate({ ...clean, ...report([], []) }).ok, false);
-// The checks expected are the folder's files that post a check run.
+// The checks expected are the folder's files that post a check run, by name, else by id.
 const os = require('node:os');
 const folder = require('node:fs').mkdtempSync(require('node:path').join(os.tmpdir(), 'checks-'));
 const write = (name, head) => require('node:fs').writeFileSync(require('node:path').join(folder, name), `---\n${head}\n---\n\nFail if.\n`);
-write('a.md', 'id: a\nmode: error');
+write('a.md', 'id: a\nname: Docs and index match the code\nmode: error');
 write('b.md', 'id: b\nmode: off');
 write('c.md', 'id: c\nreport: coderabbit');
 write('d.md', 'id: d\nenabled: false');
+write('e.md', 'id: e-check');
 write('README.md', 'id: readme');
-assert.equal(expectedChecks(folder), 1);
-assert.equal(expectedChecks(require('node:path').join(folder, 'missing')), 0);
+assert.deepEqual(expectedChecks(folder).sort(), ['Docs and index match the code', 'e-check']);
+assert.deepEqual(expectedChecks(require('node:path').join(folder, 'missing')), []);
 // A recheck follows CodeRabbit's status or any check run its app wrote, and nothing else.
 assert.equal(fromCodeRabbit('check_run', { check_run: { app: { slug: 'coderabbitai' } } }), true);
 assert.equal(fromCodeRabbit('check_run', { check_run: { app: { slug: 'github-actions' } } }), false);

@@ -5,7 +5,7 @@ pages that map the repository (AGENTS.md, README.md, spec.md), every repository 
 exist: a glob such as `loc_arena/iam_*.py` must match a file, and a placeholder such as `scenarios/<name>/`
 is skipped. And no page reads as a plan: no checklist, no `Status:` line, no Plan, Done when or Where this
 goes section, no numbered step in a heading and no built or planned column. What is still to do goes under a
-page's `## Not built`, as plain statements. Fenced code is not read.
+page's `## Not built`, as plain statements. Pages are parsed as CommonMark with tables, so code is not read.
 """
 
 from __future__ import annotations
@@ -15,7 +15,12 @@ import re
 import subprocess
 from collections.abc import Iterator
 from functools import cache
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 MAP_PAGES = ("AGENTS.md", "README.md", "spec.md")
 SKIPPED_PREFIXES = ("company/", "scenarios/", "research/", "scout/", "logs/")
@@ -31,20 +36,56 @@ REPOSITORY_ROOTS = (
     "site/",
 )
 STATE_NOT_PLAN = "describe what is built, and what is not under ## Not built"
-FENCE = re.compile(r"^\s*(```|~~~)")
-LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
-IMAGE = re.compile(r"<img\b[^>]*\bsrc=\"([^\"]+)\"")
-CODE_SPAN = re.compile(r"`([^`\s]+)`")
-EXPLICIT_ANCHOR = re.compile(r"<a\s[^>]*\b(?:id|name)=\"([^\"]+)\"")
-HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
-PLAN_SECTION = re.compile(r"^#+ (Plan|Done when|Where this goes|Roadmap|Next steps)\b", re.IGNORECASE)
-PLAN_LINES = (
-    (re.compile(r"^\s*[-*+] \[[ xX]\] "), "a checklist item"),
-    (re.compile(r"^\W*Status\W*:"), "a status line"),
-    (PLAN_SECTION, "a plan section"),
-    (re.compile(r"^#+ .*\((step|slice|phase) \d+\)", re.IGNORECASE), "a numbered step in a heading"),
-    (re.compile(r"\|\s*(built|planned|in progress|not started)\s*\|$", re.IGNORECASE), "a status column"),
-)
+PLAN_SECTION = re.compile(r"^(Plan|Done when|Where this goes|Roadmap|Next steps)\b", re.IGNORECASE)
+NUMBERED_STEP = re.compile(r"\((step|slice|phase) \d+\)", re.IGNORECASE)
+CHECKLIST_ITEM = re.compile(r"^\[[ xX]\] ")
+STATUS_LINE = re.compile(r"^\W*Status\W*:")
+STATUS_CELLS = frozenset({"built", "planned", "in progress", "not started"})
+MARKDOWN = MarkdownIt("commonmark").enable("table")
+
+
+class HtmlReferences(HTMLParser):
+    """The image sources and the explicit anchors (`id`, `name`) of an HTML fragment, in any quoting."""
+
+    def __init__(self, html: str) -> None:
+        """Read ``html`` at once."""
+        super().__init__()
+        self.sources: list[str] = []
+        self.anchors: list[str] = []
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Keep an image's source and an element's anchor."""
+        values = {name: value for name, value in attrs if value}
+        if tag == "img" and "src" in values:
+            self.sources.append(values["src"])
+        self.anchors += [values[name] for name in ("id", "name") if name in values]
+
+
+@cache
+def blocks(page: Path) -> tuple[Token, ...]:
+    """The block tokens of ``page``; a reference link is resolved to its destination in them."""
+    return tuple(MARKDOWN.parse(page.read_text(encoding="utf-8")))
+
+
+def line_of(token: Token) -> int:
+    """The first line of a block token, counted from 1."""
+    return token.map[0] + 1 if token.map else 0
+
+
+def inline_text(token: Token) -> str:
+    """The plain text of an inline token: its words and code, without the markup around them."""
+    return "".join(child.content for child in token.children or () if child.type in {"text", "code_inline"})
+
+
+def html_of(page: Path) -> Iterator[tuple[int, HtmlReferences]]:
+    """Each HTML fragment of ``page``, block or inline, with its line."""
+    for token in blocks(page):
+        if token.type == "html_block":
+            yield line_of(token), HtmlReferences(token.content)
+        for child in token.children or () if token.type == "inline" else ():
+            if child.type == "html_inline":
+                yield line_of(token), HtmlReferences(child.content)
 
 
 def tracked_pages(root: Path) -> list[Path]:
@@ -53,67 +94,87 @@ def tracked_pages(root: Path) -> list[Path]:
     return [root / name for name in listing.split("\0") if name and not name.startswith(SKIPPED_PREFIXES)]
 
 
-def prose_lines(page: Path) -> Iterator[tuple[int, str]]:
-    """Each numbered line of ``page`` outside fenced code."""
-    in_code = False
-    for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1):
-        if FENCE.match(line):
-            in_code = not in_code
-        elif not in_code:
-            yield number, line
-
-
 @cache
 def anchors(page: Path) -> frozenset[str]:
     """The anchors of ``page``: GitHub's for each heading, and each explicit `<a id>`.
 
-    GitHub lowercases a heading, drops its punctuation, joins its words with hyphens and numbers a repeat.
+    GitHub takes a heading's text, lowercases it, drops its punctuation, joins its words with hyphens and
+    numbers a repeat.
     """
-    found: set[str] = set()
+    found = {anchor for _, html in html_of(page) for anchor in html.anchors}
     repeats: dict[str, int] = {}
-    for _, line in prose_lines(page):
-        found.update(EXPLICIT_ANCHOR.findall(line))
-        if heading := HEADING.match(line):
-            text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading.group(1)).lower()
-            slug = re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+    tokens = blocks(page)
+    for heading, inline in zip(tokens, tokens[1:], strict=False):
+        if heading.type == "heading_open":
+            slug = re.sub(r"[^\w\- ]", "", inline_text(inline).strip().lower()).replace(" ", "-")
             seen = repeats.get(slug, 0)
             found.add(slug if seen == 0 else f"{slug}-{seen}")
             repeats[slug] = seen + 1
     return frozenset(found)
 
 
+def destinations(page: Path) -> Iterator[tuple[int, str]]:
+    """Each link and image destination of ``page``, with its line."""
+    for token in blocks(page):
+        for child in token.children or () if token.type == "inline" else ():
+            target = child.attrGet("href") if child.type == "link_open" else child.attrGet("src")
+            if child.type in {"link_open", "image"} and isinstance(target, str):
+                yield line_of(token), target
+    for line, html in html_of(page):
+        yield from ((line, source) for source in html.sources)
+
+
 def broken_links(root: Path, page: Path) -> Iterator[str]:
     """Each relative link or image in ``page`` whose file, or the anchor in it, is missing."""
-    for number, line in prose_lines(page):
-        for target in [*LINK.findall(line), *IMAGE.findall(line)]:
-            if "://" in target or target.startswith(("mailto:", "data:")):
-                continue
-            file_part, _, anchor = target.partition("#")
-            destination = (page.parent / file_part).resolve() if file_part else page
-            where = f"{page.relative_to(root)}:{number}"
-            if not destination.exists():
-                yield f"{where}: link to {target}, which does not exist"
-            elif anchor and destination.suffix == ".md" and anchor.lower() not in anchors(destination):
-                yield f"{where}: link to {target}, whose page has no heading #{anchor}"
+    for line, target in destinations(page):
+        parts = urlsplit(target)
+        if parts.scheme or parts.netloc:
+            continue
+        destination = (page.parent / unquote(parts.path)).resolve() if parts.path else page
+        anchor = unquote(parts.fragment).lower()
+        where = f"{page.relative_to(root)}:{line}"
+        if not destination.exists():
+            yield f"{where}: link to {target}, which does not exist"
+        elif anchor and destination.suffix == ".md" and anchor not in anchors(destination):
+            yield f"{where}: link to {target}, whose page has no heading #{anchor}"
 
 
 def missing_paths(root: Path, page: Path) -> Iterator[str]:
     """Each repository path a map page names in a code span that matches nothing in the checkout."""
-    for number, line in prose_lines(page):
-        for match in CODE_SPAN.finditer(line):
-            path = match.group(1).rstrip(".,;:")
-            if not path.startswith(REPOSITORY_ROOTS) or "<" in path or "$" in path:
+    for token in blocks(page):
+        for child in token.children or () if token.type == "inline" else ():
+            path = child.content.rstrip(".,;:")
+            if child.type != "code_inline" or not path.startswith(REPOSITORY_ROOTS):
                 continue
-            if not any(root.glob(path.rstrip("/"))):
-                yield f"{page.relative_to(root)}:{number}: {path} does not exist"
+            if (
+                "<" not in path
+                and "$" not in path
+                and " " not in path
+                and not any(root.glob(path.rstrip("/")))
+            ):
+                yield f"{page.relative_to(root)}:{line_of(token)}: {path} does not exist"
 
 
 def plan_lines(root: Path, page: Path) -> Iterator[str]:
-    """Each line of ``page`` written as a plan."""
-    for number, line in prose_lines(page):
-        for pattern, kind in PLAN_LINES:
-            if pattern.search(line.rstrip()):
-                yield f"{page.relative_to(root)}:{number}: {kind}; {STATE_NOT_PLAN}"
+    """Each heading, list item, paragraph or table cell of ``page`` written as a plan."""
+    context = {"heading_open": 0, "list_item_open": 0, "th_open": 0, "td_open": 0}
+    for token in blocks(page):
+        opened = re.sub(r"_close$", "_open", token.type)
+        if opened in context:
+            context[opened] += 1 if token.type == opened else -1
+        if token.type != "inline":
+            continue
+        text = inline_text(token).strip()
+        kinds = [
+            ("a plan section", context["heading_open"] and PLAN_SECTION.match(text)),
+            ("a numbered step in a heading", context["heading_open"] and NUMBERED_STEP.search(text)),
+            ("a checklist item", context["list_item_open"] and CHECKLIST_ITEM.match(token.content)),
+            ("a status line", not context["heading_open"] and STATUS_LINE.match(token.content)),
+            ("a status column", (context["th_open"] or context["td_open"]) and text.lower() in STATUS_CELLS),
+        ]
+        for kind, found in kinds:
+            if found:
+                yield f"{page.relative_to(root)}:{line_of(token)}: {kind}; {STATE_NOT_PLAN}"
 
 
 def main() -> int:

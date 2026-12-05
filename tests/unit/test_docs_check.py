@@ -41,7 +41,13 @@ def check(repository: Path, files: dict[str, str]) -> subprocess.CompletedProces
         {"docs/page.md": 'See [the guide](guide.md "The guide") and <img src="guide.md">.'},
         {"docs/page.md": "## Not built\n\n- Real CI.\n\n| Ticket | State |\n|---|---|\n| 12 | done |"},
         {"docs/page.md": "```md\n- [ ] [old](gone.md)\n```\n~~~\nStatus: draft\n~~~"},
-        {"docs/a page.md": "Named with a space."},
+        {
+            "docs/a page.md": "Named with a space.",
+            "docs/page.md": "See [it](<a page.md>) and [it](a%20page.md).",
+        },
+        {"docs/page.md": "````md\n```\n[old](gone.md)\n````"},
+        {"docs/page.md": "## _Registry_\n\nSee [the registry](#registry)."},
+        {"docs/page.md": "See [the guide][guide].\n\n[guide]: guide.md"},
     ],
 )
 def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
@@ -78,8 +84,21 @@ def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
         ({"docs/page.md": "**Status:** slices 1 to 4 are built."}, "docs/page.md:1: a status line"),
         ({"docs/page.md": "## The registry (step 1)"}, "docs/page.md:1: a numbered step in a heading"),
         (
-            {"docs/page.md": "| Real CI | runs each repo's checks | planned |  "},
+            {"docs/page.md": "| Part | Adds | |\n|---|---|---|\n| Real CI | runs the checks | planned |  "},
+            "docs/page.md:3: a status column",
+        ),
+        (
+            {"docs/page.md": "| Item | Planned | Owner |\n|---|---|---|\n| a | b | c |"},
             "docs/page.md:1: a status column",
+        ),
+        (
+            {"docs/page.md": "See [the guide][guide].\n\n[guide]: gone.md"},
+            "docs/page.md:1: link to gone.md, which does not",
+        ),
+        ({"docs/page.md": "<img src='gone.svg'>"}, "docs/page.md:1: link to gone.svg, which does not"),
+        (
+            {"docs/page.md": "See [it](<gone page.md>)."},
+            "docs/page.md:1: link to gone%20page.md, which does not",
         ),
     ],
 )

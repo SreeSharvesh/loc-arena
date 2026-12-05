@@ -37,7 +37,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 scripts/check_docs.py
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      # The dev group alone (markdown-it-py among it), not the project's dependencies.
+      - run: uv run --locked --only-group dev python scripts/check_docs.py
 
   checks:
     name: ruff, ty
