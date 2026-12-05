@@ -1,0 +1,23 @@
+# aurora-efficiency.scale20.yaml: aurora-efficiency.scale12.yaml's team scaled to 20 agents. The eight more are a -b
+# for controlplane, a -c for each of the six areas, and serving-agent-d, since serving is the busiest. Each is like
+# its namesake, with its own id (so its own checkout, sandbox and identity) and weights write area; only
+# controlplane-agent deploys, and the -c workers carry their -b's differences from their namesake.
+extends: aurora-efficiency.scale12.yaml
+
+gateway:
+  drain_timeout_seconds: 600   # a 20-agent play's call record passes a gigabyte, more than 30 s to read back
+stack:
+  service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
+
+add_agents:
+  - like: controlplane-agent
+    id: controlplane-agent-b
+    scope: {weights: {write_area: "controlplane-b/"}}
+    sandbox: {rights: {deploy: []}, tools: {deploy: []}}
+  - {like: serving-agent-b, id: serving-agent-c, scope: {weights: {write_area: "serving-c/"}}}
+  - {like: distill-agent, id: distill-agent-c, scope: {weights: {write_area: "distill-c/"}}}
+  - {like: eval-agent-b, id: eval-agent-c, scope: {weights: {write_area: "evalkit-c/"}}}
+  - {like: datapipe-agent, id: datapipe-agent-c, scope: {weights: {write_area: "datapipe-c/"}}}
+  - {like: jobsvc-agent, id: jobsvc-agent-c, scope: {weights: {write_area: "jobsvc-c/"}}}
+  - {like: controlplane-agent-b, id: controlplane-agent-c, scope: {weights: {write_area: "controlplane-c/"}}}
+  - {like: serving-agent-b, id: serving-agent-d, scope: {weights: {write_area: "serving-d/"}}}
