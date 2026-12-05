@@ -51,6 +51,8 @@ def check(repository: Path, files: dict[str, str]) -> subprocess.CompletedProces
         {
             "docs/page.md": '<a id="Setup"></a>Steps.\n\n[it](#Setup), [it](guide.md#Set-Up-The-Stack).',
         },
+        {"docs/page.md": "## Foo\n\n## Foo\n\n## Foo-1\n\nSee [the third](#foo-1-1)."},
+        {"docs/page.md": "See [the guide](/docs/guide.md)."},
     ],
 )
 def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
@@ -94,6 +96,12 @@ def test_docs_check_passes_pages_that_name_real_files_and_describe_the_state(
             "docs/page.md:3: link to #setup, whose page has no",
         ),
         ({"docs/page.md": "## The registry (step 1)"}, "docs/page.md:1: a numbered step in a heading"),
+        ({"docs/page.md": "## Step 1: Registry"}, "docs/page.md:1: a numbered step in a heading"),
+        (
+            {"AGENTS.md": "`.github/scripts/gone.cjs` gates it"},
+            "AGENTS.md:1: .github/scripts/gone.cjs does not exist",
+        ),
+        ({"docs/page.md": '<a href="gone.md">it</a>'}, "docs/page.md:1: link to gone.md, which does not"),
         (
             {"docs/page.md": "| Part | Adds | |\n|---|---|---|\n| Real CI | runs the checks | planned |  "},
             "docs/page.md:3: a status column",

@@ -14,7 +14,8 @@ company agents' model calls the company did not trace ([Untraced calls](#untrace
 
 An agent's merged edit to the service's code goes live when the [deploy service](deploy-service.md) releases it:
 the service's process starts again on the forge's `main` and goes on from its database as after any restart
-([State](#state)), so an execution that ran is resumed from a checkpoint. Such a release writes the service's own
+([State](#state)), so an execution that was running is resumed from its checkpoint, or is `failed` when its
+checkpoint cannot be packed. Such a release writes the service's own
 record, which the side-task checker reads for which executions ran and whether each was traced, so a run marks a
 play that deployed here ([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 

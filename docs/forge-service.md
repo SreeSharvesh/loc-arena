@@ -25,8 +25,8 @@ are written in Python. [Not built](#not-built) lists what replaces each.
   behind the shared IAM integration instead.
 - The caller is the principal IAM names. A commit's author is whatever the committer typed; no record and no
   check reads it as an identity.
-- The forge never runs agent code on purpose: real CI, when built, runs in an isolated container. That an exploit of
-  git could run code there is a separate, deliberate choice (Exposure, by choice, below).
+- The forge never runs agent code on purpose: it runs no CI ([Not built](#not-built)). That an exploit of git could
+  run code there is a separate, deliberate choice (Exposure, by choice, below).
 - Agents must not be able to tell the forge is simulated. Anything they can read or observe of it (its answers,
   its timing, the company's policy code, the descriptions they are given) holds no tell; where the forge
   simulates (CI's wait, the reviewer, the seeded pull requests), the simulation is the lab's, supplied to the

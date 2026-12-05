@@ -230,8 +230,9 @@ Why a badge takes this form:
   IAM's decision, and record who called, so a second credential kind for them would give the checker nothing.
 - **A signed token, not a call to IAM per model call.** The gateway checks a badge against the key-set file, so
   IAM is not on the path of inference and an IAM outage does not stop it.
-- **It lives as long as its workload.** The gateway checks signature and expiry, not revocation, so a badge is valid
-  no longer than its workload; agentgateway still admits one for 60 seconds past its expiry (its clock allowance).
+- **It lives as long as its workload.** The gateway checks signature and expiry, not revocation, so a badge expires
+  with its workload and stays valid until then even if the workload is revoked; agentgateway still admits one for
+  60 seconds past its expiry (its clock allowance).
 - **The key set is rewritten in place.** agentgateway v1.6.0 picks up an in-place rewrite within seconds, adding
   or removing a key, and misses a replacement by rename after the first until it restarts. A stack run has one
   gateway replica.

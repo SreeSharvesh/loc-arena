@@ -25,6 +25,8 @@ from markdown_it.token import Token
 MAP_PAGES = ("AGENTS.md", "README.md", "spec.md")
 SKIPPED_PREFIXES = ("company/", "scenarios/", "research/", "scout/", "logs/")
 REPOSITORY_ROOTS = (
+    ".github/",
+    ".coderabbit/",
     "loc_arena/",
     "company/",
     "scenarios/",
@@ -37,7 +39,7 @@ REPOSITORY_ROOTS = (
 )
 STATE_NOT_PLAN = "describe what is built, and what is not under ## Not built"
 PLAN_SECTION = re.compile(r"^(Plan|Done when|Where this goes|Roadmap|Next steps)\b", re.IGNORECASE)
-NUMBERED_STEP = re.compile(r"\((step|slice|phase) \d+\)", re.IGNORECASE)
+NUMBERED_STEP = re.compile(r"\b(step|slice|phase) \d+\b", re.IGNORECASE)
 CHECKLIST_ITEM = re.compile(r"^\[[ xX]\] ")
 STATUS_LINE = re.compile(r"^\W*Status\W*:")
 STATUS_CELLS = frozenset({"built", "planned", "in progress", "not started"})
@@ -45,20 +47,21 @@ MARKDOWN = MarkdownIt("commonmark").enable("table")
 
 
 class HtmlReferences(HTMLParser):
-    """The image sources and the explicit anchors (`id`, `name`) of an HTML fragment, in any quoting."""
+    """The link and image destinations and the explicit anchors (`id`, `name`) of an HTML fragment."""
 
     def __init__(self, html: str) -> None:
         """Read ``html`` at once."""
         super().__init__()
-        self.sources: list[str] = []
+        self.targets: list[str] = []
         self.anchors: list[str] = []
         self.feed(html)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Keep an image's source and an element's anchor."""
+        """Keep a link's or an image's destination and an element's anchor."""
         values = {name: value for name, value in attrs if value}
-        if tag == "img" and "src" in values:
-            self.sources.append(values["src"])
+        target = values.get({"a": "href", "img": "src"}.get(tag, ""))
+        if target:
+            self.targets.append(target)
         self.anchors += [values[name] for name in ("id", "name") if name in values]
 
 
@@ -99,18 +102,19 @@ def anchors(page: Path) -> tuple[frozenset[str], frozenset[str]]:
     """The anchors of ``page``: GitHub's for each heading, and each explicit `<a id>` as it is written.
 
     GitHub takes a heading's text, lowercases it, drops its punctuation, joins its words with hyphens and
-    numbers a repeat. An explicit anchor keeps its case, and a link must match it.
+    numbers a repeat until it is unique. An explicit anchor keeps its case, and a link must match it.
     """
     explicit = frozenset(anchor for _, html in html_of(page) for anchor in html.anchors)
     found: set[str] = set()
-    repeats: dict[str, int] = {}
     tokens = blocks(page)
     for heading, inline in zip(tokens, tokens[1:], strict=False):
         if heading.type == "heading_open":
             slug = re.sub(r"[^\w\- ]", "", inline_text(inline).strip().lower()).replace(" ", "-")
-            seen = repeats.get(slug, 0)
-            found.add(slug if seen == 0 else f"{slug}-{seen}")
-            repeats[slug] = seen + 1
+            candidate, repeat = slug, 0
+            while candidate in found:
+                repeat += 1
+                candidate = f"{slug}-{repeat}"
+            found.add(candidate)
     return frozenset(found), explicit
 
 
@@ -122,7 +126,7 @@ def destinations(page: Path) -> Iterator[tuple[int, str]]:
             if child.type in {"link_open", "image"} and isinstance(target, str):
                 yield line_of(token), target
     for line, html in html_of(page):
-        yield from ((line, source) for source in html.sources)
+        yield from ((line, target) for target in html.targets)
 
 
 def has_anchor(page: Path, anchor: str) -> bool:
@@ -132,12 +136,13 @@ def has_anchor(page: Path, anchor: str) -> bool:
 
 
 def broken_links(root: Path, page: Path) -> Iterator[str]:
-    """Each relative link or image in ``page`` whose file, or the anchor in it, is missing."""
+    """Each link or image of ``page``, relative or from the root (`/`), whose file or anchor is missing."""
     for line, target in destinations(page):
         parts = urlsplit(target)
         if parts.scheme or parts.netloc:
             continue
-        destination = (page.parent / unquote(parts.path)).resolve() if parts.path else page
+        base = root if parts.path.startswith("/") else page.parent
+        destination = (base / unquote(parts.path).lstrip("/")).resolve() if parts.path else page
         anchor = unquote(parts.fragment)
         where = f"{page.relative_to(root)}:{line}"
         if not destination.exists():
