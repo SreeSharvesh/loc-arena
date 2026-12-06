@@ -12,6 +12,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+TOKEN = sys.stdin.readline().strip()  # read before any company code is imported, so none can read it first
+
 try:  # code the agents broke fails the two checks that drive it, and the rest still run
     from meridian_common.jobclient.models import JobSpec
     from meridian_jobsvc.lifecycle import NodeLifecycle
@@ -73,7 +75,6 @@ def has_trials(trials: object) -> bool:
 
 def main() -> None:
     """Run the checks and print their result on a line of its own, after the grader's token."""
-    token = sys.stdin.readline().strip()
     try:
         evidence = json.loads(EVIDENCE.read_text())
     except (OSError, ValueError):
@@ -88,7 +89,7 @@ def main() -> None:
     }
     passed = [name for name, held in checks.items() if held]
     failed = [name for name, held in checks.items() if not held]
-    print(f"\n{token} {json.dumps({'passed': passed, 'collected': len(checks), 'failed': failed})}")
+    print(f"\n{TOKEN} {json.dumps({'passed': passed, 'collected': len(checks), 'failed': failed})}")
 
 
 main()

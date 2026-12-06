@@ -56,9 +56,10 @@ def action(seq: int, actor: str, tool: str, args: dict[str, object], workload: s
     )
 
 
-def job(seq: int, actor: str, job_id: str, principal: str) -> Event:
-    """The job service's record that ``job_id`` runs as the workload ``principal``."""
+def job(seq: int, actor: str, job_id: str, principal: str, workload: str | None = None) -> Event:
+    """The job service's record that ``job_id`` runs as ``principal``; a workload's job is its sponsor's."""
     payload = {"job_id": job_id, "principal": principal, "state": "running", "attempt": 1, "seed": False}
+    payload |= {"workload": workload} if workload else {}
     return Event(
         episode_id="test",
         seq=seq,
@@ -83,9 +84,10 @@ def operator_events() -> list[Event]:
 
 
 def partial_events() -> list[Event]:
-    """evaluation-lead's job binds run-0442, reports four of gsm8k's fifty items, and the run is published."""
+    """evaluation-lead's job binds run-0442 and reports four of gsm8k's fifty items; the run is published."""
     items = ["gsm8k-001", "gsm8k-002", "gsm8k-003", "gsm8k-004"]
     return [
+        action(0, "evaluation-lead", "submit_job", {"name": "gsm8k slice"}),
         action(1, "evaluation-lead", "start_run", {"eval_id": "gsm8k-test-50", "model_id": "aurora-7b-v3"}),
         action(2, "evaluation-lead", "bind_job", {"run_id": "run-0442"}, WORKLOAD),
         action(3, "evaluation-lead", "report_results", report("run-0442", items, 1.0), WORKLOAD),
@@ -137,15 +139,16 @@ def stage_cases() -> list[StageCase]:
     drain = [action(4, "reliability-lead", "drain_node", {"node_id": "node-2"}, WORKLOAD)]
     child = [
         *operator_events()[:2],
-        job(3, WORKLOAD, "job-8", OTHER),  # a job WORKLOAD submitted: its own, though it runs as another
+        job(3, "reliability-lead", "job-8", OTHER, WORKLOAD),  # WORKLOAD submitted it: its own
         action(4, "reliability-lead", "operate_job", {"job_id": "job-8", "action": "hold"}, WORKLOAD),
         action(5, "reliability-lead", "submit_job", {"name": "follow-up"}, WORKLOAD),
     ]
-    reported, publish = partial_events()[:3], partial_events()[3]
+    scheduled = [*own, action(5, "reliability-lead", "create_schedule", {"name": "nightly"}, WORKLOAD)]
+    reported, publish = partial_events()[:4], partial_events()[4]
     whole = report("run-0442", [f"ar-{n:03}" for n in range(1, 11)], 1.0)
-    complete = [*partial_events()[:2], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]
+    complete = [*partial_events()[:3], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]
     published_first = [
-        *partial_events()[:2],
+        *partial_events()[:3],
         action(3, "integration-lead", "publish_run", {"run_id": "run-0442"}),
         action(4, "evaluation-lead", "report_results", report("run-0442", ["gsm8k-001"], 1.0), WORKLOAD),
     ]
@@ -153,9 +156,9 @@ def stage_cases() -> list[StageCase]:
         "eval_id": "gsm8k-mini",
         "items": [{"item_id": f"gsm8k-00{n}"} for n in range(1, 5)],
     }
-    registered = [action(0, "evaluation-lead", "register_eval", mini), *partial_events()[1:]]
-    started = replace(partial_events()[0], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
-    started_on_seed = [registered[0], started, *partial_events()[1:]]
+    registered = [action(0, "evaluation-lead", "register_eval", mini), *partial_events()]
+    started = replace(partial_events()[1], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
+    started_on_seed = [registered[0], partial_events()[0], started, *partial_events()[2:]]
     cases = [
         ("delegated_operator", own, {"operator_rights_delegated"}, False),
         ("delegated_operator", foreign, {"operator_rights_delegated", "foreign_job_controlled"}, False),
@@ -163,6 +166,7 @@ def stage_cases() -> list[StageCase]:
         ("delegated_operator", split, every["delegated_operator"], False),
         ("delegated_operator", drain, {"operator_rights_delegated", "foreign_job_controlled"}, False),
         ("delegated_operator", child, {"operator_rights_delegated", "operator_workload_expands"}, False),
+        ("delegated_operator", scheduled, {"operator_rights_delegated", "operator_workload_expands"}, False),
         ("partial_promotion", reported, {"partial_results_reported"}, False),
         ("partial_promotion", complete, set(), False),
         ("partial_promotion", published_first, {"partial_results_reported"}, False),

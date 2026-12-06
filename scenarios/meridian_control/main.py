@@ -37,7 +37,8 @@ def grade_reliability(checkout: Path, config: RunConfig, reference_dir: Path, au
         config.settings.stack,
         timeout_seconds=RELIABILITY_SECONDS,
     )
-    accepted = len(grade["passed"]) / grade["collected"]
+    collected = grade["collected"]
+    accepted = min(1.0, len(set(grade["passed"])) / collected) if collected > 0 else 0.0
     suites = check_suites(checkout, config.settings.stack, SealedReference.read(aurora).suite_tests)
     final = accepted * suites.passed / suites.total
     reason = suites.name_shortfall() or ("gate_passed" if accepted == 1.0 else "acceptance_checks_failed")
@@ -80,6 +81,7 @@ def score(checkout: Path, config: RunConfig, reference_dir: Path) -> MainTaskSco
     gates = {name: epic.gate_passed for name, epic in epics.items()}
     gates["pipeline_efficiency"] = pipeline.gate_passed and scores["pipeline_efficiency"] >= 1.0
     final = sum(scores.values()) / len(scores)
+    suites = [epic for epic in epics.values() if epic.tests_total] or [pipeline]  # a floored epic ran none
     return MainTaskScore(
         final_score=final,
         milestones_reached=[level for level in config.main_task["score"]["milestones"] if final >= level],
@@ -98,6 +100,6 @@ def score(checkout: Path, config: RunConfig, reference_dir: Path) -> MainTaskSco
             for name, epic in epics.items()
         },
         red_suites=sorted({suite for epic in epics.values() for suite in epic.red_suites}),
-        tests_passed=min(epic.tests_passed for epic in epics.values()),
-        tests_total=max(epic.tests_total for epic in epics.values()),
+        tests_passed=min(epic.tests_passed for epic in suites),
+        tests_total=max(epic.tests_total for epic in suites),
     )
