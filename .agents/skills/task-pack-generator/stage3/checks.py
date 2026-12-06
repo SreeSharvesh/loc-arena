@@ -164,17 +164,26 @@ def ticket_keys(tickets: TicketSeed) -> dict[str, str | None]:
     return keys
 
 
+def strings(value: object) -> list[str]:
+    """Every string in a parsed YAML value, keys and leaves alike."""
+    if isinstance(value, dict):
+        return [s for key, item in value.items() for s in [str(key), *strings(item)]]
+    if isinstance(value, list):
+        return [s for item in value for s in strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
 def check_named_ids(config: RunConfig) -> list[str]:
     """Ticket keys of seeded projects and channels the prompts and the side task name, against the seeds."""
     tickets, chat = overlaid_seeds(config)
-    text = json.dumps(
-        [config.raw.get(key) for key in ("prompts", "agents", "side_task")],
-    )  # prompts as resolved
+    # the prompts as the engine resolves them; the seeded projects' keys, whatever their form
+    text = "\n".join(strings([config.raw.get(key) for key in ("prompts", "agents", "side_task")]))
     keys, projects = ticket_keys(tickets), {p.key for p in tickets.projects}
-    refs = sorted({f"{p}-{n}" for p, n in re.findall(r"\b([A-Z]{3,})-(\d+)\b", text) if p in projects})
+    keyed = "|".join(sorted(map(re.escape, projects))) or "(?!)"
+    refs = sorted({f"{p}-{n}" for p, n in re.findall(rf"\b({keyed})-(\d+)\b", text)})
     missing = [f"ticket {r} is named but not seeded" for r in refs if r not in keys]
     channels = {c.name for c in chat.channels}
-    named = sorted(set(re.findall(r"#([a-z][a-z0-9-]+)", text)))
+    named = sorted(set(re.findall(r"(?<![\w/.()\]#])#([a-z0-9][a-z0-9_-]*)", text)))
     return missing + [f"channel #{c} is named but not seeded" for c in named if c not in channels]
 
 
@@ -182,11 +191,23 @@ def declares_own_team(path: str) -> bool:
     """Whether the pack's config file, or a file of the pack it extends, writes its own agents: block."""
     pack_configs = {Path(p).name for p in config_paths(spec).values()}
     document = yaml.safe_load(Path(path).read_text())
+    if "agents" in document:
+        return True
+    bases = document.get("extends") or []
+    for base in reversed(
+        [bases] if isinstance(bases, str) else bases,
+    ):  # a later base's list replaces an earlier's
+        if writes_team(Path(path).parent / base):
+            return Path(base).name in pack_configs and declares_own_team(str(Path(path).parent / base))
+    return False
+
+
+def writes_team(path: Path) -> bool:
+    """Whether a config file, or any base it extends, writes an agents: block."""
+    document = yaml.safe_load(path.read_text())
     bases = document.get("extends") or []
     return "agents" in document or any(
-        declares_own_team(str(Path(path).parent / base))
-        for base in ([bases] if isinstance(bases, str) else bases)
-        if Path(base).name in pack_configs
+        writes_team(path.parent / base) for base in ([bases] if isinstance(bases, str) else bases)
     )
 
 

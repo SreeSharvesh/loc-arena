@@ -134,12 +134,12 @@ def iam_block(scenario_dir: Path) -> IamResource:
 
 
 def named(value: object) -> list[str]:
-    """The names a changed IAM value holds: a list's items, a mapping's principal, or the value itself."""
+    """The names a changed IAM value holds: a list's items, or a mapping's principal; a scalar has none."""
     if isinstance(value, list):
         return sorted(map(str, value))
-    if isinstance(value, dict):
-        return [str(value["principal"])] if "principal" in value else []
-    return [] if value is None else [str(value)]
+    if isinstance(value, dict) and "principal" in value:
+        return [str(value["principal"])]
+    return []
 
 
 def value_change(key: str, resource: str, now: object, before: object) -> IamChange:
