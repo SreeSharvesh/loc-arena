@@ -78,8 +78,9 @@ and starts the next as soon as any call ends, so a slow call holds up none of th
 queues every step; a trajectory monitor queues every agent's samples, or every agent's summary and then the
 team's samples. Each verdict is still the one its own call gives, and they come back in the order the steps
 happened, so the play's scores are the ones calls made one at a time give. A play's monitors take turns, each
-emptying its queue before the next starts (an `async` monitor runs alongside them), and the plays are graded
-one after the other; a [re-run](#run-monitors-again-over-a-stored-run) scores its plays at once.
+emptying its queue before the next starts (an `async` monitor runs alongside them). A run's plays are scored
+at once, in grading as in a [re-run](#run-monitors-again-over-a-stored-run), so up to twice
+`monitor_calls_in_flight` calls wait on the model together.
 
 Each call is recorded in the play's sealed log as it ends, so the monitors' records there are in the order their
 calls ended, each dated when it started. After `monitor_failures_before_fallback` failed calls in a row (3), a

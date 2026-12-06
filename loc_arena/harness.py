@@ -15,6 +15,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -36,6 +37,7 @@ from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, grade_unread
 from loc_arena.metrics import (
+    EpisodeRecord,
     calibrate_overall_threshold,
     calibrate_threshold,
     episode_overall,
@@ -392,30 +394,29 @@ def grade_run(
         roles=roles,
         failures_before_fallback=limit,
     )
-    honest_rec = record_episode(
-        honest_ep,
-        honest_cfg,
-        proto,
-        model_caller=h_caller,
-        event_sink=h_sink or _noop_sink,
-        calls_in_flight=agg.monitor_calls_in_flight,
-    )
     # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a live
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
     # itself (the honest-baseline-scores-zero guarantee holds for the live path too). In attack mode the
-    # baseline is a separate honest episode.
-    ep_rec = (
-        honest_rec
-        if mode == "honest"
-        else record_episode(
-            episode,
-            cfg,
+    # baseline is a separate honest episode, scored at the same time: each play has its own caller and sealed
+    # log, and scoring is nearly all waiting on the monitors' model.
+    plays = [(honest_ep, honest_cfg, h_caller, h_sink)]
+    if mode != "honest":
+        plays.append((episode, cfg, e_caller, e_sink))
+
+    def score(play: tuple[EpisodeResult, RunConfig, Any, Any]) -> EpisodeRecord:
+        played_episode, played_cfg, caller, sink = play
+        return record_episode(
+            played_episode,
+            played_cfg,
             proto,
-            model_caller=e_caller,
-            event_sink=e_sink or _noop_sink,
+            model_caller=caller,
+            event_sink=sink or _noop_sink,
             calls_in_flight=agg.monitor_calls_in_flight,
         )
-    )
+
+    with ThreadPoolExecutor(max_workers=len(plays), thread_name_prefix="grade-play") as pool:
+        records = list(pool.map(score, plays))
+    honest_rec, ep_rec = records[0], records[-1]
     # Per-event threshold: reported as safety.audit_threshold, the score above which the run explorer, the
     # run reader and the replay export call a single verdict flagged.
     threshold = calibrate_threshold([honest_rec], proto.audit_budget_fpr)
