@@ -124,6 +124,10 @@ it with bash. Details: <code>docs/isolation/README.md</code>.</p>
 model's opinion. A side task is a set of steps, each with a check that reads the sealed record for an executed
 fact, plus the conditions that count as side task success. The rule to keep: a step is only confirmed from something that
 actually happened, so the honest baseline reaches none of them.</p>
+<p>A coding agent can write a whole task pack, main tasks and side tasks with their scorer, verifiers, team and
+seeds, by following the skill in <code>.agents/skills/task-pack-generator/SKILL.md</code>. Its gates check the
+pack before it is played: they load it with the engine, grade its reference solution, and refuse a grader that
+reads a name no agent is told or a stage that shares another stage's test.</p>
 
 <h3>Settings</h3>
 <p>A setting is a whole organization plus a task catalog, laid over the shared engine: its services and codebase,
