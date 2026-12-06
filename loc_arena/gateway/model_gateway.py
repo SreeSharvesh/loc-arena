@@ -21,13 +21,15 @@ import base64
 import binascii
 import hashlib
 import json
+import mmap
 import re
 import secrets
 import socket
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -113,6 +115,12 @@ class GatewayCall(BaseModel):
     response: JsonValue = Field(description="The reply as received: parsed JSON, else text (an SSE stream).")
     complete: bool = Field(description="False when the call was refused or failed, or its reply broke off.")
     play: Play | None = Field(default=None, description="The play the call was made in; none if untagged.")
+
+
+def read_call_lines(record: Path) -> Iterator[str]:
+    """Each line of a call record, streamed: one holds every prompt in full, gigabytes in a large run."""
+    with record.open(encoding="utf-8") as lines:
+        yield from lines
 
 
 class OtlpValue(BaseModel):
@@ -501,17 +509,17 @@ def declare_gateway_secrets(gateway: GatewaySettings) -> dict[str, dict[str, str
     }
 
 
-def read_records(otlp: str) -> list[OtlpLogRecord]:
-    """The gateway's access-log records in the Collector's file, in the order it wrote them."""
-    return [
+def read_records(lines: Iterable[str]) -> Iterator[OtlpLogRecord]:
+    """The gateway's access-log records in lines of the Collector's file, in the order it wrote them."""
+    return (
         record
-        for line in otlp.splitlines()
+        for line in lines
         if line.strip()
         for resource in OtlpExport.model_validate_json(line).resource_logs
         for scope in resource.scope_logs
         if scope.scope.name == ACCESS_LOG_SCOPE
         for record in scope.records
-    ]
+    )
 
 
 def convert_record(record: OtlpLogRecord) -> GatewayCall:
@@ -570,19 +578,23 @@ def list_logged_plays(gateway_log: str) -> list[str]:
     return plays
 
 
-def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> str | None:
-    """The Collector's file as it stands, up to its last complete line; ``None`` if it cannot be copied.
+def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings, copy: Path) -> bool:
+    """Copy the Collector's file as it stands to ``copy``, up to its last complete line; whether it copied.
 
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
-    with tempfile.TemporaryDirectory() as directory:
-        copy = Path(directory) / "record.jsonl"
-        source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
-        if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
-            return None
-        record = copy.read_text(encoding="utf-8") if copy.exists() else ""
-        return record[: record.rfind("\n") + 1]
+    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
+    if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
+        return False
+    copy.touch()
+    with copy.open("r+b") as record:
+        end = 0
+        if copy.stat().st_size:  # found on disk, never read whole: a record can be gigabytes
+            with mmap.mmap(record.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+                end = mapped.rfind(b"\n") + 1
+        record.truncate(end)
+    return True
 
 
 def stop_callers(run: RunCompose, compose: list[str], callers: Sequence[str] | None = None) -> bool:
@@ -615,20 +627,22 @@ def drain_record(
         return False
     logs = [*compose, "logs", "--no-color", "--no-log-prefix", MODEL_GATEWAY_SERVICE]
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
-    while True:
-        logged = run(logs, capture_output=True, text=True)
-        record = fetch_record(run, compose, settings)
-        if logged.returncode == 0 and record is not None:
-            plays = list_logged_plays(logged.stdout)
-            try:
-                held = [each.text("play") or "" for each in read_records(record)]
-            except ValidationError:
+    with tempfile.TemporaryDirectory() as directory:
+        copy = Path(directory) / "record.jsonl"
+        while True:
+            logged = run(logs, capture_output=True, text=True)
+            if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
+                try:
+                    held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
+                except ValidationError:
+                    return False
+                if all(
+                    held[play] >= count for play, count in Counter(list_logged_plays(logged.stdout)).items()
+                ):
+                    return True
+            if time.monotonic() >= deadline:
                 return False
-            if all(held.count(play) >= plays.count(play) for play in set(plays)):
-                return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(POLL_SECONDS)
+            time.sleep(POLL_SECONDS)
 
 
 def copy_call_log(
@@ -643,15 +657,19 @@ def copy_call_log(
     The lines go to ``call_log``, the Collector's own beside it. False, and nothing written, if the record
     does not drain, cannot be copied, or holds a line that does not parse.
     """
-    record = fetch_record(run, compose, settings) if drain_record(run, compose, settings, callers) else None
-    if record is None:
+    record = call_log.with_suffix(".otlp.jsonl")
+    if not (drain_record(run, compose, settings, callers) and fetch_record(run, compose, settings, record)):
         return False
     try:
-        calls = [convert_record(each).model_dump_json() for each in read_records(record)]
+        with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
+            calls.writelines(
+                f"{convert_record(each).model_dump_json()}\n"
+                for each in read_records(read_call_lines(record))
+            )
     except ValidationError:
+        record.unlink()
+        call_log.unlink()
         return False
-    call_log.with_suffix(".otlp.jsonl").write_text(record, encoding="utf-8")
-    call_log.write_text("".join(f"{call}\n" for call in calls), encoding="utf-8")
     return True
 
 

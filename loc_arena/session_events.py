@@ -34,6 +34,7 @@ from loc_arena.gateway.model_gateway import (
     PHASE_PLAYS,
     GatewayCall,
     Play,
+    read_call_lines,
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
@@ -106,7 +107,7 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
 
 
 def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
-    for line in record.read_text(encoding="utf-8").splitlines():
+    for line in read_call_lines(record):
         try:
             call = GatewayCall.model_validate_json(line)
         except ValidationError:

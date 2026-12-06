@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from loc_arena.gateway.core import ProviderResult
-from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
+from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
 from loc_arena.logging_.events import fingerprint, read_events
 
 
@@ -34,7 +34,7 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
     if not call_log.exists():
         return {}
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
-    for index, line in enumerate(call_log.read_text(encoding="utf-8").splitlines()):
+    for index, line in enumerate(read_call_lines(call_log)):
         try:
             call = GatewayCall.model_validate_json(line)
             if not call.complete or not isinstance(call.response, dict) or not call.response.get("choices"):

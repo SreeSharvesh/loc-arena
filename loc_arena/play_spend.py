@@ -42,7 +42,7 @@ class PlaySpend:
             self._read_to, written, self._in_line = self._read_to + rest, written[rest:], False
         lines = written[: written.rfind(b"\n") + 1]  # the Collector may still be writing the last
         self._read_to += len(lines)
-        for call in map(convert_record, read_records(lines.decode())):
+        for call in map(convert_record, read_records(lines.decode().splitlines())):
             if call.caller != EPISODE_CALLER or call.play != self._play or not read_agent(call):
                 continue
             cost = read_usage(call.response).get("cost") if call.status == HTTPStatus.OK else None

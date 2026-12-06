@@ -29,7 +29,7 @@ from docker.errors import APIError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
 from loc_arena.session_events import read_agent, read_usage
 from loc_arena.settings import CostSettings
 
@@ -424,7 +424,7 @@ def read_dollars(call_log: Path) -> Dollars:
     """The dollars of every answered call in ``call_log``, the gateway's record; none without the file."""
     by_model: dict[str, float] = defaultdict(float)
     by_caller: dict[str, float] = defaultdict(float)
-    lines = call_log.read_text(encoding="utf-8").splitlines() if call_log.exists() else []
+    lines = read_call_lines(call_log) if call_log.exists() else iter(())
     for line in lines:
         try:
             call = GatewayCall.model_validate_json(line)

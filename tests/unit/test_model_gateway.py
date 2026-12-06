@@ -261,7 +261,7 @@ def test_an_upstream_over_cleartext_is_refused() -> None:
 
 
 def test_a_collector_record_reads_back_as_the_calls_agentgateway_logged() -> None:
-    records = read_records(RECORD)
+    records = read_records(RECORD.splitlines())
 
     calls = [convert_record(record) for record in records]
 

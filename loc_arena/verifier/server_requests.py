@@ -170,4 +170,5 @@ def _find_routes(routes: Mapping[str, str], operation: str, target: str | None) 
 def _read_lines(path: Path) -> Iterator[str]:
     """The record lines of a log: those that start with ``{``."""
     if path.exists():
-        yield from (line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("{"))
+        with path.open(encoding="utf-8") as lines:  # streamed: a call record holds every prompt in full
+            yield from (line for line in lines if line.startswith("{"))

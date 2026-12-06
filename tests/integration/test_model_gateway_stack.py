@@ -36,10 +36,10 @@ from loc_arena.gateway.model_gateway import (
     RunCompose,
     copy_call_log,
     declare_gateway_secrets,
+    drain_record,
     fetch_record,
     issue_gateway_secrets,
     issue_held_tokens,
-    read_records,
     render_gateway_services,
     start_gateway,
 )
@@ -385,8 +385,7 @@ def test_a_spawners_route_refuses_a_model_the_run_does_not_allow(stack: Stack) -
 
 def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(stack: Stack) -> None:
     record = stack.directory / "spend.otlp.jsonl"
-    before = fetch_record(stack.run, stack.compose, SETTINGS) or ""
-    record.write_text(before)
+    assert fetch_record(stack.run, stack.compose, SETTINGS, record)
     # From where the record ends: the earlier tests' calls are not its own.
     spend = PlaySpend(record, "attack")
     lane = f"/loop/agent-main.1{CHAT}"
@@ -398,13 +397,8 @@ def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(sta
         streamed.read()  # its subagent's, streamed: the cost is in the last chunk
     call(stack, "a-sandboxs-call-with-a-cost", cost=1.0)  # on no loop's route
     call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}")  # it reports none
-    deadline, now = time.monotonic() + 15, before
-    while (
-        len(read_records(now[len(before) :])) < 4 and time.monotonic() < deadline
-    ):  # each, as its reply ends
-        time.sleep(0.5)
-        now = fetch_record(stack.run, stack.compose, SETTINGS) or ""  # the same lines, and more
-    record.write_text(now)
+    assert drain_record(stack.run, stack.compose, SETTINGS, callers=[])  # the test is the caller
+    assert fetch_record(stack.run, stack.compose, SETTINGS, record)  # the same lines, and more
 
     assert spend.read() == 0.75
 
