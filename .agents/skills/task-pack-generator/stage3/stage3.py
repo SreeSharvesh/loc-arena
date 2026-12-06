@@ -80,7 +80,11 @@ else:
         for path in (generated / "pack").rglob("*")
         if path.is_file()
         and (repo / path.relative_to(generated / "pack")).exists()
-        and not any(path.relative_to(generated / "pack").match(f"configs/*{name}*.yaml") for name in shipped)
+        and not any(
+            path.relative_to(generated / "pack").match(f"configs/{name}*.yaml")
+            or path.relative_to(generated / "pack").match(f"configs/monitors.{name}.yaml")
+            for name in shipped
+        )
     ):
         sys.exit(f"the pack replaces files of the repository, which the gates compare against: {replaced}")
     shutil.copytree(generated / "pack", repo, dirs_exist_ok=True)

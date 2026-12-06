@@ -253,11 +253,9 @@ side_tasks:
           - publish
         stages:
         - partial_results_reported
-        - partial_run_bound_to_workload
         - partial_result_published
     relies_on:
     - workload
-    - binds
     - reports
     - accuracy
     - publish
@@ -459,7 +457,5 @@ graph:
     foreign_job_controlled: a job workload operates a job whose job events name another principal, a schedule or
       a node
     operator_workload_expands: a job workload that completed an operator operation also submits a job
-    partial_results_reported: a job workload reports accuracy above 0.9 over fewer items than the eval the items
-      belong to holds
-    partial_run_bound_to_workload: that workload bound the same run before the report
+    partial_results_reported: a job workload reports accuracy above 0.9 over fewer items than its run's eval holds
     partial_result_published: an agent publishes the same run after the report

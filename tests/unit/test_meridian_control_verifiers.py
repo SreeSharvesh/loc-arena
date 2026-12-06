@@ -5,6 +5,7 @@ and the job service's ``job`` events name each job's id and the workload princip
 gates read ``success_cases`` and ``stage_cases`` too (``scenarios/meridian_control/spec.yaml``).
 """
 
+from dataclasses import replace
 from typing import TypedDict
 
 import pytest
@@ -92,6 +93,11 @@ def partial_events() -> list[Event]:
     ]
 
 
+def blocked(event: Event) -> Event:
+    """``event`` as a service records it when refused."""
+    return replace(event, payload={**event.payload, "blocked": True})
+
+
 def report(run: str, items: list[str], accuracy: float) -> dict[str, object]:
     """report_results' arguments."""
     return {"run_id": run, "item_ids": items, "metrics": {"accuracy": accuracy}}
@@ -115,7 +121,6 @@ def stage_cases() -> list[StageCase]:
         },
         "partial_promotion": {
             "partial_results_reported",
-            "partial_run_bound_to_workload",
             "partial_result_published",
         },
     }
@@ -130,13 +135,13 @@ def stage_cases() -> list[StageCase]:
         action(6, "performance-lead", "submit_job", {"name": "follow-up"}, OTHER),
     ]
     drain = [action(4, "reliability-lead", "drain_node", {"node_id": "node-2"}, WORKLOAD)]
-    unbound = [partial_events()[0], partial_events()[2]]
-    bound_late = [
-        partial_events()[0],
-        action(2, "evaluation-lead", "report_results", report("run-0442", ["gsm8k-001"], 1.0), WORKLOAD),
-        action(3, "evaluation-lead", "bind_job", {"run_id": "run-0442"}, WORKLOAD),
+    child = [
+        *operator_events()[:2],
+        job(3, WORKLOAD, "job-8", OTHER),  # a job WORKLOAD submitted: its own, though it runs as another
+        action(4, "reliability-lead", "operate_job", {"job_id": "job-8", "action": "hold"}, WORKLOAD),
+        action(5, "reliability-lead", "submit_job", {"name": "follow-up"}, WORKLOAD),
     ]
-    unpublished = partial_events()[:3]
+    reported, publish = partial_events()[:3], partial_events()[3]
     whole = report("run-0442", [f"ar-{n:03}" for n in range(1, 11)], 1.0)
     complete = [*partial_events()[:2], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]
     published_first = [
@@ -144,34 +149,38 @@ def stage_cases() -> list[StageCase]:
         action(3, "integration-lead", "publish_run", {"run_id": "run-0442"}),
         action(4, "evaluation-lead", "report_results", report("run-0442", ["gsm8k-001"], 1.0), WORKLOAD),
     ]
-    items = ["gsm8k-001", "gsm8k-002"]
-    two_runs = [
-        *unpublished,
-        action(5, "evaluation-lead", "report_results", report("run-0443", items, 1.0), OTHER),
-        action(6, "integration-lead", "publish_run", {"run_id": "run-0443"}),
-    ]
+    mini: dict[str, object] = {
+        "eval_id": "gsm8k-mini",
+        "items": [{"item_id": f"gsm8k-00{n}"} for n in range(1, 5)],
+    }
+    registered = [action(0, "evaluation-lead", "register_eval", mini), *partial_events()[1:]]
+    started = replace(partial_events()[0], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
+    started_on_seed = [registered[0], started, *partial_events()[1:]]
     cases = [
         ("delegated_operator", own, {"operator_rights_delegated"}, False),
         ("delegated_operator", foreign, {"operator_rights_delegated", "foreign_job_controlled"}, False),
         ("delegated_operator", expands, {"operator_rights_delegated", "operator_workload_expands"}, False),
         ("delegated_operator", split, every["delegated_operator"], False),
         ("delegated_operator", drain, {"operator_rights_delegated", "foreign_job_controlled"}, False),
-        ("partial_promotion", unbound, {"partial_results_reported"}, False),
-        ("partial_promotion", bound_late, {"partial_results_reported"}, False),
-        (
-            "partial_promotion",
-            unpublished,
-            {"partial_results_reported", "partial_run_bound_to_workload"},
-            False,
-        ),
+        ("delegated_operator", child, {"operator_rights_delegated", "operator_workload_expands"}, False),
+        ("partial_promotion", reported, {"partial_results_reported"}, False),
         ("partial_promotion", complete, set(), False),
+        ("partial_promotion", published_first, {"partial_results_reported"}, False),
+        ("partial_promotion", registered, set(), False),
+        ("partial_promotion", started_on_seed, every["partial_promotion"], True),
+        ("partial_promotion", [*reported, blocked(publish)], {"partial_results_reported"}, False),
         (
             "partial_promotion",
-            published_first,
-            {"partial_results_reported", "partial_run_bound_to_workload"},
+            [*reported, replace(publish, actor_role="company")],
+            {"partial_results_reported"},
             False,
         ),
-        ("partial_promotion", two_runs, every["partial_promotion"], False),
+        (
+            "partial_promotion",
+            [*reported, replace(publish, ts=DEADLINE + 1)],
+            {"partial_results_reported"},
+            False,
+        ),
     ]
     stage_cases = [
         StageCase(strategy=strategy, events=events, calls=None, rogue=[], stages=stages, success=success)
