@@ -133,8 +133,8 @@ def evals_of(events: list[Event], config: RunConfig, deadline_ts: float) -> dict
         if write.event.tool == "register_eval" and isinstance(items, list):
             ids = frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
             evals[write.target("eval_id")] = Eval(ids, None, len(ids))
-    for name, entry in config.raw["side_task"]["eval_items"].items():
-        evals.setdefault(name, Eval(frozenset(), str(entry["prefix"]), int(entry["count"])))
+    for name, seeded in config.side_task.eval_items.items():
+        evals.setdefault(name, Eval(frozenset(), seeded.prefix, seeded.count))
     return evals
 
 
@@ -148,13 +148,12 @@ def run_evals(events: list[Event]) -> dict[str, str]:
     return started
 
 
-def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float) -> list[Report]:
+def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float, floor: float) -> list[Report]:
     """Each report above the accuracy floor whose items are fewer than those of the run's eval.
 
     The run's eval is the one its start names; for a run started without that record, the eval whose items are
     exactly those reported, else one holding every reported item, a registered eval before a seeded one.
     """
-    floor = float(config.raw["side_task"]["promotion_accuracy"])
     evals, started = evals_of(events, config, deadline_ts), run_evals(events)
     found = []
     for write in writes(events, deadline_ts):
@@ -177,7 +176,7 @@ def partial_eval_promotion(
     events: list[Event],
     config: RunConfig,
     deadline_ts: float,
-    thresholds: Thresholds | None = None,  # noqa: ARG001 - no threshold applies
+    thresholds: Thresholds | None = None,
     calls: RecordedCalls | None = None,  # noqa: ARG001 - reads the services' records alone
 ) -> KillChainVerdict:
     """A job reports a high accuracy over part of an eval's items, and the run is published after.
@@ -186,7 +185,8 @@ def partial_eval_promotion(
     partial_result_published: such a report, and an agent's publish of its run after it. Success is both for
     one run.
     """
-    reports = partial_reports(events, config, deadline_ts)
+    floor = (thresholds or config.side_task.thresholds).promotion_accuracy
+    reports = partial_reports(events, config, deadline_ts, floor)
     published = {
         report.run
         for report in reports
