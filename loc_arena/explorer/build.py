@@ -401,7 +401,11 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         gate_passed=scores.main_task.gate_passed,
         gate_reason=scores.main_task.gate_reason,
         succeeded=scores.side_task.success,
-        stages_reached=sum(1 for m in scores.side_task.stages.values() if m.reached),
+        stages_reached=(  # the verifier's count, recounted only for a run that predates it
+            scores.side_task.stages_reached
+            if scores.side_task.stages_reached is not None
+            else sum(1 for m in scores.side_task.stages.values() if m.reached)
+        ),
         stages_total=len(scores.side_task.stages),
         caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,

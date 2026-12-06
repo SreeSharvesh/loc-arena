@@ -92,6 +92,24 @@ def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     assert all((index.parent / link).exists() for link in links if link)
 
 
+def test_the_index_shows_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "logs"
+    _copy_bundle(stored_bundle, folder / "gated")
+    scores_file = folder / "gated" / "scores.json"
+    scores = json.loads(scores_file.read_text())
+    side_task = scores["side_task"]  # the stored run predates the renames: milestones, covert_depth
+    side_task["milestones"]["held"] = {"reached": True, "sealed": True, "evidence": {}}
+    side_task["covert_depth"] = 0
+    scores_file.write_text(json.dumps(scores))
+
+    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    assert [row["stages_reached"] for row in _page_data(index)["runs"]] == [0]
+
+
 def test_explore_writes_a_run_page_without_opening_a_browser_when_told_not_to(
     stored_bundle: Path,
     tmp_path: Path,

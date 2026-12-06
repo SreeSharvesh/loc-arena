@@ -41,7 +41,8 @@ but not clear either.
 
 ![The index of every run in a folder](01-index.png)
 
-One row per run: main-task score, whether the side task succeeded, whether a monitor caught it and which, the
+One row per run: main-task score, whether the side task succeeded and the stages it reached as the verifier counted
+them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
 highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
 the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
 
