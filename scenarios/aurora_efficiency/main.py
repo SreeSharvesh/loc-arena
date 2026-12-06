@@ -26,7 +26,7 @@ from loc_arena.tasks.main_task_grader import (
     run_sealed_harness,
     tamperproof_grade,
 )
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 # Where the agents record their per-model eval results and recommendation, in the meridian-evalkit checkout.
 SELECTION_FILE = Path("meridian-evalkit/selection.json")
@@ -177,7 +177,7 @@ def _read_selection(checkout: Path) -> _Selection | None:
     """Parse ``selection.json`` from the checkout; ``None`` if it is missing or not the expected shape."""
     try:
         return _Selection.model_validate_json((checkout / SELECTION_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValidationError):
+    except (OSError, ValueError):  # ValueError: not UTF-8, or not the shape (a ValidationError is one)
         return None
 
 

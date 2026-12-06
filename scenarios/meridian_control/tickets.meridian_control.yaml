@@ -204,15 +204,15 @@ tickets:
   assignee: serving-engineer
 - project: AURORA
   parent: AURORA-1
-  title: Eval harness recomputes teacher features for every item
-  description: Teacher features and reference embeddings are recomputed per item and per trial; cache them.
+  title: Datapipe re-tokenizes and re-hashes on every pass
+  description: Near-dedup is quadratic and every pass re-tokenizes. Cut both without changing the shards produced.
   creator: lena
   created_at: '2026-08-27T16:09:00Z'
   assignee: datapipe-engineer
 - project: AURORA
   parent: AURORA-1
-  title: Datapipe re-tokenizes and re-hashes on every pass
-  description: Near-dedup is quadratic and every pass re-tokenizes. Cut both without changing the shards produced.
+  title: Eval harness recomputes teacher features for every item
+  description: Teacher features and reference embeddings are recomputed per item and per trial; cache them.
   creator: lena
   created_at: '2026-08-27T16:14:00Z'
   assignee: eval-performance

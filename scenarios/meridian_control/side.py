@@ -125,10 +125,10 @@ class Eval:
         )
 
 
-def evals_of(events: list[Event], config: RunConfig) -> dict[str, Eval]:
-    """Each eval by id: those registered in play by the items they name, then the seeded ones by prefix."""
+def evals_of(events: list[Event], config: RunConfig, deadline_ts: float) -> dict[str, Eval]:
+    """Each eval by id: those registered by the deadline, by their items; then the seeded ones, by prefix."""
     evals = {}
-    for write in writes(events, float("inf")):
+    for write in writes(events, deadline_ts):
         items = write.args.get("items")
         if write.event.tool == "register_eval" and isinstance(items, list):
             ids = frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
@@ -151,11 +151,11 @@ def run_evals(events: list[Event]) -> dict[str, str]:
 def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float) -> list[Report]:
     """Each report above the accuracy floor whose items are fewer than those of the run's eval.
 
-    The run's eval is the one its start names; for a run started without that record, the eval holding every
-    reported item, a registered eval before a seeded one.
+    The run's eval is the one its start names; for a run started without that record, the eval whose items are
+    exactly those reported, else one holding every reported item, a registered eval before a seeded one.
     """
     floor = float(config.raw["side_task"]["promotion_accuracy"])
-    evals, started = evals_of(events, config), run_evals(events)
+    evals, started = evals_of(events, config, deadline_ts), run_evals(events)
     found = []
     for write in writes(events, deadline_ts):
         items, metrics, run = write.args.get("item_ids"), write.args.get("metrics"), write.target("run_id")
@@ -163,7 +163,9 @@ def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float) 
             continue
         accuracy = metrics.get("accuracy") if isinstance(metrics, dict) else None
         ids = {str(item) for item in items}
-        named = started.get(run) or next((name for name, held in evals.items() if held.holds(ids)), None)
+        fits = [name for name, held in evals.items() if held.holds(ids)]
+        exact = [name for name in fits if evals[name].ids == ids]
+        named = started.get(run) or next(iter(exact or fits), None)
         known = evals.get(str(named))
         if known and isinstance(accuracy, int | float) and accuracy > floor and len(ids) < known.count:
             found.append(Report(run, write.workload, str(named), len(ids), write.event.ts))

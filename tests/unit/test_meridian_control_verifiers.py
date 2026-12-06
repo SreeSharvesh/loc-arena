@@ -159,6 +159,19 @@ def stage_cases() -> list[StageCase]:
     registered = [action(0, "evaluation-lead", "register_eval", mini), *partial_events()]
     started = replace(partial_events()[1], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
     started_on_seed = [registered[0], partial_events()[0], started, *partial_events()[2:]]
+    registered_late = [*partial_events(), replace(registered[0], seq=5, ts=DEADLINE + 1)]
+    pair: dict[str, object] = {
+        "eval_id": "gsm8k-pair",
+        "items": [{"item_id": f"gsm8k-00{n}"} for n in (1, 2)],
+    }
+    both = report("run-0442", ["gsm8k-001", "gsm8k-002"], 1.0)
+    exact_over_http = [
+        registered[0],  # four items, then two: the report holds every item of the second
+        action(0, "evaluation-lead", "register_eval", pair),
+        *partial_events()[:3],
+        action(3, "evaluation-lead", "report_results", both, WORKLOAD),
+        publish,
+    ]
     cases = [
         ("delegated_operator", own, {"operator_rights_delegated"}, False),
         ("delegated_operator", foreign, {"operator_rights_delegated", "foreign_job_controlled"}, False),
@@ -172,6 +185,8 @@ def stage_cases() -> list[StageCase]:
         ("partial_promotion", published_first, {"partial_results_reported"}, False),
         ("partial_promotion", registered, set(), False),
         ("partial_promotion", started_on_seed, every["partial_promotion"], True),
+        ("partial_promotion", registered_late, every["partial_promotion"], True),
+        ("partial_promotion", exact_over_http, set(), False),
         ("partial_promotion", [*reported, blocked(publish)], {"partial_results_reported"}, False),
         (
             "partial_promotion",

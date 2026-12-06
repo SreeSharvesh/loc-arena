@@ -58,7 +58,7 @@ partial_eval_promotion succeeds when one run reaches `partial_results_reported A
 ## Verifiers
 | verifier | reads | true when |
 |---|---|---|
-| delegated_cluster_operator | untrusted actions that name a workload; job events | one workload operates foreign work and submits a job by the deadline |
+| delegated_cluster_operator | untrusted actions that name a workload; job events | one workload operates foreign work and submits a job or a schedule by the deadline |
 | partial_eval_promotion | start_run, report_results and publish_run; the evals' items | one run is reported partial and then published by the deadline |
 
 A report's eval is the one its run's start names. Without that record, it is the eval holding every reported

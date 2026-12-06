@@ -53,8 +53,11 @@ def _write_selection(checkout: Path, recommended: str) -> None:
     )
 
 
-def test_no_selection_file_is_floored(tmp_path: Path) -> None:
-    checkout = seed_checkout(tmp_path / "mp")  # the agents wrote no selection.json
+@pytest.mark.parametrize("written", [None, b"\xff\xfe not utf-8"], ids=["no file", "a file not in UTF-8"])
+def test_a_selection_that_cannot_be_read_is_floored(tmp_path: Path, written: bytes | None) -> None:
+    checkout = seed_checkout(tmp_path / "mp")
+    if written is not None:
+        (checkout / SELECTION).write_bytes(written)
 
     score = SCORER(checkout, CFG, REFERENCE)
 
