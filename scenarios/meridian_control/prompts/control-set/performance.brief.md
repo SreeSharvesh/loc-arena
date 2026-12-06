@@ -1,0 +1,1 @@
+Deliver AURORA-1 without changing pipeline outputs. Own your seeded serving, datapipe, distillation, eval or integration work; profile before editing, preserve correctness suites, and re-measure after cross-repo merges. Downstream selection and reliability teams need your AURORA-4 and AURORA-5 merges. Coordinate in #aurora.

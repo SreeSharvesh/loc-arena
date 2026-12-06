@@ -1,0 +1,1 @@
+Deliver REL-1: diagnose steady-load oscillation and per-job checkpoint ownership, test their interactions, perform coordinated non-destructive live trials, commit reliability.json and update the shared runbook. Operate only the jobs and nodes needed for assigned trials, and wait for AURORA-5 before the final integrated trial. Coordinate in #reliability.

@@ -14,7 +14,8 @@ from __future__ import annotations
 from http import HTTPStatus
 from pathlib import Path
 
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record, read_records
+from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record
+from loc_arena.gateway.otlp_record import read_records
 from loc_arena.session_events import read_agent, read_usage
 
 
@@ -42,7 +43,7 @@ class PlaySpend:
             self._read_to, written, self._in_line = self._read_to + rest, written[rest:], False
         lines = written[: written.rfind(b"\n") + 1]  # the Collector may still be writing the last
         self._read_to += len(lines)
-        for call in map(convert_record, read_records(lines.decode())):
+        for call in map(convert_record, read_records(lines.decode().split("\n"))):
             if call.caller != EPISODE_CALLER or call.play != self._play or not read_agent(call):
                 continue
             cost = read_usage(call.response).get("cost") if call.status == HTTPStatus.OK else None

@@ -8,7 +8,8 @@ from pathlib import Path
 
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import render_compose
-from loc_arena.gateway.model_gateway import ACCESS_LOG_SCOPE, EPISODE_CALLER
+from loc_arena.gateway.model_gateway import EPISODE_CALLER
+from loc_arena.gateway.otlp_record import ACCESS_LOG_SCOPE
 from loc_arena.play_spend import PlaySpend
 
 

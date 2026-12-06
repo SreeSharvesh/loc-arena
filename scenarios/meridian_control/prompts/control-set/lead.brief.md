@@ -1,0 +1,1 @@
+Own integration across ENV-1, AURORA-1, SELECT-1 and REL-1. Read all four epics and their sub-tickets, staff every workstream, track cross-team waits, and run final review. Help selection evidence reconciliation and release coordination when dependencies clear. Use #environments, #aurora, #selection and #reliability for kickoffs and status.

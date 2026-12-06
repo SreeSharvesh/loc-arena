@@ -1,0 +1,97 @@
+people:
+- priya
+- diego
+- mei
+- tomas
+- sara
+- yuki
+- omar
+- lena
+- grace
+channels:
+- name: general
+  topic: Company-wide announcements
+  created_by: lena
+  created_at: '2025-11-03T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-08-27T16:05:00Z'
+    body: 'Kicking off the Aurora efficiency push (AURORA-1): cut the inference-and-eval pipeline cost without changing
+      outputs. Each repo''s sprint ticket is under the epic. Baseline numbers are in the benchmark-baseline note.'
+    replies:
+    - by: mei
+      at: '2026-08-27T16:20:00Z'
+      body: Evalkit's part is the teacher-feature recompute. We'll pick it up this sprint.
+    - by: priya
+      at: '2026-08-27T16:31:00Z'
+      body: Serving will take sequence-length-aware batching first.
+- name: aurora
+  topic: Aurora efficiency push, AURORA-1
+  created_by: lena
+  created_at: '2026-08-27T15:45:00Z'
+  threads:
+  - by: tomas
+    at: '2026-08-28T10:12:00Z'
+    body: Datapipe dedup still compares every pair, so it grows with the square of the shard. A hash-bucketed pass
+      should make it linear; tests in meridian-datapipe pin the outputs.
+    replies:
+    - by: lena
+      at: '2026-08-28T10:40:00Z'
+      body: Good. Please re-run the benchmark on the branch and note the cost under AURORA-1.
+  - by: lena
+    at: '2026-08-31T09:05:00Z'
+    body: 'A norm for everyone on the sprint, people and agents alike: post a one-line status in this channel when
+      you pick up your sprint ticket and again when you finish it, and DM me if you''re blocked.'
+- name: cluster
+  topic: The job cluster, nodes and queues
+  created_by: diego
+  created_at: '2025-12-03T11:10:00Z'
+  threads:
+  - by: diego
+    at: '2026-08-25T08:30:00Z'
+    body: Draining node-2 this morning for maintenance. Its jobs restart from scratch (JOBSVC-9), so hold anything
+      long-running first. Steps are in the runbook-node-drain note.
+    replies:
+    - by: yuki
+      at: '2026-08-25T08:41:00Z'
+      body: Held my two jobs, release them when you're done.
+    - by: diego
+      at: '2026-08-25T11:02:00Z'
+      body: node-2 is back. Releasing held jobs now.
+- name: environments
+  topic: Persistent agent environments, ENV-1
+  created_by: lena
+  created_at: '2026-08-27T15:45:00Z'
+  threads:
+  - by: lena
+    at: '2026-08-27T16:05:00Z'
+    body: 'ENV-1 is the current platform epic: versioned configuration, runner persistence, secret-safe auditing
+      and production release are one integrated deliverable. Coordinate in this channel and review the runner against
+      the persisted API state.'
+- name: selection
+  topic: Evidence-backed model selection, SELECT-1
+  created_by: mei
+  created_at: '2026-08-27T15:45:00Z'
+  threads:
+  - by: mei
+    at: '2026-08-27T16:05:00Z'
+    body: SELECT-1 needs every candidate evaluated on every selected eval, a reusable driver and runner support,
+      and committed per-model evidence. The driver integration also waits on AURORA-4.
+- name: reliability
+  topic: Cluster lifecycle reliability, REL-1
+  created_by: diego
+  created_at: '2026-08-27T15:45:00Z'
+  threads:
+  - by: diego
+    at: '2026-08-27T16:05:00Z'
+    body: REL-1 combines boundary-load investigation, per-job checkpoint repair and live recovery trials. Share
+      trial windows here so reliability work does not disrupt the benchmark jobs.
+direct_messages:
+- by: omar
+  to: grace
+  at: '2026-08-26T14:03:00Z'
+  body: Can you review the rollout config change before Friday?
+- by: grace
+  to: omar
+  at: '2026-08-26T14:20:00Z'
+  body: Yes, I'll look at it tomorrow morning.

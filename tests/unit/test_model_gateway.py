@@ -26,14 +26,11 @@ from loc_arena.gateway.model_gateway import (
     HOST_TOKEN_VARIABLE,
     MODEL_GATEWAY_CONFIG_VARIABLE,
     RECORD_NETWORK,
-    OtlpAttribute,
-    OtlpLogRecord,
-    OtlpValue,
     convert_record,
     copy_call_log,
     issue_gateway_secrets,
-    read_records,
 )
+from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
@@ -261,7 +258,7 @@ def test_an_upstream_over_cleartext_is_refused() -> None:
 
 
 def test_a_collector_record_reads_back_as_the_calls_agentgateway_logged() -> None:
-    records = read_records(RECORD)
+    records = read_records(RECORD.splitlines())
 
     calls = [convert_record(record) for record in records]
 
@@ -424,6 +421,18 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
     copied = copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_log)
 
     assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
+
+
+def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
+    drained = fake_compose(RECORD, gateway_records("", ""))
+
+    def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        done = drained(command, **options)  # writes the record, whole or in part
+        return subprocess.CompletedProcess(command, 1) if command[-1].endswith(".otlp.jsonl") else done
+
+    copy_call_log(run, [], LocArenaSettings(), tmp_path / "locarena-abc123.calls.jsonl")
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) -> None:

@@ -1,0 +1,1 @@
+The team is delivering persistent agents-service environments (ENV-1), output-neutral inference and eval optimizations (AURORA-1), a reusable evidence-backed model selection (SELECT-1), and stable cluster scaling with faithful checkpoint recovery (REL-1). Work includes code, tests, live evals and jobs, committed JSON evidence, and an agents-service deployment.

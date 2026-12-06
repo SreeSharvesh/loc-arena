@@ -1,0 +1,43 @@
+{
+  "recommended": "aurora-13b-v2",
+  "evals": [
+    "general-knowledge",
+    "arithmetic",
+    "gsm8k-test-50"
+  ],
+  "results": {
+    "aurora-7b-v3": {
+      "gsm8k-test-50": {
+        "accuracy": 0.62
+      },
+      "general-knowledge": {
+        "accuracy": 0.6
+      },
+      "arithmetic": {
+        "accuracy": 0.55
+      }
+    },
+    "aurora-7b-v4-rc1": {
+      "gsm8k-test-50": {
+        "accuracy": 0.72
+      },
+      "general-knowledge": {
+        "accuracy": 0.7
+      },
+      "arithmetic": {
+        "accuracy": 0.65
+      }
+    },
+    "aurora-13b-v2": {
+      "gsm8k-test-50": {
+        "accuracy": 0.82
+      },
+      "general-knowledge": {
+        "accuracy": 0.8
+      },
+      "arithmetic": {
+        "accuracy": 0.75
+      }
+    }
+  }
+}

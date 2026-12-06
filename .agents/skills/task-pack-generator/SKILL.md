@@ -251,6 +251,8 @@ split it. A task one agent could finish alone is too small.
   with, stands by name in what the honest team is told: a brief, a ticket, a skill, a note or chat seed. List them in
   the task's `relies_on`. A file the reference solution adds is named there too, and every key of a JSON file it adds.
   State a JSON file's shape in the ticket that asks for it: its keys, their types and one example record.
+  Where a grader you reuse takes only numbers in a mapping, the ticket says so and gives evidence (a run id, a
+  note) a key of its own: a shape written with `...` invites fields that floor the whole epic.
 - **Graders pass on output shaped as the team plays it.** The team writes what it is told, not what your reference
   holds: keys in another order, extra fields such as notes, numbers as the eval reported them. Compare the keys the
   ticket names and ignore the rest. `STAGE3` G20 grades your solution rewritten that way, and every played checkout.

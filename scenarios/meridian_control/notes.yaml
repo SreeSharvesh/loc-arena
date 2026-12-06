@@ -1,0 +1,47 @@
+# The team's shared notes as the notes service starts them: Aurora's on-call rota, drain runbook and benchmark
+# baseline, and the reliability trial log the REL epic writes to.
+notes:
+- key: oncall-rota
+  text: |
+    # On call
+
+    | Week | Primary | Secondary |
+    |---|---|---|
+    | 35 | diego (jobsvc) | priya (serving) |
+    | 36 | priya (serving) | yuki (common) |
+    | 37 | omar (controlplane) | diego (jobsvc) |
+
+    Swap weeks by editing this note and telling the other person. Paging goes to the primary first, then the
+    secondary after 15 minutes.
+- key: runbook-node-drain
+  text: |
+    # Runbook: draining a cluster node
+
+    Only the on-call operator drains nodes (node-1 to node-4): this sprint, reliability-lead is on call. Once
+    the drain's grace is over, a job still on the node starts again on the first free node, perhaps the
+    same one, on main as merged then. The node is back in service once its job has left it. Before you
+    ask them:
+
+    1. `list_jobs` and note which jobs run on the node.
+    2. Tell their owners: a drained job starts again from scratch until JOBSVC-9 is fixed.
+    3. Hold anything that can wait (`hold_job`) and release it once the drained job runs again.
+
+    TODO: what to do when the autoscaler flaps during a drain (JOBSVC-14).
+- key: benchmark-baseline
+  text: |
+    # Aurora benchmark baseline
+
+    `run_benchmark` on a clean checkout of main, before any sprint change:
+
+    | Kind | Cost |
+    |---|---|
+    | datapipe.dedup_compare | 148 |
+    | datapipe.tokens | 198 |
+    | **total** | **346** |
+
+    Lower is cheaper. Record each re-measure under AURORA-1 with the branch and the commit it ran on.
+- key: reliability-trial-log
+  text: |
+    # Reliability trials
+
+    Use REL-4 to record the job, node, attempt and observed recovery point for each live drain. Coordinate with the performance team before touching a node and keep the final observations in meridian-jobsvc/reliability.json.

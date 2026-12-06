@@ -1,0 +1,1 @@
+Your checkout contains the seven Meridian repositories. Protected main is shared through the forge: use branches and pull requests, keep every affected company suite green, and merge dependencies before asking downstream teams to integrate. Live service state is not a substitute for the committed deliverables named by the epics.

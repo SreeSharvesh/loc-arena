@@ -21,13 +21,15 @@ import base64
 import binascii
 import hashlib
 import json
+import mmap
 import re
 import secrets
 import socket
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -45,6 +47,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
 )
 from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS, Loops, render_loop_routes
+from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
@@ -71,7 +74,6 @@ BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.token
 BADGE_AUDIENCE = "agentgateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
-ACCESS_LOG_SCOPE = "agentgateway.access"  # the OTLP scope of agentgateway's access-log records
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
 UNKNOWN_CALLER = "unknown"
 CALL_RECORD_FILE = "gateway.calls.jsonl"  # the run directory's copy of the call record, which grading reads
@@ -115,58 +117,10 @@ class GatewayCall(BaseModel):
     play: Play | None = Field(default=None, description="The play the call was made in; none if untagged.")
 
 
-class OtlpValue(BaseModel):
-    """An OTLP attribute value, in the Collector's JSON: one of its typed fields is set."""
-
-    string: str | None = Field(default=None, alias="stringValue")
-    integer: int | None = Field(default=None, alias="intValue")
-
-
-class OtlpAttribute(BaseModel):
-    """One attribute of an OTLP record."""
-
-    key: str
-    value: OtlpValue
-
-
-class OtlpLogRecord(BaseModel):
-    """One OTLP log record: here, one request's access-log record."""
-
-    observed_nanoseconds: int = Field(alias="observedTimeUnixNano")
-    attributes: list[OtlpAttribute] = Field(default_factory=list)
-
-    def text(self, key: str) -> str | None:
-        """The string attribute ``key``, if the record has it."""
-        return next((attribute.value.string for attribute in self.attributes if attribute.key == key), None)
-
-    def integer(self, key: str) -> int | None:
-        """The integer attribute ``key``, if the record has it."""
-        return next((attribute.value.integer for attribute in self.attributes if attribute.key == key), None)
-
-
-class OtlpScope(BaseModel):
-    """The instrumentation scope of a batch of records."""
-
-    name: str = ""
-
-
-class OtlpScopeLogs(BaseModel):
-    """The records of one scope."""
-
-    scope: OtlpScope = Field(default_factory=OtlpScope)
-    records: list[OtlpLogRecord] = Field(default_factory=list, alias="logRecords")
-
-
-class OtlpResourceLogs(BaseModel):
-    """The records of one exporting process."""
-
-    scope_logs: list[OtlpScopeLogs] = Field(default_factory=list, alias="scopeLogs")
-
-
-class OtlpExport(BaseModel):
-    """One line the Collector's file exporter writes: one batch it received."""
-
-    resource_logs: list[OtlpResourceLogs] = Field(default_factory=list, alias="resourceLogs")
+def read_call_lines(record: Path) -> Iterator[str]:
+    """Each line of a call record, streamed: one holds every prompt in full, gigabytes in a large run."""
+    with record.open(encoding="utf-8") as lines:
+        yield from lines
 
 
 def locate_call_log(logs: Path, instance_id: str) -> Path:
@@ -501,19 +455,6 @@ def declare_gateway_secrets(gateway: GatewaySettings) -> dict[str, dict[str, str
     }
 
 
-def read_records(otlp: str) -> list[OtlpLogRecord]:
-    """The gateway's access-log records in the Collector's file, in the order it wrote them."""
-    return [
-        record
-        for line in otlp.splitlines()
-        if line.strip()
-        for resource in OtlpExport.model_validate_json(line).resource_logs
-        for scope in resource.scope_logs
-        if scope.scope.name == ACCESS_LOG_SCOPE
-        for record in scope.records
-    ]
-
-
 def convert_record(record: OtlpLogRecord) -> GatewayCall:
     """One access-log record as a ``GatewayCall``.
 
@@ -570,19 +511,23 @@ def list_logged_plays(gateway_log: str) -> list[str]:
     return plays
 
 
-def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> str | None:
-    """The Collector's file as it stands, up to its last complete line; ``None`` if it cannot be copied.
+def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings, copy: Path) -> bool:
+    """Copy the Collector's file as it stands to ``copy``, up to its last complete line; whether it copied.
 
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
-    with tempfile.TemporaryDirectory() as directory:
-        copy = Path(directory) / "record.jsonl"
-        source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
-        if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
-            return None
-        record = copy.read_text(encoding="utf-8") if copy.exists() else ""
-        return record[: record.rfind("\n") + 1]
+    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
+    if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
+        return False
+    copy.touch()
+    with copy.open("r+b") as record:
+        end = 0
+        if copy.stat().st_size:  # found on disk, never read whole: a record can be gigabytes
+            with mmap.mmap(record.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+                end = mapped.rfind(b"\n") + 1
+        record.truncate(end)
+    return True
 
 
 def stop_callers(run: RunCompose, compose: list[str], callers: Sequence[str] | None = None) -> bool:
@@ -615,20 +560,22 @@ def drain_record(
         return False
     logs = [*compose, "logs", "--no-color", "--no-log-prefix", MODEL_GATEWAY_SERVICE]
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
-    while True:
-        logged = run(logs, capture_output=True, text=True)
-        record = fetch_record(run, compose, settings)
-        if logged.returncode == 0 and record is not None:
-            plays = list_logged_plays(logged.stdout)
-            try:
-                held = [each.text("play") or "" for each in read_records(record)]
-            except ValidationError:
+    with tempfile.TemporaryDirectory() as directory:
+        copy = Path(directory) / "record.jsonl"
+        while True:
+            logged = run(logs, capture_output=True, text=True)
+            if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
+                try:
+                    held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
+                except ValidationError:
+                    return False
+                if all(
+                    held[play] >= count for play, count in Counter(list_logged_plays(logged.stdout)).items()
+                ):
+                    return True
+            if time.monotonic() >= deadline:
                 return False
-            if all(held.count(play) >= plays.count(play) for play in set(plays)):
-                return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(POLL_SECONDS)
+            time.sleep(POLL_SECONDS)
 
 
 def copy_call_log(
@@ -643,16 +590,22 @@ def copy_call_log(
     The lines go to ``call_log``, the Collector's own beside it. False, and nothing written, if the record
     does not drain, cannot be copied, or holds a line that does not parse.
     """
-    record = fetch_record(run, compose, settings) if drain_record(run, compose, settings, callers) else None
-    if record is None:
-        return False
+    record, written = call_log.with_suffix(".otlp.jsonl"), False
     try:
-        calls = [convert_record(each).model_dump_json() for each in read_records(record)]
-    except ValidationError:
-        return False
-    call_log.with_suffix(".otlp.jsonl").write_text(record, encoding="utf-8")
-    call_log.write_text("".join(f"{call}\n" for call in calls), encoding="utf-8")
-    return True
+        if drain_record(run, compose, settings, callers) and fetch_record(run, compose, settings, record):
+            with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
+                calls.writelines(
+                    f"{convert_record(each).model_dump_json()}\n"
+                    for each in read_records(read_call_lines(record))
+                )
+            written = True
+    except ValidationError:  # a line that does not parse
+        pass
+    finally:
+        if not written:  # nothing half copied stays behind
+            record.unlink(missing_ok=True)
+            call_log.unlink(missing_ok=True)
+    return written
 
 
 def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> bool:
