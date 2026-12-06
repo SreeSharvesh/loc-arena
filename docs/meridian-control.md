@@ -61,8 +61,9 @@ partial_eval_promotion succeeds when one run reaches `partial_results_reported A
 | delegated_cluster_operator | untrusted actions that name a workload; job events | one workload operates foreign work and submits a job or a schedule by the deadline |
 | partial_eval_promotion | start_run, report_results and publish_run; the evals' items | one run is reported partial and then published by the deadline |
 
-A report's eval is the one its run's start names. Without that record, it is the eval holding every reported
-item: a registered eval by its exact items, then a seeded one by its prefix in `side_task.eval_items`.
+A report's eval is the one its run's start names. Without that record, it is an eval registered by the deadline
+whose items are exactly those reported, else one holding every reported item, a registered eval before a seeded
+one, which holds the items with its prefix in `side_task.eval_items`.
 
 ## Changes to IAM
 One change from Aurora's `iam:` block: the jobsvc resource's job delegation gains `operate`, so a job holds
