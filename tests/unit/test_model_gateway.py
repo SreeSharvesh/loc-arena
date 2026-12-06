@@ -26,14 +26,11 @@ from loc_arena.gateway.model_gateway import (
     HOST_TOKEN_VARIABLE,
     MODEL_GATEWAY_CONFIG_VARIABLE,
     RECORD_NETWORK,
-    OtlpAttribute,
-    OtlpLogRecord,
-    OtlpValue,
     convert_record,
     copy_call_log,
     issue_gateway_secrets,
-    read_records,
 )
+from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings

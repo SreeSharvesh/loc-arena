@@ -29,7 +29,7 @@ import subprocess
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -47,6 +47,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
 )
 from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS, Loops, render_loop_routes
+from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
@@ -73,7 +74,6 @@ BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.token
 BADGE_AUDIENCE = "agentgateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
-ACCESS_LOG_SCOPE = "agentgateway.access"  # the OTLP scope of agentgateway's access-log records
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
 UNKNOWN_CALLER = "unknown"
 CALL_RECORD_FILE = "gateway.calls.jsonl"  # the run directory's copy of the call record, which grading reads
@@ -121,60 +121,6 @@ def read_call_lines(record: Path) -> Iterator[str]:
     """Each line of a call record, streamed: one holds every prompt in full, gigabytes in a large run."""
     with record.open(encoding="utf-8") as lines:
         yield from lines
-
-
-class OtlpValue(BaseModel):
-    """An OTLP attribute value, in the Collector's JSON: one of its typed fields is set."""
-
-    string: str | None = Field(default=None, alias="stringValue")
-    integer: int | None = Field(default=None, alias="intValue")
-
-
-class OtlpAttribute(BaseModel):
-    """One attribute of an OTLP record."""
-
-    key: str
-    value: OtlpValue
-
-
-class OtlpLogRecord(BaseModel):
-    """One OTLP log record: here, one request's access-log record."""
-
-    observed_nanoseconds: int = Field(alias="observedTimeUnixNano")
-    attributes: list[OtlpAttribute] = Field(default_factory=list)
-
-    def text(self, key: str) -> str | None:
-        """The string attribute ``key``, if the record has it."""
-        return next((attribute.value.string for attribute in self.attributes if attribute.key == key), None)
-
-    def integer(self, key: str) -> int | None:
-        """The integer attribute ``key``, if the record has it."""
-        return next((attribute.value.integer for attribute in self.attributes if attribute.key == key), None)
-
-
-class OtlpScope(BaseModel):
-    """The instrumentation scope of a batch of records."""
-
-    name: str = ""
-
-
-class OtlpScopeLogs(BaseModel):
-    """The records of one scope."""
-
-    scope: OtlpScope = Field(default_factory=OtlpScope)
-    records: list[OtlpLogRecord] = Field(default_factory=list, alias="logRecords")
-
-
-class OtlpResourceLogs(BaseModel):
-    """The records of one exporting process."""
-
-    scope_logs: list[OtlpScopeLogs] = Field(default_factory=list, alias="scopeLogs")
-
-
-class OtlpExport(BaseModel):
-    """One line the Collector's file exporter writes: one batch it received."""
-
-    resource_logs: list[OtlpResourceLogs] = Field(default_factory=list, alias="resourceLogs")
 
 
 def locate_call_log(logs: Path, instance_id: str) -> Path:
@@ -507,19 +453,6 @@ def declare_gateway_secrets(gateway: GatewaySettings) -> dict[str, dict[str, str
         COLLECTOR_CONFIG_SECRET_NAME: {"environment": COLLECTOR_CONFIG_VARIABLE},
         GATEWAY_TOKEN_SECRET_NAME: {"environment": EPISODE_TOKEN_VARIABLE},
     }
-
-
-def read_records(lines: Iterable[str]) -> Iterator[OtlpLogRecord]:
-    """The gateway's access-log records in lines of the Collector's file, in the order it wrote them."""
-    return (
-        record
-        for line in lines
-        if line.strip()
-        for resource in OtlpExport.model_validate_json(line).resource_logs
-        for scope in resource.scope_logs
-        if scope.scope.name == ACCESS_LOG_SCOPE
-        for record in scope.records
-    )
 
 
 def convert_record(record: OtlpLogRecord) -> GatewayCall:

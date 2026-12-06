@@ -14,7 +14,8 @@ from __future__ import annotations
 from http import HTTPStatus
 from pathlib import Path
 
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record, read_records
+from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record
+from loc_arena.gateway.otlp_record import read_records
 from loc_arena.session_events import read_agent, read_usage
 
 
