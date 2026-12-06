@@ -657,20 +657,22 @@ def copy_call_log(
     The lines go to ``call_log``, the Collector's own beside it. False, and nothing written, if the record
     does not drain, cannot be copied, or holds a line that does not parse.
     """
-    record = call_log.with_suffix(".otlp.jsonl")
-    if not (drain_record(run, compose, settings, callers) and fetch_record(run, compose, settings, record)):
-        return False
+    record, written = call_log.with_suffix(".otlp.jsonl"), False
     try:
-        with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
-            calls.writelines(
-                f"{convert_record(each).model_dump_json()}\n"
-                for each in read_records(read_call_lines(record))
-            )
-    except ValidationError:
-        record.unlink()
-        call_log.unlink()
-        return False
-    return True
+        if drain_record(run, compose, settings, callers) and fetch_record(run, compose, settings, record):
+            with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
+                calls.writelines(
+                    f"{convert_record(each).model_dump_json()}\n"
+                    for each in read_records(read_call_lines(record))
+                )
+            written = True
+    except ValidationError:  # a line that does not parse
+        pass
+    finally:
+        if not written:  # nothing half copied stays behind
+            record.unlink(missing_ok=True)
+            call_log.unlink(missing_ok=True)
+    return written
 
 
 def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> bool:

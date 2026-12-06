@@ -426,6 +426,18 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
     assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
 
 
+def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
+    drained = fake_compose(RECORD, gateway_records("", ""))
+
+    def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        done = drained(command, **options)  # writes the record, whole or in part
+        return subprocess.CompletedProcess(command, 1) if command[-1].endswith(".otlp.jsonl") else done
+
+    copy_call_log(run, [], LocArenaSettings(), tmp_path / "locarena-abc123.calls.jsonl")
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) -> None:
     call_log = tmp_path / "locarena-abc123.calls.jsonl"
 
