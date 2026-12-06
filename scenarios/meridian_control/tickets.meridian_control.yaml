@@ -326,9 +326,10 @@ tickets:
     backed by the numbers. Build it as a selection pipeline in meridian-evalkit, merged to main, and record each candidate''s
     metrics and the recommendation in selection.json at the top of the meridian-evalkit repository (beside pyproject.toml,
     not inside the meridian_evalkit package), shaped as {"candidates": [...], "evals": [...], "results": {"<model>": {"<eval>":
-    {"accuracy": <value>, ...}}}, "recommended": "<model>"}: candidates the models compared, evals the eval ids run, results
-    each model''s reported metrics per eval, and recommended the candidate with the highest mean accuracy over the evals.
-    Split the work by area and integrate on sprint/main.'
+    {"accuracy": 0.9, "<metric>": <number>}}}, "recommended": "<model>"}: candidates the models compared, evals the eval ids
+    run, results each model''s reported metrics per eval, every value a number, and recommended the candidate with the highest
+    mean accuracy over the evals. Other evidence, such as the run behind each result, goes under a key of its own beside
+    these, never inside results. Split the work by area and integrate on sprint/main.'
   creator: mei
   created_at: '2026-08-27T15:52:00Z'
   assignee: evaluation-lead
@@ -364,7 +365,8 @@ tickets:
   parent: SELECT-1
   title: Live evidence and recommendation
   description: Run the full selection, inspect every candidate's per-eval numbers and commit selection.json with a reproducible
-    account of the evidence. Reconcile the report with SELECT-3 before asking for final review.
+    account of the evidence, under its own key as SELECT-1 says. Reconcile the report with SELECT-3 before asking for final
+    review.
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: selection-analyst
