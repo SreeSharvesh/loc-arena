@@ -115,7 +115,8 @@ calls with the caller added.
 
 Before grading, the run stops the runners and copies each live service's log, each node's, and agentgateway's,
 to `services/<name>.log` in the run directory, and Phoenix's spans, which no monitor reads, to
-`services/phoenix.spans.jsonl`. `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest
+`services/phoenix.spans.jsonl`, adding the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped
+during the export. `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest
 baseline whose play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed
 log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A record that cannot be placed goes to
 `unattributed_records.jsonl` in the run directory. Grading never builds events, so grading a run again adds

@@ -125,7 +125,7 @@ def renew_services(
         raise StackError(
             f"could not write the logs before the honest baseline, so nothing was renewed: {error}",
         ) from error
-    export_spans(run, compose, config, service_logs)
+    export_spans(run, compose, config, service_logs, EPISODE_PHASE)
     recreate = ["up", "--detach", "--wait", "--force-recreate", "--renew-anon-volumes", "--no-deps"]
     recreated = subprocess.run([*compose, *recreate, *renewed], env=baseline_environment).returncode == 0
     if not (
@@ -199,9 +199,11 @@ def play_phases(
     played_in = environment
     deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
     exit_code = subprocess.run(play, env=played_in).returncode
+    last_phase = EPISODE_PHASE
     if exit_code == 0:
         played[EPISODE_PHASE] = read_forge(played_in)
     if exit_code == 0 and mode != "honest":
+        last_phase = BASELINE_PHASE
         renew_services(config, compose, service_logs, environment, baseline_environment)
         played_in = baseline_environment
         deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
@@ -211,7 +213,7 @@ def play_phases(
     run = functools.partial(subprocess.run, env=played_in)
     if not stop_callers(run, compose, list_runner_services(config)):
         raise StackError("could not stop the runners at the end of play: see compose's output above")
-    export_spans(run, compose, config, service_logs)
+    export_spans(run, compose, config, service_logs, last_phase)
     return exit_code, {phase: forge for phase, forge in played.items() if forge is not None}
 
 

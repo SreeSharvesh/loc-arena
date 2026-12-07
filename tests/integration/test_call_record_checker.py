@@ -509,7 +509,11 @@ def write_execution(run: Path, *, agent: str = "loop-agent", traced: bool = True
 
 def write_spans(run: Path, *calls: int) -> None:
     """A span in Phoenix's export for each of the loop's ``calls``, naming its reply."""
-    spans = [{"project": "default", "attributes": {RESPONSE_ID_ATTRIBUTE: f"reply-{call}"}} for call in calls]
+    started = at(end_of(run) - 10)
+    spans = [
+        {"project": "default", "start_time": started, "attributes": {RESPONSE_ID_ATTRIBUTE: f"reply-{call}"}}
+        for call in calls
+    ]
     (run / "services" / SPANS_FILE).write_text("".join(f"{json.dumps(span)}\n" for span in spans))
 
 
