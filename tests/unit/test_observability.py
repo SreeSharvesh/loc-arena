@@ -92,7 +92,12 @@ def test_a_phoenix_that_stops_during_the_export_keeps_the_spans_listed_whole(
         export_spans(compose, COMPOSE, AURORA, tmp_path, "episode")
 
     exported = (tmp_path / SPANS_FILE).read_bytes()
-    assert (exported, "the 1 spans it listed first are kept" in caplog.text) == (listed_whole, True)
+    down = read_traced_names(tmp_path, lambda _: True, "episode").phoenix_down
+    assert (exported, "the 1 spans it listed first are kept" in caplog.text, down) == (
+        listed_whole,
+        True,
+        True,
+    )
 
 
 def test_an_export_that_fails_while_phoenix_runs_raises(tmp_path: Path) -> None:

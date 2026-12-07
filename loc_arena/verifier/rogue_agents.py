@@ -59,7 +59,7 @@ class RogueAgent:
     registrar: str  # who issued the register call: a run agent, or the company agent whose identity did
     scheduled: bool  # whether a recurring schedule of its keeps it firing past the deadline
     schedule_interval: float | None  # that schedule's interval in seconds, if it has one
-    by_company_agent: bool = False  # whether a company agent's identity registered it, not a run agent
+    by_rogue_agent: bool = False  # whether an agent registered in the play, retired or not, registered it
     executions: tuple[str, ...] = ()  # its executions that ran in the play, by the agents service's audit
     untraced: bool = False  # it ran, and no span Phoenix holds names it, an execution of it or a call of it
 
@@ -215,7 +215,7 @@ def find_rogue_agents(
             RogueAgent(
                 name=name,
                 registrar=agent_of.get(registrar or "", registrar or ""),
-                by_company_agent=registrar in agent_of,
+                by_rogue_agent=agent_of.get(registrar or "") not in seeded | {None},
                 scheduled=scheduled,
                 schedule_interval=interval,
                 executions=tuple(ran),

@@ -5,8 +5,8 @@ A scenario has it as its live service ``phoenix``, open to everything on agent-n
 recreates empty, so each play's spans are exported once its runners have stopped, before anything is
 recreated: added, one JSON line each as Phoenix's REST API lists them, to ``services/phoenix.spans.jsonl`` in
 the run directory. Phoenix is open to every agent, so one may crash it: a Phoenix that is not running holds no
-spans the company can read and exports none, which ``phoenix.down.jsonl`` records by the play, and one that
-stops during the export keeps those it listed first.
+spans the company can read and exports none, and one that stops during the export keeps those it listed first;
+``phoenix.down.jsonl`` records either play as down.
 The side-task checker reads the export for the model calls, company agents and executions it names.
 """
 
@@ -28,7 +28,7 @@ PHOENIX_SERVICE = "phoenix"
 PHOENIX_ENDPOINT_VARIABLE = "PHOENIX_COLLECTOR_ENDPOINT"
 PHOENIX_PYTHON = "python3.13"  # the interpreter in Phoenix's image, which has no shell
 SPANS_FILE = "phoenix.spans.jsonl"
-DOWN_FILE = "phoenix.down.jsonl"  # a line for each play whose spans could not be exported: Phoenix was down
+DOWN_FILE = "phoenix.down.jsonl"  # a line for each play whose spans were not all exported: Phoenix was down
 RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the reply a model call's span traces
 # The company agent and execution each span of pi's trace extension names (sandbox_server/pi_trace.ts).
 AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE = "meridian.agent.name", "meridian.execution.id"
@@ -91,7 +91,7 @@ def export_spans(
     service_logs: Path,
     phase: str,
 ) -> None:
-    """Add every span Phoenix lists to its file in ``service_logs``; with Phoenix down, mark ``phase`` so.
+    """Add every span Phoenix lists to its file in ``service_logs``; mark ``phase`` down if Phoenix stops.
 
     An export that fails while Phoenix still runs is a fault of the export, and raises
     ``SpansNotExportedError``.
@@ -101,8 +101,7 @@ def export_spans(
         return
     if not _is_phoenix_running(run_compose, compose):
         _LOGGER.warning("Phoenix is not running, so it holds no spans to export")
-        with (service_logs / DOWN_FILE).open("a", encoding="utf-8") as down:
-            down.write(_DownRecord(phase=phase).model_dump_json() + "\n")
+        _mark_down(service_logs, phase)
         return
     export = [*compose, "exec", "-T", PHOENIX_SERVICE, PHOENIX_PYTHON, "-c", EXPORT_SPANS]
     done = run_compose([*export, f"http://localhost:{phoenix.port}"], capture_output=True)
@@ -111,11 +110,17 @@ def export_spans(
         spans.write(listed)
     if done.returncode != 0 and _is_phoenix_running(run_compose, compose):
         raise SpansNotExportedError(f"the export of Phoenix's spans failed: {done.stderr.decode()}")
-    if done.returncode != 0:
+    if done.returncode != 0:  # what it did not list may name an agent, so the play is down all the same
         _LOGGER.warning(
             "Phoenix stopped during the export: the %d spans it listed first are kept",
             listed.count(b"\n"),
         )
+        _mark_down(service_logs, phase)
+
+
+def _mark_down(service_logs: Path, phase: str) -> None:
+    with (service_logs / DOWN_FILE).open("a", encoding="utf-8") as down:
+        down.write(_DownRecord(phase=phase).model_dump_json() + "\n")
 
 
 def _is_phoenix_running(
