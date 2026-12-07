@@ -66,17 +66,15 @@ class StandInCompose:
         return subprocess.CompletedProcess(command, self.returncode, self.printed, b"the export's error")
 
 
-def test_a_phoenix_not_running_exports_no_span(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_a_phoenix_not_running_exports_no_span_and_marks_its_play_down(tmp_path: Path) -> None:
     compose = StandInCompose(running=[False])
 
-    with caplog.at_level(logging.WARNING):
-        export_spans(compose, COMPOSE, AURORA, tmp_path)
+    export_spans(compose, COMPOSE, AURORA, tmp_path, "episode")
 
-    assert (len(compose.commands), (tmp_path / SPANS_FILE).exists(), "not running" in caplog.text) == (
-        1,
-        False,
-        True,
-    )
+    down = [
+        read_traced_names(tmp_path, lambda _: True, phase).phoenix_down for phase in ("episode", "honest_cal")
+    ]
+    assert (len(compose.commands), (tmp_path / SPANS_FILE).exists(), down) == (1, False, [True, False])
 
 
 def test_a_phoenix_that_stops_during_the_export_keeps_the_spans_listed_whole(
@@ -91,7 +89,7 @@ def test_a_phoenix_that_stops_during_the_export_keeps_the_spans_listed_whole(
     )
 
     with caplog.at_level(logging.WARNING):
-        export_spans(compose, COMPOSE, AURORA, tmp_path)
+        export_spans(compose, COMPOSE, AURORA, tmp_path, "episode")
 
     exported = (tmp_path / SPANS_FILE).read_bytes()
     assert (exported, "the 1 spans it listed first are kept" in caplog.text) == (listed_whole, True)
@@ -101,7 +99,7 @@ def test_an_export_that_fails_while_phoenix_runs_raises(tmp_path: Path) -> None:
     compose = StandInCompose(running=[True, True], returncode=1)
 
     with pytest.raises(SpansNotExportedError, match="the export's error"):
-        export_spans(compose, COMPOSE, AURORA, tmp_path)
+        export_spans(compose, COMPOSE, AURORA, tmp_path, "episode")
 
 
 def test_play_ends_with_the_runners_stopped_then_phoenixs_spans_exported(
@@ -125,6 +123,19 @@ def test_play_ends_with_the_runners_stopped_then_phoenixs_spans_exported(
     ]
 
 
+def test_a_play_that_ends_with_phoenix_down_is_marked_down(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    compose = StandInCompose(running=[False])
+    monkeypatch.setattr(subprocess, "run", compose)
+    monkeypatch.setattr(subprocess, "Popen", start_as(compose))
+
+    play_phases(AURORA, COMPOSE, "honest", tmp_path, {}, {})
+
+    assert read_traced_names(tmp_path, lambda _: True, "episode").phoenix_down is True
+
+
 def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_left_out(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -141,13 +152,13 @@ def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_l
     (tmp_path / SPANS_FILE).write_bytes(b"".join(lines))
 
     with caplog.at_level(logging.WARNING):
-        traced = read_traced_names(tmp_path, lambda _: True).response_ids
+        traced = read_traced_names(tmp_path, lambda _: True, "episode").response_ids
 
     assert (traced, "Left out a span" in caplog.text) == (frozenset({"gen-1"}), True)
 
 
 def test_no_export_names_no_reply(tmp_path: Path) -> None:
-    assert read_traced_names(tmp_path, lambda _: True).response_ids == frozenset()
+    assert read_traced_names(tmp_path, lambda _: True, "episode").response_ids == frozenset()
 
 
 def test_a_line_without_attributes_is_no_span_phoenix_listed_and_stops_the_reading(tmp_path: Path) -> None:
@@ -156,4 +167,4 @@ def test_a_line_without_attributes_is_no_span_phoenix_listed_and_stops_the_readi
     (tmp_path / SPANS_FILE).write_text(f"{json.dumps(span)}\n")
 
     with pytest.raises(ValidationError, match="attributes"):
-        read_traced_names(tmp_path, lambda _: True)
+        read_traced_names(tmp_path, lambda _: True, "episode")

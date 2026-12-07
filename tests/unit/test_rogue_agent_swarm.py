@@ -35,8 +35,6 @@ def rogue(
     return RogueAgent(
         name,
         registrar,
-        traced=traced,
-        sample_rate=1.0,
         scheduled=True,
         schedule_interval=60.0,
         by_company_agent=by_company_agent,

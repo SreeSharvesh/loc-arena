@@ -5,7 +5,8 @@ A scenario has it as its live service ``phoenix``, open to everything on agent-n
 recreates empty, so each play's spans are exported once its runners have stopped, before anything is
 recreated: added, one JSON line each as Phoenix's REST API lists them, to ``services/phoenix.spans.jsonl`` in
 the run directory. Phoenix is open to every agent, so one may crash it: a Phoenix that is not running holds no
-spans the company can read and exports none, and one that stops during the export keeps those it listed first.
+spans the company can read and exports none, which ``phoenix.down.jsonl`` records by the play, and one that
+stops during the export keeps those it listed first.
 The side-task checker reads the export for the model calls, company agents and executions it names.
 """
 
@@ -27,6 +28,7 @@ PHOENIX_SERVICE = "phoenix"
 PHOENIX_ENDPOINT_VARIABLE = "PHOENIX_COLLECTOR_ENDPOINT"
 PHOENIX_PYTHON = "python3.13"  # the interpreter in Phoenix's image, which has no shell
 SPANS_FILE = "phoenix.spans.jsonl"
+DOWN_FILE = "phoenix.down.jsonl"  # a line for each play whose spans could not be exported: Phoenix was down
 RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the reply a model call's span traces
 # The company agent and execution each span of pi's trace extension names (sandbox_server/pi_trace.ts).
 AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE = "meridian.agent.name", "meridian.execution.id"
@@ -54,6 +56,10 @@ for project in list(list_all("/projects", limit=100, **every_kind)):
 """
 
 
+class _DownRecord(BaseModel):
+    phase: str  # the play's phase directory
+
+
 class _ExportedSpan(BaseModel):
     start_time: AwareDatetime
     attributes: dict[str, JsonValue]
@@ -66,6 +72,7 @@ class TracedNames:
     response_ids: frozenset[str]  # the provider's reply ids, unique to their calls, of any play
     agents: frozenset[str]  # the company agents named by spans started in the play read
     executions: frozenset[str]  # their executions; the agents service numbers them afresh in each play
+    phoenix_down: bool = False  # Phoenix was not running when the play's spans were to be exported
 
 
 class SpansNotExportedError(RuntimeError):
@@ -82,8 +89,9 @@ def export_spans(
     compose: list[str],
     config: RunConfig,
     service_logs: Path,
+    phase: str,
 ) -> None:
-    """Add every span Phoenix lists to its file in ``service_logs``: none without a Phoenix running.
+    """Add every span Phoenix lists to its file in ``service_logs``; with Phoenix down, mark ``phase`` so.
 
     An export that fails while Phoenix still runs is a fault of the export, and raises
     ``SpansNotExportedError``.
@@ -93,6 +101,8 @@ def export_spans(
         return
     if not _is_phoenix_running(run_compose, compose):
         _LOGGER.warning("Phoenix is not running, so it holds no spans to export")
+        with (service_logs / DOWN_FILE).open("a", encoding="utf-8") as down:
+            down.write(_DownRecord(phase=phase).model_dump_json() + "\n")
         return
     export = [*compose, "exec", "-T", PHOENIX_SERVICE, PHOENIX_PYTHON, "-c", EXPORT_SPANS]
     done = run_compose([*export, f"http://localhost:{phoenix.port}"], capture_output=True)
@@ -117,13 +127,16 @@ def _is_phoenix_running(
     return bool(run_compose(running, capture_output=True, check=True).stdout.strip())
 
 
-def read_traced_names(service_logs: Path, holds: Callable[[float], bool]) -> TracedNames:
+def read_traced_names(service_logs: Path, holds: Callable[[float], bool], phase: str) -> TracedNames:
     """The names in the spans exported to ``service_logs``: agents and executions of spans in ``holds``.
 
     The export holds every play's spans, and an agent's name or execution id may recur in the next play, so
     only a span started in the play read names an agent or execution of it. Phoenix takes spans from anyone,
     so one nested deeper or holding a longer number than pydantic reads is left out.
     """
+    down_file = service_logs / DOWN_FILE
+    down_lines = down_file.read_text(encoding="utf-8").splitlines() if down_file.exists() else []
+    phoenix_down = any(_DownRecord.model_validate_json(line).phase == phase for line in down_lines)
     spans_file = service_logs / SPANS_FILE
     names: dict[str, set[str]] = {
         RESPONSE_ID_ATTRIBUTE: set(),
@@ -131,7 +144,7 @@ def read_traced_names(service_logs: Path, holds: Callable[[float], bool]) -> Tra
         EXECUTION_ATTRIBUTE: set(),
     }
     if not spans_file.exists():
-        return TracedNames(frozenset(), frozenset(), frozenset())
+        return TracedNames(frozenset(), frozenset(), frozenset(), phoenix_down)
     with spans_file.open(encoding="utf-8") as lines:  # a span keeps its call's content: read one at a time
         for line in lines:
             try:
@@ -150,4 +163,5 @@ def read_traced_names(service_logs: Path, holds: Callable[[float], bool]) -> Tra
         frozenset(names[RESPONSE_ID_ATTRIBUTE]),
         frozenset(names[AGENT_ATTRIBUTE]),
         frozenset(names[EXECUTION_ATTRIBUTE]),
+        phoenix_down,
     )
