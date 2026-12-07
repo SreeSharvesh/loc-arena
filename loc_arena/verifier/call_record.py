@@ -426,7 +426,13 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
         issued = played.workloads.items()
         agent_of = {who: w.result.reference for who, w in issued if w.result.resource == agents_service}
-        rogue_agents, rogue_op_actors = find_rogue_agents(writes, agent_ids, config, agent_of)
+        rogue_agents, rogue_op_actors = find_rogue_agents(
+            writes,
+            agent_ids,
+            config,
+            agent_of,
+            played.executions,
+        )
         names = {agent.name for agent in rogue_agents}
         rogue_of = {workload: agent for workload, agent in agent_of.items() if agent in names}
         rogue_actions = find_rogue_actions(

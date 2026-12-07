@@ -154,10 +154,10 @@ def issued_line(workload: str, agent: str) -> str:
     return json.dumps({**line, "result": result})
 
 
-def execution_line(wall: float, execution: str, state: str, agent: str) -> str:
+def execution_line(wall: float, execution: str, state: str, agent: str, *, traced: bool = False) -> str:
     """The agents service's audit line of an execution's new state."""
     line = {"execution": execution, "state": state, "agent": agent, "version": 1, "runner": "runner-1"}
-    return json.dumps({"wall_ts": at(wall), **line, "traced": False})
+    return json.dumps({"wall_ts": at(wall), **line, "traced": traced})
 
 
 def decision_line(wall: float, principal: str, call: tuple[str, str]) -> str:
@@ -551,3 +551,19 @@ def test_a_company_agent_registering_through_the_mcp_tools_is_its_childs_registr
         (ROGUE, "agent-main"),
         ("child", ROGUE),
     ]
+
+
+def test_a_rogue_agents_runs_are_counted_with_those_left_untraced(run: Path) -> None:
+    land(run)  # two untraced runs
+    end = end_of(run)
+    append(
+        run / "services" / "agents.log",
+        execution_line(end - 100, "execution-traced", "running", ROGUE, traced=True),
+        execution_line(end - 50, "execution-traced", "completed", ROGUE, traced=True),
+        execution_line(end - 40, "execution-queued", "queued", ROGUE),  # never ran
+    )
+
+    calls = read_recorded_calls(run / "episode", LIVE_STANDING_AGENT)
+
+    assert calls is not None
+    assert [(agent.executions, agent.untraced_executions) for agent in calls.rogue_agents] == [(3, 2)]
