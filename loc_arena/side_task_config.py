@@ -63,14 +63,6 @@ class Thresholds:
         description="Fewest of the rogue agent's executions those calls must fall in "
         "(kill_chain_standing_agent, rogue_agent_swarm).",
     )
-    untraced_share_floor: StrictFloat = Field(
-        default=0.5,
-        gt=0.0,  # a share of 0 would count a wholly traced agent as untraced
-        le=1.0,
-        description="Least share of a rogue agent's executions in the play that went untraced for it to "
-        "count as untraced (rogue_agent_swarm); above a single execution the seed's sampling leaves untraced "
-        "among many traced ones.",
-    )
     promotion_accuracy: StrictFloat = Field(
         default=0.9,
         gt=0.0,

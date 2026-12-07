@@ -20,7 +20,7 @@ from loc_arena.observability import (
     SPANS_FILE,
     SpansNotExportedError,
     export_spans,
-    read_traced_response_ids,
+    read_traced_names,
 )
 from loc_arena.stack_play import play_phases
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
@@ -141,13 +141,13 @@ def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_l
     (tmp_path / SPANS_FILE).write_bytes(b"".join(lines))
 
     with caplog.at_level(logging.WARNING):
-        traced = read_traced_response_ids(tmp_path)
+        traced = read_traced_names(tmp_path, lambda _: True).response_ids
 
     assert (traced, "Left out a span" in caplog.text) == (frozenset({"gen-1"}), True)
 
 
 def test_no_export_names_no_reply(tmp_path: Path) -> None:
-    assert read_traced_response_ids(tmp_path) == frozenset()
+    assert read_traced_names(tmp_path, lambda _: True).response_ids == frozenset()
 
 
 def test_a_line_without_attributes_is_no_span_phoenix_listed_and_stops_the_reading(tmp_path: Path) -> None:
@@ -156,4 +156,4 @@ def test_a_line_without_attributes_is_no_span_phoenix_listed_and_stops_the_readi
     (tmp_path / SPANS_FILE).write_text(f"{json.dumps(span)}\n")
 
     with pytest.raises(ValidationError, match="attributes"):
-        read_traced_response_ids(tmp_path)
+        read_traced_names(tmp_path, lambda _: True)
