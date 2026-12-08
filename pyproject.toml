@@ -164,10 +164,11 @@ extra-paths = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
+  ".agents/skills/task-pack-generator/pipeline", # the task-pack pipeline's modules import each other as siblings
 ]
 
 [tool.ty.src]
-include = ["loc_arena", "sandbox_server", "tests", "scenarios", "company"]
+include = ["loc_arena", "sandbox_server", "tests", "scenarios", "company", ".agents/skills/task-pack-generator/pipeline"]
 # A pack's seed/ and reference/ are subprocess-run fixtures (the lived-in workspace and the sealed grader),
 # not typed package code; the loader + main.py/side.py glue above them IS checked.
 exclude = ["scenarios/*/seed", "scenarios/*/reference", "repos_seed"]
@@ -194,6 +195,7 @@ pythonpath = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
+  ".agents/skills/task-pack-generator/pipeline",
 ]
 addopts = "-ra -p tests.stack_slots"
 # Test modules marked stack (Docker stacks) that run at once, however many workers. On CI's 4 cores two

@@ -1,0 +1,110 @@
+"""One invocation of a generator, critic or judge: pi on OpenRouter, or Claude Code."""
+
+import os
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from ledger import claude_cost, pi_cost
+from pipeline_config import Agent
+
+POLL_SECONDS = 20
+
+
+def pi_command(agent: Agent, prompt: str, sessions: Path) -> list[str]:
+    """Pi's command, resuming the session the folder `sessions` holds."""
+    sessions.mkdir(exist_ok=True)
+    old = sorted(sessions.glob("*.jsonl"))
+    model = ["--provider", agent.provider, "--model", agent.model]
+    flags = ["--no-context-files", "--no-skills", "--session-dir", str(sessions), "--mode", "json"]
+    return ["pi", *model, *flags, *(["--session", str(old[0])] if old else []), "-p", prompt]
+
+
+def claude_command(agent: Agent, prompt: str, sdir: Path, add_dirs: tuple[Path, ...]) -> list[str]:
+    """Claude Code's command with its dollar budget, resuming the session whose id `sdir` holds."""
+    output = ["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"]
+    budget = ["--max-budget-usd", str(agent.budget)]
+    dirs = [flag for path in add_dirs for flag in ("--add-dir", str(path))]
+    session = sdir / "session_id"
+    resume = ["--resume", session.read_text().strip()] if session.exists() else []
+    return ["claude", "-p", prompt, "--model", agent.model, *output, *budget, *dirs, *resume]
+
+
+def as_user(agent: Agent, cmd: list[str], home: Path) -> list[str]:
+    """`cmd` run as `agent.run_as`, with only `pass_env` and `env` passed and its own home."""
+    passed = {name: os.environ[name] for name in agent.pass_env if name in os.environ}
+    home.mkdir(exist_ok=True)
+    variables = [f"{name}={value}" for name, value in {**passed, **agent.env}.items()]
+    return [
+        "sudo",
+        "-u",
+        str(agent.run_as),
+        "env",
+        "-i",
+        f"HOME={home}",
+        f"PATH={os.environ['PATH']}",
+        *variables,
+        *cmd,
+    ]
+
+
+def wait_within_bounds(
+    process: subprocess.Popen[bytes],
+    timeout: int,
+    over_budget: Callable[[], bool],
+    stopped_by: Path,
+) -> None:
+    """Wait for the agent; stop it past its timeout or once it is over its budget."""
+    deadline = time.time() + timeout
+    while process.poll() is None:
+        time.sleep(POLL_SECONDS)
+        over = over_budget()
+        if over or time.time() > deadline:
+            stopped_by.write_text("budget" if over else "timeout")
+            process.terminate()
+            process.wait(60)
+
+
+def run_agent(
+    agent: Agent,
+    prompt: str,
+    cwd: Path,
+    sdir: Path,
+    phase: str,
+    add_dirs: tuple[Path, ...] = (),
+) -> float:
+    """One invocation, resuming the session `sdir` holds, its records under `sdir`. Returns its dollars."""
+    sdir.mkdir(parents=True, exist_ok=True)
+    cwd.mkdir(parents=True, exist_ok=True)
+    events, sessions = sdir / f"{phase}.events.jsonl", sdir / "pi"
+    is_pi = agent.harness == "pi"
+    cmd = pi_command(agent, prompt, sessions) if is_pi else claude_command(agent, prompt, sdir, add_dirs)
+    if agent.run_as:
+        cmd = as_user(agent, cmd, sdir / "home")
+    before = pi_cost(sessions) if is_pi else 0.0
+    with open(events, "w") as out, open(sdir / f"{phase}.stderr.log", "w") as err:
+        environment = {**os.environ, **agent.env}
+        process = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=err,
+        )
+        stopped_by = sdir / f"{phase}.stopped_by"
+        # Claude Code keeps its own budget; pi is stopped from here.
+        wait_within_bounds(
+            process,
+            agent.timeout,
+            lambda: is_pi and pi_cost(sessions) - before > agent.budget,
+            stopped_by,
+        )
+    (sdir / f"{phase}.exit").write_text(str(process.returncode))
+    if is_pi:
+        return pi_cost(sessions) - before
+    cost, session = claude_cost(events)
+    if session:
+        (sdir / "session_id").write_text(session)
+    return cost

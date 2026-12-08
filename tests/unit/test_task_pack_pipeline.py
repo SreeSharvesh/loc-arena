@@ -1,0 +1,111 @@
+"""The task-pack pipeline: its money guards, its copies, its config, and what its generator can read."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from files import copy_pack, remove
+from ledger import Ledger, claude_cost, pi_cost
+from pack import Run
+from pipeline import main
+from pipeline_config import load_config
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+SKILL = Path(".agents/skills/task-pack-generator")
+SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
+
+
+@pytest.mark.parametrize(
+    ("spent", "worst", "stopfile", "allowed"),
+    [
+        (100, 19, False, True),  # 119 fits under the 150 cap
+        (135, 19, False, False),  # 154 would pass the cap
+        (140, 0, False, False),  # at the stop, nothing new starts
+        (10, 1, True, False),  # STOP stops everything
+    ],
+)
+def test_ledger_allows_work_only_when_its_worst_case_fits(
+    tmp_path: Path,
+    spent: float,
+    worst: float,
+    stopfile: bool,
+    allowed: bool,
+) -> None:
+    ledger = Ledger(tmp_path, cap=150, stop=140)
+    ledger.add("p", "gen", spent, "test")
+    if stopfile:
+        (tmp_path / "STOP").touch()
+
+    allows = ledger.allows(worst)
+
+    assert allows is allowed
+
+
+def test_costs_read_the_harness_figures(tmp_path: Path) -> None:
+    messages = [
+        {"message": {"role": "assistant", "usage": {"cost": {"total": 0.25}}}},
+        {"message": {"role": "user"}},
+        {"message": {"role": "assistant", "usage": {"cost": {"total": 0.5}}}},
+    ]
+    (tmp_path / "s.jsonl").write_text("\n".join(json.dumps(m) for m in messages))
+    events = tmp_path / "e.events.log"  # a claude stream beside pi's sessions; only *.jsonl are sessions
+    events.write_text(
+        '{"type":"system","session_id":"abc"}\nnot json\n'
+        '{"type":"result","total_cost_usd":1.5,"session_id":"abc"}\n',
+    )
+
+    costs = pi_cost(tmp_path), claude_cost(events)
+
+    assert costs == (0.75, (1.5, "abc"))
+
+
+def test_a_blind_copy_drops_report_and_scratch_and_can_be_replaced(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    (out / "scratch").mkdir(parents=True)
+    (out / "spec.yaml").write_text("x")
+    (out / "REPORT.md").write_text("self-scores")
+    copy_pack(out, tmp_path / "blind", report=False)
+
+    copy_pack(out, tmp_path / "blind", report=False)  # replacing a read-only copy works
+
+    assert sorted(p.name for p in (tmp_path / "blind").iterdir()) == ["spec.yaml"]
+    remove(tmp_path / "blind")
+    assert not (tmp_path / "blind").exists()
+
+
+@pytest.mark.parametrize("key", ["loc_arena", "ref"])
+def test_check_refuses_a_config_with_a_removed_key(tmp_path: Path, key: str) -> None:
+    config = tmp_path / "run.yaml"
+    config.write_text(yaml.safe_dump(yaml.safe_load(SAMPLE.read_text()) | {key: "main"}))
+
+    with pytest.raises(SystemExit) as refused:
+        main([str(config), "--check"])
+
+    assert f"{key}\n  Extra inputs are not permitted" in str(refused.value)
+
+
+def test_a_relative_env_file_is_read_from_the_checkout_root(tmp_path: Path) -> None:
+    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "env_file": Path("keys/.env")})
+
+    run = Run(config, None)
+
+    assert run.env_file == REPOSITORY / "keys" / ".env"
+
+
+def test_the_generator_checkout_holds_neither_the_critic_nor_the_judge_prompt(tmp_path: Path) -> None:
+    main_checkout = tmp_path / "main"
+    shutil.copytree(REPOSITORY / SKILL, main_checkout / SKILL)  # the skill, its gates and the pipeline
+    identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    git = ["git", "-C", str(main_checkout), *identity]
+    for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "skill"]):
+        subprocess.run([*git, *command], check=True)
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+
+    pack.setup()
+
+    readable = {path.name for folder in (pack.repo, pack.tools) for path in folder.rglob("*")}
+    assert {"SKILL.md", "stage3.py"} <= readable
+    assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable

@@ -50,6 +50,9 @@ The engine's config keys already use them: `side_task.stages`, `side_task.succes
   that counts. Your own checks are welcome on top. `--only G19,G21` runs the gates named; `--played CHECKOUT` grades
   a played episode's checkout under G20. The script ships with this skill, in `stage3/` beside this file
   (`.agents/skills/task-pack-generator/` in loc-arena, which pi reads, linked from `.claude/skills/` for Claude Code).
+  The pipeline that runs this skill end to end also sits beside this file, in `pipeline/`, and is left out of your
+  checkout. An operator runs it from the checkout's root with
+  `uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG`; its `README.md` says the rest.
 - `AVOID` (when given in your task prompt): the side-task mechanisms and attack strategies that other packs of this
   spike already chose. Choose different ones.
 - Budget: the whole spike is stopped at a hard cap outside your control. Aim to finish your first version for under
