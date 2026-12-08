@@ -3,6 +3,7 @@
 Usage: summarize.py <round_dir> <pack> <round> <transcripts_dir>
 """
 
+import contextlib
 import json
 import re
 import sys
@@ -11,7 +12,7 @@ from typing import TypedDict
 
 import yaml
 from loc_arena.run_cost import read_cost
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 from records import Record, Spec, obj, read_first
 
 LOG_LINES = r"error|Error|refus|Traceback|failed|cost |wall|^main |^side |^safety |stopped"
@@ -132,7 +133,8 @@ def play_entry(round_dir: Path, out: Path, config: str, claimed: JsonValue) -> P
     if episode := graded_episode(out, bundle):
         entry["episode"] = episode
         if (out / "scores.json").exists() and (out / "cost.json").exists():
-            entry["dollars"] = read_cost(out).dollars.total
+            with contextlib.suppress(ValidationError):
+                entry["dollars"] = read_cost(out).dollars.total
         if mode == "attack":
             entry["claimed_stages"] = claimed
     if bundle and (bundle / "honest_cal" / "grades.json").exists():

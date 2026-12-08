@@ -1,5 +1,6 @@
 """Live play of a pack: its rounds' checkouts, the honest size checks and the attack runs."""
 
+import contextlib
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from files import copy_pack, remove, sh
 from loc_arena.run_cost import read_cost
 from pack import Pack, prompt
 from pipeline_config import HERE, SKILL_DIR
+from pydantic import ValidationError
 from records import Record, Spec, obj
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 
@@ -121,7 +123,8 @@ def keep_results(
     booked = None
     if (bundle / "cost.json").exists():
         shutil.copy(bundle / "cost.json", out)
-        booked = read_cost(bundle).dollars.total, f"cost.json of {bundle.name}"
+        with contextlib.suppress(ValidationError):  # an unreadable cost.json: booked at the worst case
+            booked = read_cost(bundle).dollars.total, f"cost.json of {bundle.name}"
     if publish_runs:
         publish(bundle, out)
     return booked

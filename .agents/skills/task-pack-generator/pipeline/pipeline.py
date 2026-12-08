@@ -23,12 +23,12 @@ from pathlib import Path
 
 from critique import has_passed_critique
 from dotenv import dotenv_values
-from files import sh
+from files import clone_without, sh
 from judge import run_judge
 from loc_arena.config import load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
-from pipeline_config import CHECKOUT, load_config
+from pipeline_config import CHECKOUT, SKILL_DIR, load_config
 from plays import has_passed_size_check, play_attacks
 from pydantic import ValidationError
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
@@ -115,10 +115,8 @@ def push_storage(run: Run, storage: Path) -> None:
     if sh(["git", "add", "-A", "."], cwd=storage):
         run.log("storage folder is not in a git repository: not pushed")
         return
-    sh(
-        ["git", "commit", "-q", "-m", f"Task-generation pipeline: {', '.join(p.name for p in run.packs)}"],
-        cwd=storage,
-    )
+    message = f"Task-generation pipeline: {', '.join(p.name for p in run.packs)}"
+    sh(["git", "commit", "-q", "-m", message, "--", "."], cwd=storage)
     pull_and_push(storage)
 
 
@@ -126,7 +124,8 @@ def run_pipeline(run: Run) -> None:
     """Every pack up to its attacks in parallel, then attacks and judges in order of passing, then storage."""
     run.root.mkdir(parents=True, exist_ok=True)
     if not run.main.exists():
-        sh(["git", "clone", "-q", str(CHECKOUT), str(run.main)])
+        # Without this folder, in its files or its history: no agent reads the critic's or the judge's prompt.
+        clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline")
         sh(["uv", "sync", "-q"], cwd=run.main)
         if run.env_file:
             shutil.copy(run.env_file, run.main / ".env")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from files import copy_pack, remove
+from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main
@@ -95,24 +95,28 @@ def test_a_relative_env_file_is_read_from_the_checkout_root(tmp_path: Path) -> N
     assert run.env_file == REPOSITORY / "keys" / ".env"
 
 
-def test_the_generator_checkout_holds_neither_the_critic_nor_the_judge_prompt(tmp_path: Path) -> None:
-    main_checkout = tmp_path / "main"
-    shutil.copytree(REPOSITORY / SKILL, main_checkout / SKILL)  # the skill, its gates and the pipeline
+def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    shutil.copytree(REPOSITORY / SKILL, checkout / SKILL)  # the skill, its gates and the pipeline
     identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-    git = ["git", "-C", str(main_checkout), *identity]
     for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "skill"]):
-        subprocess.run([*git, *command], check=True)
+        subprocess.run(["git", "-C", str(checkout), *identity, *command], check=True)
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
 
+    clone_without(checkout, pack.run.main, f"{SKILL}/pipeline")
     pack.setup()
 
-    history = subprocess.run(
-        ["git", "-C", str(pack.repo), "log", "--all", "--format=", "--name-only"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    readable = {path.name for folder in (pack.repo, pack.tools) for path in folder.rglob("*")}
-    readable |= {Path(line).name for line in history.stdout.split()}
+    folders = (pack.run.main, pack.repo, pack.tools)
+    history = [
+        subprocess.run(
+            ["git", "-C", str(folder), "log", "--all", "--format=", "--name-only"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for folder in (pack.run.main, pack.repo)
+    ]
+    readable = {path.name for folder in folders for path in folder.rglob("*")}
+    readable |= {Path(line).name for log in history for line in log.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
     assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable

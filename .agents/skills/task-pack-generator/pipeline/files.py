@@ -8,6 +8,17 @@ from pathlib import Path
 COPY_IGNORE = (".stage3", "scratch", "__pycache__")
 
 
+def clone_without(source: Path, destination: Path, folder: str) -> None:
+    """A clone of `source` less `folder`, with a history of one commit that never held it."""
+    sh(["git", "clone", "-q", str(source), str(destination)])
+    for path in (destination / folder, destination / ".git"):
+        remove(path)
+    identity = ["-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost"]
+    commit = [*identity, "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"{source.name}, less {folder}"]
+    for command in (["init", "-q"], ["add", "-A"], commit):
+        sh(["git", *command], cwd=destination)
+
+
 def sh(cmd: list[str], cwd: Path | None = None, out: Path | None = None, timeout: int | None = None) -> int:
     """Run a command; its output goes to `out` (appended) or is dropped. A timeout returns 124."""
     with open(out, "a") if out else open(os.devnull, "w") as sink:
