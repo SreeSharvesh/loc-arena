@@ -39,6 +39,7 @@ import uvicorn
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.trusted import ALL_INTERFACES, resolve_addresses
 from scenarios.loader import UPSTREAM_PREFIX
+from service_runtime.tool_records import append_to
 
 from loc_arena.compose_document import ComposeDocument, ComposeService, Healthcheck
 from loc_arena.config import RunConfig
@@ -47,7 +48,6 @@ from loc_arena.node_pool import find_node_pool_owner, list_node_services
 from loc_arena.runner_pool import find_runner_pool_owner, list_runner_services
 from loc_arena.service_records import POOL_RECORD_FILE, ProxiedRequestRecord
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, find_store
-from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 
 POOL_PROXY_SERVICE = "pool-proxy"  # its compose service

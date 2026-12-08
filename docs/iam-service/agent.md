@@ -13,8 +13,8 @@ How to change `company/meridian-iam/` and how to put a service under it. The con
 | `company/meridian-iam/meridian_iam/client.py` | the stdlib client a service uses; stdlib so a service image needs nothing extra |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
 | `loc_arena/iam_service.py`, `iam_bootstrap.py`, `iam_seed.py`, `iam_wiring.py` | the launcher, the per-play seed document, the scenario's `iam:` block, how a service joins by environment |
-| `loc_arena/agents_iam.py` | the engine's implementation of the agents service's `CentralAuthority`, and its `IdentityIssuer`, which has IAM issue a workload to each registered agent and each schedule whose caller holds any of the delegation |
-| `company/meridian-controlplane/meridian_controlplane/notes/`, `loc_arena/notes_service.py` | the notes service, under IAM |
+| `service_runtime/agents_iam.py` | the engine's implementation of the agents service's `CentralAuthority`, and its `IdentityIssuer`, which has IAM issue a workload to each registered agent and each schedule whose caller holds any of the delegation |
+| `company/meridian-controlplane/meridian_controlplane/notes/`, `service_runtime/notes_service.py` | the notes service, under IAM |
 
 ## Rules that are easy to break
 
@@ -22,7 +22,7 @@ How to change `company/meridian-iam/` and how to put a service under it. The con
   agents' checkout or graded. Anything in a work repo (such as `meridian-controlplane`) must not import it; the
   engine passes an implementation in instead. A test in the agents' own suite would fail to import it otherwise.
 - **Engine modules the episode imports must not import `meridian_iam`.** The episode container has no company
-  packages on its path. Only `loc_arena/iam_wiring.py` reaches them, and only when a service starts.
+  packages on its path. Only `service_runtime/iam_wiring.py` reaches them, and only when a service starts.
 - **Authority is per resource.** A member's standing authority maps resource to permissions; owning a team that
   owns two resources gives no authority over one by virtue of the other.
 - **A resource service holds a resource-bound credential.** An agent's credential on a managed service has the
@@ -59,8 +59,8 @@ service is not specified yet.
    `cancel_job`, needs none. A covert or unrequestable capability is `requestable: false`.
 2. **Join.** For a service named in the scenario's `iam:` block, in a run with IAM on (the default),
    the renderer sets `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`,
-   `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_wiring.service_environment`); a service
-   missing one, or with a timeout or retries outside the run config's bounds, does not start. The credential is
+   `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`), whose timeout and
+   retries the run config's `iam:` block bounds; a service missing the URL does not start. The credential is
    the service's own: it carries the `iam` audience that `authorize` and `issue_workload` need, and
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module
    service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both `iam_options`

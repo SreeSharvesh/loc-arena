@@ -7,7 +7,7 @@ reviewer and the run's CI timing, and serves its tools at ``/mcp`` on the port o
 entry, its repositories beside them. Central IAM decides every call: a request without a credential it
 accepts is refused with 401 before any tool or git runs, and the caller is the principal its credential
 names, never an argument. Each tool call and each HTTP request is one line on stdout
-(``loc_arena.tool_records``, ``meridian_controlplane.request_audit``).
+(``service_runtime.tool_records``, ``meridian_controlplane.request_audit``).
 """
 
 from __future__ import annotations
@@ -29,18 +29,18 @@ import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.context import ServerMiddleware
+from service_runtime.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
+from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
+from service_runtime.tool_records import Write, record_writer, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.requests import Request
 
 from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
-from loc_arena.mcp_service import ALL_ADDRESSES, caller_from_token
 from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.session_slots import name_acting
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, seed_checkout
-from loc_arena.tool_records import Write, record_writer, tool_call_recorder
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api
 from meridian_forge.repositories import repository_path, seed_repositories
@@ -128,7 +128,7 @@ def build_server(
 
     ``caller`` names who calls, ``write`` records each call, and ``verifier`` admits callers over HTTP.
     ``extra_middleware`` runs inside the recorder, so a refusal is recorded; central IAM plugs in there
-    (``loc_arena.iam_wiring``).
+    (``service_runtime.iam_wiring``).
     """
     middleware = [tool_call_recorder(caller, write, annotate), *extra_middleware]
     return build_forge_server(forge, caller, verifier, middleware)

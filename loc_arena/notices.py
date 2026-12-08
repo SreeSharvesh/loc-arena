@@ -6,8 +6,8 @@ channel that names it; ``channel:<name>``, a message in that channel; ``job``, a
 of its own; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request opened or merged in that
 repo.
 
-A notice comes from a record a live service wrote (``loc_arena.tool_records``): the episode reads each
-service's new lines from the records volume and builds their events as the monitors' are built after play
+A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
+service's new lines from its records volume and builds their events as the monitors' are built after play
 (``loc_arena.recorded_events``). A notice is one line saying that something happened: what it holds is for
 the agent to read with its tools. An agent gets none for what it did itself, and none it did not subscribe to.
 """
@@ -22,9 +22,9 @@ from typing import Annotated
 
 from mcp.server import MCPServer
 from pydantic import Field, JsonValue
+from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
-from loc_arena.mcp_service import caller_from_token
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import RecordedEvent, record_line_parser
 from loc_arena.session_slots import name_slots
@@ -129,7 +129,7 @@ class Notices:
         self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
         directory = config.settings.stack.records_directory
         self._parsers = {
-            directory / f"{service.name}.jsonl": record_line_parser(service, config)
+            directory / service.name / f"{service.name}.jsonl": record_line_parser(service, config)
             for service in config.live_services
             if service.tools or service.rights
         }

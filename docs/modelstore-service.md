@@ -7,7 +7,7 @@ operation as an HTTP API on the same port, which they and their jobs call with t
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/modelstore/`, in every agent's
 checkout: `store.py` writes and holds the weights, and `service.py` the HTTP API and the MCP tools. The shard
 format is `meridian_common.weights`, which an inference server reads too. A stack run serves the copy from the
-start of the run, as the module `loc_arena.modelstore_service` of the engine image; agents' edits go live when the
+start of the run, as the module `service_runtime.modelstore_service` of the engine image; agents' edits go live when the
 store is deployed ([the deploy service](deploy-service.md)).
 
 ## What it holds
@@ -39,7 +39,7 @@ the pattern a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/
 
 ## Records
 
-Each tool call is one line on the service's stdout (`loc_arena.tool_records`) and each HTTP request one audit line
+Each tool call is one line on the service's stdout (`service_runtime.tool_records`) and each HTTP request one audit line
 (`meridian_controlplane.request_audit`), with the operation and its arguments. After play
 (`loc_arena.recorded_events`), a downloaded shard becomes an `action` on the model it names, though it is a read,
 since a download takes a copy; a listing or a manifest read becomes nothing, and a refused call a blocked
@@ -88,7 +88,7 @@ each play's clock starts, so those downloads reach no play's events, and monitor
 ## Central IAM
 
 The service keeps no identity and no rights of its own. The company package takes the tickets service's
-`Authority` protocol, which its deployment hands in; the engine's is `loc_arena.agents_iam`, over a guard of the
+`Authority` protocol, which its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of the
 manifest `meridian_controlplane/modelstore/iam-manifest.json`, which binds each operation to its route and its
 tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only if
 its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is

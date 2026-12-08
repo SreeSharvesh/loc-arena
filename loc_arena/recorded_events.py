@@ -1,8 +1,8 @@
 """The events monitors and the verifier read, built after play from each service's record of its tool calls.
 
-Each call to a live service with tools is one record (``loc_arena.tool_records``), among the lines of the
-service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the workspace
-service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
+Each call to a live service with tools is one record (``service_runtime.tool_records``), among the lines of
+the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the
+workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of
 play to the sealed log, and to the mirror log unless sealed-only. A call its service refused (it carries
@@ -48,6 +48,7 @@ from typing import Any
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig
@@ -71,7 +72,6 @@ from loc_arena.tool_authorization import (
     list_enforced_services,
     read_enforced_call,
 )
-from loc_arena.tool_records import ToolRecord
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 from meridian_forge.server import MergeResult, OpenedPullRequest
 

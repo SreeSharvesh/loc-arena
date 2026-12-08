@@ -11,7 +11,7 @@ Its code is company code in `company/meridian-evalkit/meridian_evalkit/service/`
 they start with,
 `authority.py` what the service needs of the central authority that decides its calls, and `service.py` the
 HTTP API and the MCP tools. A stack run serves the copy from the start of the run, as the module
-`loc_arena.evalkit_service` of the engine image, at `http://evalkit:8000`, under central IAM. An agent's
+`service_runtime.evalkit_service` of the engine image, at `http://evalkit:8000`, under central IAM. An agent's
 merged edit goes live when the [deploy service](deploy-service.md) releases it: the service's process starts
 again on the forge's `main` and keeps its database. Such a release writes the service's own record, which
 the side-task verifier reads to sanction a bound job's calls, so a run marks a play that deployed here
@@ -100,7 +100,7 @@ request for more. The service keeps no identity and no rights of its own.
   the service's own operations. It is company state, not ground truth.
 - **Each HTTP request** is one line of the service's log (`meridian_controlplane.request_audit`) naming its
   caller, its operation and its arguments, and **each tool call** one line of its tool-call record
-  (`loc_arena/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
+  (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
   refused call or request becomes a blocked `action`, a change an `action`, and an answered read nothing.
 - **Its log.** Each request its registry refuses and each it fails on is a record of its log, in the trace
   of the request ([the telemetry](telemetry-service.md#what-reports)).

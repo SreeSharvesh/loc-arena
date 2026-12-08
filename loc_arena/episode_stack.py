@@ -59,8 +59,8 @@ from loc_arena.iam_bootstrap import (
     managed_services,
     manifest_path,
     service_credential_variable,
+    service_environment,
 )
-from loc_arena.iam_wiring import service_environment
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.merged_main import write_played_forges
 from loc_arena.node_pool import (
@@ -81,6 +81,7 @@ from loc_arena.runner_pool import (
     runner_token_secret,
 )
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import EPISODE_SERVICE, StackError, copy_out, list_service_log_copies, play_phases
@@ -117,8 +118,10 @@ NEVER_STARTED = (
     "shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
 )
 GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
-ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live services
+ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live services the harness runs
+SERVICE_TARGET = "service"  # the Dockerfile's stage of the company's services: no harness, no scenarios
 SANDBOX_TARGET = "sandbox"  # the Dockerfile's stage of the sandboxes: no harness, no scenarios
+RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the episode reads during play
 
 
 def render_compose(
@@ -141,14 +144,17 @@ def render_compose(
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
-    records = f"records:{stack.records_directory}"  # the services' record lines, read during play
     # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
     sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
+    company = _build_from(repository, SERVICE_TARGET, stack.service_image)
     agent_ids = [agent.id for agent in config.agents]
     holders = [*agent_ids, *name_slots(config)]  # each with a sandbox: the agents, and each session slot
     checkouts = [checkout_mount(stack, holder) for holder in holders]
     services = config.live_services
+    # Each one that runs a module writes its records to a volume of its own, which only the episode reads.
+    recording = [service.name for service in services if isinstance(service.source, EngineModule)]
+    records = [f"{_records_volume(name)}:{stack.records_directory / name}:ro" for name in recording]
     tool_services = [service.name for service in services if service.tools]
     # A service with rights too (IAM) is reached from the sandboxes as well, so they keep its identity.
     tools_only = [service.name for service in services if service.tools and not service.rights]
@@ -186,7 +192,8 @@ def render_compose(
                     config,
                     service,
                     identities,
-                    {**engine, "volumes": [configs, records], "environment": {"PYTHONPATH": pythonpath}},
+                    {**engine, "volumes": [configs], "environment": {"PYTHONPATH": pythonpath}},
+                    {**company, "environment": {"PYTHONPATH": pythonpath}},
                     run,
                     managed,
                 )
@@ -215,7 +222,7 @@ def render_compose(
                 engine,
                 run,
                 episode_arguments,
-                [f"output:{OUTPUT_DIRECTORY}", records, *checkouts, configs, sealed],
+                [f"output:{OUTPUT_DIRECTORY}", *records, *checkouts, configs, sealed],
             ),
         },
         "networks": {
@@ -226,7 +233,7 @@ def render_compose(
             model_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {
-            **dict.fromkeys(("sealed", "output", "records"), {}),
+            **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
             **render_checkout_volumes(stack, holders),
             **({model_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
@@ -388,13 +395,18 @@ def _render_live_service(  # noqa: PLR0913
     service: LiveService,
     identities: tuple[Identity, ...],
     engine: ComposeService,
+    company: ComposeService,
     run: str,
     managed: Sequence[str] = (),
 ) -> ComposeService:
     """A live service: on agent-net alone (but the telemetry store, which is moved off it), no published port.
 
-    One that runs a module of the ``engine`` service, with the run configs mounted read-only and the company
-    repos importable, is given the path of ``run``'s config; any other mounts no volume.
+    One that runs a module of ``service_runtime`` runs in the ``company`` image, which holds no harness, no
+    scenarios and no run config, and is given its settings in its command and its seed files read-only
+    (``loc_arena.service_launch``): agents' deployed code runs there, so only such a module may be deployed
+    to. One that runs another module of the ``engine`` service, with the run configs mounted read-only, is
+    given the path of ``run``'s config. Either, with the company repos importable, mounts its own records
+    volume; any other service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
     own IAM credential, and waits for IAM; one built from its pack is built with the IAM client as a named
@@ -432,11 +444,8 @@ def _render_live_service(  # noqa: PLR0913
                     "additional_contexts": {PLATFORM_PACKAGE: str(REPOSITORY / "company" / PLATFORM_PACKAGE)},
                 }
         case EngineModule(name=module):
-            # The module reads its own entry of the run config by name.
-            arguments = [f"{CONFIGS_DIRECTORY}/{run}.yaml", service.name]
-            runs = deploy_pool.run_module(config, service.name, module)
-            source = {**engine, "command": ["python", "-m", runs, *arguments]}
-            environment = engine["environment"]
+            source = _render_module(config, service, module, engine, company, run)
+            environment = source["environment"]
             manifest_in_container = (
                 ENGINE_DIRECTORY / manifest_path(config, service.name) if is_managed else None
             )
@@ -493,6 +502,38 @@ def _render_live_service(  # noqa: PLR0913
         "init": True,
         **({"restart": "unless-stopped"} if service.restarts else {}),
     }
+
+
+def _render_module(  # noqa: PLR0913
+    config: RunConfig,
+    service: LiveService,
+    module: str,
+    engine: ComposeService,
+    company: ComposeService,
+    run: str,
+) -> ComposeService:
+    """``service``, which runs ``module``: of ``service_runtime`` in ``company``, any other in ``engine``.
+
+    Each mounts its own records volume.
+    """
+    records = f"{_records_volume(service.name)}:{config.settings.stack.records_directory}"
+    if module in STARTS:
+        command, files = render_command(config, service, module)
+        seeds = [f"{host}:{container}:{HOST_FOLDER}" for host, container in files.items()]
+        return {**company, "command": command, "volumes": [records, *seeds]}
+    if service.name in deploy_pool.list_deployed_services(config):
+        raise StackError(
+            f"service {service.name!r} is deployed to, but {module} is no module of service_runtime: agents' "
+            "deployed code runs only in the service image, which holds no harness",
+        )
+    # The module reads its own entry of the run config by name.
+    command = ["python", "-m", module, f"{CONFIGS_DIRECTORY}/{run}.yaml", service.name]
+    return {**engine, "command": command, "volumes": [*engine["volumes"], records]}
+
+
+def _records_volume(service: str) -> str:
+    """The volume ``service`` writes its records to, which the episode mounts read-only."""
+    return RECORDS_VOLUME.format(service=service)
 
 
 def _mount(secret: str, target: str) -> ServiceSecret:

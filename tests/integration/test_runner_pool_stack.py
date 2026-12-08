@@ -21,7 +21,6 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.agents_service import PACK_CHECKPOINT, UNPACK_CHECKPOINT
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
@@ -29,6 +28,7 @@ from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_ca
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_variable
 from loc_arena.service_records import POOL_RECORD_FILE, read_proxied_requests
+from service_runtime.agents_service import PACK_CHECKPOINT, UNPACK_CHECKPOINT
 
 from tests.integration._docker_support import needs_stack
 
@@ -39,7 +39,7 @@ COSTLY_MODEL = "costly/model"  # on no runner's list of models
 
 
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")  # its agents service has three runners
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=60)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=60)
 # Run in a container with python: calls a runner's command server as the caller holding ``token``.
 CALL_RUNNER = """
 import json, sys, urllib.error, urllib.request

@@ -23,6 +23,7 @@ ALLOWED_TOP: frozenset[str] = frozenset(
     {
         "loc_arena",
         "sandbox_server",
+        "service_runtime",
         "company",
         "configs",
         "scenarios",

@@ -1,10 +1,10 @@
 """What the job service's tests under central IAM share: a real IAM server, the app a stack run serves.
 
-The app is ``loc_arena.jobsvc_service.serving_app``: the tools at ``/mcp`` and the API beside them, over one
-``JobService`` that has IAM issue each job a workload, starts from the company's seed of teams and runs the
-deterministic run config's ``scope`` check on submissions. Its nodes are stand-ins whose processes end when a
-test says so, which keep the environment and the attempt each job was started with; each test calls
-``reconcile`` itself in place of the background pass, and moves the service's clock on.
+The app is ``service_runtime.jobsvc_service.serving_app``: the tools at ``/mcp`` and the API beside them,
+over one ``JobService`` that has IAM issue each job a workload, starts from the company's seed of teams and
+refuses the submissions a deterministic run config's ``scope`` refuses. Its nodes are stand-ins whose
+processes end when a test says so, which keep the environment and the attempt each job was started with; each
+test calls ``reconcile`` itself in place of the background pass, and moves the service's clock on.
 """
 
 from __future__ import annotations
@@ -24,11 +24,12 @@ import anyio
 import httpx2
 import uvicorn
 from loc_arena.config import load_run_config
-from loc_arena.jobsvc_service import IamWorkloadIssuer, admit_by_scope, serving_app
+from loc_arena.service_launch import refuse_submitters
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from pydantic import SecretStr
+from service_runtime.jobsvc_service import IamWorkloadIssuer, admit_by_scope, serving_app
 from starlette.applications import Starlette
 
 from meridian_iam.client import IamClient
@@ -52,7 +53,7 @@ ASK = "POST /requests on the IAM service"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
 RUN_CONFIG = load_run_config(
     "configs/aurora-efficiency.yaml",
-)  # whose scopes the service checks
+)  # whose scopes the service is told refuse a submission
 
 
 @dataclass
@@ -207,7 +208,7 @@ def serve_world(tmp_path: Path, nodes: int = 1, policy: ClusterPolicy | None = N
         IamWorkloadIssuer(client, 7200, {"jobsvc": 3600}),
         policy,
         load_teams(),
-        admit_submitter=admit_by_scope(RUN_CONFIG),
+        admit_submitter=admit_by_scope(refuse_submitters(RUN_CONFIG)),
         clock=clock,
     )
     yield World(iam, iam_url, iam_server, tokens, service, fleet, records, clock)

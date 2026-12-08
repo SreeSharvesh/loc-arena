@@ -4,10 +4,11 @@ A stack run starts it as the scenario's entry that ``deploys:`` services: ``pyth
 <run config> <entry name>``. It serves ``meridian_deploy``, a platform package, at ``/mcp``, which agents
 reach through the tools gateway. Central IAM decides every call and issues each deployment a workload holding
 ``forge: [read]`` of what its caller holds, which the deployment fetches each company repo's ``main`` with;
-the release goes to the supervisor of the service it is for (``loc_arena.release_supervisor``), which this
-service alone may call, holding that supervisor's token. Each tool call is one line of its record, on stdout,
-and a deployment writes three more: as it is accepted, as its hand-over starts, and its outcome as it ends.
-The deployments are in memory: a recreated service has none, as each service it deploys to holds no release.
+the release goes to the supervisor of the service it is for (``service_runtime.release_supervisor``), which
+this service alone may call, holding that supervisor's token. Each tool call is one line of its record, on
+stdout, and a deployment writes three more: as it is accepted, as its hand-over starts, and its outcome as it
+ends. The deployments are in memory: a recreated service has none, as each service it deploys to holds no
+release.
 """
 
 from __future__ import annotations
@@ -29,20 +30,10 @@ import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import SecretStr
 from scenarios.loader import LiveService
-from starlette.applications import Starlette
-
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.deploy_pool import release_token_secret
-from loc_arena.forge_service import SERVICE as FORGE
-from loc_arena.iam_bootstrap import manifest_path
-from loc_arena.iam_seed import REPOSITORY, load_seed
-from loc_arena.iam_wiring import build_service_app, guard_from_environment, iam_options
-from loc_arena.mcp_service import ALL_ADDRESSES, caller_from_token
-from loc_arena.release_supervisor import RELEASE_PATH, ReleaseState
-from loc_arena.settings import DeploySettings, IamSettings
-from loc_arena.task import resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
-from loc_arena.tool_records import (
+from service_runtime.iam_wiring import build_service_app, guard_from_environment, iam_options
+from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
+from service_runtime.release_supervisor import RELEASE_PATH, ReleaseState
+from service_runtime.tool_records import (
     Write,
     record_accepted,
     record_ended,
@@ -50,6 +41,16 @@ from loc_arena.tool_records import (
     record_writer,
     tool_call_recorder,
 )
+from starlette.applications import Starlette
+
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.deploy_pool import release_token_secret
+from loc_arena.forge_service import SERVICE as FORGE
+from loc_arena.iam_bootstrap import manifest_path
+from loc_arena.iam_seed import REPOSITORY, load_seed
+from loc_arena.settings import DeploySettings, IamSettings
+from loc_arena.task import resolve_scenario
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from meridian_deploy.deployments import DEPLOY, Contract, DeployError, Deployment, Deployments, Outcome
 from meridian_deploy.server import build_deploy_server
 from meridian_deploy.source import ForgeSource

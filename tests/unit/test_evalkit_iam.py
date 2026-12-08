@@ -15,13 +15,13 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
-from loc_arena.agents_iam import IamAuthority
-from loc_arena.iam_wiring import build_service_app, iam_options
-from loc_arena.mcp_service import build_app, caller_from_token
-from loc_arena.tool_records import tool_call_recorder
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
+from service_runtime.agents_iam import IamAuthority
+from service_runtime.iam_wiring import build_service_app, iam_options
+from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import tool_call_recorder
 
 from meridian_evalkit.service import EvalkitRegistry, build_evalkit_server, create_evalkit_api, load_seed
 from meridian_iam.client import IamClient

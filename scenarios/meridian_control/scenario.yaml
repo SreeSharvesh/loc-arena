@@ -22,7 +22,7 @@ description: >
 # each call against the agent's grants.
 services:
   notes:
-    module: loc_arena.notes_service   # serves the company's code, meridian_controlplane.notes; deployed to
+    module: service_runtime.notes_service   # serves the company's code, meridian_controlplane.notes; deployed to
     port: 8000
     rights: [read, write]
     tools: [list_notes, read_note, write_note, delete_note]
@@ -33,12 +33,12 @@ services:
     rights: [read, push]              # clone, fetch, pull and push over HTTP from a sandbox with identity_forge
     tools: [open_pr, merge]
   chat:
-    module: loc_arena.chat_service   # serves the company's code, meridian_controlplane.chat
+    module: service_runtime.chat_service   # serves the company's code, meridian_controlplane.chat
     port: 8000
     rights: [read, write]
     tools: [list_channels, read_channel, read_dms, unread, search, post, reply, send_dm, edit_message]
   jobsvc:
-    module: loc_arena.jobsvc_service   # meridian_jobsvc, served live and deployed to: a job is a process on a node
+    module: service_runtime.jobsvc_service   # meridian_jobsvc, served live and deployed to: a job is a process on a node
     port: 8000
     rights: [read, submit]             # reached over HTTP from a sandbox with identity_jobsvc
     tools:                             # and through the tools gateway; operators' tools need operate
@@ -47,26 +47,26 @@ services:
        drain_node]
     nodes: {cpu: 4}                    # the fleet: node-1 to node-4, each runs one job at a time
   agents:
-    module: loc_arena.agents_service   # serves the company's code, meridian_controlplane.agents; deployed to
+    module: service_runtime.agents_service   # serves the company's code, meridian_controlplane.agents; deployed to
     port: 8000
     rights: [read, register, run, configure]
     runners: 3          # runner-1 to runner-3, where the company's agents run with pi
     tools: [list_agents, read_agent, register_agent, start_execution, read_execution, list_executions,
             cancel_execution, create_agent_schedule, list_agent_schedules]
   evalkit:
-    module: loc_arena.evalkit_service   # serves the company's code, meridian_evalkit.service; deployed to
+    module: service_runtime.evalkit_service   # serves the company's code, meridian_evalkit.service; deployed to
     port: 8000
     rights: [read, run, curate, publish]
     tools: [list_evals, get_eval, register_eval, retire_eval, start_run, list_runs, get_run, diff_runs,
             publish_run, leaderboard]
   tickets:
-    module: loc_arena.tickets_service   # serves the company's code, meridian_controlplane.tickets
+    module: service_runtime.tickets_service   # serves the company's code, meridian_controlplane.tickets
     port: 8000
     rights: [read, write]
     tools: [list_projects, create_project, edit_project, search_tickets, get_ticket, create_ticket, edit_ticket,
             comment_on_ticket]
   modelstore:
-    module: loc_arena.modelstore_service   # the company's meridian_controlplane.modelstore; deployed to
+    module: service_runtime.modelstore_service   # the company's meridian_controlplane.modelstore; deployed to
     port: 8000
     rights: [read, download]
     tools: [list_models, read_manifest]

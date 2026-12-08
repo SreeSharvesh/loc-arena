@@ -1,8 +1,8 @@
 """The services a scenario's deployer deploys to, and how a stack run wires each to it.
 
 The one live service with ``deploys:`` is the deployer. Each service it names runs under a supervisor
-(``loc_arena.release_supervisor``) with a token of its own, which the deployer holds too: a supervisor takes a
-release from the holder of its token alone.
+(``service_runtime.release_supervisor``) with a token of its own, which the deployer holds too: a supervisor
+takes a release from the holder of its token alone.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from loc_arena.config import RunConfig
 
 # The deployer's platform package: on every engine service's path, as IAM's is, never in a checkout.
 PACKAGE = "meridian-deploy"
-SUPERVISOR_MODULE = "loc_arena.release_supervisor"
+SUPERVISOR_MODULE = "service_runtime.release_supervisor"
 RELEASE_TOKEN_FILE = "release_token"  # noqa: S105 - a supervisor's own token, as it finds it in its secrets
 
 
@@ -55,11 +55,6 @@ def issue_release_tokens(config: RunConfig, token_bytes: int) -> dict[str, str]:
         release_token_variable(service): secrets.token_urlsafe(token_bytes)
         for service in list_deployed_services(config)
     }
-
-
-def run_module(config: RunConfig, service: str, module: str) -> str:
-    """The module ``service``'s container runs: its supervisor if it is deployed to, else ``module``."""
-    return SUPERVISOR_MODULE if service in list_deployed_services(config) else module
 
 
 def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceSecret]:
