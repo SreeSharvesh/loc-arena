@@ -7,7 +7,7 @@ of its own; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request
 repo.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
-service's new lines from the records volume and builds their events as the monitors' are built after play
+service's new lines from its records volume and builds their events as the monitors' are built after play
 (``loc_arena.recorded_events``). A notice is one line saying that something happened: what it holds is for
 the agent to read with its tools. An agent gets none for what it did itself, and none it did not subscribe to.
 """
@@ -129,7 +129,7 @@ class Notices:
         self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
         directory = config.settings.stack.records_directory
         self._parsers = {
-            directory / f"{service.name}.jsonl": record_line_parser(service, config)
+            directory / service.name / f"{service.name}.jsonl": record_line_parser(service, config)
             for service in config.live_services
             if service.tools or service.rights
         }

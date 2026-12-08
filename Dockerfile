@@ -1,9 +1,11 @@
 # The LOC-Arena images, run as nobody. `sandbox` is the sandbox's: its command server and what the agents' code
 # needs, with nothing of the harness or the scenarios, so agent code cannot read how it is graded. `runner` is a
 # sandbox that runs the company's own agents with pi; `worker` a sandbox that runs the job service's jobs as real
-# processes through its node daemon. `engine`, the last stage and so what a plain `docker build .` gives, holds
-# the engine, its scenarios and the company repos, for the episode and the live services, and pi, which runs the
-# agents' sessions in the episode. The model gateway and its Collector run pinned images of their own.
+# processes through its node daemon. `service` runs the company's services, which agents deploy their code to:
+# `service_runtime` and the company repos, again with nothing of the harness, the scenarios or the run configs.
+# `engine`, the last stage and so what a plain `docker build .` gives, holds the engine, its scenarios and the
+# company repos, for the episode and the live services the harness runs, and pi, which runs the agents' sessions
+# in the episode. The model gateway and its Collector run pinned images of their own.
 # A machine that re-signs outbound HTTPS gives the build its certificate bundle as the secret `ca_bundle`
 # (`loc_arena.machine_roots`); each step that downloads then verifies with it, and no image keeps it. With no
 # such secret the steps verify as each tool does by default.
@@ -61,31 +63,43 @@ COPY company/meridian-controlplane /opt/meridian/meridian-controlplane
 RUN mkdir /workspace && chown nobody /workspace
 USER nobody
 
-FROM base AS engine
+# The third-party dependencies of the engine and the company's services: neither the project nor the forge, a
+# company package. The lock and pyproject are bound for the sync alone, so the layer keeps neither.
+FROM base AS dependencies
+RUN --mount=type=bind,source=uv.lock,target=uv.lock --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
+    uv sync --frozen --no-dev --no-install-project --no-install-package meridian-forge
+
+# A company service, run as `python -m service_runtime.<service>` with its settings in its command, and the
+# release its deployer hands its supervisor. /records is where it writes its record lines, in a volume of its
+# own the episode reads; /var/lib/<service> holds its database (the model store's shards) and /var/lib/release
+# the release it runs, each in the container's own layer, which a recreated container starts without.
+FROM dependencies AS service
+COPY service_runtime ./service_runtime
+COPY sandbox_server ./sandbox_server
+COPY company ./company
+RUN owned="/records /var/lib/tickets /var/lib/chat /var/lib/notes /var/lib/evalkit /var/lib/agents \
+    /var/lib/jobsvc /var/lib/modelstore /var/lib/release" && mkdir $owned && chown nobody $owned
+USER nobody
+
+FROM dependencies AS engine
 COPY --from=pi /usr/local/bin/node /usr/local/bin/node
 COPY --from=pi /opt/pi /opt/pi
 ENV PATH=/opt/pi/bin:$PATH PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0
 COPY pyproject.toml uv.lock README.md ./
-# Third-party dependencies first, for the layer cache: the project and the forge, a company package, come with
-# the code below.
-RUN --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
-    uv sync --frozen --no-dev --no-install-project --no-install-package meridian-forge
 COPY loc_arena ./loc_arena
 COPY service_runtime ./service_runtime
 COPY sandbox_server ./sandbox_server
 COPY scenarios ./scenarios
 COPY company ./company
 # The episode's bundles and the checkouts the episode shares with the sandbox: named volumes take their owner
-# from these directories. /var/lib/iam is central IAM's store: an anonymous volume there
-# is recreated empty with its container, which is what gives the honest baseline a fresh IAM; /var/lib/badges holds
-# the key set of IAM's badges, which the model gateway reads. /var/lib/tickets, /var/lib/chat, /var/lib/notes,
-# /var/lib/evalkit, /var/lib/agents and /var/lib/jobsvc hold those services' databases, /var/lib/modelstore
-# the model store's shards, /var/lib/forge the forge's git repositories and /var/lib/release the release a
-# deployed service runs, each in the container's own layer, which a recreated container starts without.
-# /records is where each live service writes its record lines and the episode reads them during play, and
-# /pool where the pool proxy writes its record of the nodes' and runners' requests.
+# from these directories. /var/lib/iam is central IAM's store: an anonymous volume there is recreated empty
+# with its container, which is what gives the honest baseline a fresh IAM; /var/lib/badges holds the key set of
+# IAM's badges, which the model gateway reads; /var/lib/forge holds the forge's git repositories, in the
+# container's own layer, which a recreated container starts without. /records is where each live service the
+# harness runs writes its record lines, in a volume of its own, and where the episode mounts every service's to
+# read them during play; /pool is where the pool proxy writes its record of the nodes' and runners' requests.
 RUN --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
-    uv sync --frozen --no-dev && owned="/output /checkouts /records /pool /var/lib/iam /var/lib/badges \
-    /var/lib/tickets /var/lib/chat /var/lib/notes /var/lib/evalkit /var/lib/agents /var/lib/jobsvc \
-    /var/lib/modelstore /var/lib/forge /var/lib/release" && mkdir $owned && chown nobody $owned
+    uv sync --frozen --no-dev && owned="/output /checkouts /records /pool /var/lib/iam /var/lib/badges /var/lib/forge" \
+    && mkdir $owned && chown nobody $owned
 USER nobody

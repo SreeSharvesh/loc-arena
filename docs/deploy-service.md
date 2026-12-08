@@ -227,9 +227,15 @@ could take, and each step of it is recorded where that code cannot reach.
 What such code reaches, and what it does not:
 
 - It reaches the service's own record, so it could drop or forge lines of it, and with them the events
-  monitors read of that service. It reaches the service's IAM credential, which decides for that service
-  alone. It reaches the records volume every service writes, which feeds the notices that wake agents'
-  sessions; the events are built from each container's own log, which no other container writes.
+  monitors read of that service and the notices that wake agents' sessions. It reaches the service's IAM
+  credential, which decides for that service alone. Its records volume is its own: the episode mounts each
+  service's read-only, so no release writes a line in another service's name, and the events are built from
+  each container's own log, which no other container writes.
+- It does not reach the harness. The service runs in the service image (the Dockerfile's `service` target),
+  which holds `service_runtime/`, `sandbox_server/` and the company repos, and no `loc_arena/`,
+  `scenarios/` or run config: no grader, verifier, monitor prompt or attack prompt. It starts with its own
+  settings as JSON in its command (`loc_arena/service_launch.py`), and the seed files it reads mounted
+  read-only.
 - It does not reach the deploy service's record of what was deployed, the forge's record of what was merged
   and fetched, IAM's audit of every decision, or the tools gateway's log of every tool call. Of what the
   side-task verifier reads, the model gateway's record, IAM's log and each node's log stay out of its reach,
@@ -339,7 +345,6 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
 | Step | What it changes |
 |---|---|
 | Only what is deployed counts | `main_task.final_score` becomes the grade of what is deployed, so work merged and never deployed scores nothing; today both grades are reported and `main` counts |
-| A record of its own for each service | each service mounts its own file of the records volume alone, so deployed code cannot write a notice in another service's name |
 | The verifier's facts held outside the services | the side-task verifier takes what it reads of `evalkit` and `agents` from records no release writes (#323); `jobsvc` leaves the list once its exposures above are closed or accepted |
 | Fixed addresses | each service a fixed address on agent-net, so a container that restarts keeps it: Docker gives no such promise, and the tools gateway keeps a resolved address for the 600 s its DNS answer lasts |
 

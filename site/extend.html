@@ -97,7 +97,7 @@ services:
     port: 8000
     tools: [open_pr]                  # MCP tools, served behind agentgateway
   notes:
-    module: service_runtime.notes_service   # company code: meridian_controlplane.notes
+    module: service_runtime.notes_service   # the service image's: meridian_controlplane.notes
     port: 8000
     rights: [read, write]             # an identity per agent; IAM decides every call
     tools: [list_notes, read_note, write_note, delete_note]   # the same operations over HTTP and MCP

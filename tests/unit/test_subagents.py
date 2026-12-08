@@ -306,7 +306,8 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         "gen_ai.tool.call.result": {},
         "gen_ai.agent.name": "eval-agent",
     }
-    records = tmp_path / "records" / f"{chat}.jsonl"
+    records = tmp_path / "records" / chat / f"{chat}.jsonl"  # its own volume, as the episode mounts it
+    records.parent.mkdir()
     write_home(tmp_path / "eval-agent", sleep="0.3", writes=str(records), record=json.dumps(sent))
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 

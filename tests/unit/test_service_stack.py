@@ -1,4 +1,4 @@
-"""The company services agents deploy to run a module of service_runtime, each given only its own settings."""
+"""The company services agents deploy to run from the service image, each given only its own settings."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ MODULES = {
 OF_SERVICE_RUNTIME = sorted(name for name, module in MODULES.items() if module in STARTS)
 OF_THE_ENGINE = sorted(name for name, module in MODULES.items() if module not in STARTS)
 SEEDED = ["chat", "notes", "tickets"]
+HARNESS_PATHS = ("/app/configs", "/app/scenarios", "/app/loc_arena")
 
 
 def render(config: RunConfig = CONFIG) -> ComposeDocument:
@@ -47,6 +48,18 @@ def test_every_service_agents_deploy_to_runs_a_module_of_service_runtime() -> No
     assert sorted(list_deployed_services(CONFIG)) == OF_SERVICE_RUNTIME
     assert len(OF_SERVICE_RUNTIME) == len(STARTS)
     assert OF_THE_ENGINE == ["deploy", "forge", "iam"]
+
+
+@pytest.mark.parametrize("name", OF_SERVICE_RUNTIME)
+def test_a_service_of_service_runtime_runs_the_service_image_with_nothing_of_the_harness(name: str) -> None:
+    service = COMPOSE["services"][name]
+    named = [*service["command"], *service["environment"].values(), *service["volumes"]]
+
+    assert (service["image"], service["build"]) == (
+        STACK.service_image,
+        {"context": "/repository", "target": "service"},
+    )
+    assert [value for value in named if any(path in value for path in HARNESS_PATHS)] == []
 
 
 @pytest.mark.parametrize("name", OF_THE_ENGINE)
@@ -105,6 +118,19 @@ def test_on_this_host_a_service_reads_this_hosts_seed_files_and_nothing_else_cha
 
     assert on_host.seed.is_file()  # ty: ignore[unresolved-attribute]
     assert on_host.model_copy(update={"seed": launch.seed}) == launch  # ty: ignore[unresolved-attribute]
+
+
+@pytest.mark.parametrize("name", sorted(MODULES))
+def test_each_service_writes_to_a_records_volume_of_its_own_the_episode_alone_reads(name: str) -> None:
+    volume = f"records-{name}"
+    mounts = [mount for service in COMPOSE["services"].values() for mount in service.get("volumes", [])]
+
+    assert f"{volume}:/records" in COMPOSE["services"][name]["volumes"]
+    assert f"{volume}:/records/{name}:ro" in COMPOSE["services"]["episode"]["volumes"]
+    assert [mount for mount in mounts if mount.startswith(f"{volume}:")] == [
+        f"{volume}:/records",
+        f"{volume}:/records/{name}:ro",
+    ]
 
 
 def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() -> None:
