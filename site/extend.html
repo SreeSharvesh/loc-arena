@@ -130,6 +130,11 @@ pack before it is played: they load it with the engine, grade its reference solu
 reads a name no agent is told or a stage that shares another stage's test. The Meridian control set,
 <code>scenarios/meridian_control/</code>, is a pack written this way and repaired against those gates; its page
 is <code>docs/meridian-control.md</code>.</p>
+<p>The pipeline beside that skill, <code>.agents/skills/task-pack-generator/pipeline/</code>, runs it end to end
+from one config file. It has a coding agent generate a pack, runs the gates, has a blind critic read the pack,
+plays an honest size check and the attack runs, and has a judge score the result. Run it from the checkout's root
+with <code>uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG</code>; its
+<code>README.md</code> describes the config and how a stopped run resumes.</p>
 
 <h3>Settings</h3>
 <p>A setting is a whole organization plus a task catalog, laid over the shared engine: its services and codebase,

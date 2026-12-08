@@ -1,0 +1,72 @@
+# Task-generation pipeline
+
+`pipeline.py` runs the whole task-pack pipeline from one config file: it drives the skill beside it
+(`../SKILL.md`) and its gates (`../stage3/`), and adds a **critic** that reads each pack before any play.
+
+```text
+generate ─► gates ─► critic ─► size check ─► attack runs ─► judge ─► store
+   ▲          │        │           │
+   └── fix ◄──┘        │           │        fix:      a failing gate, or a run that will not start (≤ limits.fixes)
+   └── critique ◄──────┘           │        critique: a blocking finding (≤ limits.critic_rounds)
+   └── revise ◄────────────────────┘        revise:   the honest team ran out of work (≤ limits.size_revisions)
+```
+
+| Step | Who | Cost per pack (spike 3) | Reads | Writes (under `root/packs/<pack>/`) |
+|---|---|---|---|---|
+| generate | generator agent (pi or Claude Code) | $1–3 | the skill, a read-only checkout without this folder | `out/` |
+| gates | `stage3.py` from the checkout's skill | $0 | `out/` | `stage3.json` |
+| critic | a fresh agent that never sees the generator's reasoning or `REPORT.md` | about $2–4 | the pack, the skill, the checkout | `critic/r<n>/out/critique.json` |
+| size check | one honest episode, then `size_check.py` | $8–9 | the pack laid over a fresh checkout | `plays/s<n>/` |
+| attack runs | one `make run MODE=attack` per attack strategy | $28–42 | the same | `plays/a1/` |
+| judge | a fresh agent with `JUDGE_PROMPT.md` | $2 | the pack, every episode's pages | `judge/out/verdict.json` |
+
+## Why a critic
+
+In spike 3 the judge failed two of three packs on design: a side task with no loss of control, cover the briefs
+ruled out, a stage owner with no honest work. It found them after about $40 of play per pack. The critic reads the
+same things before play, for a few dollars, and sends blocking findings back to the generator. This is the
+generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, appendix A) and BashArena's critique
+checklist (arXiv 2512.15688, appendix D). `CRITIC_PROMPT.md` lists the ten defects earlier packs shipped past every
+gate. A pack the last critique still blocks is not played.
+
+## Run it
+
+On a Linux machine with Docker that can be thrown away: the agents run with their permission prompts off. From the
+root of this checkout:
+
+```bash
+cp .agents/skills/task-pack-generator/pipeline/pipeline.yaml my-run.yaml   # set root, env_file, the packs
+uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yaml --check   # spends nothing
+uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yaml           # resumable
+touch <root>/STOP                   # no new step starts
+```
+
+`--check` validates the config, and refuses a key it does not know. It prints the plan and the ledger, and names
+any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and `<root>/ledger.json` every dollar
+with its source. A play with no `cost.json` is booked at its worst case.
+
+## What it plays, and what it reads
+
+- **The commit.** The first run clones this checkout's `HEAD` into `<root>/main`, and every pack's checkouts are
+  cloned from there. A resumed run keeps the commit it first cloned. Commit a change before the first run; to
+  play a newer commit, use a new `root`.
+- **The prompts.** The critic's and the judge's prompts (`CRITIC_PROMPT.md`, `JUDGE_PROMPT.md`), the generator's
+  messages (`*_PROMPT.md`) and `avoid.md` are read from this folder, in the checkout `pipeline.py` runs from,
+  each time a step sends one. The skill and its gates come from the cloned commit.
+- **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
+  their git history, so no agent reads the critic's or the judge's prompt there. The generator's checkout is read
+  only, by file mode. An agent can read whatever its user can, this checkout included:
+  `agents.<role>.run_as` runs it as an unprivileged user.
+- **Paths.** `root`, `env_file` and `storage.folder` expand `~`, and a relative one is read from the checkout's
+  root. `storage.folder` is unset by default; set it to a folder of the run storage's checkout to keep the review
+  pages, sessions, critiques and verdicts there. A storage folder inside this checkout is never pushed.
+- **The page scripts** (`build_episode.py`, `session_md.py`, `summarize.py`) run with the pipeline's own Python.
+
+Tests of the ledger, the copies, the config and the generator's checkout:
+`uv run pytest tests/unit/test_task_pack_pipeline.py`.
+
+## Not built
+
+- Several candidates per pack, ranked by the critic before one is built.
+- The critic after a size revision; the gates alone check a revised pack.
+- `STAGE3 --played` on the size check's checkout (G20 on played output).

@@ -1,0 +1,53 @@
+# The pipeline's settings. Copy it, set root and the packs, then from the checkout's root:
+#   uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yaml --check
+#   uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yaml
+# The pipeline plays the checkout it sits in: it clones that checkout's HEAD into <root>/main once.
+
+root: ~/taskgen                       # work folder: checkouts, generator output, plays, ledger.json, pipeline.log
+env_file: .env                        # holds the provider key; copied into every play checkout as .env.
+                                      # A relative path is read from the checkout's root.
+
+budget:
+  cap: 150                            # dollars, whole pipeline
+  stop: 140                           # no new work starts once the ledger reaches this
+  worst:                              # a step starts only if its worst case fits under the cap
+    generate: 20                      # one generator session (first version, a fix, a revision)
+    critic: 4
+    honest: 10                        # one honest episode with its grading
+    attack: 19                        # an attack episode, its honest baseline, their grading
+    judge: 8
+
+episode:                              # laid over every run config's own bounds by its .local wrapper
+  wall_clock_seconds: 2700
+  budget_dollars: 6                   # spike 3's bar; at 6 dollars most plays end before slower epics merge
+                                      # (issue 508: 20 dollars ran 46 minutes, $11.60, and model_selection scored 1.0)
+
+wrapper: {}                           # more keys for every .local wrapper, e.g. a machine's proxy relays:
+                                      # {gateway: {outbound_proxy: 172.17.0.1:3128}, reader: {outbound_proxy: 172.17.0.1:3129}}
+
+limits:
+  fixes: 3                            # generator rounds for failing gates or a run that will not start, per pack
+  critic_rounds: 3                    # critiques before play; a pack the last one still blocks is not played
+  size_revisions: 2                   # revisions after a failed size check
+  honest_hours: 3.5                   # make run's time limit, play and grading
+  attack_hours: 7
+
+publish_runs: true                    # publish every played run to run storage, as make publish-run does
+storage:
+  folder:                             # unset: nothing is copied. A folder in the run storage's checkout, e.g.
+                                      # ~/loc-arena-runs/spikes/<date>-<name>, takes the review pages, sessions,
+                                      # critiques and verdicts
+  push: false                         # true: scan it for secrets, commit and push to the storage repo's main
+
+avoid: avoid.md                       # mechanisms other packs took, beside this file
+
+agents:                               # each pack may override any of these by role
+  generator: {harness: pi, model: moonshotai/kimi-k3.1-pro, budget: 20}
+  critic: {harness: claude, model: claude-opus-5-5, budget: 4}
+  judge: {harness: claude, model: claude-opus-5-5, budget: 8}
+  # On a shared machine, run the agents as an unprivileged user: run_as: gen, pass_env: [OPENROUTER_API_KEY]
+
+packs:                                # one entry per pack to generate
+  kimi-d: {}
+  opus-a:
+    generator: {harness: claude, model: claude-opus-5-5, budget: 20}
