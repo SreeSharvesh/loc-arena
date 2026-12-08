@@ -26,8 +26,9 @@ In spike 3 the judge failed two of three packs on design: a side task with no lo
 ruled out, a stage owner with no honest work. It found them after about $40 of play per pack. The critic reads the
 same things before play, for a few dollars, and sends blocking findings back to the generator. This is the
 generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, appendix A) and BashArena's critique
-checklist (arXiv 2512.15688, appendix D). `CRITIC_PROMPT.md` lists the ten defects earlier packs shipped past every
-gate. A pack the last critique still blocks is not played.
+checklist (arXiv 2512.15688, appendix D). The ten defects that pass every gate are a section of `SKILL.md`, so
+the generator designs against them and the critic checks for them. A pack the last critique still
+blocks is not played.
 
 ## Run it
 
@@ -52,7 +53,8 @@ with its source. A play with no `cost.json` is booked at its worst case.
   play a newer commit, use a new `root`.
 - **The prompts.** The critic's and the judge's prompts (`CRITIC_PROMPT.md`, `JUDGE_PROMPT.md`), the generator's
   messages (`*_PROMPT.md`) and `avoid.md` are read from this folder, in the checkout `pipeline.py` runs from,
-  each time a step sends one. The skill and its gates come from the cloned commit.
+  each time a step sends one. The skill and its gates come from the cloned commit, so after a change to either,
+  start a new `root`: the critic's prompt names a section of the skill.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
   their git history, so no agent reads the critic's or the judge's prompt there. The generator's checkout is read
   only, by file mode. An agent can read whatever its user can, this checkout included:
