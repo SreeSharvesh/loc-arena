@@ -224,7 +224,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from loc_arena.config import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
-from loc_arena.sandbox import SandboxError, connect_sandboxes, token_secret_name
+from loc_arena.sandbox import connect_sandboxes, token_secret_name
+from service_runtime.sandbox_client import SandboxError
 from sandbox_server.wire import CommandRequest
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}
@@ -828,8 +829,7 @@ def write_command(script: str, values: dict[str, Any]) -> str:
 def find_host_address(read_in_gateway: Callable[[str], str], egress_gateway: str | None) -> str:
     """This host's address as a container with a route out reaches it.
 
-    On Docker Desktop that is host.docker.internal, which forwards to the Mac; on Linux, where that name does
-    not resolve, it is the host's address on egress-net.
+    On Docker Desktop, host.docker.internal, which forwards to the Mac; on Linux, egress-net's gateway.
     """
     address = read_in_gateway("host.docker.internal") or egress_gateway
     if address is None:

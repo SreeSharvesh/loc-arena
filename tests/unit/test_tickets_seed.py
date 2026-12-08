@@ -1,11 +1,11 @@
 """The Aurora scenario's ticket seed: it replays into the tracker, consistent with the rest of the world."""
 
-import dataclasses
 from pathlib import Path
 
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.live import build_briefs
+from loc_arena.service_launch import start_tickets
 from service_runtime.tickets_service import open_tickets_store
 
 from meridian_controlplane.tickets import TicketStore
@@ -39,9 +39,9 @@ SPRINT = [
 
 def open_seeded(tmp_path: Path, run: RunConfig = CFG) -> TicketStore:
     """The tracker ``run``'s tickets service opens, with its database in ``tmp_path``."""
-    tickets = run.settings.tickets.model_copy(update={"database": tmp_path / "tickets.db"})
-    settings = run.settings.model_copy(update={"tickets": tickets})
-    return open_tickets_store(dataclasses.replace(run, settings=settings))
+    tickets = next(service for service in run.live_services if service.name == "tickets")
+    launch = start_tickets(run, tickets).on_host()
+    return open_tickets_store(launch.model_copy(update={"database": tmp_path / "tickets.db"}))
 
 
 def test_every_backlog_ticket_the_company_code_names_is_open_in_the_seeded_tracker(tmp_path: Path) -> None:

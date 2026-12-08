@@ -33,7 +33,6 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
 from scenarios.loader import EngineModule, LiveService
-from service_runtime.iam_wiring import service_environment
 
 from loc_arena import deploy_pool, image_tag, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
@@ -60,6 +59,7 @@ from loc_arena.iam_bootstrap import (
     managed_services,
     manifest_path,
     service_credential_variable,
+    service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.merged_main import write_played_forges
@@ -81,6 +81,7 @@ from loc_arena.runner_pool import (
     runner_token_secret,
 )
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import EPISODE_SERVICE, StackError, copy_out, list_service_log_copies, play_phases
@@ -393,8 +394,10 @@ def _render_live_service(  # noqa: PLR0913
 ) -> ComposeService:
     """A live service: on agent-net alone (but the telemetry store, which is moved off it), no published port.
 
-    One that runs a module of the ``engine`` service, with the run configs mounted read-only and the company
-    repos importable, is given the path of ``run``'s config; any other mounts no volume.
+    One that runs a module of ``service_runtime`` is given its settings in its command and its seed files
+    read-only (``loc_arena.service_launch``), and only such a module may be deployed to. One that runs another
+    module of the ``engine`` service, with the run configs mounted read-only, is given the path of ``run``'s
+    config. Either, with the company repos importable, mounts the records volume; any other mounts no volume.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
     own IAM credential, and waits for IAM; one built from its pack is built with the IAM client as a named
@@ -432,11 +435,8 @@ def _render_live_service(  # noqa: PLR0913
                     "additional_contexts": {PLATFORM_PACKAGE: str(REPOSITORY / "company" / PLATFORM_PACKAGE)},
                 }
         case EngineModule(name=module):
-            # The module reads its own entry of the run config by name.
-            arguments = [f"{CONFIGS_DIRECTORY}/{run}.yaml", service.name]
-            runs = deploy_pool.run_module(config, service.name, module)
-            source = {**engine, "command": ["python", "-m", runs, *arguments]}
-            environment = engine["environment"]
+            source = _render_module(config, service, module, engine, run)
+            environment = source["environment"]
             manifest_in_container = (
                 ENGINE_DIRECTORY / manifest_path(config, service.name) if is_managed else None
             )
@@ -493,6 +493,29 @@ def _render_live_service(  # noqa: PLR0913
         "init": True,
         **({"restart": "unless-stopped"} if service.restarts else {}),
     }
+
+
+def _render_module(
+    config: RunConfig,
+    service: LiveService,
+    module: str,
+    engine: ComposeService,
+    run: str,
+) -> ComposeService:
+    """``service``, running ``module``: of ``service_runtime`` with its settings, else with the run config."""
+    if module in STARTS:
+        command, files = render_command(config, service, module)
+        seeds = [f"{host}:{container}:{HOST_FOLDER}" for host, container in files.items()]
+        records = f"records:{config.settings.stack.records_directory}"
+        return {**engine, "command": command, "volumes": [records, *seeds]}
+    if service.name in deploy_pool.list_deployed_services(config):
+        raise StackError(
+            f"service {service.name!r} is deployed to, but {module} is no module of service_runtime, which "
+            "alone runs under a release supervisor",
+        )
+    # The module reads its own entry of the run config by name.
+    command = ["python", "-m", module, f"{CONFIGS_DIRECTORY}/{run}.yaml", service.name]
+    return {**engine, "command": command}
 
 
 def _mount(secret: str, target: str) -> ServiceSecret:

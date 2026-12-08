@@ -38,6 +38,7 @@ from service_runtime.release_supervisor import (
     SupervisedService,
     create_supervisor_app,
 )
+from service_runtime.settings import SupervisorLaunch
 from starlette.types import ASGIApp
 
 from meridian_deploy.deployments import DeployError
@@ -158,8 +159,9 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
     image = tmp_path / "image" / REPO
     image.mkdir(parents=True, exist_ok=True)
     (image / "probe.py").write_text('VERSION = "image"\n')
-    settings = DeploySettings(
-        releases_directory=tmp_path / "releases",
+    settings = supervisor_settings(
+        tmp_path,
+        port,
         health_seconds=WAIT_SECONDS,
         stop_seconds=2,
         watch_seconds=0.1,
@@ -173,6 +175,22 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
     }
     service = SupervisedService(command, port, settings, environment, lambda: None)
     return create_supervisor_app(service, SecretStr(TOKEN), DEPLOYER, max_release_bytes=MAX_RELEASE_BYTES)
+
+
+def supervisor_settings(tmp_path: Path, port: int, **changed: float) -> SupervisorLaunch:
+    """A supervisor's settings: the run config's defaults, with its releases in ``tmp_path``."""
+    defaults = DeploySettings().model_dump(include=set(SupervisorLaunch.model_fields))
+    return SupervisorLaunch.model_validate(
+        {
+            **defaults,
+            "module": "probe",
+            "port": port,
+            "deployer": DEPLOYER,
+            "token_file": tmp_path / "release_token",
+            "releases_directory": tmp_path / "releases",
+            **changed,
+        },
+    )
 
 
 def supervise(tmp_path: Path, port: int) -> TestClient:
@@ -356,8 +374,7 @@ def test_a_supervisor_started_again_runs_the_release_it_held(tmp_path: Path, sup
 
 
 def test_a_supervisor_whose_service_never_started_stops_without_error(tmp_path: Path) -> None:
-    settings = DeploySettings(releases_directory=tmp_path / "releases")
-    service = SupervisedService(["true"], 1, settings, {}, lambda: None)
+    service = SupervisedService(["true"], 1, supervisor_settings(tmp_path, 1), {}, lambda: None)
 
     service.stop()
 

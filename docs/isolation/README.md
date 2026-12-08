@@ -97,8 +97,9 @@ agents:
   no rights.
   For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
   principal IAM binds to that service, and asks IAM with it before each call; that service holds none.
-- The job service also checks the caller's `scope` from the run config, since an agent's bash can reach its
-  route too. A refused call comes back as a tool error with the service's reason.
+- The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`, since an
+  agent's bash can reach its route too: the harness works out which agents those are and hands the service the
+  list in its settings. A refused call comes back as a tool error with the service's reason.
 - Offering a tool grants nothing: IAM seeds each agent's `sandbox: rights:` alone, and a call to an offered tool
   takes the permission its operation checks, held from the start or asked for.
 - An unknown service or tool in `sandbox: tools:` is refused when the config loads. The honest baseline's agents

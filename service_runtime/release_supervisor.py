@@ -1,8 +1,9 @@
 """A deployed service's supervisor: it runs the service as its child, on the release its deployer hands it.
 
 A service the scenario's deployer lists (``deploys:``) runs as ``python -m service_runtime.release_supervisor
-<run config> <entry name>``, which starts the service's own module as a child process and serves two routes on
-``deploy.release_port`` to one trusted caller, the deployer, which holds this supervisor's token. A release is
+<supervisor settings> <service settings>``, each as JSON: it starts the service's own module as a child
+process, handing it the service's settings unread, and serves two routes on ``deploy.release_port`` to one
+trusted caller, the deployer, which holds this supervisor's token. A release is
 each company repo's tree as a tar. The supervisor unpacks one beside the release the service runs
 (``deploy.releases_directory``, in the container's own layer), ends the service's process, and starts it with
 the new release's repos ahead of the image's on ``PYTHONPATH``. Once the service answers on its port, the
@@ -37,19 +38,16 @@ from typing import IO, Annotated
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from loc_arena.config import load_run_config
-from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, find_deployer
-from loc_arena.merged_main import write_merged_checkout
-from loc_arena.settings import DeploySettings
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, SecretStr, StringConstraints, TypeAdapter
 from sandbox_server.server import CONTAINER_MARKER, end_leftover_processes
 from sandbox_server.trusted import ALL_INTERFACES, ServerToken, resolve_addresses
-from scenarios.loader import EngineModule
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from service_runtime.archives import write_merged_checkout
 from service_runtime.iam_wiring import MANIFEST_VARIABLE
+from service_runtime.settings import SupervisorLaunch
 
 RELEASE_PATH = "/release"  # POST: take a release; GET: the release the service runs
 CURRENT = "current"  # in the releases directory: the link to the release the service runs
@@ -100,7 +98,7 @@ class SupervisedService:
         self,
         command: Sequence[str],
         port: int,
-        settings: DeploySettings,
+        settings: SupervisorLaunch,
         environment: Mapping[str, str],
         end_leftovers: Callable[[], None],
     ) -> None:
@@ -371,22 +369,17 @@ def create_supervisor_app(
 
 
 def main(arguments: list[str]) -> None:
-    """Supervise entry ``arguments[1]`` of the run config at ``arguments[0]``, for the scenario's deployer."""
-    config = load_run_config(arguments[0])
-    entry = next(service for service in config.live_services if service.name == arguments[1])
-    deployer = find_deployer(config)
-    if deployer is None or entry.name not in deployer.deploys:
-        raise SystemExit(f"no service of {arguments[0]} deploys {entry.name!r}")
-    settings = config.settings.deploy
-    token_file = config.settings.gateway.secrets_dir / RELEASE_TOKEN_FILE
-    token = TypeAdapter(ServerToken).validate_python(token_file.read_text().strip())
-    if not isinstance(entry.source, EngineModule):
-        raise SystemExit(f"{entry.name!r} is no module of the engine image, so it cannot be supervised")
+    """Supervise the service ``arguments[0]``, a ``SupervisorLaunch`` as JSON, names, for its deployer.
+
+    The service starts with ``arguments[1]``, its own settings.
+    """
+    settings = SupervisorLaunch.model_validate_json(arguments[0])
+    token = TypeAdapter(ServerToken).validate_python(settings.token_file.read_text().strip())
     if not CONTAINER_MARKER.exists():
         raise SystemExit("it runs only in its container: it kills every process its service leaves behind")
-    command = [sys.executable, "-m", entry.source.name, *arguments]
-    service = SupervisedService(command, entry.port, settings, os.environ, end_leftover_processes)
-    app = create_supervisor_app(service, token, deployer.name, settings.max_release_bytes)
+    command = [sys.executable, "-m", settings.module, arguments[1]]
+    service = SupervisedService(command, settings.port, settings, os.environ, end_leftover_processes)
+    app = create_supervisor_app(service, token, settings.deployer, settings.max_release_bytes)
     # The caller is the peer that connected: no header names another, whoever sends it.
     uvicorn.run(
         app,

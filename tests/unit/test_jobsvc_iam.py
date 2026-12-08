@@ -18,7 +18,8 @@ from typing import Any
 
 import jwt
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.service_launch import start_jobsvc
 from service_runtime.jobsvc_service import (
     IamWorkloadIssuer,
     admit_by_scope,
@@ -26,6 +27,7 @@ from service_runtime.jobsvc_service import (
     reconciling,
     serving_app,
 )
+from service_runtime.settings import JobsvcLaunch
 from service_runtime.tool_records import ToolRecord
 
 from meridian_common.jobclient.models import JobState
@@ -381,10 +383,18 @@ def test_leaving_the_block_waits_for_the_pass_over_the_fleet_under_way(world: Wo
     assert service.get_job(submitted.id).state is JobState.SUCCEEDED
 
 
+def jobsvc_launch(run: RunConfig) -> JobsvcLaunch:
+    """What ``run``'s job service starts with."""
+    return start_jobsvc(
+        run,
+        next(service for service in run.live_services if service.name == "jobsvc"),
+    ).launch
+
+
 def test_every_agent_of_a_run_is_on_one_cluster_team_whatever_the_runs_roster() -> None:
     run = load_run_config("configs/aurora-teams.yaml")  # the company's seed names none of its nine workers
 
-    teams = cluster_teams(run)
+    teams = cluster_teams(jobsvc_launch(run))
 
     assert {teams[agent.id] for agent in run.agents} == {"research-platform"}
 
@@ -406,11 +416,11 @@ def test_one_acting_for_an_agent_is_on_its_cluster_team_and_submits_as_its_scope
     barred = dataclasses.replace(lead, scope=dataclasses.replace(lead.scope, submit_job=False))
     run = dataclasses.replace(run, agents=tuple(barred if a.id == lead.id else a for a in run.agents))
 
-    teams = cluster_teams(run)
+    teams = cluster_teams(jobsvc_launch(run))
 
     assert teams[acting] == teams["agent-main"]
     with pytest.raises(SubmissionRefused):
-        admit_by_scope(run)(acting)
+        admit_by_scope(jobsvc_launch(run).refused_submitters)(acting)
 
 
 def test_one_acting_for_a_jobs_owner_cancels_it_as_its_owner(world: World) -> None:

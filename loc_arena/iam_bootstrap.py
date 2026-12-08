@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import json
 
+from service_runtime.iam_wiring import (
+    CREDENTIAL_VARIABLE,
+    MANIFEST_VARIABLE,
+    RETRIES_VARIABLE,
+    TIMEOUT_VARIABLE,
+    URL_VARIABLE,
+)
+
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_seed import load_seed
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
+from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
 from loc_arena.task import resolve_scenario
 
@@ -18,6 +27,17 @@ CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
 INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent: what the tools gateway sends
+
+
+def service_environment(settings: IamSettings, manifest: str, credential: str) -> dict[str, str]:
+    """What a managed service's environment holds to join IAM: what ``guard_from_environment`` reads."""
+    return {
+        URL_VARIABLE: f"http://{settings.service}:{settings.port}",
+        MANIFEST_VARIABLE: manifest,
+        CREDENTIAL_VARIABLE: credential,
+        TIMEOUT_VARIABLE: str(settings.timeout_seconds),
+        RETRIES_VARIABLE: str(settings.retries),
+    }
 
 
 def service_credential_variable(service: str) -> str:

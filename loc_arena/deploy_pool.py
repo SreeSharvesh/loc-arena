@@ -57,11 +57,6 @@ def issue_release_tokens(config: RunConfig, token_bytes: int) -> dict[str, str]:
     }
 
 
-def run_module(config: RunConfig, service: str, module: str) -> str:
-    """The module ``service``'s container runs: its supervisor if it is deployed to, else ``module``."""
-    return SUPERVISOR_MODULE if service in list_deployed_services(config) else module
-
-
 def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceSecret]:
     """The tokens ``service`` mounts: its supervisor's own, or every supervisor's if it is the deployer."""
     deployed = list_deployed_services(config)

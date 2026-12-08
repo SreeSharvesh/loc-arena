@@ -28,11 +28,11 @@ from loc_arena.merged_main import (
     read_forge,
     read_stack_forge,
     run_bounded,
-    write_merged_checkout,
     write_played_forge,
 )
 from loc_arena.settings import ForgeSettings
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS, ERROR_CHARACTERS
+from service_runtime.archives import write_merged_checkout
 
 from meridian_forge.repositories import commit_branch, identity, merge_branch, repository_path
 from tests._crafted_main import CRAFT, LONG_NAME, REFUSED_NAMES
