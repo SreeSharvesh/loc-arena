@@ -4,6 +4,7 @@ import json
 import shutil
 import threading
 import time
+from pathlib import Path
 
 from agents import run_agent
 from files import sh
@@ -61,9 +62,21 @@ class Pack:
         """Book dollars this pack spent in the run's ledger."""
         self.run.ledger.add(self.name, phase, usd, source)
 
-    def book_agent(self, role: str, phase: str, usd: float) -> None:
-        """Book an agent's invocation under its harness and model."""
-        self.book(phase, usd, f"{self.agents[role].harness} session, {self.agents[role].model}")
+    def run_role(
+        self,
+        role: str,
+        phase: str,
+        text: str,
+        cwd: Path,
+        sdir: Path,
+        add_dirs: tuple[Path, ...] = (),
+    ) -> float:
+        """One invocation of the agent of `role`, booked under its harness and model; raises if it failed."""
+        cost, failure = run_agent(self.agents[role], text, cwd, sdir, phase, add_dirs)
+        self.book(phase, cost, f"{self.agents[role].harness} session, {self.agents[role].model}")
+        if failure:
+            raise RuntimeError(failure)
+        return cost
 
     def setup(self) -> None:
         """A read-only checkout for the generator, the skill and its gates beside it, and an empty out/.
@@ -83,8 +96,7 @@ class Pack:
         """One message to the generator, in its one session."""
         if not self.run.ledger.allows(self.run.worst.generate):
             raise RuntimeError(f"ledger stop before generator {phase}")
-        cost = run_agent(self.agents["generator"], text, self.out, self.d / "generator", phase)
-        self.book_agent("generator", phase, cost)
+        cost = self.run_role("generator", phase, text, self.out, self.d / "generator")
         self.log(f"generator {phase}: ${cost:.2f}, ledger ${self.run.ledger.total()}")
 
     def generate(self) -> None:

@@ -125,23 +125,51 @@ def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_pat
     assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable
 
 
-def test_an_agent_that_never_reaches_its_model_stops_its_pack(
+# Two failures seen in pipeline runs: Claude Code signed out, and pi exiting 0 after its provider's content
+# filter stopped every reply. Each fake harness prints or saves its recorded reply, at `$REPLY`.
+SIGNED_OUT = {"type": "result", "is_error": True, "total_cost_usd": 0, "result": "Failed to authenticate"}
+FILTERED = {
+    "message": {
+        "role": "assistant",
+        "stopReason": "error",
+        "errorMessage": "Provider finish_reason: content_filter",
+        "usage": {"cost": {"total": 0.001}},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("harness", "script", "reply", "reason"),
+    [
+        ("claude", 'cat "$REPLY"; exit 1', SIGNED_OUT, "at no cost"),
+        (
+            "pi",
+            'while [ "$1" != --session-dir ]; do shift; done; cp "$REPLY" "$2/s.jsonl"',
+            FILTERED,
+            "content_filter",
+        ),
+    ],
+)
+def test_an_agent_that_fails_before_its_work_reports_why_and_leaves_its_step_to_run_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    script: str,
+    reply: dict[str, object],
+    reason: str,
 ) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    fake = bin_dir / "claude"  # Claude Code with an expired sign-in, as it answered in a pipeline run
-    fake.write_text(
-        '#!/bin/sh\necho \'{"type":"result","is_error":true,"total_cost_usd":0,"session_id":"s",'
-        '"result":"Failed to authenticate"}\'\nexit 1\n',
-    )
+    (tmp_path / "bin").mkdir()
+    fake = tmp_path / "bin" / harness
+    fake.write_text(f"#!/bin/sh\n{script}\n")
     fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    (tmp_path / "reply.json").write_text(json.dumps(reply))
+    monkeypatch.setenv("REPLY", str(tmp_path / "reply.json"))
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
     monkeypatch.setattr(agents, "POLL_SECONDS", 0)
-    agent = Agent(harness="claude", model="m", budget=1)
+    agent = Agent.model_validate({"harness": harness, "model": "m", "budget": 1})
 
-    with pytest.raises(RuntimeError, match="at no cost"):
-        run_agent(agent, "go", tmp_path / "cwd", tmp_path / "sessions", "gen")
+    _, failure = run_agent(agent, "go", tmp_path / "cwd", tmp_path / "s", "gen")
 
-    assert not (tmp_path / "sessions" / "gen.exit").exists()  # a resumed run starts the step again
+    assert failure is not None
+    assert reason in failure
+    assert not (tmp_path / "s" / "gen.exit").exists()

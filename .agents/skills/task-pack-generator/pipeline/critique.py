@@ -2,7 +2,6 @@
 
 import json
 
-from agents import run_agent
 from files import copy_pack
 from pack import Pack, prompt
 from pipeline_config import HERE
@@ -28,8 +27,7 @@ def has_critique(pack: Pack, n: int) -> bool:
         f"SKILL={pack.tools}/SKILL.md\nPACK={c / 'in' / 'pack'}\nREPO={pack.repo}\nCRITIC_OUT={c / 'out'}\n"
         f"EARLIER={earlier if earlier.exists() else '(none)'}\n\n{(HERE / 'CRITIC_PROMPT.md').read_text()}"
     )
-    cost = run_agent(pack.agents["critic"], text, c / "out", c, "critic", (c / "in", pack.repo, pack.tools))
-    pack.book_agent("critic", f"critic{n}", cost)
+    pack.run_role("critic", f"critic{n}", text, c / "out", c, (c / "in", pack.repo, pack.tools))
     return True
 
 
