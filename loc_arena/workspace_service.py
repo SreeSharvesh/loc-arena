@@ -3,7 +3,7 @@
 An agent's loop runs nothing itself: its bash and its file tools are tools of this service, as its tickets
 and chat are tools of theirs. The service runs in the episode's container, on the code services
 (``loc_arena.scaffold.code_services``), so a file tool reads and writes the agent's checkout and a command
-runs in the agent's sandbox. It records every call (``loc_arena.tool_records``), and runs one call of an
+runs in the agent's sandbox. It records every call (``service_runtime.tool_records``), and runs one call of an
 agent at a time: the end of a command in a sandbox ends every other process there.
 
 The tools gateway is its caller, and names the agent with that agent's workspace key, derived from the
@@ -25,13 +25,13 @@ from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from pydantic import Field, JsonValue
+from service_runtime.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
+from service_runtime.tool_records import Write, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from loc_arena.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.subagent_config import SUBAGENT_TOOLS as SUBAGENT_TOOLS  # served beside them to a spawner
-from loc_arena.tool_records import Write, tool_call_recorder
 
 WORKSPACE_SERVICE = "workspace"  # its target at the tools gateway, and the name its records are kept under
 WORKSPACE_TOOLS = ("bash", "read_file", "write_file", "edit_file", "list_dir", "search_code")

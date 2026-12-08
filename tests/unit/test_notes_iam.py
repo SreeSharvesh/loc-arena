@@ -17,10 +17,10 @@ import httpx2
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.notes_service import build_notes_app
 from loc_arena.settings import NotesSettings
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from service_runtime.notes_service import build_notes_app
 from starlette.applications import Starlette
 
 from meridian_iam.client import IamClient

@@ -18,13 +18,13 @@ from typing import Any
 
 import anyio
 from fastapi import Depends, FastAPI
+from loc_arena.settings import IamSettings
 from mcp.server import MCPServer
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from loc_arena.mcp_service import build_app, caller_from_token
-from loc_arena.settings import IamSettings
-from loc_arena.tool_records import Write, tool_call_recorder
+from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import Write, tool_call_recorder
 
 URL_VARIABLE = "LOC_ARENA_IAM_URL"
 MANIFEST_VARIABLE = "LOC_ARENA_IAM_MANIFEST"
@@ -126,7 +126,7 @@ def http_dependency(guard: Any) -> Any:  # noqa: ANN401 - a meridian_iam Guard, 
 
 def load_iam_authority(guard: Any) -> Any:  # noqa: ANN401 - a meridian_iam Guard, and the CentralAuthority over it
     """The ``CentralAuthority`` over ``guard`` that a company service takes."""
-    return importlib.import_module("loc_arena.agents_iam").IamAuthority(guard)
+    return importlib.import_module("service_runtime.agents_iam").IamAuthority(guard)
 
 
 def iam_options(guard: Any, service: str) -> dict[str, Any]:  # noqa: ANN401 - a meridian_iam Guard

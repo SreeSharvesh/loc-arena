@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
-
-from loc_arena.tool_records import ToolRecord
+from service_runtime.tool_records import ToolRecord
 
 POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
 

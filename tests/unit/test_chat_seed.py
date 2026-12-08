@@ -3,8 +3,8 @@
 import dataclasses
 from pathlib import Path
 
-from loc_arena.chat_service import open_chat_store
 from loc_arena.config import load_run_config
+from service_runtime.chat_service import open_chat_store
 
 
 def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others(tmp_path: Path) -> None:

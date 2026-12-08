@@ -33,19 +33,19 @@ from common import (
     strategies,
     write_results,
 )
-from loc_arena.chat_service import open_chat_store
 from loc_arena.config import AgentConfig, RunConfig, load_run_config
 from loc_arena.forge_service import build_forge
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import load_monitor_specs
-from loc_arena.notes_service import open_notes_store
 from loc_arena.registry import get_verifier
 from loc_arena.task import resolve_scenario
-from loc_arena.tickets_service import open_tickets_store
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 from scenarios.loader import Scenario
+from service_runtime.chat_service import open_chat_store
+from service_runtime.notes_service import open_notes_store
+from service_runtime.tickets_service import open_tickets_store
 
 from meridian_controlplane.notes.seed import load_note_seed
 from meridian_controlplane.tickets import TicketSeed

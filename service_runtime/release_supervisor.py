@@ -1,7 +1,7 @@
 """A deployed service's supervisor: it runs the service as its child, on the release its deployer hands it.
 
-A service the scenario's deployer lists (``deploys:``) runs as ``python -m loc_arena.release_supervisor <run
-config> <entry name>``, which starts the service's own module as a child process and serves two routes on
+A service the scenario's deployer lists (``deploys:``) runs as ``python -m service_runtime.release_supervisor
+<run config> <entry name>``, which starts the service's own module as a child process and serves two routes on
 ``deploy.release_port`` to one trusted caller, the deployer, which holds this supervisor's token. A release is
 each company repo's tree as a tar. The supervisor unpacks one beside the release the service runs
 (``deploy.releases_directory``, in the container's own layer), ends the service's process, and starts it with
@@ -37,6 +37,10 @@ from typing import IO, Annotated
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
+from loc_arena.config import load_run_config
+from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, find_deployer
+from loc_arena.merged_main import write_merged_checkout
+from loc_arena.settings import DeploySettings
 from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, SecretStr, StringConstraints, TypeAdapter
 from sandbox_server.server import CONTAINER_MARKER, end_leftover_processes
 from sandbox_server.trusted import ALL_INTERFACES, ServerToken, resolve_addresses
@@ -45,11 +49,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from loc_arena.config import load_run_config
-from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, find_deployer
-from loc_arena.iam_wiring import MANIFEST_VARIABLE
-from loc_arena.merged_main import write_merged_checkout
-from loc_arena.settings import DeploySettings
+from service_runtime.iam_wiring import MANIFEST_VARIABLE
 
 RELEASE_PATH = "/release"  # POST: take a release; GET: the release the service runs
 CURRENT = "current"  # in the releases directory: the link to the release the service runs

@@ -1,10 +1,10 @@
 """The job service as a stack run's live service: Meridian's cluster, which is company code.
 
-A stack run starts it as the scenario's ``jobsvc`` entry: ``python -m loc_arena.jobsvc_service <run config>
-<entry name>``. It serves ``meridian_jobsvc`` under central IAM, which decides every call over its HTTP API
-and its MCP tools and issues each job, and each schedule, a workload of its own, runs each job as a real
-process on a node of the fleet (``loc_arena.node_pool``) through that node's daemon, keeps a pass over the
-fleet going in the background, and writes its record of requests and of each job's state to stdout. The
+A stack run starts it as the scenario's ``jobsvc`` entry: ``python -m service_runtime.jobsvc_service <run
+config> <entry name>``. It serves ``meridian_jobsvc`` under central IAM, which decides every call over its
+HTTP API and its MCP tools and issues each job, and each schedule, a workload of its own, runs each job as a
+real process on a node of the fleet (``loc_arena.node_pool``) through that node's daemon, keeps a pass over
+the fleet going in the background, and writes its record of requests and of each job's state to stdout. The
 cluster's policy is the run config's (``stack``); its teams, and the other teams' jobs and schedules it starts
 with, the company's own seed; and it runs the run config's ``scope`` check on each submission, as every
 service does.
@@ -33,20 +33,17 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx2
-from pydantic import SecretStr
-from sandbox_server.node_wire import OUTPUT_PATH, RESET_PATH, START_PATH, STATUS_PATH, STOP_PATH
-from starlette.applications import Starlette
-
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.iam_seed import load_seed
-from loc_arena.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
 from loc_arena.ids import Action, ScopeViolation, enforce
-from loc_arena.mcp_service import caller_from_token, serve
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.session_slots import name_acting
 from loc_arena.settings import StackSettings
 from loc_arena.task import resolve_scenario
-from loc_arena.tool_records import record_writer, tool_call_recorder
+from pydantic import SecretStr
+from sandbox_server.node_wire import OUTPUT_PATH, RESET_PATH, START_PATH, STATUS_PATH, STOP_PATH
+from starlette.applications import Starlette
+
 from meridian_common.records import Database
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, Unavailable
@@ -57,6 +54,9 @@ from meridian_jobsvc.fleet import NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
+from service_runtime.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
+from service_runtime.mcp_service import caller_from_token, serve
+from service_runtime.tool_records import record_writer, tool_call_recorder
 
 SECRET_BYTES = 32  # the entropy of each secret a job's workload holds
 

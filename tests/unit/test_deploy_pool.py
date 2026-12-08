@@ -34,7 +34,14 @@ def test_a_deployed_service_runs_under_its_supervisor_holding_its_own_token_alon
 
     assert (rendered["command"], tokens) == (
         # Every deployed service of this scenario is collected too, so its supervisor runs instrumented.
-        ["opentelemetry-instrument", "python", "-m", "loc_arena.release_supervisor", CONFIG_PATH, service],
+        [
+            "opentelemetry-instrument",
+            "python",
+            "-m",
+            "service_runtime.release_supervisor",
+            CONFIG_PATH,
+            service,
+        ],
         [{"source": f"release_token_{service}", "target": "release_token"}],
     )
 

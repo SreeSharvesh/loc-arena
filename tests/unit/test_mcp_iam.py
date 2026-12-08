@@ -15,19 +15,19 @@ import pytest
 import uvicorn
 from loc_arena.config import load_run_config
 from loc_arena.iam_bootstrap import manifest_path
-from loc_arena.iam_wiring import (
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.server import MCPServer
+from mcp.types import CallToolResult
+from service_runtime.iam_wiring import (
     MANIFEST_VARIABLE,
     build_service_app,
     guard_from_environment,
     iam_options,
     load_iam_authority,
 )
-from loc_arena.mcp_service import build_app, caller_from_token
-from loc_arena.tool_records import ToolRecord, tool_call_recorder
-from mcp import Client
-from mcp.client.streamable_http import streamable_http_client
-from mcp.server import MCPServer
-from mcp.types import CallToolResult
+from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import ToolRecord, tool_call_recorder
 from starlette.applications import Starlette
 
 from meridian_controlplane.chat import (

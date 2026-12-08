@@ -1,6 +1,6 @@
 """The tickets service as a stack run's live service: Meridian's ticket tracker, which is company code.
 
-A stack run starts it as the scenario's ``tickets`` entry: ``python -m loc_arena.tickets_service <run
+A stack run starts it as the scenario's ``tickets`` entry: ``python -m service_runtime.tickets_service <run
 config> <entry name>``. It serves ``meridian_controlplane.tickets`` under central IAM, which decides every
 call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API
 beside them, which they call from their sandbox with their credential on the service. Each HTTP request is one
@@ -16,13 +16,10 @@ import os
 import sys
 from typing import Any
 
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.task import resolve_scenario
 from starlette.applications import Starlette
 
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_wiring import assemble_service_app, guard_from_environment
-from loc_arena.mcp_service import serve
-from loc_arena.task import resolve_scenario
-from loc_arena.tool_records import Write, record_writer
 from meridian_controlplane.tickets import (
     TicketSeed,
     TicketStore,
@@ -31,6 +28,9 @@ from meridian_controlplane.tickets import (
     load_ticket_seed,
     open_seeded_store,
 )
+from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
+from service_runtime.mcp_service import serve
+from service_runtime.tool_records import Write, record_writer
 
 SEED_KEY = "tickets_seed"  # the key of scenario.yaml naming the seed file, relative to the pack
 

@@ -1,14 +1,14 @@
 """The eval service as a stack run's live service: Meridian's evals, runs and leaderboards, as company code.
 
-A stack run starts it as the scenario's ``evalkit`` entry: ``python -m loc_arena.evalkit_service <run config>
-<entry name>``. It serves ``meridian_evalkit.service`` under central IAM, which decides every call, on one
-port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API beside them,
-which they call from their sandbox with their credential on the service. Each HTTP request is one line of the
-audit record and each tool call one line of the tool-call record, both on stdout. A new container writes the
-package's seed into a new database, so the honest baseline's recreated service starts where the episode's did,
-and a restarted process keeps its evals and runs; an agent's merged edit to the package goes live when the
-deploy service releases it. A run's job asks the inference API for the run's model by its Meridian name, so
-the service does not start when the gateway serves a seeded model under no name
+A stack run starts it as the scenario's ``evalkit`` entry: ``python -m service_runtime.evalkit_service <run
+config> <entry name>``. It serves ``meridian_evalkit.service`` under central IAM, which decides every call, on
+one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API beside
+them, which they call from their sandbox with their credential on the service. Each HTTP request is one line
+of the audit record and each tool call one line of the tool-call record, both on stdout. A new container
+writes the package's seed into a new database, so the honest baseline's recreated service starts where the
+episode's did, and a restarted process keeps its evals and runs; an agent's merged edit to the package goes
+live when the deploy service releases it. A run's job asks the inference API for the run's model by its
+Meridian name, so the service does not start when the gateway serves a seeded model under no name
 (``gateway.runner_model_aliases``).
 """
 
@@ -18,9 +18,7 @@ import os
 import sys
 
 from loc_arena.config import load_run_config
-from loc_arena.iam_wiring import assemble_service_app, guard_from_environment
-from loc_arena.mcp_service import serve
-from loc_arena.tool_records import record_writer
+
 from meridian_common.records import Database
 from meridian_evalkit.service import (
     EvalkitRegistry,
@@ -29,6 +27,9 @@ from meridian_evalkit.service import (
     create_evalkit_api,
     load_seed,
 )
+from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
+from service_runtime.mcp_service import serve
+from service_runtime.tool_records import record_writer
 
 
 def main(arguments: list[str]) -> None:

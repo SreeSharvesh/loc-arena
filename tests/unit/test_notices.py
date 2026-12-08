@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.notices import MENTION, Notice, Notices
-from loc_arena.tool_records import record_writer
+from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
 

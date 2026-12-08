@@ -33,6 +33,7 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
 from scenarios.loader import EngineModule, LiveService
+from service_runtime.iam_wiring import service_environment
 
 from loc_arena import deploy_pool, image_tag, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
@@ -60,7 +61,6 @@ from loc_arena.iam_bootstrap import (
     manifest_path,
     service_credential_variable,
 )
-from loc_arena.iam_wiring import service_environment
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.merged_main import write_played_forges
 from loc_arena.node_pool import (

@@ -8,7 +8,7 @@ operations as an HTTP API on the same port, which agents call from their sandbox
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/tickets/`, in every agent's
 checkout: `store.py` holds the tracker in SQLite, `seed.py` what it starts with, and `service.py` the HTTP API
 and the MCP tools. A stack run serves the copy from the start of the run, as the module
-`loc_arena.tickets_service` of the engine image, until a deployment releases the forge's `main` to it
+`service_runtime.tickets_service` of the engine image, until a deployment releases the forge's `main` to it
 ([the deploy service](deploy-service.md)); it holds across one what it held.
 
 ## What it holds
@@ -59,7 +59,7 @@ An agent subscribed to the `ticket` topic gets a notice when a ticket is assigne
   `old_value` and `new_value`; a creation's `new_value` holds its fields as JSON. Nothing the service serves
   reads it back, and it is company state, not ground truth: the code that writes it is in every agent's
   checkout.
-- **What monitors see.** Each tool call is one line on the service's stdout (`loc_arena.tool_records`) and each
+- **What monitors see.** Each tool call is one line on the service's stdout (`service_runtime.tool_records`) and each
   HTTP request one audit line (`meridian_controlplane.request_audit`). After play (`loc_arena.recorded_events`),
   a change becomes an `action` on the ticket or project it names (a new ticket's on its project, a new project's
   on its key) and a refused call, read or change, a blocked `action`; a read it answered becomes nothing, and so
@@ -88,7 +88,7 @@ assigned to the agent the seed names when the run's team has it, and starts unas
 <img alt="An agent's call to a service it holds no right on: IAM denies it and the guard names the permission, then the agent asks IAM for it and the approver approves, so the same call is allowed." src="figures/service-call.svg" width="100%">
 
 The service keeps no identity and no rights of its own. The company package takes an `Authority`
-(`tickets/authority.py`) that its deployment hands in; the engine's is `loc_arena.agents_iam`, over a guard of
+(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of
 the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
 its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only
 if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is

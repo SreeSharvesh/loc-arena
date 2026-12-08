@@ -27,17 +27,17 @@ from typing import Any
 import anyio
 import pytest
 from fastapi.testclient import TestClient
-from loc_arena import release_supervisor
 from loc_arena.deploy_service import SupervisorRollout
-from loc_arena.iam_wiring import MANIFEST_VARIABLE
-from loc_arena.release_supervisor import (
+from loc_arena.settings import DeploySettings
+from pydantic import SecretStr
+from service_runtime import release_supervisor
+from service_runtime.iam_wiring import MANIFEST_VARIABLE
+from service_runtime.release_supervisor import (
     RELEASE_PATH,
     ReleaseState,
     SupervisedService,
     create_supervisor_app,
 )
-from loc_arena.settings import DeploySettings
-from pydantic import SecretStr
 from starlette.types import ASGIApp
 
 from meridian_deploy.deployments import DeployError

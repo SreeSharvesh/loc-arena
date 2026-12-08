@@ -9,10 +9,10 @@ from pathlib import Path
 
 import anyio
 import httpx2
-from loc_arena.chat_service import build_chat_app
 from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.service_settings import ChatSettings
+from service_runtime.chat_service import build_chat_app
 
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import load_manifest

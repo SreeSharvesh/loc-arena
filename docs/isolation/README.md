@@ -109,7 +109,7 @@ agents:
 ## Records and events
 
 A service built on the official MCP SDK writes one JSON line per tool call, in OpenTelemetry's names for an MCP
-tool call (`loc_arena/tool_records.py`): the tool, its arguments, its result or error, the agent and the time. A
+tool call (`service_runtime/tool_records.py`): the tool, its arguments, its result or error, the agent and the time. A
 container writes it to stdout. agentgateway logs the same
 calls with the caller added.
 
@@ -168,7 +168,7 @@ config seeds each agent's starting rights:
 # scenario.yaml
 services:
   notes:
-    module: loc_arena.notes_service
+    module: service_runtime.notes_service
     port: 8000
     rights: [read, write]
     tools: [list_notes, read_note, write_note, delete_note]

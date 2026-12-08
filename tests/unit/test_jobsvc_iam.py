@@ -19,14 +19,14 @@ from typing import Any
 import jwt
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.jobsvc_service import (
+from service_runtime.jobsvc_service import (
     IamWorkloadIssuer,
     admit_by_scope,
     cluster_teams,
     reconciling,
     serving_app,
 )
-from loc_arena.tool_records import ToolRecord
+from service_runtime.tool_records import ToolRecord
 
 from meridian_common.jobclient.models import JobState
 from meridian_iam.contracts import ManifestError

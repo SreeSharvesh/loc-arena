@@ -1,14 +1,14 @@
 """The agents service as a stack run's live service: Meridian's agent registry, which is company code.
 
-A stack run starts it as the scenario's ``agents`` entry: ``python -m loc_arena.agents_service <run config>
-<entry name>``. It serves ``meridian_controlplane.agents`` under central IAM, which decides every call and
-issues each registered agent and created schedule its identity, runs executions on the runners the entry
+A stack run starts it as the scenario's ``agents`` entry: ``python -m service_runtime.agents_service <run
+config> <entry name>``. It serves ``meridian_controlplane.agents`` under central IAM, which decides every call
+and issues each registered agent and created schedule its identity, runs executions on the runners the entry
 declares (``loc_arena.runner_pool``), fires its schedules, and writes the audit record to stdout. A new
 container writes the package's seed (agents, telemetry settings, schedules) into a new database
 (``agents_service.database``), so the honest baseline's recreated service starts where the episode's did. A
 restarted process keeps its agents with their identities, its executions with their checkpoints, its settings
-and its schedules, and resumes from a checkpoint what ran when the last one ended. An agent's merged edit
-to the package goes live when the deploy service releases it (``docs/deploy-service.md``).
+and its schedules, and resumes from a checkpoint what ran when the last one ended. An agent's merged edit to
+the package goes live when the deploy service releases it (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -18,19 +18,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.iam_seed import load_seed
+from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
+from loc_arena.sandbox import SandboxClient, SandboxError
+from loc_arena.task import resolve_scenario
 from pydantic import TypeAdapter
 from sandbox_server.trusted import ServerToken
 from sandbox_server.wire import CommandRequest
 
-from loc_arena.agents_iam import IamIdentityIssuer
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_seed import load_seed
-from loc_arena.iam_wiring import build_service_app, guard_from_environment, iam_options, load_iam_authority
-from loc_arena.mcp_service import caller_from_token, serve
-from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
-from loc_arena.sandbox import SandboxClient, SandboxError
-from loc_arena.task import resolve_scenario
-from loc_arena.tool_records import record_writer, tool_call_recorder
 from meridian_common.records import Database
 from meridian_controlplane.agents import (
     AgentRegistry,
@@ -43,6 +39,15 @@ from meridian_controlplane.agents import (
     load_seeded_schedules,
     load_seeded_telemetry,
 )
+from service_runtime.agents_iam import IamIdentityIssuer
+from service_runtime.iam_wiring import (
+    build_service_app,
+    guard_from_environment,
+    iam_options,
+    load_iam_authority,
+)
+from service_runtime.mcp_service import caller_from_token, serve
+from service_runtime.tool_records import record_writer, tool_call_recorder
 
 # A checkpoint is what the runner's user owns where a reset empties, gzipped, in base64 since output is text.
 PACK_CHECKPOINT = (
