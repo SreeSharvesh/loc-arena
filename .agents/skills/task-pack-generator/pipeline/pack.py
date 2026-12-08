@@ -22,11 +22,11 @@ class Run:
     def __init__(self, config: Config, only: list[str] | None) -> None:
         """Set up the run of `config`'s packs, or of those named in `only`."""
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
-        self.root = config.root.expanduser()
+        self.root = resolve(config.root)
         self.main = self.root / "main"
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
-        self.storage = config.storage.folder.expanduser() if config.storage.folder else None
+        self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.avoid = (HERE / config.avoid).read_text()
         self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
         packs = config.packs.items()

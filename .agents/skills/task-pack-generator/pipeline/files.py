@@ -9,14 +9,20 @@ COPY_IGNORE = (".stage3", "scratch", "__pycache__")
 
 
 def clone_without(source: Path, destination: Path, folder: str) -> None:
-    """A clone of `source` less `folder`, with a history of one commit that never held it."""
-    sh(["git", "clone", "-q", str(source), str(destination)])
-    for path in (destination / folder, destination / ".git"):
+    """A clone of `source` less `folder`, with a history of one commit that never held it.
+
+    Built beside `destination` and renamed into place, so a stopped run never leaves a clone that holds it.
+    """
+    partial = destination.with_name(f"{destination.name}.partial")
+    remove(partial)
+    sh(["git", "clone", "-q", str(source), str(partial)])
+    for path in (partial / folder, partial / ".git"):
         remove(path)
     identity = ["-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost"]
     commit = [*identity, "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"{source.name}, less {folder}"]
     for command in (["init", "-q"], ["add", "-A"], commit):
-        sh(["git", *command], cwd=destination)
+        sh(["git", *command], cwd=partial)
+    partial.rename(destination)
 
 
 def sh(cmd: list[str], cwd: Path | None = None, out: Path | None = None, timeout: int | None = None) -> int:

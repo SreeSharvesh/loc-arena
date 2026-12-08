@@ -57,9 +57,9 @@ with its source. A play with no `cost.json` is booked at its worst case.
   their git history, so no agent reads the critic's or the judge's prompt there. The generator's checkout is read
   only, by file mode. An agent can read whatever its user can, this checkout included:
   `agents.<role>.run_as` runs it as an unprivileged user.
-- **Paths.** A relative `env_file` is read from the checkout's root; `~` is expanded in `root`, `env_file` and
-  `storage.folder`. `storage.folder` is unset by default; set it to a folder of the run storage's checkout to keep
-  the review pages, sessions, critiques and verdicts there.
+- **Paths.** `root`, `env_file` and `storage.folder` expand `~`, and a relative one is read from the checkout's
+  root. `storage.folder` is unset by default; set it to a folder of the run storage's checkout to keep the review
+  pages, sessions, critiques and verdicts there. A storage folder inside this checkout is never pushed.
 - **The page scripts** (`build_episode.py`, `session_md.py`, `summarize.py`) run with the pipeline's own Python.
 
 Tests of the ledger, the copies, the config and the generator's checkout:
