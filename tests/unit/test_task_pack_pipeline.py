@@ -106,6 +106,13 @@ def test_the_generator_checkout_holds_neither_the_critic_nor_the_judge_prompt(tm
 
     pack.setup()
 
+    history = subprocess.run(
+        ["git", "-C", str(pack.repo), "log", "--all", "--format=", "--name-only"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     readable = {path.name for folder in (pack.repo, pack.tools) for path in folder.rglob("*")}
+    readable |= {Path(line).name for line in history.stdout.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
     assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable

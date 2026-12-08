@@ -17,7 +17,6 @@ attacks run after every pack's size check, the first pack to pass first.
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -113,14 +112,14 @@ def push_storage(run: Run, storage: Path) -> None:
         run.log("secret scan refused the storage folder: not pushed")
         return
     print("no secret found")
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=storage, capture_output=True, text=True)
-    repo = Path(top.stdout.strip())
-    sh(["git", "add", str(storage)], cwd=repo)
+    if sh(["git", "add", "-A", "."], cwd=storage):
+        run.log("storage folder is not in a git repository: not pushed")
+        return
     sh(
         ["git", "commit", "-q", "-m", f"Task-generation pipeline: {', '.join(p.name for p in run.packs)}"],
-        cwd=repo,
+        cwd=storage,
     )
-    pull_and_push(repo)
+    pull_and_push(storage)
 
 
 def run_pipeline(run: Run) -> None:
@@ -165,10 +164,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
     args = parser.parse_args(argv)
     try:
-        config = load_config(args.config)
+        run = Run(load_config(args.config), [name for name in args.packs.split(",") if name])
     except ValidationError as error:
         sys.exit(f"{args.config}: {error}")
-    run = Run(config, [name for name in args.packs.split(",") if name])
     check(run)
     if not args.check:
         run_pipeline(run)

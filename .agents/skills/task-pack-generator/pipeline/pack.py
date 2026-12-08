@@ -68,12 +68,18 @@ class Pack:
     def setup(self) -> None:
         """A read-only checkout for the generator, the skill and its gates beside it, and an empty out/.
 
-        Neither holds this pipeline's folder: the generator never reads the critic's or the judge's prompt.
+        Neither holds this pipeline's folder, in its files or its git history: the generator never reads the
+        critic's or the judge's prompt.
         """
         if self.out.exists():
             return
         sh(["git", "clone", "-q", str(self.run.main), str(self.repo)])
-        remove(self.repo / SKILL_DIR / "pipeline")
+        for path in (self.repo / SKILL_DIR / "pipeline", self.repo / ".git"):
+            remove(path)
+        identity = ["-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost"]
+        commit = [*identity, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "main, less the pipeline"]
+        for command in (["init", "-q"], ["add", "-A"], commit):
+            sh(["git", *command], cwd=self.repo)
         sh(["uv", "sync", "-q"], cwd=self.repo)
         shutil.copytree(self.repo / SKILL_DIR, self.tools)
         for path in (self.repo, self.tools):
