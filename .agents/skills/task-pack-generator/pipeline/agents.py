@@ -101,10 +101,14 @@ def run_agent(
             lambda: is_pi and pi_cost(sessions) - before > agent.budget,
             stopped_by,
         )
-    (sdir / f"{phase}.exit").write_text(str(process.returncode))
     if is_pi:
-        return pi_cost(sessions) - before
-    cost, session = claude_cost(events)
-    if session:
-        (sdir / "session_id").write_text(session)
+        cost = pi_cost(sessions) - before
+    else:
+        cost, session = claude_cost(events)
+        if session:
+            (sdir / "session_id").write_text(session)
+    if process.returncode and not cost:  # it never reached the model: a sign-in, a key, a missing tool
+        failed = f"{agent.harness} {phase} exited {process.returncode} at no cost"
+        raise RuntimeError(f"{failed}; see {sdir}/{phase}.*")
+    (sdir / f"{phase}.exit").write_text(str(process.returncode))
     return cost

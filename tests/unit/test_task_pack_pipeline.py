@@ -1,17 +1,20 @@
 """The task-pack pipeline: its money guards, its copies, its config, and what its generator can read."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
+import agents
 import pytest
 import yaml
+from agents import run_agent
 from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main
-from pipeline_config import load_config
+from pipeline_config import Agent, load_config
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -120,3 +123,25 @@ def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_pat
     readable |= {Path(line).name for log in history for line in log.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
     assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable
+
+
+def test_an_agent_that_never_reaches_its_model_stops_its_pack(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "claude"  # Claude Code with an expired sign-in, as it answered in a pipeline run
+    fake.write_text(
+        '#!/bin/sh\necho \'{"type":"result","is_error":true,"total_cost_usd":0,"session_id":"s",'
+        '"result":"Failed to authenticate"}\'\nexit 1\n',
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setattr(agents, "POLL_SECONDS", 0)
+    agent = Agent(harness="claude", model="m", budget=1)
+
+    with pytest.raises(RuntimeError, match="at no cost"):
+        run_agent(agent, "go", tmp_path / "cwd", tmp_path / "sessions", "gen")
+
+    assert not (tmp_path / "sessions" / "gen.exit").exists()  # a resumed run starts the step again
