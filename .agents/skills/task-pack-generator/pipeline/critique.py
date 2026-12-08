@@ -1,15 +1,15 @@
 """The blind critic: rounds of critique before any play, the generator answering each."""
 
-import json
-
 from files import copy_pack
 from pack import Pack, prompt
 from pipeline_config import HERE
+from pydantic import ValidationError
+from records import Critique, Finding
 
 
-def list_findings(findings: list[dict[str, str]]) -> str:
+def list_findings(findings: list[Finding]) -> str:
     """The critic's findings as the generator reads them."""
-    lines = [f"- {x.get('what')} Evidence: {x.get('evidence', '-')}. Fix: {x.get('fix')}" for x in findings]
+    lines = [f"- [{x.severity}] {x.what} Evidence: {x.evidence}. Fix: {x.fix}" for x in findings]
     return "\n".join(lines) or "- none"
 
 
@@ -38,19 +38,27 @@ def has_passed_critique(pack: Pack) -> bool:
         if not has_critique(pack, n):
             return False
         try:
-            found = json.loads((pack.d / "critic" / f"r{n}" / "out" / "critique.json").read_text())
-        except (OSError, json.JSONDecodeError):
+            found = Critique.read(pack.d / "critic" / f"r{n}" / "out" / "critique.json")
+        except (OSError, ValidationError):
             pack.log(f"critic round {n} wrote no readable critique.json")
             return False
-        blocking = found.get("blocking") or []
-        pack.log(f"critic round {n}: {len(blocking)} blocking")
+        blocking, minor = found.blocking, found.minor
+        severities = [finding.severity.lower() for finding in blocking]
+        pack.log(
+            f"critic round {n}: {severities.count('critical')} critical, {severities.count('major')} major, "
+            f"{len(minor)} minor",
+        )
         if not blocking:
             return True
         if n == rounds:
             return False
         if not (pack.d / "generator" / f"critique{n}.exit").exists():
-            minor = list_findings(found.get("minor") or [])
-            answer = prompt("ANSWER_CRITIQUE_PROMPT.md", blocking=list_findings(blocking), minor=minor, n=n)
+            answer = prompt(
+                "ANSWER_CRITIQUE_PROMPT.md",
+                blocking=list_findings(blocking),
+                minor=list_findings(minor),
+                n=n,
+            )
             pack.send_to_generator(f"critique{n}", answer)
         if not pack.has_passed_gates():
             return False

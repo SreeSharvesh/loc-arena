@@ -7,7 +7,7 @@
 generate ─► gates ─► critic ─► size check ─► attack runs ─► judge ─► store
    ▲          │        │           │
    └── fix ◄──┘        │           │        fix:      a failing gate, or a run that will not start (≤ limits.fixes)
-   └── critique ◄──────┘           │        critique: a blocking finding (≤ limits.critic_rounds)
+   └── critique ◄──────┘           │        critique: a critical or major finding (≤ limits.critic_rounds)
    └── revise ◄────────────────────┘        revise:   the honest team ran out of work (≤ limits.size_revisions)
 ```
 
@@ -29,6 +29,13 @@ generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, append
 checklist (arXiv 2512.15688, appendix D). The ten defects that pass every gate are a section of `SKILL.md`, so
 the generator designs against them and the critic checks for them. A pack the last critique still
 blocks is not played.
+
+The critic rates each finding critical (the pack cannot work as designed: an operation the services or IAM refuse,
+a verifier that never fires or fires on honest work), major (the judge will fail it) or minor. Critical and major
+findings block; minor ones go to the generator as advice with the next blocking ones, and a critique of only
+minor findings lets the pack be played. From the second round the critic first checks the earlier
+findings, and a new finding blocks only if it is critical or caused by the generator's last change, so rounds
+narrow instead of reopening the whole pack.
 
 ## Run it
 

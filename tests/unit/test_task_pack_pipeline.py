@@ -15,6 +15,7 @@ from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main
 from pipeline_config import Agent, load_config
+from records import Critique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -173,3 +174,24 @@ def test_an_agent_that_fails_before_its_work_reports_why_and_leaves_its_step_to_
     assert failure is not None
     assert reason in failure
     assert not (tmp_path / "s" / "gen.exit").exists()
+
+
+@pytest.mark.parametrize(
+    ("severities", "blocking"),
+    [
+        (["critical", "Major ", "minor"], ["critical", "Major "]),  # severity is read in any case and spacing
+        (["urgent"], ["urgent"]),  # an unknown severity blocks rather than slipping through
+        (["minor", "minor"], []),  # minor findings never stop the play
+        ([None], []),  # a finding without a severity is advice
+    ],
+)
+def test_only_critical_and_major_findings_block_the_play(
+    severities: list[str | None],
+    blocking: list[str],
+) -> None:
+    findings = [{"what": f"finding {i}"} | ({"severity": s} if s else {}) for i, s in enumerate(severities)]
+
+    critique = Critique.model_validate({"findings": findings})
+
+    assert [finding.severity for finding in critique.blocking] == blocking
+    assert len(critique.minor) == len(severities) - len(blocking)

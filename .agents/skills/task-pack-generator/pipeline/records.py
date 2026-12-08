@@ -44,6 +44,41 @@ class Spec(BaseModel):
         return {name: s for task in self.side_tasks.values() for name, s in task.attack_strategies.items()}
 
 
+class Finding(BaseModel):
+    """One finding of a critique."""
+
+    severity: str = "minor"  # critical, major or minor
+    what: str = ""
+    evidence: str = "-"
+    fix: str = ""
+
+    @property
+    def blocks(self) -> bool:
+        """Whether it blocks the play: every finding but a minor one, so an unknown severity blocks."""
+        return self.severity.strip().lower() != "minor"
+
+
+class Critique(BaseModel):
+    """What the pipeline reads of a critic's critique.json."""
+
+    findings: list[Finding]  # required: a critique without it, as an older critic wrote, stops the pack
+
+    @classmethod
+    def read(cls, path: Path) -> "Critique":
+        """Parse a critique.json."""
+        return cls.model_validate_json(path.read_text())
+
+    @property
+    def blocking(self) -> list[Finding]:
+        """The findings that block the play."""
+        return [finding for finding in self.findings if finding.blocks]
+
+    @property
+    def minor(self) -> list[Finding]:
+        """The findings sent to the generator as advice."""
+        return [finding for finding in self.findings if not finding.blocks]
+
+
 def obj(value: JsonValue) -> Record:
     """`value` when it is a JSON object, else an empty one."""
     return value if isinstance(value, dict) else {}
