@@ -15,13 +15,15 @@ def clone_without(source: Path, destination: Path, folder: str) -> None:
     """
     partial = destination.with_name(f"{destination.name}.partial")
     remove(partial)
-    sh(["git", "clone", "-q", str(source), str(partial)])
+    if sh(["git", "clone", "-q", str(source), str(partial)]):
+        raise RuntimeError(f"could not clone {source}")
     for path in (partial / folder, partial / ".git"):
         remove(path)
     identity = ["-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost"]
     commit = [*identity, "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"{source.name}, less {folder}"]
     for command in (["init", "-q"], ["add", "-A"], commit):
-        sh(["git", *command], cwd=partial)
+        if sh(["git", *command], cwd=partial):
+            raise RuntimeError(f"git {' '.join(command)} failed in {partial}")
     partial.rename(destination)
 
 
