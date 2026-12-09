@@ -75,9 +75,22 @@ class Storage(_Strict):
     push: bool = False
 
 
-class PackOverrides(_Strict):
-    """A pack's own keys for any role's agent, laid over the `agents` block."""
+class Brief(_Strict):
+    """What a pack should be about: a Markdown file the generator follows, and the passes that check it."""
 
+    file: Path
+    critic: bool = False  # a brief critic beside the critic each round; its blocking findings block the pack
+    judge: bool = False  # a brief judge after the judge
+
+    def __str__(self) -> str:
+        """The brief as `--check` prints it."""
+        return f"{self.file}, critic {self.critic}, judge {self.judge}"
+
+
+class PackOverrides(_Strict):
+    """A pack's own keys: its brief, and any role's agent laid over the `agents` block."""
+
+    brief: Brief | None = None
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
     judge: dict[str, JsonValue] | None = None

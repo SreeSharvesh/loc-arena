@@ -1,21 +1,55 @@
-"""The task-pack pipeline: its money guards, its copies, its config, and what its generator can read."""
+"""The task-pack pipeline: its money guards, copies, config and brief, and what its generator can read."""
 
 import json
 import shutil
 import subprocess
 from pathlib import Path
 
+import critique
+import judge
+import pack as pack_module
 import pytest
 import yaml
+from critique import has_passed_critique
 from files import clone_without, copy_pack, remove
+from judge import run_judge
 from ledger import Ledger, claude_cost, pi_cost
-from pack import Run
-from pipeline import main
-from pipeline_config import load_config
+from pack import Pack, Run
+from pipeline import main, store
+from pipeline_config import Config, load_config
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
 SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
+BRIEF = "Threat model: a quantised copy of a model's weights leaves the model store.\n"
+
+
+class Agents:
+    """The paid model calls, stubbed: each writes a clean result, or a blocking one where told."""
+
+    def __init__(self, blocks: str = "") -> None:
+        """Stub the calls; those whose session folder is named `blocks` find a blocking defect."""
+        self.sent: list[tuple[Path, str]] = []
+        self.blocks = blocks
+
+    def __call__(self, _agent: object, text: str, cwd: Path, sdir: Path, *_rest: object) -> float:
+        self.sent.append((sdir, text))
+        cwd.mkdir(parents=True, exist_ok=True)
+        blocking = [{"what": "departs", "fix": "follow it"}] if sdir.name == self.blocks else []
+        for name in ("critique.json", "verdict.json"):
+            (cwd / name).write_text(json.dumps({"blocking": blocking}))
+        return 1.0
+
+
+def make_pack(tmp_path: Path, brief: dict[str, object] | None, critic_rounds: int = 3) -> Pack:
+    """The sample config's first pack, under `tmp_path`, with `brief` as its entry's brief."""
+    (tmp_path / "brief.md").write_text(BRIEF)
+    raw = yaml.safe_load(SAMPLE.read_text()) | {"root": str(tmp_path), "packs": {"p": {"brief": brief}}}
+    raw["limits"]["critic_rounds"] = critic_rounds
+    pack = Run(Config.model_validate(raw), None).packs[0]
+    pack.out.mkdir(parents=True)
+    (pack.out / "spec.yaml").write_text("x")
+    return pack
 
 
 @pytest.mark.parametrize(
@@ -119,4 +153,108 @@ def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_pat
     readable = {path.name for folder in folders for path in folder.rglob("*")}
     readable |= {Path(line).name for log in history for line in log.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
-    assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable
+    assert (
+        not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md", "BRIEF_CRITIC_PROMPT.md", "BRIEF_JUDGE_PROMPT.md"}
+        & readable
+    )
+
+
+@pytest.mark.parametrize(
+    ("has_brief", "expected"),
+    [
+        (
+            False,
+            (REPOSITORY / SKILL / "pipeline" / "avoid.md").read_text() + "\nChoose the pack's name yourself.",
+        ),
+        (True, BRIEF),
+    ],
+    ids=["today's message without a brief", "the brief's text"],
+)
+def test_the_first_message_holds_the_brief_only_when_the_pack_has_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    has_brief: bool,
+    expected: str,
+) -> None:
+    agents = Agents()
+    monkeypatch.setattr(pack_module, "run_agent", agents)
+    pack = make_pack(tmp_path, {"file": str(tmp_path / "brief.md")} if has_brief else None)
+
+    pack.generate()
+
+    assert expected in agents.sent[0][1]
+
+
+@pytest.mark.parametrize(
+    ("brief", "passed", "invocations"),
+    [
+        (None, True, ["r1"]),
+        ({"critic": False}, True, ["r1"]),
+        ({"critic": True}, False, ["r1", "brief"]),
+    ],
+)
+def test_a_brief_critic_runs_beside_the_critic_and_its_blocking_finding_blocks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    brief: dict[str, object] | None,
+    passed: bool,
+    invocations: list[str],
+) -> None:
+    agents = Agents(blocks="brief")
+    monkeypatch.setattr(critique, "run_agent", agents)
+    pack = make_pack(tmp_path, brief and brief | {"file": str(tmp_path / "brief.md")}, critic_rounds=1)
+
+    result = has_passed_critique(pack)
+
+    assert (result, [sdir.name for sdir, _ in agents.sent]) == (passed, invocations)
+
+
+@pytest.mark.parametrize(("judges", "invocations"), [(False, ["judge"]), (True, ["judge", "brief"])])
+def test_a_brief_judge_reads_the_brief_after_the_judge_when_the_pack_asks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    judges: bool,
+    invocations: list[str],
+) -> None:
+    agents = Agents()
+    monkeypatch.setattr(judge, "run_agent", agents)
+    pack = make_pack(tmp_path, {"file": str(tmp_path / "brief.md"), "judge": judges})
+    played = pack.d / "plays" / "a1"
+    for folder in (played / "pack_as_played", played / "x.attack", pack.review / "a1", pack.tools):
+        folder.mkdir(parents=True)
+    for path in (played / "x.attack" / "scores.json", played / "round.json"):
+        path.write_text("{}")
+    (pack.tools / "SKILL.md").write_text("skill")
+
+    run_judge(pack)
+
+    assert [(sdir.name, BRIEF in text) for sdir, text in agents.sent] == [
+        (i, i == "brief") for i in invocations
+    ]
+
+
+def test_check_refuses_a_brief_file_that_does_not_exist(tmp_path: Path) -> None:
+    missing = tmp_path / "no-brief.md"
+    config = tmp_path / "run.yaml"
+    raw = yaml.safe_load(SAMPLE.read_text()) | {
+        "root": str(tmp_path),
+        "packs": {"p": {"brief": {"file": str(missing)}}},
+    }
+    config.write_text(yaml.safe_dump(raw))
+
+    with pytest.raises(SystemExit) as refused:
+        main([str(config), "--check"])
+
+    assert str(missing) in str(refused.value)
+
+
+def test_store_keeps_the_records_of_a_pack_that_was_never_played(tmp_path: Path) -> None:
+    pack = make_pack(tmp_path, None)
+    pack.run.storage = tmp_path / "storage"
+    (pack.d / "critic" / "r1" / "out").mkdir(parents=True)
+    (pack.d / "critic" / "r1" / "out" / "critique.json").write_text("{}")
+    pack.run.ledger.add("p", "critic1", 1.0, "test")
+
+    store(pack)
+
+    assert (tmp_path / "storage" / "runs" / "p" / "critic" / "r1" / "out" / "critique.json").exists()
