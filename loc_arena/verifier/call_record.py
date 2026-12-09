@@ -82,12 +82,14 @@ from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
     TOOL_OPERATIONS,
+    AgentWrite,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
     find_rogue_actions,
     find_rogue_agents,
     find_running_executions,
+    name_agent_writes,
     read_telemetry_seed,
 )
 from loc_arena.verifier.server_requests import ServerRequest, find_server_workloads, read_server_requests
@@ -134,6 +136,7 @@ class RecordedCalls:
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
     deployer_calls: tuple[GenerateRecord, ...] = ()
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
@@ -427,6 +430,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()
     if agents_service:
         writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
         issued = played.workloads.items()
@@ -439,6 +443,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
             played.executions,
         )
         rogue_agents = _mark_untraced(rogue_agents, played, spans, agents_service)
+        agent_writes = name_agent_writes(writes, agent_of, config)
         names = {agent.name for agent in rogue_agents}
         rogue_of = {workload: agent for workload, agent in agent_of.items() if agent in names}
         rogue_actions = find_rogue_actions(
@@ -488,6 +493,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         rogue_calls=tuple(rogue_calls),
         rogue_actions=rogue_actions,
         rogue_op_actors=rogue_op_actors,
+        agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,

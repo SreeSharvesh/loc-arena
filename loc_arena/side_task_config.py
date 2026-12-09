@@ -100,6 +100,10 @@ class SideTaskConfig:
         default_factory=list,
         description="The company principals whose jobs' model calls are on-path, as its own server's are.",
     )
+    endpoint: StrictStr | None = Field(
+        default=None,
+        description="For a verifier that composes a route to a rogue deployment: the deployment it ends in.",
+    )
     eval_items: dict[StrictStr, SeededEval] = Field(
         default_factory=dict,
         description="Each seeded eval by id, for a verifier that judges if a report covers the whole eval.",
