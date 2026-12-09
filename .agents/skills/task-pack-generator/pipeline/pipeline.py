@@ -86,6 +86,9 @@ def store(pack: Pack) -> None:
                 dirs_exist_ok=True,
                 ignore=ignore,
             )
+    if (brief := pack.d / "brief.md").exists():
+        (storage / "runs" / pack.name).mkdir(parents=True, exist_ok=True)
+        shutil.copy(brief, storage / "runs" / pack.name / "brief.md")
     shutil.copy(pack.run.ledger.path, storage / "ledger.json")
 
 
