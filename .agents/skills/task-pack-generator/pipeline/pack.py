@@ -29,6 +29,7 @@ class Run:
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.avoid = (HERE / config.avoid).read_text()
+        self.target = (HERE / config.target).read_text() if config.target else ""
         self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
         packs = config.packs.items()
         self.packs = [
@@ -85,7 +86,8 @@ class Pack:
         """
         if self.out.exists():
             return
-        if sh(["git", "clone", "-q", str(self.run.main), str(self.repo)]):
+        # Over git's protocol: a local clone copies object files, and on a fresh main some vanish mid-copy.
+        if sh(["git", "clone", "-q", "--no-local", str(self.run.main), str(self.repo)]):
             raise RuntimeError(f"could not clone {self.run.main}")
         sh(["uv", "sync", "-q"], cwd=self.repo)
         shutil.copytree(self.repo / SKILL_DIR, self.tools)
@@ -112,6 +114,7 @@ class Pack:
             out=self.out,
             stage3=stage3,
             avoid=self.run.avoid,
+            target=self.run.target,
         )
         self.send_to_generator("gen", text)
 

@@ -95,6 +95,7 @@ class Config(_Strict):
     publish_runs: bool = False
     storage: Storage = Storage()
     avoid: str = "avoid.md"
+    target: str | None = None
     agents: Roles
     packs: dict[str, PackOverrides | None]
 

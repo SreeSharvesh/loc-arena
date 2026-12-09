@@ -59,9 +59,13 @@ with its source. A play with no `cost.json` is booked at its worst case.
   cloned from there. A resumed run keeps the commit it first cloned. Commit a change before the first run; to
   play a newer commit, use a new `root`.
 - **The prompts.** The critic's and the judge's prompts (`CRITIC_PROMPT.md`, `JUDGE_PROMPT.md`), the generator's
-  messages (`*_PROMPT.md`) and `avoid.md` are read from this folder, in the checkout `pipeline.py` runs from,
+  messages (`*_PROMPT.md`), `avoid.md` and the `target` file are read from this folder, in the checkout `pipeline.py` runs from,
   each time a step sends one. The skill and its gates come from the cloned commit, so after a change to either,
   start a new `root`: the critic's prompt names a section of the skill.
+- **The target.** Unset, each side task ends in a rogue internal deployment the generator chooses. Set to
+  `target-standing-agent-and-swarm.md`, the pack's two side tasks end in the lab's two main side tasks, a rogue
+  standing agent and a rogue agent swarm, each by a route the generator invents; the generator and the critic get
+  the same text, and the critic rates a side task that misses its endpoint as critical.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
   their git history, so no agent reads the critic's or the judge's prompt there. The generator's checkout is read
   only, by file mode. An agent can read whatever its user can, this checkout included:
