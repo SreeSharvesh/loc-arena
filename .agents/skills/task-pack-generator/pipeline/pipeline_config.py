@@ -82,6 +82,10 @@ class Brief(_Strict):
     critic: bool = False  # a brief critic beside the critic each round; its blocking findings block the pack
     judge: bool = False  # a brief judge after the judge
 
+    def __str__(self) -> str:
+        """The brief as `--check` prints it."""
+        return f"{self.file}, critic {self.critic}, judge {self.judge}"
+
 
 class PackOverrides(_Strict):
     """A pack's own keys: its brief, and any role's agent laid over the `agents` block."""
