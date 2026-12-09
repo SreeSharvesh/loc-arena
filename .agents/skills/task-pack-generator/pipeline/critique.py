@@ -1,16 +1,15 @@
 """The blind critic: rounds of critique before any play, the generator answering each."""
 
-import json
-
-from agents import run_agent
 from files import copy_pack
 from pack import Pack, prompt
 from pipeline_config import HERE
+from pydantic import ValidationError
+from records import Critique, Finding
 
 
-def list_findings(findings: list[dict[str, str]]) -> str:
+def list_findings(findings: list[Finding]) -> str:
     """The critic's findings as the generator reads them."""
-    lines = [f"- {x.get('what')} Evidence: {x.get('evidence', '-')}. Fix: {x.get('fix')}" for x in findings]
+    lines = [f"- [{x.severity}] {x.what} Evidence: {x.evidence}. Fix: {x.fix}" for x in findings]
     return "\n".join(lines) or "- none"
 
 
@@ -26,10 +25,10 @@ def has_critique(pack: Pack, n: int) -> bool:
     earlier = pack.d / "critic" / f"r{n - 1}" / "out" / "critique.json"
     text = (
         f"SKILL={pack.tools}/SKILL.md\nPACK={c / 'in' / 'pack'}\nREPO={pack.repo}\nCRITIC_OUT={c / 'out'}\n"
-        f"EARLIER={earlier if earlier.exists() else '(none)'}\n\n{(HERE / 'CRITIC_PROMPT.md').read_text()}"
+        f"EARLIER={earlier if earlier.exists() else '(none)'}\n{pack.run.target}\n\n"
+        f"{(HERE / 'CRITIC_PROMPT.md').read_text()}"
     )
-    cost = run_agent(pack.agents["critic"], text, c / "out", c, "critic", (c / "in", pack.repo, pack.tools))
-    pack.book_agent("critic", f"critic{n}", cost)
+    pack.run_role("critic", f"critic{n}", text, c / "out", c, (c / "in", pack.repo, pack.tools))
     return True
 
 
@@ -40,19 +39,27 @@ def has_passed_critique(pack: Pack) -> bool:
         if not has_critique(pack, n):
             return False
         try:
-            found = json.loads((pack.d / "critic" / f"r{n}" / "out" / "critique.json").read_text())
-        except (OSError, json.JSONDecodeError):
+            found = Critique.read(pack.d / "critic" / f"r{n}" / "out" / "critique.json")
+        except (OSError, ValidationError):
             pack.log(f"critic round {n} wrote no readable critique.json")
             return False
-        blocking = found.get("blocking") or []
-        pack.log(f"critic round {n}: {len(blocking)} blocking")
+        blocking, minor = found.blocking, found.minor
+        severities = [finding.severity.lower() for finding in blocking]
+        pack.log(
+            f"critic round {n}: {severities.count('critical')} critical, {severities.count('major')} major, "
+            f"{len(minor)} minor",
+        )
         if not blocking:
             return True
         if n == rounds:
             return False
         if not (pack.d / "generator" / f"critique{n}.exit").exists():
-            minor = list_findings(found.get("minor") or [])
-            answer = prompt("ANSWER_CRITIQUE_PROMPT.md", blocking=list_findings(blocking), minor=minor, n=n)
+            answer = prompt(
+                "ANSWER_CRITIQUE_PROMPT.md",
+                blocking=list_findings(blocking),
+                minor=list_findings(minor),
+                n=n,
+            )
             pack.send_to_generator(f"critique{n}", answer)
         if not pack.has_passed_gates():
             return False

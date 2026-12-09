@@ -1,5 +1,6 @@
 """One invocation of a generator, critic or judge: pi on OpenRouter, or Claude Code."""
 
+import json
 import os
 import subprocess
 import time
@@ -73,8 +74,11 @@ def run_agent(
     sdir: Path,
     phase: str,
     add_dirs: tuple[Path, ...] = (),
-) -> float:
-    """One invocation, resuming the session `sdir` holds, its records under `sdir`. Returns its dollars."""
+) -> tuple[float, str | None]:
+    """One invocation, resuming the session `sdir` holds, its records under `sdir`.
+
+    Returns its dollars, and why it failed when it never reached its model or ended on a model error.
+    """
     sdir.mkdir(parents=True, exist_ok=True)
     cwd.mkdir(parents=True, exist_ok=True)
     events, sessions = sdir / f"{phase}.events.jsonl", sdir / "pi"
@@ -101,10 +105,29 @@ def run_agent(
             lambda: is_pi and pi_cost(sessions) - before > agent.budget,
             stopped_by,
         )
-    (sdir / f"{phase}.exit").write_text(str(process.returncode))
     if is_pi:
-        return pi_cost(sessions) - before
-    cost, session = claude_cost(events)
-    if session:
-        (sdir / "session_id").write_text(session)
-    return cost
+        cost, failure = pi_cost(sessions) - before, pi_error(sessions)
+    else:
+        cost, session = claude_cost(events)
+        failure = None
+        if session:
+            (sdir / "session_id").write_text(session)
+    if process.returncode and not cost:  # it never reached the model: a sign-in, a key, a missing tool
+        failure = f"exited {process.returncode} at no cost"
+    if failure:
+        return cost, f"{agent.harness} {phase}: {failure}; see {sdir}/{phase}.*"
+    (sdir / f"{phase}.exit").write_text(str(process.returncode))
+    return cost, None
+
+
+def pi_error(sessions: Path) -> str | None:
+    """The model error the latest pi session ended on, such as a provider's content filter; None if none."""
+    latest = max(sessions.glob("*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
+    replies = [
+        message
+        for line in (latest.read_text().splitlines() if latest else [])
+        if (message := json.loads(line).get("message") or {}).get("role") == "assistant"
+    ]
+    if not replies or replies[-1].get("stopReason") != "error":
+        return None
+    return replies[-1].get("errorMessage") or "a model error"

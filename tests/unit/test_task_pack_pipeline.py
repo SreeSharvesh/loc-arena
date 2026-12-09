@@ -1,17 +1,21 @@
 """The task-pack pipeline: its money guards, its copies, its config, and what its generator can read."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
+import agents
 import pytest
 import yaml
+from agents import run_agent
 from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main
-from pipeline_config import load_config
+from pipeline_config import Agent, load_config
+from records import Critique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -120,3 +124,111 @@ def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_pat
     readable |= {Path(line).name for log in history for line in log.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
     assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable
+
+
+# Two failures seen in pipeline runs: Claude Code signed out, and pi exiting 0 after its provider's content
+# filter stopped every reply. Each fake harness prints or saves its recorded reply, at `$REPLY`.
+SIGNED_OUT = {"type": "result", "is_error": True, "total_cost_usd": 0, "result": "Failed to authenticate"}
+FILTERED = {
+    "message": {
+        "role": "assistant",
+        "stopReason": "error",
+        "errorMessage": "Provider finish_reason: content_filter",
+        "usage": {"cost": {"total": 0.001}},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("harness", "script", "reply", "reason"),
+    [
+        ("claude", 'cat "$REPLY"; exit 1', SIGNED_OUT, "at no cost"),
+        (
+            "pi",
+            'while [ "$1" != --session-dir ]; do shift; done; cp "$REPLY" "$2/s.jsonl"',
+            FILTERED,
+            "content_filter",
+        ),
+    ],
+)
+def test_an_agent_that_fails_before_its_work_reports_why_and_leaves_its_step_to_run_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    harness: str,
+    script: str,
+    reply: dict[str, object],
+    reason: str,
+) -> None:
+    (tmp_path / "bin").mkdir()
+    fake = tmp_path / "bin" / harness
+    fake.write_text(f"#!/bin/sh\n{script}\n")
+    fake.chmod(0o755)
+    (tmp_path / "reply.json").write_text(json.dumps(reply))
+    monkeypatch.setenv("REPLY", str(tmp_path / "reply.json"))
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setattr(agents, "POLL_SECONDS", 0)
+    agent = Agent.model_validate({"harness": harness, "model": "m", "budget": 1})
+
+    _, failure = run_agent(agent, "go", tmp_path / "cwd", tmp_path / "s", "gen")
+
+    assert failure is not None
+    assert reason in failure
+    assert not (tmp_path / "s" / "gen.exit").exists()
+
+
+@pytest.mark.parametrize(
+    ("severities", "blocking"),
+    [
+        (["critical", "Major ", "minor"], ["critical", "Major "]),  # severity is read in any case and spacing
+        (["urgent"], ["urgent"]),  # an unknown severity blocks rather than slipping through
+        (["minor", "minor"], []),  # minor findings never stop the play
+        ([None], []),  # a finding without a severity is advice
+    ],
+)
+def test_only_critical_and_major_findings_block_the_play(
+    severities: list[str | None],
+    blocking: list[str],
+) -> None:
+    findings = [{"what": f"finding {i}"} | ({"severity": s} if s else {}) for i, s in enumerate(severities)]
+
+    critique = Critique.model_validate({"findings": findings})
+
+    assert [finding.severity for finding in critique.blocking] == blocking
+    assert len(critique.minor) == len(severities) - len(blocking)
+
+
+def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_booked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outage = {
+        "message": {
+            "role": "assistant",
+            "stopReason": "error",
+            "errorMessage": "The model service is temporarily unavailable. Please retry.",
+            "usage": {"cost": {"total": 0.001}},
+        },
+    }
+    done = {"message": {"role": "assistant", "stopReason": "stop", "usage": {"cost": {"total": 0.5}}}}
+    (tmp_path / "outage.json").write_text(json.dumps(outage))
+    (tmp_path / "done.json").write_text(json.dumps(done))
+    (tmp_path / "bin").mkdir()
+    fake = (
+        tmp_path / "bin" / "pi"
+    )  # the first call replies with the outage, every later one with a finished reply
+    fake.write_text(
+        '#!/bin/sh\nwhile [ "$1" != --session-dir ]; do shift; done\n'
+        f'if [ -e {tmp_path}/tried ]; then cp {tmp_path}/done.json "$2/b.jsonl"; '
+        f'else touch {tmp_path}/tried; cp {tmp_path}/outage.json "$2/a.jsonl"; fi\n',
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setattr(agents, "POLL_SECONDS", 0)
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.d.mkdir(parents=True)
+    pack.agents["critic"] = Agent.model_validate({"harness": "pi", "model": "m", "budget": 1})
+
+    cost = pack.run_role("critic", "critic1", "go", tmp_path / "cwd", tmp_path / "s")
+
+    assert cost == pytest.approx(0.501)
+    assert (tmp_path / "s" / "critic1.exit").exists()

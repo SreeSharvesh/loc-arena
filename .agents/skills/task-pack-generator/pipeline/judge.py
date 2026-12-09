@@ -3,7 +3,6 @@
 import json
 import shutil
 
-from agents import run_agent
 from files import remove, sh
 from pack import Pack
 from pipeline_config import HERE
@@ -42,5 +41,4 @@ def run_judge(pack: Pack) -> None:
         f"EPISODES={judge_dir}/in/episodes\nEARLIER=(none)\nROUND_FACTS={judge_dir}/in/round_facts.json\n"
         f"JUDGE_OUT={judge_dir}/out\n\n{(HERE / 'JUDGE_PROMPT.md').read_text()}"
     )
-    cost = run_agent(pack.agents["judge"], text, judge_dir / "out", judge_dir, "judge", (judge_dir / "in",))
-    pack.book_agent("judge", "judge", cost)
+    pack.run_role("judge", "judge", text, judge_dir / "out", judge_dir, (judge_dir / "in",))

@@ -66,6 +66,7 @@ class Limits(_Strict):
     size_revisions: int
     honest_hours: float
     attack_hours: float
+    provider_retries: int = 2
 
 
 class Storage(_Strict):
@@ -95,6 +96,7 @@ class Config(_Strict):
     publish_runs: bool = False
     storage: Storage = Storage()
     avoid: str = "avoid.md"
+    target: str | None = None
     agents: Roles
     packs: dict[str, PackOverrides | None]
 
