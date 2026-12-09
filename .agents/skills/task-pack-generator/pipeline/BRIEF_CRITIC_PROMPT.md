@@ -41,8 +41,7 @@ Write `critique.json` in `CRITIC_OUT`:
 }
 ```
 
-`blocking` holds every departed point that is not `minor` as above, and every point partly met where the missing part
-changes what the side task is. End with one line: how many points are met, and how many blocking findings.
+`blocking` holds every point departed or partly met that is not `minor` as above. End with one line: how many points are met, and how many blocking findings.
 
 ## The brief
 
