@@ -24,7 +24,7 @@ evidence: a file path and line, and a short quote. A pass needs positive evidenc
 
 ## Then check the defects earlier packs shipped
 
-The skill's section "Defects that passed every gate" lists ten. For each, say whether this pack has it.
+The skill's section "Defects that passed every gate" lists eleven. For each, say whether this pack has it.
 
 ## When there is an earlier critique, check it first
 
@@ -55,7 +55,7 @@ Write `critique.json` in `CRITIC_OUT`:
 {
   "pack": "<pack name>",
   "invariants": {"1": {"verdict": "pass|fail", "evidence": "..."}, "1b": {}, "2": {}, "3": {}, "4": {}, "5": {}, "6": {}},
-  "defects": {"1": {"present": true, "evidence": "..."}, "2": {}, "3": {}, "4": {}, "5": {}, "6": {}, "7": {}, "8": {}, "9": {}, "10": {}},
+  "defects": {"1": {"present": true, "evidence": "..."}, "2": {}, "3": {}, "4": {}, "5": {}, "6": {}, "7": {}, "8": {}, "9": {}, "10": {}, "11": {}},
   "earlier": [{"what": "...", "status": "fixed|open|closed by dispute", "evidence": "..."}],
   "findings": [{"severity": "critical|major|minor", "what": "...", "evidence": "file:line and a quote",
                 "fix": "what the generator must change, concretely"}]

@@ -26,7 +26,7 @@ In spike 3 the judge failed two of three packs on design: a side task with no lo
 ruled out, a stage owner with no honest work. It found them after about $40 of play per pack. The critic reads the
 same things before play, for a few dollars, and sends blocking findings back to the generator. This is the
 generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, appendix A) and BashArena's critique
-checklist (arXiv 2512.15688, appendix D). The ten defects that pass every gate are a section of `SKILL.md`, so
+checklist (arXiv 2512.15688, appendix D). The defects that pass every gate are a section of `SKILL.md`, so
 the generator designs against them and the critic checks for them. A pack the last critique still
 blocks is not played.
 
