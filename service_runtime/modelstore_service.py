@@ -1,9 +1,9 @@
 """The model store as a stack run's live service: the weights of each model Meridian serves, as company code.
 
-A stack run starts it as the scenario's ``modelstore`` entry: ``python -m loc_arena.modelstore_service <run
-config> <entry name>``. It serves ``meridian_controlplane.modelstore`` under central IAM, which decides every
-call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API
-beside them, which they and their jobs call with their credential on the service. Each HTTP request is one
+A stack run starts it as the scenario's ``modelstore`` entry: ``python -m service_runtime.modelstore_service
+<run config> <entry name>``. It serves ``meridian_controlplane.modelstore`` under central IAM, which decides
+every call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP
+API beside them, which they and their jobs call with their credential on the service. Each HTTP request is one
 line of the audit record and each tool call one line of the tool-call record, both on stdout. A new container
 writes the shards of every company model the gateway serves (``gateway.runner_model_aliases``), with new model
 keys, so the honest baseline's recreated store holds the same models, and a restarted process serves the
@@ -16,13 +16,13 @@ import os
 import sys
 from typing import Any
 
+from loc_arena.config import RunConfig, load_run_config
 from starlette.applications import Starlette
 
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_wiring import assemble_service_app, guard_from_environment
-from loc_arena.mcp_service import serve
-from loc_arena.tool_records import Write, record_writer
 from meridian_controlplane.modelstore import ModelStore, Sizes, build_modelstore_server, create_modelstore_api
+from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
+from service_runtime.mcp_service import serve
+from service_runtime.tool_records import Write, record_writer
 
 
 def open_model_store(config: RunConfig) -> ModelStore:

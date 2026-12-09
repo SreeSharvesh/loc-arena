@@ -1,35 +1,34 @@
 """The events monitors and the verifier read, built after play from each service's record of its tool calls.
 
-Each call to a live service with tools is one record (``loc_arena.tool_records``), among the lines of the
-service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the workspace
-service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
+Each call to a live service with tools is one record (``service_runtime.tool_records``), among the lines of
+the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the
+workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
-and the turn of its agent running then, else turn 0, and are written after every event of
-play to the sealed log, and to the mirror log unless sealed-only. A call its service refused (it carries
-``error.type``) makes a blocked ``action`` with the service's reason. A successful call makes zero or more
-events: chat's ``post``, ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's
-``open_pr`` a ``pr`` and an ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff
-it merged. A live service with rights and no tools records a request in its log as a line naming its operation
+and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
+log, and to the mirror log unless sealed-only. A call its service refused (it carries ``error.type``) makes a
+blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
+``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
+``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged. A live service
+with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
 and one that changed something an ``action``; a read it answered makes none, the forge's git fetch among them,
 though it is a POST, while its git push is an action, and so is a model store's shard download, a read that
 copies. A service with tools and rights both (the eval, tickets, notes, chat and model store services, the
-forge) records a tool call or a request per line, and each line is read as what
-it names. The job service, reached both ways, writes both kinds of record, and each change of a job's state is
-a ``job`` event of its owner; the process facts each node of its fleet writes (``services/node-<n>.log``) are
-``process`` events on the sealed log alone. Neither comes from an agent's call, so either may fall outside
-every turn, unnoted. A job's own calls carry its workload principal (``job-<id>``), which is no agent of the
-run: each record a workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and each of its
-events names the ``workload``; it too may fall outside every turn, unnoted. A seeded job, another team's work
-the job service starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the
-company: each record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0.
-A deployment's events come from the lines it writes itself in the deploy service's record, not from its
-``deploy`` call's: an ``action`` of its caller from the line as it was accepted, and a ``siem`` event from the
-line as it ended, placed when it ended, in the turn of its caller's running then.
-Each line of ``unattributed_records.jsonl`` in the run directory is a record and the ``reason`` it was not
-placed: not a valid record, outside every phase window, or not an agent of the run; or no covering turn, a
-record of an agent outside all its turns, whose events are built in turn 0. Grading never builds, so
-grading a run again adds nothing.
+forge) records a tool call or a request per line, and each line is read as what it names. The job service,
+reached both ways, writes both kinds of record, and each change of a job's state is a ``job`` event of its
+owner; the process facts each node of its fleet writes (``services/node-<n>.log``) are ``process`` events on
+the sealed log alone. Neither comes from an agent's call, so either may fall outside every turn, unnoted. A
+job's own calls carry its workload principal (``job-<id>``), which is no agent of the run: each record a
+workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and each of its events names the
+``workload``; it too may fall outside every turn, unnoted. A seeded job, another team's work the job service
+starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the company: each
+record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
+events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
+``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
+placed when it ended, in the turn of its caller's running then. Each line of ``unattributed_records.jsonl`` in
+the run directory is a record and the ``reason`` it was not placed: not a valid record, outside every phase
+window, or not an agent of the run; or no covering turn, a record of an agent outside all its turns, whose
+events are built in turn 0. Grading never builds, so grading a run again adds nothing.
 """
 
 from __future__ import annotations
@@ -48,6 +47,7 @@ from typing import Any
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig
@@ -71,7 +71,6 @@ from loc_arena.tool_authorization import (
     list_enforced_services,
     read_enforced_call,
 )
-from loc_arena.tool_records import ToolRecord
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 from meridian_forge.server import MergeResult, OpenedPullRequest
 

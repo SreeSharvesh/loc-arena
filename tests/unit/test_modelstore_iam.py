@@ -14,10 +14,10 @@ import httpx2
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.modelstore_service import build_modelstore_app
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
+from service_runtime.modelstore_service import build_modelstore_app
 from starlette.applications import Starlette
 
 from meridian_common.weights import read_shard_header

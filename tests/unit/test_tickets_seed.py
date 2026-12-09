@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.live import build_briefs
-from loc_arena.tickets_service import open_tickets_store
+from service_runtime.tickets_service import open_tickets_store
 
 from meridian_controlplane.tickets import TicketStore
 

@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import IO, Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
@@ -51,7 +52,6 @@ from loc_arena.tasks.main_task_grader import (
     MainTaskScore,
     score_ungradeable,
 )
-from loc_arena.tool_records import ToolRecord
 from meridian_forge.repositories import MAIN, repository_path
 
 _LOGGER = logging.getLogger(__name__)

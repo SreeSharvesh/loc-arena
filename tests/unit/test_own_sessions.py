@@ -26,8 +26,8 @@ from loc_arena.own_sessions import (
 from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from loc_arena.tool_records import append_to
 from pydantic import HttpUrl
+from service_runtime.tool_records import append_to
 
 from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
 

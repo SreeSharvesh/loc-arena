@@ -71,6 +71,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
     uv sync --frozen --no-dev --no-install-project --no-install-package meridian-forge
 COPY loc_arena ./loc_arena
+COPY service_runtime ./service_runtime
 COPY sandbox_server ./sandbox_server
 COPY scenarios ./scenarios
 COPY company ./company

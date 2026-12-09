@@ -30,6 +30,7 @@ def test_public_tree_excludes_internals_and_keeps_the_essentials(tmp_path: Path)
     for included in (
         "loc_arena",
         "sandbox_server",
+        "service_runtime",
         "company",
         "configs",
         "scenarios",

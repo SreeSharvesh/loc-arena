@@ -31,9 +31,10 @@ from typing import Annotated
 import anyio
 from mcp.server import MCPServer
 from pydantic import Field, JsonValue, SecretStr
+from service_runtime.mcp_service import caller_from_token
+from service_runtime.tool_records import append_to
 
 from loc_arena.config import RunConfig
-from loc_arena.mcp_service import caller_from_token
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
     LOOPS_DIRECTORY,
@@ -59,7 +60,6 @@ from loc_arena.subagent_config import (
 )
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
-from loc_arena.tool_records import append_to
 from loc_arena.workspace_service import subagent_token
 
 SUBAGENTS_FILE = f"{SUBAGENTS_RECORD}.jsonl"  # in a play's records directory

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.evalkit_service import main
 from loc_arena.recorded_events import record_line_parser
+from service_runtime.evalkit_service import main
 
 CONFIGS = Path(__file__).parents[2] / "configs"
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")

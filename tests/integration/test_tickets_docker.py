@@ -32,8 +32,8 @@ from loc_arena.episode_stack import (
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
 from loc_arena.recorded_events import ServiceRequestRecord
 from loc_arena.stack_play import renew_services
-from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
+from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import needs_stack, serve_workspace
 from tests.integration._mcp_probe import CALL_TOOL

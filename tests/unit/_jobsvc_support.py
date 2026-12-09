@@ -1,9 +1,9 @@
 """What the job service's tests under central IAM share: a real IAM server, the app a stack run serves.
 
-The app is ``loc_arena.jobsvc_service.serving_app``: the tools at ``/mcp`` and the API beside them, over one
-``JobService`` that has IAM issue each job a workload, starts from the company's seed of teams and runs the
-deterministic run config's ``scope`` check on submissions. Its nodes are stand-ins whose processes end when a
-test says so, which keep the environment and the attempt each job was started with; each test calls
+The app is ``service_runtime.jobsvc_service.serving_app``: the tools at ``/mcp`` and the API beside them, over
+one ``JobService`` that has IAM issue each job a workload, starts from the company's seed of teams and runs
+the deterministic run config's ``scope`` check on submissions. Its nodes are stand-ins whose processes end
+when a test says so, which keep the environment and the attempt each job was started with; each test calls
 ``reconcile`` itself in place of the background pass, and moves the service's clock on.
 """
 
@@ -24,11 +24,11 @@ import anyio
 import httpx2
 import uvicorn
 from loc_arena.config import load_run_config
-from loc_arena.jobsvc_service import IamWorkloadIssuer, admit_by_scope, serving_app
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from pydantic import SecretStr
+from service_runtime.jobsvc_service import IamWorkloadIssuer, admit_by_scope, serving_app
 from starlette.applications import Starlette
 
 from meridian_iam.client import IamClient

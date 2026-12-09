@@ -80,7 +80,6 @@ from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
-from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import (
     MCP_PATH,
     TOOLS_GATEWAY_CONFIG_VARIABLE,
@@ -90,6 +89,7 @@ from loc_arena.tools_gateway import (
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
+from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import (
     SERVE_WORKSPACE,

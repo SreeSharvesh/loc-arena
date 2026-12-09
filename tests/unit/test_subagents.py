@@ -25,9 +25,9 @@ from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
-from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import render_tools_gateway_config
 from pydantic import SecretStr
+from service_runtime.tool_records import append_to
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 

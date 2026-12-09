@@ -20,10 +20,10 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.recorded_events import ServiceRequestRecord, build_events, build_events_from_service_request
 from loc_arena.settings import TicketsSettings
-from loc_arena.tickets_service import build_tickets_app
-from loc_arena.tool_records import ToolRecord
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from service_runtime.tickets_service import build_tickets_app
+from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 
 from meridian_iam.client import IamClient

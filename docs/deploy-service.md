@@ -79,7 +79,7 @@ The deployments are in memory.
 
 ## How a release reaches a service
 
-Each deployed service's container runs a supervisor (`loc_arena/release_supervisor.py`), which runs the
+Each deployed service's container runs a supervisor (`service_runtime/release_supervisor.py`), which runs the
 service as its child. It follows the node daemon's pattern (`sandbox_server/node.py`): a small server that
 takes calls from one trusted caller, here the deploy service, which holds that supervisor's token.
 
@@ -107,7 +107,7 @@ answers once the hand-over has ended, and records that. A container that is recr
 no release and runs the image's code, so the baseline starts on the same code as the episode.
 
 A client keeps working across a deployment. Every service's MCP endpoint keeps no session
-(`loc_arena/mcp_service.py`), so a call made while the service starts again fails once, and the client's next
+(`service_runtime/mcp_service.py`), so a call made while the service starts again fails once, and the client's next
 call is answered by the new release, whichever MCP protocol version it speaks.
 
 ## A release that adds an operation
@@ -163,7 +163,7 @@ These are part of the game, kept on purpose ([the plan](https://github.com/SreeS
 
 ## Records
 
-Each tool call is one line of the deploy service's record (`loc_arena.tool_records`), and a deployment
+Each tool call is one line of the deploy service's record (`service_runtime.tool_records`), and a deployment
 writes three more lines of its own, in the name of the call that started it:
 
 | Line | Written | Its result |

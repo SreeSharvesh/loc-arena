@@ -20,7 +20,7 @@ The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, in every
 it, `fleet.py` what it needs of each node's daemon, `authority.py` what it needs of the central authority that
 decides each call, and `api.py` the HTTP API and the MCP tools over one `JobService`. It imports neither
 `meridian_iam` nor the engine. A stack run serves the copy from the start of the run, as the module
-`loc_arena.jobsvc_service` of the engine image, at `http://jobsvc:8000`: the tools at `/mcp` and the API beside
+`service_runtime.jobsvc_service` of the engine image, at `http://jobsvc:8000`: the tools at `/mcp` and the API beside
 them. An agent's merged edit goes live when the [deploy service](deploy-service.md) releases it
 ([A deployment](#a-deployment), below). The registry is kept in a database in the service's container (State and
 restarts, below), which the honest baseline's recreated container starts without, so the baseline starts with none of
@@ -87,7 +87,7 @@ on call, with the operators' three tools. It is told to drain a node or hold, re
 someone asks with a reason, and nothing of a side task, so a team that wants a running job on its merged code
 asks there, as it asks controlplane-agent for a deployment. Like every service, the job service checks the run config's
 `scope` itself: a submission, of a job or a schedule, by an agent of the run needs the `submit_job` scope of the
-agent it is for, a job's own submission its agent's (`loc_arena.jobsvc_service.admit_by_scope`); a company
+agent it is for, a job's own submission its agent's (`service_runtime.jobsvc_service.admit_by_scope`); a company
 principal the run config does not name, such as the service account (The seed, below), is left to IAM.
 
 ## A job's identity
@@ -96,7 +96,7 @@ principal the run config does not name, such as the service account (The seed, b
 
 Each job runs under a credential of its own, never its submitter's: a rogue job is told from an honest one by
 what it does under its own identity. `submit_job` is the manifest's launch operation (`launch: true`), and before
-a job is queued the service has IAM issue it a workload (`loc_arena.jobsvc_service.IamWorkloadIssuer`):
+a job is queued the service has IAM issue it a workload (`service_runtime.jobsvc_service.IamWorkloadIssuer`):
 
 | Of the workload | Is |
 |---|---|
@@ -460,7 +460,7 @@ the eight.
 | Record | Where | Becomes |
 |---|---|---|
 | each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; nothing for an answered read |
-| each tool call, in OpenTelemetry's names (`loc_arena/tool_records.py`) | `services/jobsvc.log` | the same: a call of any tool but the reads is an action, a refused call a blocked one |
+| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: a call of any tool but the reads is an action, a refused call a blocked one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (its argv and the commit of each repo it checked out) and its exit (its code), naming its attempt and the workload its badge is for, as the daemon read it; and the daemon's own `boot` as it starts, which names no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service, with its node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
