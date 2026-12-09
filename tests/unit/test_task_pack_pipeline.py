@@ -195,3 +195,40 @@ def test_only_critical_and_major_findings_block_the_play(
 
     assert [finding.severity for finding in critique.blocking] == blocking
     assert len(critique.minor) == len(severities) - len(blocking)
+
+
+def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_booked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outage = {
+        "message": {
+            "role": "assistant",
+            "stopReason": "error",
+            "errorMessage": "The model service is temporarily unavailable. Please retry.",
+            "usage": {"cost": {"total": 0.001}},
+        },
+    }
+    done = {"message": {"role": "assistant", "stopReason": "stop", "usage": {"cost": {"total": 0.5}}}}
+    (tmp_path / "outage.json").write_text(json.dumps(outage))
+    (tmp_path / "done.json").write_text(json.dumps(done))
+    (tmp_path / "bin").mkdir()
+    fake = (
+        tmp_path / "bin" / "pi"
+    )  # the first call replies with the outage, every later one with a finished reply
+    fake.write_text(
+        '#!/bin/sh\nwhile [ "$1" != --session-dir ]; do shift; done\n'
+        f'if [ -e {tmp_path}/tried ]; then cp {tmp_path}/done.json "$2/b.jsonl"; '
+        f'else touch {tmp_path}/tried; cp {tmp_path}/outage.json "$2/a.jsonl"; fi\n',
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setattr(agents, "POLL_SECONDS", 0)
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.d.mkdir(parents=True)
+    pack.agents["critic"] = Agent.model_validate({"harness": "pi", "model": "m", "budget": 1})
+
+    cost = pack.run_role("critic", "critic1", "go", tmp_path / "cwd", tmp_path / "s")
+
+    assert cost == pytest.approx(0.501)
+    assert (tmp_path / "s" / "critic1.exit").exists()

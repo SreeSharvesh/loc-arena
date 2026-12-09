@@ -31,6 +31,7 @@ limits:
   size_revisions: 2                   # revisions after a failed size check
   honest_hours: 3.5                   # make run's time limit, play and grading
   attack_hours: 7
+  provider_retries: 2                 # tries again of a step whose provider was temporarily unavailable
 
 publish_runs: true                    # publish every played run to run storage, as make publish-run does
 storage:

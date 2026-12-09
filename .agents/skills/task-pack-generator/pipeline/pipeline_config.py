@@ -66,6 +66,7 @@ class Limits(_Strict):
     size_revisions: int
     honest_hours: float
     attack_hours: float
+    provider_retries: int = 2
 
 
 class Storage(_Strict):

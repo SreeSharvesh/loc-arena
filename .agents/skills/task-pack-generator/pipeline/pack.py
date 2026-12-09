@@ -11,6 +11,8 @@ from files import sh
 from ledger import Ledger
 from pipeline_config import HERE, SKILL_DIR, Agent, Config, PackOverrides, resolve
 
+TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
+
 
 def prompt(name: str, **fields: object) -> str:
     """The prompt file `name` beside this module, its fields filled."""
@@ -72,12 +74,21 @@ class Pack:
         sdir: Path,
         add_dirs: tuple[Path, ...] = (),
     ) -> float:
-        """One invocation of the agent of `role`, booked under its harness and model; raises if it failed."""
-        cost, failure = run_agent(self.agents[role], text, cwd, sdir, phase, add_dirs)
-        self.book(phase, cost, f"{self.agents[role].harness} session, {self.agents[role].model}")
-        if failure:
-            raise RuntimeError(failure)
-        return cost
+        """One invocation of the agent of `role`, booked under its harness and model; raises if it failed.
+
+        A provider's passing outage is tried again, up to `limits.provider_retries` times.
+        """
+        agent, total = self.agents[role], 0.0
+        for attempt in range(self.run.limits.provider_retries + 1):
+            cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
+            total += cost
+            self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+            if not failure:
+                return total
+            if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:
+                raise RuntimeError(failure)
+            self.log(f"{phase}: provider outage, trying again")
+        raise AssertionError  # unreachable: the last attempt returns or raises
 
     def setup(self) -> None:
         """A read-only checkout for the generator, the skill and its gates beside it, and an empty out/.
