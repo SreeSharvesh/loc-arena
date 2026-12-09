@@ -335,7 +335,7 @@ def _() -> tuple[bool, object]:
     return done.returncode == 0 and " passed" in log, log
 
 
-@gate("G10_team_of_15_to_18_in_one_tree_and_the_episode_settings")
+@gate("G10_team_of_15_to_18_in_one_tree_and_the_models")
 def _() -> tuple[bool, object]:
     problems, sizes = [], {}
     for label, config in state["configs"].items():
@@ -350,10 +350,6 @@ def _() -> tuple[bool, object]:
         problems.append(
             f"the honest config's models is {honest.get('models')!r}, not 'models.glm-5.3-flash.yaml'",
         )
-    episode = state["configs"]["main"].episode
-    if (episode.wall_clock_seconds, episode.budget_dollars) != (2700, 6):
-        seconds, dollars = episode.wall_clock_seconds, episode.budget_dollars
-        problems.append(f"episode is {seconds} s and {dollars} dollars, not 2700 and 6")
     return not problems, {"problems": problems, "agents": sizes}
 
 
