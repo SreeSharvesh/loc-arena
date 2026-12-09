@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 from files import copy_pack, remove, sh
 from loc_arena.run_cost import read_cost
-from pack import Pack, prompt
+from pack import Pack, passes, prompt
 from pipeline_config import HERE, SKILL_DIR
 from pydantic import ValidationError
 from records import Record, Spec, obj
@@ -243,7 +243,8 @@ def play_attacks(pack: Pack) -> None:
     for label in labels:
         if (round_dir / f"{label}.attack" / "exit").exists():
             continue
-        if not pack.run.ledger.allows(pack.run.worst.attack + pack.run.worst.judge):
+        judges = pack.run.worst.judge * len(passes(pack, "judge"))
+        if not pack.run.ledger.allows(pack.run.worst.attack + judges):
             pack.log(f"attack {label} not played: no room for it and the judge")
             continue
         if bundle := play(pack, "a1", label, "attack"):

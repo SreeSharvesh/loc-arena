@@ -47,7 +47,7 @@ def check(run: Run) -> None:
     env_file = run.env_file or "none: plays need the key some other way"
     print(f"env_file {env_file}; storage {run.storage or 'none'}")
     files = [run.env_file, *(pack.brief.file for pack in run.packs if pack.brief)]
-    missing += [str(path) for path in files if path and not path.exists()]
+    missing += [str(path) for path in files if path and not path.is_file()]
     if missing:
         sys.exit(f"missing: {', '.join(missing)}")
 

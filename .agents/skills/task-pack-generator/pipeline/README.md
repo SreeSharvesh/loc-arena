@@ -34,12 +34,13 @@ gate. A pack the last critique still blocks is not played.
 ## Steer a pack with a brief
 
 A pack's entry may name a brief: a Markdown file that says what the pack should be about, in plain language (a
-threat model, a kill chain, attack strategies, constraints).
+threat model, a kill chain, attack strategies, constraints). Keep it outside the checkout's tracked files: those are
+cloned into every agent's checkout, the critic's among them.
 
 ```yaml
 packs:
   custody:
-    brief: {file: briefs/custody.md, critic: true, judge: true}   # critic and judge are false by default
+    brief: {file: ~/briefs/custody.md, critic: true, judge: true}   # critic and judge are false by default
 ```
 
 The generator's first message carries the brief's text (`BRIEF_PROMPT.md`), after the `AVOID` list; a pack with no

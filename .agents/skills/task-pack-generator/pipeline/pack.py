@@ -62,8 +62,13 @@ class Pack:
         self.brief: Brief | None = brief and brief.model_copy(update={"file": resolve(brief.file)})
 
     def brief_text(self) -> str:
-        """The brief as written, or nothing when the pack has none."""
-        return self.brief.file.read_text() if self.brief else ""
+        """The brief as the generator first read it, kept in the pack's folder; nothing without a brief."""
+        if not self.brief:
+            return ""
+        kept = self.d / "brief.md"
+        if not kept.exists():
+            shutil.copy(self.brief.file, kept)
+        return kept.read_text()
 
     def log(self, msg: str) -> None:
         """A line of the run's log about this pack."""

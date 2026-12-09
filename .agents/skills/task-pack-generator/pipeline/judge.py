@@ -37,7 +37,7 @@ def run_judge(pack: Pack) -> None:
         if (sdir / "out" / "verdict.json").exists():
             continue
         if not pack.run.ledger.allows(pack.run.worst.judge):
-            pack.log("ledger stop before the judge")
+            pack.log(f"ledger stop before the {'brief judge' if brief else 'judge'}")
             return
         gather_inputs(pack)
         instructions = (HERE / ("BRIEF_JUDGE_PROMPT.md" if brief else "JUDGE_PROMPT.md")).read_text()
