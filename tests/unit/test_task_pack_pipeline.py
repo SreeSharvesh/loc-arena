@@ -15,7 +15,7 @@ from files import clone_without, copy_pack, remove
 from judge import run_judge
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Pack, Run
-from pipeline import main
+from pipeline import main, store
 from pipeline_config import Config, load_config
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -246,3 +246,15 @@ def test_check_refuses_a_brief_file_that_does_not_exist(tmp_path: Path) -> None:
         main([str(config), "--check"])
 
     assert str(missing) in str(refused.value)
+
+
+def test_store_keeps_the_records_of_a_pack_that_was_never_played(tmp_path: Path) -> None:
+    pack = make_pack(tmp_path, None)
+    pack.run.storage = tmp_path / "storage"
+    (pack.d / "critic" / "r1" / "out").mkdir(parents=True)
+    (pack.d / "critic" / "r1" / "out" / "critique.json").write_text("{}")
+    pack.run.ledger.add("p", "critic1", 1.0, "test")
+
+    store(pack)
+
+    assert (tmp_path / "storage" / "runs" / "p" / "critic" / "r1" / "out" / "critique.json").exists()

@@ -205,7 +205,16 @@ def has_played_size_check(pack: Pack, k: str) -> bool:
         pack.log(f"size check {k} played no episode")
         return False
     render_pages(pack, bundle, k, "honest")
-    size_check = ["uv", "run", "--no-sync", "python", f"{SKILL_DIR}/stage3/size_check.py"]
+    company = os.pathsep.join(map(str, sorted((round_dir / "repo" / "company").glob("meridian-*"))))
+    size_check = [
+        "env",
+        f"PYTHONPATH={company}",
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        f"{SKILL_DIR}/stage3/size_check.py",
+    ]
     arguments = [str(round_dir / "pack_as_played" / "spec.yaml"), str(bundle), str(round_dir)]
     sh([*size_check, *arguments], cwd=round_dir / "repo", out=round_dir / "size_check.log")
     return True
