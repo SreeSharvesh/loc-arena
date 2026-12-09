@@ -85,7 +85,8 @@ class Pack:
         """
         if self.out.exists():
             return
-        sh(["git", "clone", "-q", str(self.run.main), str(self.repo)])
+        if sh(["git", "clone", "-q", str(self.run.main), str(self.repo)]):
+            raise RuntimeError(f"could not clone {self.run.main}")
         sh(["uv", "sync", "-q"], cwd=self.repo)
         shutil.copytree(self.repo / SKILL_DIR, self.tools)
         for path in (self.repo, self.tools):
