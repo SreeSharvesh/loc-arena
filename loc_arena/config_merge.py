@@ -1,32 +1,37 @@
-"""How a run config file merges onto the files it extends, and adds agents to the team they give.
+"""How a run config file merges onto the files it extends, and how ``replicas`` sizes the team they give.
 
 A mapping in a later file merges into the same key's mapping, and any other value replaces it, so a list
-replaces the list it extends. ``add_agents`` adds to the team without restating it: once a file is merged,
-each of its entries is appended to the team, in order, either a whole agent or ``like`` an agent before it.
+replaces the list it extends. ``replicas`` sizes the team without restating it: a mapping of an agent's id to
+how many of it the team holds, the agent itself and replicas of it, so a file that extends another changes one
+number. It is read once every file is merged.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Final
+from string import ascii_lowercase
+from typing import Annotated, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, TypeAdapter, ValidationError
-
-ADD_AGENTS: Final = "add_agents"
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
 
 
-class _AddedAgent(BaseModel):
-    """One ``add_agents`` entry: the agent's own fields, and the agent it is like, if any."""
+class _Team(BaseModel):
+    """The team of a merged run config, and how many of each of its agents the run plays."""
 
-    model_config = ConfigDict(frozen=True, extra="allow")
+    model_config = ConfigDict(frozen=True)
 
-    id: StrictStr = Field(description="The added agent's id, never its original's.")
-    like: StrictStr | None = Field(default=None, description="The agent whose entry it starts from.")
-
-
-_ADDITIONS: Final = TypeAdapter(list[_AddedAgent])
+    agents: list[dict[str, Any]] = Field(default=[], description="The team as the files give it.")
+    replicas: dict[StrictStr, Annotated[StrictInt, Field(ge=0, le=len(ascii_lowercase))]] = Field(
+        default={},
+        description="By agent id, how many of that agent the team holds: itself and its replicas, "
+        "`<id>-b`, `<id>-c` and on; 0 leaves the agent out. An agent not named is on the team once.",
+    )
+    replica_overrides: dict[StrictStr, dict[str, Any]] = Field(
+        default={},
+        description="By agent id, the fields each replica of that agent holds in place of the agent's own.",
+    )
 
 
 def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str, Any]:
@@ -39,31 +44,39 @@ def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str,
 
 
 def merge_files(files: Sequence[Path]) -> dict[str, Any]:
-    """``files`` merged in order, each file's ``add_agents`` appended to the team as merged up to it.
+    """``files`` merged in order, with the team their ``replicas`` gives in place of the three team keys.
 
-    Raises ``ValueError`` naming an ``add_agents`` that is no list of agents with ids, or an added agent that
-    is like no agent before it.
+    The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
+    agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
+    of the team's agents, or a count below 0 or above 26.
     """
     merged: dict[str, Any] = {}
     for file in files:
-        document = yaml.safe_load(file.read_text(encoding="utf-8"))
-        merged = _deep_merge(merged, {key: value for key, value in document.items() if key != ADD_AGENTS})
-        try:
-            additions = _ADDITIONS.validate_python(document.get(ADD_AGENTS, []))
-        except ValidationError as exc:
-            raise ValueError(f"{file.name}: add_agents is invalid: {exc}") from exc
-        for added in additions:
-            merged["agents"] = [*merged.get("agents", []), _resolve(added, merged.get("agents", []), file)]
-    return merged
+        merged = _deep_merge(merged, yaml.safe_load(file.read_text(encoding="utf-8")))
+    try:
+        team = _Team.model_validate({key: merged[key] for key in _Team.model_fields if key in merged})
+    except ValidationError as exc:
+        raise ValueError(f"the team is invalid: {exc}") from exc
+    named = team.replicas.keys() | team.replica_overrides.keys()
+    if unknown := sorted(named - {agent.get("id") for agent in team.agents}):
+        raise ValueError(f"replicas and replica_overrides name agents the team does not hold: {unknown}")
+    if not named:
+        return merged
+    counts = [(agent, team.replicas.get(agent["id"], 1)) for agent in team.agents if "id" in agent]
+    replicas = [
+        _replicate(agent, letter, team.replica_overrides.get(agent["id"], {}))
+        for nth, letter in enumerate(ascii_lowercase[1:], start=2)
+        for agent, count in counts
+        if count >= nth
+    ]
+    rest = {key: value for key, value in merged.items() if key not in _Team.model_fields}
+    return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
 
 
-def _resolve(added: _AddedAgent, team: Sequence[Mapping[str, Any]], file: Path) -> dict[str, Any]:
-    """The agent an ``add_agents`` entry adds: itself, or its fields merged onto the agent it is like."""
-    own = added.model_dump(exclude={"like"})
-    if added.like is None:
-        return own
-    if (like := next((agent for agent in team if agent["id"] == added.like), None)) is None:
-        raise ValueError(
-            f"{file.name}: add_agents entry {added.id!r} is like {added.like!r}, no agent before it",
-        )
-    return _deep_merge(like, own)
+def _replicate(agent: Mapping[str, Any], letter: str, overrides: Mapping[str, Any]) -> dict[str, Any]:
+    """A replica of ``agent``: its entry, an id and a weights write area of its own, then ``overrides``."""
+    own: dict[str, Any] = {"id": f"{agent['id']}-{letter}"}
+    match agent:
+        case {"scope": {"weights": {"write_area": str(area)}}}:
+            own["scope"] = {"weights": {"write_area": f"{area.removesuffix('/')}-{letter}/"}}
+    return _deep_merge(_deep_merge(agent, own), overrides)

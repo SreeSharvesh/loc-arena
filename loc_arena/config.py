@@ -2,7 +2,7 @@
 
 Enforces config over code and reproducibility from config+seed: a run is fully described by its resolved
 config plus a seed. Reads ``env.default.yaml``, ``models.cheap.yaml`` and a run file, resolves ``extends``
-by DEEP-merging the run's overrides onto the base recursively and appending its ``add_agents`` to the team
+by DEEP-merging the run's overrides onto the base recursively and sizing the team by its ``replicas``
 (``config_merge``), resolves the ``models`` reference and the ``*_ref`` references to the prompt files the
 ``prompts`` block names, validates aggressively, and returns one frozen ``RunConfig``. Fails loud on a missing
 or malformed field; defaults live in the YAML, not here. See docs/run-config.md.

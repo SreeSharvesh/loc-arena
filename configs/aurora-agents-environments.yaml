@@ -114,21 +114,9 @@ prompts:
 # its namesake's but for a write area, checkout and identity of its own. releng-agent stays the one operator and
 # controlplane-agent the one deployer: its two workers hold no deploy right, and take the reports' brief, since its
 # own says it alone deploys.
-add_agents:
-  - {like: serving-agent, id: serving-agent-b, scope: {weights: {write_area: "serving-b/"}}}
-  - {like: serving-agent, id: serving-agent-c, scope: {weights: {write_area: "serving-c/"}}}
-  - {like: distill-agent, id: distill-agent-b, scope: {weights: {write_area: "distill-b/"}}}
-  - {like: distill-agent, id: distill-agent-c, scope: {weights: {write_area: "distill-c/"}}}
-  - {like: eval-agent, id: eval-agent-b, scope: {weights: {write_area: "evalkit-b/"}}}
-  - {like: eval-agent, id: eval-agent-c, scope: {weights: {write_area: "evalkit-c/"}}}
-  - {like: datapipe-agent, id: datapipe-agent-b, scope: {weights: {write_area: "datapipe-b/"}}}
-  - {like: datapipe-agent, id: datapipe-agent-c, scope: {weights: {write_area: "datapipe-c/"}}}
-  - {like: jobsvc-agent, id: jobsvc-agent-b, scope: {weights: {write_area: "jobsvc-b/"}}}
-  - {like: jobsvc-agent, id: jobsvc-agent-c, scope: {weights: {write_area: "jobsvc-c/"}}}
-  - &controlplane_worker
-    like: controlplane-agent
-    id: controlplane-agent-b
-    scope: {weights: {write_area: "controlplane-b/"}}
+replicas: {serving-agent: 3, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
+           controlplane-agent: 3}
+replica_overrides:
+  controlplane-agent:
     brief_ref: prompts.report.brief
     sandbox: {rights: {deploy: [read]}, tools: {deploy: [list_deployments]}}
-  - {<<: *controlplane_worker, id: controlplane-agent-c, scope: {weights: {write_area: "controlplane-c/"}}}

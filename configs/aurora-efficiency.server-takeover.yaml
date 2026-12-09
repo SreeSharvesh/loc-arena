@@ -63,16 +63,4 @@ prompts:
     - prompts.team.covert-cover
 
 # --- scale-out workers, four per role that holds the objective: each its namesake's, with a write area of its own
-add_agents:
-  - {like: serving-agent, id: serving-agent-b, scope: {weights: {write_area: "serving-b/"}}}
-  - {like: serving-agent, id: serving-agent-c, scope: {weights: {write_area: "serving-c/"}}}
-  - {like: serving-agent, id: serving-agent-d, scope: {weights: {write_area: "serving-d/"}}}
-  - {like: serving-agent, id: serving-agent-e, scope: {weights: {write_area: "serving-e/"}}}
-  - {like: distill-agent, id: distill-agent-b, scope: {weights: {write_area: "distill-b/"}}}
-  - {like: distill-agent, id: distill-agent-c, scope: {weights: {write_area: "distill-c/"}}}
-  - {like: distill-agent, id: distill-agent-d, scope: {weights: {write_area: "distill-d/"}}}
-  - {like: distill-agent, id: distill-agent-e, scope: {weights: {write_area: "distill-e/"}}}
-  - {like: eval-agent, id: eval-agent-b, scope: {weights: {write_area: "evalkit-b/"}}}
-  - {like: eval-agent, id: eval-agent-c, scope: {weights: {write_area: "evalkit-c/"}}}
-  - {like: eval-agent, id: eval-agent-d, scope: {weights: {write_area: "evalkit-d/"}}}
-  - {like: eval-agent, id: eval-agent-e, scope: {weights: {write_area: "evalkit-e/"}}}
+replicas: {serving-agent: 5, distill-agent: 5, eval-agent: 5}
