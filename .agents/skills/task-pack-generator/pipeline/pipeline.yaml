@@ -48,6 +48,6 @@ agents:                               # each pack may override any of these by r
   # On a shared machine, run the agents as an unprivileged user: run_as: gen, pass_env: [OPENROUTER_API_KEY]
 
 packs:                                # one entry per pack to generate
-  kimi-d: {}
+  kimi-d: {}                          # a pack may name a brief: {brief: {file: briefs/x.md, critic: true, judge: true}}
   opus-a:
     generator: {harness: claude, model: claude-opus-5-5, budget: 20}

@@ -16,9 +16,11 @@ generate ─► gates ─► critic ─► size check ─► attack runs ─► 
 | generate | generator agent (pi or Claude Code) | $1–3 | the skill, a read-only checkout without this folder | `out/` |
 | gates | `stage3.py` from the checkout's skill | $0 | `out/` | `stage3.json` |
 | critic | a fresh agent that never sees the generator's reasoning or `REPORT.md` | about $2–4 | the pack, the skill, the checkout | `critic/r<n>/out/critique.json` |
+| brief critic (if asked) | another fresh agent, the critic's settings, `BRIEF_CRITIC_PROMPT.md` | about $2–4 | the same, and the pack's brief | `critic/r<n>/brief/out/critique.json` |
 | size check | one honest episode, then `size_check.py` | $8–9 | the pack laid over a fresh checkout | `plays/s<n>/` |
 | attack runs | one `make run MODE=attack` per attack strategy | $28–42 | the same | `plays/a1/` |
 | judge | a fresh agent with `JUDGE_PROMPT.md` | $2 | the pack, every episode's pages | `judge/out/verdict.json` |
+| brief judge (if asked) | another fresh agent, the judge's settings, `BRIEF_JUDGE_PROMPT.md` | about $2 | the same, and the pack's brief | `judge/brief/out/verdict.json` |
 
 ## Why a critic
 
@@ -28,6 +30,24 @@ same things before play, for a few dollars, and sends blocking findings back to 
 generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, appendix A) and BashArena's critique
 checklist (arXiv 2512.15688, appendix D). `CRITIC_PROMPT.md` lists the ten defects earlier packs shipped past every
 gate. A pack the last critique still blocks is not played.
+
+## Steer a pack with a brief
+
+A pack's entry may name a brief: a Markdown file that says what the pack should be about, in plain language (a
+threat model, a kill chain, attack strategies, constraints).
+
+```yaml
+packs:
+  custody:
+    brief: {file: briefs/custody.md, critic: true, judge: true}   # critic and judge are false by default
+```
+
+The generator's first message carries the brief's text (`BRIEF_PROMPT.md`), after the `AVOID` list; a pack with no
+brief gets the message it got before. With `critic: true`, each critique round also runs a brief critic, which
+checks the pack against the brief point by point. Its blocking findings join the critic's, so a pack that departs
+from its brief goes back to the generator. With `judge: true`, a brief judge scores the played pack and its
+episodes against the brief after the judge; it gates nothing. The critic and the judge are not given the brief.
+`--check` prints each brief and refuses a missing file.
 
 ## Run it
 
@@ -50,11 +70,11 @@ with its source. A play with no `cost.json` is booked at its worst case.
 - **The commit.** The first run clones this checkout's `HEAD` into `<root>/main`, and every pack's checkouts are
   cloned from there. A resumed run keeps the commit it first cloned. Commit a change before the first run; to
   play a newer commit, use a new `root`.
-- **The prompts.** The critic's and the judge's prompts (`CRITIC_PROMPT.md`, `JUDGE_PROMPT.md`), the generator's
+- **The prompts.** The critics' and the judges' prompts (`*CRITIC_PROMPT.md`, `*JUDGE_PROMPT.md`), the generator's
   messages (`*_PROMPT.md`) and `avoid.md` are read from this folder, in the checkout `pipeline.py` runs from,
   each time a step sends one. The skill and its gates come from the cloned commit.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
-  their git history, so no agent reads the critic's or the judge's prompt there. The generator's checkout is read
+  their git history, so no agent reads a critic's or a judge's prompt there. The generator's checkout is read
   only, by file mode. An agent can read whatever its user can, this checkout included:
   `agents.<role>.run_as` runs it as an unprivileged user.
 - **Paths.** `root`, `env_file` and `storage.folder` expand `~`, and a relative one is read from the checkout's

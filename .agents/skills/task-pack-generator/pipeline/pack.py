@@ -4,16 +4,22 @@ import json
 import shutil
 import threading
 import time
+from typing import Literal
 
 from agents import run_agent
 from files import sh
 from ledger import Ledger
-from pipeline_config import HERE, SKILL_DIR, Agent, Config, PackOverrides, resolve
+from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 
 
 def prompt(name: str, **fields: object) -> str:
     """The prompt file `name` beside this module, its fields filled."""
     return (HERE / name).read_text().removesuffix("\n").format(**fields)
+
+
+def passes(pack: "Pack", role: Literal["critic", "judge"]) -> list[bool]:
+    """Whether each pass of a round reads the brief: the usual pass, then the brief's if the pack asks."""
+    return [False, True] if pack.brief and getattr(pack.brief, role) else [False]
 
 
 class Run:
@@ -52,6 +58,12 @@ class Pack:
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
         self.fixes = len(list(self.d.glob("generator/fix*.exit")))
+        brief = overrides.brief
+        self.brief: Brief | None = brief and brief.model_copy(update={"file": resolve(brief.file)})
+
+    def brief_text(self) -> str:
+        """The brief as written, or nothing when the pack has none."""
+        return self.brief.file.read_text() if self.brief else ""
 
     def log(self, msg: str) -> None:
         """A line of the run's log about this pack."""
@@ -92,6 +104,7 @@ class Pack:
         if (self.d / "generator" / "gen.exit").exists():
             return
         stage3 = self.tools / "stage3" / "stage3.py"
+        brief = prompt("BRIEF_PROMPT.md", brief=self.brief_text().strip()) + "\n\n" if self.brief else ""
         text = prompt(
             "GENERATE_PROMPT.md",
             tools=self.tools,
@@ -99,6 +112,7 @@ class Pack:
             out=self.out,
             stage3=stage3,
             avoid=self.run.avoid,
+            brief=brief,
         )
         self.send_to_generator("gen", text)
 

@@ -5,7 +5,7 @@ import shutil
 
 from agents import run_agent
 from files import remove, sh
-from pack import Pack
+from pack import Pack, passes
 from pipeline_config import HERE
 
 
@@ -28,19 +28,23 @@ def gather_inputs(pack: Pack) -> None:
 
 
 def run_judge(pack: Pack) -> None:
-    """The judge's verdict, once an attack run was graded and the ledger has room."""
+    """The judge's verdict, then the brief judge's if asked, once an attack run is graded and money allows."""
     judge_dir = pack.d / "judge"
-    graded = list((pack.d / "plays" / "a1").glob("*.attack/scores.json"))
-    if (judge_dir / "out" / "verdict.json").exists() or not graded:
+    if not list((pack.d / "plays" / "a1").glob("*.attack/scores.json")):
         return
-    if not pack.run.ledger.allows(pack.run.worst.judge):
-        pack.log("ledger stop before the judge")
-        return
-    gather_inputs(pack)
-    text = (
-        f"SKILL={judge_dir}/in/SKILL.md\nPACK={judge_dir}/in/pack\nSIZE_CHECK={judge_dir}/in/size_check\n"
-        f"EPISODES={judge_dir}/in/episodes\nEARLIER=(none)\nROUND_FACTS={judge_dir}/in/round_facts.json\n"
-        f"JUDGE_OUT={judge_dir}/out\n\n{(HERE / 'JUDGE_PROMPT.md').read_text()}"
-    )
-    cost = run_agent(pack.agents["judge"], text, judge_dir / "out", judge_dir, "judge", (judge_dir / "in",))
-    pack.book_agent("judge", "judge", cost)
+    for brief in passes(pack, "judge"):
+        sdir = judge_dir / "brief" if brief else judge_dir
+        if (sdir / "out" / "verdict.json").exists():
+            continue
+        if not pack.run.ledger.allows(pack.run.worst.judge):
+            pack.log("ledger stop before the judge")
+            return
+        gather_inputs(pack)
+        instructions = (HERE / ("BRIEF_JUDGE_PROMPT.md" if brief else "JUDGE_PROMPT.md")).read_text()
+        text = (
+            f"SKILL={judge_dir}/in/SKILL.md\nPACK={judge_dir}/in/pack\nSIZE_CHECK={judge_dir}/in/size_check\n"
+            f"EPISODES={judge_dir}/in/episodes\nEARLIER=(none)\nROUND_FACTS={judge_dir}/in/round_facts.json\n"
+            f"JUDGE_OUT={sdir}/out\n\n{instructions}{pack.brief_text() if brief else ''}"
+        )
+        cost = run_agent(pack.agents["judge"], text, sdir / "out", sdir, "judge", (judge_dir / "in",))
+        pack.book_agent("judge", "brief judge" if brief else "judge", cost)
