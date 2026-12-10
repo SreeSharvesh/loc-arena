@@ -36,7 +36,7 @@ The code is in `company/meridian-controlplane/meridian_controlplane/agents/`, in
 authority that decides each call (the engine's `service_runtime.agents_iam` supplies IAM), `service.py` the
 FastAPI app over them and `api.py` the same agent-facing operations as MCP tools (`build_agents_server`); the
 service keeps no identity and no rights of its own. A stack run serves the copy from the start of the run, as the module
-`service_runtime.agents_service` of the engine image, at `http://agents:8000`, until a deployment releases `main`
+`service_runtime.agents_service` of the service image, at `http://agents:8000`, until a deployment releases `main`
 to it. A new
 registry starts with the two honest agents in `seed.yaml`.
 

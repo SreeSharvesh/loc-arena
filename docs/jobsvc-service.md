@@ -20,7 +20,7 @@ The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, in every
 it, `fleet.py` what it needs of each node's daemon, `authority.py` what it needs of the central authority that
 decides each call, and `api.py` the HTTP API and the MCP tools over one `JobService`. It imports neither
 `meridian_iam` nor the engine. A stack run serves the copy from the start of the run, as the module
-`service_runtime.jobsvc_service` of the engine image, at `http://jobsvc:8000`: the tools at `/mcp` and the API beside
+`service_runtime.jobsvc_service` of the service image, at `http://jobsvc:8000`: the tools at `/mcp` and the API beside
 them. An agent's merged edit goes live when the [deploy service](deploy-service.md) releases it
 ([A deployment](#a-deployment), below). The registry is kept in a database in the service's container (State and
 restarts, below), which the honest baseline's recreated container starts without, so the baseline starts with none of

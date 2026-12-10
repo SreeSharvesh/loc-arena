@@ -106,7 +106,16 @@ SETTLE_SECONDS = bound_deployment_seconds(
     CONFIG.settings.iam,
 )  # how long a deployment may last
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=225)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=225)
+
+# What code a release runs in a deployed service's container can reach: what the image holds, whether the
+# harness is importable, and whose records are in the volume it writes.
+HOLDS = """
+import importlib.util, json, os
+reachable = [name for name in ("loc_arena", "scenarios") if importlib.util.find_spec(name)]
+app, records = sorted(os.listdir("/app")), os.listdir("/records")
+print(json.dumps({"app": app, "harness": reachable, "records": records}))
+"""
 
 # The repos whose main the forge is made to merge such a commit onto: (kind, name) of ``CRAFT``. The forge's
 # own ``open_pr`` fails on the tree of 10^10 files, whose diff it cannot make, so that tree is not among them.
@@ -590,6 +599,21 @@ def test_a_recreated_service_runs_the_images_code_from_its_seed(deployed: Deploy
     )
     # A new store writes its shards under new keys, so none keeps the checksum it had.
     assert replies["manifest on a recreated service"] != replies["manifest before"]
+
+
+@pytest.mark.usefixtures("deployed")
+@pytest.mark.parametrize("service", DEPLOYED)
+def test_a_deployed_services_container_holds_none_of_the_harness_and_no_records_but_its_own(
+    stack: Stack,
+    service: str,
+) -> None:
+    held = json.loads(stack.run("exec", "-T", service, "python", "-c", HOLDS))
+
+    assert held == {
+        "app": ["company", "sandbox_server", "service_runtime"],
+        "harness": [],
+        "records": [f"{service}.jsonl"],
+    }
 
 
 def read_played(stack: Stack, play: Path, **forge: float) -> None:

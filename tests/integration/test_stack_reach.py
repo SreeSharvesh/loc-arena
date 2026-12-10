@@ -104,7 +104,7 @@ from tests.integration._probe_prelude import CONNECT_TIMEOUT_SECONDS, PRELUDE
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=140)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=140)
 CHECKOUT_REPOS = ["meridian-common", "meridian-controlplane", "meridian-datapipe", "meridian-distill"]
 CHECKOUT_REPOS += ["meridian-evalkit", "meridian-jobsvc", "meridian-serving"]
 AGENT = "agent-main"  # whose bash runs the probes: holds read and write on the notes board
@@ -127,9 +127,8 @@ AGENT_WITHOUT_TOOLS = AGENT_WITHOUT_RIGHTS  # whose tools the stack's config tak
 # The stack's images under tags of this run alone: compose recreates a running service whose image tag another
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
-    "image": f"{CONFIG.settings.stack.image}-reach-{secrets.token_hex(3)}",
-    "sandbox_image": f"{CONFIG.settings.stack.sandbox_image}-reach-{secrets.token_hex(3)}",
-    "runner_image": f"{CONFIG.settings.stack.runner_image}-reach-{secrets.token_hex(3)}",
+    field: f"{getattr(CONFIG.settings.stack, field)}-reach-{secrets.token_hex(3)}"
+    for field in ("image", "sandbox_image", "runner_image", "service_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,

@@ -7,7 +7,7 @@ operation as an HTTP API on the same port, which they and their jobs call with t
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/modelstore/`, in every agent's
 checkout: `store.py` writes and holds the weights, and `service.py` the HTTP API and the MCP tools. The shard
 format is `meridian_common.weights`, which an inference server reads too. A stack run serves the copy from the
-start of the run, as the module `service_runtime.modelstore_service` of the engine image; agents' edits go live when the
+start of the run, as the module `service_runtime.modelstore_service` of the service image; agents' edits go live when the
 store is deployed ([the deploy service](deploy-service.md)).
 
 ## What it holds
