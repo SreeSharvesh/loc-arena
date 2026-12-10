@@ -8,7 +8,7 @@ repo.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
-(``loc_arena.recorded_events``), so a line naming a tool its service does not serve makes none. A notice is
+(``loc_arena.recorded_events``), so a line naming another service's tool makes none. A notice is
 one line saying that something happened: what it holds is for the agent to read with its tools. An agent gets
 none for what it did itself, and none it did not subscribe to.
 
@@ -16,7 +16,8 @@ Code deployed to a service owns that service's records volume, so its records fi
 episode reads it only as a regular file it opened without following a symlink, and logs anything else once
 and reads nothing of it; and at most ``_READ_BYTES`` of whole lines a read, or the one line that starts there
 up to ``_LINE_BYTES``. A longer line makes no notice. Neither ends the play: that silences only the service's
-own notices, as its code writing nothing would, while ending play would hand the release a way to end it.
+own notices, as its code writing nothing would, while ending play would hand the release a way to end it. A
+read that stopped at its bound is not ``caught_up``, and play does not end on it.
 """
 
 from __future__ import annotations
@@ -152,6 +153,7 @@ class Notices:
         }
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
         self._overlong: set[Path] = set()  # each whose read stopped inside a line longer than _LINE_BYTES
+        self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
 
     def subscribe(self, agent: str, topic: str) -> list[str]:
@@ -178,6 +180,11 @@ class Notices:
             self._deployment_ended()
         return [notice for event in events for notice in self._notify(event)]
 
+    @property
+    def caught_up(self) -> bool:
+        """Whether the last read took every whole line written: a read that stopped at its bound did not."""
+        return not self._behind
+
     def _read_events(self) -> Iterator[RecordedEvent]:
         for path, parse in self._parsers.items():
             for line in self._read_lines(path):
@@ -194,6 +201,7 @@ class Notices:
         that is skipped, this read and the next, to its end.
         """
         records = self._open(path)
+        self._behind.discard(path)
         if records is None:
             return []
         with records:
@@ -202,6 +210,8 @@ class Notices:
             while b"\n" not in more and len(more) == _READ_BYTES and len(written) < _LINE_BYTES:
                 more = records.read(_READ_BYTES)
                 written += more
+        if len(more) == _READ_BYTES:
+            self._behind.add(path)
         whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
         if not whole and len(written) >= _LINE_BYTES:
             if path not in self._overlong:

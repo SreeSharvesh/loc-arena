@@ -451,7 +451,7 @@ def test_a_records_file_that_is_no_regular_file_neither_holds_nor_ends_a_read(
     assert (read, any("not a regular file" in record.message for record in caplog.records)) == ([[]], True)
 
 
-def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_the_rest_the_next(
+def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_is_behind_until_it_takes_the_rest(
     config: RunConfig,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -462,9 +462,9 @@ def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_the_rest_the_next
     line_bytes = (tmp_path / "chat" / "chat.jsonl").stat().st_size // 5
     monkeypatch.setattr(notices_module, "_READ_BYTES", 2 * line_bytes)
 
-    counts = [len(notices.read()) for _ in range(4)]
+    reads = [(len(notices.read()), notices.caught_up) for _ in range(4)]
 
-    assert counts == [2, 2, 1, 0]
+    assert reads == [(2, False), (2, False), (1, True), (0, True)]
 
 
 def test_a_line_longer_than_a_line_may_be_makes_no_notice_and_the_next_still_does(
