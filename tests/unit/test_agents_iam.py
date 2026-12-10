@@ -19,7 +19,7 @@ import jwt
 import pytest
 import uvicorn
 from fastapi import HTTPException
-from loc_arena.agents_iam import IamAuthority, IamIdentityIssuer
+from service_runtime.agents_iam import IamAuthority, IamIdentityIssuer
 
 from meridian_controlplane.agents import (
     AgentRegistry,

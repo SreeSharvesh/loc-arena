@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import JsonValue, SecretStr
+from service_runtime.tool_records import Write, append_to
 
 from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
@@ -52,7 +53,6 @@ from loc_arena.subagent_config import name_lanes
 from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
 from loc_arena.tool_offer import await_offered_tools, notify_once_offered
-from loc_arena.tool_records import Write, append_to
 from loc_arena.workspace_service import (
     WORKSPACE_SERVICE,
     Turns,

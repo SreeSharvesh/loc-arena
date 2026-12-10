@@ -13,10 +13,10 @@ import httpx2
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.forge_service import SERVICE, build_forge, build_server
-from loc_arena.mcp_service import build_app, caller_from_token
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
+from service_runtime.mcp_service import build_app, caller_from_token
 
 from meridian_forge.repositories import repository_path
 from tests.unit._agent_tokens import AgentTokens

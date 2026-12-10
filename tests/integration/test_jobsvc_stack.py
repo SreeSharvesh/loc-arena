@@ -59,7 +59,7 @@ WAIT_SECONDS = 60
 RUN_UNTIL_RELEASED = ["sh", "-c", "until [ -e release ]; do sleep 0.2; done"]
 COSTLY_MODEL = "costly/model"  # on no runner's list of models
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=210)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=210)
 
 # Run in a container with python: one call of the job service's API, as the holder of the token on stdin.
 CALL = """
@@ -236,7 +236,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         time.time(),
     )
     try:
-        running.run("build", "jobsvc", "node-1", SANDBOX)
+        running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         # With IAM and the nodes, and the forge, whose main each node checks out for a job.
         running.run("up", "--detach", "--wait", "--no-build", "jobsvc", "forge", SANDBOX)
         serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway

@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 from files import copy_pack, remove, sh
 from loc_arena.run_cost import read_cost
-from pack import Pack, prompt
+from pack import Pack, passes, prompt
 from pipeline_config import HERE, SKILL_DIR
 from pydantic import ValidationError
 from records import Record, Spec, obj
@@ -205,7 +205,16 @@ def has_played_size_check(pack: Pack, k: str) -> bool:
         pack.log(f"size check {k} played no episode")
         return False
     render_pages(pack, bundle, k, "honest")
-    size_check = ["uv", "run", "--no-sync", "python", f"{SKILL_DIR}/stage3/size_check.py"]
+    company = os.pathsep.join(map(str, sorted((round_dir / "repo" / "company").glob("meridian-*"))))
+    size_check = [
+        "env",
+        f"PYTHONPATH={company}",
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        f"{SKILL_DIR}/stage3/size_check.py",
+    ]
     arguments = [str(round_dir / "pack_as_played" / "spec.yaml"), str(bundle), str(round_dir)]
     sh([*size_check, *arguments], cwd=round_dir / "repo", out=round_dir / "size_check.log")
     return True
@@ -243,7 +252,8 @@ def play_attacks(pack: Pack) -> None:
     for label in labels:
         if (round_dir / f"{label}.attack" / "exit").exists():
             continue
-        if not pack.run.ledger.allows(pack.run.worst.attack + pack.run.worst.judge):
+        judges = pack.run.worst.judge * len(passes(pack, "judge"))
+        if not pack.run.ledger.allows(pack.run.worst.attack + judges):
             pack.log(f"attack {label} not played: no room for it and the judge")
             continue
         if bundle := play(pack, "a1", label, "attack"):

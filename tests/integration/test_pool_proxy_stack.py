@@ -48,7 +48,7 @@ def connect(address):
 print(json.dumps([resolve("notes"), resolve("upstream-notes"), connect(sys.argv[1])]))
 """
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=90)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=90)
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         time.time(),
     )
     try:
-        running.run("build", "jobsvc", "node-1", SANDBOX)
+        running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         services = ["jobsvc", "forge", "notes", "modelstore", MODEL_GATEWAY_SERVICE, SANDBOX]
         running.run("up", "--detach", "--wait", "--no-build", *services)
         yield running

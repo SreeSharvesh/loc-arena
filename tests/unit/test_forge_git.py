@@ -20,15 +20,16 @@ import pytest
 from loc_arena.config import load_run_config
 from loc_arena.forge_service import SERVICE, build_forge_app, load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.merged_main import read_forge, write_merged_checkout
+from loc_arena.merged_main import read_forge
 from loc_arena.recorded_events import ServiceRequestRecord, build_events, build_events_from_service_request
 from loc_arena.settings import ForgeSettings
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
-from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import TypeAdapter
+from service_runtime.archives import write_merged_checkout
+from service_runtime.tool_records import ToolRecord
 
 from meridian_forge.git_http import FetchedRef, GitBounds, read_upload_request
 from meridian_forge.repositories import (

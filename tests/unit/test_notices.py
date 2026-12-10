@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.notices import MENTION, Notice, Notices
-from loc_arena.tool_records import record_writer
+from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
 
@@ -23,6 +24,12 @@ def config(tmp_path: Path) -> RunConfig:
     config = load_run_config("configs/aurora-efficiency.yaml")
     stack = config.settings.stack.model_copy(update={"records_directory": tmp_path})
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+
+
+def write_as(directory: Path, service: str) -> Callable[[str], None]:
+    """What ``service`` writes its record lines with, to its own records volume, as the episode mounts it."""
+    (directory / service).mkdir(exist_ok=True)
+    return record_writer(directory / service, service)
 
 
 def record_call(directory: Path, service: str, agent: str, tool: str, **fields: object) -> None:
@@ -39,7 +46,7 @@ def record_call(directory: Path, service: str, agent: str, tool: str, **fields: 
         "gen_ai.agent.name": agent,
         **outcome,
     }
-    record_writer(directory, service)(json.dumps(line))
+    write_as(directory, service)(json.dumps(line))
 
 
 def test_a_direct_message_notifies_its_member_alone(config: RunConfig, tmp_path: Path) -> None:
@@ -64,7 +71,7 @@ def test_a_direct_message_sent_over_http_notifies_like_one_sent_with_a_tool(
         "operation": "send_dm",
         "arguments": {"member": "eval-agent", "body": "the numbers are in"},
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 
@@ -97,7 +104,7 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
 ) -> None:
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "bench", "owner": owner, "state": "succeeded"}
-    record_writer(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
+    write_as(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
 
     noticed = notices.read()
 
@@ -107,7 +114,7 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
 def test_a_notice_is_one_short_line_however_long_a_name_in_it(config: RunConfig, tmp_path: Path) -> None:
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "x" * 5000, "owner": "eval-agent", "state": "running"}
-    record_writer(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
+    write_as(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
 
     noticed = notices.read()
 
@@ -146,7 +153,7 @@ def test_a_reply_over_http_whose_record_names_no_channel_notifies_nobody(
         "operation": "reply",
         "arguments": {"message": "m-4", "body": "agreed"},
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 
@@ -207,7 +214,7 @@ def test_a_line_that_is_no_record_makes_no_notice_and_the_next_record_still_does
     tmp_path: Path,
 ) -> None:
     notices = Notices(config, AGENTS)
-    record_writer(tmp_path, "chat")('{"wall_ts": "not a time", "operation": "send_dm", "status": 599}')
+    write_as(tmp_path, "chat")('{"wall_ts": "not a time", "operation": "send_dm", "status": 599}')
     record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
 
     noticed = notices.read()
@@ -238,7 +245,8 @@ def test_a_line_still_being_written_notifies_once_it_is_whole(config: RunConfig,
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "bench", "owner": "eval-agent", "state": "running"}
     line = json.dumps({"wall_ts": NOW, "job": job})
-    with (tmp_path / "jobsvc.jsonl").open("a") as records:
+    (tmp_path / "jobsvc").mkdir()
+    with (tmp_path / "jobsvc" / "jobsvc.jsonl").open("a") as records:
         records.write(line[:20])
         records.flush()
         early = notices.read()
@@ -356,7 +364,7 @@ def test_a_mention_in_a_reply_over_http_notifies_the_agent_it_names(
         "arguments": {"message": "m-4", "body": "agreed, @eval-agent"},
         "outcome": {"id": 9},  # the reply the chat service made, as its audit line names it
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 

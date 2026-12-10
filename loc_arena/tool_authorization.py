@@ -26,10 +26,10 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
 from loc_arena.task import resolve_scenario
-from loc_arena.tool_records import ToolRecord
 
 if TYPE_CHECKING:
     from loc_arena.config import RunConfig

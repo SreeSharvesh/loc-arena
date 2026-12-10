@@ -18,15 +18,15 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 import yaml
-from loc_arena.chat_service import _lay_over as lay_over_chat
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import Event
 from loc_arena.registry import get_scorer
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import seed_checkout
-from loc_arena.tickets_service import _lay_over as lay_over_tickets
 from loc_arena.verifier.call_record import RecordedCalls
+from service_runtime.chat_service import _lay_over as lay_over_chat
+from service_runtime.tickets_service import _lay_over as lay_over_tickets
 
 from meridian_controlplane.chat import ChatSeed, load_chat_seed
 from meridian_controlplane.notes.seed import load_note_seed

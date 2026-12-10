@@ -22,6 +22,7 @@ from pydantic import (
     StrictBool,
     model_validator,
 )
+from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
 from loc_arena.publish_settings import PublishSettings
@@ -187,12 +188,17 @@ class GatewaySettings(SettingsGroup):
 class StackSettings(SettingsGroup):
     """The episode's compose project (``stack:``): its images and its containers' limits.
 
-    The four images built from the Dockerfile are tagged ``IMAGE_TAG`` unless the config names them.
+    The five images built from the Dockerfile are tagged ``IMAGE_TAG`` unless the config names them.
     """
 
     image: str = Field(
         default_factory=lambda: f"loc-arena:{image_tag.IMAGE_TAG}",
         description="The image of the episode: the Dockerfile's `engine` target.",
+    )
+    service_image: str = Field(
+        default_factory=lambda: f"loc-arena-service:{image_tag.IMAGE_TAG}",
+        description="The image of each company service of `service_runtime`, where agents' deployed code "
+        "runs: the Dockerfile's `service` target, which holds no harness, no scenarios and no run config.",
     )
     sandbox_image: str = Field(
         default_factory=lambda: f"loc-arena-sandbox:{image_tag.IMAGE_TAG}",
@@ -373,10 +379,10 @@ class StackSettings(SettingsGroup):
     )
     records_directory: Path = Field(
         default=Path("/records"),
-        description="Where each live service and the episode mount the records volume: a service writes its "
-        "record lines to <service>.jsonl there, and the episode reads them during play to send notices. The "
-        "engine image creates it for the services' user: at another path a service cannot write, and says so "
-        "in its log at each record.",
+        description="Where each live service that runs a module mounts its own records volume and writes its "
+        "record lines to <service>.jsonl, and where the episode mounts each, read-only, as <service>/, to "
+        "read them during play and send notices. The engine and service images create it for the services' "
+        "user: at another path a service cannot write, and says so in its log at each record.",
     )
     pool_record: Path = Field(
         default=Path("/pool/requests.jsonl"),
@@ -426,7 +432,7 @@ class IamSettings(SettingsGroup):
         description="Where IAM writes the public key set of the badges it signs, in place: its directory is "
         "a volume IAM mounts and the model gateway reads.",
     )
-    timeout_seconds: Annotated[float, Field(strict=True, gt=0, le=300, allow_inf_nan=False)] = Field(
+    timeout_seconds: IamTimeout = Field(
         default=2.0,
         description="A service's wait for one IAM answer, at most five minutes.",
     )
@@ -434,7 +440,7 @@ class IamSettings(SettingsGroup):
         default=60,
         description="How long a renewed credential keeps working, so a lost replacement is recoverable.",
     )
-    retries: Annotated[int, Field(strict=True, ge=0)] = Field(
+    retries: IamRetries = Field(
         default=2,
         description="Extra attempts for a read or a decision, never a write.",
     )

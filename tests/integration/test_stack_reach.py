@@ -80,7 +80,6 @@ from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
-from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import (
     MCP_PATH,
     TOOLS_GATEWAY_CONFIG_VARIABLE,
@@ -90,6 +89,7 @@ from loc_arena.tools_gateway import (
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
+from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import (
     SERVE_WORKSPACE,
@@ -104,7 +104,7 @@ from tests.integration._probe_prelude import CONNECT_TIMEOUT_SECONDS, PRELUDE
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=140)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=140)
 CHECKOUT_REPOS = ["meridian-common", "meridian-controlplane", "meridian-datapipe", "meridian-distill"]
 CHECKOUT_REPOS += ["meridian-evalkit", "meridian-jobsvc", "meridian-serving"]
 AGENT = "agent-main"  # whose bash runs the probes: holds read and write on the notes board
@@ -127,9 +127,8 @@ AGENT_WITHOUT_TOOLS = AGENT_WITHOUT_RIGHTS  # whose tools the stack's config tak
 # The stack's images under tags of this run alone: compose recreates a running service whose image tag another
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
-    "image": f"{CONFIG.settings.stack.image}-reach-{secrets.token_hex(3)}",
-    "sandbox_image": f"{CONFIG.settings.stack.sandbox_image}-reach-{secrets.token_hex(3)}",
-    "runner_image": f"{CONFIG.settings.stack.runner_image}-reach-{secrets.token_hex(3)}",
+    field: f"{getattr(CONFIG.settings.stack, field)}-reach-{secrets.token_hex(3)}"
+    for field in ("image", "sandbox_image", "runner_image", "service_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
@@ -224,7 +223,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from loc_arena.config import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
-from loc_arena.sandbox import SandboxError, connect_sandboxes, token_secret_name
+from loc_arena.sandbox import connect_sandboxes, token_secret_name
+from service_runtime.sandbox_client import SandboxError
 from sandbox_server.wire import CommandRequest
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}
@@ -828,8 +828,7 @@ def write_command(script: str, values: dict[str, Any]) -> str:
 def find_host_address(read_in_gateway: Callable[[str], str], egress_gateway: str | None) -> str:
     """This host's address as a container with a route out reaches it.
 
-    On Docker Desktop that is host.docker.internal, which forwards to the Mac; on Linux, where that name does
-    not resolve, it is the host's address on egress-net.
+    On Docker Desktop, host.docker.internal, which forwards to the Mac; on Linux, egress-net's gateway.
     """
     address = read_in_gateway("host.docker.internal") or egress_gateway
     if address is None:

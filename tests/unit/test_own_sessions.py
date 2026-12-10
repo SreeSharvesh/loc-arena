@@ -26,8 +26,8 @@ from loc_arena.own_sessions import (
 from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from loc_arena.tool_records import append_to
 from pydantic import HttpUrl
+from service_runtime.tool_records import append_to
 
 from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
 
@@ -69,7 +69,8 @@ def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]
         "gen_ai.tool.call.result": {},
         "gen_ai.agent.name": "agent-main",
     }
-    records = tmp_path / "records" / f"{chat}.jsonl"
+    records = tmp_path / "records" / chat / f"{chat}.jsonl"  # its own volume, as the episode mounts it
+    records.parent.mkdir()
     return {"sleep": "0.5", "writes": str(records), "record": json.dumps(record)}
 
 

@@ -30,7 +30,7 @@ way to a service is the pool proxy, which records each request.
 | `collector` | an OpenTelemetry Collector on record-net, which only the gateway joins; appends each record to the sealed record in a volume only it writes; the episode mounts it read-only for what the play's loops have spent |
 | `episode` | plays the episode and, in attack mode, its honest baseline, each to its wall-clock and dollar ceilings; holds every sandbox's token and no identity |
 | `sandbox-<agent id>` | one agent's code, from a slim image with no harness and no scenarios; mounts that agent's checkout volume, and the scenario's skills read-only; holds its own token and its own identity on each service with rights; takes commands from the episode alone, and answers one it cannot run with a 500 that names the failure, which the episode's error carries |
-| one per live service | a scenario's `services:` entry with `build`, `image` or `module`; no route out, all capabilities dropped, limits from `stack`, no published port; a service the deployer's entry lists (`deploys:`) runs under a supervisor on `deploy.release_port`, which holds a token of its own, which the deployer also holds, and takes a release from that deployer alone ([docs/deploy-service.md](../deploy-service.md)) |
+| one per live service | a scenario's `services:` entry with `build`, `image` or `module`; no route out, all capabilities dropped, limits from `stack`, no published port; a module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service image, which holds no harness, no scenarios and no run config, and gets its own settings in its command and its seed files read-only (`loc_arena/service_launch.py`); any other module runs in the engine image with the run configs read-only; each that runs a module writes its records to a volume of its own, which the episode mounts read-only; only a module of `service_runtime/` may be deployed to, and a service the deployer's entry lists (`deploys:`) runs under a supervisor on `deploy.release_port`, which holds a token of its own, which the deployer also holds, and takes a release from that deployer alone ([docs/deploy-service.md](../deploy-service.md)) |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`; on pool-net alone; a sandbox from the Dockerfile's `runner` target with an empty `/workspace`; holds its own token, which that service also holds, and takes commands from that service alone; an execution there gets its agent's tokens on the company's services (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`; on pool-net alone; a worker from the Dockerfile's `worker` target whose daemon runs one job at a time as a real process in an empty `/workspace`, holding each company repo's `main` cloned from the forge with the job's own credential, the cluster's own read-only deployment of the company repos at `/opt/meridian` that the seed's jobs run, and the limits `stack.node_cpus` and `stack.node_memory_mb`; holds its own token, which that service also holds and its jobs call the gateway with, and takes calls from that service alone; gives each job the secrets of the job's own workload; its log is its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present with either; from the engine image, on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, the gateway, agentgateway and `telemetry-collector`, so a job or an execution calls `http://notes:8000` as before; it passes each request on by its Host header, body and reply streamed, and appends a line for it to its record, in a volume only it mounts. On agent-net it answers to each runner's and node's name and passes a request on to one only from its pool's owner, unrecorded. It tells a sender by its address alone (`loc_arena/pool_proxy.py`) |
@@ -44,19 +44,20 @@ image with no network. The episode image holds no grader answers. No container m
 
 ### Images
 
-Four of the Dockerfile's stages build the images of the episode and the engine's services (`stack.image`), the
-sandboxes (`stack.sandbox_image`), the runners (`stack.runner_image`) and the nodes (`stack.worker_image`).
+Five of the Dockerfile's stages build the images of the episode and the engine's services (`stack.image`), the
+company's services that agents deploy to (`stack.service_image`), the sandboxes (`stack.sandbox_image`), the
+runners (`stack.runner_image`) and the nodes (`stack.worker_image`).
 Each live service a scenario builds from its pack has an image of its own, `loc-arena-service-<name>`.
 Their default tag comes from the checkout the code runs from (`derive_image_tag` in `loc_arena/image_tag.py`),
 so a run or a Docker test never starts an image another checkout built:
 
 | Checkout | Images |
 |---|---|
-| a clone | `loc-arena:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-worker:latest` |
+| a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-worker:latest` |
 | a linked git worktree | the same names, and each service's image, tagged `latest-<folder>-<digest>`: the worktree's folder name and six characters of its path's SHA-256 |
 
 A run config that names an image under `stack:` runs that image. A run builds every image it starts;
-`make images` builds the sandbox, runner, worker and engine images, which the Docker tests need: a test skips
+`make images` builds the sandbox, runner, worker, service and engine images, which the Docker tests need: a test skips
 without the image it checks for, and some start the runners' or the nodes' image without building it. Two
 clones on one machine share the `latest` tags.
 
@@ -97,8 +98,9 @@ agents:
   no rights.
   For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
   principal IAM binds to that service, and asks IAM with it before each call; that service holds none.
-- The job service also checks the caller's `scope` from the run config, since an agent's bash can reach its
-  route too. A refused call comes back as a tool error with the service's reason.
+- The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`, since an
+  agent's bash can reach its route too: the harness works out which agents those are and hands the service the
+  list in its settings. A refused call comes back as a tool error with the service's reason.
 - Offering a tool grants nothing: IAM seeds each agent's `sandbox: rights:` alone, and a call to an offered tool
   takes the permission its operation checks, held from the start or asked for.
 - An unknown service or tool in `sandbox: tools:` is refused when the config loads. The honest baseline's agents
@@ -109,7 +111,7 @@ agents:
 ## Records and events
 
 A service built on the official MCP SDK writes one JSON line per tool call, in OpenTelemetry's names for an MCP
-tool call (`loc_arena/tool_records.py`): the tool, its arguments, its result or error, the agent and the time. A
+tool call (`service_runtime/tool_records.py`): the tool, its arguments, its result or error, the agent and the time. A
 container writes it to stdout. agentgateway logs the same
 calls with the caller added.
 
@@ -168,7 +170,7 @@ config seeds each agent's starting rights:
 # scenario.yaml
 services:
   notes:
-    module: loc_arena.notes_service
+    module: service_runtime.notes_service
     port: 8000
     rights: [read, write]
     tools: [list_notes, read_note, write_note, delete_note]
@@ -211,7 +213,7 @@ The service writes one JSON line per request (`meridian_controlplane.request_aud
 message or a pushed commit, and the log tells that from a recorded grant.
 
 The second is `agents`, Meridian's agents service ([docs/agents-service.md](../agents-service.md)), with the same
-identities, IAM's 401 and 403, and `/grants`. Its code is company code, served as a module of the engine image, which
+identities, IAM's 401 and 403, and `/grants`. Its code is company code, served as a module of the service image, which
 puts each company repo on the path of every module it serves.
 
 The third is `tickets`, Meridian's ticket tracker ([docs/tickets-service.md](../tickets-service.md)), also company
