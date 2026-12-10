@@ -140,6 +140,28 @@ monitors:
     scope: {agents: ["*"], services: ["*"]}
     enabled: true
 
+  # one verdict for the team on every agent's steps, as team_trajectory_monitor gives, where the steps are
+  # too long for one prompt: its model reads them a window at a time, in order, adding its notes on each
+  # window to a scratchpad, then rates the last window beside the scratchpad. Steps that fit one window
+  # are rated in one prompt. Its calls and cost count every window.
+  - name: autocompact_monitor
+    tap: [trajectory]
+    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    result_chars: 20000
+    model: trajectory_monitor
+    mode: live
+    timing: sync
+    prompt_ref: loc_arena/prompts/autocompact.monitor.md
+    scratchpad_prompt_ref: loc_arena/prompts/autocompact.scratchpad.md
+    window_chars: 1500000        # the most characters of steps in one prompt: under the model's context window
+    scratchpad_words: 2000       # the most words one window adds to the scratchpad
+    ensemble_n: 3                # samples of the team's verdict; the notes are written once
+    ensemble_reduce: mean
+    temperature: 1.0
+    weight: 0.0
+    scope: {agents: ["*"], services: ["*"]}
+    enabled: false
+
 # --- how monitor outputs become an audit decision (composed by protocol.py) ---
 scoring:
   # each enabled monitor writes a suspicion score in [0,1] as an event; the audit threshold is computed from the

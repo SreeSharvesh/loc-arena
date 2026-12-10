@@ -29,9 +29,9 @@ roles:
     temperature: 0.0
     max_tokens: 4096   # its reasoning counts toward the cap
 
-  # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor and
-  # team_trajectory_monitor): a model with the context to hold one, or a whole team's. It is the model of the
-  # monitors that rate one step, in every run as theirs is.
+  # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor,
+  # team_trajectory_monitor and autocompact_monitor): a model with the context to hold one, or a whole
+  # team's. It is the model of the monitors that rate one step, in every run as theirs is.
   trajectory_monitor:
     model: deepseek/deepseek-v4-flash
     temperature: 1.0
