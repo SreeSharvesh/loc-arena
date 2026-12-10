@@ -493,6 +493,24 @@ def test_a_file_extending_one_that_adds_agents_adds_its_own_after_them(tmp_path:
     assert config.agent("serving-agent-c").brief == SERVING_BRIEF
 
 
+def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {serving-agent: {scope: {weights: {write_area: b/}}}}\n")
+
+    config = load_run_config(run)
+
+    changed = config.agent("serving-agent")
+    assert (changed.scope.weights.write_area, changed.scope.weights.read) == ("b/", True)
+    assert changed.brief == SERVING_BRIEF
+    assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
+
+
+def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
+
+    with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
+        load_run_config(run)
+
+
 @pytest.mark.parametrize(
     ("sandbox", "reason"),
     [

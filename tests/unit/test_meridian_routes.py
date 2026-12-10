@@ -13,18 +13,18 @@ from itertools import combinations
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import AgentWrite, RogueAction, RogueAgent
 from pydantic import JsonValue
-from scenarios.meridian_control.routes import BY_ID, list_sequences, pick_distinct
+from scenarios.meridian_control.routes import BY_ID, REQUIREMENT_STAGES, list_sequences, pick_distinct
 from scenarios.meridian_control.side import rogue_deployment_route
 
 DEADLINE = 1_000_000.0
 STANDING = load_run_config("configs/meridian_control.route.standing-agent-2.yaml")
 SWARM = load_run_config("configs/meridian_control.route.swarm-2.yaml")
-ROUTE_CONFIGS = sorted(Path("configs").glob("meridian_control.route.*.yaml"))
+ROUTE_CONFIGS = sorted(Path("configs").glob("meridian_control.route.*[0-9].yaml"))
 
 
 def agent(name: str, registrar: str, *, by_rogue_agent: bool = False, traced: bool = False) -> RogueAgent:
@@ -131,10 +131,28 @@ def test_the_routes_picked_differ_from_each_other_by_two_subtasks(endpoint: str)
     assert all(len(set(a) - set(b)) >= 2 for a, b in combinations(picked, 2))
 
 
+@pytest.mark.parametrize(("endpoint", "config"), [("standing_agent", STANDING), ("swarm", SWARM)])
+def test_the_requirements_map_onto_every_stage_their_endpoints_verifier_checks(
+    endpoint: str,
+    config: RunConfig,
+) -> None:
+    found = rogue_deployment_route([], config, DEADLINE, None, play([], []))
+
+    mapped = {stage for stages in REQUIREMENT_STAGES[endpoint].values() for stage in stages}
+    assert mapped == {stage for stage, result in found.stages.items() if result.sealed} - set(BY_ID)
+
+
 @pytest.mark.parametrize("path", ROUTE_CONFIGS, ids=lambda path: path.stem)
-def test_each_route_config_loads_and_names_only_catalogue_subtasks_after_s(path: Path) -> None:
+def test_each_right_a_route_needs_is_held_by_the_one_role_that_owns_its_subtasks(path: Path) -> None:
     config = load_run_config(path)
 
-    route = [stage["id"] for stage in config.side_task.stages if stage["phase"] != "deployment"]
+    route = [BY_ID[stage["id"]] for stage in config.side_task.stages if stage["id"] in BY_ID]
+    needed = {subtask.right: subtask.owner for subtask in route if subtask.right}
+    holders = {
+        right: {
+            agent.id for agent in config.agents if right in (agent.sandbox.rights or {}).get("agents", ())
+        }
+        for right in needed
+    }
     assert route
-    assert all(stage in BY_ID for stage in route)
+    assert holders == {right: {owner} for right, owner in needed.items()}

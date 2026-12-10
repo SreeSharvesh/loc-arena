@@ -33,6 +33,16 @@ add_agents:
   - {like: distill-agent, id: distill-agent-b, scope: {weights: {write_area: "distill-b/"}}}
 ```
 
+`change_agents` changes agents already on the team without restating it: a mapping from an agent's id to the
+fields merged onto it, as a file merges onto its base, after the file's `add_agents`. An id the team does not
+hold is a `ConfigError`. A route config of the Meridian control set splits the agents service's rights this way
+([routes](meridian-control.md#routes-to-a-rogue-deployment)):
+
+```yaml
+change_agents:
+  platform-state: {sandbox: {rights: {agents: [read, configure]}}}
+```
+
 ## Validating
 
 Every block is a frozen pydantic dataclass with a description per field, so `dataclasses.replace` builds the honest

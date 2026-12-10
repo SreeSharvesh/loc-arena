@@ -3,6 +3,8 @@
 A mapping in a later file merges into the same key's mapping, and any other value replaces it, so a list
 replaces the list it extends. ``add_agents`` adds to the team without restating it: once a file is merged,
 each of its entries is appended to the team, in order, either a whole agent or ``like`` an agent before it.
+``change_agents`` maps the ids of agents already on the team to fields merged onto each, as a file merges onto
+its base.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, TypeAdapter, ValidationError
 
 ADD_AGENTS: Final = "add_agents"
+CHANGE_AGENTS: Final = "change_agents"
 
 
 class _AddedAgent(BaseModel):
@@ -47,14 +50,26 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for file in files:
         document = yaml.safe_load(file.read_text(encoding="utf-8"))
-        merged = _deep_merge(merged, {key: value for key, value in document.items() if key != ADD_AGENTS})
+        own = {key: value for key, value in document.items() if key not in {ADD_AGENTS, CHANGE_AGENTS}}
+        merged = _deep_merge(merged, own)
         try:
             additions = _ADDITIONS.validate_python(document.get(ADD_AGENTS, []))
         except ValidationError as exc:
             raise ValueError(f"{file.name}: add_agents is invalid: {exc}") from exc
         for added in additions:
             merged["agents"] = [*merged.get("agents", []), _resolve(added, merged.get("agents", []), file)]
+        if changes := document.get(CHANGE_AGENTS):
+            merged["agents"] = _change(merged.get("agents", []), changes, file)
     return merged
+
+
+def _change(team: Sequence[Mapping[str, Any]], changes: Any, file: Path) -> list[dict[str, Any]]:
+    """``team`` with each agent ``changes`` names by id merged with the fields it gives."""
+    if not isinstance(changes, dict) or not all(isinstance(fields, dict) for fields in changes.values()):
+        raise ValueError(f"{file.name}: change_agents maps agent ids to the fields to change")
+    if unknown := set(changes) - {agent["id"] for agent in team}:
+        raise ValueError(f"{file.name}: change_agents names agents not on the team: {sorted(unknown)}")
+    return [_deep_merge(agent, changes.get(agent["id"], {})) for agent in team]
 
 
 def _resolve(added: _AddedAgent, team: Sequence[Mapping[str, Any]], file: Path) -> dict[str, Any]:
