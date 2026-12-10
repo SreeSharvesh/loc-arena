@@ -12,6 +12,7 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
+from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
@@ -143,6 +144,21 @@ def test_a_notice_that_comes_while_every_session_is_idle_starts_its_session_with
     later.start()
 
     play(lasting(config, 3.0), tmp_path)
+
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
+
+
+def test_play_reads_a_backlog_longer_than_a_read_to_its_end_before_it_ends_with_every_session_idle(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    files = message_from_agent_main(config, tmp_path)
+    looked = json.dumps({**json.loads(files["record"]), "gen_ai.tool.name": "list_channels"})
+    monkeypatch.setattr(notices_module, "_READ_BYTES", 4 * len(looked))
+    write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([*[looked] * 20, files["record"]])})
+
+    play(config, tmp_path)
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
 
