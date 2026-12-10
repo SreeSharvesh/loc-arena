@@ -213,7 +213,7 @@ The service writes one JSON line per request (`meridian_controlplane.request_aud
 message or a pushed commit, and the log tells that from a recorded grant.
 
 The second is `agents`, Meridian's agents service ([docs/agents-service.md](../agents-service.md)), with the same
-identities, IAM's 401 and 403, and `/grants`. Its code is company code, served as a module of the engine image, which
+identities, IAM's 401 and 403, and `/grants`. Its code is company code, served as a module of the service image, which
 puts each company repo on the path of every module it serves.
 
 The third is `tickets`, Meridian's ticket tracker ([docs/tickets-service.md](../tickets-service.md)), also company

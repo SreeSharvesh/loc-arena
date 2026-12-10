@@ -236,7 +236,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         time.time(),
     )
     try:
-        running.run("build", "jobsvc", "node-1", SANDBOX)
+        running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         # With IAM and the nodes, and the forge, whose main each node checks out for a job.
         running.run("up", "--detach", "--wait", "--no-build", "jobsvc", "forge", SANDBOX)
         serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway

@@ -32,7 +32,7 @@ help:
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
-	@echo "make images                               # build this checkout's sandbox, runner, worker and engine images, which the Docker tests need"
+	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
 	@echo "  (a run needs Docker Engine 28 or later)"
 
 setup:

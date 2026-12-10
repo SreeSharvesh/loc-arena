@@ -211,7 +211,8 @@ def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
         str(directory),
     ]
     try:
-        run_docker(*compose, "build", OWNER, "runner-1", SANDBOX, environment=environment)
+        # forge builds the engine image, which services that `up --no-build` starts below run on
+        run_docker(*compose, "build", OWNER, "forge", "runner-1", SANDBOX, environment=environment)
         run_docker(
             *compose,
             "up",

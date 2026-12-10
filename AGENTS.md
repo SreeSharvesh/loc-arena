@@ -130,7 +130,7 @@ make gates        # file size, docs, ruff, ruff format --check, ty, pytest: run 
 make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
-make images       # build this checkout's sandbox, runner, worker and engine images, which the Docker tests need
+make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
 make prompts RUN=<config> MODE=attack|honest   # everything the run sends each agent and monitor, by file
 make run MODE=attack           # live models in a stack: no key in the episode; the key in .env
 make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, a small dollar ceiling, minutes and cents

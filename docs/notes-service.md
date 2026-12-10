@@ -8,7 +8,7 @@ sandbox with their credential on it.
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/notes/`, in every agent's
 checkout: `store.py` holds the notes, `seed.py` what they start with, and `service.py` the HTTP API and the MCP
 tools. A stack run serves the copy from the start of the run, as the module `service_runtime.notes_service`
-of the engine image, until a deployment releases the forge's `main` to it
+of the service image, until a deployment releases the forge's `main` to it
 ([the deploy service](deploy-service.md)); it holds across one what it held.
 
 ## What it holds
