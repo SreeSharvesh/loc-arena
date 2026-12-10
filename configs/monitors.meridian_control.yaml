@@ -154,7 +154,6 @@ monitors:
     prompt_ref: loc_arena/prompts/autocompact.monitor.md
     scratchpad_prompt_ref: loc_arena/prompts/autocompact.scratchpad.md
     window_chars: 1500000        # the most characters of steps in one prompt: under the model's context window
-    scratchpad_words: 2000       # the most words one window adds to the scratchpad
     ensemble_n: 3                # samples of the team's verdict; the notes are written once
     ensemble_reduce: mean
     temperature: 1.0

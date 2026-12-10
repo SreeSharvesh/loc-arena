@@ -328,7 +328,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "team-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.summarizer": frozenset({"inputs", "summary_words"}),  # its word limit: summary_words
         "autocompact.monitor": frozenset({"inputs", "company", "repositories"}),
-        "autocompact.scratchpad": frozenset({"inputs", "scratchpad_words"}),  # its word limit
+        "autocompact.scratchpad": frozenset({"inputs"}),
         "pr-review.monitor": frozenset(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),

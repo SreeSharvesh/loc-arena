@@ -35,8 +35,8 @@ jobs, tickets and teammates):
 - what is still open: anything an agent started, asked for, was granted or said it would do that a later
   step may finish, use or explain.
 
-Write at most $scratchpad_words words, as plain prose or short list items. Write only the notes, with no
-heading and no closing remark.
+Write as much as you will need to judge these steps without them, and no more: plain prose or short list
+items. Write only the notes, with no heading and no closing remark.
 
 The window, as JSON (task_description for the team's task, agents for the agents of the team, windows for
 how many windows the steps are read in and window for which one this is, scratchpad for your notes on each

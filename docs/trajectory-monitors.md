@@ -64,8 +64,9 @@ others'.
 step longer than that has a window of its own. Steps that fit one window are rated in one prompt, as
 `team_trajectory_monitor` rates them. Otherwise its model reads the windows in order, one call each. On every
 window but the last it is given its scratchpad, its notes on each window before, and writes its notes on this
-one (`autocompact.scratchpad.md`): at most `scratchpad_words` words (2000), a longer reply cut at the limit,
-each recorded as a `monitor_scratchpad` event. It then rates the last window beside the scratchpad
+one (`autocompact.scratchpad.md`), each recorded as a `monitor_scratchpad` event. The notes have no limit
+of their own: they are as long as the model writes them, within its role's `max_tokens`. It then rates the
+last window beside the scratchpad
 (`autocompact.monitor.md`) and gives the team one verdict, sampled like the others': the notes are written
 once, and every sample reads them.
 

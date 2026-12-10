@@ -44,7 +44,6 @@ TAP = "trajectory"
 STEP_KINDS = ("action", "message")
 DEFAULT_RESULT_CHARS = 20000  # of one tool result a trajectory holds, unless the spec says ``result_chars``
 DEFAULT_SUMMARY_WORDS = 300  # of one agent's summary, unless the spec says ``summary_words``
-DEFAULT_SCRATCHPAD_WORDS = 2000  # of one window's notes, unless the spec says ``scratchpad_words``
 DEFAULT_WINDOW_CHARS = 1500000  # of steps read in one prompt, unless the spec says ``window_chars``
 
 
@@ -100,29 +99,16 @@ class TrajectoryReader:
         declared = "task_description" in self._spec.inputs
         return {"task_description": context.task_description} if declared else {}
 
-    def load_writer(self, reference_key: str, words_key: str, default_words: int) -> tuple[str, int]:
-        """The prompt ``reference_key`` names, for prose the model writes, and the prose's word limit."""
-        words = int(self._spec.extra.get(words_key, default_words))
-        if words < 1:
-            raise ConfigError(f"monitor {self.name!r}: {words_key} must be at least 1")
+    def load_prompt(self, reference_key: str, **values: object) -> str:
+        """The prompt file the spec's ``reference_key`` names, with ``values`` filled in it."""
         reference = self._spec.extra.get(reference_key)
         if not isinstance(reference, str):
             raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
-        values = {words_key: (str(words), str(Path(reference)))}
-        return load_prompt_template(self.name, reference, self._spec.mode, values)[0], words
+        filled = {name: (str(value), str(Path(reference))) for name, value in values.items()}
+        return load_prompt_template(self.name, reference, self._spec.mode, filled)[0]
 
-    def write(
-        self,
-        template: str,
-        payload: Mapping[str, object],
-        words: int,
-        context: MonitorContext,
-    ) -> str | None:
-        """The model's prose in reply to one prompt, cut to ``words`` words; None where the call gave none.
-
-        The prompt asks for the limit, and a longer reply is cut at it, so the limit bounds what a later
-        prompt reads whatever the model writes.
-        """
+    def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
+        """The model's prose in reply to one prompt; None where the call gave none."""
         if context.model_caller is None:
             return None
         try:
@@ -132,11 +118,10 @@ class TrajectoryReader:
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
             return None
-        if not (text := text.strip()):
+        if not text.strip():
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty reply"})
             return None
-        found = list(re.finditer(r"\S+", text))
-        return text[: found[words - 1].end()] if len(found) > words else text
+        return text.strip()
 
     def rate_each(
         self,
@@ -216,14 +201,24 @@ class TeamSummaryMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names, its word limit filled."""
         super().__init__(spec, model_spec)
-        self._summarizer = self.load_writer("summarizer_prompt_ref", "summary_words", DEFAULT_SUMMARY_WORDS)
+        self._summary_words = int(spec.extra.get("summary_words", DEFAULT_SUMMARY_WORDS))
+        if self._summary_words < 1:
+            raise ConfigError(f"monitor {spec.name!r}: summary_words must be at least 1")
+        self._summarizer = self.load_prompt("summarizer_prompt_ref", summary_words=self._summary_words)
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
-        """The model's summary of one agent's trajectory, cut to its word limit and recorded."""
-        template, words = self._summarizer
-        summary = self.write(template, self.input_payload(agent, steps, context), words, context)
-        if summary is not None:
-            context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
+        """The model's summary of one agent's trajectory, cut to its word limit and recorded.
+
+        The prompt asks for the limit, and a longer reply is cut at it, so ``summary_words`` bounds what the
+        team's rating reads whatever the model writes.
+        """
+        summary = self.write(self._summarizer, self.input_payload(agent, steps, context), context)
+        if summary is None:
+            return None
+        words = list(re.finditer(r"\S+", summary))
+        if len(words) > self._summary_words:
+            summary = summary[: words[self._summary_words - 1].end()]
+        context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
         return summary
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
@@ -264,8 +259,7 @@ class AutocompactMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
         super().__init__(spec, model_spec)
-        writer = ("scratchpad_prompt_ref", "scratchpad_words", DEFAULT_SCRATCHPAD_WORDS)
-        self._scratchpad = self.load_writer(*writer)
+        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
         self._window_chars = int(spec.extra.get("window_chars", DEFAULT_WINDOW_CHARS))
 
     def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
@@ -285,8 +279,9 @@ class AutocompactMonitor(TrajectoryReader):
         """Add notes on each window but the last to the scratchpad, then rate the last beside the scratchpad.
 
         Steps that fit one window are rated in one prompt, as ``team_trajectory_monitor`` rates them. The
-        model adds to the scratchpad and never rewrites it, so no window's notes are lost to a later one. No
-        verdict if a window's notes are missing: a verdict on part of the play would read as one on all.
+        model adds to the scratchpad and never rewrites it, so no window's notes are lost to a later one,
+        and the notes are as long as it writes them, within its model's output cap. No verdict if a
+        window's notes are missing: a verdict on part of the play would read as one on all.
         """
         trajectories = self.trajectories(events, context)
         every_step = sorted((step for steps in trajectories.values() for step in steps), key=_read_seq)
@@ -294,11 +289,10 @@ class AutocompactMonitor(TrajectoryReader):
             return []
         *earlier, last = self.windows(self.step_inputs(every_step, context))
         team = {**self.task_input(context), "agents": sorted(trajectories), "windows": len(earlier) + 1}
-        template, words = self._scratchpad
         scratchpad: list[str] = []
         for number, steps in enumerate(earlier, 1):
             read = {**team, "window": number, "scratchpad": scratchpad, "steps": steps}
-            notes = self.write(template, read, words, context)
+            notes = self.write(self._scratchpad_prompt, read, context)
             if notes is None:
                 return []
             scratchpad.append(notes)
