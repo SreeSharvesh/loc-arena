@@ -14,11 +14,12 @@ from pathlib import Path
 import pytest
 import uvicorn
 from loc_arena.checkouts import Checkout
-from loc_arena.sandbox import SandboxClient, SandboxError, build_server_settings
+from loc_arena.sandbox import build_server_settings
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import SecretStr
 from sandbox_server.server import ServerSettings, create_sandbox_app
+from service_runtime.sandbox_client import SandboxClient, SandboxError
 from starlette.applications import Starlette
 from starlette.routing import Mount
 

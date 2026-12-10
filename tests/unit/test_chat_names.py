@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from http import HTTPStatus
 from pathlib import Path
@@ -11,7 +10,7 @@ import anyio
 import httpx2
 from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.service_settings import ChatSettings
+from loc_arena.service_launch import start_chat
 from service_runtime.chat_service import build_chat_app
 
 from meridian_iam.client import IamClient
@@ -51,8 +50,9 @@ def test_a_named_subagents_post_carries_the_name_iam_holds_beside_its_id(tmp_pat
         load_manifest(json.loads(MANIFEST.read_text())),
         IamClient(url, iam.issue_credential("chat-service", ["iam"]), timeout=1),
     )
-    settings = CONFIG.settings.model_copy(update={"chat": ChatSettings(database=tmp_path / "chat.db")})
-    app = build_chat_app(dataclasses.replace(CONFIG, settings=settings), "chat", guard, print)
+    chat = next(service for service in CONFIG.live_services if service.name == "chat")
+    launch = start_chat(CONFIG, chat).on_host().model_copy(update={"database": tmp_path / "chat.db"})
+    app = build_chat_app(launch, guard, print)
     token = iam.issue_credential("agent-main.1", ["chat"])
 
     async def post() -> httpx2.Response:

@@ -5,7 +5,6 @@ It reads the pack's spec contract (see the skill), loads every run config the sp
 loader, and checks the seeds, references, verifier, tests, team, scorer and monitors against the engine.
 """
 
-import dataclasses
 import json
 import re
 import subprocess
@@ -39,6 +38,7 @@ from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.registry import get_verifier
+from loc_arena.service_launch import start_chat, start_notes, start_tickets
 from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -553,16 +553,18 @@ def _() -> tuple[bool, object]:
 @gate("G16_seeded_services_start")
 def _() -> tuple[bool, object]:
     problems, opened = [], []
-    openers = (("tickets", open_tickets_store), ("notes", open_notes_store), ("chat", open_chat_store))
+    openers = (
+        ("tickets", start_tickets, open_tickets_store),
+        ("notes", start_notes, open_notes_store),
+        ("chat", start_chat, open_chat_store),
+    )
     for label, config in state["configs"].items():
-        for service, opener in openers:
+        live = {service.name: service for service in config.live_services}
+        for service, start, opener in openers:
             with tempfile.TemporaryDirectory() as scratch:  # each service replays its seed at start, as here
-                moved = getattr(config.settings, service).model_copy(
-                    update={"database": Path(scratch) / "store.db"},
-                )
-                settings = config.settings.model_copy(update={service: moved})
                 try:
-                    opener(dataclasses.replace(config, settings=settings))
+                    launch = start(config, live[service]).on_host()
+                    opener(launch.model_copy(update={"database": Path(scratch) / "store.db"}))
                     opened.append(f"{label}: {service}")
                 except Exception as error:  # a seed the service refuses fails the gate, with its reason
                     problems.append(f"{label}: {service}: {type(error).__name__}: {error}")

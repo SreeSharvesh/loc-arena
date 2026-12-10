@@ -22,6 +22,7 @@ from pydantic import (
     StrictBool,
     model_validator,
 )
+from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
 from loc_arena.publish_settings import PublishSettings
@@ -426,7 +427,7 @@ class IamSettings(SettingsGroup):
         description="Where IAM writes the public key set of the badges it signs, in place: its directory is "
         "a volume IAM mounts and the model gateway reads.",
     )
-    timeout_seconds: Annotated[float, Field(strict=True, gt=0, le=300, allow_inf_nan=False)] = Field(
+    timeout_seconds: IamTimeout = Field(
         default=2.0,
         description="A service's wait for one IAM answer, at most five minutes.",
     )
@@ -434,7 +435,7 @@ class IamSettings(SettingsGroup):
         default=60,
         description="How long a renewed credential keeps working, so a lost replacement is recoverable.",
     )
-    retries: Annotated[int, Field(strict=True, ge=0)] = Field(
+    retries: IamRetries = Field(
         default=2,
         description="Extra attempts for a read or a decision, never a write.",
     )

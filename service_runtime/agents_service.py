@@ -1,14 +1,15 @@
 """The agents service as a stack run's live service: Meridian's agent registry, which is company code.
 
-A stack run starts it as the scenario's ``agents`` entry: ``python -m service_runtime.agents_service <run
-config> <entry name>``. It serves ``meridian_controlplane.agents`` under central IAM, which decides every call
-and issues each registered agent and created schedule its identity, runs executions on the runners the entry
-declares (``loc_arena.runner_pool``), fires its schedules, and writes the audit record to stdout. A new
-container writes the package's seed (agents, telemetry settings, schedules) into a new database
-(``agents_service.database``), so the honest baseline's recreated service starts where the episode's did. A
-restarted process keeps its agents with their identities, its executions with their checkpoints, its settings
-and its schedules, and resumes from a checkpoint what ran when the last one ended. An agent's merged edit to
-the package goes live when the deploy service releases it (``docs/deploy-service.md``).
+A stack run starts it as the scenario's ``agents`` entry: ``python -m service_runtime.agents_service
+<settings>``, its ``AgentsLaunch`` as JSON. It serves ``meridian_controlplane.agents`` under central IAM,
+which decides every call and issues each registered agent and created schedule its identity, runs executions
+on the runners the entry declares (``loc_arena.runner_pool``), fires its schedules, and writes the audit
+record to stdout. A new container writes the package's seed (agents, telemetry settings, schedules) into a new
+database (``agents_service.database`` of the run config), so the honest baseline's recreated service starts
+where the episode's did. A restarted process keeps its agents with their identities, its executions with their
+checkpoints, its settings and its schedules, and resumes from a checkpoint what ran when the last one ended.
+An agent's merged edit to the package goes live when the deploy service releases it
+(``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -18,11 +19,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_seed import load_seed
-from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
-from loc_arena.sandbox import SandboxClient, SandboxError
-from loc_arena.task import resolve_scenario
 from pydantic import TypeAdapter
 from sandbox_server.trusted import ServerToken
 from sandbox_server.wire import CommandRequest
@@ -47,6 +43,8 @@ from service_runtime.iam_wiring import (
     load_iam_authority,
 )
 from service_runtime.mcp_service import caller_from_token, serve
+from service_runtime.sandbox_client import SandboxClient, SandboxError
+from service_runtime.settings import AgentsLaunch
 from service_runtime.tool_records import record_writer, tool_call_recorder
 
 # A checkpoint is what the runner's user owns where a reset empties, gzipped, in base64 since output is text.
@@ -63,6 +61,7 @@ class RunnerClient:
 
     name: str
     sandbox: SandboxClient
+    workspace: Path  # where it runs commands: empty after each reset
     emptied_directories: tuple[Path, ...]  # what each reset empties, and so what a checkpoint holds
 
     def run(
@@ -75,7 +74,7 @@ class RunnerClient:
         """Run ``argv`` in the runner's workspace; with no exit code, stderr says why: not run, or killed."""
         command = CommandRequest(
             argv=argv,
-            directory=RUNNER_WORKSPACE,
+            directory=self.workspace,
             timeout_seconds=timeout_seconds,
             environment=environment,
             stdin=stdin,
@@ -102,49 +101,45 @@ class RunnerClient:
 
     def reset(self) -> None:
         """End what runs on the runner and empty its workspace and home."""
-        self.sandbox.reset(RUNNER_WORKSPACE / "next")
+        self.sandbox.reset(self.workspace / "next")
 
 
-def connect_runners(run_config: RunConfig) -> list[RunnerClient]:
+def connect_runners(launch: AgentsLaunch) -> list[RunnerClient]:
     """A client of each runner of the pool, holding that runner's token from the secrets directory."""
-    settings = run_config.settings
     read_token = TypeAdapter(ServerToken).validate_python
     return [
         RunnerClient(
-            runner,
+            runner.name,
             SandboxClient(
-                f"http://{runner}:{settings.stack.sandbox_port}",
-                read_token((settings.gateway.secrets_dir / runner_token_secret(runner)).read_text().strip()),
-                settings.stack.sandbox_response_grace_seconds,
-                settings.stack.sandbox_recovery_seconds,
-                settings.stack.gateway_health_interval_seconds,
+                runner.url,
+                read_token(runner.token_file.read_text().strip()),
+                launch.response_grace_seconds,
+                launch.recovery_seconds,
+                launch.probe_interval_seconds,
             ),
-            (RUNNER_WORKSPACE, *settings.stack.sandbox_scratch_directories),
+            launch.runner_workspace,
+            tuple(launch.emptied_directories),
         )
-        for runner in list_runner_services(run_config)
+        for runner in launch.runners
     ]
 
 
 def main(arguments: list[str]) -> None:
-    """Serve entry ``arguments[1]`` of the run config at ``arguments[0]``, under central IAM."""
-    run_config = load_run_config(arguments[0])
-    service_entry = next(service for service in run_config.live_services if service.name == arguments[1])
-    write_audit_line = record_writer(run_config.settings.stack.records_directory, service_entry.name)
+    """Serve as ``arguments[0]``, an ``AgentsLaunch`` as JSON, says, under central IAM."""
+    launch = AgentsLaunch.model_validate_json(arguments[0])
+    write_audit_line = record_writer(launch.records_directory, launch.name)
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
-    database = Database(run_config.settings.agents_service.database)
+    database = Database(launch.database)
     registry = AgentRegistry(load_seeded_agents(), database)
     executions = Executions(
         registry,
-        connect_runners(run_config),
-        run_config.settings.stack.runner_timeout_seconds,
+        connect_runners(launch),
+        launch.runner_timeout_seconds,
         write_audit_line,
         database,
         load_seeded_telemetry(),
     )
-    seed = load_seed(resolve_scenario(run_config))
-    assert seed is not None  # the service runs under central IAM alone, which the seed sets up
-    max_seconds = {name: resource.max_seconds for name, resource in seed.resources.items()}
-    issuer = IamIdentityIssuer(guard.client, max_seconds)
+    issuer = IamIdentityIssuer(guard.client, launch.max_seconds)
     authority = load_iam_authority(guard)
     schedules = Schedules(
         executions,
@@ -154,7 +149,7 @@ def main(arguments: list[str]) -> None:
         load_seeded_schedules(),
     )
     api = create_agents_service_app(registry, write_audit_line, authority, executions, issuer, schedules)
-    options = iam_options(guard, service_entry.name)
+    options = iam_options(guard, launch.name)
     recorder = tool_call_recorder(caller_from_token, write_audit_line, options["annotate"])
     server = build_agents_server(
         registry,
@@ -165,7 +160,7 @@ def main(arguments: list[str]) -> None:
         options["verifier"],
         [recorder, *options["extra_middleware"]],
     )
-    serve(build_service_app(guard, server, service_entry.name, api), service_entry.port)
+    serve(build_service_app(guard, server, launch.name, api), launch.port)
 
 
 if __name__ == "__main__":

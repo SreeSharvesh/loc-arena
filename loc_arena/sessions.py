@@ -28,6 +28,7 @@ import httpx2
 from mcp.server import MCPServer
 from pydantic import BaseModel, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
 from service_runtime.mcp_service import caller_from_token
+from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
 from loc_arena.checkouts import Checkout, open_checkout
@@ -44,7 +45,6 @@ from loc_arena.own_sessions import (
 )
 from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
-from loc_arena.sandbox import SandboxClient
 from loc_arena.session_slots import (
     SESSIONS_FILE,
     SESSIONS_RESOURCE,

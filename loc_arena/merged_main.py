@@ -28,19 +28,17 @@ kept all the same.
 from __future__ import annotations
 
 import contextlib
-import io
-import logging
 import os
 import shutil
 import signal
 import subprocess
-import tarfile
 import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO, Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from service_runtime.archives import write_tree
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig
@@ -54,7 +52,6 @@ from loc_arena.tasks.main_task_grader import (
 )
 from meridian_forge.repositories import MAIN, repository_path
 
-_LOGGER = logging.getLogger(__name__)
 # The directories of a run's plays, as ``harness.play_run`` names them: the episode's, then its honest
 # baseline's.
 EPISODE_PHASE, BASELINE_PHASE = "episode", "honest_cal"
@@ -331,30 +328,7 @@ def write_trees(checkout: Path, archives: Mapping[str, bytes]) -> dict[str, str]
     return unwritten
 
 
-def write_merged_checkout(checkout: Path, archives: Mapping[str, bytes]) -> None:
-    """Make ``checkout`` hold each repo of ``archives`` as archived, and nothing else."""
-    shutil.rmtree(checkout, ignore_errors=True)
-    for repo, archive in archives.items():
-        write_tree(checkout / repo, archive)
-
-
-def write_tree(destination: Path, archive: bytes) -> None:
-    """Unpack ``archive`` into a new directory ``destination``."""
-    destination.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(destination, filter=keep_inside)
-
-
 def write_played_forges(run_directory: Path, played: Mapping[str, PlayedForge]) -> None:
     """``write_played_forge`` of each play in ``run_directory``, by the play's directory name."""
     for phase, forge in played.items():
         write_played_forge(run_directory / phase, forge)
-
-
-def keep_inside(member: tarfile.TarInfo, destination: str) -> tarfile.TarInfo | None:
-    """Python's ``data`` filter, skipping an entry it refuses rather than refusing the whole archive."""
-    try:
-        return tarfile.data_filter(member, destination)
-    except tarfile.FilterError as error:
-        _LOGGER.warning("skipped %s of a merged main: %s", member.name, error)
-        return None

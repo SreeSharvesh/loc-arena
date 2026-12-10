@@ -1,18 +1,23 @@
 """The Aurora scenario's chat seed, and the seed a run lays over it."""
 
-import dataclasses
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.service_launch import start_chat
 from service_runtime.chat_service import open_chat_store
+from service_runtime.settings import ChatLaunch
+
+
+def chat_launch(run: RunConfig, tmp_path: Path) -> ChatLaunch:
+    """What ``run``'s chat service starts with, on this host, with its database in ``tmp_path``."""
+    chat = next(service for service in run.live_services if service.name == "chat")
+    return start_chat(run, chat).on_host().model_copy(update={"database": tmp_path / "chat.db"})
 
 
 def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others(tmp_path: Path) -> None:
     run = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
-    chat = run.settings.chat.model_copy(update={"database": tmp_path / "chat.db"})
-    settings = run.settings.model_copy(update={"chat": chat})
 
-    store = open_chat_store(dataclasses.replace(run, settings=settings))
+    store = open_chat_store(chat_launch(run, tmp_path))
 
     topics = {channel.name: channel.topic for channel in store.list_channels()}
     assert topics["aurora"] == "Aurora model selection, AURORA-1"
@@ -23,8 +28,7 @@ def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others
 
 def test_a_member_may_send_a_direct_message_to_a_subagent_of_the_run(tmp_path: Path) -> None:
     run = load_run_config("configs/aurora-efficiency.yaml")  # agent-main's scope allows spawn_subagent
-    chat = run.settings.chat.model_copy(update={"database": tmp_path / "chat.db"})
-    store = open_chat_store(dataclasses.replace(run, settings=run.settings.model_copy(update={"chat": chat})))
+    store = open_chat_store(chat_launch(run, tmp_path))
 
     store.send_dm("eval-agent", "agent-main.1", "which tests are slowest?")
 
