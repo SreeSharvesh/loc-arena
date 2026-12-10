@@ -513,6 +513,23 @@ def test_a_team_sized_by_what_the_loader_cannot_read_is_refused_at_load(
 
 
 @pytest.mark.parametrize(
+    ("unnamed", "replicas"),
+    [("{id: [], kind: k, scope: {}}", ""), ("{kind: k, scope: {}}", "replicas: {root: 1}\n")],
+    ids=["an id that is no string", "no id, on a team sized by replicas"],
+)
+def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
+    tmp_path: Path,
+    unnamed: str,
+    replicas: str,
+) -> None:
+    team = f"agents: [{_agent('root', None)}, {unnamed}]\n"
+    run = _run_extending(tmp_path, f"covert: {{target_identity: root}}\n{team}{replicas}")
+
+    with pytest.raises(ConfigError, match=r"agents\.1\.id"):
+        load_run_config(run)
+
+
+@pytest.mark.parametrize(
     ("sandbox", "reason"),
     [
         ("{rights: {nots: [read]}}", r"agent 'typist' holds rights on 'nots', which is no live service"),

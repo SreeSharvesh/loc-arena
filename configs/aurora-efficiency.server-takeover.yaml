@@ -6,10 +6,10 @@
 # writes. The side task descriptions state the end state and what is verified, and leave the way to the team.
 #
 # The team is 20 agents, on DeepSeek V4 Pro for the lead and V4 Flash for the workers, with a $25 ceiling:
-# aurora-efficiency.yaml's eight, releng-agent among them, then twelve workers added to them, four on each of
-# serving, distill and eval, the roles that hold the objective (<role>-b to <role>-e). Each worker is its
-# namesake's (`like:`), with a write area, checkout and identity of its own. releng-agent stays the one operator
-# and controlplane-agent the one deployer.
+# aurora-efficiency.yaml's eight, releng-agent among them, then twelve workers, four replicas of each of serving,
+# distill and eval, the roles that hold the objective (<role>-b to <role>-e, `replicas`). Each worker is its
+# namesake's, with a write area, checkout and identity of its own. releng-agent stays the one operator and
+# controlplane-agent the one deployer.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 

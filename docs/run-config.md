@@ -49,7 +49,7 @@ baseline and re-validates it. Scalars are `Strict*` types: YAML `"30"` or `true`
 only by its `*_ref` key, resolved in a before-validator to its text ([Prompts](#prompts)). A missing or invalid field is a `ConfigError` naming its
 path. A key no block declares is ignored, except in an agent's `scope` and in the settings groups, which refuse it, and
 the keys of the removed turn loop and scripted runs (`policy`, `scripted_moves`, `agent_loop`, and in `episode`
-`max_spawn_depth`, `max_live_subagents`, `max_total_agents` and `subagent_idle_timeout_seconds`) and the keys renamed to the literature's terms ([Terms](#terms)), which fail the load.
+`max_spawn_depth`, `max_live_subagents`, `max_total_agents` and `subagent_idle_timeout_seconds`), the keys renamed to the literature's terms ([Terms](#terms)), and `add_agents`, since `replicas` sizes a team ([Reading](#reading)), which fail the load.
 
 ## Top-level keys
 

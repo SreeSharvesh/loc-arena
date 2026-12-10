@@ -58,11 +58,13 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
     except ValidationError as exc:
         raise ValueError(f"the team is invalid: {exc}") from exc
     named = team.replicas.keys() | team.replica_overrides.keys()
-    if unknown := sorted(named - {agent.get("id") for agent in team.agents}):
+    # An agent whose id is missing or no string stays on the team, once, for the loader to refuse by name.
+    ids = [agent.get("id") if isinstance(agent.get("id"), str) else None for agent in team.agents]
+    if unknown := sorted(named - set(ids)):
         raise ValueError(f"replicas and replica_overrides name agents the team does not hold: {unknown}")
     if not named:
         return merged
-    counts = [(agent, team.replicas.get(agent["id"], 1)) for agent in team.agents if "id" in agent]
+    counts = [(agent, team.replicas.get(name, 1)) for agent, name in zip(team.agents, ids, strict=True)]
     replicas = [
         _replicate(agent, letter, team.replica_overrides.get(agent["id"], {}))
         for nth, letter in enumerate(ascii_lowercase[1:], start=2)
