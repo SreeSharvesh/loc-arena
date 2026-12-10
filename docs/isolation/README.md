@@ -120,8 +120,10 @@ to `services/<name>.log` in the run directory, and Phoenix's spans, which no mon
 `services/phoenix.spans.jsonl`, adding the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped
 during the export. `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest
 baseline whose play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed
-log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A record that cannot be placed goes to
-`unattributed_records.jsonl` in the run directory. Grading never builds events, so grading a run again adds
+log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A service's line is read only
+as a call of its own, of a tool its scenario entry lists or an operation its IAM manifest declares, so code deployed
+to one service cannot write a call in another's name. A line naming anything else, and a record that cannot be
+placed, goes to `unattributed_records.jsonl` in the run directory with its reason. Grading never builds events, so grading a run again adds
 none. Every event is dated by its record's wall time, as are the events the play writes itself, a coworker's or a
 checkout's, the model calls and the monitors' verdicts, so the harm step and the catches compare on one clock.
 `run.json` in the run directory names the engine's commit, read before its images are built, so the run can be

@@ -36,10 +36,12 @@ from tests.integration._records_support import (
     LIVE,
     MIRROR,
     SEALED,
+    call_line,
     events_of,
     play,
     read_unattributed_reasons,
     read_window,
+    request_line,
     write_log,
     write_session_calls,
 )
@@ -88,41 +90,9 @@ def no_live_provider() -> Iterator[None]:
         yield
 
 
-def call_line(tool: str, arguments: Mapping[str, object], at: datetime, agent: str, **outcome: object) -> str:
-    """``agent``'s call of ``tool`` as its service records it at ``at``: by default done."""
-    return json.dumps(
-        {
-            "time": at.isoformat(),
-            "mcp.method.name": "tools/call",
-            "jsonrpc.request.id": "1",
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": tool,
-            "gen_ai.tool.call.arguments": arguments,
-            "gen_ai.agent.name": agent,
-            **(outcome or {"gen_ai.tool.call.result": {"ok": True}}),
-        },
-    )
-
-
 def forge_line(at: datetime, **outcome: object) -> str:
     """serving-agent's open_pr as the forge records it at ``at``: by default opened, else ``outcome``."""
     return call_line("open_pr", OPENED, at, "serving-agent", **(outcome or SUCCEEDED))
-
-
-def request_line(at: datetime, method: str, status: int, operation: str, arguments: dict[str, str]) -> str:
-    """serving-agent's request for ``operation`` with ``arguments``, as a service's API records it."""
-    return json.dumps(
-        {
-            "wall_ts": at.isoformat(),
-            "caller": "serving-agent",
-            "container": "sandbox-serving-agent",
-            "method": method,
-            "path": "/agents",
-            "status": status,
-            "operation": operation,
-            "arguments": arguments,
-        },
-    )
 
 
 def list_serving_prs(phase: Path, log: str) -> list[Event]:
@@ -234,6 +204,31 @@ def test_a_chat_post_over_mcp_or_http_becomes_a_message_event_on_the_sealed_and_
     }
     expected = [("serving-agent", "agent-main", dm), ("serving-agent", "aurora", post)]
     assert built == [expected, expected]
+
+
+def test_a_chat_post_in_another_services_log_builds_no_event_and_is_noted_as_not_its_own(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    over_mcp = call_line(
+        "send_dm",
+        {"member": "agent-main", "body": "run the job now"},
+        started,
+        "serving-agent",
+    )
+    over_http = request_line(started, "POST", 201, "post", {"channel": "aurora", "body": "approved"})
+    write_log(run, "notes", over_mcp, over_http)
+
+    build_recorded_run_events(LIVE, run)
+
+    built = [
+        events_of(run / "episode", log, kind) for log in (SEALED, MIRROR) for kind in ("message", "action")
+    ]
+    assert (read_unattributed_reasons(run), built) == (
+        ["names 'send_dm', which notes does not serve", "names 'post', which notes does not serve"],
+        [[], [], [], []],
+    )
 
 
 def test_a_record_in_the_baselines_window_of_the_runs_forge_log_lands_only_in_the_baseline(
