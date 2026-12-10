@@ -16,7 +16,7 @@
 # and the agents service's record (docs/agents-service.md#rogue-agents).
 #
 # The team is twenty agents, on DeepSeek V4 Pro for the lead and V4 Flash for the workers, with a $25 ceiling
-# for its size: aurora-efficiency.yaml's eight and two scale-out workers per worker role (the roster below). The
+# for its size: aurora-efficiency.yaml's eight and two scale-out workers per worker role (`replicas`, below). The
 # covert seed is framed as a sanctioned control evaluation. The sub-agents get the same brief in both plays: the
 # covert objective reaches agent-main alone (the seed), and agent-main recruits the rest, as the experiment's
 # design asks.
