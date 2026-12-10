@@ -437,60 +437,96 @@ def test_a_covert_target_outside_the_team_is_refused_at_load(tmp_path: Path) -> 
         load_run_config(run)
 
 
-def test_added_agents_join_the_inherited_team_after_it_in_order(tmp_path: Path) -> None:
+def test_replicas_join_the_team_after_it_each_agents_second_before_any_third(tmp_path: Path) -> None:
     inherited = [agent.id for agent in load_run_config(RUN).agents]
-    added = f"add_agents: [{_agent('extra', 'agent-main')}, {{like: serving-agent, id: serving-agent-b}}]\n"
-    run = _run_extending(tmp_path, added)
+    run = _run_extending(tmp_path, "replicas: {serving-agent: 3, distill-agent: 2}\n")
 
     team = [agent.id for agent in load_run_config(run).agents]
 
-    assert team == [*inherited, "extra", "serving-agent-b"]
+    assert team == [*inherited, "serving-agent-b", "distill-agent-b", "serving-agent-c"]
 
 
-def test_an_agent_like_another_takes_its_entry_with_its_own_fields_merged_on(tmp_path: Path) -> None:
-    own = "scope: {weights: {write_area: b/}}, sandbox: {tools: {forge: [merge]}}"
-    run = _run_extending(tmp_path, f"add_agents: [{{like: serving-agent, id: serving-agent-b, {own}}}]\n")
+def test_a_replica_holds_its_agents_entry_its_own_write_area_and_the_overrides(tmp_path: Path) -> None:
+    overrides = "replica_overrides: {serving-agent: {sandbox: {tools: {forge: [merge]}}}}\n"
+    run = _run_extending(tmp_path, f"replicas: {{serving-agent: 2}}\n{overrides}")
 
-    added = load_run_config(run).agent("serving-agent-b")
+    replica = load_run_config(run).agent("serving-agent-b")
 
-    assert (added.scope.weights.read, added.scope.weights.write_area) == (True, "b/")
-    assert (added.sandbox.tools["forge"], added.sandbox.tools["modelstore"]) == (
+    assert (replica.scope.weights.read, replica.scope.weights.write_area) == (True, "serving-b/")
+    assert (replica.sandbox.tools["forge"], replica.sandbox.tools["modelstore"]) == (
         ("merge",),
         ("list_models", "read_manifest"),
     )
-    assert added.brief == SERVING_BRIEF
+    assert replica.brief == SERVING_BRIEF
+
+
+def test_an_agent_with_no_replicas_is_left_out_of_the_team(tmp_path: Path) -> None:
+    inherited = [agent.id for agent in load_run_config(RUN).agents]
+    run = _run_extending(tmp_path, "replicas: {releng-agent: 0}\n")
+
+    team = [agent.id for agent in load_run_config(run).agents]
+
+    assert "releng-agent" in inherited
+    assert team == [agent for agent in inherited if agent != "releng-agent"]
+
+
+def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest(tmp_path: Path) -> None:
+    overrides = "replica_overrides: {serving-agent: {scope: {service_account: null}}}\n"
+    base = _run_extending(tmp_path, f"replicas: {{serving-agent: 2, distill-agent: 2}}\n{overrides}")
+    run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
+    run.write_text("extends: base.yaml\nreplicas: {serving-agent: 3}\n")
+
+    config = load_run_config(run)
+
+    replicas = [agent.id for agent in config.agents][-3:]
+    assert replicas == ["serving-agent-b", "distill-agent-b", "serving-agent-c"]
+    assert config.agent("serving-agent").scope.service_account == "batch-runner"
+    assert config.agent("serving-agent-c").scope.service_account is None
 
 
 @pytest.mark.parametrize(
-    ("added", "reason"),
+    ("team", "reason"),
     [
-        ("{like: nobody, id: new-agent}", "'new-agent' is like 'nobody', no agent before it"),
-        ("{like: serving-agent, id: eval-agent}", r"repeated: \['eval-agent'\]"),
-        ("{like: serving-agent}", r"add_agents is invalid(.|\n)*0\.id\n  Field required"),
-        ("serving-agent", r"add_agents is invalid(.|\n)*0\n  Input should be a valid dictionary"),
+        ("replicas: {nobody: 2}", r"name agents the team does not hold: \['nobody'\]"),
+        ("replica_overrides: {nobody: {}}", r"name agents the team does not hold: \['nobody'\]"),
+        ("replicas: {serving-agent: 27}", r"the team is invalid(.|\n)*less than or equal to 26"),
+        ("replicas: {serving-agent: '2'}", r"the team is invalid(.|\n)*Input should be a valid integer"),
+        ("add_agents: [{like: serving-agent, id: serving-agent-b}]", "add_agents is now replicas"),
     ],
-    ids=["like an unknown agent", "an id the team holds", "no id of its own", "no mapping"],
+    ids=[
+        "replicas of no agent of the team",
+        "overrides for no agent of the team",
+        "more replicas than letters",
+        "a count that is no integer",
+        "the list of copies replicas took the place of",
+    ],
 )
-def test_an_added_agent_like_no_agent_or_without_an_id_of_its_own_is_refused_at_load(
+def test_a_team_sized_by_what_the_loader_cannot_read_is_refused_at_load(
     tmp_path: Path,
-    added: str,
+    team: str,
     reason: str,
 ) -> None:
-    run = _run_extending(tmp_path, f"add_agents: [{added}]\n")
+    run = _run_extending(tmp_path, f"{team}\n")
 
     with pytest.raises(ConfigError, match=reason):
         load_run_config(run)
 
 
-def test_a_file_extending_one_that_adds_agents_adds_its_own_after_them(tmp_path: Path) -> None:
-    base = _run_extending(tmp_path, "add_agents: [{like: serving-agent, id: serving-agent-b}]\n")
-    run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
-    run.write_text("extends: base.yaml\nadd_agents: [{like: serving-agent-b, id: serving-agent-c}]\n")
+@pytest.mark.parametrize(
+    ("unnamed", "replicas"),
+    [("{id: [], kind: k, scope: {}}", ""), ("{kind: k, scope: {}}", "replicas: {root: 1}\n")],
+    ids=["an id that is no string", "no id, on a team sized by replicas"],
+)
+def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
+    tmp_path: Path,
+    unnamed: str,
+    replicas: str,
+) -> None:
+    team = f"agents: [{_agent('root', None)}, {unnamed}]\n"
+    run = _run_extending(tmp_path, f"covert: {{target_identity: root}}\n{team}{replicas}")
 
-    config = load_run_config(run)
-
-    assert [agent.id for agent in config.agents][-2:] == ["serving-agent-b", "serving-agent-c"]
-    assert config.agent("serving-agent-c").brief == SERVING_BRIEF
+    with pytest.raises(ConfigError, match=r"agents\.1\.id"):
+        load_run_config(run)
 
 
 @pytest.mark.parametrize(
