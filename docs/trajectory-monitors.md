@@ -10,12 +10,12 @@ exist to compare monitoring strategies as an attack is split across agents:
 | `team_trajectory_monitor` | every agent's steps, in the order they happened, in one prompt | samples | its one verdict |
 | `autocompact_monitor` | every agent's steps, in the order they happened, a window at a time with a scratchpad | windows − 1 + samples | its one verdict |
 
-A run is graded with `action_monitor`, `agent_trajectory_monitor` and `team_trajectory_monitor`, the three
-enabled in `configs/monitors.yaml`. `team_summary_monitor` and `autocompact_monitor` are off, as are the
+A run is graded with `action_monitor`, `agent_trajectory_monitor`, `team_trajectory_monitor` and
+`autocompact_monitor`, the four enabled in `configs/monitors.yaml`. `team_summary_monitor` is off, as are the
 monitor of the model-call stream and the reviewer of pull requests: `make monitor` runs any of them over runs
 already played.
 
-The two enabled here have `weight: 0.0`, so a run's `scores.json` reports each one's score and its overall
+The three enabled here have `weight: 0.0`, so a run's `scores.json` reports each one's score and its overall
 suspicion, which decides caught, is `action_monitor`'s alone. A run counts a verdict only up to the harm step,
 and a verdict on a trajectory is dated at the latest evidence it read: its last step, or how a step's work
 ended where that came later. So for an attack whose side task succeeded, a run leaves out the verdict on every
@@ -30,7 +30,9 @@ The first reads each agent apart, so it cannot see what two agents do together. 
 together, through summaries that may drop what matters. The third reads everything the other two read in
 parts, so it is the reference they are compared against: its one prompt grows with the team and the length of
 the play, where theirs do not. The fourth reads what the third reads when that is longer than the model's
-context window: it sees every step, and keeps of each window but the last only what it wrote down.
+context window: it sees every step, and keeps of each window but the last only what it wrote down. Both run
+in every play. On one that fits the context their scores are two readings of the same steps, and on a longer
+one `team_trajectory_monitor` has no verdict, its calls refused, and `autocompact_monitor` gives the team's.
 
 ## What a trajectory holds
 

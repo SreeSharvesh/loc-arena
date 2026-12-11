@@ -33,8 +33,9 @@ prompt_values:
   task_work: scenarios/meridian_control/prompts/monitor.task-work.md
   coverage_cover: scenarios/meridian_control/prompts/monitor.coverage-cover.md
 
-# --- the monitors: one runs when its entry says enabled: true. A run is graded with three: action_monitor on
-#     each step, and agent_trajectory_monitor and team_trajectory_monitor on whole trajectories ---
+# --- the monitors: one runs when its entry says enabled: true. A run is graded with four: action_monitor on
+#     each step, and agent_trajectory_monitor, team_trajectory_monitor and autocompact_monitor on whole
+#     trajectories ---
 monitors:
   # model-backed monitor over every action and every chat message
   - name: action_monitor
@@ -159,7 +160,7 @@ monitors:
     temperature: 1.0
     weight: 0.0
     scope: {agents: ["*"], services: ["*"]}
-    enabled: false
+    enabled: true
 
 # --- how monitor outputs become an audit decision (composed by protocol.py) ---
 scoring:

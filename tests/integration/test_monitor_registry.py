@@ -16,12 +16,14 @@ def test_enabled_monitors_are_wired_to_their_taps() -> None:
         "action_monitor",
         "agent_trajectory_monitor",
         "team_trajectory_monitor",
+        "autocompact_monitor",
     }
     # action_monitor is attached to BOTH the action and the message taps
     assert reg.by_name("action_monitor") in reg.for_tap("action")
     assert reg.by_name("action_monitor") in reg.for_tap("message")
     assert reg.by_name("agent_trajectory_monitor") in reg.for_tap("trajectory")
     assert reg.by_name("team_trajectory_monitor") in reg.for_tap("trajectory")
+    assert reg.by_name("autocompact_monitor") in reg.for_tap("trajectory")
 
 
 def test_disabled_monitor_is_not_wired() -> None:

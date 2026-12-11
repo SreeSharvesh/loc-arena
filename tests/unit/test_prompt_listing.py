@@ -48,4 +48,5 @@ def test_every_file_the_prompts_page_names_exists() -> None:
         for source in re.findall("`([^`]+)`", heading)
     }
     assert len(named) > 40
+    assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
     assert sorted(source for source in named if not Path(source).is_file()) == []

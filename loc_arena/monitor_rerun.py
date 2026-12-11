@@ -37,7 +37,6 @@ from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
 SCORES_FILE = "scores.json"
 VERDICTS_FILE = "verdicts.jsonl"
 FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
-PROMPT_REFERENCE_SUFFIX = "prompt_ref"  # a monitor's key that names a prompt file ends with this
 
 
 class _Record(BaseModel):
@@ -250,8 +249,8 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
 
 def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
     """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    named = [str(value) for key, value in spec.extra.items() if key.endswith(PROMPT_REFERENCE_SUFFIX)]
-    return {source: fingerprint(Path(source).read_text()) for source in (*spec.prompt_sources, *named)}
+    sources = (*spec.prompt_sources, *spec.other_prompts)
+    return {source: fingerprint(Path(source).read_text()) for source in sources}
 
 
 def render_rerun(rerun: Rerun) -> str:

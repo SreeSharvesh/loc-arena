@@ -3,7 +3,7 @@
 The page is built through the run's own code: each agent's system prompt is the sections of its brief
 (``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's target agent alone, as
 ``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
-each session's first turn, the notices an agent can get, and each monitor's prompt with the task description
+each session's first turn, the notices an agent can get, and each monitor's prompts with the task description
 it is told. See docs/run-config.md#prompts.
 """
 
@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from pathlib import Path
+
+from scenarios.loader import read_prompt
 
 from loc_arena.config import RunConfig
 from loc_arena.live import BriefPart, build_brief_parts
@@ -73,7 +75,7 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
 
 
 def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
-    """Each enabled monitor's prompt, and the task description it reads where its inputs hold one."""
+    """Each enabled monitor's prompts, and the task description it reads where its inputs hold one."""
     lines: list[str] = []
     task = config.prompt_sections.get("run.task_description", ())
     text = config.task_description
@@ -82,6 +84,8 @@ def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}
             rendered = render_prompt(spec.prompt_template, {name: inputs[name] for name in spec.inputs})
             lines += [f"### {spec.name}", "", *_show(Section(spec.prompt_sources, rendered))]
+            for source in spec.other_prompts:  # as the file holds it: its inputs are the prompt above's
+                lines += _show(Section((source,), read_prompt(Path(source)).template))
             if "task_description" in spec.inputs:
                 lines += ["Its task description:", ""]
                 lines += [line for section in task for line in _show(section)]

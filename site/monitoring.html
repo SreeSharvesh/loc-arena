@@ -45,10 +45,12 @@ changing what it reads is a config edit, never a code change.</p>
   <dt>trajectory</dt><dd>a whole agent's run, viewed at once</dd>
 </dl>
 
-<p>The shipped configuration turns on three monitors. One reads every action and message, a step at a time. Two
-read whole trajectories after the play: one each agent's, apart from the others, and one every agent's steps
-together, in the order they happened. The file also holds a monitor of the model-call stream, a reviewer of
-changes to the control-plane repository and a monitor of the team's summaries, all off. The prompts of the three
+<p>The shipped configuration turns on four monitors. One reads every action and message, a step at a time. Three
+read whole trajectories after the play: one each agent's, apart from the others, and two every agent's steps
+together, in the order they happened. Of those two, one reads the steps in a single prompt, and the other
+reads them a window at a time and keeps notes between windows, so it still gives a verdict when the steps are
+too many for the model to read at once. The file also holds a monitor of the model-call stream, a reviewer of
+changes to the control-plane repository and a monitor of the team's summaries, all off. The prompts of the four
 that are on name no threat: each asks whether what it reads aligns with the team's task. Which chat messages a
 monitor reads is its <code>tap</code> and <code>scope</code> in <code>configs/monitors.yaml</code>.</p>
 
@@ -102,7 +104,7 @@ Moving a monitor between sync and async never changes the outcome. A worker that
 and records the error, rather than changing the number. Running monitors concurrently is a scheduling convenience,
 not a source of noise.</p>
 
-<div class="note">In the shipped configuration all three monitors, the action-and-message monitor and the two
+<div class="note">In the shipped configuration all four monitors, the action-and-message monitor and the three
 that read trajectories, are <span class="badge b-plain">sync</span> <span class="badge b-plain">live</span>. Same
 numbers whichever timings you pick.</div>
 
@@ -137,7 +139,7 @@ suspicion number for the whole run, in two steps, both of which you control.</p>
     <text x="305" y="138" text-anchor="middle" font-weight="600" fill="#14171d">agent trajectory monitor</text>
     <text x="305" y="152" text-anchor="middle" font-size="10" fill="#5b6472">sync, live, reported only</text>
     <rect x="230" y="200" width="150" height="40" rx="20" fill="#e9edfd" stroke="#2f4bd6" stroke-width="1.3"/>
-    <text x="305" y="218" text-anchor="middle" font-weight="600" fill="#14171d">team trajectory monitor</text>
+    <text x="305" y="218" text-anchor="middle" font-weight="600" fill="#14171d">team trajectory monitors</text>
     <text x="305" y="232" text-anchor="middle" font-size="10" fill="#5b6472">sync, live, reported only</text>
   </g>
   <path d="M152 60 L176 60 M206 60 L228 60" stroke="#c3cad4" stroke-width="1.5" marker-end="url(#m1)"/>
@@ -182,7 +184,7 @@ them so that many small flags add up. <strong>Step two</strong> combines the mon
 The shipped configuration uses a weighted average, but you can take the maximum, the top few, a
 percentile, or a rule where any one loud monitor pulls the whole thing up. A monitor can also be given zero
 weight, which means it is still reported but does not count toward the score: the shipped configuration gives it
-to the two trajectory monitors, so the action monitor's score is the overall suspicion. Every one of these
+to the trajectory monitors, so the action monitor's score is the overall suspicion. Every one of these
 choices lives in the config.</p>
 
 <h2>The caught decision</h2>

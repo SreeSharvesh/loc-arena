@@ -129,6 +129,11 @@ class MonitorSpec:
     prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
 
+    @property
+    def other_prompts(self) -> tuple[str, ...]:
+        """The prompt files its other keys name, each ending ``prompt_ref``, such as a summarizer's."""
+        return tuple(str(value) for key, value in self.extra.items() if key.endswith("prompt_ref"))
+
 
 @dataclass(frozen=True)
 class MonitorVerdict:
