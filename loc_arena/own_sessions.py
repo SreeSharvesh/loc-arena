@@ -287,7 +287,7 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and (monotonic() >= floor or not loops):
+            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
                 break
             sleep(config.settings.pi.notice_poll_seconds)
     finally:

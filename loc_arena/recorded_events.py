@@ -25,10 +25,13 @@ starts with, is marked ``seed`` on its ``job`` events, and its owner is a princi
 record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
 events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
 ``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
-placed when it ended, in the turn of its caller's running then. Each line of ``unattributed_records.jsonl`` in
-the run directory is a record and the ``reason`` it was not placed: not a valid record, outside every phase
-window, or not an agent of the run; or no covering turn, a record of an agent outside all its turns, whose
-events are built in turn 0. Grading never builds, so grading a run again adds nothing.
+placed when it ended, in the turn of its caller's running then. A service's line is read only as a call of
+its own (``loc_arena.served_calls``): one naming what another service serves and it does not makes no event,
+and one naming what no service serves is read as ``<service>.<name>``. Each line of
+``unattributed_records.jsonl`` in the run directory is a record and the ``reason`` it was not placed: not a
+valid record, another service's tool or operation, outside every phase window, or not an agent of the run; or
+no covering turn, a record of an agent outside all its turns, whose events are built in turn 0. Grading never
+builds, so grading a run again adds nothing.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, EventKind, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
     JobStateRecord,
     ProcessRecord,
@@ -159,7 +163,8 @@ CHAT_POSTS: frozenset[str] = frozenset({"post", "reply", "send_dm"})
 """Chat's operations that write a message, each a ``message`` event, whether over MCP or HTTP."""
 
 # What each tool's successful call makes beyond its action event, by tool name (unique across services under
-# the tools gateway's prefixMode: never). A builder raises ValidationError on a result that is not its tool's.
+# the tools gateway's prefixMode: never, and a line reaches it only from the record of the service that serves
+# the tool). A builder raises ValidationError on a result that is not its tool's.
 EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
     "open_pr": build_pull_request,
     "merge": build_pull_request,
@@ -546,7 +551,10 @@ def _list_record_line_parsers(
 
 
 def record_line_parser(service: LiveService, config: RunConfig) -> RecordLineParser:
-    """How a service's log lines become events: a tool call, a request, or (central IAM) correlation only."""
+    """How a service's log lines become events: a tool call, a request, or (central IAM) correlation only.
+
+    A line naming what another service serves and this one does not raises ``ForeignRecordError``.
+    """
     if config.settings.iam.enabled and service.name == config.settings.iam.service:
         seed = load_seed(resolve_scenario(config))
         resources = {} if seed is None else seed.resources
@@ -554,10 +562,12 @@ def record_line_parser(service: LiveService, config: RunConfig) -> RecordLinePar
         approvers = frozenset(resource.approver.principal for resource in resources.values())
         return _iam_line_parser(recorded, approvers)
     if service.nodes:  # the job service: its tools, its HTTP API and its jobs' changes of state
-        return _parse_job_service_line
-    if service.tools and service.rights:
-        return _parse_tool_call_or_request_line
-    return _parse_tool_call_line if service.tools else _parse_service_request_line
+        parse = _parse_job_service_line
+    elif service.tools and service.rights:
+        parse = _parse_tool_call_or_request_line
+    else:
+        parse = _parse_tool_call_line if service.tools else _parse_service_request_line
+    return own_calls_only(parse, service.name, config)
 
 
 def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> dict[str, str]:
@@ -640,6 +650,8 @@ def _place(
         record = parse_record_line(line)
     except ValidationError:
         return None, "not a valid record"
+    except ForeignRecordError as foreign:
+        return None, str(foreign)
     if record is None:
         return None, None
     phase = next((phase for phase in phases if phase.holds(record.wall)), None)

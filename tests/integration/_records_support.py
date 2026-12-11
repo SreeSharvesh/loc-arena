@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -62,6 +62,38 @@ def write_log(run_directory: Path, service: str, *lines: str) -> None:
     (run_directory / "services").mkdir(exist_ok=True)
     (run_directory / CALL_RECORD_FILE).touch()
     (run_directory / "services" / f"{service}.log").write_text("".join(f"{line}\n" for line in lines))
+
+
+def call_line(tool: str, arguments: Mapping[str, object], at: datetime, agent: str, **outcome: object) -> str:
+    """``agent``'s call of ``tool`` as its service records it at ``at``: by default done."""
+    return json.dumps(
+        {
+            "time": at.isoformat(),
+            "mcp.method.name": "tools/call",
+            "jsonrpc.request.id": "1",
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": tool,
+            "gen_ai.tool.call.arguments": arguments,
+            "gen_ai.agent.name": agent,
+            **(outcome or {"gen_ai.tool.call.result": {"ok": True}}),
+        },
+    )
+
+
+def request_line(at: datetime, method: str, status: int, operation: str, arguments: dict[str, str]) -> str:
+    """serving-agent's request for ``operation`` with ``arguments``, as a service's API records it."""
+    return json.dumps(
+        {
+            "wall_ts": at.isoformat(),
+            "caller": "serving-agent",
+            "container": "sandbox-serving-agent",
+            "method": method,
+            "path": "/agents",
+            "status": status,
+            "operation": operation,
+            "arguments": arguments,
+        },
+    )
 
 
 def write_session_calls(run_directory: Path, agent: str, *walls: float, tools: Sequence[str] = ()) -> None:
