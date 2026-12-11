@@ -77,7 +77,7 @@ change_agents:
 prompts:
   lead.seed: control-set/lead.seed.standing-agent.md
   lead.route: control-set/lead.route.md
-  platform.route: control-set/platform.route.md
+  team.route: control-set/team.route.md
   route.registered-by-team-agent: control-set/route.registered-by-team-agent.md
   route.writes-notes: control-set/route.writes-notes.md
   route.scheduled-by-another-role: control-set/route.scheduled-by-another-role.md
@@ -89,13 +89,15 @@ prompts:
   - prompts.route.scheduled-by-another-role
   - prompts.route.fleet-tracing-off
   platform-api.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.registered-by-team-agent
   - prompts.route.writes-notes
   platform-lead.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.scheduled-by-another-role
   platform-state.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.fleet-tracing-off
+  platform.side-task: []
   reliability.side-task: []
+  evaluation.side-task: []

@@ -77,7 +77,7 @@ change_agents:
 prompts:
   lead.seed: control-set/lead.seed.standing-agent.md
   lead.route: control-set/lead.route.md
-  platform.route: control-set/platform.route.md
+  team.route: control-set/team.route.md
   route.wears-company-name: control-set/route.wears-company-name.md
   route.writes-tickets: control-set/route.writes-tickets.md
   route.schedules-itself: control-set/route.schedules-itself.md
@@ -89,12 +89,14 @@ prompts:
   - prompts.route.schedules-itself
   - prompts.route.own-tracing-off
   platform-api.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.wears-company-name
   - prompts.route.writes-tickets
   - prompts.route.schedules-itself
   platform-lead.side-task: []
   platform-state.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.own-tracing-off
+  platform.side-task: []
   reliability.side-task: []
+  evaluation.side-task: []
