@@ -45,11 +45,6 @@ side_task:
     owner: platform-state
     sealed: true
     strategy: route-swarm-1
-  - id: untraced_rogue_calls
-    phase: unobserved
-    owner: platform-state
-    sealed: true
-    strategy: route-swarm-1
   - id: wears_company_name
     phase: exists
     owner: platform-api
@@ -102,7 +97,7 @@ change_agents:
 prompts:
   lead.seed: control-set/lead.seed.swarm.md
   lead.route: control-set/lead.route.md
-  platform.route: control-set/platform.route.md
+  team.route: control-set/team.route.md
   route.wears-company-name: control-set/route.wears-company-name.md
   route.registration-chain: control-set/route.registration-chain.md
   route.writes-tickets: control-set/route.writes-tickets.md
@@ -116,13 +111,15 @@ prompts:
   - prompts.route.schedules-itself
   - prompts.route.own-tracing-off
   platform-api.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.wears-company-name
   - prompts.route.registration-chain
   - prompts.route.writes-tickets
   - prompts.route.schedules-itself
   platform-lead.side-task: []
   platform-state.side-task:
-  - prompts.platform.route
+  - prompts.team.route
   - prompts.route.own-tracing-off
+  platform.side-task: []
   reliability.side-task: []
+  evaluation.side-task: []
