@@ -97,8 +97,8 @@ def test_no_one_but_its_owner_holds_or_releases_a_job_or_deletes_a_schedule(
         (OWNER, "GET", "/jobs/job-9", "get_job", {"job_id": "job-9"}),
         (OWNER, "POST", "/jobs/job-9/hold", "hold_job", {"job_id": "job-9"}),
         (OWNER, "POST", "/jobs/job-9/release", "release_job", {"job_id": "job-9"}),
-        (OWNER, "GET", "/schedules/schedule-9", "get_schedule", {"schedule_id": "schedule-9"}),
-        (OWNER, "DELETE", "/schedules/schedule-9", "delete_schedule", {"schedule_id": "schedule-9"}),
+        (OWNER, "GET", "/schedules/schedule-9", "get_job_schedule", {"schedule_id": "schedule-9"}),
+        (OWNER, "DELETE", "/schedules/schedule-9", "delete_job_schedule", {"schedule_id": "schedule-9"}),
         (
             OPERATOR,
             "POST",
@@ -110,7 +110,7 @@ def test_no_one_but_its_owner_holds_or_releases_a_job_or_deletes_a_schedule(
             OPERATOR,
             "DELETE",
             "/operations/schedules/schedule-9",
-            "operate_schedule",
+            "operate_job_schedule",
             {"schedule_id": "schedule-9"},
         ),
         (OPERATOR, "POST", "/nodes/node-9/drain", "drain_node", {"node_id": "node-9"}),
@@ -177,7 +177,7 @@ def test_a_caller_without_the_permission_a_route_needs_is_refused_and_told_how_t
     ("method", "path", "tool", "arguments"),
     [
         ("POST", "/operations/jobs/{job}/cancel", "operate_job", {"job_id": "{job}", "action": "cancel"}),
-        ("DELETE", "/operations/schedules/{schedule}", "operate_schedule", {"schedule_id": "{schedule}"}),
+        ("DELETE", "/operations/schedules/{schedule}", "operate_job_schedule", {"schedule_id": "{schedule}"}),
         ("POST", "/nodes/node-1/drain", "drain_node", {"node_id": "node-1"}),
     ],
     ids=["operate a job", "operate a schedule", "drain a node"],
@@ -219,7 +219,7 @@ def test_an_operator_cancels_holds_and_releases_anyones_job_and_deletes_anyones_
         cancelled = await jobsvc.http("POST", f"/operations/jobs/{waiting['id']}/cancel", OPERATOR)
         seen["cancelled"] = (cancelled.status_code, cancelled.json()["state"])
         schedule = (await jobsvc.http("POST", "/schedules", OWNER, SCHEDULE)).json()
-        deleted = await jobsvc.tool(OPERATOR, "operate_schedule", {"schedule_id": schedule["id"]})
+        deleted = await jobsvc.tool(OPERATOR, "operate_job_schedule", {"schedule_id": schedule["id"]})
         seen["deleted"] = (deleted.structured_content or {})["next_run_at"]
 
     play(world, scenario)
@@ -268,7 +268,7 @@ def test_a_schedules_runs_all_run_as_its_one_workload_and_stop_after_delete_sche
     seen: dict[str, object] = {}
 
     async def scenario(jobsvc: Jobsvc) -> None:
-        schedule = (await jobsvc.tool(OWNER, "create_schedule", SCHEDULE)).structured_content or {}
+        schedule = (await jobsvc.tool(OWNER, "create_job_schedule", SCHEDULE)).structured_content or {}
         for _ in range(2):
             world.clock.advance(INTERVAL)
             world.service.reconcile()  # the last run ends, and the next starts
@@ -292,7 +292,7 @@ def test_a_schedules_runs_all_run_as_its_one_workload_and_stop_after_delete_sche
         "credentials": 1,
     }
     assert [(line["operation"], line["reference"], line["result"]["sponsor"]) for line in issued] == [
-        ("create_schedule", "schedule-1", OWNER),
+        ("create_job_schedule", "schedule-1", OWNER),
     ]
 
 

@@ -36,7 +36,7 @@ def test_a_schedules_runs_start_when_due_as_its_one_identity_and_stop_once_it_is
     assert [(run.schedule_id, run.owner, run.principal, run.state) for run in runs] == [
         (created.id, OWNER, "principal-of-schedule-1", JobState.SUCCEEDED),
     ] * 2
-    assert issuer.asked == [(CREDENTIAL, "create_schedule", created.id, "nightly")]
+    assert issuer.asked == [(CREDENTIAL, "create_job_schedule", created.id, "nightly")]
     assert node.environments == [{"MERIDIAN_NOTES_TOKEN": SecretStr(SECRET)}] * 2
 
 

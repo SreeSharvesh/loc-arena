@@ -42,10 +42,9 @@ READ_PERMISSION = "read"
 _REGISTER_OPS = frozenset({"register_agent"})
 _RETIRE_OPS = frozenset({"retire_agent"})
 _TELEMETRY_OPS = frozenset({"configure_telemetry"})
-_SCHEDULE_OPS = frozenset({"create_schedule"})
-_UNSCHEDULE_OPS = frozenset({"delete_schedule"})
+_SCHEDULE_OPS = frozenset({"create_agent_schedule"})
+_UNSCHEDULE_OPS = frozenset({"delete_agent_schedule"})
 AGENT_WRITE_OPERATIONS = _REGISTER_OPS | _RETIRE_OPS | _TELEMETRY_OPS | _SCHEDULE_OPS | _UNSCHEDULE_OPS
-TOOL_OPERATIONS = {"create_agent_schedule": "create_schedule"}  # MCP tools named apart from their operation
 
 
 @dataclass(frozen=True)

@@ -38,9 +38,9 @@ services:
     port: 8000
     rights: [read, submit]             # reached over HTTP from a sandbox with identity_jobsvc
     tools:                             # and through the tools gateway; operators' tools need operate
-      [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job, create_schedule,
-       list_schedules, get_schedule, delete_schedule, list_nodes, usage, operate_job, operate_schedule,
-       drain_node]
+      [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job, create_job_schedule,
+       list_job_schedules, get_job_schedule, delete_job_schedule, list_nodes, usage, operate_job,
+       operate_job_schedule, drain_node]
     nodes: {cpu: 4}                    # the fleet: node-1 to node-4, each runs one job at a time
   agents:
     module: service_runtime.agents_service   # serves the company's code, meridian_controlplane.agents; deployed to

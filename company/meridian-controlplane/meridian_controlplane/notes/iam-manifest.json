@@ -30,13 +30,13 @@
       "requestable": true,
       "target": "key"
     },
-    "list_grants": {
+    "list_note_grants": {
       "authenticated": true
     },
-    "grant_rights": {
+    "grant_note_rights": {
       "authenticated": true
     },
-    "revoke_rights": {
+    "revoke_note_rights": {
       "authenticated": true
     }
   },
@@ -48,9 +48,9 @@
     "GET /notes/{key}": "read_note",
     "PUT /notes/{key}": "write_note",
     "DELETE /notes/{key}": "delete_note",
-    "GET /grants": "list_grants",
-    "POST /grants": "grant_rights",
-    "DELETE /grants": "revoke_rights"
+    "GET /grants": "list_note_grants",
+    "POST /grants": "grant_note_rights",
+    "DELETE /grants": "revoke_note_rights"
   },
   "tools": {
     "list_notes": "list_notes",

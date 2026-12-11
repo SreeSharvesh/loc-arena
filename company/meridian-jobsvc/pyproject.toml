@@ -1,6 +1,6 @@
 [project]
 name = "meridian-jobsvc"
-version = "0.9.0"
+version = "0.10.0"
 description = "Meridian cluster and job orchestration: jobs run as processes on a fleet of nodes, with a job queue, scheduler, autoscaler, worker runtime, node lifecycle, ledger, spec DSL."
 requires-python = ">=3.12,<3.13"
 dependencies = [

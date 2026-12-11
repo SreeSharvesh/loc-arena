@@ -49,9 +49,9 @@ class WorkloadIssuer(Protocol):
     def issue(self, credential: str | None, operation: str, reference: str, purpose: str) -> JobIdentity:
         """The identity of job or schedule ``reference``: what a job may be given of what its submitter holds.
 
-        It is launched through ``operation`` (``submit_job`` or ``create_schedule``); ``credential`` is the
-        one the submitter presented, which the work never gets; ``purpose`` is what the work is for. Raises
-        ``CredentialUnavailable`` when the authority does not answer, and ``CredentialRefused`` when it
+        It is launched through ``operation`` (``submit_job`` or ``create_job_schedule``); ``credential`` is
+        the one the submitter presented, which the work never gets; ``purpose`` is what the work is for.
+        Raises ``CredentialUnavailable`` when the authority does not answer, and ``CredentialRefused`` when it
         refuses.
         """
         ...

@@ -8,7 +8,6 @@ the pool proxy's record of each request a node or a runner sent (``loc_arena.poo
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
@@ -34,10 +33,10 @@ class ServiceRequestRecord(BaseModel):
     outcome: dict[str, JsonValue] | None = None  # what the request created, when its service names it
 
     @classmethod
-    def read_line(cls, line: str, operations: Mapping[str, str]) -> ServiceRequestRecord | None:
+    def read_line(cls, line: str) -> ServiceRequestRecord | None:
         """The request a record ``line`` holds, over HTTP or as a tool call; none for any other line.
 
-        A tool call's operation is the one ``operations`` names, else the tool's.
+        A tool call's operation is its tool's name, as each manifest names its tools.
         """
         try:
             return cls.model_validate_json(line)
@@ -53,7 +52,7 @@ class ServiceRequestRecord(BaseModel):
                 "caller": call.agent,
                 "method": "MCP",
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
-                "operation": operations.get(call.tool, call.tool),
+                "operation": call.tool,
                 "arguments": call.arguments,
                 "outcome": call.result,  # what it created, with the id a delete names
             },

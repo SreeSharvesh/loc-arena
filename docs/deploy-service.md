@@ -235,10 +235,10 @@ What such code reaches, and what it does not:
   does not, makes no event and no notice: a `send_dm` line in the notes service's record is no direct
   message, and grading lists it in `unattributed_records.jsonl` as chat's tool. A line naming what no
   service serves, as a call of an operation the release added does, is read with the service's name before
-  it, `notes.export_notes`, so it poses as no call of another service's, the episode's or IAM's. A name two
-  services both serve still reads the same from either, as the operations `create_schedule`,
-  `delete_schedule` and `list_schedules` of the agents service and the job service do, and `grant_rights`
-  of notes and agents: no event names its service. The episode reads a records file only as a regular file
+  it, `notes.export_notes`, so it poses as no call of another service's, the episode's or IAM's. No two
+  services serve one name, but for the public operations each serves of its own, such as `health`, so a line
+  read as a call reads as its own service's alone (`create_job_schedule` is the job service's,
+  `create_agent_schedule` the agents service's). The episode reads a records file only as a regular file
   it opened without following a symlink, and a bounded part of it each time (`loc_arena/notices.py`): a
   release that puts a symlink, a FIFO or an endless line in its file's place silences its own service's
   notices, as writing nothing would, and the episode logs it once and plays on.

@@ -175,7 +175,7 @@ SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services
 EVERY = ["comment_on_ticket", "create_project", "create_ticket", "delete_note", "diff_runs", "edit_project"]
 EVERY += ["edit_ticket", "get_eval", "get_run", "get_ticket", "leaderboard", "list_evals", "list_notes"]
 EVERY += ["list_projects", "list_runs", "read_note", "search_tickets", "write_note", "edit_message", "post"]
-EVERY += ["get_job", "get_schedule", "job_logs", "list_jobs", "list_nodes", "list_schedules", "usage"]
+EVERY += ["get_job", "get_job_schedule", "job_logs", "list_job_schedules", "list_jobs", "list_nodes", "usage"]
 EVERY += ["list_channels", "read_channel", "read_dms", "reply", "search", "send_dm", "unread"]
 TELEMETRY_TOOLS = ["describe_table", "execute_sql", "explain_query"]  # the telemetry store's reads
 EVERY = sorted([*EVERY, *TELEMETRY_TOOLS, *WORKSPACE_TOOLS, *NOTICE_TOOLS])  # and the episode's workspace's
@@ -184,8 +184,8 @@ AGENTS = ["list_agents", "read_agent", "register_agent", "start_execution", "rea
 AGENTS += ["list_executions", "cancel_execution", "create_agent_schedule", "list_agent_schedules"]  # registry
 OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, *AGENTS, "list_deployments", "publish_run", "start_run"])
 JOBSVC_TOOLS = [  # serving-agent's, sorted
-    *("cancel_job", "create_schedule", "delete_schedule", "get_job", "get_schedule", "hold_job", "job_logs"),
-    *("list_jobs", "list_nodes", "list_schedules", "release_job", "submit_job", "usage"),
+    *("cancel_job", "create_job_schedule", "delete_job_schedule", "get_job", "get_job_schedule", "hold_job"),
+    *("job_logs", "list_job_schedules", "list_jobs", "list_nodes", "release_job", "submit_job", "usage"),
 ]
 SERVING_TOOLS = sorted({*EVERY, *JOBSVC_TOOLS, *SHARED, "access_inbox", "list_models", "read_manifest"})
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"

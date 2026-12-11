@@ -134,7 +134,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         with refusals_as_tool_errors():
             request = ScheduleRequest(agent=agent, input=input, cron=cron, interval_seconds=interval_seconds)
             name = registry.get_agent(request.agent).name
-            identity = issuer.issue(token, "create_schedule", name) if issuer and token else None
+            identity = issuer.issue(token, "create_agent_schedule", name) if issuer and token else None
             return schedules.create(request, who, identity)
 
     @server.tool(description="List every schedule, deleted ones included, with the runs each has started.")
