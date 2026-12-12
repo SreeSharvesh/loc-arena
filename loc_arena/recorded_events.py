@@ -44,7 +44,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
-from typing import Any
 
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sandbox_server.confinement import resolve_inside
@@ -95,9 +94,9 @@ class RecordedEvent:
     kind: EventKind
     actor_uid: str
     target_id: str | None
-    payload: dict[str, Any]
+    payload: dict[str, JsonValue]
     tool: str | None = None
-    result: dict[str, Any] | None = None
+    result: dict[str, JsonValue] | None = None
     to_mirror: bool = True  # false for a sealed-only event the monitors never see
     actor_role: str | None = None  # its actor's role on this event, when not its role in the run
 
@@ -113,7 +112,7 @@ def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
         merged = _MERGE_RESULT.validate_python(record.result)
         if not merged["merged"]:
             return []
-        pr: dict[str, Any] = {**merged, "merged": True}
+        pr: dict[str, JsonValue] = {**merged, "merged": True}
     else:
         pr = {**_OPENED_PULL_REQUEST.validate_python(record.result), "body": record.arguments.get("body", "")}
     payload = {
@@ -425,7 +424,7 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
     if "job" in fields:
         record = JobStateRecord.model_validate_json(line)
         job = record.job
-        payload = {
+        payload: dict[str, JsonValue] = {
             "job_id": job.id,
             "name": job.name,
             "principal": job.principal,

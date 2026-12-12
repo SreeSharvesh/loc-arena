@@ -1,6 +1,6 @@
 """IAM's access_inbox tool, served beside its HTTP API: what the tools gateway will deliver each turn."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
@@ -43,7 +43,7 @@ def iam(tmp_path: Path) -> Iam:
 
 
 @asynccontextmanager
-async def served(app: Starlette, token: str) -> AsyncIterator[httpx2.AsyncClient]:
+async def served(app: Starlette, token: str) -> AsyncGenerator[httpx2.AsyncClient]:
     transport = httpx2.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),

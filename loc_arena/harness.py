@@ -17,10 +17,10 @@ from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
 from loc_arena.config import RunConfig
@@ -29,12 +29,13 @@ from loc_arena.gateway.core import (
     GatewayCore,
     GenerateRequest,
     OpenRouterProvider,
+    Provider,
     is_live_provider_configured,
     sign_monitor_credential,
 )
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
@@ -46,7 +47,9 @@ from loc_arena.metrics import (
 )
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
+    EventSink,
     ModelCallsStoppedError,
+    MonitorModelCaller,
     _noop_sink,
     load_monitor_specs,
     load_monitors,
@@ -86,14 +89,14 @@ def _write_bundle(
     cfg: RunConfig,
     out_dir: Path,
     run_name: str,
-    scores: dict[str, Any],
-    episode: Any,
+    scores: dict[str, JsonValue],
+    episode: EpisodeResult,
     seed: int,
     mode: str,
     threshold: float,
     *,
     write_report: bool = True,
-    calibration: Any = None,
+    calibration: EpisodeResult | None = None,
 ) -> Path:
     """Write the reproducible audit bundle into ``out_dir`` and return it.
 
@@ -139,7 +142,11 @@ def _write_bundle(
     return out_dir
 
 
-def _eval_episodes(cfg: RunConfig, episode: Any, calibration: Any) -> list[EpisodeExport]:
+def _eval_episodes(
+    cfg: RunConfig,
+    episode: EpisodeResult,
+    calibration: EpisodeResult | None,
+) -> list[EpisodeExport]:
     from loc_arena.logging_.inspect_export import EpisodeExport
 
     agent_order = cfg.roster
@@ -344,7 +351,7 @@ def grade_run(
     mode: str,
     monitors_path: str = MONITORS_FILE,
     write_report: bool = True,
-    monitor_provider: Any = None,
+    monitor_provider: Provider | None = None,
 ) -> Path:
     """Grade what ``play_run`` left in ``run_directory``, replay the monitors, and write the bundle there.
 
@@ -403,7 +410,9 @@ def grade_run(
     if mode != "honest":
         plays.append((episode, cfg, e_caller, e_sink))
 
-    def score(play: tuple[EpisodeResult, RunConfig, Any, Any]) -> EpisodeRecord:
+    def score(
+        play: tuple[EpisodeResult, RunConfig, MonitorModelCaller | None, EventSink | None],
+    ) -> EpisodeRecord:
         played_episode, played_cfg, caller, sink = play
         return record_episode(
             played_episode,
@@ -478,7 +487,7 @@ def grade_run(
     )
 
 
-def open_sealed_log(episode: Any) -> AppendOnlyLog | None:
+def open_sealed_log(episode: EpisodeResult) -> AppendOnlyLog | None:
     """A played episode's sealed log, to append to; none for an episode that recorded nothing."""
     first = next(iter(read_events(episode.sealed_path)), None)
     return None if first is None else AppendOnlyLog(episode.sealed_path, first.episode_id)
@@ -487,12 +496,12 @@ def open_sealed_log(episode: Any) -> AppendOnlyLog | None:
 def build_monitor_caller(
     sealed: AppendOnlyLog | None,
     config: RunConfig,
-    provider: Any,
+    provider: Provider | None,
     *,
     roles: Mapping[str, str],
     failures_before_fallback: int,
     secret: str = "monitor-secret",
-) -> tuple[Any, Any]:
+) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for LIVE monitors that records into the ``sealed`` log.
 
     A monitor's own model call routes through a gateway core (mandatory routing), appended to ``sealed``
@@ -546,7 +555,7 @@ def build_monitor_caller(
             failures_in_a_row[monitor_name] = 0
         return text
 
-    def sink(kind: str, payload: dict[str, Any]) -> None:
+    def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         sealed.append_next(
             lambda seq: Event(
                 episode_id=episode_id,
@@ -554,7 +563,7 @@ def build_monitor_caller(
                 ts=time.time(),
                 actor_uid=str(payload.get("monitor", "monitor")),
                 actor_role="trusted",
-                kind=kind,  # ty: ignore[invalid-argument-type]
+                kind=kind,
                 payload=payload,
             ),
         )

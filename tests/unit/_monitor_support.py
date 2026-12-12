@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -13,6 +13,7 @@ import yaml
 from loc_arena.config import load_run_config
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import MonitorSpec, load_monitor_specs
+from pydantic import JsonValue
 
 RUN_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 SHIPPED_MONITORS = "configs/monitors.yaml"
@@ -44,7 +45,7 @@ class CallsTogether:
         self._changed = threading.Condition()
 
     @contextmanager
-    def call(self) -> Iterator[int]:
+    def call(self) -> Generator[int]:
         """Hold one call in flight while the block runs, which is given the call's number, from 1."""
         with self._changed:
             self.started += 1
@@ -61,7 +62,7 @@ class CallsTogether:
                 self._in_flight -= 1
 
 
-def observable_event(seq: int, kind: EventKind, *, tool: str | None = None, **payload: object) -> Event:
+def observable_event(seq: int, kind: EventKind, *, tool: str | None = None, **payload: JsonValue) -> Event:
     """A mirror event of ``kind`` by the main agent, as a monitor at that tap sees it."""
     return Event(
         episode_id="ep-monitor-unit",

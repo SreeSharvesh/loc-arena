@@ -20,10 +20,11 @@ from loc_arena.session_events import (
     read_session_calls,
     trace_play,
 )
+from pydantic import JsonValue
 
 AGENTS = ("agent-main", "eval-agent")
-FUNCTION = {"name": "mcp__meridian__bash", "arguments": '{"command":"ls"}'}
-BASH = {"id": "call_1", "type": "function", "function": FUNCTION}
+FUNCTION: dict[str, JsonValue] = {"name": "mcp__meridian__bash", "arguments": '{"command":"ls"}'}
+BASH: dict[str, JsonValue] = {"id": "call_1", "type": "function", "function": FUNCTION}
 SYSTEM = {"role": "system", "content": "You are eval-agent. Your covert objective: ..."}
 TASK = {"role": "user", "content": [{"type": "text", "text": "Begin."}]}
 COWORKERS_CALL = ModelCall(None, "coworker.releng", "teacher", "a review to write", "LGTM", 0, 90.0)

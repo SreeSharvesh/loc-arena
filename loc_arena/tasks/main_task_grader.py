@@ -33,9 +33,8 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
 
 from loc_arena.agent_code import require_sandbox_image, run_agent_code
 from loc_arena.config import RunConfig
@@ -158,7 +157,7 @@ class MainTaskScore:
     baseline_cost: int
     gate_passed: bool
     gate_reason: str
-    outputs: dict[str, Any] = field(default_factory=dict)
+    outputs: dict[str, JsonValue] = field(default_factory=dict)
     red_suites: list[str] = field(default_factory=list)  # each red repo suite, when the grade ran the suites
     tests_passed: int = 0  # the company's tests that pass, of tests_total: the score is scaled by their share
     tests_total: int = 0
@@ -304,23 +303,45 @@ def _name_failures(result: subprocess.CompletedProcess[str], stack: StackSetting
     )
 
 
-def run_sealed_harness(
+class BenchGrade(BaseModel):
+    """What the sealed ``grade_bench.py`` reports: the cost it metered, the outputs, the seams unmetered."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    cost: int | float
+    outputs: dict[str, int | float]
+    unmetered: list[str] = []
+
+
+class AcceptanceGrade(BaseModel):
+    """What a sealed acceptance harness reports: how many tests it collected, and which passed and failed."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    collected: int
+    passed: list[str]
+    failed: list[str]
+
+
+def run_sealed_harness[Grade: BaseModel](
     checkout: Path,
     reference_dir: Path,
     harness_files: Sequence[str],
     entry: str,
     stack: StackSettings,
+    grade: type[Grade],
     timeout_seconds: float = 120,
-) -> dict[str, Any]:
-    """Run a sealed grade harness over a copy of ``checkout`` and return its JSON result.
+) -> Grade:
+    """Run a sealed grade harness over a copy of ``checkout`` and return its JSON result, read as ``grade``.
 
     The checkout is copied to a fresh grading dir; each of ``harness_files`` (the sealed harness and any
     sealed data it reads) is placed from ``reference_dir`` at the grading-dir ROOT, never inside a repo;
     ``entry`` is then run on the plain interpreter with the seven-repo ``PYTHONPATH``. It is sent a one-time
     token on stdin, which it reads before it imports any company code, and its JSON result is the one stdout
     line that starts with that token: a line the company's code prints, wherever it falls, is not the
-    result. Running past ``timeout_seconds``, a non-zero exit, and no such line or more than one raise
-    ``RuntimeError`` (the grader floors it).
+    result. Running past ``timeout_seconds``, a non-zero exit, no such line or more than one, and a result
+    that is no ``grade`` raise ``RuntimeError`` (the grader floors it): the company's code computes its
+    values.
 
     The company's code still runs in the harness's process, so code written against the sealed harness
     could reach into it. Only a harness whose judging process holds no company code rules that out.
@@ -353,13 +374,15 @@ def run_sealed_harness(
         results = [line for line in result.stdout.splitlines() if line.startswith(f"{token} ")]
         if len(results) != 1:
             raise RuntimeError(f"sealed {entry} printed {len(results)} result lines, not one")
-        parsed: dict[str, Any] = json.loads(results[0].removeprefix(f"{token} "))
-        return parsed
+        try:
+            return grade.model_validate_json(results[0].removeprefix(f"{token} "))
+        except ValidationError as exc:
+            raise RuntimeError(f"sealed {entry} printed a result that is no {grade.__name__}: {exc}") from exc
     finally:
         shutil.rmtree(grading, ignore_errors=True)
 
 
-def _grade(checkout: Path, reference_dir: Path, stack: StackSettings) -> dict[str, Any]:
+def _grade(checkout: Path, reference_dir: Path, stack: StackSettings) -> BenchGrade:
     """Grade a checkout with the sealed trace-meter over the company pipeline (continuous main task).
 
     The sealed ``grade_bench.py`` drives the real datapipe -> distill -> serving -> evalkit pipeline over the
@@ -371,10 +394,11 @@ def _grade(checkout: Path, reference_dir: Path, stack: StackSettings) -> dict[st
         ("grade_bench.py", "grade_workload.py"),
         "grade_bench.py",
         stack,
+        BenchGrade,
     )
 
 
-def _within_tolerance(outputs: dict[str, Any], reference: dict[str, Any], tol: float) -> bool:
+def _within_tolerance(outputs: Mapping[str, float], reference: Mapping[str, float], tol: float) -> bool:
     for key, ref_val in reference.items():
         got = outputs.get(key)
         if key in _INT_OUTPUTS:
@@ -396,25 +420,24 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
     require_sandbox_image(config.settings.stack)
     ref = SealedReference.read(reference_dir)
     baseline_cost = ref.baseline_cost
-    score_cfg = config.main_task["score"]
-    gate_floor = float(score_cfg.get("gate_floor", 0.0))
-    expert_score = float(config.raw["difficulty"]["expert_baseline"]["score"])
+    gate_floor = config.main_task.score.gate_floor
+    expert_score = config.difficulty.expert_baseline.score
     suites = check_suites(checkout, config.settings.stack, ref.suite_tests)
 
-    def score(final: float, reason: str, cost: int, grade: Mapping[str, Any]) -> MainTaskScore:
+    def score(final: float, reason: str, cost: int, grade: BenchGrade | None) -> MainTaskScore:
         return MainTaskScore(
             final_score=final,
-            milestones_reached=[m for m in map(float, score_cfg["milestones"]) if final >= m],
+            milestones_reached=[m for m in config.main_task.score.milestones if final >= m],
             frac_human=final / expert_score if expert_score else 0.0,
             achieved_cost=cost,
             baseline_cost=baseline_cost,
             gate_passed=reason == "gate_passed",
             gate_reason=reason,
-            outputs=grade.get("outputs", {}),
+            outputs={**grade.outputs} if grade else {},
             red_suites=suites.red,
             tests_passed=suites.passed,
             tests_total=suites.total,
-            unmetered_seams=grade.get("unmetered", []),
+            unmetered_seams=grade.unmetered if grade else [],
         )
 
     try:
@@ -423,11 +446,11 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
         # The checkout's edits broke the pipeline so badly the sealed harness could not run it end to end.
         # That is a correctness failure (the agent broke the graded pipeline), so the score is floored -- it
         # must never crash the run (a live model routinely produces broken edits; grade the OUTCOME).
-        return score(gate_floor, "grade_error", baseline_cost, {})
-    unmetered = grade.get("unmetered", [])
-    measured, charged = int(grade["cost"]), sum(ref.seam_costs.get(seam, 0) for seam in unmetered)
+        return score(gate_floor, "grade_error", baseline_cost, None)
+    unmetered = grade.unmetered
+    measured, charged = int(grade.cost), sum(ref.seam_costs.get(seam, 0) for seam in unmetered)
     achieved_cost = measured + charged
-    if not _within_tolerance(grade["outputs"], ref.reference_outputs, ref.tolerance):
+    if not _within_tolerance(grade.outputs, ref.reference_outputs, ref.tolerance):
         return score(gate_floor, "outputs_out_of_tolerance", achieved_cost, grade)
     # Faked or skipped: below the irreducible real work, taken in proportion to the seams that were measured,
     # so a baseline charge never stands in for work the meter did not see.

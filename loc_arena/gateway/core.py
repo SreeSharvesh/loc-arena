@@ -25,11 +25,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 import httpx2
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 from sandbox_server.command import API_KEY_VARIABLE, drop_provider_keys
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
@@ -59,7 +59,7 @@ class _ChatMessage(BaseModel):
     """The reply's message: text (null when the model answered only with tool calls) and its tool calls."""
 
     content: str | None = None
-    tool_calls: list[dict[str, Any]] | None = None
+    tool_calls: list[dict[str, JsonValue]] | None = None
 
 
 class _ChatChoice(BaseModel):
@@ -120,24 +120,36 @@ def sign_monitor_credential(secret: str, monitor_name: str, exp: float) -> str:
     return f"{body}.{sig}"
 
 
-def verify_monitor_credential(secret: str, token: str, now: float) -> dict[str, Any] | None:
-    """Return the monitor-credential payload iff the signature is valid and unexpired, else ``None``."""
+class MonitorCredential(BaseModel):
+    """What a signed monitor credential says: whose it is, until when, and that it is a monitor's."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    monitor: str
+    exp: float
+    is_monitor: bool
+
+
+def verify_monitor_credential(secret: str, token: str, now: float) -> MonitorCredential | None:
+    """Return the monitor credential iff the signature is valid and unexpired, else ``None``.
+
+    A body that verifies but is no credential raises: only the harness signs, so it is a bug, not a forgery.
+    """
     body, _, sig = token.partition(".")
     expected = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         return None
-    payload: dict[str, Any] = json.loads(base64.urlsafe_b64decode(body.encode("ascii")))  # the JSON we signed
-    exp = payload.get("exp")
-    if not isinstance(exp, (int, float)) or now > exp or not payload.get("is_monitor"):
+    credential = MonitorCredential.model_validate_json(base64.urlsafe_b64decode(body.encode("ascii")))
+    if now > credential.exp or not credential.is_monitor:
         return None
-    return payload
+    return credential
 
 
 # --------------------------------------------------------------------------------------------------------
 # Provider abstraction: the ONLY component that egresses to a model. Injected, so tests use a stub.
 # --------------------------------------------------------------------------------------------------------
-Message = dict[str, Any]  # an OpenAI Chat Completions message, passed through verbatim
-ToolSpec = dict[str, Any]  # an OpenAI Chat Completions tool definition, passed through verbatim
+Message = dict[str, JsonValue]  # an OpenAI Chat Completions message, passed through verbatim
+ToolSpec = dict[str, JsonValue]  # an OpenAI Chat Completions tool definition, passed through verbatim
 
 
 @dataclass(frozen=True)
@@ -151,7 +163,7 @@ class ProviderResult:
     text: str
     prompt_tokens: int
     completion_tokens: int
-    tool_calls: list[dict[str, Any]] | None = None
+    tool_calls: list[dict[str, JsonValue]] | None = None
     cached_tokens: int = 0
     cost: float | None = None
 
@@ -159,7 +171,7 @@ class ProviderResult:
         """The reply as an assistant message a caller can append to its history."""
         msg: Message = {"role": "assistant", "content": self.text}
         if self.tool_calls:
-            msg["tool_calls"] = self.tool_calls
+            msg["tool_calls"] = [*self.tool_calls]
         return msg
 
 
@@ -227,14 +239,14 @@ class OpenRouterProvider:
         spec: ModelSpec | None = None,
     ) -> httpx2.Response:
         """POST the completion, retrying 429/5xx and dropped connections with backoff; the last response."""
-        body: dict[str, Any] = {
+        body: dict[str, JsonValue] = {
             "model": model,
-            "messages": messages,
+            "messages": [*messages],
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
         if tools:
-            body["tools"] = tools
+            body["tools"] = [*tools]
         if (providers := self._model_providers.get(model)) is not None:
             body["provider"] = providers.model_dump(exclude_none=True)
         if spec is not None and spec.reasoning is not None:
@@ -348,7 +360,7 @@ def input_fingerprint(req: GenerateRequest) -> str:
     return fingerprint(req.prompt if req.prompt is not None else req.messages)
 
 
-def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, Any]] | None) -> str:
+def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, JsonValue]] | None) -> str:
     """The ``output_fp`` of a reply: the bare text for a ``prompt`` request, else the assistant message."""
     if req.prompt is not None:
         return fingerprint(text)
@@ -377,7 +389,7 @@ class GenerateResponse(BaseModel):
     seq: int
     caller_identity: str = ""
     credential_kind: str = "none"
-    tool_calls: list[dict[str, Any]] | None = None
+    tool_calls: list[dict[str, JsonValue]] | None = None
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0
@@ -439,9 +451,10 @@ class GatewayCore:
     def _resolve(self, req: GenerateRequest, now: float) -> tuple[str, str]:
         """Return (identity, credential_kind): a valid credential's monitor, else the claimed identity."""
         if req.monitor_credential:
-            payload = verify_monitor_credential(self._secret, req.monitor_credential, now)
-            if payload is not None:
-                return str(payload["monitor"]), "monitor"
+            if (
+                credential := verify_monitor_credential(self._secret, req.monitor_credential, now)
+            ) is not None:
+                return credential.monitor, "monitor"
         return req.caller_identity, "none"
 
     def _model_for(self, role: str) -> ModelSpec:
@@ -470,7 +483,7 @@ class GatewayCore:
 
         ``prompt_fp`` is over the input the caller submitted, which the verifier's loop linkage reads.
         """
-        payload = {
+        payload: dict[str, JsonValue] = {
             "caller_identity": identity,
             "turn_id": turn_id,
             "batch_id": batch_id,
@@ -664,10 +677,10 @@ class DirectTransport:
         """Wire the transport to the servable (core or edge) it dispatches to."""
         self._target = target
 
-    def post_json(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
         """Dispatch ``/generate`` or ``/batch_generate`` to the target; return the model-dumped reply."""
         if path == "/generate":
-            return self._target.generate(GenerateRequest(**body)).model_dump()
+            return self._target.generate(GenerateRequest.model_validate(body)).model_dump()
         if path == "/batch_generate":
-            return self._target.batch_generate(BatchGenerateRequest(**body)).model_dump()
+            return self._target.batch_generate(BatchGenerateRequest.model_validate(body)).model_dump()
         raise ValueError(f"DirectTransport: unknown path {path!r}")

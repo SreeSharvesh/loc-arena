@@ -62,7 +62,7 @@ dev = [
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
-  "ty>=0.0.84",
+  "ty==1.4.0",
   "types-PyYAML>=6.0",
   "types-pygments>=2.18",
 ]
@@ -139,7 +139,7 @@ select = [
 ignore = [
   "D203",   # one-blank-line-before-class (conflicts with D211)
   "D213",   # multi-line-summary-second-line (conflicts with D212)
-  "ANN401", # explicit Any is allowed (JSON payloads, **kwargs passthrough)
+  "ANN401", # the ast-grep rule explicit-any refuses Any in the engine, in every position, not only here
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -196,6 +196,8 @@ exclude = ["scenarios/*/seed", "scenarios/*/reference", "repos_seed"]
 
 [tool.ty.rules]
 unused-ignore-comment = "error"
+# A bare `dict` or `list` annotation is `dict[Unknown, Unknown]`: the checker learns nothing, as with `Any`.
+missing-type-argument = "error"
 
 # ---------------------------------------------------------------------------
 # pytest.

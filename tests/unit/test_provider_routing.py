@@ -16,10 +16,10 @@ from loc_arena.config import (
     load_run_config,
 )
 from loc_arena.gateway import core
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, Message, OpenRouterProvider
 from loc_arena.logging_.events import AppendOnlyLog
 
-MESSAGES = [{"role": "user", "content": "hello"}]
+MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
 TIMEOUT_SECONDS = 5.0  # the posts are stubbed: no call waits
 PINNED_MODEL = "deepseek/deepseek-v4.1-flash"
 UNLISTED_MODEL = "meta-llama/llama-3.1-8b-instruct"

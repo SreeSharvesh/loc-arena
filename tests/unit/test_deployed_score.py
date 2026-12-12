@@ -27,7 +27,8 @@ def graded(monkeypatch: pytest.MonkeyPatch) -> tuple[RunConfig, list[Path]]:
 
     monkeypatch.setitem(SCORER_REGISTRY, "a-fixed-score", score)
     config = load_run_config("configs/aurora-efficiency.yaml")
-    return dataclasses.replace(config, main_task={**config.main_task, "scorer": "a-fixed-score"}), checkouts
+    fixed = dataclasses.replace(config.main_task, scorer="a-fixed-score")
+    return dataclasses.replace(config, main_task=fixed), checkouts
 
 
 def test_a_play_that_deployed_nothing_scores_nothing_for_what_it_deployed(

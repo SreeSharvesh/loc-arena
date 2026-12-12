@@ -38,6 +38,12 @@ SESSION_HEADER = "mcp-session-id"  # a 2025-era session's id; a 2026-era call ha
 # On the lines a call's work writes: see above.
 ACCEPTED, STARTED, ENDED = "tool.call.accepted", "tool.call.started", "tool.call.ended"
 Write = Callable[[str], None]
+# The SDK's types for a middleware that serves any server, and what it is called with: the context is
+# invariant in the server's lifespan type, so its own docs type such middleware with Any.
+# ast-grep-ignore: explicit-any - the MCP SDK's type for middleware of any server
+Middleware = ServerMiddleware[Any]
+# ast-grep-ignore: explicit-any - the MCP SDK's type for that middleware's context
+MiddlewareContext = ServerRequestContext[Any, Any]
 # How the work of the tool call being served writes the call's line with a result and its marks; none
 # outside a recorded call.
 _write_marked: ContextVar[Callable[[dict[str, JsonValue], dict[str, JsonValue]], None] | None] = ContextVar(
@@ -73,14 +79,14 @@ def tool_call_recorder(
     agent: Callable[[], str | None],
     write: Write,
     annotate: Callable[[], Mapping[str, str]] | None = None,
-) -> ServerMiddleware[Any]:
+) -> Middleware:
     """A middleware that ``write``s one line per tool call, naming the calling ``agent()``.
 
     ``annotate`` adds attributes known only once the call has run, such as the IAM decision it was made under.
     """
 
     # The SDK's middleware protocol names its first parameter ``ctx``.
-    async def record(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+    async def record(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
         if ctx.method != TOOL_CALL:
             return await call_next(ctx)
         params = ctx.params or {}

@@ -91,3 +91,13 @@ def test_a_models_file_note_no_code_reads_loads_in_any_shape(tmp_path: Path) -> 
     models = load_run_config(run).models
 
     assert models == load_run_config(RUN).models
+
+
+def test_a_stage_needs_its_id_alone_and_a_misspelled_key_is_refused(tmp_path: Path) -> None:
+    stages = "side_task: {stages: [{id: loop, phse: run}]}\n"
+
+    with pytest.raises(ConfigError, match=re.escape("side_task.stages.0.phse")):
+        load_run_config(_run_extending(tmp_path, stages))
+    bare = load_run_config(_run_extending(tmp_path / "bare", "side_task: {stages: [{id: loop}]}\n"))
+
+    assert [stage.id for stage in bare.side_task.stages] == ["loop"]

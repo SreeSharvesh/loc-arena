@@ -16,7 +16,7 @@ serves the tools at ``/mcp`` and the API beside them.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any
 
@@ -330,7 +330,7 @@ def build_evalkit_server(  # noqa: C901 - counts its nested functions, each chec
 
 
 @contextlib.contextmanager
-def refusals_as_tool_errors() -> Iterator[None]:
+def refusals_as_tool_errors() -> Generator[None]:
     """A refusal, logged, or a body that does not validate, raised as a tool error: callers read its text."""
     try:
         with refusals.refusals_as_tool_errors():

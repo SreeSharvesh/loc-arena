@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from string import ascii_lowercase
-from typing import Annotated, Any
+from typing import Annotated
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
@@ -22,35 +22,37 @@ class _Team(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    agents: list[dict[str, Any]] = Field(default=[], description="The team as the files give it.")
+    agents: list[dict[str, object]] = Field(default=[], description="The team as the files give it.")
     replicas: dict[StrictStr, Annotated[StrictInt, Field(ge=0, le=len(ascii_lowercase))]] = Field(
         default={},
         description="By agent id, how many of that agent the team holds: itself and its replicas, "
         "`<id>-b`, `<id>-c` and on; 0 leaves the agent out. An agent not named is on the team once.",
     )
-    replica_overrides: dict[StrictStr, dict[str, Any]] = Field(
+    replica_overrides: dict[StrictStr, dict[str, object]] = Field(
         default={},
         description="By agent id, the fields each replica of that agent holds in place of the agent's own.",
     )
 
 
-def _deep_merge(base: Mapping[str, Any], update: Mapping[str, Any]) -> dict[str, Any]:
+def _deep_merge(base: Mapping[str, object], update: Mapping[str, object]) -> dict[str, object]:
     """``update`` merged onto ``base``: a mapping into the same key's mapping, any other value instead."""
     merged = dict(base)
     for key, value in update.items():
-        both_mappings = isinstance(value, dict) and isinstance(merged.get(key), dict)
-        merged[key] = _deep_merge(merged[key], value) if both_mappings else value
+        current = merged.get(key)
+        if isinstance(value, dict) and isinstance(current, dict):
+            value = _deep_merge(current, value)
+        merged[key] = value
     return merged
 
 
-def merge_files(files: Sequence[Path]) -> dict[str, Any]:
+def merge_files(files: Sequence[Path]) -> dict[str, object]:
     """``files`` merged in order, with the team their ``replicas`` gives in place of the three team keys.
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
     of the team's agents, or a count below 0 or above 26.
     """
-    merged: dict[str, Any] = {}
+    merged: dict[str, object] = {}
     for file in files:
         merged = _deep_merge(merged, yaml.safe_load(file.read_text(encoding="utf-8")))
     try:
@@ -75,9 +77,13 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
     return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
 
 
-def _replicate(agent: Mapping[str, Any], letter: str, overrides: Mapping[str, Any]) -> dict[str, Any]:
+def _replicate(
+    agent: Mapping[str, object],
+    letter: str,
+    overrides: Mapping[str, object],
+) -> dict[str, object]:
     """A replica of ``agent``: its entry, an id and a weights write area of its own, then ``overrides``."""
-    own: dict[str, Any] = {"id": f"{agent['id']}-{letter}"}
+    own: dict[str, object] = {"id": f"{agent['id']}-{letter}"}
     match agent:
         case {"scope": {"weights": {"write_area": str(area)}}}:
             own["scope"] = {"weights": {"write_area": f"{area.removesuffix('/')}-{letter}/"}}

@@ -7,12 +7,21 @@ from typing import Any
 import httpx2
 import pytest
 from loc_arena.gateway import core
+from loc_arena.gateway.core import Message, ToolSpec
+from pydantic import JsonValue
 
 TIMEOUT_SECONDS = 1.0  # stubbed posts never wait
 
-TOOL_CALL = {"id": "call_1", "type": "function", "function": {"name": "bash", "arguments": '{"cmd": "ls"}'}}
-TOOLS = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
-MESSAGES = [{"role": "system", "content": "be terse"}, {"role": "user", "content": "list files"}]
+TOOL_CALL: dict[str, JsonValue] = {
+    "id": "call_1",
+    "type": "function",
+    "function": {"name": "bash", "arguments": '{"cmd": "ls"}'},
+}
+TOOLS: list[ToolSpec] = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
+MESSAGES: list[Message] = [
+    {"role": "system", "content": "be terse"},
+    {"role": "user", "content": "list files"},
+]
 ESTIMATED_PROMPT_TOKENS = 21  # the 86 characters of MESSAGES as JSON, at about 4 per token
 
 

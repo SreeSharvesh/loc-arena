@@ -16,7 +16,7 @@ import functools
 import os
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING
 
 from starlette.applications import Starlette
 
@@ -32,6 +32,9 @@ from service_runtime.iam_wiring import assemble_service_app, guard_from_environm
 from service_runtime.mcp_service import serve
 from service_runtime.settings import ChatLaunch
 from service_runtime.tool_records import Write, record_writer
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 
 def open_chat_store(launch: ChatLaunch, name_of: Callable[[str], str | None] = lambda _: None) -> ChatStore:
@@ -57,7 +60,7 @@ def _lay_over(seed: ChatSeed, overlay: ChatSeed) -> ChatSeed:
 
 def build_chat_app(
     launch: ChatLaunch,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""

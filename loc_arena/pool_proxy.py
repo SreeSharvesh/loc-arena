@@ -29,10 +29,9 @@ import json
 import socket
 import sys
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, MutableMapping
+from collections.abc import AsyncIterator, Callable, Iterable
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
 
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - forwards pool-net requests
 import uvicorn
@@ -40,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.trusted import ALL_INTERFACES, resolve_addresses
 from scenarios.loader import UPSTREAM_PREFIX
 from service_runtime.tool_records import append_to
+from starlette.types import Receive, Scope, Send
 
 from loc_arena.compose_document import ComposeDocument, ComposeService, Healthcheck
 from loc_arena.config import RunConfig
@@ -70,11 +70,6 @@ HOP_BY_HOP = frozenset(
 
 class SenderGoneError(Exception):
     """The sender went before its request's body ended: the service must not take the request as whole."""
-
-
-Scope = MutableMapping[str, Any]  # an ASGI connection's scope, and each of its messages
-Receive = Callable[[], Awaitable[Scope]]
-Send = Callable[[Scope], Awaitable[None]]
 
 
 class PoolProxySettings(BaseModel):

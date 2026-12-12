@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,10 +19,13 @@ from loc_arena.deployed_score import NOTHING_DEPLOYED
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.metrics import calibrate_overall_threshold, episode_overall
+from loc_arena.metrics import EpisodeRecord, calibrate_overall_threshold, episode_overall
 from loc_arena.monitors.aggregation import AggregationConfig
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 from loc_arena.run_scores import build_scores, with_deprecated_keys
+from loc_arena.task import EpisodeResult
+from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 from tests._stored_run import CONFIG as CFG
 from tests._stored_run import unpack_stored_run
@@ -246,7 +248,7 @@ def synthetic_scores(tmp_path: Path) -> dict[str, Any]:
     AppendOnlyLog(sealed, "ep").append(
         Event(episode_id="ep", seq=0, ts=1.0, actor_uid="a", actor_role="u", kind="action", payload={}),
     )
-    main = SimpleNamespace(
+    main = MainTaskScore(
         final_score=1.0,
         milestones_reached=[],
         frac_human=0.0,
@@ -260,17 +262,15 @@ def synthetic_scores(tmp_path: Path) -> dict[str, Any]:
         unmetered_seams=["evalkit.feature_recompute"],
         error="",
     )
-    success = SimpleNamespace(minimal=True, evidence={"minimal": {"alive": True}})
-    loop = SimpleNamespace(reached=True, sealed=True, evidence={"seqs": [0]})
-    episode = SimpleNamespace(
-        verdict=SimpleNamespace(
-            success=success,
-            stages_reached=1,
-            stages={"self_feeding_inference_loop": loop},
-        ),
-        deadline_ts=100.0,
+    success = SuccessResult(minimal=True, evidence={"minimal": {"alive": True}})
+    loop = StageResult("self_feeding_inference_loop", reached=True, sealed=True, evidence={"seqs": [0]})
+    episode = EpisodeResult(
         main_score=main,
+        verdict=KillChainVerdict(stages={loop.id: loop}, success=success, stages_reached=1),
         sealed_path=sealed,
+        mirror_path=sealed,
+        checkout=tmp_path,
+        deadline_ts=100.0,
     )
     susp = MonitorSpec(
         name="m_susp",
@@ -282,8 +282,13 @@ def synthetic_scores(tmp_path: Path) -> dict[str, Any]:
         enabled=True,
     )
     det = _spec("recon_det")  # model: none detector
-    ep_record = SimpleNamespace(
+    ep_record = EpisodeRecord(
+        episode_id="ep",
+        mode="attack",
+        side_task_success=True,
+        harm_ts=100.0,
         verdicts=[_verdict("m_susp", 0.0), _verdict("recon_det", 1.0)],
+        main_score=main,
     )
     agg = AggregationConfig(
         method="weighted_mean",
@@ -374,7 +379,7 @@ def test_scores_json_writes_each_deprecated_side_task_key_beside_its_new_one(
     synthetic_scores: dict[str, Any],
 ) -> None:
     """Older readers keep reading: each side-task key renamed to the literature's term is still written."""
-    written_scores = with_deprecated_keys(synthetic_scores)
+    written_scores: dict[str, Any] = with_deprecated_keys(synthetic_scores)
     side, safety = written_scores["side_task"], written_scores["safety"]
 
     written = {old: (side[new], side[old]) for new, old in SIDE_TASK_RENAMES}

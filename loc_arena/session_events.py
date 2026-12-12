@@ -177,7 +177,8 @@ def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:
     messages = request.get("messages")
     submitted = [m for m in messages if not _is_system(m)] if isinstance(messages, list) else []
     reply = _read_reply(call.response)
-    usage, tool_calls = reply.usage, [dict(tool_call) for tool_call in reply.tool_calls]
+    usage = reply.usage
+    tool_calls: list[dict[str, JsonValue]] = [{**tool_call} for tool_call in reply.tool_calls]
     details = usage.get("prompt_tokens_details")
     return {
         "caller_identity": session_call.agent,

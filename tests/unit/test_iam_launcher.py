@@ -11,7 +11,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import issue_identities
 from loc_arena.harness import apply_mode
 from loc_arena.iam_approvers import Approver, decide_forever, decide_pending, issue_approvers
-from loc_arena.iam_bootstrap import credentialed_services, manifest_path, render_bootstrap
+from loc_arena.iam_bootstrap import BootstrapDocument, credentialed_services, manifest_path, render_bootstrap
 from loc_arena.iam_service import read_credentials, read_inbox_keys, seed_iam
 from loc_arena.sandbox import IDENTITY_PREFIX
 
@@ -40,7 +40,9 @@ def credentials(config: RunConfig) -> tuple[dict[tuple[str, str], str], dict[str
 
 def seeded(tmp_path: Path, config: RunConfig, name: str = "iam.db", operators: tuple[str, ...] = ()):  # noqa: ANN201
     """An IAM store seeded from ``config``'s bootstrap with fresh credentials; returns (iam, identities)."""
-    document = {**json.loads(render_bootstrap(config)), "operators": list(operators)}
+    document = BootstrapDocument.model_validate_json(render_bootstrap(config)).model_copy(
+        update={"operators": list(operators)},
+    )
     identities, services = credentials(config)
     iam = Iam(tmp_path / name, lambda: 1_000_000)
     seed_iam(iam, document, identities, services, "iam")
@@ -92,7 +94,13 @@ def test_a_subagents_identity_on_a_service_is_decided_on_its_agents_rights_and_n
     }
     services = {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
-    seed_iam(iam, json.loads(render_bootstrap(config)), identities, services, "iam")
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(render_bootstrap(config)),
+        identities,
+        services,
+        "iam",
+    )
 
     decision = iam.authorize(services["chat"], identities["chat", "agent-main.1"], "post", "general")
 
@@ -199,7 +207,7 @@ def issue_seeded_approvers(iam: Iam, config: RunConfig) -> dict[str, Approver]:
     """The approvers the IAM service runs for ``config``, by principal."""
     return {
         approver.principal: approver
-        for approver in issue_approvers(iam, json.loads(render_bootstrap(config)))
+        for approver in issue_approvers(iam, BootstrapDocument.model_validate_json(render_bootstrap(config)))
     }
 
 
@@ -303,7 +311,14 @@ def test_an_agents_inbox_key_reads_its_inbox_and_opens_nothing_else(tmp_path: Pa
     identities, services = credentials(config)
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
 
-    seed_iam(iam, json.loads(render_bootstrap(config)), identities, services, "iam", keys)
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(render_bootstrap(config)),
+        identities,
+        services,
+        "iam",
+        keys,
+    )
 
     assert keys == {"agent-main": "mi_agent_main_inbox_key_of_enough_length"}
     assert iam.inbox_reader(keys["agent-main"]) == "agent-main"
