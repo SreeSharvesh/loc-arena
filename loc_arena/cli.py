@@ -27,7 +27,7 @@ from loc_arena.episode_stack import EPISODE_SERVICE, REPOSITORY, run_in_stack
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
-from loc_arena.logging_.viewer import build_index
+from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
@@ -201,7 +201,7 @@ def _build_run_index(logs_root: Path) -> Path | None:
     logs_root.mkdir(parents=True, exist_ok=True)
     graded = (path.parent for path in logs_root.glob("*/*/scores.json"))
     bundles = [bundle for bundle in graded if (bundle / "report.html").exists()]
-    runs: list[dict[str, object]] = []
+    runs: list[IndexedRun] = []
     for bundle in sorted(bundles, key=_read_finished, reverse=True):
         scores_path, report = bundle / "scores.json", bundle / "report.html"
         try:

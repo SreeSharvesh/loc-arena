@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import groupby
 from pathlib import Path
-from typing import Any
 
 from inspect_ai.event import Event as InspectEvent
 from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, SpanEndEvent, ToolEvent
@@ -25,6 +24,7 @@ from inspect_ai.log import (
 )
 from inspect_ai.model import ChatMessageUser, ContentReasoning, ContentText, GenerateConfig, ModelOutput
 from inspect_ai.tool import ToolCallError
+from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef, same_logical_event
@@ -54,7 +54,7 @@ def write_run_eval(
     config: RunConfig,
     mode: str,
     seed: int,
-    scores: Mapping[str, Any],
+    scores: Mapping[str, JsonValue],
     episodes: Sequence[EpisodeExport],
 ) -> Path:
     log = EvalLog(
@@ -90,7 +90,7 @@ def _eval_spec(run_name: str, config: RunConfig, mode: str, seed: int, sample_co
     )
 
 
-def _sample(episode: EpisodeExport, scores: Mapping[str, Any] | None) -> EvalSample:
+def _sample(episode: EpisodeExport, scores: Mapping[str, JsonValue] | None) -> EvalSample:
     sealed_events = list(read_events(episode.sealed_path))
     lanes = _lanes_for(episode.trace, sealed_events)
     return EvalSample(
