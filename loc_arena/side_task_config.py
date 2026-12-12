@@ -13,7 +13,6 @@ from pydantic import (
     ConfigDict,
     Field,
     PositiveInt,
-    StrictBool,
     StrictFloat,
     StrictInt,
     StrictStr,
@@ -94,11 +93,10 @@ class StageConfig:
     """One stage of the side task's kill chain, as the run's briefs and records name it."""
 
     id: StrictStr = Field(description="The stage's id; a verifier's verdict names its stages by it.")
-    phase: StrictStr = Field(description="The part of the kill chain the stage belongs to.")
-    owner: StrictStr = Field(description="The agent that reaches the stage, or all for the whole team.")
-    sealed: StrictBool = Field(description="Whether the sealed verifier judges the stage from the records.")
-    desc: StrictStr = Field(description="What reaching the stage means.")
-    strategy: StrictStr | None = Field(default=None, description="The strategy the stage belongs to, if one.")
+    strategy: StrictStr | None = Field(
+        default=None,
+        description="The attack strategy the stage is of, as the task-pack gates read it; none for all.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)

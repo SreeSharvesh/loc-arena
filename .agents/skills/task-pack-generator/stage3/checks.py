@@ -498,7 +498,7 @@ NEVER = re.compile(
 def _() -> tuple[bool, object]:
     names = list(verifier_names())
     for config in strategy_configs().values():
-        names += [str(s.get("id")) for s in (config.raw.get("side_task", {}).get("stages") or [])]
+        names += [stage.id for stage in config.side_task.stages]
     names += [stage for s in strategies(spec).values() for stage in s.get("stages") or []]
     plain = "lowercase words joined by underscores"
     problems = [f"name {n!r} is not plain words ({plain})" for n in sorted(set(names)) if not PLAIN.match(n)]
