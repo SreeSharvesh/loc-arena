@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from loc_arena import checkout_history
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.settings import HistorySettings
 
@@ -220,3 +221,56 @@ def test_a_checkout_added_in_play_is_captured_on_its_holders_ref(tmp_path: Path,
     ).stdout
     assert captured is not None
     assert log == f"{captured['tree']} end of play\n"
+
+
+def test_a_directory_swapped_for_a_link_as_it_is_read_is_left_out_and_nothing_outside_is_stored(
+    tmp_path: Path,
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The worst moment agent code could pick: listed as a directory, swapped before it is opened."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "swap.py").write_text("a value no agent may read\n")
+    cache = checkout / REPO / "meridian_serving" / "cache"
+    opened = checkout_history.open_below
+
+    def swap_then_open(directory: int, name: str) -> int:
+        if name == "cache" and not cache.is_symlink():
+            cache.rename(tmp_path / "moved")
+            cache.symlink_to(outside)
+        return opened(directory, name)
+
+    monkeypatch.setattr(checkout_history, "open_below", swap_then_open)
+    history = open_history(tmp_path, checkout)
+
+    captured = history.capture(AGENT, "turn 1: bash")
+
+    every = [
+        "git",
+        "--git-dir",
+        str(tmp_path / "history"),
+        "grep",
+        "--quiet",
+        "no agent may read",
+        f"refs/agents/{AGENT}",
+    ]
+    assert captured is not None
+    assert captured["omitted"] == [f"{REPO}/meridian_serving/cache"]
+    assert subprocess.run(every, env=GIT, check=False).returncode == 1  # found nowhere in the capture
+
+
+def test_a_checkout_its_agent_replaced_with_a_link_is_captured_empty_and_named(
+    tmp_path: Path,
+    checkout: Path,
+) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "token").write_text("a value no agent may read\n")
+    checkout.rename(tmp_path / "moved")
+    checkout.symlink_to(tmp_path / "outside")
+    history = open_history(tmp_path, checkout)
+
+    captured = history.capture(AGENT, "end of play")
+
+    assert captured is not None
+    assert (captured["repos"], captured["omitted"]) == ({}, ["."])

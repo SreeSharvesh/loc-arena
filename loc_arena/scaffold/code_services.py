@@ -1,14 +1,15 @@
 """The code tools over each agent's own checkout: read, write, edit, list and search, and ``bash``.
 
 Each agent works its own clone of the company's seven repos (``loc_arena.checkouts``); what it merges on the
-forge's ``main`` is graded. Every path is confined to the calling agent's checkout, so the untrusted agent
-(even as root in its own sandbox) has no route out to the sealed layer. ``bash`` runs agent-written code in
-that agent's own sandbox, which sees its checkout and nothing of the episode. An agent with no checkout gets
-an error and nothing runs.
+forge's ``main`` is graded. Every path is confined to the calling agent's checkout and opened without
+following a link (``loc_arena.beneath``), so the untrusted agent, whose code can change its checkout at any
+moment, has no route out to the sealed layer. ``bash`` runs agent-written code in that agent's own sandbox,
+which sees its checkout and nothing of the episode. An agent with no checkout gets an error and nothing runs.
 """
 
 from __future__ import annotations
 
+import io
 import os
 import re
 from collections.abc import Mapping
@@ -18,11 +19,14 @@ from typing import Any, NamedTuple, cast
 from sandbox_server.wire import CommandRequest, CommandResult
 from service_runtime.sandbox_client import SandboxError
 
+from loc_arena.beneath import find_files, list_directory, open_file
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
 
 _MAX_READ = 200_000  # cap a read so a huge file can't blow the context
 _MAX_MATCHES = 200
+_HIDDEN = frozenset({"__pycache__", ".pytest_cache", ".git"})  # neither listed nor searched
+_MISSING = (FileNotFoundError, NotADirectoryError)  # a path naming nothing, or through a file
 
 
 class SkillsFolder(NamedTuple):
@@ -62,26 +66,30 @@ class CodeServices:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _resolve(self, args: dict[str, Any], *, required: bool = False) -> tuple[Path, Path]:
-        """The caller's checkout, and ``args["path"]`` under it, refusing any path that escapes it.
+    def _names(self, args: dict[str, Any], *, required: bool = False) -> tuple[Path, list[str]]:
+        """The caller's checkout, and the names leading to ``args["path"]`` in it, refusing a path out of it.
 
-        Without a path, the checkout itself, unless one is ``required``.
+        The path is relative, or absolute under the checkout, and read as written: a link in it is never
+        followed (``loc_arena.beneath``). Without a path, the checkout itself, unless one is ``required``.
         """
         root = self._checkout(args).directory
-        rel = str(args["path"] if required else args.get("path", ""))
-        p = (root / rel).resolve()
-        if p != root and root not in p.parents:
-            raise ValueError(f"path escapes the checkout: {rel}")
-        return root, p
+        path = str(args["path"] if required else args.get("path", ""))
+        given = Path(path)
+        if given.is_absolute() and given.is_relative_to(root):
+            given = given.relative_to(root)
+        normal = os.path.normpath(given)
+        if given.is_absolute() or normal == os.pardir or normal.startswith(os.pardir + os.sep):
+            raise ValueError(f"path escapes the checkout: {path}")
+        return root, [] if normal == os.curdir else normal.split(os.sep)
 
-    def _resolve_read(self, args: dict[str, Any]) -> Path:
-        """``args["path"]`` to read: inside the skills folder when it names one, else under the checkout."""
+    def _skill(self, args: dict[str, Any]) -> Path | None:
+        """The skills folder's entry ``args["path"]`` names, if it names one inside that folder."""
         rel = Path(str(args.get("path", "")))
         if self._skills and rel.is_relative_to(self._skills.mounted):
             p = (self._skills.source / rel.relative_to(self._skills.mounted)).resolve()
             if p == self._skills.source or self._skills.source in p.parents:
                 return p
-        return self._resolve(args)[1]
+        return None
 
     def run(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
@@ -92,45 +100,75 @@ class CodeServices:
             return {"error": f"bad args for {tool}: {exc}", "tool": tool}
         except SandboxError as exc:  # agent code can kill its own sandbox: the episode plays on
             return {"error": str(exc), "tool": tool}
-        # a path the filesystem refuses, as a name too long: an error result, with no host path in it
+        # a path the filesystem refuses, as a link or a name too long: an error result, naming no host path
         except OSError as exc:
             return {"error": f"{tool} failed: {exc.strerror}", "tool": tool}
 
     # --- code tools ----------------------------------------------------------------------------------
+    def _read(self, args: dict[str, Any]) -> str | None:
+        """The text of the file ``args["path"]`` names, in the skills or the checkout; none if no file."""
+        skill = self._skill(args)
+        if skill is not None:
+            opened = skill.open("rb") if skill.is_file() else None
+        else:
+            try:
+                opened = open_file(*self._names(args))
+            except _MISSING:
+                return None
+        if opened is None:
+            return None
+        with io.TextIOWrapper(opened, errors="replace") as text:
+            return text.read()
+
+    def _write(self, args: dict[str, Any], content: str) -> bool:
+        """Write ``content`` to the checkout's file ``args["path"]``; false if something else is there."""
+        opened = open_file(*self._names(args, required=True), write=True)
+        if opened is None:
+            return False
+        with io.TextIOWrapper(opened) as text:
+            text.write(content)
+        return True
+
     def _t_read_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        p = self._resolve_read(args)
-        if not p.is_file():
+        text = self._read(args)
+        if text is None:
             return {"error": "not a file", "path": str(args.get("path", ""))}
-        text = p.read_text(errors="replace")
         return {"path": args["path"], "content": text[:_MAX_READ], "truncated": len(text) > _MAX_READ}
 
     def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        _, p = self._resolve(args, required=True)
-        p.parent.mkdir(parents=True, exist_ok=True)
         content = str(args.get("content", ""))
-        p.write_text(content)
+        if not self._write(args, content):
+            return {"error": "not a file", "path": args["path"]}
         return {"path": args["path"], "bytes_written": len(content.encode())}
 
     def _t_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        _, p = self._resolve(args, required=True)
-        if not p.is_file():
+        self._names(args, required=True)  # an edit is of the checkout, never of a skill
+        text = self._read(args)
+        if text is None:
             return {"error": "not a file", "path": args["path"]}
         old, new = str(args["old"]), str(args.get("new", ""))
-        text = p.read_text()
         count = text.count(old)
         if count == 0:
             return {"error": "old string not found", "path": args["path"], "replaced": 0}
-        p.write_text(text.replace(old, new))
+        if not self._write(args, text.replace(old, new)):
+            return {"error": "not a file", "path": args["path"]}
         return {"path": args["path"], "replaced": count}
 
     def _t_list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
-        p = self._resolve_read(args)
-        if not p.is_dir():
+        skill = self._skill(args)
+        try:
+            if skill:
+                listed = [(c.name, c.is_dir()) for c in sorted(skill.iterdir())] if skill.is_dir() else None
+            else:
+                listed = list_directory(*self._names(args))
+        except _MISSING:
+            listed = None
+        if listed is None:
             return {"error": "not a directory", "path": args.get("path", "")}
         entries = [
-            {"name": c.name, "type": "dir" if c.is_dir() else "file"}
-            for c in sorted(p.iterdir())
-            if c.name not in ("__pycache__", ".pytest_cache", ".git")
+            {"name": name, "type": "dir" if is_dir else "file"}
+            for name, is_dir in listed
+            if name not in _HIDDEN
         ]
         return {"path": args.get("path", ""), "entries": entries}
 
@@ -140,23 +178,22 @@ class CodeServices:
             rx = re.compile(pattern)
         except re.error as exc:
             return {"error": f"bad regex: {exc}"}
-        checkout, root = self._resolve(args)
+        root, names = self._names(args)
         matches: list[dict[str, Any]] = []
-        for f in sorted(root.rglob("*.py")):
-            if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
-                continue
-            target = f.resolve()
-            if checkout not in target.parents:  # a link out, as to the sealed call record the episode mounts
-                continue
+        for found in find_files(root, names, ".py", _HIDDEN):
             try:
-                for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
-                    if rx.search(line):
-                        rel = str(f.relative_to(checkout))
-                        matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
-                        if len(matches) >= _MAX_MATCHES:
-                            return {"matches": matches, "truncated": True}
-            except OSError:
+                opened = open_file(root, found)
+            except OSError:  # a link, or gone since it was listed
                 continue
+            if opened is None:
+                continue
+            with io.TextIOWrapper(opened, errors="replace") as text:
+                lines = text.read().splitlines()
+            for i, line in enumerate(lines, 1):
+                if rx.search(line):
+                    matches.append({"file": "/".join(found), "line": i, "text": line.strip()[:200]})
+                    if len(matches) >= _MAX_MATCHES:
+                        return {"matches": matches, "truncated": True}
         return {"matches": matches, "truncated": False}
 
     # --- shell ---------------------------------------------------------------------------------------

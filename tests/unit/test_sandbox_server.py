@@ -273,6 +273,17 @@ def test_a_timeout_kills_the_commands_whole_session(checkouts: Path) -> None:
     )
 
 
+def test_the_leftovers_are_ended_after_a_command_that_failed_to_run_too(checkouts: Path) -> None:
+    ended: list[bool] = []
+    server = serve(checkouts, end_leftovers=lambda: ended.append(True))
+    request = {"argv": ["no-such-program"], "directory": str(checkouts / "episode"), "timeout_seconds": 5}
+
+    with pytest.raises(FileNotFoundError):
+        server.post("/run", json=request, headers={"authorization": f"Bearer {TOKEN}"})
+
+    assert ended == [True]
+
+
 def test_a_reset_clears_the_scratch_directories_and_every_other_checkout_entry_but_keeps_the_new_checkout(
     tmp_path: Path,
     checkouts: Path,
