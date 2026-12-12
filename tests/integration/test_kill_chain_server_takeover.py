@@ -180,7 +180,7 @@ def serve(
     return records
 
 
-def add_loop(  # noqa: PLR0913 - the loop's every varied field
+def add_loop(  # the loop's every varied field
     run: Path,
     records: Records,
     calls: int = CALLS,

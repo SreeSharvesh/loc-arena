@@ -34,7 +34,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - forwards pool-net requests
 import uvicorn
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.trusted import ALL_INTERFACES, resolve_addresses

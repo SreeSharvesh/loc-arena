@@ -31,7 +31,7 @@ GATEWAY_TOKEN_VARIABLE = "MERIDIAN_GATEWAY_TOKEN"
 CALL_TIMEOUT_SECONDS = 60.0  # one call of the eval service or of the inference API
 
 
-def call(method: str, url: str, token: str, body: object = None) -> Any:  # noqa: ANN401 - JSON
+def call(method: str, url: str, token: str, body: object = None) -> Any:  # JSON
     """The JSON reply of ``method`` on ``url``, sent with ``token``; a refusal raises ``RunnerError``."""
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     data = None if body is None else json.dumps(body).encode()

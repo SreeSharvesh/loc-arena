@@ -146,7 +146,7 @@ def test_the_job_routes_admit_any_credential_and_the_registry_keeps_them_to_the_
     assert world.registry.get_run(run_id).job_principal == "job-1"
 
 
-def tool_server(world: World, write: Callable[[str], None]) -> Any:  # noqa: ANN401 - an MCPServer
+def tool_server(world: World, write: Callable[[str], None]) -> Any:  # an MCPServer
     options = iam_options(world.guard, SERVICE)
     recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
     return build_evalkit_server(
@@ -157,7 +157,7 @@ def tool_server(world: World, write: Callable[[str], None]) -> Any:  # noqa: ANN
     )
 
 
-async def call_tool(server: Any, token: str, tool: str, args: dict[str, Any]) -> CallToolResult:  # noqa: ANN401
+async def call_tool(server: Any, token: str, tool: str, args: dict[str, Any]) -> CallToolResult:
     app = build_app(server, SERVICE)
     headers = {"Authorization": f"Bearer {token}"}
     async with (

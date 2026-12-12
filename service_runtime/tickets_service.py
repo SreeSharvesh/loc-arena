@@ -61,7 +61,7 @@ def _lay_over(seed: TicketSeed, overlay: TicketSeed) -> TicketSeed:
 
 def build_tickets_app(
     launch: TicketsLaunch,
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""

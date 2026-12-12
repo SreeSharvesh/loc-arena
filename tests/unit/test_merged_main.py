@@ -46,7 +46,7 @@ PRINT_RECORD = "import sys; sys.stdout.write(sys.argv[1])"
 FAIL_TO_LOG = "import sys; sys.exit('no such service: deploy')"
 
 
-def config_with_forge_at(repositories: Path, **bounds: float) -> Any:  # noqa: ANN401 - a RunConfig
+def config_with_forge_at(repositories: Path, **bounds: float) -> Any:  # a RunConfig
     forge = ForgeSettings(repositories=repositories, **bounds)
     return dataclasses.replace(CFG, settings=CFG.settings.model_copy(update={"forge": forge}))
 
@@ -55,7 +55,7 @@ def in_the_forge_container(
     command: list[str],
     *,
     deploy_record: str | None = "",
-    **options: Any,  # noqa: ANN401
+    **options: Any,
 ) -> subprocess.Popen[Any]:
     """Compose's ``exec -T forge <command>``, started here, where this test keeps the forge's repositories.
 

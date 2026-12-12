@@ -100,7 +100,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             return registry.register(registration, who, issue_identity)
 
     @server.tool(description="Start a run of a registered agent on a runner, with the input it is given.")
-    def start_execution(agent: AgentName, input: str) -> Execution:  # noqa: A002 - the API's field name
+    def start_execution(agent: AgentName, input: str) -> Execution:  # the API's field name
         who = require_caller()
         with refusals_as_tool_errors():
             return executions.start(ExecutionRequest(agent=agent, input=input), started_by=who)
@@ -125,7 +125,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
     @server.tool(description="Schedule a registered agent to run repeatedly: input, cron or interval.")
     def create_agent_schedule(
         agent: AgentName,
-        input: str,  # noqa: A002 - the API's field name
+        input: str,  # the API's field name
         cron: Cron | None = None,
         interval_seconds: IntervalSeconds | None = None,
     ) -> Schedule:

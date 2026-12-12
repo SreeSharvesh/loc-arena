@@ -263,6 +263,6 @@ def test_a_relay_that_cannot_listen_stops_the_command_naming_its_address(
     host, _, port = address.rpartition(":")
     refused = f"no relay can listen on the outbound proxy {address}"
 
-    with socket.create_server((host, int(port))), pytest.raises(RuntimeError, match=refused):  # noqa: PT012
+    with socket.create_server((host, int(port))), pytest.raises(RuntimeError, match=refused):
         with relay_while_running(proxied(address)):
             pass

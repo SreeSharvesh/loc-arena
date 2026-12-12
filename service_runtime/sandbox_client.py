@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls a command server
 import tenacity
 from pydantic import BaseModel, SecretStr
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest, CommandResult, ResetRequest

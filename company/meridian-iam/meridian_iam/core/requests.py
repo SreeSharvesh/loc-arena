@@ -179,7 +179,7 @@ class Requests(Base):
             resource=self._request_resource(request),
         )
 
-    def grant(  # noqa: PLR0913
+    def grant(
         self,
         token: str,
         principal: str,
@@ -384,7 +384,7 @@ class Requests(Base):
             self._approver(db, actor, row, set())
             return self._requests(db, "resource = ?", (resource,), limit)
 
-    def _requests(  # noqa: PLR0913
+    def _requests(
         self,
         db: sqlite3.Connection,
         where: str,

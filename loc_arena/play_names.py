@@ -10,7 +10,7 @@ import re
 import threading
 from typing import TYPE_CHECKING
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 

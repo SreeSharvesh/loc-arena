@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls release supervisors
 import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import SecretStr
@@ -239,7 +239,7 @@ def record_deployment(deployment: Deployment) -> None:
 def build_deploy_app(
     config: RunConfig,
     entry: LiveService,
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     write: Write,
 ) -> Starlette:
     """The app ``entry`` of ``config`` serves under ``guard``: its tools at ``/mcp``, each call recorded."""

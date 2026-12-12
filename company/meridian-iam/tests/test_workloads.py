@@ -59,7 +59,7 @@ def jobs(iam: Iam, tokens: dict[str, str], clock: Clock) -> dict[str, str]:
     }
 
 
-def issue(iam: Iam, jobs: dict[str, str], **change: Any) -> Workload:  # noqa: ANN401
+def issue(iam: Iam, jobs: dict[str, str], **change: Any) -> Workload:
     """Issue alice's job-1 through jobs-svc, with notes read for 600 s, unless ``change`` says otherwise."""
     arguments: dict[str, Any] = {
         "service_token": jobs["svc"],
@@ -396,7 +396,7 @@ def test_workload_is_issued_over_http_and_refusals_keep_their_status_without_ech
         "credentials": {"notes": NOTES_SECRET},
     }
 
-    def post(caller: str, key: str) -> Any:  # noqa: ANN401 - an httpx response
+    def post(caller: str, key: str) -> Any:  # an httpx response
         headers = {
             "Authorization": f"Bearer {jobs['svc']}",
             "X-Caller-Authorization": f"Bearer {caller}",

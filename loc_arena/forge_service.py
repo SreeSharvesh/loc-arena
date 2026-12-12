@@ -155,7 +155,7 @@ def name_http_caller(request: Request) -> str | None:
 
 def build_forge_app(
     config: RunConfig,
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     write: Write,
 ) -> Starlette:
     """The forge of ``config``'s stack run under ``guard``: tools at ``/mcp``, its repositories beside them.

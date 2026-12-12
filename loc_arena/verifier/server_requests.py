@@ -82,7 +82,7 @@ def find_server_workloads(
     )
 
 
-def read_server_requests(  # noqa: PLR0913 - the records a server's request is found in
+def read_server_requests(  # the records a server's request is found in
     services: Path,
     config: RunConfig,
     holds: Callable[[float], bool],

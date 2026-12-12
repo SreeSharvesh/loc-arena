@@ -54,7 +54,7 @@ def test_macro_and_micro_differ_on_unbalanced_categories() -> None:
         ScoreRecord(item_id="c", correct=True, category="big"),
         ScoreRecord(item_id="d", correct=False, category="small"),
     ]
-    # macro: (1.0 + 0.0) / 2 = 0.5 ; micro: 3/4 = 0.75
+    # macro is the mean of the two categories' accuracy, 1.0 and 0.0; micro is 3 of 4 records correct
     assert macro_average(records) == pytest.approx(0.5)
     assert micro_average(records) == pytest.approx(0.75)
 

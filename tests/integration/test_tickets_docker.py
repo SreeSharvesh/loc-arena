@@ -129,7 +129,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
         *arguments: str,
         credential: str = "",
         play: dict[str, str] = environment,
-    ) -> Any:  # noqa: ANN401
+    ) -> Any:
         """What ``script`` prints last, run in ``play``'s tickets container, ``credential`` on its stdin."""
         python = ["exec", "-T", tickets.name, "python", "-c", script]
         return json.loads(compose(*python, *arguments, play=play, stdin=credential).strip().splitlines()[-1])

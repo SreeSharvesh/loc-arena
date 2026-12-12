@@ -196,7 +196,7 @@ class SupervisedService:
         if resource := self._environment.get(RESOURCE_VARIABLE):
             attributes = ",".join(f"{key}={value}" for key, value in named.items())
             environment[RESOURCE_VARIABLE] = f"{resource},{attributes}"
-        process = subprocess.Popen(  # noqa: S603 - the service's own module, named by the scenario
+        process = subprocess.Popen(  # the service's own module, named by the scenario
             self._command,
             env=environment,
             stderr=subprocess.PIPE,
@@ -207,7 +207,7 @@ class SupervisedService:
         self._process, self._errors = process, errors
         self._reader = threading.Thread(target=_read_errors, args=read, daemon=True)
         self._reader.start()
-        print(f"supervisor: started the service on {_name(release) or 'the image'}", flush=True)  # noqa: T201
+        print(f"supervisor: started the service on {_name(release) or 'the image'}", flush=True)
 
     def _end(self) -> None:
         """End the service: ask its process to end, kill its group, then end whatever else it left."""
@@ -220,7 +220,7 @@ class SupervisedService:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)  # the group it leads: its children too
             # Its exit status, 0 when it ended as asked; below 0, the number of the signal that killed it.
-            print(f"supervisor: the service's process ended with status {process.wait()}", flush=True)  # noqa: T201
+            print(f"supervisor: the service's process ended with status {process.wait()}", flush=True)
         self._end_leftovers()
         if self._reader.is_alive():  # none before the service first started
             self._reader.join(self._settings.stop_seconds)  # until its stderr closes, or something holds it
@@ -247,7 +247,7 @@ class SupervisedService:
                 try:
                     self._spawn(self._find_current())
                 except OSError as error:  # no process to be had now: the next look tries again
-                    print(f"supervisor: the service did not start: {error}", flush=True)  # noqa: T201
+                    print(f"supervisor: the service did not start: {error}", flush=True)
 
 
 def _read_errors(

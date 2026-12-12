@@ -110,7 +110,7 @@ def world(tmp_path: Path) -> Iterator[World]:
 
 @asynccontextmanager
 async def served(
-    app_server: Any,  # noqa: ANN401
+    app_server: Any,
     headers: dict[str, str],
     name: str,
     app: Starlette | None = None,
@@ -142,7 +142,7 @@ def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any
     )
 
 
-async def call(server: Any, name: str, token: str | None, tool: str, args: dict[str, Any]) -> CallToolResult:  # noqa: ANN401
+async def call(server: Any, name: str, token: str | None, tool: str, args: dict[str, Any]) -> CallToolResult:
     headers = {} if token is None else {"Authorization": f"Bearer {token}"}
     async with (
         served(server, headers, name) as http,
@@ -156,7 +156,7 @@ def grant(world: World, agent: str, resource: str, perms: list[str]) -> None:
 
 
 async def initialize(
-    server: Any,  # noqa: ANN401
+    server: Any,
     name: str,
     headers: dict[str, str],
     app: Starlette | None = None,
@@ -273,7 +273,7 @@ def test_an_iam_outage_is_answered_503_with_a_json_rpc_error_naming_it(world: Wo
     "entry",
     [service for service in CFG.live_services if service.tools and service.name != CFG.settings.iam.service],
 )
-def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(entry: Any) -> None:  # noqa: ANN401
+def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(entry: Any) -> None:
     manifest = load_manifest(json.loads(Path(manifest_path(CFG, entry.name)).read_text()))
     check_coverage(manifest, None, set(entry.tools))  # its routes, if any, are its HTTP app's to check
 

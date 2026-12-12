@@ -300,7 +300,7 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
 
     # Not async: the SDK runs it in a worker thread, as the job's identity is issued before it is queued.
     @server.tool(description=SUBMIT_DESCRIPTION)
-    def submit_job(  # noqa: PLR0913 - every field of a job
+    def submit_job(  # every field of a job
         name: JobName,
         command: Command,
         cpu: Cpu = 1.0,

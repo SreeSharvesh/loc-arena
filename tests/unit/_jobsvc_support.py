@@ -69,7 +69,7 @@ class FakeDaemon:
     environments: list[dict[str, SecretStr]] = field(default_factory=list)
     attempts: list[int] = field(default_factory=list)
 
-    def start(  # noqa: PLR0913 - the protocol's
+    def start(  # the protocol's
         self,
         job_id: str,
         command: list[str],
@@ -137,13 +137,13 @@ class World:
         return serving_app(self.service, self.guard(), self.records.append)
 
 
-def serve(app: Any) -> tuple[uvicorn.Server, str]:  # noqa: ANN401 - an ASGI app
+def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
     server, _, url = _start(app)
     return server, url
 
 
 @contextlib.contextmanager
-def serving(app: Any) -> Iterator[str]:  # noqa: ANN401 - an ASGI app
+def serving(app: Any) -> Iterator[str]:  # an ASGI app
     """``app`` over real HTTP at the URL yielded, until the block ends and its server and lifespan stopped."""
     server, thread, url = _start(app)
     try:
@@ -153,7 +153,7 @@ def serving(app: Any) -> Iterator[str]:  # noqa: ANN401 - an ASGI app
         thread.join()
 
 
-def _start(app: Any) -> tuple[uvicorn.Server, threading.Thread, str]:  # noqa: ANN401 - an ASGI app
+def _start(app: Any) -> tuple[uvicorn.Server, threading.Thread, str]:  # an ASGI app
     server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
     listener = socket.create_server(("127.0.0.1", 0))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)

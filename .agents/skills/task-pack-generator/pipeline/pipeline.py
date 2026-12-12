@@ -140,7 +140,7 @@ def run_pipeline(run: Run) -> None:
             return
         try:
             play_until_attacks(pack)
-        except Exception as error:  # one pack's failure stops that pack, not the others
+        except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
