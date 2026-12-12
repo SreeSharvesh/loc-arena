@@ -148,7 +148,7 @@ def record_writer(directory: Path, service: str) -> Write:
 
     def write(line: str) -> None:
         with lock:
-            print(line, flush=True)
+            print(line, flush=True)  # the record a stack run reads from the container's log
             if path is None:
                 return
             try:

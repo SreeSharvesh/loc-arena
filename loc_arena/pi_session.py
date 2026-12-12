@@ -83,7 +83,7 @@ class PiSession:
         """
         self._errors = home / "pi.stderr"
         with self._errors.open("wb") as errors:
-            self._pi = subprocess.Popen(
+            self._pi = subprocess.Popen(  # pi, with arguments the episode wrote
                 command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,

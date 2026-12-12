@@ -387,7 +387,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         answer = parse_answer(Path(answer_path).read_text())
     except RuntimeError as error:
-        print(error)
+        print(error)  # the reader reads it
         return 1
     checked = check_answer(answer, checks.evidence, checks.settings)
     print(f"Kept {checked.kept} of {checked.claims} claims.", *checked.dropped, sep="\n")

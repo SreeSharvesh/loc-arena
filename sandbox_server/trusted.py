@@ -17,7 +17,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import Field, SecretStr
 
-ALL_INTERFACES = "0.0.0.0"
+ALL_INTERFACES = "0.0.0.0"  # agent-net is its only network
 MINIMUM_TOKEN_LENGTH = 32
 # A token a trusted caller presents: an empty or short one is refused wherever it is read.
 ServerToken = Annotated[SecretStr, Field(min_length=MINIMUM_TOKEN_LENGTH)]

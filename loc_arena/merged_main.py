@@ -155,7 +155,7 @@ def run_bounded(
     """
     late, said = threading.Event(), bytearray()
     with start(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as process:
-        assert process.stdout is not None and process.stderr is not None
+        assert process.stdout is not None and process.stderr is not None  # opened with pipes
 
         def keep_start(errors: IO[bytes]) -> None:  # read to its end: git says as much as it has time for
             while chunk := errors.read(READ_BYTES):

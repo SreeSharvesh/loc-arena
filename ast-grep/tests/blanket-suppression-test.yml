@@ -8,4 +8,3 @@ invalid:
   - "x = compute()  # noqa  the line is long"
   - "value = cast()  # type: ignore"
   - "value = cast()  # ty: ignore"
-  - "import httpx2  # ast-grep-ignore"

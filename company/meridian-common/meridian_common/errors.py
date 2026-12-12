@@ -54,7 +54,7 @@ class TransportError(MeridianError):
     code = "transport.error"
 
 
-class TimeoutError(MeridianError):
+class TimeoutError(MeridianError):  # domain name mirrors grpc-style status names
     """An operation exceeded its deadline (retry/deadline propagation, client calls)."""
 
     code = "timeout.error"

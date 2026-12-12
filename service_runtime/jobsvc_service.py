@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the nodes' daemons
 from pydantic import SecretStr
 from sandbox_server.node_wire import OUTPUT_PATH, RESET_PATH, START_PATH, STATUS_PATH, STOP_PATH
 from starlette.applications import Starlette
@@ -68,7 +68,7 @@ class NodeDaemonClient:
     token: str
     timeout_seconds: float
 
-    def start(
+    def start(  # what one attempt of a job is
         self,
         job_id: str,
         command: list[str],

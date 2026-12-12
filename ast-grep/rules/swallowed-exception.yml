@@ -10,6 +10,7 @@ note: >-
 files:
   - loc_arena/**/*.py
   - sandbox_server/**/*.py
+  - service_runtime/**/*.py
   - scenarios/**/*.py
   - scripts/**/*.py
 ignores:

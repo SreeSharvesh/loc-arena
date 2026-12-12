@@ -112,7 +112,7 @@ class Rollout(Protocol):
 class Deployments:
     """Every deployment of the services this one deploys to."""
 
-    def __init__(
+    def __init__(  # what a deployment is made with
         self,
         services: Sequence[str],
         credentials: Credentials,

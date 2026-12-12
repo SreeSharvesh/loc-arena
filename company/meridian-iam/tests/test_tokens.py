@@ -74,7 +74,7 @@ def test_a_workload_s_badge_names_it_and_its_sponsor_ends_with_it_and_is_never_a
     issued = issue(TestClient(create_app(iam, badges=True)), jobs)
 
     claims = verify(iam, issued["badge"])
-    stored = iam._db.execute("SELECT result FROM mutation_keys").fetchall()
+    stored = iam._db.execute("SELECT result FROM mutation_keys").fetchall()  # what IAM keeps
     assert (claims["sub"], claims["sponsor"], claims["exp"]) == (
         issued["principal"],
         "alice",

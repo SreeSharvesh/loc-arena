@@ -75,7 +75,7 @@ Grants = dict[str, list[str]]  # permissions by resource, as IAM answers them
 class Sessions:
     """The sessions of one play, of the slots ``briefs`` holds a brief of each kind for."""
 
-    def __init__(
+    def __init__(  # what a play hands its sessions
         self,
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],

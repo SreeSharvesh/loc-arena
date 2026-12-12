@@ -20,7 +20,7 @@ from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
 from loc_arena.task import resolve_scenario
 
-BOOTSTRAP_SECRET = "iam_bootstrap"
+BOOTSTRAP_SECRET = "iam_bootstrap"  # the name of a mounted file, not a secret
 BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play's bootstrap document from
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it

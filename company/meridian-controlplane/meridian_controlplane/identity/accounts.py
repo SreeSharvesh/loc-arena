@@ -36,7 +36,7 @@ class ServiceAccount:
             raise IdentityConfigError("service account name must be non-empty", path="name")
         try:
             parse_scopes(self.scopes)
-        except Exception as exc:
+        except Exception as exc:  # re-raised as a typed config error below
             raise IdentityConfigError(
                 f"service account {self.name!r} has malformed scopes",
                 path="scopes",

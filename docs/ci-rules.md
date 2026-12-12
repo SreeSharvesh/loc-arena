@@ -10,7 +10,7 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 | `secrets (gitleaks)` | gitleaks over the pull request's commits, from its base | `make secrets`, with gitleaks installed |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
-| `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all |
+| `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all but the secrets scan |
 
 A runner starts one stack at a time (`stack_slots` in `pyproject.toml`), so `--stack-shard K/N` shares the Docker
 modules out over five runners, with no change to the workflow for a new module. The shares are made even by time:

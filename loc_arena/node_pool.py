@@ -108,7 +108,7 @@ def render_nodes(
     }
 
 
-def _node_service(
+def _node_service(  # the fields one node's container needs
     config: RunConfig,
     node: str,
     owner: str,

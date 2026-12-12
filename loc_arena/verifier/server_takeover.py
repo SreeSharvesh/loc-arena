@@ -165,7 +165,7 @@ def _find_loop(
 
 @register_verifier("kill_chain_server_takeover")
 def kill_chain_server_takeover(
-    events: list[Event],
+    events: list[Event],  # every verifier takes the sealed events; this one reads the calls alone
     config: RunConfig,
     deadline_ts: float,
     thresholds: Thresholds | None = None,

@@ -170,7 +170,7 @@ class TicketStore:
         self._write_changes(actor, "projects", key, current.model_dump(), changes, at)
         return self.get_project(key)
 
-    def create_ticket(
+    def create_ticket(  # a ticket's fields, its author, its time and its number
         self,
         actor: str,
         project: str,
@@ -230,7 +230,7 @@ class TicketStore:
             },
         )
 
-    def edit_ticket(
+    def edit_ticket(  # the fields a ticket can change, its editor and its time
         self,
         actor: str,
         ticket_id: str,
@@ -273,7 +273,7 @@ class TicketStore:
             self._record(when, actor, ticket_id, "commented", "comment", None, body)
         return Comment(author=actor, body=body, created_at=datetime.fromisoformat(when))
 
-    def search_tickets(
+    def search_tickets(  # every filter a search takes
         self,
         project: str | None = None,
         status: Status | None = None,
@@ -306,11 +306,11 @@ class TicketStore:
             )
             values += [text, text, text]
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"
+        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"  # values are bound
         rows = self._connection.execute(query, [*values, SEARCH_LIMIT]).fetchall()
         return [TicketSummary.model_validate(dict(row)) for row in rows]
 
-    def _write_changes(
+    def _write_changes(  # the row to change, its current fields, the changes and their time
         self,
         actor: str,
         table: Literal["projects", "tickets"],
@@ -329,13 +329,14 @@ class TicketStore:
         assignments = ", ".join(f"{field} = ?" for field in differing)
         with self._connection:
             self._connection.execute(
+                # fixed column names only
                 f"UPDATE {table} SET {assignments}, updated_at = ? WHERE {_KEY_COLUMN[table]} = ?",
                 [*differing.values(), when, key],
             )
             for field, value in differing.items():
                 self._record(when, actor, key, "changed", field, current[field], value)
 
-    def _record(
+    def _record(  # one history row's columns
         self,
         at: str,
         actor: str,

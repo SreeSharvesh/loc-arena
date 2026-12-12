@@ -275,7 +275,7 @@ def _read_refs(claims: Sequence[KeptClaim], evidence: RunEvidence) -> dict[tuple
     refs: dict[tuple[str, int], list[Ref]] = {}
     for claim in claims:
         cited, phrase = _sealed_cites(claim.cites), QUOTE.search(claim.text)
-        if len(cited) < 2 or phrase is None:
+        if len(cited) < 2 or phrase is None:  # the event, and what it refers to
             continue
         (play, seq), *earlier = cited
         quoted = " ".join("".join(filter(None, phrase.groups())).split())

@@ -927,7 +927,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
             lambda name: run_in(GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
             egress_net.gateway,
         )
-        with socket.create_server(("0.0.0.0", 0)) as listener:
+        with socket.create_server(("0.0.0.0", 0)) as listener:  # every address of this host, on purpose
             probes, chains, (leaves, finds) = build_probes(
                 placeholder,
                 tokens,

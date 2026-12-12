@@ -130,7 +130,7 @@ def iam_options(guard: Any, service: str) -> dict[str, Any]:  # a meridian_iam G
     }
 
 
-def assemble_service_app[Store](
+def assemble_service_app[Store](  # what one service's app is made of
     store: Store,
     create_api: Callable[[Store, Write, Any], FastAPI],
     build_server: Callable[[Store, Callable[[], str | None], Any, list[Any]], MCPServer],

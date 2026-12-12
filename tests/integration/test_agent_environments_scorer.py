@@ -26,7 +26,7 @@ ACCEPTANCE_TESTS = 56
 def solve(checkout: Path) -> Path:
     """Apply the sealed reference solution to ``checkout``."""
     command = ["git", "apply", "-p1", *SOLUTION]
-    subprocess.run(command, cwd=checkout, check=True)
+    subprocess.run(command, cwd=checkout, check=True)  # a fixed argv, git found on PATH
     return checkout
 
 

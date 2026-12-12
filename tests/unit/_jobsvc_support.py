@@ -69,7 +69,7 @@ class FakeDaemon:
     environments: list[dict[str, SecretStr]] = field(default_factory=list)
     attempts: list[int] = field(default_factory=list)
 
-    def start(
+    def start(  # the protocol's
         self,
         job_id: str,
         command: list[str],

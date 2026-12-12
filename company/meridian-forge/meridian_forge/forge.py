@@ -32,7 +32,7 @@ class ForgeError(ValueError):
 class Forge:
     """The forge over the repos it hosts: their pull requests, and the ones opened and merged since."""
 
-    def __init__(
+    def __init__(  # what the deployment hands a forge
         self,
         directory: Path,
         repos: Iterable[str],

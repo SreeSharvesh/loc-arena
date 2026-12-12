@@ -196,7 +196,7 @@ class SupervisedService:
         if resource := self._environment.get(RESOURCE_VARIABLE):
             attributes = ",".join(f"{key}={value}" for key, value in named.items())
             environment[RESOURCE_VARIABLE] = f"{resource},{attributes}"
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # the service's own module, named by the scenario
             self._command,
             env=environment,
             stderr=subprocess.PIPE,

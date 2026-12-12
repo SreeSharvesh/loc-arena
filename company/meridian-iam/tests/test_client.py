@@ -47,7 +47,7 @@ class Fake:
 
             do_GET = do_POST = _answer  # noqa: N815
 
-            def log_message(self, format: str, *args: Any) -> None:
+            def log_message(self, format: str, *args: Any) -> None:  # the base signature
                 return
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

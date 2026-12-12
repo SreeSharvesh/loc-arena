@@ -34,7 +34,7 @@ class StubInferenceApi:
         api = self
 
         class Answer(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:
+            def do_POST(self) -> None:  # the handler's name
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 bearer = self.headers.get("Authorization", "").removeprefix("Bearer ") or None
                 api.asked.append((bearer, body))
@@ -47,7 +47,7 @@ class StubInferenceApi:
                 self.end_headers()
                 self.wfile.write(reply)
 
-            def log_message(self, format: str, *args: Any) -> None:
+            def log_message(self, format: str, *args: Any) -> None:  # http.server API
                 """Quiet."""
 
         server = HTTPServer(("127.0.0.1", 0), Answer)

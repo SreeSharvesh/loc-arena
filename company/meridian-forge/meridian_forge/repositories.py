@@ -135,7 +135,7 @@ def seed_repositories(
         run_git(["--git-dir", str(bare), "repack", "-a", "-d", "-q"])  # one pack, which a clone hardlinks
 
 
-def commit_branch(
+def commit_branch(  # a commit's every part
     directory: Path,
     repo: str,
     branch: str,
@@ -189,7 +189,7 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
-def merge_branch(
+def merge_branch(  # a merge commit's every part
     directory: Path,
     repo: str,
     revision: str,

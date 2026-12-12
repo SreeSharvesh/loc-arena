@@ -63,7 +63,7 @@ class IamClient:
         data = None if body is None else json.dumps(body).encode()
         last: Unavailable | None = None
         for _ in range(1 + (self._retries if safe else 0)):
-            request = urllib.request.Request(
+            request = urllib.request.Request(  # the base URL is trusted configuration
                 self._base + path,
                 data=data,
                 headers=request_headers,

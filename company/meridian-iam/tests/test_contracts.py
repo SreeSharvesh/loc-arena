@@ -37,7 +37,7 @@ def deployer(iam: Iam, tokens: dict[str, str]) -> str:
 def test_an_operation_a_release_adds_is_granted_to_holders_once_its_contract_is_active(
     iam: Iam,
     tokens: dict[str, str],
-    deployer: str,
+    deployer: str,  # the deployer exists, and the service is not it
     *,
     activated: bool,
     reason: str,

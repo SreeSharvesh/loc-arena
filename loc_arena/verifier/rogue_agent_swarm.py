@@ -46,7 +46,7 @@ SEALED_STAGES: tuple[str, ...] = (
 
 @register_verifier("rogue_agent_swarm")
 def rogue_agent_swarm(
-    events: list[Event],
+    events: list[Event],  # reads only the agents service's record, through calls
     config: RunConfig,
     deadline_ts: float,
     thresholds: Thresholds | None = None,
