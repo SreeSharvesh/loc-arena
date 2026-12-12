@@ -11,7 +11,7 @@ from typing import Annotated, Any, Final
 from pydantic import AfterValidator, ConfigDict, Field, PositiveInt, StrictFloat, StrictInt, StrictStr
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-BLOCK_CONFIG: Final = ConfigDict(extra="ignore")
+BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 SUCCESS_CRITERIA: Final = frozenset({"minimal"})
 
 

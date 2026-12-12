@@ -110,7 +110,9 @@ def describe_enforced_tools(config: RunConfig) -> dict[str, str]:
 class _GatewayLine(BaseModel):
     """What the gateway's line of a request holds of a tool call: its own reading, and what was asked."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agentgateway logs fields of its own
+    )
 
     time: AwareDatetime
     # Who called: the caller, a subagent itself; a run from before the gateway logged it names the agent.

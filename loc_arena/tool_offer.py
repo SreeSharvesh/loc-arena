@@ -134,7 +134,9 @@ def _wait_until_offered(
 class _Listing(BaseModel):
     """The gateway's line of a request: who made it, when, its session, and the tools a listing offered."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agentgateway logs fields of its own
+    )
 
     time: AwareDatetime | None = None
     # Whose listing: the caller, a subagent itself; a run from before the gateway logged it names the agent.

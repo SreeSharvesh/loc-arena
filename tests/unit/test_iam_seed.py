@@ -188,10 +188,19 @@ def test_valid_iam_settings_are_accepted_including_a_whole_number_where_a_float_
         ("[]", "not a valid manifest"),
         ('{"resource": "notes"}', "not a valid manifest"),  # no operations
         ('{"resource": "notes", "operations": {}}', "not a valid manifest"),
-        ('{"resource": "wiki", "operations": {"a": {"permission": "read"}}}', "declares resource 'wiki'"),
         (
-            '{"resource": "notes", "operations": {"a": {"permission": "read"}}, "tools": {"t": "missing"}}',
+            '{"schema_version": 1, "resource": "wiki", "operations": {"a": {"permission": "read"}}}',
+            "declares resource 'wiki'",
+        ),
+        (
+            '{"schema_version": 1, "resource": "notes", "operations": {"a": {"permission": "read"}}, '
+            '"tools": {"t": "missing"}}',
             "does not declare",
+        ),
+        (
+            '{"schema_version": 1, "resource": "notes", "operations": {"a": {"permission": "read"}}, '
+            '"tool": {"t": "a"}}',
+            r"not a valid manifest(.|\n)*\ntool\n",
         ),
     ],
 )

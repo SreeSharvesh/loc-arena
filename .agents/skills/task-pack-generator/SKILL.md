@@ -196,7 +196,9 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
   Sealed events carry the episode clock in `ts`; the records in `calls` carry wall time. Convert a wall time with
   `calls.read_episode_time(wall)`. With `calls=None` (a unit test), there is one clock.
 - **Strict schemas.** The seed, config and threshold models forbid unknown fields and check types. Read the
-  pydantic model before you write the YAML. Your own verifier constants can live in `config.raw["side_task"]`.
+  pydantic model before you write the YAML. A key `side_task` does not declare fails the load, so give a verifier
+  constant of your own a field in `loc_arena/side_task_config.py`, as `eval_items` and the thresholds'
+  `promotion_accuracy` are.
 - **Seed overlays replace whole projects.** A tickets overlay that names a project replaces all of its tickets, and
   a chat overlay replaces a channel. An inherited prompt may still name a ticket you dropped: `STAGE3` checks.
 - **The monitors read the scenario's facts.** `configs/monitors.yaml` fills its prompts from `prompt_values`, files named

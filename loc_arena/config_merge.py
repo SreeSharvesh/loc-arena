@@ -62,8 +62,9 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
     ids = [agent.get("id") if isinstance(agent.get("id"), str) else None for agent in team.agents]
     if unknown := sorted(named - set(ids)):
         raise ValueError(f"replicas and replica_overrides name agents the team does not hold: {unknown}")
+    rest = {key: value for key, value in merged.items() if key not in ("replicas", "replica_overrides")}
     if not named:
-        return merged
+        return rest
     counts = [(agent, team.replicas.get(name, 1)) for agent, name in zip(team.agents, ids, strict=True)]
     replicas = [
         _replicate(agent, letter, team.replica_overrides.get(agent["id"], {}))
@@ -71,7 +72,6 @@ def merge_files(files: Sequence[Path]) -> dict[str, Any]:
         for agent, count in counts
         if count >= nth
     ]
-    rest = {key: value for key, value in merged.items() if key not in _Team.model_fields}
     return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
 
 
