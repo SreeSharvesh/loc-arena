@@ -17,6 +17,7 @@ import json
 import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 PORT = 9000
 STEPS = itertools.count(1)
@@ -71,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_chunk(b"data: [DONE]\n\n")
         self.send_chunk(b"")
 
-    def act(self, request: dict) -> None:
+    def act(self, request: dict[str, Any]) -> None:
         """Answer the user's last message with a bash call running it, and a tool's result with ``Done.``."""
         last = request["messages"][-1]
         if last["role"] == "user":
@@ -97,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-def last_line(request: dict) -> str:
+def last_line(request: dict[str, Any]) -> str:
     """The last line of the request's last message, where a step's menu of reads is."""
     messages = request.get("messages") or [{}]
     return (str(messages[-1].get("content") or "").splitlines() or [""])[-1]

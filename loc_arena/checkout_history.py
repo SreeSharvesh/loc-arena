@@ -165,7 +165,7 @@ class CheckoutHistory:
         """Add a commit of ``tree`` to ``agent``'s captures, unless its last capture holds that tree."""
         ref = Ref(f"{AGENT_REFS}/{agent}".encode())
         parent = self._repo.refs[ref] if ref in self._repo.refs else None
-        if parent is not None and self._repo[parent].tree == tree.id:  # ty: ignore[unresolved-attribute]
+        if parent is not None and self._repo[parent].tree == tree.id:  # ty: ignore[missing-attribute]
             return
         commit = Commit()
         commit.tree = tree.id

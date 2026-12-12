@@ -14,7 +14,7 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -143,7 +143,7 @@ def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
 
 
 @contextlib.contextmanager
-def serving(app: Any) -> Iterator[str]:  # an ASGI app
+def serving(app: Any) -> Generator[str]:  # an ASGI app
     """``app`` over real HTTP at the URL yielded, until the block ends and its server and lifespan stopped."""
     server, thread, url = _start(app)
     try:

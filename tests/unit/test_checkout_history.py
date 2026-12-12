@@ -157,7 +157,7 @@ def test_a_file_left_out_is_stored_as_a_line_saying_why_and_named_in_the_event(
     make: object,
     line: str,
 ) -> None:
-    make(checkout / REPO / "data.bin")  # ty: ignore[call-non-callable]
+    make(checkout / REPO / "data.bin")  # ty: ignore[not-callable]
     history = open_history(tmp_path, checkout, max_file_bytes=1024)
 
     captured = history.capture(AGENT, "turn 1: bash")

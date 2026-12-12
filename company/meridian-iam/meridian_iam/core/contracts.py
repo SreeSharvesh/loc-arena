@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from typing import Any, TypedDict
 
@@ -132,7 +132,7 @@ class Contracts(Base):
         step: str,
         resource: str | None,
         deployment: str,
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         """Audit a refusal of ``step``, once its transaction has rolled back, naming the caller if it can."""
         try:
             yield

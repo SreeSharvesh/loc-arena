@@ -28,7 +28,7 @@ import os
 import shlex
 import tempfile
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -346,7 +346,7 @@ def serve_play_tools(
     turns: Turns,
     subagents: Subagents,
     sessions: Sessions,
-) -> Iterator[Notices]:
+) -> Generator[Notices]:
     """Serve the episode's targets of the tools gateway for the holders of ``tokens``; yield their notices.
 
     The workspace service serves ``code``'s tools and each agent's subscriptions, recorded with ``records``,

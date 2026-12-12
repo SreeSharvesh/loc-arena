@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import traceback
-from collections.abc import Iterator
+from collections.abc import Generator
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request, Response
@@ -49,7 +49,7 @@ def log_refusals_and_failures(app: FastAPI) -> None:
 
 
 @contextlib.contextmanager
-def refusals_as_tool_errors() -> Iterator[None]:
+def refusals_as_tool_errors() -> Generator[None]:
     """Raise a refusal as a tool error, logged: only a tool error's text reaches the caller."""
     try:
         yield

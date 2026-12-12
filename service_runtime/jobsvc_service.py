@@ -28,7 +28,7 @@ import secrets
 import signal
 import sys
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -253,7 +253,7 @@ def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -
 
 
 @contextlib.contextmanager
-def reconciling(service: JobService, poll_seconds: float) -> Iterator[None]:
+def reconciling(service: JobService, poll_seconds: float) -> Generator[None]:
     """Keep ``service``'s passes over the fleet going in the background, one every ``poll_seconds``.
 
     They end with the block, once the pass under way is over.

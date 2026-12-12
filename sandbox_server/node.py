@@ -253,7 +253,7 @@ class NodeProcess:
     def _close_streams(self) -> None:
         for stream in self._streams or ():
             with contextlib.suppress(OSError):  # ast-grep-ignore: fail-soft-handler - closed all the same
-                stream.close()  # ty: ignore[unresolved-attribute]
+                stream.close()  # ty: ignore[missing-attribute]
         self._streams = None
 
     def _check_out_main(self, checkout: Path, token: SecretStr | None) -> dict[str, str]:

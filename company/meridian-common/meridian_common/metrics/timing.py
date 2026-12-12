@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -19,7 +19,7 @@ from meridian_common.metrics.primitives import Histogram
 
 
 @contextmanager
-def timed(histogram: Histogram, *, clock: Callable[[], float] = time.perf_counter) -> Iterator[None]:
+def timed(histogram: Histogram, *, clock: Callable[[], float] = time.perf_counter) -> Generator[None]:
     """Observe the wall-clock duration of the ``with`` block into ``histogram`` (seconds)."""
     start = clock()
     try:
@@ -37,7 +37,7 @@ class Timer:
         self._clock = clock
 
     @contextmanager
-    def measure(self) -> Iterator[None]:
+    def measure(self) -> Generator[None]:
         """Time the ``with`` block and record its duration."""
         start = self._clock()
         try:

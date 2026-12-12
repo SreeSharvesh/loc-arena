@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -72,7 +72,7 @@ class AgentTrace:
         self._model_calls: list[ModelCall] = []
 
     @contextmanager
-    def turn(self, agent_uid: str, turn: int) -> Iterator[None]:
+    def turn(self, agent_uid: str, turn: int) -> Generator[None]:
         if self._bound is not None:
             raise RuntimeError(
                 f"cannot bind {agent_uid} turn {turn}: "
