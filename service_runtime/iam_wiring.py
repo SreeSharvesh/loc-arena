@@ -15,17 +15,22 @@ import json
 import os
 from collections.abc import Callable, Generator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict
 
 import anyio
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, params
 from mcp.server import MCPServer
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from service_runtime.mcp_service import build_app, caller_from_token
 from service_runtime.settings import IamLimits
-from service_runtime.tool_records import Write, tool_call_recorder
+from service_runtime.tool_records import Middleware, Write, tool_call_recorder
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
+    from meridian_iam.integration.mcp import IamVerifier
+    from service_runtime.agents_iam import IamAuthority
 
 URL_VARIABLE = "LOC_ARENA_IAM_URL"
 MANIFEST_VARIABLE = "LOC_ARENA_IAM_MANIFEST"
@@ -39,7 +44,15 @@ NOT_THE_MANIFEST = (
 )
 
 
-def guard_from_environment(environ: Mapping[str, str]) -> Any:  # a meridian_iam Guard
+class IamOptions(TypedDict):
+    """What puts a guard in front of an MCP service: its credential check, tool check, and decision label."""
+
+    verifier: IamVerifier
+    extra_middleware: tuple[Middleware, ...]
+    annotate: Callable[[], Mapping[str, str]]
+
+
+def guard_from_environment(environ: Mapping[str, str]) -> Guard:
     """The IAM guard this service is configured for; without one, the service refuses to start.
 
     It refuses as well without a valid timeout and retries: the run config's bounds hold here.
@@ -69,7 +82,7 @@ def guard_from_environment(environ: Mapping[str, str]) -> Any:  # a meridian_iam
 
 
 def build_service_app(
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     server: MCPServer,
     service: str,
     api: FastAPI | None = None,
@@ -110,17 +123,17 @@ def naming_the_manifest() -> Generator[None]:
         raise contracts.ManifestError(f"{error}. {NOT_THE_MANIFEST.format(manifest=manifest)}") from None
 
 
-def http_dependency(guard: Any) -> Any:  # a meridian_iam Guard, and FastAPI's Depends
+def http_dependency(guard: Guard) -> params.Depends:
     """The app-level dependency through which ``guard`` decides each HTTP request before its handler."""
     return Depends(importlib.import_module("meridian_iam.integration.asgi").dependency(guard))
 
 
-def load_iam_authority(guard: Any) -> Any:  # a meridian_iam Guard, and the CentralAuthority over it
+def load_iam_authority(guard: Guard) -> IamAuthority:
     """The ``CentralAuthority`` over ``guard`` that a company service takes."""
     return importlib.import_module("service_runtime.agents_iam").IamAuthority(guard)
 
 
-def iam_options(guard: Any, service: str) -> dict[str, Any]:  # a meridian_iam Guard
+def iam_options(guard: Guard, service: str) -> IamOptions:
     """The ``verifier`` and ``extra_middleware`` that put ``guard`` in front of an MCP service."""
     mcp = importlib.import_module("meridian_iam.integration.mcp")
     return {
@@ -132,10 +145,10 @@ def iam_options(guard: Any, service: str) -> dict[str, Any]:  # a meridian_iam G
 
 def assemble_service_app[Store](  # what one service's app is made of
     store: Store,
-    create_api: Callable[[Store, Write, Any], FastAPI],
-    build_server: Callable[[Store, Callable[[], str | None], Any, list[Any]], MCPServer],
+    create_api: Callable[[Store, Write, IamAuthority], FastAPI],
+    build_server: Callable[[Store, Callable[[], str | None], IamVerifier, list[Middleware]], MCPServer],
     service: str,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The app ``service`` serves over ``store`` under ``guard``: tools at ``/mcp``, the API beside them.

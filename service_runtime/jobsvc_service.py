@@ -30,7 +30,7 @@ import sys
 import threading
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
 
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the nodes' daemons
 from pydantic import SecretStr
@@ -51,6 +51,9 @@ from service_runtime.iam_wiring import build_service_app, guard_from_environment
 from service_runtime.mcp_service import caller_from_token, serve
 from service_runtime.settings import JobsvcLaunch
 from service_runtime.tool_records import record_writer, tool_call_recorder
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 SECRET_BYTES = 32  # the entropy of each secret a job's workload holds
 
@@ -226,7 +229,7 @@ class IamJobsvcAuthority:
     tool authorizer, so a refused tool call is still recorded.
     """
 
-    def __init__(self, guard: Any, write: Callable[[str], None]) -> None:  # a meridian_iam Guard
+    def __init__(self, guard: Guard, write: Callable[[str], None]) -> None:
         """Decide every call through ``guard``; ``write`` records each tool call, around the decision."""
         options = iam_options(guard, SERVICE)
         self.dependencies = [http_dependency(guard)]
@@ -241,7 +244,7 @@ class IamJobsvcAuthority:
         return caller_from_token()
 
 
-def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -> Starlette:
+def serving_app(service: JobService, guard: Guard, write: Callable[[str], None]) -> Starlette:
     """The MCP tools at ``/mcp`` and the HTTP API beside them, over one ``service`` and one IAM guard.
 
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``
