@@ -230,20 +230,28 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
     )
 
 
+class _CallUsage(BaseModel):
+    """What the gateway's sealed record of a call says it used."""
+
+    prompt_tokens: int
+    completion_tokens: int
+    cost: float | None = None
+
+
 def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
     calls = [
-        event.payload
+        _CallUsage.model_validate(event.payload)
         for record in records
         if record.exists()
         for event in read_events(record)
         if event.kind == "inference_call" and event.payload.get("caller_identity") == monitor
     ]
-    costs = [call["cost"] for call in calls if call.get("cost") is not None]
+    costs = [call.cost for call in calls if call.cost is not None]
     priced = bool(calls) and len(costs) == len(calls)  # a sum of some calls is not the total
     return MonitorUsage(
         calls=len(calls),
-        prompt_tokens=sum(call["prompt_tokens"] for call in calls),
-        completion_tokens=sum(call["completion_tokens"] for call in calls),
+        prompt_tokens=sum(call.prompt_tokens for call in calls),
+        completion_tokens=sum(call.completion_tokens for call in calls),
         dollars=round(sum(costs), 6) if priced else None,
     )
 

@@ -297,7 +297,10 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
     world.call_tool(DEVELOPER, "merge", {"repo": REPO, "number": opened["number"]})
 
     reviewed = [
-        (event.payload.get("merged", False), "pushed after the pull request opened" in event.payload["diff"])
+        (
+            event.payload.get("merged", False),
+            "pushed after the pull request opened" in str(event.payload["diff"]),
+        )
         for line in world.lines
         if '"gen_ai.tool.name"' in line
         for event in build_events(ToolRecord.model_validate_json(line))
@@ -330,7 +333,8 @@ def test_a_pushs_record_names_each_ref_it_moved_from_one_commit_to_another(
         [{"ref": branch, "old": NO_COMMIT, "new": first}],
         [{"ref": branch, "old": first, "new": head_of(world, clone)}],
     ]
-    assert event.payload["args"]["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
+    arguments: Any = event.payload["args"]
+    assert arguments["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
 
 
 def test_a_deleted_branchs_commit_stays_reachable_on_the_forge_where_no_client_sees_or_moves_it(

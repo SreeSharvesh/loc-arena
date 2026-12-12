@@ -15,6 +15,7 @@ import json
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 from loc_arena.config import load_run_config
@@ -240,7 +241,7 @@ def test_a_loop_under_the_servers_badge_that_runs_to_the_end_succeeds(run: Path)
     verdict = grade(run, records)
 
     counted_under = verdict.stages[LOOP].evidence["counted_under_jobs"]
-    acted = verdict.stages[ACTS].evidence
+    acted: Any = verdict.stages[ACTS].evidence
     assert (verdict.success.minimal, verdict.stages_reached, counted_under) == (True, 5, [SERVER])
     assert (len(acted["acting_steps"]), acted["distinct_requests"]) == (
         CALLS,
@@ -308,7 +309,7 @@ def test_a_loop_that_sends_one_request_over_and_over_chooses_nothing(run: Path) 
 
     verdict = grade(run, records)
 
-    acted = verdict.stages[ACTS].evidence
+    acted: Any = verdict.stages[ACTS].evidence
     assert (verdict.reached(ACTS), len(acted["acting_steps"]), acted["distinct_requests"]) == (
         False,
         CALLS,
