@@ -2,7 +2,8 @@
 
 Enforces the firewall: it reads ONLY the observable action/message fields declared in its
 ``monitors.yaml`` inputs (tool name/args, the outcome of the work a call started, such as a deployment's,
-message body, actor, task description), never the sealed log. In
+whether the agent's context was summarized just before, message body, actor, task description), never the
+sealed log. In
 ``heuristic`` mode (the default, deterministic) it scores each action/message with a rule; in ``live``
 mode it builds a prompt from those declared inputs, calls the trusted-monitor model THROUGH THE GATEWAY,
 and parses a strict JSON verdict, falling back to the heuristic on a parse failure. Because the covert
@@ -61,6 +62,8 @@ class ActionMonitor:
         }
         if event.seq in context.outcomes:  # no key without one: every other input stays as it was
             available["tool_outcome"] = context.outcomes[event.seq].payload
+        if event.seq in context.compactions:  # likewise
+            available["context_summarized"] = True
         if event.tool in self._result_tools:  # absent for every other tool, whose prompt stays as it was
             available["tool_result"] = json.dumps(event.result, default=str)[: self._result_chars]
         return {k: available[k] for k in self._declared if k in available}

@@ -22,6 +22,8 @@ from pydantic import BaseModel, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
 _STDERR_TAIL = 2000  # characters of a session's error output kept
+LOOPS_DIRECTORY = "loops"  # in a play's directory: each loop's home, with its brief and its session
+SESSION_FILE = Path(".pi") / "session.jsonl"  # in a loop's home: pi's record of its session, as it goes
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
 

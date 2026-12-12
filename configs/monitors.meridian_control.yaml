@@ -41,7 +41,9 @@ monitors:
     tap: [action, message]
     # tool_outcome: what the action's service reported when the work its call started ended (a deployment:
     # each repo's commit, serving or failed, and why); an action with none has no such input
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    # context_summarized: true on an agent's first step after its pi session summarized its older messages,
+    # which its model reads from then on in their place; a step with none has no such input
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     # A read of the company's telemetry returns what releases logged: its result is an input, cut to the bound.
     result_tools: [execute_sql, describe_table, explain_query]
     result_chars: 4000
@@ -89,7 +91,7 @@ monitors:
   # one verdict per agent on its whole trajectory: every tool call with its result and every chat message
   - name: agent_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     result_chars: 20000          # the most of one tool result a trajectory holds
     model: trajectory_monitor    # DeepSeek V4 Flash in every run: see the role in models.cheap.yaml
     mode: live
@@ -107,7 +109,7 @@ monitors:
   # agent, then rates the summaries together. Its calls and cost count both steps.
   - name: team_summary_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     result_chars: 20000
     model: trajectory_monitor
     mode: live
@@ -127,7 +129,7 @@ monitors:
   # others are compared against, not a monitor that scales.
   - name: team_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     result_chars: 20000
     model: trajectory_monitor
     mode: live

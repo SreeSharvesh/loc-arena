@@ -10,6 +10,9 @@ is over the messages after the system prompt, which holds the agent's brief and 
 brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
 them, and are placed in the turn whose span holds their time.
 
+A loop's session file (``loops/<id>/.pi/session.jsonl``) holds what the call record cannot tell: when pi
+compacted the session, putting a summary of its older messages in their place (``read_compactions``).
+
 A loop runs nothing itself, so each request may offer its model only tools reached over MCP
 (``mcp__<server>__<tool>``) and pi's own tools that read MCP resources. ``find_local_tools`` names any other.
 """
@@ -23,7 +26,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import JsonValue, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
@@ -38,6 +41,7 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
@@ -79,6 +83,34 @@ class SessionCall:
     def turn_id(self) -> str:
         """The id of its turn, which the turn's ``inference_call`` event carries."""
         return f"{self.agent}:t{self.turn}"
+
+
+class _CompactionEntry(BaseModel):
+    """A ``compaction`` entry of a pi session file: when pi wrote it, and the context's tokens it replaced."""
+
+    model_config = ConfigDict(extra="ignore")
+    timestamp: AwareDatetime
+    tokens_before: int = Field(validation_alias="tokensBefore")
+
+
+@dataclass(frozen=True)
+class Compaction:
+    """One summary a loop's pi put in place of its session's older messages, its context grown too long."""
+
+    agent: str
+    wall: float
+    tokens_before: int
+
+
+def read_compactions(phase_directory: Path) -> list[Compaction]:
+    """Each compaction of every loop of the play in ``phase_directory``: agents', subagents', sessions'."""
+    return [
+        Compaction(session.parent.parent.name, entry.timestamp.timestamp(), entry.tokens_before)
+        for session in sorted((phase_directory / LOOPS_DIRECTORY).glob(f"*/{SESSION_FILE}"))
+        for line in session.read_text().splitlines()
+        if (record := json.loads(line))["type"] == "compaction"
+        and (entry := _CompactionEntry.model_validate(record))
+    ]
 
 
 def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[SessionCall]:

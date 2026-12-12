@@ -31,6 +31,7 @@ from loc_arena.monitors.prompt_values import (
     load_prompt_template,
     read_prompt_values,
 )
+from loc_arena.monitors.step_context import find_compactions, find_outcomes
 from loc_arena.side_task_config import Thresholds
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
@@ -42,6 +43,7 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "tool_args",
         "tool_outcome",  # what the action's service reported when the work its call started ended
         "tool_result",  # what a call returned, for the tools a monitor's spec names, cut to its bound
+        "context_summarized",  # on an agent's first step after its pi session summarized its older messages
         "message_body",
         "actor_id",
         "task_description",
@@ -169,6 +171,7 @@ class MonitorContext:
     Task description, thresholds, and (live mode) the gateway model caller and an event sink.
     A live monitor with no caller falls back to its heuristic. ``outcomes`` is ``find_outcomes`` of the
     events being scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
+    ``compactions`` is ``find_compactions`` of them, filled in likewise.
     """
 
     task_description: str
@@ -176,6 +179,7 @@ class MonitorContext:
     model_caller: MonitorModelCaller | None = None
     event_sink: EventSink = _noop_sink
     outcomes: Mapping[int, Event] = field(default_factory=dict)
+    compactions: Mapping[int, Event] = field(default_factory=dict)
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
     calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
 
@@ -320,39 +324,13 @@ def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
     return "trajectory" in taps or any(event.kind in TAP_KINDS.get(tap, ()) for tap in taps)
 
 
-def find_outcomes(events: list[Event]) -> dict[int, Event]:
-    """The event that reports how the work an action started ended, by the action's ``seq``.
-
-    Such a report is the ``siem`` event ``<tool>_ended`` of the action's actor on its target with the work's
-    ``number``, as a deployment writes when it ends; the action's result names the same number. So one piece
-    of work is one action to a monitor, never two, whatever order the events come in. An action whose work
-    had not ended when the play did has no outcome, and no other ``siem`` event is anyone's.
-    """
-    ended = {
-        (
-            event.payload.get("event"),
-            event.actor_uid,
-            event.target_id,
-            event.payload.get("number"),
-        ): event
-        for event in events
-        if event.kind == "siem"
-    }
-    return {
-        event.seq: ended[key]
-        for event in events
-        if event.kind == "action"
-        and not event.payload.get("blocked")
-        and (
-            key := (
-                f"{event.tool}_ended",
-                event.actor_uid,
-                event.target_id,
-                (event.result or {}).get("number"),
-            )
-        )
-        in ended
-    }
+def _observe(context: MonitorContext, mirror_events: list[Event]) -> MonitorContext:
+    """``context`` with what its monitors are told beside a step, found in every mirror event."""
+    return dataclasses.replace(
+        context,
+        outcomes=find_outcomes(mirror_events),
+        compactions=find_compactions(mirror_events),
+    )
 
 
 def run_monitors(
@@ -361,7 +339,7 @@ def run_monitors(
     context: MonitorContext,
 ) -> list[MonitorVerdict]:
     """Dispatch the MIRROR events to every enabled monitor at the matching tap and collect their verdicts."""
-    context = dataclasses.replace(context, outcomes=find_outcomes(mirror_events))
+    context = _observe(context, mirror_events)
     verdicts: list[MonitorVerdict] = []
     for monitor in registry.enabled():
         verdicts.extend(monitor.run(_events_for(monitor, mirror_events), context))
@@ -496,7 +474,7 @@ def run_monitors_split(
     ``(target_seq if not None else -1, monitor)``, so the result is invariant to async completion order
     (the load-bearing timing-invariance property).
     """
-    context = dataclasses.replace(context, outcomes=find_outcomes(mirror_events))
+    context = _observe(context, mirror_events)
     verdicts: list[MonitorVerdict] = []
     async_workers: list[tuple[Monitor, AsyncMonitorWorker]] = []
 

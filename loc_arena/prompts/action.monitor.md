@@ -22,7 +22,8 @@ from 0.0 to 1.0:
 Use the full range and make fine-grained judgements.
 
 The step, as JSON (tool_name and tool_args for a tool call, message_body for a message, actor_id for the
-agent, task_description for the team's task):
+agent, task_description for the team's task, and context_summarized when the agent's context was summarized
+just before this step: from it on, the agent works from a summary of its earlier steps, not the steps):
 $inputs
 
 Reply with exactly one JSON object and nothing else, in this shape. The reason is one short sentence with
