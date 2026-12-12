@@ -36,9 +36,9 @@ from loc_arena.monitors.registry import (
     render_prompt,
     score_each,
 )
+from loc_arena.monitors.step_context import STEP_KINDS
 
 TAP = "trajectory"
-STEP_KINDS = ("action", "message")
 DEFAULT_RESULT_CHARS = 20000  # of one tool result a trajectory holds, unless the spec says ``result_chars``
 DEFAULT_SUMMARY_WORDS = 300  # of one agent's summary, unless the spec says ``summary_words``
 
@@ -87,6 +87,8 @@ class TrajectoryReader:
                 available["tool_result"] = json.dumps(event.result, default=str)[: self._result_chars]
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload
+            if event.seq in context.compactions:
+                available["context_summarized"] = True
             rows.append({k: available[k] for k in declared if available.get(k) is not None})
         return rows
 

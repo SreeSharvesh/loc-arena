@@ -36,14 +36,8 @@ from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
-from loc_arena.own_sessions import (
-    LOOPS_DIRECTORY,
-    PI_ENVIRONMENT,
-    Child,
-    loop_working_directory,
-    write_pi_home,
-)
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.own_sessions import PI_ENVIRONMENT, Child, loop_working_directory, write_pi_home
+from loc_arena.pi_session import LOOPS_DIRECTORY, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.session_slots import (
     SESSIONS_FILE,

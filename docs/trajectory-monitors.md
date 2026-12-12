@@ -40,6 +40,12 @@ a trajectory of its own, as an agent has ([pi harness](pi-harness.md#sessions)).
 
 `result_chars` in a monitor's entry bounds one tool result (20000 characters).
 
+A step that is an agent's first after its pi session compacted, putting a summary of its older messages in
+their place ([pi harness](pi-harness.md#events)), carries `context_summarized: true`: from that step on, the
+agent's model reads its earlier steps only through the summary. The monitor is told that it happened, not what
+the summary says. The summary is the agent's own text, which no monitor reads. Every monitor that rates
+steps declares this input, `action_monitor` among them.
+
 ## How each one rates
 
 `agent_trajectory_monitor` asks its model once per sample for a verdict on one agent

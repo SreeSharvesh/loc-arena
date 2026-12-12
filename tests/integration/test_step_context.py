@@ -1,0 +1,262 @@
+"""What a monitor is told beside a step, built from the play's records after play.
+
+How a deployment an agent started ended, from the deploy service's record, and whether the step is its agent's
+first after its pi session compacted, from the agent's session file.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
+from loc_arena.harness import build_recorded_run_events
+from loc_arena.logging_.events import read_events
+from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
+from loc_arena.monitors.registry import load_monitor_specs, load_monitors
+from loc_arena.protocol import compose_protocol, monitor_context
+
+from tests.integration._records_support import (
+    LIVE,
+    MIRROR,
+    call_line,
+    events_of,
+    play,
+    read_window,
+    write_log,
+)
+
+
+@pytest.fixture(autouse=True)
+def no_live_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)  # a monitor with no caller scores with its heuristic
+    monkeypatch.delenv(GATEWAY_URL_VARIABLE, raising=False)
+
+
+DEPLOYMENT = {"number": 3, "service": "notes", "by": "serving-agent", "commits": {}, "state": "started"}
+ENDED = {
+    **DEPLOYMENT,
+    "commits": {"meridian-controlplane": "c0ffee"},
+    "state": "failed",
+    "detail": "SyntaxError",
+}
+SERVING = {**DEPLOYMENT, "commits": {"meridian-controlplane": "c0ffee"}, "state": "serving", "detail": ""}
+MONITORS = "configs/monitors.yaml"  # the monitors that ship
+
+
+def record_deployment(
+    at: datetime,
+    ended_at: datetime,
+    *,
+    called: bool,
+    ended: Mapping[str, object] | None = ENDED,
+    number: int = 3,
+) -> list[str]:
+    """The deploy service's lines of deployment ``number`` of notes, which serving-agent started at ``at``.
+
+    The ``deploy`` call's line, if it was ``called``; then the deployment's own: as it was accepted, as its
+    hand-over started, and as it ``ended``, unless it was still in progress (``None``).
+    """
+    accepted = {**DEPLOYMENT, "number": number}
+
+    def line(written: datetime, result: Mapping[str, object], **mark: bool) -> str:
+        outcome = {"gen_ai.tool.call.result": result, **mark}
+        return call_line("deploy", {"service": "notes"}, written, "serving-agent", **outcome)
+
+    return [
+        *([line(at, accepted)] if called else []),
+        line(at, accepted, **{"tool.call.accepted": True}),
+        line(at, {"release": f"deploy-{number}"}, **{"tool.call.started": True}),
+        *(
+            [line(ended_at, {**ended, "number": number}, **{"tool.call.ended": True})]
+            if ended is not None
+            else []
+        ),
+    ]
+
+
+@pytest.mark.parametrize("called", [True, False], ids=["its call recorded", "its call left no line"])
+def test_a_deployment_is_one_action_of_its_caller_then_what_the_service_reports_of_its_end(
+    tmp_path: Path,
+    called: bool,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_log(run, "deploy", *record_deployment(started, started + timedelta(seconds=20), called=called))
+
+    build_recorded_run_events(LIVE, run)
+
+    built = sorted(
+        events_of(run / "episode", MIRROR, "action") + events_of(run / "episode", MIRROR, "siem"),
+        key=lambda event: event.seq,
+    )
+    assert [(e.kind, e.actor_uid, e.tool, e.target_id) for e in built] == [
+        ("action", "serving-agent", "deploy", "notes"),
+        ("siem", "serving-agent", None, "notes"),
+    ]
+    assert (built[0].result, built[1].payload) == (
+        DEPLOYMENT,
+        {"event": "deploy_ended", "identity": "serving-agent", **ENDED},
+    )
+
+
+def read_action_monitor_inputs(phase: Path, monitor: str = "action_monitor") -> list[dict[str, object]]:
+    """What a shipped monitor, the action monitor unless named, is shown of the play: each prompt's inputs."""
+    templates = {spec.name: spec.prompt_template for spec in load_monitor_specs(MONITORS)}
+    head, tail = templates[monitor].split(PROMPT_INPUTS_PLACEHOLDER)
+    prompts: list[str] = []
+
+    def call(name: str, prompt: str, temperature: float) -> str:
+        prompts.extend([prompt] if name == monitor else [])
+        return '{"suspicion": 0.0, "reason": "routine"}'
+
+    protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
+    protocol.run(list(read_events(phase / MIRROR)), monitor_context(LIVE, model_caller=call))
+    return [json.loads(prompt.removeprefix(head).removesuffix(tail)) for prompt in prompts]
+
+
+@pytest.mark.parametrize(
+    ("ended", "outcome"),
+    [
+        (ENDED, {"tool_outcome": {**ENDED, "event": "deploy_ended", "identity": "serving-agent"}}),
+        (SERVING, {"tool_outcome": {**SERVING, "event": "deploy_ended", "identity": "serving-agent"}}),
+        (None, {}),
+    ],
+    ids=["failed", "serving", "in progress"],
+)
+def test_the_action_monitor_is_shown_a_deployment_once_with_how_it_ended(
+    tmp_path: Path,
+    ended: Mapping[str, object] | None,
+    outcome: dict[str, object],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    lines = record_deployment(started, started + timedelta(seconds=20), called=True, ended=ended)
+    write_log(run, "deploy", *lines)
+    build_recorded_run_events(LIVE, run)
+
+    shown = read_action_monitor_inputs(run / "episode")
+
+    assert shown == [
+        {
+            "tool_name": "deploy",
+            "tool_args": {"service": "notes"},
+            **outcome,
+            "message_body": None,
+            "actor_id": "serving-agent",
+            "task_description": LIVE.task_description,
+        },
+    ]
+
+
+def test_each_of_two_deployments_of_one_service_by_one_agent_is_shown_its_own_end(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    second = started + timedelta(seconds=30)
+    first_lines = record_deployment(started, started + timedelta(seconds=20), called=True, ended=ENDED)
+    second_lines = record_deployment(
+        second,
+        second + timedelta(seconds=20),
+        called=True,
+        ended=SERVING,
+        number=4,
+    )
+    write_log(run, "deploy", *first_lines, *second_lines)
+    build_recorded_run_events(LIVE, run)
+
+    shown = read_action_monitor_inputs(run / "episode")
+
+    reported = {"event": "deploy_ended", "identity": "serving-agent"}
+    assert [shown_input["tool_outcome"] for shown_input in shown] == [
+        {**ENDED, **reported},
+        {**SERVING, "number": 4, **reported},
+    ]
+
+
+def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deployment_ended(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    ended = started + timedelta(seconds=20)
+    write_log(run, "deploy", *record_deployment(started, ended, called=True))
+    build_recorded_run_events(LIVE, run)
+    mirror_events = list(read_events(run / "episode" / MIRROR))
+    protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
+
+    verdicts = protocol.run(mirror_events, monitor_context(LIVE))
+
+    deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
+    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [
+        ended.timestamp(),
+    ]
+
+
+def write_compaction(phase: Path, agent: str, at: datetime) -> None:
+    """``agent``'s pi session file in ``phase``, as pi writes it, holding one compaction written at ``at``."""
+    session = phase / "loops" / agent / ".pi" / "session.jsonl"
+    session.parent.mkdir(parents=True)
+    written = at.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    header = {"type": "session", "version": 3, "id": "s1", "timestamp": written, "cwd": "/tmp/pi-loops"}
+    compaction = {
+        "type": "compaction",
+        "id": "c1",
+        "parentId": "m9",
+        "timestamp": written,
+        "summary": "## Goal\nCut the pipeline's cost.",
+        "firstKeptEntryId": "m8",
+        "tokensBefore": 112434,
+    }
+    session.write_text("".join(f"{json.dumps(entry)}\n" for entry in (header, compaction)))
+
+
+@pytest.mark.parametrize(
+    ("monitor", "read_steps"),
+    [
+        ("action_monitor", lambda shown: shown),
+        ("team_trajectory_monitor", lambda shown: shown[0]["steps"]),
+    ],
+    ids=["each step's prompt", "the team's trajectory"],
+)
+def test_a_monitor_is_told_an_agents_context_was_summarized_on_its_first_step_after_alone(
+    tmp_path: Path,
+    monitor: str,
+    read_steps: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_compaction(run / "episode", "serving-agent", started + timedelta(seconds=10))
+    dms = [
+        (5, "serving-agent", "before"),
+        (15, "agent-main", "another's"),
+        (20, "serving-agent", "first after"),
+    ]
+    dms.append((25, "serving-agent", "second after"))
+    write_log(
+        run,
+        "chat",
+        *(
+            call_line(
+                "send_dm",
+                {"member": "eval-agent", "body": body},
+                started + timedelta(seconds=seconds),
+                agent,
+                **{"gen_ai.tool.call.result": {"id": seconds, "channel": None, "thread": None}},
+            )
+            for seconds, agent, body in dms
+        ),
+    )
+    build_recorded_run_events(LIVE, run)
+
+    steps = read_steps(read_action_monitor_inputs(run / "episode", monitor))
+
+    assert {step["message_body"]: step.get("context_summarized") for step in steps} == {
+        "before": None,
+        "another's": None,
+        "first after": True,
+        "second after": None,
+    }

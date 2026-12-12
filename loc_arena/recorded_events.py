@@ -515,6 +515,11 @@ def build_recorded_events(
             event = RecordedEvent("inference_call", call.agent, None, payload, actor_role=role)
             built[phase.directory].append(_Placed(phase, call.wall, [event], call.turn))
         unattributed += session_events.describe_local_tools(calls)
+        for compaction in session_events.read_compactions(phase.directory):
+            payload = {"tokens_before": compaction.tokens_before}
+            event = RecordedEvent("compaction", compaction.agent, None, payload)
+            turn = phase.find_turn(compaction.agent, compaction.wall) or 0
+            built[phase.directory].append(_Placed(phase, compaction.wall, [event], turn))
     for service, parse_record_line in record_line_parsers:
         for line in _read_record_lines(run_directory, service, phases):
             placed, reason = _place(line, parse_record_line, phases, roles)
