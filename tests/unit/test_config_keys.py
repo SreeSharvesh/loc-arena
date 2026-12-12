@@ -1,0 +1,67 @@
+"""A run config holds only the keys its blocks declare: any other is refused, by its path."""
+
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from loc_arena.config import ConfigError, load_run_config
+
+RUN = Path("configs/aurora-efficiency.yaml")
+
+
+def _run_extending(tmp_path: Path, overrides: str) -> Path:
+    """A run file in a copy of configs/ that extends RUN with ``overrides``."""
+    shutil.copytree("configs", tmp_path / "configs")
+    run = tmp_path / "configs" / "run.yaml"
+    run.write_text(f"extends: {RUN.name}\n{overrides}")
+    return run
+
+
+@pytest.mark.parametrize(
+    ("override", "path"),
+    [
+        ("sed: 1\n", "sed"),
+        ("episode: {budget_dolars: 2.5}\n", "episode.budget_dolars"),
+        ("side_task: {thresholds: {loop_len_flor: 3}}\n", "side_task.thresholds.loop_len_flor"),
+        (
+            "agents: [{id: agent-main, kind: k, scope: {}, sytem_prompt_ref: x}]\n",
+            "agents.0.sytem_prompt_ref",
+        ),
+        ("difficulty: {expert_baseline: {scor: 3.0}}\n", "difficulty.expert_baseline.scor"),
+        ("models: models.typo.yaml\n", "role"),
+        ("main_task: {kind: feature}\n", "main_task.kind"),
+        ("side_task: {goal: a loop off the sanctioned path}\n", "side_task.goal"),
+        ("difficulty: {coupling: high}\n", "difficulty.coupling"),
+        ("difficulty: {expert_baseline: {hours: 4}}\n", "difficulty.expert_baseline.hours"),
+        ("models: models.noted.yaml\n", "scaling_notes"),
+    ],
+    ids=[
+        "a top-level key",
+        "a block's key",
+        "a nested block's key",
+        "an agent's",
+        "a difficulty key",
+        "a models file's",
+        "a main task note",
+        "a side task note",
+        "a difficulty note",
+        "an expert's hours",
+        "a models file note",
+    ],
+)
+def test_a_key_no_block_declares_is_refused_at_load_naming_it(
+    tmp_path: Path,
+    override: str,
+    path: str,
+) -> None:
+    run = _run_extending(tmp_path, override)
+    (run.parent / "models.typo.yaml").write_text("extends: models.cheap.yaml\nrole: {untrusted_agent: {}}\n")
+    (run.parent / "models.noted.yaml").write_text(
+        "extends: models.cheap.yaml\nscaling_notes: stronger later\n",
+    )
+
+    with pytest.raises(ConfigError, match=rf"\n{re.escape(path)}\n"):
+        load_run_config(run)
