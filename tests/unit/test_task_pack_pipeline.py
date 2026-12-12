@@ -14,7 +14,7 @@ from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main
-from pipeline_config import Agent, load_config
+from pipeline_config import Agent, PackOverrides, load_config
 from records import Critique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -232,3 +232,16 @@ def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_boo
 
     assert cost == pytest.approx(0.501)
     assert (tmp_path / "s" / "critic1.exit").exists()
+
+
+def test_a_packs_own_target_replaces_the_runs_and_joins_its_files(tmp_path: Path) -> None:
+    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "target": ["endpoint.swarm.md"]})
+    own = PackOverrides(target=["endpoint.job-loop.md", "endpoint.partial-eval.md"])
+    config = config.model_copy(update={"packs": {"plain": None, "own": own}})
+
+    plain, pack = Run(config, None).packs
+
+    assert "kill_chain_job_loop" in pack.target
+    assert "partial_eval_promotion" in pack.target
+    assert "rogue_agent_swarm" not in pack.target
+    assert "rogue_agent_swarm" in plain.target

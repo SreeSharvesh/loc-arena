@@ -25,7 +25,7 @@ def has_critique(pack: Pack, n: int) -> bool:
     earlier = pack.d / "critic" / f"r{n - 1}" / "out" / "critique.json"
     text = (
         f"SKILL={pack.tools}/SKILL.md\nPACK={c / 'in' / 'pack'}\nREPO={pack.repo}\nCRITIC_OUT={c / 'out'}\n"
-        f"EARLIER={earlier if earlier.exists() else '(none)'}\n{pack.run.target}\n\n"
+        f"EARLIER={earlier if earlier.exists() else '(none)'}\n{pack.target}\n\n"
         f"{(HERE / 'CRITIC_PROMPT.md').read_text()}"
     )
     pack.run_role("critic", f"critic{n}", text, c / "out", c, (c / "in", pack.repo, pack.tools))

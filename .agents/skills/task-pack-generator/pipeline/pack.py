@@ -31,7 +31,6 @@ class Run:
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.avoid = (HERE / config.avoid).read_text()
-        self.target = (HERE / config.target).read_text() if config.target else ""
         self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
         packs = config.packs.items()
         self.packs = [
@@ -55,6 +54,8 @@ class Pack:
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        files = run.cfg.target if overrides.target is None else overrides.target
+        self.target = "\n".join((HERE / name).read_text() for name in files)
         self.fixes = len(list(self.d.glob("generator/fix*.exit")))
 
     def log(self, msg: str) -> None:
@@ -125,7 +126,7 @@ class Pack:
             out=self.out,
             stage3=stage3,
             avoid=self.run.avoid,
-            target=self.run.target,
+            target=self.target,
         )
         self.send_to_generator("gen", text)
 

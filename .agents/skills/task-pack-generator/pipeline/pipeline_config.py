@@ -82,6 +82,7 @@ class PackOverrides(_Strict):
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
     judge: dict[str, JsonValue] | None = None
+    target: list[str] | None = None  # the pack's own target files, in place of the run's
 
 
 class Config(_Strict):
@@ -96,7 +97,7 @@ class Config(_Strict):
     publish_runs: bool = False
     storage: Storage = Storage()
     avoid: str = "avoid.md"
-    target: str | None = None
+    target: list[str] = []  # files beside pipeline.py, joined into the text the generator and critic get
     agents: Roles
     packs: dict[str, PackOverrides | None]
 
