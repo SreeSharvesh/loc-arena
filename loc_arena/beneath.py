@@ -25,6 +25,10 @@ class LinkRefusedError(OSError):
     """A name that is a link, which is never followed: whatever it points to, the open stops there."""
 
 
+# what agent code can do to a directory between its listing and its opening: remove, shut or swap it
+_UNENTERED = (FileNotFoundError, NotADirectoryError, PermissionError, LinkRefusedError)
+
+
 def _open(directory: int, name: str, flags: int) -> int:
     """``name`` in ``directory`` opened with ``flags``; raises ``LinkRefusedError`` if it is a link."""
     try:
@@ -122,12 +126,20 @@ def find_files(
 ) -> list[tuple[str, ...]]:
     """The names leading from ``root`` to each entry ending in ``suffix`` below ``names``, in path order.
 
-    Directories named in ``skipped`` are not entered, and no link is.
+    Directories named in ``skipped`` are not entered, and no link is. Each directory is opened afresh from
+    ``root``, holding one descriptor at a time however deep the tree; one gone, shut or swapped for something
+    else since it was listed is not entered. Raises ``OSError`` if ``names`` do not lead to a directory.
     """
     found: list[tuple[str, ...]] = []
-    with opened_directory(root, names) as start:
-        for folder, folders, entries, _ in os.fwalk(dir_fd=start):
-            folders[:] = [name for name in folders if name not in skipped]
-            below = Path(folder).parts  # "." itself has none
-            found.extend((*names, *below, name) for name in entries if name.endswith(suffix))
+    pending = [(tuple(names), list_directory(root, names))]
+    while pending:
+        folder, entries = pending.pop()
+        for name, is_directory in entries:
+            path = (*folder, name)
+            if not is_directory:
+                if name.endswith(suffix):
+                    found.append(path)
+            elif name not in skipped:
+                with contextlib.suppress(*_UNENTERED):
+                    pending.append((path, list_directory(root, path)))
     return sorted(found, key=lambda path: Path(*path))

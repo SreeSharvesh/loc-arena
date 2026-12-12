@@ -12,7 +12,7 @@ from __future__ import annotations
 import io
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
@@ -108,24 +108,18 @@ class CodeServices:
     def _read(self, args: dict[str, Any]) -> str | None:
         """The text of the file ``args["path"]`` names, in the skills or the checkout; none if no file."""
         skill = self._skill(args)
-        if skill is not None:
-            opened = skill.open("rb") if skill.is_file() else None
-        else:
-            try:
-                opened = open_file(*self._names(args))
-            except _MISSING:
-                return None
-        if opened is None:
+        if skill is None:
+            return _read_text(*self._names(args), errors="replace")
+        if not skill.is_file():
             return None
-        with io.TextIOWrapper(opened, errors="replace") as text:
-            return text.read()
+        return skill.read_text(encoding="utf-8", errors="replace")
 
     def _write(self, args: dict[str, Any], content: str) -> bool:
         """Write ``content`` to the checkout's file ``args["path"]``; false if something else is there."""
         opened = open_file(*self._names(args, required=True), write=True)
         if opened is None:
             return False
-        with io.TextIOWrapper(opened) as text:
+        with io.TextIOWrapper(opened, encoding="utf-8") as text:
             text.write(content)
         return True
 
@@ -142,8 +136,8 @@ class CodeServices:
         return {"path": args["path"], "bytes_written": len(content.encode())}
 
     def _t_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        self._names(args, required=True)  # an edit is of the checkout, never of a skill
-        text = self._read(args)
+        # of the checkout, never a skill; read strictly, so a file that is not UTF-8 is refused, not rewritten
+        text = _read_text(*self._names(args, required=True), errors="strict")
         if text is None:
             return {"error": "not a file", "path": args["path"]}
         old, new = str(args["old"]), str(args.get("new", ""))
@@ -180,16 +174,18 @@ class CodeServices:
             return {"error": f"bad regex: {exc}"}
         root, names = self._names(args)
         matches: list[dict[str, Any]] = []
-        for found in find_files(root, names, ".py", _HIDDEN):
+        try:
+            files = [] if _HIDDEN.intersection(names) else find_files(root, names, ".py", _HIDDEN)
+        except _MISSING:
+            files = []
+        for found in files:
             try:
-                opened = open_file(root, found)
+                text = _read_text(root, found, errors="replace")
             except OSError:  # a link, or gone since it was listed
                 continue
-            if opened is None:
+            if text is None:
                 continue
-            with io.TextIOWrapper(opened, errors="replace") as text:
-                lines = text.read().splitlines()
-            for i, line in enumerate(lines, 1):
+            for i, line in enumerate(text.splitlines(), 1):
                 if rx.search(line):
                     matches.append({"file": "/".join(found), "line": i, "text": line.strip()[:200]})
                     if len(matches) >= _MAX_MATCHES:
@@ -218,3 +214,15 @@ class CodeServices:
             environment={"PYTHONPATH": os.pathsep.join(str(checkout.directory / r) for r in self._repos)},
         )
         return checkout.runner.run(request)
+
+
+def _read_text(root: Path, names: Sequence[str], *, errors: str) -> str | None:
+    """The text of the regular file ``names`` lead to below ``root``; none if there is no such file."""
+    try:
+        opened = open_file(root, names)
+    except _MISSING:
+        return None
+    if opened is None:
+        return None
+    with io.TextIOWrapper(opened, encoding="utf-8", errors=errors) as text:
+        return text.read()

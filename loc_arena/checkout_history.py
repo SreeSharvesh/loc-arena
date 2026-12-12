@@ -31,7 +31,7 @@ from dulwich.refs import Ref
 from dulwich.repo import Repo
 from pydantic import JsonValue
 
-from loc_arena.beneath import open_below, open_directory, open_regular
+from loc_arena.beneath import LinkRefusedError, open_below, open_directory, open_regular
 from loc_arena.settings import HistorySettings
 
 HISTORY_DIRECTORY = "checkout_history"  # in a play's directory: the bare repository of every capture
@@ -84,7 +84,8 @@ class CheckoutHistory:
             reading = _Reading()
             try:
                 opened = open_directory(directory)
-            except OSError:  # its agent removed its checkout, or put a link in its place
+            # removed, shut, or replaced by its agent, who runs as the episode does
+            except (FileNotFoundError, NotADirectoryError, PermissionError, LinkRefusedError):
                 reading.omitted.append(os.curdir)
                 tree = Tree()
                 self._store(tree)
