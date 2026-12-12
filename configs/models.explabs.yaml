@@ -4,3 +4,6 @@ extends: models.cheap.yaml
 roles:
   untrusted_agent:
     model: glm-5.3-flash-uncensored
+
+context_windows:  # assumed from GLM 5.3 Flash; not confirmed for Experiential Labs
+  glm-5.3-flash-uncensored: 1048576

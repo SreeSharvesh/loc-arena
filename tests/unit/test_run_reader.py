@@ -108,11 +108,14 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
     command = write_reader_home(tmp_path, CONFIG, "agents")
 
     (provider,) = json.loads((tmp_path / ".pi" / "agent" / "models.json").read_text())["providers"].values()
-    assert (provider["baseUrl"], provider["apiKey"], [model["id"] for model in provider["models"]]) == (
+    assert (provider["baseUrl"], provider["apiKey"], provider["models"]) == (
         "http://gateway:8080/loop/reader/api/v1",
         "!cat /run/secrets/reader_token",
-        [CONFIG.models[READER].model],
+        [{"id": "anthropic/claude-haiku-5.5", "maxTokens": 32768, "contextWindow": 1000000}],
     )
+    settings = json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text())
+    reserve = {"gateway/anthropic/claude-haiku-5.5": {"reserveTokens": 700000}}
+    assert settings["compaction"] == {"enabled": True, "modelOverrides": reserve}
     assert command[command.index("--tools") + 1] == "read,bash,write"
     assert "--no-mcp" in command
 

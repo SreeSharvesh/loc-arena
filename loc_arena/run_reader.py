@@ -40,7 +40,7 @@ from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
-from loc_arena.own_sessions import PI_ENVIRONMENT, PI_SETTINGS
+from loc_arena.own_sessions import PI_ENVIRONMENT, write_pi_settings
 from loc_arena.play_secrets import TOKEN_BYTES
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.reading_check import (
@@ -138,10 +138,16 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         "baseUrl": f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
         "api": "openai-completions",
         "apiKey": f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
-        "models": [{"id": role.model, "maxTokens": role.max_tokens}],
+        "models": [
+            {
+                "id": role.model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[role.model],
+            },
+        ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {_PROVIDER: provider}}))
-    (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))
+    write_pi_settings(directory, config, _PROVIDER, role.model)
     shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
     (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
     first_turn = (

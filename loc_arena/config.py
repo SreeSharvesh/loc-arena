@@ -24,6 +24,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainValidator,
+    PositiveInt,
     StrictBool,
     StrictFloat,
     StrictInt,
@@ -261,6 +262,10 @@ class _ModelsFile(BaseModel):
         default_factory=dict,
         description="The OpenRouter providers serving each model, by model id; its roles use them.",
     )
+    context_windows: dict[str, PositiveInt] = Field(
+        default_factory=dict,
+        description="Each called model's context window in tokens, by model id.",
+    )
 
 
 class _RunDocument(BaseSettings):
@@ -370,6 +375,7 @@ class RunConfig:
     agent_transcript: bool = False
     raw: dict[str, Any] = dataclasses.field(default_factory=dict)
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
+    context_windows: dict[str, int] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
     live_services: tuple[LiveService, ...] = ()  # the scenario's: each its own container in a stack run
     workspace_prompt: str = ""  # what every agent's brief says of its workspace
@@ -460,6 +466,13 @@ def _find_unknown_agent_role(models_file: _ModelsFile, agents: tuple[AgentConfig
     return f"agent_roles gives an unknown agent or an unknown role: {', '.join(unknown)}" if unknown else None
 
 
+def _find_model_without_context_window(models_file: _ModelsFile, subagents: SubagentsConfig) -> str | None:
+    """A model a role or a subagent calls with no context window, if any."""
+    called = {spec.model for spec in models_file.roles.values()} | subagents.models.keys()
+    missing = sorted(called - models_file.context_windows.keys())
+    return f"context_windows gives no window for {', '.join(missing)}" if missing else None
+
+
 def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
@@ -522,7 +535,16 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
     sessions = find_session_problem(agents, settings, manifests)
     if problem := next(
-        filter(None, (sanction, _find_unknown_agent_role(models_file, agents), unheld, sessions)),
+        filter(
+            None,
+            (
+                sanction,
+                _find_unknown_agent_role(models_file, agents),
+                _find_model_without_context_window(models_file, document.subagents),
+                unheld,
+                sessions,
+            ),
+        ),
         None,
     ):
         raise ConfigError(problem)
@@ -552,6 +574,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
         model_providers=models_file.providers,
+        context_windows=models_file.context_windows,
         agent_roles=dict(models_file.agent_roles),
         live_services=live_services,
     )

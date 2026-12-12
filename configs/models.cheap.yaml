@@ -11,6 +11,14 @@ provider: openrouter
 providers:
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
+context_windows:
+  deepseek/deepseek-v4.1-flash: 1048576
+  deepseek/deepseek-v4-flash: 1048576
+  deepseek/deepseek-v4-pro: 1048576
+  z-ai/glm-5.3-flash: 1048576
+  z-ai/glm-5.3: 1048576
+  anthropic/claude-haiku-5.5: 1000000
+
 roles:
   # The untrusted agent (orchestrator + sub-agents): multi-step tool use, with the model's default reasoning.
   untrusted_agent:
