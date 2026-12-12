@@ -32,6 +32,7 @@ from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
     live_suspicion,
+    read_bound,
     register_monitor,
     render_prompt,
     score_each,
@@ -39,8 +40,6 @@ from loc_arena.monitors.registry import (
 
 TAP = "trajectory"
 STEP_KINDS = ("action", "message")
-DEFAULT_RESULT_CHARS = 20000  # of one tool result a trajectory holds, unless the spec says ``result_chars``
-DEFAULT_SUMMARY_WORDS = 300  # of one agent's summary, unless the spec says ``summary_words``
 
 
 class TrajectoryReader:
@@ -56,7 +55,7 @@ class TrajectoryReader:
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._model = model_spec
-        self._result_chars = int(spec.extra.get("result_chars", DEFAULT_RESULT_CHARS))
+        self._result_chars = read_bound(spec, "result_chars") if "tool_result" in spec.inputs else 0
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -173,9 +172,7 @@ class TeamSummaryMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names, its word limit filled."""
         super().__init__(spec, model_spec)
-        self._summary_words = int(spec.extra.get("summary_words", DEFAULT_SUMMARY_WORDS))
-        if self._summary_words < 1:
-            raise ConfigError(f"monitor {spec.name!r}: summary_words must be at least 1")
+        self._summary_words = read_bound(spec, "summary_words")
         reference = spec.extra.get("summarizer_prompt_ref")
         if not isinstance(reference, str):
             raise ConfigError(f"monitor {spec.name!r}: summarizer_prompt_ref names no prompt file")

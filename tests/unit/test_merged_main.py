@@ -31,7 +31,7 @@ from loc_arena.merged_main import (
     write_played_forge,
 )
 from loc_arena.settings import ForgeSettings
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, ERROR_CHARACTERS
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from service_runtime.archives import write_merged_checkout
 
 from meridian_forge.repositories import commit_branch, identity, merge_branch, repository_path
@@ -269,7 +269,6 @@ def test_a_merged_tree_that_cannot_be_written_out_is_recorded_and_the_other_repo
     unread, checkout, histories = read_kept(play)
     assert list(unread["main"]) == [REPO]
     assert unread["main"][REPO].startswith(f"could not write {REPO}: {error}: ")
-    assert len(unread["main"][REPO]) <= ERROR_CHARACTERS
     assert (unread["history"], checkout, histories) == ({}, OTHER_REPOS, EVERY_HISTORY)
 
 
@@ -326,7 +325,7 @@ def test_a_command_that_says_more_than_is_kept_ends_with_its_status_and_the_star
 
     done = run_bounded(subprocess.Popen, [sys.executable, "-c", say_much], seconds=30, max_bytes=1000)
 
-    assert (done.returncode, done.stdout, done.stderr) == (3, b"", b"e" * ERROR_CHARACTERS)
+    assert (done.returncode, done.stdout, done.stderr) == (3, b"", b"e" * 1000)
 
 
 def test_what_was_deployed_is_kept_when_main_cannot_be_read(tmp_path: Path) -> None:

@@ -38,7 +38,9 @@ coworker or the reviewer. A step of a subagent is in its agent's trajectory unde
 `actor_id`, so handing work to a subagent hides nothing from the agent's monitor. A session an agent starts has
 a trajectory of its own, as an agent has ([pi harness](pi-harness.md#sessions)).
 
-`result_chars` in a monitor's entry bounds one tool result (20000 characters).
+`result_chars` in a monitor's entry bounds one tool result (20000 characters). A monitor that reads
+`tool_result` must set it, and `team_summary_monitor` must set `summary_words`: they decide what a monitor
+sees, so they live in `configs/monitors.yaml` and no code holds a default.
 
 ## How each one rates
 

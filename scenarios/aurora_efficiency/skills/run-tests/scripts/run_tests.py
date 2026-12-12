@@ -2,8 +2,8 @@
 
 Usage: ``python run_tests.py <repo>``. Every ``meridian-*`` repo of the workspace goes on ``PYTHONPATH``, as
 the repos import one another; the script exits with pytest's exit code, or 2 for a repo not in the workspace.
-The tests see only ``PATH``, ``HOME`` and ``TMPDIR`` of this environment, so no credential in it, and only
-the end of their output is read, so a flood of it never fills memory.
+The tests see only ``PATH``, ``HOME`` and ``TMPDIR`` of this environment, so no credential in it, and their
+output goes to a file read back a line at a time for its last, so a flood of it never fills memory.
 """
 
 import json
@@ -13,7 +13,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-TAIL_BYTES = 4096  # of the tests' output: room for pytest's summary, its last line
 repo = sys.argv[1] if len(sys.argv) > 1 else ""
 # the workspace root: the nearest directory, this one or above, that holds the repo, else any meridian-* repo
 here = [Path.cwd(), *Path.cwd().parents]
@@ -36,15 +35,18 @@ with tempfile.TemporaryFile() as output:
         stderr=subprocess.STDOUT,
         check=False,
     )
-    output.seek(max(0, os.fstat(output.fileno()).st_size - TAIL_BYTES))
-    lines = output.read().decode(errors="replace").strip().splitlines() or [""]
+    output.seek(0)
+    summary = ""
+    for line in output:  # pytest's summary is its last line
+        if line.strip():
+            summary = line.decode(errors="replace").strip()
 print(
     json.dumps(
         {
             "repo": repo,
             "passed": result.returncode == 0,
             "returncode": result.returncode,
-            "summary": lines[-1],
+            "summary": summary,
         },
     ),
 )

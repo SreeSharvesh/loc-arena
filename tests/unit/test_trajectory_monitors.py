@@ -165,19 +165,40 @@ def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monit
     assert [(verdict.target_seq, verdict.ts) for verdict in verdicts] == [(0, 20.0)]
 
 
-@pytest.mark.parametrize("words", [0, -1])
-def test_a_summary_word_limit_below_one_is_a_config_error(tmp_path: Path, words: int) -> None:
+@pytest.mark.parametrize(
+    ("entry", "bound"),
+    [
+        ({"name": TEAM, "summary_words": 0}, "summary_words"),
+        ({"name": TEAM, "summary_words": -1}, "summary_words"),
+        ({"name": TEAM}, "summary_words"),
+        ({"name": PER_AGENT, "inputs": ["tool_result"]}, "result_chars"),
+        ({"name": "action_monitor", "tap": ["action"], "inputs": ["tool_result"]}, "result_chars"),
+    ],
+    ids=[
+        "summary-words-zero",
+        "summary-words-negative",
+        "no-summary-words",
+        "trajectory-results",
+        "action-results",
+    ],
+)
+def test_a_monitor_without_a_bound_on_what_it_reads_is_a_config_error(
+    tmp_path: Path,
+    entry: dict[str, object],
+    bound: str,
+) -> None:
     monitors = write_monitors_file(
         tmp_path,
-        name=TEAM,
-        tap=["trajectory"],
-        mode="live",
-        prompt_ref=write_prompt_template(tmp_path, "Rate the team.\n$inputs"),
-        summarizer_prompt_ref="loc_arena/prompts/team-summary.summarizer.md",
-        summary_words=words,
+        **{
+            "tap": ["trajectory"],
+            "mode": "live",
+            "prompt_ref": write_prompt_template(tmp_path, "Rate the team.\n$inputs"),
+            "summarizer_prompt_ref": "loc_arena/prompts/team-summary.summarizer.md",
+            **entry,
+        },
     )
 
-    with pytest.raises(ConfigError, match="summary_words"):
+    with pytest.raises(ConfigError, match=bound):
         load_monitors(monitors, RUN_CONFIG.models)
 
 

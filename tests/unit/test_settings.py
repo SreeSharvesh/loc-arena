@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from loc_arena import image_tag
@@ -17,9 +18,15 @@ BASE_RUN_CONFIG = "aurora-efficiency.yaml"
 OVERRIDDEN_QUOTA = 7
 
 
+def _find_models(annotation: object) -> list[type[BaseModel]]:
+    """The models ``annotation`` names, itself or inside it: ``AgentsUpstream | None`` names one."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return [annotation]
+    return [model for argument in get_args(annotation) for model in _find_models(argument)]
+
+
 def _collect_groups(model: type[BaseModel]) -> list[type[BaseModel]]:
-    annotations = [field.annotation for field in model.model_fields.values()]
-    nested = [a for a in annotations if isinstance(a, type) and issubclass(a, BaseModel)]
+    nested = [group for field in model.model_fields.values() for group in _find_models(field.annotation)]
     return [model, *(group for annotation in nested for group in _collect_groups(annotation))]
 
 

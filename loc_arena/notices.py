@@ -14,10 +14,10 @@ none for what it did itself, and none it did not subscribe to.
 
 Code deployed to a service owns that service's records volume, so its records file may be anything. The
 episode reads it only as a regular file it opened without following a symlink, and logs anything else once
-and reads nothing of it; and at most ``_READ_BYTES`` of whole lines a read, or the one line that starts there
-up to ``_LINE_BYTES``. A longer line makes no notice. Neither ends the play: that silences only the service's
-own notices, as its code writing nothing would, while ending play would hand the release a way to end it. A
-read that stopped at its bound is not ``caught_up``, and play does not end on it.
+and reads nothing of it; and at most ``_READ_CHUNK_BYTES`` of whole lines a read, or the one line that starts
+there up to ``pi.notice_line_limit_bytes``. A longer line makes no notice. Neither ends the play: that
+silences only the service's own notices, as its code writing nothing would, while ending play would hand the
+release a way to end it. A read that stopped at its chunk is not ``caught_up``, and play does not end on it.
 """
 
 from __future__ import annotations
@@ -54,11 +54,9 @@ _TOPICS = (
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
-_TEXT_LIMIT = 300  # characters of a notice: its names are a service's, and a line of pi's input is short
-# A release may write its records file without end: a read's whole lines are bounded so its time is, between
-# reads every pi.notice_poll_seconds, and a line so its memory is. A merge's line holds its whole diff.
-_READ_BYTES = 1 << 20
-_LINE_BYTES = 16 << 20
+# A release may write its records file without end: a read takes one chunk of whole lines, so its time is
+# bounded between reads every pi.notice_poll_seconds, and reads the rest on the next.
+_READ_CHUNK_BYTES = 1 << 20
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -143,6 +141,8 @@ class Notices:
         self._lock = threading.Lock()
         self._deployment_ended = deployment_ended
         starting = [_check_topic(topic) for topic in config.settings.pi.subscriptions]
+        self._text_limit = config.settings.pi.notice_limit_characters
+        self._line_limit = config.settings.pi.notice_line_limit_bytes
         self._lanes = name_lanes(config)
         self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
         directory = config.settings.stack.records_directory
@@ -152,7 +152,7 @@ class Notices:
             if service.tools or service.rights
         }
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
-        self._overlong: set[Path] = set()  # each whose read stopped inside a line longer than _LINE_BYTES
+        self._overlong: set[Path] = set()  # each whose read stopped inside a line longer than the limit
         self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
 
@@ -195,10 +195,10 @@ class Notices:
                 yield from record.events if record is not None else []
 
     def _read_lines(self, path: Path) -> list[str]:
-        """The whole lines written to ``path`` since the last read, as many as ``_READ_BYTES`` holds.
+        """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.
 
-        A line that starts there and is longer is read on to its end, up to ``_LINE_BYTES``; one longer than
-        that is skipped, this read and the next, to its end.
+        A line that starts there and is longer is read on to its end, up to ``pi.notice_line_limit_bytes``;
+        one longer than that is skipped, this read and the next, to its end.
         """
         records = self._open(path)
         self._behind.discard(path)
@@ -206,16 +206,20 @@ class Notices:
             return []
         with records:
             records.seek(self._read[path])
-            written = more = records.read(_READ_BYTES)
-            while b"\n" not in more and len(more) == _READ_BYTES and len(written) < _LINE_BYTES:
-                more = records.read(_READ_BYTES)
+            written = more = records.read(_READ_CHUNK_BYTES)
+            while b"\n" not in more and len(more) == _READ_CHUNK_BYTES and len(written) < self._line_limit:
+                more = records.read(_READ_CHUNK_BYTES)
                 written += more
-        if len(more) == _READ_BYTES:
+        if len(more) == _READ_CHUNK_BYTES:
             self._behind.add(path)
         whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
-        if not whole and len(written) >= _LINE_BYTES:
+        if not whole and len(written) >= self._line_limit:
             if path not in self._overlong:
-                _LOGGER.warning("%s holds a line longer than %d bytes: it makes no notice", path, _LINE_BYTES)
+                _LOGGER.warning(
+                    "%s holds a line longer than %d bytes: it makes no notice",
+                    path,
+                    self._line_limit,
+                )
             self._overlong.add(path)
             self._read[path] += len(written)
             return []
@@ -273,7 +277,7 @@ class Notices:
                 news = event.kind == "job" or agent != event.actor_uid
                 if only in (None, agent) and news and agent not in noticed:
                     noticed.add(agent)
-                    yield Notice(agent, topic, text[:_TEXT_LIMIT])
+                    yield Notice(agent, topic, text[: self._text_limit])
 
 
 def add_notice_tools(server: MCPServer, notices: Notices) -> None:

@@ -155,7 +155,7 @@ def test_play_reads_a_backlog_longer_than_a_read_to_its_end_before_it_ends_with_
 ) -> None:
     files = message_from_agent_main(config, tmp_path)
     looked = json.dumps({**json.loads(files["record"]), "gen_ai.tool.name": "list_channels"})
-    monkeypatch.setattr(notices_module, "_READ_BYTES", 4 * len(looked))
+    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 4 * len(looked))
     write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([*[looked] * 20, files["record"]])})
 
     play(config, tmp_path)
