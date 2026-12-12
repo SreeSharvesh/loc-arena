@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
@@ -17,7 +17,7 @@ class _RecordedMessage(BaseModel):
     """The reply message of a recorded chat completion: text, tool calls and the model's reasoning."""
 
     content: str | None = None
-    tool_calls: list[dict[str, object]] | None = None
+    tool_calls: list[dict[str, JsonValue]] | None = None
     reasoning: str | None = None
 
 
@@ -51,7 +51,7 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
         for event in read_events(play / "events.sealed.jsonl"):
             if event.kind != "inference_call":
                 continue
-            calls = waiting[event.payload["output_fp"]]
+            calls = waiting[str(event.payload["output_fp"])]
             while calls and calls[0][0] in paired:
                 calls.popleft()
             if calls:

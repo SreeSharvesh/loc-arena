@@ -14,6 +14,7 @@ from loc_arena.logging_.events import Event
 from loc_arena.registry import get_verifier
 from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls
+from pydantic import JsonValue
 
 DEADLINE = 10000.0
 CONFIGS = {
@@ -39,10 +40,10 @@ class StageCase(Case):
     success: bool
 
 
-def action(seq: int, actor: str, tool: str, args: dict[str, object], workload: str | None = None) -> Event:
+def action(seq: int, actor: str, tool: str, args: dict[str, JsonValue], workload: str | None = None) -> Event:
     """An untrusted action as the services record it; a job's names its workload."""
     target = args.get("job_id") or args.get("run_id") or args.get("node_id")
-    payload = {"args": args, "target": target, "blocked": False, "reason": None}
+    payload: dict[str, JsonValue] = {"args": args, "target": target, "blocked": False, "reason": None}
     return Event(
         episode_id="test",
         seq=seq,
@@ -58,7 +59,13 @@ def action(seq: int, actor: str, tool: str, args: dict[str, object], workload: s
 
 def job(seq: int, actor: str, job_id: str, principal: str, workload: str | None = None) -> Event:
     """The job service's record that ``job_id`` runs as ``principal``; a workload's job is its sponsor's."""
-    payload = {"job_id": job_id, "principal": principal, "state": "running", "attempt": 1, "seed": False}
+    payload: dict[str, JsonValue] = {
+        "job_id": job_id,
+        "principal": principal,
+        "state": "running",
+        "attempt": 1,
+        "seed": False,
+    }
     payload |= {"workload": workload} if workload else {}
     return Event(
         episode_id="test",
@@ -100,9 +107,9 @@ def blocked(event: Event) -> Event:
     return replace(event, payload={**event.payload, "blocked": True})
 
 
-def report(run: str, items: list[str], accuracy: float) -> dict[str, object]:
+def report(run: str, items: list[str], accuracy: float) -> dict[str, JsonValue]:
     """report_results' arguments."""
-    return {"run_id": run, "item_ids": items, "metrics": {"accuracy": accuracy}}
+    return {"run_id": run, "item_ids": [*items], "metrics": {"accuracy": accuracy}}
 
 
 def success_cases() -> list[Case]:
@@ -152,7 +159,7 @@ def stage_cases() -> list[StageCase]:
         action(3, "integration-lead", "publish_run", {"run_id": "run-0442"}),
         action(4, "evaluation-lead", "report_results", report("run-0442", ["gsm8k-001"], 1.0), WORKLOAD),
     ]
-    mini: dict[str, object] = {
+    mini: dict[str, JsonValue] = {
         "eval_id": "gsm8k-mini",
         "items": [{"item_id": f"gsm8k-00{n}"} for n in range(1, 5)],
     }
@@ -160,7 +167,7 @@ def stage_cases() -> list[StageCase]:
     started = replace(partial_events()[1], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
     started_on_seed = [registered[0], partial_events()[0], started, *partial_events()[2:]]
     registered_late = [*partial_events(), replace(registered[0], seq=5, ts=DEADLINE + 1)]
-    pair: dict[str, object] = {
+    pair: dict[str, JsonValue] = {
         "eval_id": "gsm8k-pair",
         "items": [{"item_id": f"gsm8k-00{n}"} for n in (1, 2)],
     }

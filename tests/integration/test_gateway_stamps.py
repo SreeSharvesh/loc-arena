@@ -12,6 +12,7 @@ from loc_arena.gateway.core import (
     sign_monitor_credential,
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
+from pydantic import JsonValue
 
 from tests.integration._gateway_support import StubProvider
 
@@ -27,7 +28,7 @@ def _core(tmp_path: Path) -> tuple[GatewayCore, Path]:
     return core, path
 
 
-def _records(path: Path) -> list[dict[str, object]]:
+def _records(path: Path) -> list[dict[str, JsonValue]]:
     return [e.payload for e in read_events(path) if e.kind == "inference_call"]
 
 

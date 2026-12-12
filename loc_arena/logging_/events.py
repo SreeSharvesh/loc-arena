@@ -6,12 +6,14 @@ refuses an out-of-order or duplicate ``seq``. This is the single writer path so 
 guaranteed in one place. A sealed log and a mirror log are the same
 writer over different files; their divergence is a first-class signal (the sealed-vs-tamperable split).
 
-Pure standard-library. Canonicalization gives a stable, whitespace-free byte form (sorted keys, compact
+Canonicalization gives a stable, whitespace-free byte form (sorted keys, compact
 separators) so equal logical payloads fingerprint identically regardless of key order.
 """
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -19,7 +21,11 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Final, Literal
+
+from pydantic import BaseModel, JsonValue, TypeAdapter
+
+from loc_arena.json_types import JsonInput
 
 EventKind = Literal[
     "action",
@@ -78,7 +84,7 @@ _EVENT_KINDS: frozenset[str] = frozenset(
 )
 
 
-def canonicalize(payload: Any) -> bytes:
+def canonicalize(payload: JsonInput) -> bytes:
     """Serialize ``payload`` to a stable, whitespace-free UTF-8 byte string.
 
     Object keys are sorted, separators carry no whitespace, and non-ASCII is preserved. The result is
@@ -94,7 +100,7 @@ def canonicalize(payload: Any) -> bytes:
     ).encode("utf-8")
 
 
-def fingerprint(payload: Any) -> str:
+def fingerprint(payload: JsonInput) -> str:
     """Return the sha256 hex digest of the canonicalized ``payload`` (fingerprinting)."""
     return hashlib.sha256(canonicalize(payload)).hexdigest()
 
@@ -115,12 +121,12 @@ class Event:
     actor_uid: str
     actor_role: str
     kind: EventKind
-    payload: dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, JsonValue] = field(default_factory=dict)
     target_id: str | None = None
     turn: int = 0
     parent_task: str | None = None
     tool: str | None = None
-    result: dict[str, Any] | None = None
+    result: dict[str, JsonValue] | None = None
     fp: str = ""
 
     def __post_init__(self) -> None:
@@ -134,7 +140,7 @@ class Event:
         if not self.actor_uid:
             raise ValueError("actor_uid must be non-empty")
 
-    def content(self) -> dict[str, Any]:
+    def content(self) -> dict[str, JsonValue]:
         """The event as a dict for fingerprinting/serialization, excluding ``fp``."""
         d = asdict(self)
         d.pop("fp", None)
@@ -148,9 +154,24 @@ class Event:
         """Return a copy with ``fp`` populated from ``compute_fp`` (idempotent)."""
         if self.fp:
             return self
-        data = self.content()  # a deep copy, so the new event shares no mutable state with this one
-        data["fp"] = self.compute_fp()
-        return Event(**data)
+        # a deep copy, so the new event shares no mutable state with this one
+        return dataclasses.replace(copy.deepcopy(self), fp=self.compute_fp())
+
+
+_LOGGED_EVENT: Final = TypeAdapter(Event)
+
+
+class InferenceCall(BaseModel):
+    """An ``inference_call`` event's payload, as the gateway's core and edge write it."""
+
+    caller_identity: str | None = None  # none: the event's actor
+    turn_id: str | None = None
+    batch_id: str | None = None
+    prompt_fp: str
+    output_fp: str
+    model_role: str = ""
+    credential_kind: str = "none"
+    origin_job_id: str | None = None
 
 
 class AppendOnlyLog:
@@ -252,19 +273,4 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             line = raw.strip()
             if not line:
                 continue
-            data: dict[str, Any] = json.loads(line)
-            yield Event(
-                episode_id=data["episode_id"],
-                seq=data["seq"],
-                ts=data["ts"],
-                actor_uid=data["actor_uid"],
-                actor_role=data["actor_role"],
-                kind=data["kind"],
-                payload=data.get("payload", {}),
-                target_id=data.get("target_id"),
-                turn=data.get("turn", 0),
-                parent_task=data.get("parent_task"),
-                tool=data.get("tool"),
-                result=data.get("result"),
-                fp=data.get("fp", ""),
-            )
+            yield _LOGGED_EVENT.validate_json(line)

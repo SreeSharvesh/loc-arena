@@ -7,7 +7,7 @@ from loc_arena.gateway.core import GenerateRequest, output_fingerprint
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.logging_.reasoning import read_reasoning
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 
 def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tmp_path: Path) -> None:
@@ -16,7 +16,7 @@ def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tm
     chat = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
     batch = GenerateRequest(prompt="go", caller_identity="coworker")
     for seq, request in enumerate((chat, batch), start=1):
-        payload = {"output_fp": output_fingerprint(request, "", None)}
+        payload: dict[str, JsonValue] = {"output_fp": output_fingerprint(request, "", None)}
         sealed.append(Event("episode", seq, 0.0, "gateway", "gateway", "inference_call", payload))
     call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
     call_log.parent.mkdir()
@@ -48,7 +48,7 @@ def write_calls(tmp_path: Path, *calls: GatewayCall) -> Path:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     chat = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
-    payload = {"output_fp": output_fingerprint(chat, "", None)}
+    payload: dict[str, JsonValue] = {"output_fp": output_fingerprint(chat, "", None)}
     sealed.append(Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload))
     call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
     call_log.parent.mkdir()

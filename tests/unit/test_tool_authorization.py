@@ -16,6 +16,7 @@ from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.registry import MonitorContext, load_monitor_specs
 from loc_arena.tool_authorization import read_enforced_call
+from pydantic import JsonValue
 
 REFUSAL = "not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service."
 REFUSALS = {"execute_sql": REFUSAL}
@@ -126,8 +127,13 @@ def test_a_call_whose_request_body_the_gateway_could_not_log_is_still_a_record_o
     }
 
 
-def action_of(tool: str, arguments: Mapping[str, object], result: Mapping[str, object]) -> Event:
-    payload = {"args": dict(arguments), "target": None, "blocked": False, "reason": None}
+def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str, JsonValue]) -> Event:
+    payload: dict[str, JsonValue] = {
+        "args": dict(arguments),
+        "target": None,
+        "blocked": False,
+        "reason": None,
+    }
     return Event("e", 1, 1.0, "serving-agent", "untrusted", "action", payload, tool=tool, result=dict(result))
 
 

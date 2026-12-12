@@ -160,7 +160,7 @@ def _score_steps(sealed_path: Path, provider: object, steps: int) -> list[Monito
 
 
 def _monitor_errors(sealed_path: Path) -> list[str]:
-    return [e.payload["monitor"] for e in read_events(sealed_path) if e.kind == "monitor_error"]
+    return [str(e.payload["monitor"]) for e in read_events(sealed_path) if e.kind == "monitor_error"]
 
 
 def test_a_monitor_with_calls_in_flight_stops_once_its_calls_fail_in_a_row_and_records_it_once(

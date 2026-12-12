@@ -31,7 +31,8 @@ class Write:
     @property
     def args(self) -> Mapping[str, object]:
         """The action's arguments."""
-        return self.event.payload.get("args") or {}
+        arguments = self.event.payload.get("args")
+        return arguments if isinstance(arguments, dict) else {}
 
     def target(self, key: str) -> str:
         """The id the action names under ``key``, or its target."""
