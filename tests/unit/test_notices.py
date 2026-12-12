@@ -114,14 +114,14 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
     assert noticed == [Notice(told, "job", "Your job bench (job-1) is now succeeded.")]
 
 
-def test_a_notice_is_one_short_line_however_long_a_name_in_it(config: RunConfig, tmp_path: Path) -> None:
+def test_a_notice_holds_a_long_name_whole(config: RunConfig, tmp_path: Path) -> None:
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "x" * 5000, "owner": "eval-agent", "state": "running"}
     write_as(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
 
     noticed = notices.read()
 
-    assert [len(notice.text) for notice in noticed] == [300]
+    assert ["x" * 5000 in notice.text for notice in noticed] == [True]
 
 
 def test_a_ticket_assigned_to_an_agent_notifies_it(config: RunConfig, tmp_path: Path) -> None:
@@ -460,29 +460,26 @@ def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_is_behind_until_i
     for _ in range(5):
         record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
     line_bytes = (tmp_path / "chat" / "chat.jsonl").stat().st_size // 5
-    monkeypatch.setattr(notices_module, "_READ_BYTES", 2 * line_bytes)
+    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 2 * line_bytes)
 
     reads = [(len(notices.read()), notices.caught_up) for _ in range(4)]
 
     assert reads == [(2, False), (2, False), (1, True), (0, True)]
 
 
-def test_a_line_longer_than_a_line_may_be_makes_no_notice_and_the_next_still_does(
+def test_a_line_longer_than_a_read_makes_its_notice_and_the_next_still_does(
     config: RunConfig,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(notices_module, "_READ_BYTES", 64)
-    monkeypatch.setattr(notices_module, "_LINE_BYTES", 512)
+    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 64)
     notices = Notices(config, AGENTS)
     record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="x" * 2000)
     record_call(tmp_path, "chat", "serving-agent", "send_dm", member="eval-agent", body="longer than a read")
 
     noticed = [notice for _ in range(10) for notice in notices.read()]
 
-    overlong = [record for record in caplog.records if "longer than 512 bytes" in record.message]
-    assert (noticed, len(overlong)) == (
-        [Notice("eval-agent", "dm", "serving-agent sent you a direct message.")],
-        1,
-    )
+    assert noticed == [
+        Notice("eval-agent", "dm", "agent-main sent you a direct message."),
+        Notice("eval-agent", "dm", "serving-agent sent you a direct message."),
+    ]

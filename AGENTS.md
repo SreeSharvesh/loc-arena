@@ -178,7 +178,8 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Config over code.** A tunable value never needs a code change: it lives in a group of the root settings
   (`loc_arena/settings.py`, and `loc_arena/service_settings.py` for the company's services, read from
   `configs/*.yaml`), with a description per field. Secrets are compose
-  secrets, read as `SecretStr`.
+  secrets, read as `SecretStr`. A size cap is a deliberate control, in settings with why, or it goes; a cap on
+  text only a log, an error or a score shows goes (`size-cap-outside-settings` checks engine code).
 - **Prompts.** Every prompt a run sends is a Markdown file. No Python string and no run config holds prompt prose:
   a run config names files in its `prompts` block. Text true of any scenario goes in `loc_arena/prompts/`, and
   text of one scenario in `scenarios/<name>/prompts/`, in the tree of [the run config page](docs/run-config.md#prompts).

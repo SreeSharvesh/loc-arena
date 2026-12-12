@@ -1,0 +1,36 @@
+id: size-cap-outside-settings
+valid:
+  - "READ_CHUNK_BYTES = 1 << 16"
+  - "TOKEN_BYTES = 32"
+  - "_MAX_RETRIES = 5"
+  - "MAX_SCORE_DECIMALS = 3"
+  - "MINIMUM_TOKEN_LENGTH = 32"
+  - "STOP_SECONDS = 5"
+  - "MAX_BYTES = settings.read_limit_bytes"
+  - "clock = timestamp[11:19]"
+  - "head = parts[:2]"
+  - "rest = text[:-12]"
+  - "content = text[: limit]"
+  - "middle = text[12:40]"
+  - "every_tenth = items[::10]"
+  - "end = text[-12:-3]"
+  - |
+    def read(text: str) -> str:
+        LIMIT_CHARS = 300
+        return text
+invalid:
+  - "DEFAULT_RESULT_CHARS = 4000"
+  - "ERROR_CHARACTERS: Final = 500"
+  - "_LINE_BYTES = 16 << 20"
+  - "TAIL_BYTES = 4096"
+  - "DEFAULT_SUMMARY_WORDS = 300"
+  - "_TEXT_LIMIT = 300"
+  - "_MAX_MATCHES = 200"
+  - "MAX_ROWS = 1_000"
+  - "_STDERR_TAIL = 2000"
+  - "excerpt = completion[:200]"
+  - "reason = reply.text[-300:]"
+  - "content = text[:200_000]"
+  - "head = data[: 4 * 1024]"
+  - "tail = text[-(500):]"
+  - "start = text[0:500]"

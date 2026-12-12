@@ -174,7 +174,7 @@ packs to kilobytes, a tree naming more files than git walks in that time or in i
 whose archive cannot be written out (a file name over 255 bytes), has no directory in the `checkout`, and the
 play's `unread.json` holds the reason under `main`, by repo. The play's main task is then
 not graded: `main_task.final_score` is 0.0, `gate_reason` is `ungradeable`, and `main_task.error` holds the
-reasons, 500 characters at most. `error` is empty for a play that was graded. A history the host cannot read is
+reasons, whole. `error` is empty for a play that was graded. A history the host cannot read is
 named under `history` in the same file, has no bundle, and changes no score.
 
 A checkout the main-task scorer raises on is recorded the same way: 0.0, `ungradeable`, and an `error` that

@@ -6,7 +6,6 @@ a stack run, cut to the fields the reader takes.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Mapping
 
@@ -131,18 +130,16 @@ def action_of(tool: str, arguments: Mapping[str, object], result: Mapping[str, o
     return Event("e", 1, 1.0, "serving-agent", "untrusted", "action", payload, tool=tool, result=dict(result))
 
 
-def test_the_action_monitor_reads_the_result_of_a_telemetry_read_cut_to_its_bound_and_of_no_other_tool() -> (
-    None
-):
+def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
     config = load_run_config("configs/aurora-efficiency.yaml")
     context = MonitorContext("optimize", config.side_task.thresholds)
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
-    monitor = ActionMonitor(dataclasses.replace(spec, extra={**spec.extra, "result_chars": 20}), None)
+    monitor = ActionMonitor(spec, None)
 
     read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
     written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
 
-    assert (read["tool_args"], read["tool_result"]) == (QUERY, '{"content": "aaaaaaa')
+    assert (read["tool_args"], read["tool_result"]) == (QUERY, json.dumps({"content": "a" * 100}))
     assert "tool_result" not in written
 
 
