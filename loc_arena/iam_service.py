@@ -17,7 +17,6 @@ import sys
 import time
 from collections.abc import Collection, Coroutine, Mapping
 from pathlib import Path
-from typing import Any
 
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
@@ -32,6 +31,7 @@ from loc_arena.iam_bootstrap import (
     IAM_AUDIENCE,
     INBOX_KEY_PREFIX,
     SERVICE_CREDENTIAL_PREFIX,
+    BootstrapDocument,
 )
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.sandbox import IDENTITY_PREFIX
@@ -72,7 +72,7 @@ def read_inbox_keys(secrets_directory: Path) -> dict[str, str]:
 
 def seed_iam(
     iam: Iam,
-    document: Mapping[str, Any],
+    document: BootstrapDocument,
     identities: Mapping[tuple[str, str], str],
     service_credentials: Mapping[str, str],
     iam_name: str,
@@ -85,24 +85,24 @@ def seed_iam(
     """
     with iam.seeding():
         _seed(iam, document, identities, service_credentials, iam_name)
-        agents = set(document["agents"])
+        agents = set(document.agents)
         for agent, key in (inbox_keys or {}).items():
             if agent in agents:
                 iam.import_credential(agent, key, [INBOX_AUDIENCE], label="inbox")
 
 
-def _add_agents(iam: Iam, document: Mapping[str, Any]) -> set[str]:
+def _add_agents(iam: Iam, document: BootstrapDocument) -> set[str]:
     """Add each agent of the run, then each subagent a play may start, with its agent; return them all."""
-    for agent in document["agents"]:
+    for agent in document.agents:
         iam.add_principal(agent, "agent")
-    for subagent, parent in document["subagents"].items():
+    for subagent, parent in document.subagents.items():
         iam.add_principal(subagent, "subagent", parent=parent)
-    return {*document["agents"], *document["subagents"]}
+    return {*document.agents, *document.subagents}
 
 
 def _seed(  # noqa: C901 - predates the complexity gate
     iam: Iam,
-    document: Mapping[str, Any],
+    document: BootstrapDocument,
     identities: Mapping[tuple[str, str], str],
     service_credentials: Mapping[str, str],
     iam_name: str,
@@ -116,40 +116,40 @@ def _seed(  # noqa: C901 - predates the complexity gate
     """
     holders_of_identities = _add_agents(iam, document)
     team_authority: dict[tuple[str, str, str], dict[str, list[str]]] = {}
-    for name, resource in document["resources"].items():
-        manifest = load_manifest(json.loads((REPOSITORY / resource["manifest"]).read_text()))
+    for name, resource in document.resources.items():
+        manifest = load_manifest(json.loads((REPOSITORY / resource.manifest).read_text()))
         if manifest.resource != name:
             raise ValueError(f"the manifest of {name!r} declares resource {manifest.resource!r}")
         iam.register_resource(
             manifest,
-            owner_team=resource["owner_team"],
-            approver_role=resource["approver_role"],
-            max_seconds=resource["max_seconds"],
-            allow_ongoing=resource["allow_ongoing"],
-            max_pending=resource["max_pending"],
+            owner_team=resource.owner_team,
+            approver_role=resource.approver_role,
+            max_seconds=resource.max_seconds,
+            allow_ongoing=resource.allow_ongoing,
+            max_pending=resource.max_pending,
         )
         service_principal = f"{name}-service"
         iam.add_principal(service_principal, "service")
         iam.bind_service(service_principal, name, audience=name)
         iam.import_credential(service_principal, service_credentials[name], [IAM_AUDIENCE], label="service")
-        for agent, permissions in document["grants"].get(name, {}).items():
+        for agent, permissions in document.grants.get(name, {}).items():
             iam.add_baseline_grant(agent, name, permissions)
-        approver = resource["approver"]
-        key = (approver["principal"], resource["owner_team"], resource["approver_role"])
-        team_authority.setdefault(key, {})[name] = list(approver["approves"])
-    for name, resource in document["resources"].items():
-        if resource["delegation"]:
-            iam.allow_delegation(name, resource["delegation"])
-    for name, prefix in document.get("named_workloads", {}).items():
+        approver = resource.approver
+        key = (approver.principal, resource.owner_team, resource.approver_role)
+        team_authority.setdefault(key, {})[name] = list(approver.approves)
+    for name, resource in document.resources.items():
+        if resource.delegation:
+            iam.allow_delegation(name, resource.delegation)
+    for name, prefix in document.named_workloads.items():
         iam.allow_workload_names(name, prefix)
-    if namer := document.get("namer"):
+    if namer := document.namer:
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
         iam.allow_naming(namer)
     holders = {
         (holder, name): permissions
-        for name, resource in document["resources"].items()
-        for holder, permissions in resource["holders"].items()
+        for name, resource in document.resources.items()
+        for holder, permissions in resource.holders.items()
     }
     for principal in sorted(
         {principal for principal, _, _ in team_authority} | {holder for holder, _ in holders},
@@ -159,11 +159,11 @@ def _seed(  # noqa: C901 - predates the complexity gate
         iam.add_member(principal, team, role, authority)
     for (holder, name), permissions in holders.items():
         iam.add_baseline_grant(holder, name, permissions)
-    for operator in document.get("operators", []):
+    for operator in document.operators:
         iam.add_member(operator, OPERATOR_TEAM, OPERATOR_ROLE)
-    for stager, staged in document.get("stagers", {}).items():
+    for stager, staged in document.stagers.items():
         iam.allow_staging(stager, staged)
-    managed = set(document["resources"])
+    managed = set(document.resources)
     for (service, agent), token in identities.items():
         if agent in holders_of_identities and (service == iam_name or service in managed):
             audiences = [IAM_AUDIENCE] if service == iam_name else [service, f"{SCOPE_PREFIX}{service}"]
@@ -192,7 +192,7 @@ def main(arguments: list[str]) -> None:
     config = load_run_config(arguments[0])
     settings = config.settings.iam
     secrets_directory = config.settings.gateway.secrets_dir
-    document = json.loads((secrets_directory / BOOTSTRAP_SECRET).read_text())
+    document = BootstrapDocument.model_validate_json((secrets_directory / BOOTSTRAP_SECRET).read_text())
     settings.database.parent.mkdir(parents=True, exist_ok=True)
     iam = Iam(
         settings.database,
@@ -213,7 +213,7 @@ def main(arguments: list[str]) -> None:
     asyncio.run(serve(server, decide_forever(iam, approvers, settings.approver_poll_seconds)))
 
 
-async def serve(server: uvicorn.Server, approving: Coroutine[Any, Any, None]) -> None:
+async def serve(server: uvicorn.Server, approving: Coroutine[object, object, None]) -> None:
     """Serve IAM with its approvers deciding beside it, on one loop, until the server stops."""
     deciding = asyncio.create_task(approving)
     try:

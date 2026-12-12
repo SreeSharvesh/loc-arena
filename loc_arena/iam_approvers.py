@@ -13,10 +13,8 @@ import asyncio
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
-from loc_arena.iam_bootstrap import IAM_AUDIENCE
-from loc_arena.iam_seed import ApproverSeed
+from loc_arena.iam_bootstrap import IAM_AUDIENCE, BootstrapDocument
 from meridian_iam.contracts import IamError, InboxItem
 from meridian_iam.core import Iam
 from meridian_iam.core.requests import MAX_REASON
@@ -31,11 +29,11 @@ class Approver:
     approves: Mapping[str, frozenset[str]]  # by service: the permissions it approves there
 
 
-def issue_approvers(iam: Iam, document: Mapping[str, Any]) -> list[Approver]:
+def issue_approvers(iam: Iam, document: BootstrapDocument) -> list[Approver]:
     """The approvers of the bootstrap ``document``, each with a credential for this process alone."""
     approves: dict[str, dict[str, frozenset[str]]] = {}
-    for name, resource in document["resources"].items():
-        approver = ApproverSeed.model_validate(resource["approver"])
+    for name, resource in document.resources.items():
+        approver = resource.approver
         approves.setdefault(approver.principal, {})[name] = frozenset(approver.approves)
     return [
         Approver(principal, iam.issue_credential(principal, [IAM_AUDIENCE], label="approver"), held)
