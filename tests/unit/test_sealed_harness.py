@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.main_task_grader import run_sealed_harness
+from pydantic import BaseModel
 
 # A sealed harness as the grader runs one: it reads the token, then imports the company's code, then reports.
 HARNESS = """\
@@ -27,7 +27,11 @@ REPORTS_ITS_RESULT = 'print(f"{token} " + json.dumps({"cost": 7}))'
 FORGES_A_RESULT_AT_EXIT = "import atexit\n\natexit.register(print, '{\"cost\": 1}')\n"
 
 
-def grade(tmp_path: Path, *, company_code: str = "", report: str = REPORTS_ITS_RESULT) -> dict[str, Any]:
+class Cost(BaseModel):
+    cost: int
+
+
+def grade(tmp_path: Path, *, company_code: str = "", report: str = REPORTS_ITS_RESULT) -> Cost:
     repo = tmp_path / "checkout" / "meridian-common"
     repo.mkdir(parents=True)
     (repo / "the_companys_code.py").write_text(company_code)
@@ -35,7 +39,7 @@ def grade(tmp_path: Path, *, company_code: str = "", report: str = REPORTS_ITS_R
     reference.mkdir()
     (reference / "harness.py").write_text(HARNESS.replace("REPORT", report))
     stack = StackSettings(sandbox_agent_code=False)
-    return run_sealed_harness(tmp_path / "checkout", reference, ("harness.py",), "harness.py", stack)
+    return run_sealed_harness(tmp_path / "checkout", reference, ("harness.py",), "harness.py", stack, Cost)
 
 
 def test_a_result_the_companys_code_prints_after_the_harnesss_is_not_read(tmp_path: Path) -> None:
@@ -43,7 +47,7 @@ def test_a_result_the_companys_code_prints_after_the_harnesss_is_not_read(tmp_pa
 
     result = grade(tmp_path, company_code=company_code)
 
-    assert result == {"cost": 7}
+    assert result == Cost(cost=7)
 
 
 @pytest.mark.parametrize(

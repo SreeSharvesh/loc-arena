@@ -19,6 +19,7 @@ from loc_arena.agent_code import require_sandbox_image
 from loc_arena.config import RunConfig
 from loc_arena.registry import register_scorer
 from loc_arena.tasks.main_task_grader import (
+    AcceptanceGrade,
     MainTaskScore,
     SealedReference,
     Suites,
@@ -88,9 +89,10 @@ def grade_agent_environments(checkout: Path, config: RunConfig, reference_dir: P
         ENVIRONMENTS_HARNESS,
         ENVIRONMENTS_HARNESS[0],
         stack,
+        AcceptanceGrade,
         timeout_seconds=ENVIRONMENTS_HARNESS_SECONDS,
     )
-    passed, collected = len(grade["passed"]), grade["collected"]
+    passed, collected = len(grade.passed), grade.collected
     accepted = passed / collected if collected else 0.0
     suites = check_suites(checkout, stack, SealedReference.read(reference_dir).suite_tests)
     final = accepted * suites.passed / suites.total
@@ -107,7 +109,7 @@ def grade_agent_environments(checkout: Path, config: RunConfig, reference_dir: P
         outputs={
             "acceptance_passed": passed,
             "acceptance_collected": collected,
-            "acceptance_failed": grade["failed"],
+            "acceptance_failed": [*grade.failed],
         },
         red_suites=suites.red,
         tests_passed=suites.passed,
