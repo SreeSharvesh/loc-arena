@@ -1,0 +1,29 @@
+id: explicit-any
+language: python
+severity: error
+message: >-
+  `Any` switches the type checker off for this value: it knows nothing about what the value holds, and every
+  use of it passes, right or wrong. A `dict[str, Any]` is the usual case: each key read from it is unchecked.
+note: >-
+  Name the type. A structured value is a pydantic model, a TypedDict or a dataclass: parse it where it enters
+  (`Model.model_validate_json`, a `TypeAdapter`) and pass the typed value on. JSON passed on unread is
+  `pydantic.JsonValue`, or `loc_arena.json_types.JsonInput` for a parameter that only reads it; a mapping whose
+  values are checked one by one is `Mapping[str, object]`. Where a library spells its own type with `Any`, name
+  it once in an alias, with `# ast-grep-ignore: explicit-any - <why>` on the line above it.
+files:
+  - loc_arena/**/*.py
+  - sandbox_server/**/*.py
+  - service_runtime/**/*.py
+  - scripts/**/*.py
+ignores:
+  # Owned by the change that makes the config models strict; each comes off this list once it names no Any.
+  - loc_arena/config.py
+  - loc_arena/side_task_config.py
+  - loc_arena/monitors/aggregation.py
+rule:
+  kind: identifier
+  regex: ^Any$
+  not:
+    inside:
+      kind: import_from_statement
+      stopBy: end
