@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -196,6 +197,24 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
     status = cli.main(["read", str(tmp_path), "--run", "no-such-run"])
 
     assert (status, capsys.readouterr().err.startswith("read: ")) == (1, True)
+
+
+def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_play(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shutil.copytree("configs", tmp_path / "configs")
+    monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
+    (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)
+    run = tmp_path / "configs" / "run.yaml"
+    run.write_text("extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n")
+    played = []
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
+
+    with pytest.raises(ConfigError, match="\nscorng\n"):
+        cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
+
+    assert played == []
 
 
 def test_an_episode_is_refused_outside_a_stack_runs_episode_container(tmp_path: Path) -> None:

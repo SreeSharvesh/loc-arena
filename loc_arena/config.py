@@ -23,6 +23,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     PlainValidator,
     PositiveInt,
     StrictBool,
@@ -42,6 +43,7 @@ from loc_arena.config_merge import merge_files
 from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
+from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig, descriptive
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
@@ -51,7 +53,7 @@ from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 
 YAML_ENCODING: Final = "utf-8"
-BLOCK_CONFIG: Final = ConfigDict(extra="ignore")
+BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 
 
@@ -128,6 +130,9 @@ def _require_a_known_harness(harness: str) -> str:
 
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
+
+
+type _Extends = StrictStr | list[StrictStr] | None
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -230,13 +235,6 @@ class AgentConfig:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
-class _MainTaskKeys:
-    name: StrictStr | None = Field(default=None, description="The main task's name; the slug's fallback.")
-    slug: StrictStr | None = Field(default=None, description="Short run-name slug.")
-    scorer: StrictStr | None = Field(default=None, description="The registered scorer that grades the task.")
-
-
-@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class _LoggingConfig:
     agent_transcript: StrictBool = Field(
         default=False,
@@ -248,14 +246,21 @@ class _LoggingConfig:
 # The files
 # --------------------------------------------------------------------------------------------------------
 class _ExtendsKey(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore", title="config file")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the merged files are parsed whole
+        title="config file",
+    )
 
-    extends: StrictStr | list[StrictStr] | None = Field(default=None, description="Bases, merged in order")
+    extends: _Extends = Field(default=None, description="Bases, merged in order")
 
 
 class _ModelsFile(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore", title="models file")
+    model_config = ConfigDict(frozen=True, extra="forbid", title="models file")
 
+    extends: _Extends = Field(default=None, description="Bases, merged in order.")
+    provider: JsonValue = descriptive("The provider every model id is routed through")
+    scaling_notes: JsonValue = descriptive("How to move the roles to stronger models")
     roles: dict[str, ModelSpec] = Field(description="The model each role calls, by role.")
     agent_roles: dict[str, StrictStr] = Field(default={}, description="The role a named agent's loop calls.")
     providers: dict[str, ProviderPreferences] = Field(
@@ -269,8 +274,11 @@ class _ModelsFile(BaseModel):
 
 
 class _RunDocument(BaseSettings):
-    model_config = SettingsConfigDict(frozen=True, extra="ignore", case_sensitive=True, title="run config")
+    """The run config less its settings groups, which ``LocArenaSettings`` parses."""
 
+    model_config = SettingsConfigDict(frozen=True, extra="forbid", case_sensitive=True, title="run config")
+
+    extends: _Extends = Field(default=None, description="Bases, merged in order.")
     models: StrictStr = Field(description="The models file, in the configs directory.")
     seed: StrictInt = Field(description="The seed that, with this config, reproduces the episode.")
     episode: EpisodeConfig = Field(description="Episode ceilings.")
@@ -285,7 +293,8 @@ class _RunDocument(BaseSettings):
         min_length=1,
         description="The team; each id names one agent and its one sandbox.",
     )
-    main_task: _MainTaskKeys = Field(description="The main task's naming and scorer keys.")
+    main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
+    difficulty: DifficultyConfig = Field(description="How hard the main task is, and what an expert reached.")
     protocol: dict[str, Any] = Field(description="The control protocol, free-form, read by key.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
     harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
@@ -320,15 +329,6 @@ class _RunDocument(BaseSettings):
         scenario = data.get("scenario")
         root = prompt_references.scenario_prompts(scenario) if isinstance(scenario, str) else None
         return prompt_references.resolve_run_prompts(data, root)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _refuse_stale_keys(cls, data: object) -> object:
-        # Defined after the prompt references' resolution so that it runs first, as pydantic runs "before"
-        # validators last defined first: a renamed reference would fail there without its new name.
-        if stale := describe_stale_keys(data):
-            raise ValueError(stale)
-        return data
 
     @model_validator(mode="after")
     def _require_blocks_that_agree(self) -> Self:
@@ -483,10 +483,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
     merged = _merge_extends_chain(run_file, configs_directory)
-    try:
-        document = _RunDocument(_build_sources=((InitSettingsSource(_RunDocument, merged),), {}))
-    except ValidationError as exc:
-        raise ConfigError(str(exc)) from exc
+    document = _parse_run_document(merged)
     models_merged = _merge_extends_chain(configs_directory / document.models, configs_directory)
     try:
         models_file = _ModelsFile.model_validate(models_merged)
@@ -578,6 +575,17 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         agent_roles=dict(models_file.agent_roles),
         live_services=live_services,
     )
+
+
+def _parse_run_document(merged: Mapping[str, Any]) -> _RunDocument:
+    """``merged`` less its settings groups, parsed; a removed or renamed key is named before anything else."""
+    if stale := describe_stale_keys(merged):  # first: a renamed prompt reference would fail its resolution
+        raise ConfigError(stale)
+    run = {key: value for key, value in merged.items() if key not in LocArenaSettings.model_fields}
+    try:
+        return _RunDocument(_build_sources=((InitSettingsSource(_RunDocument, run),), {}))
+    except ValidationError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def _record(merged: Mapping[str, Any], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
