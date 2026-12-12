@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import contextvars
 import threading
+from types import SimpleNamespace
+from typing import Any, cast
 
 import anyio
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
+from mcp.server.context import ServerRequestContext
 from service_runtime.mcp_service import build_app
 from service_runtime.tool_records import (
+    TOOL_CALL,
     ToolRecord,
     record_accepted,
     record_ended,
@@ -73,3 +77,18 @@ def test_work_a_call_started_writes_its_lines_in_the_calls_name_once_the_call_ha
     }
     # Each is dated as its call was made, but the last: when the work ended.
     assert (accepted.time, started.time, done.time > called.time) == (called.time, called.time, True)
+
+
+def test_a_call_whose_client_sent_null_arguments_is_recorded_with_none() -> None:
+    lines: list[str] = []
+    record = tool_call_recorder(lambda: "an-agent", lines.append)
+    params = {"name": "ping", "arguments": None}
+    ctx = SimpleNamespace(method=TOOL_CALL, params=params, request=None, request_id=1)
+
+    async def answer(_: object) -> dict[str, object]:
+        return {"content": [], "structuredContent": {"pong": True}}
+
+    anyio.run(record, cast("ServerRequestContext[Any, Any]", ctx), answer)
+
+    (called,) = (ToolRecord.model_validate_json(line) for line in lines)
+    assert (called.tool, called.arguments, called.result) == ("ping", {}, {"pong": True})

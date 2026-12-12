@@ -4,7 +4,7 @@ severity: error
 message: >-
   A blanket lint or type suppression silences every rule on this line. Name the rule
   (`# noqa: B006 - reason`, `# ty: ignore[invalid-argument-type] - reason`,
-  `# ast-grep-ignore: swallowed-exception - reason`) or fix the finding.
+  `# ast-grep-ignore: fail-soft-handler - reason`) or fix the finding.
 note: >-
   make gates runs ruff and ty with warnings as errors, and an unused `ty: ignore` is itself an error, so a
   named suppression with a reason is the only kind that stays honest as the code changes.

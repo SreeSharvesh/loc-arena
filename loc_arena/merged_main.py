@@ -37,13 +37,14 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO, Annotated, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from service_runtime.archives import write_tree
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.forge_service import SERVICE as FORGE
+from loc_arena.service_records import parse_records
 from loc_arena.tasks.main_task_grader import (
     COMPANY_REPOS,
     ERROR_CHARACTERS,
@@ -130,15 +131,15 @@ def find_last_deployment(record: str) -> ServingDeployment | None:
     The last is the one of the highest number: the deploy service numbers them as they start, whatever order
     they end in. A deployment still in progress has no line that says it serves.
     """
-    serving: list[ServingDeployment] = []
-    for line in record.splitlines():
-        try:
-            call = ToolRecord.model_validate_json(line)
-            if call.tool == DEPLOY_TOOL:
-                serving.append(ServingDeployment.model_validate(call.result))
-        except ValidationError:
-            continue  # a line that is no tool call, or a deployment that was refused, failed or has not ended
+    calls = filter(None, map(ToolRecord.read, parse_records(record.splitlines())))
+    results = (call.result for call in calls if call.tool == DEPLOY_TOOL)
+    serving = [ServingDeployment.model_validate(result) for result in results if _serves(result)]
     return max(serving, key=lambda deployment: deployment.number) if serving else None
+
+
+def _serves(result: dict[str, JsonValue] | None) -> bool:
+    """Whether a deployment's result says it serves: a refused one has none, and the others another state."""
+    return result is not None and result.get("state") == "serving"
 
 
 def run_bounded(
@@ -163,6 +164,7 @@ def run_bounded(
 
         def end() -> None:  # with what it started: docker runs compose as a child, which holds the pipe open
             # One that has ended already has no group to signal, or on macOS one that refuses the signal.
+            # ast-grep-ignore: fail-soft-handler - it has ended
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)
 

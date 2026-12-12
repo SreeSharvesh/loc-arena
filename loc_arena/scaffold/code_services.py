@@ -155,6 +155,7 @@ class CodeServices:
                         matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
                         if len(matches) >= _MAX_MATCHES:
                             return {"matches": matches, "truncated": True}
+            # ast-grep-ignore: fail-soft-handler - a file unreadable or gone is passed over, as grep does
             except OSError:
                 continue
         return {"matches": matches, "truncated": False}

@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
@@ -35,13 +35,10 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
         return {}
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
     for index, line in enumerate(read_call_lines(call_log)):
-        try:
-            call = GatewayCall.model_validate_json(line)
-            if not call.complete or not isinstance(call.response, dict) or not call.response.get("choices"):
-                continue
-            message = _RecordedCompletion.model_validate(call.response).choices[0].message
-        except ValidationError:
+        call = GatewayCall.model_validate_json(line)
+        if not call.complete or not isinstance(call.response, dict) or not call.response.get("choices"):
             continue
+        message = _RecordedCompletion.model_validate(call.response).choices[0].message
         text = message.content or ""
         reply = ProviderResult(text, 0, 0, message.tool_calls or None).assistant_message()
         for output_fp in {fingerprint(reply), *([] if message.tool_calls else [fingerprint(text)])}:

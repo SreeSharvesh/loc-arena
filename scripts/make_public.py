@@ -93,11 +93,8 @@ def verify_public_tree(dest: Path) -> list[str]:
         if path.name == ".env" or (path.suffix == ".env" and path.name != ".env.example"):
             violations.append(f"secret file present: {rel}")
         if path.suffix in (".py", ".md", ".yaml", ".yml", ".txt", ".html", ".cfg", ".toml", ".example"):
-            try:
-                if _SECRET_RE.search(path.read_text(errors="ignore")):
-                    violations.append(f"possible provider key in {rel}")
-            except OSError:
-                continue
+            if _SECRET_RE.search(path.read_text(errors="ignore")):
+                violations.append(f"possible provider key in {rel}")
     return violations
 
 

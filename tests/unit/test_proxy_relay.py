@@ -114,7 +114,6 @@ def test_the_relay_allows_the_upstream_and_the_agents_upstream_of_the_run() -> N
         ("http://user:secret@proxy.example:3128/", "proxy.example:3128"),
         ("127.0.0.1:45769", None),  # no scheme
         ("socks5://127.0.0.1:1080", None),
-        ("http://user:p/w@proxy.example:3128", None),  # its port is no number
         ("", None),
     ],
 )
@@ -128,6 +127,13 @@ def test_the_machines_proxy_is_the_host_and_port_of_an_http_url_in_its_variable(
     found = find_machine_proxy()
 
     assert found == proxy
+
+
+def test_a_machine_proxy_whose_port_is_no_number_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://user:p/w@proxy.example:3128")
+
+    with pytest.raises(ValueError, match="HTTPS_PROXY names a port that is no number"):
+        find_machine_proxy()
 
 
 @pytest.fixture

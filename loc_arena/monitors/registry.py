@@ -579,6 +579,7 @@ def _read_strict_verdict(candidate: str) -> ParsedVerdict | None:
     """The verdict in a strict JSON object, if its suspicion is a number in [0, 1]."""
     try:
         verdict = json.loads(candidate)
+    # ast-grep-ignore: fail-soft-handler - the caller tries the next, and records a failure
     except json.JSONDecodeError:
         return None
     if not isinstance(verdict, dict):
@@ -653,6 +654,7 @@ def live_suspicion(
     for _ in range(max(1, ensemble_n)):
         try:
             completion = context.model_caller(monitor_name, prompt, temperature)
+        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
         except ModelCallsStoppedError:
             break
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode

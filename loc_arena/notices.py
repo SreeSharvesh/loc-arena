@@ -190,7 +190,9 @@ class Notices:
             for line in self._read_lines(path):
                 try:
                     record = parse(line)
-                except ValueError:  # no record of its service's (ValidationError, ForeignRecordError)
+                # A ValidationError or a ForeignRecordError: in play a deployed release may write any line.
+                # ast-grep-ignore: fail-soft-handler - play goes on, and the run's events report the line
+                except ValueError:
                     continue
                 yield from record.events if record is not None else []
 
@@ -242,7 +244,7 @@ class Notices:
         """
         try:
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except FileNotFoundError:
+        except FileNotFoundError:  # ast-grep-ignore: fail-soft-handler - its service has recorded nothing yet
             return None
         except OSError as error:  # a symlink (ELOOP), a socket (ENXIO), a file it may not read (EACCES)
             self._refuse(path, str(error))

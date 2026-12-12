@@ -543,7 +543,8 @@ def _read_prose(completion: str) -> str | None:
     """A reply's text: its message's text beside its tool calls, or the bare text recorded alone."""
     try:
         message = json.loads(completion)
-    except (ValueError, RecursionError):  # not JSON, or nested past what the parser recurses into: prose
+    # Not JSON, or nested past what the parser recurses into: prose.
+    except (ValueError, RecursionError):  # ast-grep-ignore: fail-soft-handler - then it is prose
         message = None
     # the gateway records a reply with tool calls as its message, and any other reply as it came, JSON or not
     envelope = isinstance(message, dict) and message.get("role") == "assistant" and "tool_calls" in message

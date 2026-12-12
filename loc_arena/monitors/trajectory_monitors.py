@@ -193,6 +193,7 @@ class TeamSummaryMonitor(TrajectoryReader):
         prompt = render_prompt(self._summarizer_template, self.input_payload(agent, steps, context))
         try:
             summary = context.model_caller(self.name, prompt, self._spec.temperature).strip()
+        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
         except ModelCallsStoppedError:
             return None
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode

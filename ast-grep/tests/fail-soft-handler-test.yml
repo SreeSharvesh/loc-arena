@@ -1,0 +1,76 @@
+id: fail-soft-handler
+valid:
+  - |
+    kind = json.loads(line)["kind"]
+    if kind != "authorize":
+        continue
+    decision = AuthorizeRecord.model_validate_json(line)
+  - |
+    try:
+        record = Record.model_validate_json(line)
+    except ValidationError as error:
+        raise ValueError(f"{path}: not a record: {line}") from error
+  - |
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+  - |
+    try:
+        payload = load(path)
+    except FileNotFoundError:
+        return default_for(path)
+  - |
+    try:
+        export(log)
+    except Exception:
+        pass
+invalid:
+  - |
+    try:
+        fact = ProcessRecord.model_validate_json(line)
+    except ValidationError:  # a line the daemon logged that is no process fact
+        continue
+  - |
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+  - |
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+  - |
+    try:
+        score = read_score(path)
+    except (OSError, ValueError):
+        return 0.0
+  - |
+    try:
+        manifest = read_manifest(archive)
+    except KeyError:
+        manifest = None
+  - |
+    try:
+        host, port = split(address)
+    except ValueError:
+        host, port = None, None
+  - |
+    try:
+        result = parse(line)
+    except ValidationError:
+        return (None, "not a valid record")
+  - |
+    for call in calls:
+        try:
+            send(call)
+        except StopError:
+            break
+  - |
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGTERM)
+  - |
+    with suppress(OSError):
+        path.unlink()

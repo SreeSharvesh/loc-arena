@@ -215,8 +215,10 @@ class SupervisedService:
         if process is not None:
             if process.poll() is None:
                 process.terminate()
+                # ast-grep-ignore: fail-soft-handler - it is killed next
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(self._settings.stop_seconds)
+            # ast-grep-ignore: fail-soft-handler - its group has ended
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)  # the group it leads: its children too
             # Its exit status, 0 when it ended as asked; below 0, the number of the signal that killed it.
@@ -231,6 +233,7 @@ class SupervisedService:
         while True:
             if self._process is None or self._process.poll() is not None:
                 return False  # its process has ended: nothing of this release will answer
+            # ast-grep-ignore: fail-soft-handler - not listening yet: asked again until the deadline
             with contextlib.suppress(OSError), socket.create_connection((LOOPBACK, self._port), 1):
                 return True
             if time.monotonic() >= deadline:
@@ -266,6 +269,7 @@ def _read_errors(
     while chunk := stream.read1(READ_BYTES):  # ty: ignore[unresolved-attribute] - a pipe's buffered reader
         kept += chunk
         del kept[:-kept_bytes]
+        # ast-grep-ignore: fail-soft-handler - the docstring's choice: kept, not logged
         with contextlib.suppress(queue.Full):
             to_log.put_nowait((chunk, named))
 
