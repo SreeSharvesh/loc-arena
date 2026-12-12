@@ -116,6 +116,7 @@ def _stop_container(container_name: str) -> bool:
     A killed ``--rm`` container is removed asynchronously, so a successful kill or removal call alone does not
     mean the container is gone yet.
     """
+    # ast-grep-ignore: fail-soft-handler - the wait below decides whether it is gone
     with contextlib.suppress(subprocess.TimeoutExpired):
         subprocess.run(
             ["docker", "rm", "--force", container_name],
@@ -142,6 +143,7 @@ def _is_container_gone(container_name: str) -> bool:
             check=False,
             timeout=CLEANUP_TIMEOUT_SECONDS,
         )
+    # ast-grep-ignore: fail-soft-handler - not known to be gone: the caller asks again
     except subprocess.TimeoutExpired:
         return False
     return inspected.returncode != 0 and any(

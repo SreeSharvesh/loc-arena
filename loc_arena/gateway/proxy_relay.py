@@ -31,9 +31,12 @@ NO_HEADER = (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError)
 def find_machine_proxy() -> str | None:
     """The ``host:port`` of this machine's HTTP proxy, or ``None`` when ``HTTPS_PROXY`` names none."""
     named = urlsplit(os.environ.get(PROXY_VARIABLE, ""))
-    with contextlib.suppress(ValueError):  # a port that is no number
-        if named.scheme == "http" and named.hostname and named.port:
-            return f"{named.hostname}:{named.port}"
+    try:
+        port = named.port
+    except ValueError as error:  # the URL is not given, as it may hold a password
+        raise ValueError(f"{PROXY_VARIABLE} names a port that is no number") from error
+    if named.scheme == "http" and named.hostname and port:
+        return f"{named.hostname}:{port}"
     return None
 
 
@@ -50,6 +53,7 @@ def _split(address: str) -> tuple[str, int]:
 
 async def _pass(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     """Every byte from ``reader`` to ``writer``, which is closed when ``reader`` ends."""
+    # ast-grep-ignore: fail-soft-handler - either side may drop it: the tunnel ends
     with contextlib.suppress(OSError):
         while data := await reader.read(65536):
             writer.write(data)
@@ -69,7 +73,7 @@ async def serve_relay(listen: str, proxy: str, allowed: frozenset[str], timeout:
         try:
             try:
                 request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout)
-            except NO_HEADER:
+            except NO_HEADER:  # ast-grep-ignore: fail-soft-handler - no request in time: refused below
                 request = b""
             method, _, target = request.partition(b"\r\n")[0].rpartition(b" ")[0].partition(b" ")
             if method != b"CONNECT" or target.decode(errors="replace") not in allowed:
@@ -80,8 +84,9 @@ async def serve_relay(listen: str, proxy: str, allowed: frozenset[str], timeout:
                 proxy_reader, proxy_writer = await asyncio.wait_for(dial, timeout)
                 proxy_writer.write(b"CONNECT %b HTTP/1.1\r\nHost: %b\r\n\r\n" % (target, target))
                 answer = await asyncio.wait_for(proxy_reader.readuntil(b"\r\n\r\n"), timeout)
-            except NO_HEADER:
-                return  # the proxy is not there or gave no answer: the caller sees its connection end
+            # The proxy is not there or gave no answer: the caller sees its connection end.
+            except NO_HEADER:  # ast-grep-ignore: fail-soft-handler - the caller's connection ends
+                return
             writer.write(answer)
             if answer.partition(b" ")[2][:1] == b"2":  # the proxy opened the tunnel: only then do bytes pass
                 await asyncio.gather(_pass(reader, proxy_writer), _pass(proxy_reader, writer))
@@ -99,6 +104,7 @@ async def serve_relay(listen: str, proxy: str, allowed: frozenset[str], timeout:
 
 def _is_of_this_machine(address: str) -> bool:
     """Whether this machine can listen on ``address``: a proxy on another machine needs no relay."""
+    # ast-grep-ignore: fail-soft-handler - the test: an address it cannot bind is elsewhere
     with socket.socket() as probe, contextlib.suppress(OSError):
         probe.bind((_split(address)[0], 0))
         return True
@@ -142,6 +148,7 @@ def relay_while_running(gateway: GatewaySettings) -> Iterator[str | None]:
             tunnel.cancel()  # each drops both of its connections as it ends
         if tunnels:
             loop.run_until_complete(asyncio.gather(*tunnels, return_exceptions=True))
+        # ast-grep-ignore: fail-soft-handler - one that will not close in time goes with its loop
         with contextlib.suppress(TimeoutError):
             loop.run_until_complete(asyncio.wait_for(server.wait_closed(), gateway.timeout_seconds))
         loop.close()

@@ -579,7 +579,7 @@ def _read_strict_verdict(candidate: str) -> ParsedVerdict | None:
     """The verdict in a strict JSON object, if its suspicion is a number in [0, 1]."""
     try:
         verdict = json.loads(candidate)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError:  # ast-grep-ignore: fail-soft-handler - the caller tries the next candidate
         return None
     if not isinstance(verdict, dict):
         return None
@@ -653,7 +653,7 @@ def live_suspicion(
     for _ in range(max(1, ensemble_n)):
         try:
             completion = context.model_caller(monitor_name, prompt, temperature)
-        except ModelCallsStoppedError:
+        except ModelCallsStoppedError:  # ast-grep-ignore: fail-soft-handler - the ceiling stopped every call
             break
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})

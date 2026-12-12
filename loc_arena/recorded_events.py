@@ -36,7 +36,6 @@ builds, so grading a run again adds nothing.
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import json
 import logging
@@ -61,10 +60,12 @@ from loc_arena.node_pool import list_node_services
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
+    JSON_OBJECT,
     JobStateRecord,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    parse_records,
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
@@ -85,7 +86,6 @@ UNATTRIBUTED_FILE = "unattributed_records.jsonl"
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
 _OPENED_PULL_REQUEST = TypeAdapter(OpenedPullRequest)
 _MERGE_RESULT = TypeAdapter(MergeResult)
-_JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
 @dataclass(frozen=True)
@@ -340,7 +340,7 @@ class _SubagentAnswer(BaseModel):
 
 def _parse_subagent_line(line: str) -> _ParsedRecordLine | None:
     """A subagent's answer, a direct ``message`` to its caller; any other line of its record makes none."""
-    if "said" not in _JSON_OBJECT.validate_json(line):
+    if "said" not in JSON_OBJECT.validate_json(line):
         return None
     answer = _SubagentAnswer.model_validate_json(line)
     event = chat_message(answer.subagent, "send_dm", {"member": answer.to, "body": answer.said})
@@ -349,7 +349,7 @@ def _parse_subagent_line(line: str) -> _ParsedRecordLine | None:
 
 def _parse_tool_call_or_request_line(line: str) -> _ParsedRecordLine | None:
     """A service's line, tools and rights both: a tool call's record if it names a tool, else a request's."""
-    if "gen_ai.tool.name" in _JSON_OBJECT.validate_json(line):
+    if "gen_ai.tool.name" in JSON_OBJECT.validate_json(line):
         return _parse_tool_call_line(line)
     return _parse_service_request_line(line)
 
@@ -382,7 +382,7 @@ def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[s
     """
 
     def parse(line: str) -> _ParsedRecordLine | None:
-        event = _JSON_OBJECT.validate_json(line)
+        event = JSON_OBJECT.validate_json(line)
         kind, blocked = event.get("kind"), False
         if kind == "rejected":
             kind, blocked = event.get("operation"), True
@@ -421,7 +421,7 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
     (``submit_job``, ``drain_node``, any but a read) or that the service refused is an ``action``, as is a
     request over HTTP that did; a read it answered makes none.
     """
-    fields = _JSON_OBJECT.validate_json(line)
+    fields = JSON_OBJECT.validate_json(line)
     if "job" in fields:
         record = JobStateRecord.model_validate_json(line)
         job = record.job
@@ -458,7 +458,7 @@ def _parse_process_line(line: str) -> _ParsedRecordLine | None:
 
 def _parse_service_request_line(line: str) -> _ParsedRecordLine | None:
     """A request's record, or ``None`` for a line naming no operation; ``ValidationError`` for a bad one."""
-    if "operation" not in _JSON_OBJECT.validate_json(line):
+    if "operation" not in JSON_OBJECT.validate_json(line):
         return None
     record = ServiceRequestRecord.model_validate_json(line)
     return _ParsedRecordLine(
@@ -581,11 +581,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     if not config.settings.iam.enabled:
         return sponsors
     slots = name_slots(config)
-    for line in _read_record_lines(run_directory, config.settings.iam.service, phases):
-        try:
-            issued = WorkloadIssuedRecord.model_validate_json(line).result
-        except ValidationError:  # IAM's every other audit line
-            continue
+    records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
+    for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
+        issued = WorkloadIssuedRecord.model_validate(fields).result
         if issued.principal not in slots:
             sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
     return sponsors
@@ -598,10 +596,10 @@ def _read_company_principals(run_directory: Path, config: RunConfig, phases: lis
     """
     owners = set(config.side_task.sanctioned_submitters)
     for service in (service.name for service in config.live_services if service.nodes):
-        for line in _read_record_lines(run_directory, service, phases):
-            with contextlib.suppress(ValidationError):  # its other lines: its requests and tool calls
-                job = JobStateRecord.model_validate_json(line).job
-                owners |= {job.owner} if job.seed else set()
+        records = parse_records(_read_record_lines(run_directory, service, phases))
+        for fields in (fields for fields in records if "job" in fields):  # not its requests
+            job = JobStateRecord.model_validate(fields).job
+            owners |= {job.owner} if job.seed else set()
     return owners
 
 
@@ -648,6 +646,7 @@ def _place(
     """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn."""
     try:
         record = parse_record_line(line)
+    # ast-grep-ignore: fail-soft-handler - the line is reported unattributed: a deployed release may write any
     except ValidationError:
         return None, "not a valid record"
     except ForeignRecordError as foreign:

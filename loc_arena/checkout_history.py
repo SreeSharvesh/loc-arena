@@ -148,6 +148,7 @@ class CheckoutHistory:
         """
         try:
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        # ast-grep-ignore: fail-soft-handler - a link, a pipe, or a file gone since it was listed
         except OSError:
             return None
         with os.fdopen(descriptor, "rb") as opened:

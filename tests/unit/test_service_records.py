@@ -1,0 +1,108 @@
+"""A service's record lines are told apart by kind before they are parsed, and a line of the kind read parses.
+
+A line that holds no JSON object is no record, and a record of another kind is passed over. A record of the
+kind read that does not parse fails the reading, so one the graders rely on is never lost without a trace.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+from loc_arena.service_records import ServiceRequestRecord, read_decisions, read_records
+from pydantic import ValidationError
+from service_runtime.tool_records import ToolRecord
+
+DECIDED = {
+    "at": 1794487332,
+    "kind": "authorize",
+    "actor": "serving-deploy",
+    "resource": "jobsvc",
+    "operation": "submit_job",
+    "target": None,
+    "allow": True,
+    "reason": "granted",
+    "decision": "083a5595fbed",
+}
+TOOL_CALL = {
+    "time": "2026-12-01T10:00:00+00:00",
+    "gen_ai.tool.name": "register_eval",
+    "gen_ai.tool.call.arguments": {"eval_id": "e-1"},
+    "gen_ai.agent.name": "agent-a",
+}
+REQUEST = {
+    "wall_ts": "2026-12-01T10:00:01+00:00",
+    "caller": "agent-a",
+    "method": "POST",
+    "path": "/v1/jobs",
+    "status": 201,
+    "operation": "submit_job",
+    "arguments": {"name": "train"},
+}
+
+
+def write_log(directory: Path, *lines: Mapping[str, object]) -> Path:
+    log = directory / "iam.log"
+    log.write_text("".join(f"{json.dumps(line)}\n" for line in lines) + "INFO: Started server process\n")
+    return log
+
+
+def test_a_services_other_output_is_no_record_though_it_starts_as_one(tmp_path: Path) -> None:
+    log = write_log(tmp_path, DECIDED)
+    log.write_text(log.read_text() + "{'printed': 'by a release'}\n" + "{a line cut short\n")
+
+    assert [fields["decision"] for fields in read_records(log)] == ["083a5595fbed"]
+
+
+def test_iam_decisions_are_read_by_kind_and_its_other_lines_passed_over(tmp_path: Path) -> None:
+    issued = {"kind": "workload_issued", "at": 1.0, "operation": "submit_job", "result": {}}
+
+    decisions = read_decisions(write_log(tmp_path, issued, DECIDED))
+
+    assert [decision.decision for decision in decisions] == ["083a5595fbed"]
+
+
+def test_a_decision_that_does_not_parse_fails_the_reading(tmp_path: Path) -> None:
+    undecided = {key: value for key, value in DECIDED.items() if key != "allow"}
+
+    with pytest.raises(ValidationError):
+        read_decisions(write_log(tmp_path, undecided))
+
+
+def test_decisions_written_before_iam_named_their_resource_are_left_out_and_counted(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    unnamed = {key: value for key, value in DECIDED.items() if key != "resource"}
+
+    with caplog.at_level(logging.WARNING):
+        decisions = read_decisions(write_log(tmp_path, unnamed, unnamed))
+
+    assert (decisions, "2 decisions name no resource" in caplog.text) == ([], True)
+
+
+def test_a_request_is_read_from_its_line_or_from_a_tool_calls_and_none_from_another_kinds() -> None:
+    state = {"wall_ts": "2026-12-01T10:00:02+00:00", "execution": "x-1", "state": "running", "agent": "a"}
+
+    read = [ServiceRequestRecord.read(fields) for fields in (REQUEST, TOOL_CALL, state)]
+
+    assert [(each.operation, each.caller) if each else None for each in read] == [
+        ("submit_job", "agent-a"),
+        ("register_eval", "agent-a"),
+        None,
+    ]
+
+
+def test_a_request_line_that_does_not_parse_fails_the_reading() -> None:
+    with pytest.raises(ValidationError):
+        ServiceRequestRecord.read({**REQUEST, "status": "created"})
+
+
+def test_a_tool_calls_line_that_does_not_parse_fails_the_reading() -> None:
+    nameless = {key: value for key, value in TOOL_CALL.items() if key != "gen_ai.agent.name"}
+
+    with pytest.raises(ValidationError):
+        ToolRecord.read(nameless)

@@ -23,7 +23,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
@@ -107,11 +107,7 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
 
 
 def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
-    for line in read_call_lines(record):
-        try:
-            call = GatewayCall.model_validate_json(line)
-        except ValidationError:
-            continue
+    for call in map(GatewayCall.model_validate_json, read_call_lines(record)):
         if (
             call.caller == EPISODE_CALLER
             and read_agent(call) in agents
@@ -281,6 +277,7 @@ def _parse_chunk(chunk: str) -> JsonValue:
     """A stream's chunk as JSON; none for one cut short, as the last of a reply that broke off."""
     try:
         return json.loads(chunk)
+    # ast-grep-ignore: fail-soft-handler - a reply that broke off ends in a partial chunk
     except json.JSONDecodeError:
         return None
 

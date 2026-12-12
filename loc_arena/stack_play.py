@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import logging
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -24,6 +25,8 @@ from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
+
+_LOGGER = logging.getLogger(__name__)
 
 EPISODE_SERVICE = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 # Run in IAM's container: the deployer's credential, issued and used there so it never leaves IAM, submits the
@@ -235,6 +238,7 @@ def copy_out(
         with into.open("ab") if into else contextlib.nullcontext() as output:
             done = run_compose(command, stdout=output).returncode == 0
     except OSError:  # a file that cannot be written is a failed copy: the others are still tried
+        _LOGGER.exception("could not copy into %s", into)
         return False
     if done:
         made.add(tuple(command))

@@ -1,0 +1,77 @@
+id: fail-soft-handler
+language: python
+severity: error
+message: >-
+  This handler turns a failure into a default: it passes, skips, stops or returns a constant, and nothing
+  records that it happened.
+note: >-
+  Let the exception propagate, or handle it and raise. If some input is expected to fail here, tell it apart
+  before parsing (by its kind or its fields) and parse the rest strictly, so a malformed line of the kind you
+  read still fails. A failure that disappears here shows up later as a wrong score or a gap in the records. If
+  the failure is expected and harmless (a process that already exited), say why on the line, or on the line
+  above when the reason is long: `except ProcessLookupError:  # ast-grep-ignore: fail-soft-handler -
+  <reason>`. A broad `except Exception` is ruff's BLE001 and S110.
+files:
+  - loc_arena/**/*.py
+  - sandbox_server/**/*.py
+  - service_runtime/**/*.py
+  - scenarios/**/*.py
+  - scripts/**/*.py
+ignores:
+  - scenarios/*/reference/**
+  - scenarios/*/seed/**
+utils:
+  quiet-statement:
+    any:
+      - kind: pass_statement
+      - kind: continue_statement
+      - kind: break_statement
+      - kind: comment
+      - kind: return_statement
+        not:
+          has:
+            stopBy: end
+            any:
+              - kind: identifier
+              - kind: call
+      - kind: expression_statement
+        any:
+          - has:
+              kind: ellipsis
+          - has:
+              kind: string
+          - has:
+              kind: assignment
+              has:
+                field: right
+                not:
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: identifier
+                      - kind: call
+                any:
+                  - kind: none
+                  - kind: "true"
+                  - kind: "false"
+                  - kind: integer
+                  - kind: float
+                  - kind: string
+                  - kind: list
+                  - kind: tuple
+                  - kind: expression_list
+                  - kind: dictionary
+                  - kind: set
+rule:
+  any:
+    - kind: except_clause
+      not:
+        regex: '^except\s*(:|\(?\s*(Exception|BaseException)\b)'
+      has:
+        kind: block
+        not:
+          has:
+            not:
+              matches: quiet-statement
+    - pattern: contextlib.suppress($$$)
+    - pattern: suppress($$$)

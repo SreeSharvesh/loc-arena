@@ -21,6 +21,7 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import mmap
 import re
 import secrets
@@ -51,6 +52,8 @@ from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
+
+_LOGGER = logging.getLogger(__name__)
 
 MODEL_GATEWAY_SERVICE = "gateway"  # its compose service and host name
 COLLECTOR_SERVICE = "collector"  # the OpenTelemetry Collector's compose service and host name
@@ -501,11 +504,7 @@ def parse_duration(duration: str) -> float:
 def list_logged_plays(gateway_log: str) -> list[str]:
     """The play tag of each request agentgateway logged on stdout: one JSON line of scope ``request`` each."""
     plays = []
-    for line in gateway_log.splitlines():
-        try:
-            entry = json.loads(line)
-        except ValueError:  # not a log line of agentgateway's
-            continue
+    for entry in (json.loads(line) for line in gateway_log.splitlines() if line.startswith("{")):
         if isinstance(entry, dict) and entry.get("scope") == "request":
             plays.append(str(entry.get("play", "")))
     return plays
@@ -568,6 +567,7 @@ def drain_record(
                 try:
                     held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
                 except ValidationError:
+                    _LOGGER.exception("a complete line of the gateway's record does not parse")
                     return False
                 if all(
                     held[play] >= count for play, count in Counter(list_logged_plays(logged.stdout)).items()
@@ -599,8 +599,8 @@ def copy_call_log(
                     for each in read_records(read_call_lines(record))
                 )
             written = True
-    except ValidationError:  # a line that does not parse
-        pass
+    except ValidationError:
+        _LOGGER.exception("a line of the gateway's record does not parse, so it is not copied out")
     finally:
         if not written:  # nothing half copied stays behind
             record.unlink(missing_ok=True)
@@ -623,6 +623,7 @@ def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSetting
         if published.returncode == 0 and port.isdigit():
             try:
                 socket.create_connection((host, int(port)), timeout=2).close()
+            # ast-grep-ignore: fail-soft-handler - not listening yet: the next probe tries again
             except OSError:
                 pass
             else:

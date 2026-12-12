@@ -58,15 +58,13 @@ def _read_finished(bundle: Path) -> float:
     """
     try:
         finished = read_snapshot_file(bundle / EPISODE_PHASE).finished_at
-    except (
-        OSError,
-        ValueError,
-    ):  # no snapshot, or one that does not parse (pydantic's error is a ValueError)
+    # No snapshot, or one an older version wrote that no longer parses (pydantic's error is a ValueError).
+    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - the report's time stands in
         finished = None
     try:
         recorded = finished is not None and math.isfinite(finished)  # a damaged snapshot can hold any number
         return finished if recorded else (bundle / "report.html").stat().st_mtime
-    except OSError:
+    except OSError:  # ast-grep-ignore: fail-soft-handler - a bundle being deleted sorts last
         return 0.0
 
 
@@ -206,6 +204,7 @@ def _build_run_index(logs_root: Path) -> Path | None:
         scores_path, report = bundle / "scores.json", bundle / "report.html"
         try:
             scores = json.loads(scores_path.read_text())
+        # ast-grep-ignore: fail-soft-handler - being written, or deleted, as the index is built
         except (OSError, ValueError):
             continue
         runs.append(
@@ -290,7 +289,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     directory = Path(args.run_directory) if args.run_directory else None
     try:
         watch_run(directory, agent=args.agent, width=args.width, poll_seconds=args.poll_seconds)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt:  # ast-grep-ignore: fail-soft-handler - Ctrl-C is how watching ends
         pass
     except FileNotFoundError as error:
         print(error, file=sys.stderr)

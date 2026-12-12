@@ -18,13 +18,13 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import read_manifests
+from loc_arena.service_records import JSON_OBJECT
 from loc_arena.task import resolve_scenario
 
-_JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 # The field a tool call's line names its tool in, and a request's its operation.
 _NAMING = {"gen_ai.tool.name": "tool", "operation": "operation"}
 
@@ -50,7 +50,7 @@ def own_calls_only[Parsed](
                 owners.setdefault(name, owner)
 
     def parse_own(line: str) -> Parsed:
-        fields = _JSON_OBJECT.validate_json(line)
+        fields = JSON_OBJECT.validate_json(line)
         qualified: dict[str, JsonValue] = {}
         for key, kind in _NAMING.items():
             named = fields.get(key)
