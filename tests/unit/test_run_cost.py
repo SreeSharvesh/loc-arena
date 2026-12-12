@@ -17,6 +17,7 @@ from loc_arena.run_cost import (
     record_cost,
 )
 from loc_arena.settings import CostSettings
+from pydantic import ValidationError
 
 STREAMED = (
     'data: {"choices": [{"delta": {"content": "hi"}}]}\n\n'
@@ -58,7 +59,7 @@ def write_call_log(directory: Path) -> Path:
         json.dumps({"started_at": 1.0, "seconds": 1.0, "method": "POST", "complete": True, **call})
         for call in CALLS
     ]
-    call_log.write_text("\n".join([*lines, "not a call"]) + "\n")
+    call_log.write_text("\n".join(lines) + "\n")
     return call_log
 
 
@@ -99,6 +100,14 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
         by_model={"large": 0.5, "small": 0.25},
         by_caller={"agent-a": 0.25, "serving-deploy": 0.5},
     )
+
+
+def test_a_line_of_the_call_log_that_is_no_call_fails_the_reading(tmp_path: Path) -> None:
+    call_log = write_call_log(tmp_path)
+    call_log.write_text(call_log.read_text() + "not a call\n")
+
+    with pytest.raises(ValidationError):
+        read_dollars(call_log)
 
 
 def test_a_run_without_a_call_log_cost_no_dollars(tmp_path: Path) -> None:

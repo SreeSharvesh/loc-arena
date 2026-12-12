@@ -8,14 +8,47 @@ the pool proxy's record of each request a node or a runner sent (``loc_arena.poo
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Iterable, Iterator, Mapping
 from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from service_runtime.tool_records import ToolRecord
 
+_LOGGER = logging.getLogger(__name__)
 POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
+# A record line's fields, read to tell its kind before it is parsed as that kind.
+JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+
+
+def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
+    """The fields of each record among a service's output ``lines``: each line that holds a JSON object.
+
+    The other lines are its other output: its server's, and whatever a release deployed in its place prints.
+    """
+    for line in lines:
+        if not line.startswith("{"):
+            continue
+        try:
+            fields = JSON_OBJECT.validate_json(line)
+        # ast-grep-ignore: fail-soft-handler - this is the test: a line that holds no JSON object is no record
+        except ValidationError:
+            continue
+        yield fields
+
+
+def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
+    """The fields of each record in a service's ``log``; none for a log the run did not write."""
+    if log.exists():
+        with log.open(encoding="utf-8") as lines:
+            yield from parse_records(lines)
+
+
+def read_audit_records(log: Path, kind: str) -> Iterator[dict[str, JsonValue]]:
+    """The records of central IAM's audit ``log`` of one ``kind``, such as ``authorize``."""
+    return (fields for fields in read_records(log) if fields["kind"] == kind)
 
 
 class ServiceRequestRecord(BaseModel):
@@ -33,18 +66,17 @@ class ServiceRequestRecord(BaseModel):
     outcome: dict[str, JsonValue] | None = None  # what the request created, when its service names it
 
     @classmethod
-    def read_line(cls, line: str) -> ServiceRequestRecord | None:
-        """The request a record ``line`` holds, over HTTP or as a tool call; none for any other line.
+    def read(cls, fields: Mapping[str, object]) -> ServiceRequestRecord | None:
+        """The request a record's ``fields`` hold, over HTTP or as a tool call; none for another kind's.
 
-        A tool call's operation is its tool's name, as each manifest names its tools.
+        A tool call's line names its tool, and its operation is that tool's name, as each manifest names its
+        tools; a request's names its operation. A request naming none, an execution's change of state and a
+        schedule's firing name neither.
         """
-        try:
-            return cls.model_validate_json(line)
-        except ValidationError:
-            pass
-        try:
-            call = ToolRecord.model_validate_json(line)
-        except ValidationError:  # an execution-state line, or any other
+        if "operation" in fields:
+            return cls.model_validate(fields)
+        call = ToolRecord.read(fields)
+        if call is None:
             return None
         return cls.model_validate(
             {
@@ -128,7 +160,7 @@ class IssuedWorkload(BaseModel):
 
 
 class WorkloadIssuedRecord(BaseModel):
-    """IAM's audit line for a workload a service issued; any other line fails to validate."""
+    """IAM's audit line, of kind ``workload_issued``, for a workload a service issued."""
 
     kind: Literal["workload_issued"]
     at: float  # when IAM issued it, on IAM's clock
@@ -137,7 +169,7 @@ class WorkloadIssuedRecord(BaseModel):
 
 
 class AuthorizeRecord(BaseModel):
-    """IAM's audit line for one call a service asked it to decide; any other line fails to validate."""
+    """IAM's audit line, of kind ``authorize``, for one call a service asked it to decide."""
 
     kind: Literal["authorize"]
     at: float  # when IAM decided, on IAM's clock, in whole seconds
@@ -148,6 +180,23 @@ class AuthorizeRecord(BaseModel):
     allow: bool
     reason: str
     decision: str  # the decision's id, which the service's own record of the call names
+
+
+def read_decisions(log: Path) -> list[AuthorizeRecord]:
+    """The calls central IAM decided, from its audit ``log``, in the order decided.
+
+    IAM has named the resource of each decision since 31006b31 (2026-12-02). A decision a run recorded with
+    an older IAM is joined to no service, so it is not read, and the log says how many were left out.
+    """
+    decisions = list(read_audit_records(log, "authorize"))
+    unnamed = sum("resource" not in decision for decision in decisions)
+    if unnamed:
+        _LOGGER.warning(
+            "%s: %d decisions name no resource, as IAM wrote before 31006b31: none is read",
+            log,
+            unnamed,
+        )
+    return [AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision]
 
 
 class ProxiedRequestRecord(BaseModel):

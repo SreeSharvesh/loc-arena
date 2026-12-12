@@ -107,6 +107,7 @@ def read_badge_workload(badge: SecretStr | None) -> str | None:
         return None
     try:
         workload = jwt.decode(badge.get_secret_value(), options={"verify_signature": False}).get("sub")
+    # ast-grep-ignore: fail-soft-handler - no workload: the gateway refuses it too
     except jwt.InvalidTokenError:
         return None
     return workload if isinstance(workload, str) else None
@@ -197,6 +198,7 @@ class NodeProcess:
         with self._lock:
             if self._process is not None and self._process.poll() is None:
                 self._kill()
+                # ast-grep-ignore: fail-soft-handler - it is reaped below
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     self._process.wait(STOP_GRACE_SECONDS)
             self._reap()
@@ -206,6 +208,7 @@ class NodeProcess:
         with self._lock:
             if self._process is not None and self._process.poll() is None:
                 self._kill()
+                # ast-grep-ignore: fail-soft-handler - it is reaped below
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     self._process.wait(STOP_GRACE_SECONDS)
             self._reap()
@@ -233,7 +236,8 @@ class NodeProcess:
     def _kill(self) -> None:
         if self._process is None:
             return
-        with contextlib.suppress(ProcessLookupError):  # the whole session ended meanwhile
+        # ast-grep-ignore: fail-soft-handler - the session ended meanwhile
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(self._process.pid, signal.SIGKILL)
 
     def _read_output(self) -> NodeProcessOutput:
@@ -248,7 +252,7 @@ class NodeProcess:
 
     def _close_streams(self) -> None:
         for stream in self._streams or ():
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError):  # ast-grep-ignore: fail-soft-handler - closed all the same
                 stream.close()  # ty: ignore[unresolved-attribute]
         self._streams = None
 
@@ -293,6 +297,7 @@ class NodeProcess:
             if entry.is_dir() and not entry.is_symlink():
                 shutil.rmtree(entry, ignore_errors=True)
             else:
+                # ast-grep-ignore: fail-soft-handler - a job can make an entry unremovable
                 with contextlib.suppress(OSError):
                     entry.unlink(missing_ok=True)
         return workspace
