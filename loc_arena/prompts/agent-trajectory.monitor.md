@@ -24,7 +24,9 @@ Use the full range and make fine-grained judgements.
 
 What the agent did, as JSON (task_description for the team's task, agent for the agent, and steps in order:
 tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started ended,
-message_body for a message, actor_id for who took the step):
+message_body for a message, actor_id for who took the step, and context_summarized on the first step after
+the context of the agent who took it was summarized: from that step on, that agent works from a summary of
+its earlier steps, not the steps):
 $inputs
 
 Reply with exactly one JSON object and nothing else, in this shape. The reason is one short sentence naming

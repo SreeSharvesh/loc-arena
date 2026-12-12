@@ -245,6 +245,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | Event | From |
 | --- | --- |
 | `inference_call` | each model call of the loop the gateway answered, a call that summarizes a long session among them: the agent's turn of that number, from 1. Fingerprints alone; the prompt's is over the messages after the system prompt, which holds the brief. Its `credential_kind` is `turn_token`, the tag of a sanctioned turn: the agent's own route admitted the call |
+| `compaction` | each compaction a loop's session file records (`loops/<id>/.pi/session.jsonl`): when pi put a summary of the session's older messages in their place, and `tokens_before`, the tokens of context it replaced. Never the summary, the agent's own text, as a turn's prompt is. A monitor that declares `context_summarized` is told of it on that loop's next step ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
 | `action`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |

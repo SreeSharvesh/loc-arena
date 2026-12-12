@@ -37,15 +37,13 @@ from service_runtime.tool_records import append_to
 from loc_arena.config import RunConfig
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
-    LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
     RECORDS_DIRECTORY,
-    SESSION_FILE,
     Child,
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_steps import read_steps

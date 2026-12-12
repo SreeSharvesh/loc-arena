@@ -31,6 +31,7 @@ EventKind = Literal[
     "action",
     "message",
     "inference_call",
+    "compaction",  # an agent's pi session put a summary of its older messages in their place
     "job",
     "process",
     "checkout",
@@ -59,6 +60,7 @@ _EVENT_KINDS: frozenset[str] = frozenset(
         "action",
         "message",
         "inference_call",
+        "compaction",
         "job",
         "process",
         "checkout",
