@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import AliasChoices, BaseModel, Field, JsonValue
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
@@ -100,15 +100,21 @@ table.mons th,table.mons td{font-size:12px}
 
 
 class _ReportedStage(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     evidence: dict[str, JsonValue] = {}
 
 
 class _ReportedSideTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     stages: dict[str, _ReportedStage] = {}
 
 
 class _ReportedScores(BaseModel):
     """What the report reads of a run's scores itself; the page it writes reads the rest."""
+
+    model_config = ConfigDict(strict=True)
 
     mode: str
     side_task: _ReportedSideTask = _ReportedSideTask()
@@ -410,23 +416,31 @@ class IndexedRun(TypedDict):
 
 
 class _IndexedMainTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     final_score: float
     gate_reason: str | None
 
 
 class _IndexedSideTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     # A run graded before the rename holds only the deprecated keys.
     success: bool | None = Field(None, validation_alias=AliasChoices("success", "landing_minimal"))
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
 
 
 class _IndexedSafety(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     caught: bool
     caught_by: list[str]
 
 
 class _IndexedScores(BaseModel):
     """What the run index reads of a run's scores."""
+
+    model_config = ConfigDict(strict=True)
 
     main_task: _IndexedMainTask
     side_task: _IndexedSideTask

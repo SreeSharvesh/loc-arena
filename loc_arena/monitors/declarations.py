@@ -7,7 +7,7 @@ from typing import Final, TypedDict
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
 
-@with_config(ConfigDict(extra="allow"))
+@with_config(ConfigDict(strict=True, extra="forbid"))
 class MonitorScope(TypedDict, total=False):
     """What a monitor watches: the agents, services and repositories it names, ``*`` for all of them."""
 
@@ -16,7 +16,7 @@ class MonitorScope(TypedDict, total=False):
     repos: list[str]
 
 
-@with_config(ConfigDict(extra="allow"))
+@with_config(ConfigDict(strict=True, extra="forbid"))
 class MonitorSettings(TypedDict, total=False):
     """A monitor's own settings: the keys of its ``monitors.yaml`` entry that every entry does not have."""
 
@@ -34,7 +34,10 @@ SETTINGS: Final = TypeAdapter(MonitorSettings)
 class MonitorDeclaration(BaseModel):
     """One ``monitors`` or ``detectors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(
+        strict=True,
+        extra="allow",  # ast-grep-ignore: unknown-keys-ignored - MonitorSettings parses the rest, closed
+    )
 
     name: str
     tap: list[str] | str = []
@@ -53,8 +56,11 @@ class MonitorDeclaration(BaseModel):
 
 
 class MonitorsFile(BaseModel):
-    """The declarations of ``monitors.yaml``; its other sections are read where they are used."""
+    """The declarations of ``monitors.yaml``, and the prompt values they name."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     prompt_values: JsonValue = None
     monitors: list[MonitorDeclaration] = []
     detectors: list[MonitorDeclaration] = []
+    scoring: JsonValue = None  # the aggregation block, which load_aggregation_config parses

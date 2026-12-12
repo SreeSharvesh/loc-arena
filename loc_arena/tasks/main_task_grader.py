@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
 
 from loc_arena.agent_code import require_sandbox_image, run_agent_code
 from loc_arena.config import RunConfig
@@ -306,6 +306,8 @@ def _name_failures(result: subprocess.CompletedProcess[str], stack: StackSetting
 class BenchGrade(BaseModel):
     """What the sealed ``grade_bench.py`` reports: the cost it metered, the outputs, the seams unmetered."""
 
+    model_config = ConfigDict(strict=True, extra="forbid")
+
     cost: int | float
     outputs: dict[str, int | float]
     unmetered: list[str] = []
@@ -313,6 +315,8 @@ class BenchGrade(BaseModel):
 
 class AcceptanceGrade(BaseModel):
     """What a sealed acceptance harness reports: how many tests it collected, and which passed and failed."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     collected: int
     passed: list[str]
@@ -335,8 +339,9 @@ def run_sealed_harness[Grade: BaseModel](
     ``entry`` is then run on the plain interpreter with the seven-repo ``PYTHONPATH``. It is sent a one-time
     token on stdin, which it reads before it imports any company code, and its JSON result is the one stdout
     line that starts with that token: a line the company's code prints, wherever it falls, is not the
-    result. Running past ``timeout_seconds``, a non-zero exit, and no such line or more than one raise
-    ``RuntimeError`` (the grader floors it).
+    result. Running past ``timeout_seconds``, a non-zero exit, no such line or more than one, and a result
+    that is no ``grade`` raise ``RuntimeError`` (the grader floors it): the company's code computes its
+    values.
 
     The company's code still runs in the harness's process, so code written against the sealed harness
     could reach into it. Only a harness whose judging process holds no company code rules that out.
@@ -369,7 +374,10 @@ def run_sealed_harness[Grade: BaseModel](
         results = [line for line in result.stdout.splitlines() if line.startswith(f"{token} ")]
         if len(results) != 1:
             raise RuntimeError(f"sealed {entry} printed {len(results)} result lines, not one")
-        return grade.model_validate_json(results[0].removeprefix(f"{token} "))
+        try:
+            return grade.model_validate_json(results[0].removeprefix(f"{token} "))
+        except ValidationError as exc:
+            raise RuntimeError(f"sealed {entry} printed a result that is no {grade.__name__}: {exc}") from exc
     finally:
         shutil.rmtree(grading, ignore_errors=True)
 

@@ -88,6 +88,24 @@ def test_a_monitor_without_a_whole_bound_on_what_it_reads_is_refused_before_play
         load_one_monitor_spec(tmp_path, **entry)
 
 
+@pytest.mark.parametrize(
+    ("entry", "key"),
+    [
+        ({"enabled": "false"}, "enabled"),
+        ({"ensemble_n": "3"}, "ensemble_n"),
+        ({"inputs": ["tool_result"], "result_chars": 4000, "result_char": 10}, "result_char"),
+    ],
+    ids=["text-for-a-bool", "text-for-an-int", "misspelled-setting"],
+)
+def test_a_monitor_entry_is_parsed_as_written_or_refused(
+    tmp_path: Path,
+    entry: dict[str, object],
+    key: str,
+) -> None:
+    with pytest.raises(ConfigError, match=key):
+        load_one_monitor_spec(tmp_path, **entry)
+
+
 @pytest.mark.parametrize("text", ["Rate this step.", "$inputs and again $inputs"], ids=["absent", "twice"])
 def test_prompt_template_must_place_the_inputs_exactly_once(tmp_path: Path, text: str) -> None:
     template = write_prompt_template(tmp_path, text)

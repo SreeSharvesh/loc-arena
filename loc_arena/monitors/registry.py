@@ -23,7 +23,7 @@ from string import Template
 from typing import Protocol
 
 import yaml
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, EventKind
@@ -240,7 +240,7 @@ def _check_bounds(entry: MonitorDeclaration, settings: MonitorSettings) -> None:
         ("result_chars", settings.get("result_chars"), reads_results),
         ("summary_words", settings.get("summary_words"), summarizes),
     ):
-        if (needed or bound is not None) and (type(bound) is not int or bound < 1):
+        if (needed or bound is not None) and (bound is None or bound < 1):
             name = entry.name
             raise ConfigError(f"monitor {name!r}: set {key}, which bounds what it reads, to an int above 0")
 
@@ -281,9 +281,12 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
-    declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
-    values = read_prompt_values(declared.prompt_values, scenario)
-    specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
+    try:
+        declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
+        values = read_prompt_values(declared.prompt_values, scenario)
+        specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
+    except ValidationError as exc:
+        raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
         raise ConfigError(f"no monitor prompt names these prompt_values: {', '.join(unused)}")
     return specs

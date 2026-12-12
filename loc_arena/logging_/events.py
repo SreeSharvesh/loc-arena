@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from loc_arena.json_types import JsonInput
 
@@ -164,6 +164,8 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 class InferenceCall(BaseModel):
     """An ``inference_call`` event's payload, as the gateway's core and edge write it."""
 
+    model_config = ConfigDict(strict=True)
+
     caller_identity: str | None = None  # none: the event's actor
     turn_id: str | None = None
     batch_id: str | None = None
@@ -273,4 +275,4 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             line = raw.strip()
             if not line:
                 continue
-            yield _LOGGED_EVENT.validate_json(line)
+            yield _LOGGED_EVENT.validate_json(line, strict=True)
