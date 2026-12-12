@@ -107,7 +107,7 @@ def test_bash_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp_path: 
 
     result = services.run("bash", {"command": f"touch {MARKER}", "actor_uid": "agent-main"})
 
-    assert "the sandbox did not run it: ConnectError" in result["error"]
+    assert "the sandbox did not run it: ConnectError" in str(result["error"])
 
 
 def test_bash_of_an_agent_with_no_checkout_is_refused_and_runs_nowhere(tmp_path: Path) -> None:

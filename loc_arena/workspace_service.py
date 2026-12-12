@@ -18,7 +18,7 @@ import hashlib
 import hmac
 import threading
 from collections.abc import AsyncGenerator, Generator, Iterable, Mapping
-from typing import Annotated, cast
+from typing import Annotated
 
 import uvicorn
 from mcp.server import MCPServer
@@ -121,7 +121,7 @@ def build_workspace_server(
         with turns.take(agent) as playing:
             if not playing:
                 return {"error": "play has ended", "tool": tool}
-            return cast("dict[str, JsonValue]", code.run(tool, {**arguments, "actor_uid": agent}))
+            return code.run(tool, {**arguments, "actor_uid": agent})
 
     # Sync, so the SDK runs each call in a worker thread: a command takes as long as its timeout.
     @server.tool(
