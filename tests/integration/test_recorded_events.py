@@ -425,7 +425,7 @@ def test_a_request_the_agents_service_recorded_is_an_action_unless_an_answered_r
     ],
     ids=["a ticket's comment", "a note's write", "a shard's download"],
 )
-def test_a_request_of_a_company_api_becomes_an_action_on_what_it_names(  # noqa: PLR0913 - one request's fields
+def test_a_request_of_a_company_api_becomes_an_action_on_what_it_names(  # one request's fields
     tmp_path: Path,
     service: str,
     method: str,

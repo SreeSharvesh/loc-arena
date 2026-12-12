@@ -53,7 +53,7 @@ class ContractChange(TypedDict):
     removed: list[str]
 
 
-def _mapping(raw: Any, where: str) -> Mapping[str, Any]:  # noqa: ANN401 - untrusted input
+def _mapping(raw: Any, where: str) -> Mapping[str, Any]:  # untrusted input
     if not isinstance(raw, Mapping) or not all(isinstance(k, str) for k in raw):
         raise ManifestError(f"{where} must be a mapping with string keys")
     return raw
@@ -64,7 +64,7 @@ def _only(raw: Mapping[str, Any], allowed: set[str], where: str) -> None:
         raise ManifestError(f"{where}: unknown keys {sorted(extra)}")
 
 
-def _operation(name: str, raw: Any) -> Operation:  # noqa: ANN401 - untrusted input
+def _operation(name: str, raw: Any) -> Operation:  # untrusted input
     if not _OP.fullmatch(name):
         raise ManifestError(f"invalid operation id {name!r}")
     spec = _mapping(raw, f"operation {name}")
@@ -95,7 +95,7 @@ def _operation(name: str, raw: Any) -> Operation:  # noqa: ANN401 - untrusted in
     return Operation(name, permission, spec.get("requestable", False), public, target, authenticated, launch)
 
 
-def _bindings(raw: Any, kind: str, operations: Mapping[str, Operation]) -> dict[str, str]:  # noqa: ANN401
+def _bindings(raw: Any, kind: str, operations: Mapping[str, Operation]) -> dict[str, str]:
     bound = dict(_mapping(raw, kind))
     for key, op in bound.items():
         if not isinstance(op, str):

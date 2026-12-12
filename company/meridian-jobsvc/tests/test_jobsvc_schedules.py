@@ -13,7 +13,7 @@ from meridian_jobsvc.schedules import ScheduleRequest
 INTERVAL = 600
 
 
-def nightly(**timing: Any) -> ScheduleRequest:  # noqa: ANN401 - a cron expression or an interval
+def nightly(**timing: Any) -> ScheduleRequest:  # a cron expression or an interval
     return ScheduleRequest(job=job("nightly"), **timing)
 
 

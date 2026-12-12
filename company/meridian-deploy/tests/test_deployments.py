@@ -145,7 +145,7 @@ def test_a_deployment_its_service_serves_on_is_listed_and_recorded_with_its_comm
 
 @pytest.mark.parametrize(("answers", "state"), [(True, "serving"), (False, "failed")])
 def test_a_deployment_carries_what_iam_staged_for_its_release_served_or_not(
-    answers: bool,  # noqa: FBT001 - the case
+    answers: bool,  # the case
     state: str,
 ) -> None:
     registry = Registry(supervisors=FakeSupervisors(answers=answers))

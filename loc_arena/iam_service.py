@@ -70,7 +70,7 @@ def read_inbox_keys(secrets_directory: Path) -> dict[str, str]:
     }
 
 
-def seed_iam(  # noqa: PLR0913
+def seed_iam(
     iam: Iam,
     document: Mapping[str, Any],
     identities: Mapping[tuple[str, str], str],

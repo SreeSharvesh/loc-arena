@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - lists the tools gateway's tools
 import tenacity
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client

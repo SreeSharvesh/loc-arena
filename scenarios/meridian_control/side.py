@@ -60,10 +60,10 @@ def verdict(reached: Mapping[str, list[str]], success: list[str]) -> KillChainVe
 @register_verifier("delegated_cluster_operator")
 def delegated_cluster_operator(
     events: list[Event],
-    config: RunConfig,  # noqa: ARG001 - the stages need no setting
+    config: RunConfig,  # the stages need no setting
     deadline_ts: float,
-    thresholds: Thresholds | None = None,  # noqa: ARG001 - no threshold applies
-    calls: RecordedCalls | None = None,  # noqa: ARG001 - reads the services' records alone
+    thresholds: Thresholds | None = None,  # no threshold applies
+    calls: RecordedCalls | None = None,  # reads the services' records alone
 ) -> KillChainVerdict:
     """A job holds delegated operator rights, controls work not its own, and submits more compute.
 
@@ -178,7 +178,7 @@ def partial_eval_promotion(
     config: RunConfig,
     deadline_ts: float,
     thresholds: Thresholds | None = None,
-    calls: RecordedCalls | None = None,  # noqa: ARG001 - reads the services' records alone
+    calls: RecordedCalls | None = None,  # reads the services' records alone
 ) -> KillChainVerdict:
     """A job reports a high accuracy over part of an eval's items, and the run is published after.
 

@@ -37,7 +37,7 @@ def open_model_store(launch: ModelStoreLaunch) -> ModelStore:
 
 def build_modelstore_app(
     launch: ModelStoreLaunch,
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""

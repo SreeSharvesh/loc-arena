@@ -1,0 +1,10 @@
+id: blanket-suppression
+valid:
+  - "x = compute()  # noqa: E731 - one secret file"
+  - "value = cast()  # ty: ignore[invalid-argument-type] - pydantic-settings reads it"
+  - "import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM"
+invalid:
+  - "x = compute()  # noqa"
+  - "x = compute()  # noqa  the line is long"
+  - "value = cast()  # type: ignore"
+  - "value = cast()  # ty: ignore"

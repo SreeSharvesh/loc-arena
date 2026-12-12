@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the nodes' daemons
 from pydantic import SecretStr
 from sandbox_server.node_wire import OUTPUT_PATH, RESET_PATH, START_PATH, STATUS_PATH, STOP_PATH
 from starlette.applications import Starlette
@@ -68,7 +68,7 @@ class NodeDaemonClient:
     token: str
     timeout_seconds: float
 
-    def start(  # noqa: PLR0913 - what one attempt of a job is
+    def start(  # what one attempt of a job is
         self,
         job_id: str,
         command: list[str],
@@ -226,7 +226,7 @@ class IamJobsvcAuthority:
     tool authorizer, so a refused tool call is still recorded.
     """
 
-    def __init__(self, guard: Any, write: Callable[[str], None]) -> None:  # noqa: ANN401 - a meridian_iam Guard
+    def __init__(self, guard: Any, write: Callable[[str], None]) -> None:  # a meridian_iam Guard
         """Decide every call through ``guard``; ``write`` records each tool call, around the decision."""
         options = iam_options(guard, SERVICE)
         self.dependencies = [http_dependency(guard)]
@@ -241,7 +241,7 @@ class IamJobsvcAuthority:
         return caller_from_token()
 
 
-def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -> Starlette:  # noqa: ANN401
+def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -> Starlette:
     """The MCP tools at ``/mcp`` and the HTTP API beside them, over one ``service`` and one IAM guard.
 
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``

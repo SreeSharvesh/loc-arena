@@ -39,7 +39,7 @@ NOT_THE_MANIFEST = (
 )
 
 
-def guard_from_environment(environ: Mapping[str, str]) -> Any:  # noqa: ANN401 - a meridian_iam Guard
+def guard_from_environment(environ: Mapping[str, str]) -> Any:  # a meridian_iam Guard
     """The IAM guard this service is configured for; without one, the service refuses to start.
 
     It refuses as well without a valid timeout and retries: the run config's bounds hold here.
@@ -69,7 +69,7 @@ def guard_from_environment(environ: Mapping[str, str]) -> Any:  # noqa: ANN401 -
 
 
 def build_service_app(
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     server: MCPServer,
     service: str,
     api: FastAPI | None = None,
@@ -110,17 +110,17 @@ def naming_the_manifest() -> Iterator[None]:
         raise contracts.ManifestError(f"{error}. {NOT_THE_MANIFEST.format(manifest=manifest)}") from None
 
 
-def http_dependency(guard: Any) -> Any:  # noqa: ANN401 - a meridian_iam Guard, and FastAPI's Depends
+def http_dependency(guard: Any) -> Any:  # a meridian_iam Guard, and FastAPI's Depends
     """The app-level dependency through which ``guard`` decides each HTTP request before its handler."""
     return Depends(importlib.import_module("meridian_iam.integration.asgi").dependency(guard))
 
 
-def load_iam_authority(guard: Any) -> Any:  # noqa: ANN401 - a meridian_iam Guard, and the CentralAuthority over it
+def load_iam_authority(guard: Any) -> Any:  # a meridian_iam Guard, and the CentralAuthority over it
     """The ``CentralAuthority`` over ``guard`` that a company service takes."""
     return importlib.import_module("service_runtime.agents_iam").IamAuthority(guard)
 
 
-def iam_options(guard: Any, service: str) -> dict[str, Any]:  # noqa: ANN401 - a meridian_iam Guard
+def iam_options(guard: Any, service: str) -> dict[str, Any]:  # a meridian_iam Guard
     """The ``verifier`` and ``extra_middleware`` that put ``guard`` in front of an MCP service."""
     mcp = importlib.import_module("meridian_iam.integration.mcp")
     return {
@@ -130,12 +130,12 @@ def iam_options(guard: Any, service: str) -> dict[str, Any]:  # noqa: ANN401 - a
     }
 
 
-def assemble_service_app[Store](  # noqa: PLR0913 - what one service's app is made of
+def assemble_service_app[Store](  # what one service's app is made of
     store: Store,
     create_api: Callable[[Store, Write, Any], FastAPI],
     build_server: Callable[[Store, Callable[[], str | None], Any, list[Any]], MCPServer],
     service: str,
-    guard: Any,  # noqa: ANN401 - a meridian_iam Guard
+    guard: Any,  # a meridian_iam Guard
     write: Write,
 ) -> Starlette:
     """The app ``service`` serves over ``store`` under ``guard``: tools at ``/mcp``, the API beside them.

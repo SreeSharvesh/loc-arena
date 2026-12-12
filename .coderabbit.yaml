@@ -370,7 +370,7 @@ reviews:
       # The repository's own rules: provider clients and secret reads outside the gateway, blanket
       # suppressions, swallowed broad exceptions, meridian_iam imported by a company repo.
       rule_dirs:
-        - ".coderabbit/ast-grep/rules"
+        - "ast-grep/rules"
     # Prose nits on the docs, and PII matching that misreads hashes and fixture data, cost more than they
     # find.
     languagetool:

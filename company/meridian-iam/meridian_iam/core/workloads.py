@@ -52,7 +52,7 @@ class Workloads(Base):
         ):
             raise Forbidden("not allowed to launch work through this service")
 
-    def issue_workload(  # noqa: PLR0913, C901 - C901 counts its nested functions, each checked on its own
+    def issue_workload(  # noqa: C901 - C901 counts its nested functions, each checked on its own
         self,
         service_token: str,
         caller_token: str | None,

@@ -39,6 +39,8 @@ ALLOWED_TOP: frozenset[str] = frozenset(
         "uv.lock",
         ".gitignore",
         ".pre-commit-config.yaml",
+        "sgconfig.yml",  # make checks runs the ast-grep rules
+        "ast-grep",
     },
 )
 

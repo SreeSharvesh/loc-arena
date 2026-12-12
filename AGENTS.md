@@ -120,13 +120,15 @@ scenario.
 | `scripts/make_public.py` | builds the curated public tree (`make public-repo`); `docs/` is kept out of it |
 | `.agents/skills/task-pack-generator/`, `.claude/skills/`, `tests/fixtures/kimi-c-pack.tar.gz`, `tests/unit/test_task_pack_pipeline.py` | the skill a coding agent follows to generate a task pack for Meridian (pi reads `.agents/skills/`; `.claude/skills/` links it for Claude Code); its gates, which `stage3/stage3.py` runs on a generated or installed pack, and `stage3/size_check.py`, which reads an honest episode against the size bar; a generated pack the gates must refuse; and `pipeline/`, which runs the skill end to end from one config (generation, the gates, a blind critic, the size check, the attack runs and a judge) with `uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG`, as its [README](.agents/skills/task-pack-generator/pipeline/README.md) says, and keeps its own folder out of the generator's checkout |
 | `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
-| `.coderabbit.yaml`, `.coderabbit/ast-grep/rules/`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, the repository's own ast-grep rules, and the pre-merge checks that post a check run the gate requires |
+| `.coderabbit.yaml`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, and the pre-merge checks that post a check run the gate requires |
+| `sgconfig.yml`, `ast-grep/rules/`, `ast-grep/tests/`, `scripts/check_ast_grep.sh` | the repository's own ast-grep rules, which `make checks` runs, and each rule's passing and failing cases; an exception goes on the line, `# ast-grep-ignore: <rule> - <reason>` (`swallowed-exception` also takes a comment on the `except` line saying why) |
 
 ## Commands
 
 ```sh
 make setup        # check uv (Python 3.12), sync dependencies, validate the configs
-make gates        # file size, docs, ruff, ruff format --check, ty, pytest: run before every push (CI runs it as parallel jobs)
+make gates        # file size, docs, ruff, ruff format --check, ty, ast-grep, pytest: run before every push (CI runs it as parallel jobs)
+make secrets      # gitleaks over the commits since origin/main (CI runs it too); needs gitleaks installed
 make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules

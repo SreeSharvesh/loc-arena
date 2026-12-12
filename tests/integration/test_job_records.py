@@ -41,7 +41,7 @@ def run(tmp_path: Path) -> Path:
     return play(tmp_path / "run")
 
 
-def request_line(  # noqa: PLR0913 - every field of the record
+def request_line(  # every field of the record
     at: datetime,
     method: str,
     status: int,
