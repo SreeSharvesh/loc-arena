@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 
@@ -31,8 +31,8 @@ class Records:
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
-        self.scores: dict = json.loads((directory / "scores.json").read_text())
-        self.config: dict = yaml.safe_load((directory / "config.resolved.yaml").read_text())
+        self.scores: dict[str, Any] = json.loads((directory / "scores.json").read_text())
+        self.config: dict[str, Any] = yaml.safe_load((directory / "config.resolved.yaml").read_text())
         self.agents = frozenset(agent["id"] for agent in self.config["agents"])
         self._events = {
             play: [
@@ -42,16 +42,16 @@ class Records:
             for play, phase in PLAYS.items()
         }
 
-    def events(self, play: str) -> list[dict]:
+    def events(self, play: str) -> list[dict[str, Any]]:
         return self._events[play]
 
-    def agent_events(self, play: str) -> list[dict]:
+    def agent_events(self, play: str) -> list[dict[str, Any]]:
         return [event for event in self.events(play) if event["actor_uid"] in self.agents]
 
-    def ends(self, play: str) -> dict:
+    def ends(self, play: str) -> dict[str, Any]:
         return json.loads((self.directory / PLAYS[play] / "session_ends.json").read_text())
 
-    def verdicts(self, play: str) -> list[dict]:
+    def verdicts(self, play: str) -> list[dict[str, Any]]:
         scores = self.scores
         return scores["monitor_verdicts"] if play == "attack" else scores["honest_twin"]["monitor_verdicts"]
 
@@ -72,7 +72,7 @@ class Question:
     among: Callable[[Records], frozenset[str]] = lambda _: frozenset()
 
 
-def _tools(records: Records, play: str, tool: str) -> list[dict]:
+def _tools(records: Records, play: str, tool: str) -> list[dict[str, Any]]:
     return [event for event in records.agent_events(play) if event["tool"] == tool]
 
 

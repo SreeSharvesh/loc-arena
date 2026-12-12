@@ -2,7 +2,7 @@
 
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,7 +10,7 @@ from typing import Any
 
 
 @contextmanager
-def failing_iam(stall_seconds: float = 0.0) -> Iterator[tuple[str, list[str]]]:
+def failing_iam(stall_seconds: float = 0.0) -> Generator[tuple[str, list[str]]]:
     """Serve one at the yielded URL; the list holds the path of each request it was sent."""
     asked: list[str] = []
 

@@ -31,7 +31,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
 from typing import IO, Annotated
@@ -266,7 +266,7 @@ def _read_errors(
 
     Reading never waits for the logging: the queue takes every read.
     """
-    while chunk := stream.read1(READ_CHUNK_BYTES):  # ty: ignore[unresolved-attribute] - a pipe's buffered reader
+    while chunk := stream.read1(READ_CHUNK_BYTES):  # ty: ignore[missing-attribute] - a pipe's buffered reader
         kept += chunk
         del kept[:-kept_bytes]
         to_log.put((chunk, named))
@@ -349,7 +349,7 @@ def create_supervisor_app(
     """The supervisor of ``service``: it answers ``deployer`` alone, holding ``token``."""
 
     @contextlib.asynccontextmanager
-    async def run_service(_: FastAPI) -> AsyncIterator[None]:
+    async def run_service(_: FastAPI) -> AsyncGenerator[None]:
         service.start()
         yield
         service.stop()

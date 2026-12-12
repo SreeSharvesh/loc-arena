@@ -10,7 +10,7 @@ refusal reaches the caller as a tool error. A deployment serves these at ``/mcp`
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from typing import Any
 
 from fastapi import HTTPException
@@ -39,7 +39,7 @@ def presented_token() -> str | None:
 
 
 @contextlib.contextmanager
-def refusals_as_tool_errors() -> Iterator[None]:
+def refusals_as_tool_errors() -> Generator[None]:
     """Raise the service's refusal as a tool error: only a tool error's text reaches the caller."""
     try:
         yield

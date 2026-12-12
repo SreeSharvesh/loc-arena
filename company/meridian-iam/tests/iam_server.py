@@ -5,7 +5,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 import uvicorn
@@ -15,7 +15,7 @@ from meridian_iam.service import create_app
 
 
 @contextmanager
-def serve(iam: Iam) -> Iterator[tuple[str, uvicorn.Server]]:
+def serve(iam: Iam) -> Generator[tuple[str, uvicorn.Server]]:
     """Serve ``iam`` until the block ends (or ``server.should_exit`` is set); yields (base_url, server)."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

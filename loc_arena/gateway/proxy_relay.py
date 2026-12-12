@@ -17,7 +17,7 @@ import os
 import socket
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from urllib.parse import urlsplit
 
 from loc_arena.config import load_run_config
@@ -112,7 +112,7 @@ def _is_of_this_machine(address: str) -> bool:
 
 
 @contextlib.contextmanager
-def relay_while_running(gateway: GatewaySettings) -> Iterator[str | None]:
+def relay_while_running(gateway: GatewaySettings) -> Generator[str | None]:
     """A relay for as long as a command runs: the address it listens on, or ``None`` where none is needed.
 
     None is needed with no ``gateway.outbound_proxy``, with no proxy named by this machine, when the two are

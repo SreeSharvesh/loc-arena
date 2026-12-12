@@ -13,7 +13,7 @@ import contextlib
 import importlib
 import json
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ def build_service_app(
 
 
 @contextlib.contextmanager
-def naming_the_manifest() -> Iterator[None]:
+def naming_the_manifest() -> Generator[None]:
     """A refusal to start for an operation the manifest lacks, naming that manifest, from the environment.
 
     A deployed release's service starts with the manifest the release carries, and its failed deployment's

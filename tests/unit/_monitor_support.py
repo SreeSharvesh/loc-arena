@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -44,7 +44,7 @@ class CallsTogether:
         self._changed = threading.Condition()
 
     @contextmanager
-    def call(self) -> Iterator[int]:
+    def call(self) -> Generator[int]:
         """Hold one call in flight while the block runs, which is given the call's number, from 1."""
         with self._changed:
             self.started += 1

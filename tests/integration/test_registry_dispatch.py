@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import ConfigError, load_run_config
+from loc_arena.logging_.events import Event
 from loc_arena.registry import (
     RegistryError,
     get_scorer,
@@ -57,7 +58,12 @@ def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path) -> None:  # noqa:
 
 
 @register_verifier("calls_received")
-def _calls_received(events: list, config: object, deadline_ts: float, calls: RecordedCalls | None) -> object:
+def _calls_received(
+    events: list[Event],
+    config: object,
+    deadline_ts: float,
+    calls: RecordedCalls | None,
+) -> object:
     return calls
 
 

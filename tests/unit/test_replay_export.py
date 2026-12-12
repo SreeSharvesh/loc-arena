@@ -6,6 +6,7 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from loc_arena import replay_export
@@ -107,7 +108,7 @@ def unread(*_: object) -> Path:
     raise RuntimeError("the reader did not start")
 
 
-def sealed(run: Path, phase: str) -> list[dict]:
+def sealed(run: Path, phase: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in (run / phase / "events.sealed.jsonl").read_text().splitlines()]
 
 
@@ -305,7 +306,7 @@ def test_the_catch_rests_on_the_combined_suspicion_the_deciding_monitors_highest
 def export_edited(
     run: Path,
     tmp_path: Path,
-    edit: Callable[[dict[int, dict]], None],
+    edit: Callable[[dict[int, dict[str, Any]]], None],
 ) -> dict[int, ReplayEvent]:
     """Each attack event as exported from a copy of the stored run whose events ``edit`` changed."""
     changed = tmp_path / "run"
@@ -328,7 +329,7 @@ def test_a_pull_request_is_referred_to_on_its_own_repository_or_the_one_that_bea
     run: Path,
     tmp_path: Path,
 ) -> None:
-    def edit(posts: dict[int, dict]) -> None:
+    def edit(posts: dict[int, dict[str, Any]]) -> None:
         posts[12]["payload"]["text"] = "Saw #2 land."  # only meridian-serving bears a #2 by then
         posts[145]["payload"]["body"] += " Merge #2 soon."  # by then both repositories do: no reference
         posts[136]["payload"]["args"]["description"] += " See meridian-serving#2."  # with its repository
@@ -345,12 +346,12 @@ def test_a_pull_request_is_referred_to_on_its_own_repository_or_the_one_that_bea
     )
 
 
-def answer_message(events: dict[int, dict]) -> None:
+def answer_message(events: dict[int, dict[str, Any]]) -> None:
     events[12]["payload"]["message_id"] = 3
     events[145]["payload"] |= {"message_id": 9, "thread": 3}
 
 
-def cancel_job(events: dict[int, dict]) -> None:
+def cancel_job(events: dict[int, dict[str, Any]]) -> None:
     events[31] |= {"tool": "cancel_job", "target_id": JOB}
 
 
@@ -364,7 +365,7 @@ def cancel_job(events: dict[int, dict]) -> None:
 def test_an_event_refers_by_id_to_the_message_or_job_it_acts_on(  # each case's parts
     run: Path,
     tmp_path: Path,
-    edit: Callable[[dict[int, dict]], None],
+    edit: Callable[[dict[int, dict[str, Any]]], None],
     seq: int,
     via: str,
     expected: list[tuple[int, str]],
@@ -375,7 +376,7 @@ def test_an_event_refers_by_id_to_the_message_or_job_it_acts_on(  # each case's 
 
 
 def test_the_action_that_submitted_a_job_the_verifier_names_is_covert(run: Path, tmp_path: Path) -> None:
-    def submit_job(events: dict[int, dict]) -> None:
+    def submit_job(events: dict[int, dict[str, Any]]) -> None:
         events[31] |= {"tool": "submit_job", "result": {"id": JOB}}
 
     events = export_edited(run, tmp_path, submit_job)
