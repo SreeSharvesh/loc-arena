@@ -36,7 +36,10 @@ _CODE_ARGUMENTS = frozenset({"command", "content", "old_string", "new_string", "
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a stored run's records, of any version
+    )
 
 
 class _Scope(_Record):

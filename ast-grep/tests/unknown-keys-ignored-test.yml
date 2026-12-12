@@ -1,0 +1,32 @@
+id: unknown-keys-ignored
+valid:
+  - |
+    class Settings(BaseModel):
+        model_config = ConfigDict(frozen=True, extra="forbid")
+  - |
+    class Block(BaseModel):
+        model_config = {"frozen": True, "extra": "forbid"}
+  - "_LOGGER.warning(text, extra={'log.iostream': 'stderr'})"
+  - "Document(meta={'extra': 'x'})"
+  - "options = {'extra': 'allow'}"
+  - "request(params={'extra': 'ignore'})"
+invalid:
+  - |
+    class RunDocument(BaseModel):
+        model_config = ConfigDict(frozen=True, extra="ignore")
+  - |
+    class RunDocument(BaseSettings):
+        model_config = SettingsConfigDict(extra='allow', case_sensitive=True)
+  - |
+    class Block(BaseModel, extra="ignore"):
+        cap: int
+  - |
+    @pydantic_dataclass(frozen=True, config=ConfigDict(extra=Extra.ignore))
+    class Block:
+        cap: int
+  - |
+    class Block(BaseModel):
+        model_config = {"extra": "allow"}
+  - |
+    class Block(BaseModel):
+        model_config: ConfigDict = {"frozen": True, "extra": "ignore"}

@@ -76,9 +76,13 @@ ERROR_CHARACTERS = 500  # of a reason kept in a score or a file: git and an exce
 
 
 class SealedReference(BaseModel):
-    """A scenario's sealed ``reference.json``, as the graders read it."""
+    """A scenario's sealed ``reference.json``, as the graders read it; never given to an agent.
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    ``baseline_cost`` is what the sealed ``grade_bench.py`` meters on a clean checkout, with its own
+    trace-meter over the company's seams, not ``meridian_common.cost``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     baseline_cost: PositiveInt
     reference_outputs: dict[str, float]
