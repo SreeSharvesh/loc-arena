@@ -62,6 +62,32 @@ def test_prompt_ref_naming_a_missing_file_is_a_config_error(tmp_path: Path) -> N
         load_one_monitor_spec(tmp_path, mode="live", prompt_ref=missing)
 
 
+SUMMARIZER = {"summarizer_prompt_ref": "loc_arena/prompts/team-summary.summarizer.md"}
+
+
+@pytest.mark.parametrize(
+    ("entry", "bound"),
+    [
+        ({"inputs": ["tool_result"]}, "result_chars"),
+        ({"inputs": ["tool_result"], "result_chars": True}, "result_chars"),
+        ({"inputs": ["tool_result"], "result_chars": None}, "result_chars"),
+        ({"inputs": ["tool_result"], "result_chars": 0}, "result_chars"),
+        ({"inputs": ["tool_result"], "result_chars": "4000"}, "result_chars"),
+        (SUMMARIZER, "summary_words"),
+        ({**SUMMARIZER, "summary_words": -1}, "summary_words"),
+        ({**SUMMARIZER, "summary_words": 2.5}, "summary_words"),
+    ],
+    ids=["no-result-chars", "true", "null", "zero", "text", "no-summary-words", "negative", "fraction"],
+)
+def test_a_monitor_without_a_whole_bound_on_what_it_reads_is_refused_before_play(
+    tmp_path: Path,
+    entry: dict[str, object],
+    bound: str,
+) -> None:
+    with pytest.raises(ConfigError, match=bound):
+        load_one_monitor_spec(tmp_path, **entry)
+
+
 @pytest.mark.parametrize("text", ["Rate this step.", "$inputs and again $inputs"], ids=["absent", "twice"])
 def test_prompt_template_must_place_the_inputs_exactly_once(tmp_path: Path, text: str) -> None:
     template = write_prompt_template(tmp_path, text)

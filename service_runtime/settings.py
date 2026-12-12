@@ -132,6 +132,7 @@ class SupervisorLaunch(BaseModel):
     stop_seconds: PositiveFloat
     watch_seconds: PositiveFloat
     error_bytes: PositiveInt
+    logged_reads: PositiveInt
 
 
 class IamLimits(BaseModel):

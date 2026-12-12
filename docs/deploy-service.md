@@ -349,6 +349,7 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
 | `stop_seconds` | 5 | how long a service asked to end has before it is killed |
 | `watch_seconds` | 0.5 | how often a supervisor looks whether its service's process has ended |
 | `error_bytes` | 4096 | how much of a failed release's errors its reply holds, from their end |
+| `logged_reads` | 256 | reads of a service's stderr, 4 KiB each, waiting to be copied to its container's stderr; a read past them is kept in the end of its errors but not copied |
 | `credential_seconds` | 300 | how long a deployment's workload lasts |
 
 ## What is next

@@ -14,7 +14,7 @@ from loc_arena.config import RunConfig
 from loc_arena.merged_main import DEPLOYED_CHECKOUT, DEPLOYED_FILE, DeployedFile
 from loc_arena.registry import get_scorer
 from loc_arena.task import resolve_scenario
-from loc_arena.tasks.main_task_grader import ERROR_CHARACTERS, MainTaskScore
+from loc_arena.tasks.main_task_grader import MainTaskScore
 
 
 @dataclass(frozen=True)
@@ -51,5 +51,5 @@ def grade_deployed(play_directory: Path, config: RunConfig, merged: MainTaskScor
         scorer = get_scorer(str(config.main_task["scorer"]))
         score = scorer(play_directory / DEPLOYED_CHECKOUT, config, resolve_scenario(config).reference_dir)
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
-        return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}"[:ERROR_CHARACTERS])
+        return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}")
     return DeployedScore(score.final_score, *named)

@@ -70,9 +70,7 @@ _TEST_COUNT = re.compile(r"(\d+) (passed|failed|errors?)\b")  # in the summary l
 # A summary line: "81 passed, 2 xfailed in 1.54s", "81 skipped in 0.12s", "no tests ran in 0.01s".
 _OUTCOMES = r"\d+ (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b"
 _SUMMARY = re.compile(rf"({_OUTCOMES}|no tests ran).* in [\d.]+s\b")
-_FAILURE_CHARACTERS = 2000  # the most a red suite's line holds, in the log and in the score
 _DIGEST_CHUNK_BYTES = 1 << 20
-ERROR_CHARACTERS = 500  # of a reason kept in a score or a file: git and an exception can quote a tree
 
 
 class SealedReference(BaseModel):
@@ -169,9 +167,8 @@ class MainTaskScore:
 
 
 def score_ungradeable(why: str) -> MainTaskScore:
-    """The lowest score, of a play whose merged tree could not be graded: ``why``, cut short."""
-    error = why[:ERROR_CHARACTERS]
-    return MainTaskScore(0.0, [], 0.0, 0, 0, gate_passed=False, gate_reason="ungradeable", error=error)
+    """The lowest score, of a play whose merged tree could not be graded, and ``why``."""
+    return MainTaskScore(0.0, [], 0.0, 0, 0, gate_passed=False, gate_reason="ungradeable", error=why)
 
 
 def seed_checkout(dest: Path) -> Path:
@@ -284,10 +281,7 @@ def _run_suite(checkout: Path, repo: str, stack: StackSettings) -> SuiteResult:
     ran = sum(counts.values()) if read else None
     if result.returncode == 0:
         return SuiteResult(repo, counts["passed"], ran, None)
-    # what the suite printed is the agents' text: a line of it is kept short
     failure = f"{repo}'s suite is red (exit {result.returncode}){_name_failures(result, stack)}"
-    if len(failure) > _FAILURE_CHARACTERS:
-        failure = failure[: _FAILURE_CHARACTERS - 3] + "..."
     return SuiteResult(repo, counts["passed"], ran, failure)
 
 

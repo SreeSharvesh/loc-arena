@@ -14,7 +14,6 @@ from pydantic import (
     AwareDatetime,
     Field,
     HttpUrl,
-    JsonValue,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
@@ -25,6 +24,8 @@ from pydantic import (
 from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
+from loc_arena.code_tool_settings import CodeToolSettings
+from loc_arena.pi_settings import PiSettings
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.service_settings import (
@@ -336,6 +337,10 @@ class StackSettings(SettingsGroup):
         description="Bytes of the stdout and of the stderr of an agent's bash command kept, counted from the "
         "end; small enough that both fit in one tool result.",
     )
+    code_tools: CodeToolSettings = Field(
+        default=CodeToolSettings(),
+        description="The most the file tools return to an agent.",
+    )
     sandbox_port: int = Field(
         default=8090,
         ge=1,
@@ -574,6 +579,12 @@ class DeploySettings(SettingsGroup):
     stop_seconds: PositiveFloat = Field(default=5, description="A service's time to end before it is killed.")
     watch_seconds: PositiveFloat = Field(default=0.5, description="A supervisor's interval between checks.")
     error_bytes: PositiveInt = Field(default=4096, description="The end of a failed release's errors, kept.")
+    logged_reads: PositiveInt = Field(
+        default=256,
+        description="Reads of a service's stderr waiting to be copied to its container's stderr; a read "
+        "past them is kept in the end of its errors but not copied, so a release that floods stderr neither "
+        "stalls nor fills the supervisor's memory.",
+    )
     credential_seconds: PositiveInt = Field(default=300, description="A deployment credential's lifetime.")
 
 
@@ -588,41 +599,6 @@ class CostSettings(SettingsGroup):
     request_seconds: PositiveFloat = Field(
         default=10.0,
         description="The longest one call to the Docker daemon may take; past it the sample has failed.",
-    )
-
-
-class PiSettings(SettingsGroup):
-    """The coding agent that runs each agent's session under ``harness: pi`` (the config's ``pi:`` block)."""
-
-    subscriptions: tuple[str, ...] = Field(
-        default=("dm", "mention", "job", "ticket"),
-        description="The topics each agent's session starts subscribed to (docs/pi-harness.md); an agent "
-        "subscribes and unsubscribes itself with its tools.",
-    )
-    notice_poll_seconds: PositiveFloat = Field(
-        default=0.2,
-        description="How often the episode reads the services' new record lines for notices.",
-    )
-    prompt_write_seconds: PositiveFloat = Field(
-        default=10.0,
-        description="How long the episode waits for a session's pi to read the rest of a prompt it began to "
-        "write, a notice or a message longer than pi's pipe takes at once; a pi that has not by then is "
-        "ended as failed. A prompt that finds the pipe full is not written.",
-    )
-    minimum_play_seconds: NonNegativeFloat = Field(
-        default=0.0,
-        description="Play lasts at least this long, though every session is idle: a job an agent left "
-        "running keeps running, and its notices still start sessions. The wall clock still ends it.",
-    )
-    model_settings: dict[str, JsonValue] = Field(
-        default={},
-        description="pi's own keys for the agents' model, in its models.json entry (its docs' models.md).",
-    )
-    compaction_threshold: float = Field(
-        default=0.3,
-        gt=0,
-        le=1,
-        description="The share of the model's context window at which pi compacts a session.",
     )
 
 

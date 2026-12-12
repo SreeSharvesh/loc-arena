@@ -21,9 +21,6 @@ from service_runtime.sandbox_client import SandboxError
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
 
-_MAX_READ = 200_000  # cap a read so a huge file can't blow the context
-_MAX_MATCHES = 200
-
 
 class SkillsFolder(NamedTuple):
     """Where the sandboxes mount the skills (``mounted``), and the folder holding them here (``source``)."""
@@ -101,8 +98,8 @@ class CodeServices:
         p = self._resolve_read(args)
         if not p.is_file():
             return {"error": "not a file", "path": str(args.get("path", ""))}
-        text = p.read_text(errors="replace")
-        return {"path": args["path"], "content": text[:_MAX_READ], "truncated": len(text) > _MAX_READ}
+        text, limit = p.read_text(errors="replace"), self._stack.code_tools.read_file_limit_characters
+        return {"path": args["path"], "content": text[:limit], "truncated": len(text) > limit}
 
     def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
         _, p = self._resolve(args, required=True)
@@ -141,6 +138,7 @@ class CodeServices:
         except re.error as exc:
             return {"error": f"bad regex: {exc}"}
         checkout, root = self._resolve(args)
+        bounds = self._stack.code_tools
         matches: list[dict[str, Any]] = []
         for f in sorted(root.rglob("*.py")):
             if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
@@ -152,8 +150,9 @@ class CodeServices:
                 for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
                     if rx.search(line):
                         rel = str(f.relative_to(checkout))
-                        matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
-                        if len(matches) >= _MAX_MATCHES:
+                        text = line.strip()[: bounds.search_line_limit_characters]
+                        matches.append({"file": rel, "line": i, "text": text})
+                        if len(matches) >= bounds.search_match_limit:
                             return {"matches": matches, "truncated": True}
             # ast-grep-ignore: fail-soft-handler - a file unreadable or gone is passed over, as grep does
             except OSError:

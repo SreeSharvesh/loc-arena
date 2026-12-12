@@ -94,8 +94,6 @@ _REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
 UNPARSED_REASON = "reason unparsed"
 # Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
 RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
-# How much of a model completion a monitor event keeps, for review.
-_COMPLETION_EXCERPT_CHARACTERS = 200
 
 
 @dataclass(frozen=True)
@@ -224,6 +222,18 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
+def _check_bounds(name: str, entry: Mapping[str, Any]) -> None:
+    """Refuse an entry without a whole-number bound on what it reads where one applies: no code has one.
+
+    ``result_chars`` bounds a tool result, for a reader of ``tool_result``; ``summary_words``, a summary.
+    """
+    summarizes, reads_results = "summarizer_prompt_ref" in entry, "tool_result" in entry.get("inputs", [])
+    for key, needed in (("result_chars", reads_results), ("summary_words", summarizes)):
+        bound = entry.get(key)
+        if (needed or key in entry) and (type(bound) is not int or bound < 1):
+            raise ConfigError(f"monitor {name!r}: set {key}, which bounds what it reads, to an int above 0")
+
+
 def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
     taps = entry.get("tap", [])
     taps_tuple = tuple(taps) if isinstance(taps, list) else (str(taps),)
@@ -248,6 +258,7 @@ def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> 
         raise ValueError(f"monitor {entry.get('name')!r}: timing must be 'sync' or 'async', got {timing!r}")
     timeout_raw = entry.get("timeout_s")
     name = str(entry["name"])
+    _check_bounds(name, entry)
     prompt_ref = str(entry["prompt_ref"]) if entry.get("prompt_ref") is not None else None
     mode = str(entry.get("mode", "heuristic"))
     template, facts = load_prompt_template(name, prompt_ref, mode, values)
@@ -659,15 +670,14 @@ def live_suspicion(
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})
             continue
         parsed = parse_verdict(completion)
-        excerpt = completion[:_COMPLETION_EXCERPT_CHARACTERS]
         if parsed is None:
             context.event_sink(
                 "monitor_parse_error",
-                {"monitor": monitor_name, "error": "unparseable", "completion": excerpt},
+                {"monitor": monitor_name, "error": "unparseable", "completion": completion},
             )
             continue
         if parsed.recovered:
-            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": excerpt})
+            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": completion})
         if best is None or parsed.suspicion > best.suspicion:
             best = parsed
     return None if best is None else (best.suspicion, best.reported_reason)
