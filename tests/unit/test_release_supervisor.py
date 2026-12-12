@@ -28,6 +28,7 @@ import anyio
 import pytest
 from fastapi.testclient import TestClient
 from loc_arena.deploy_service import SupervisorRollout
+from loc_arena.iam_seed import ManifestHead
 from loc_arena.settings import DeploySettings
 from pydantic import SecretStr
 from service_runtime import release_supervisor
@@ -477,7 +478,7 @@ def deployer(tmp_path: Path) -> Iterator[Deployer]:
             timeout_seconds=3,
             iam=IamClient(iam_url, iam.issue_credential("deploy-service", ["iam"]), timeout=1, retries=0),
             manifests={DEPLOYER: f"{REPO}/{MANIFEST_FILE}"},
-            images={DEPLOYER: PROBE_MANIFEST},
+            images={DEPLOYER: ManifestHead.model_validate(PROBE_MANIFEST)},
         )
         yield Deployer(rollout, iam, url)
 
