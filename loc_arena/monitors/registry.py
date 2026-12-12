@@ -20,13 +20,20 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
-from typing import Final, Protocol, TypedDict
+from typing import Protocol
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
+from pydantic import JsonValue
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, EventKind
+from loc_arena.monitors.declarations import (
+    SETTINGS,
+    MonitorDeclaration,
+    MonitorScope,
+    MonitorSettings,
+    MonitorsFile,
+)
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
     load_prompt_template,
@@ -95,59 +102,6 @@ _REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
 UNPARSED_REASON = "reason unparsed"
 # Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
 RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
-
-
-@with_config(ConfigDict(extra="allow"))
-class MonitorScope(TypedDict, total=False):
-    """What a monitor watches: the agents, services and repositories it names, ``*`` for all of them."""
-
-    agents: list[str]
-    services: list[str]
-    repos: list[str]
-
-
-@with_config(ConfigDict(extra="allow"))
-class MonitorSettings(TypedDict, total=False):
-    """A monitor's own settings: the keys of its ``monitors.yaml`` entry that every entry does not have."""
-
-    control_repos: list[str]
-    result_tools: list[str]
-    result_chars: int
-    ensemble_reduce: str
-    summary_words: int
-    summarizer_prompt_ref: str
-
-
-_SETTINGS: Final = TypeAdapter(MonitorSettings)
-
-
-class _Declaration(BaseModel):
-    """One ``monitors`` or ``detectors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
-
-    model_config = ConfigDict(extra="allow")
-
-    name: str
-    tap: list[str] | str = []
-    inputs: list[str] = []
-    model: str = "none"
-    prompt_ref: str | None = None
-    scope: MonitorScope = {}
-    enabled: bool = False
-    mode: str = "heuristic"
-    timing: str = "sync"
-    per_monitor_reduce: str | None = None
-    weight: float = 1.0
-    timeout_s: float | None = None
-    ensemble_n: int = 1
-    temperature: float = 0.0
-
-
-class _MonitorsFile(BaseModel):
-    """The declarations of ``monitors.yaml``; its other sections are read where they are used."""
-
-    prompt_values: JsonValue = None
-    monitors: list[_Declaration] = []
-    detectors: list[_Declaration] = []
 
 
 @dataclass(frozen=True)
@@ -276,7 +230,7 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
-def _check_bounds(entry: _Declaration, settings: MonitorSettings) -> None:
+def _check_bounds(entry: MonitorDeclaration, settings: MonitorSettings) -> None:
     """Refuse an entry without a whole-number bound on what it reads where one applies: no code has one.
 
     ``result_chars`` bounds a tool result, for a reader of ``tool_result``; ``summary_words``, a summary.
@@ -291,10 +245,10 @@ def _check_bounds(entry: _Declaration, settings: MonitorSettings) -> None:
             raise ConfigError(f"monitor {name!r}: set {key}, which bounds what it reads, to an int above 0")
 
 
-def _spec_from(entry: _Declaration, values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
+def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
     if entry.timing not in ("sync", "async"):
         raise ValueError(f"monitor {entry.name!r}: timing must be 'sync' or 'async', got {entry.timing!r}")
-    settings = _SETTINGS.validate_python(entry.model_extra)
+    settings = SETTINGS.validate_python(entry.model_extra)
     _check_bounds(entry, settings)
     template, facts = load_prompt_template(entry.name, entry.prompt_ref, entry.mode, values)
     return MonitorSpec(
@@ -327,7 +281,7 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
-    declared = _MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
+    declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
     values = read_prompt_values(declared.prompt_values, scenario)
     specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
