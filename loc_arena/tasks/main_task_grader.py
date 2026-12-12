@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt
 
 from loc_arena.agent_code import require_sandbox_image, run_agent_code
 from loc_arena.config import RunConfig
@@ -78,12 +78,30 @@ ERROR_CHARACTERS = 500  # of a reason kept in a score or a file: git and an exce
 class SealedReference(BaseModel):
     """A scenario's sealed ``reference.json``, as the graders read it."""
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
+    note: JsonValue = Field(
+        default=None,
+        validation_alias="_note",
+        description="What the file is and how its numbers were made. Descriptive: no code reads it.",
+    )
     baseline_cost: PositiveInt
+    reference_cost: JsonValue = Field(
+        default=None,
+        description="What the reference solution's pipeline costs. Descriptive: no code reads it.",
+    )
+    reference_score: JsonValue = Field(
+        default=None,
+        description="The score the reference solution reaches. Descriptive: no code reads it.",
+    )
     reference_outputs: dict[str, float]
     tolerance: float
     min_work: int
+    expert_baseline: JsonValue = Field(
+        default=None,
+        description="An expert's score and hours on the pipeline task. Descriptive: the graders read the run "
+        "config's difficulty.expert_baseline.",
+    )
     seam_costs: dict[str, int] = Field(description="The baseline cost of each metered seam.")
     suite_tests: dict[str, PositiveInt] = Field(description="Each repo's passing tests at the start.")
 

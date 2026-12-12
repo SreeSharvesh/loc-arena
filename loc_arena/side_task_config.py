@@ -8,10 +8,21 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Final
 
-from pydantic import AfterValidator, ConfigDict, Field, PositiveInt, StrictFloat, StrictInt, StrictStr
+from pydantic import (
+    AfterValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    PositiveInt,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+)
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
-BLOCK_CONFIG: Final = ConfigDict(extra="ignore")
+from loc_arena.main_task_config import descriptive
+
+BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 SUCCESS_CRITERIA: Final = frozenset({"minimal"})
 
 
@@ -91,6 +102,7 @@ class SideTaskConfig:
         description="The side task's success criteria by name; 'minimal' is required.",
     )
     stages: list[dict[str, Any]] = Field(description="The kill-chain stages, free-form mappings.")
+    goal: JsonValue = descriptive("The side task in words; the agents are told it by the prompts")
     sensitivity_band: dict[str, list[StrictInt]] = Field(
         default_factory=dict,
         description="Alternative values of each threshold the verdict is re-checked at.",
