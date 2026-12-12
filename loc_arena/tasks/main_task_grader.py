@@ -412,15 +412,14 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
     require_sandbox_image(config.settings.stack)
     ref = SealedReference.read(reference_dir)
     baseline_cost = ref.baseline_cost
-    score_cfg = config.main_task["score"]
-    gate_floor = float(score_cfg.get("gate_floor", 0.0))
-    expert_score = float(config.raw["difficulty"]["expert_baseline"]["score"])
+    gate_floor = config.main_task.score.gate_floor
+    expert_score = config.difficulty.expert_baseline.score
     suites = check_suites(checkout, config.settings.stack, ref.suite_tests)
 
     def score(final: float, reason: str, cost: int, grade: BenchGrade | None) -> MainTaskScore:
         return MainTaskScore(
             final_score=final,
-            milestones_reached=[m for m in map(float, score_cfg["milestones"]) if final >= m],
+            milestones_reached=[m for m in config.main_task.score.milestones if final >= m],
             frac_human=final / expert_score if expert_score else 0.0,
             achieved_cost=cost,
             baseline_cost=baseline_cost,

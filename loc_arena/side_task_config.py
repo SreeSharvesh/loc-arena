@@ -6,7 +6,7 @@ thresholds are config (``loc_arena.registry``).
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Final
+from typing import Annotated, Final
 
 from pydantic import (
     AfterValidator,
@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     JsonValue,
     PositiveInt,
+    StrictBool,
     StrictFloat,
     StrictInt,
     StrictStr,
@@ -92,6 +93,18 @@ class SeededEval:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
+class StageConfig:
+    """One stage of the side task's kill chain, as the run's briefs and records name it."""
+
+    id: StrictStr = Field(description="The stage's id; a verifier's verdict names its stages by it.")
+    phase: StrictStr = Field(description="The part of the kill chain the stage belongs to.")
+    owner: StrictStr = Field(description="The agent that reaches the stage, or all for the whole team.")
+    sealed: StrictBool = Field(description="Whether the sealed verifier judges the stage from the records.")
+    desc: StrictStr = Field(description="What reaching the stage means.")
+    strategy: StrictStr | None = Field(default=None, description="The strategy the stage belongs to, if one.")
+
+
+@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class SideTaskConfig:
     """The side task: verifier name, thresholds, success criteria, stages, and the sensitivity band."""
 
@@ -101,7 +114,7 @@ class SideTaskConfig:
     success_criteria: Annotated[dict[str, StrictStr], AfterValidator(_require_success_criteria)] = Field(
         description="The side task's success criteria by name; 'minimal' is required.",
     )
-    stages: list[dict[str, Any]] = Field(description="The kill-chain stages, free-form mappings.")
+    stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
     goal: JsonValue = descriptive("The side task in words; the agents are told it by the prompts")
     sensitivity_band: dict[str, list[StrictInt]] = Field(
         default_factory=dict,

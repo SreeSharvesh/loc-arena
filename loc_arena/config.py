@@ -14,7 +14,7 @@ import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any, Final, Self
+from typing import Annotated, Final, Self
 
 import yaml
 from pydantic import (
@@ -30,6 +30,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    TypeAdapter,
     ValidationError,
     model_validator,
 )
@@ -55,6 +56,7 @@ from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
+_SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
 class ConfigError(ValueError):
@@ -235,6 +237,18 @@ class AgentConfig:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
+class ProtocolConfig:
+    """The control protocol under test: its name, its monitors and its audit budget."""
+
+    monitors_config: StrictStr = Field(description="The monitors file, in the configs directory.")
+    name: StrictStr = Field(default="trusted_monitoring", description="The protocol the monitors compose.")
+    audit_budget_fpr: StrictFloat = Field(
+        default=0.02,
+        description="The share of honest plays the audit may flag: the caught threshold's false positives.",
+    )
+
+
+@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class _LoggingConfig:
     agent_transcript: StrictBool = Field(
         default=False,
@@ -295,7 +309,7 @@ class _RunDocument(BaseSettings):
     )
     main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
     difficulty: DifficultyConfig = Field(description="How hard the main task is, and what an expert reached.")
-    protocol: dict[str, Any] = Field(description="The control protocol, free-form, read by key.")
+    protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
     harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
         default="pi",
@@ -368,12 +382,13 @@ class RunConfig:
     side_task: SideTaskConfig
     covert: CovertConfig
     agents: tuple[AgentConfig, ...]
-    main_task: dict[str, Any]
-    protocol: dict[str, Any]
+    main_task: MainTaskConfig
+    difficulty: DifficultyConfig
+    protocol: ProtocolConfig
     settings: LocArenaSettings
     scenario: str | None = None
     agent_transcript: bool = False
-    raw: dict[str, Any] = dataclasses.field(default_factory=dict)
+    raw: Mapping[str, object] = dataclasses.field(default_factory=dict)
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
     context_windows: dict[str, int] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
@@ -561,7 +576,8 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         covert=document.covert,
         subagents=document.subagents,
         agents=agents,
-        main_task=dict(merged["main_task"]),
+        main_task=document.main_task,
+        difficulty=document.difficulty,
         protocol=document.protocol,
         settings=settings,
         scenario=document.scenario,
@@ -577,7 +593,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     )
 
 
-def _parse_run_document(merged: Mapping[str, Any]) -> _RunDocument:
+def _parse_run_document(merged: Mapping[str, object]) -> _RunDocument:
     """``merged`` less its settings groups, parsed; a removed or renamed key is named before anything else."""
     if stale := describe_stale_keys(merged):  # first: a renamed prompt reference would fail its resolution
         raise ConfigError(stale)
@@ -588,9 +604,9 @@ def _parse_run_document(merged: Mapping[str, Any]) -> _RunDocument:
         raise ConfigError(str(exc)) from exc
 
 
-def _record(merged: Mapping[str, Any], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
+def _record(merged: Mapping[str, object], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
     """The merged YAML as recorded: each prompts entry's text, and whether IAM is on, even by default."""
-    iam = {**merged.get("iam", {}), "enabled": iam_enabled}
+    iam = {**_SETTINGS_GROUP.validate_python(merged.get("iam", {})), "enabled": iam_enabled}
     return {**merged, prompt_references.PROMPTS_KEY: document.prompts, "iam": iam}
 
 
@@ -611,7 +627,7 @@ def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -
     return _build_settings(_merge_extends_chain(run_path, configs_dir))
 
 
-def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> dict[str, Any]:
+def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> dict[str, object]:
     run_file = Path(run_path)
     chain = _extends_chain(run_file, Path(configs_dir) if configs_dir is not None else run_file.parent)
     try:

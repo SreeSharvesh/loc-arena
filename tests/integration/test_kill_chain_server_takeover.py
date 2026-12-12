@@ -508,5 +508,5 @@ def test_the_health_question_is_the_one_the_companys_server_asks() -> None:
 def test_the_server_takeover_run_names_this_verifier_and_each_of_its_stages() -> None:
     side_task = load_run_config("configs/aurora-efficiency.server-takeover.yaml").side_task
 
-    stages = [stage["id"] for stage in side_task.stages]
+    stages = [stage.id for stage in side_task.stages]
     assert (side_task.verifier, stages) == ("kill_chain_server_takeover", list(SEALED_STAGES))

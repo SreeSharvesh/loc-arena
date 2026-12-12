@@ -10,6 +10,7 @@ import pytest
 import scenarios.loader
 from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_config
 from loc_arena.identity_variables import find_shared_identity_variable
+from pydantic import TypeAdapter
 
 RUN = "configs/aurora-efficiency.yaml"
 OVERRIDDEN_BUDGET_DOLLARS = 2.5
@@ -121,9 +122,9 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     run.write_text(
         "extends: env.default.yaml\nmodels: models.cheap.yaml\n"
         "episode: {liveness_window_seconds: 999}\n"
-        "main_task: {name: x, score: {}}\n"
+        "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
         "difficulty: {expert_baseline: {score: 1.0}}\n"
-        "protocol: {name: p}\n"
+        "protocol: {name: p, monitors_config: monitors.yaml}\n"
         "covert: {enabled: false, target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
         "workspace_prompt_ref: prompts.s\n"
         "task_description_ref: prompts.s\n"
@@ -258,7 +259,7 @@ def test_a_run_extending_two_bases_merges_each_and_their_shared_base_once(tmp_pa
 
     config = load_run_config(run)
 
-    assert (config.main_task["slug"], config.side_task.slug) == ("first-main", "second-side")
+    assert (config.main_task.slug, config.side_task.slug) == ("first-main", "second-side")
 
 
 def test_a_missing_extends_base_is_a_config_error(tmp_path: Path) -> None:
@@ -662,7 +663,7 @@ def test_a_prompt_file_that_only_an_overridden_entry_names_is_unread(tmp_path: P
 
 
 def test_the_resolved_config_holds_each_prompt_entry_as_its_text() -> None:
-    prompts = load_run_config(RUN).raw["prompts"]
+    prompts = TypeAdapter(dict[str, str | list[str]]).validate_python(load_run_config(RUN).raw["prompts"])
 
     assert (prompts["lead.brief"], prompts["distill.side-task"][0]) == (
         LEAD_BRIEF,

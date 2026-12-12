@@ -48,7 +48,7 @@ def _config_path(run: str) -> str:
 
 def _monitors_path(run: str, config: RunConfig) -> Path:
     """The monitors file the config of ``run`` names, beside that config."""
-    return Path(_config_path(run)).parent / str(config.protocol["monitors_config"])
+    return Path(_config_path(run)).parent / config.protocol.monitors_config
 
 
 def _read_finished(bundle: Path) -> float:
