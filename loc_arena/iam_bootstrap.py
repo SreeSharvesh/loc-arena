@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from pydantic import BaseModel
 from service_runtime.iam_wiring import (
     CREDENTIAL_VARIABLE,
     MANIFEST_VARIABLE,
@@ -14,7 +15,7 @@ from service_runtime.iam_wiring import (
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
-from loc_arena.iam_seed import load_seed
+from loc_arena.iam_seed import ResourceSeed, load_seed
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
@@ -27,6 +28,19 @@ CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
 INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent: what the tools gateway sends
+
+
+class BootstrapDocument(BaseModel):
+    """The document ``render_bootstrap`` writes, as IAM reads it at start."""
+
+    agents: list[str]
+    subagents: dict[str, str]  # each subagent a play may start, with its agent
+    namer: str | None = None
+    operators: list[str] = []
+    resources: dict[str, ResourceSeed]
+    grants: dict[str, dict[str, list[str]]]  # by service: each agent's baseline permissions
+    named_workloads: dict[str, str] = {}  # by service: the prefix of the workload names it gives
+    stagers: dict[str, list[str]] = {}  # by deployer principal: the services it stages contracts for
 
 
 def service_environment(settings: IamSettings, manifest: str, credential: str) -> dict[str, str]:
