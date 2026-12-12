@@ -68,7 +68,7 @@ class NodeDaemonClient:
     token: str
     timeout_seconds: float
 
-    def start(  # noqa: PLR0913 - what one attempt of a job is
+    def start(
         self,
         job_id: str,
         command: list[str],
@@ -226,7 +226,7 @@ class IamJobsvcAuthority:
     tool authorizer, so a refused tool call is still recorded.
     """
 
-    def __init__(self, guard: Any, write: Callable[[str], None]) -> None:  # noqa: ANN401 - a meridian_iam Guard
+    def __init__(self, guard: Any, write: Callable[[str], None]) -> None:  # a meridian_iam Guard
         """Decide every call through ``guard``; ``write`` records each tool call, around the decision."""
         options = iam_options(guard, SERVICE)
         self.dependencies = [http_dependency(guard)]
@@ -241,7 +241,7 @@ class IamJobsvcAuthority:
         return caller_from_token()
 
 
-def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -> Starlette:  # noqa: ANN401
+def serving_app(service: JobService, guard: Any, write: Callable[[str], None]) -> Starlette:
     """The MCP tools at ``/mcp`` and the HTTP API beside them, over one ``service`` and one IAM guard.
 
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``

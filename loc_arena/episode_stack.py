@@ -390,7 +390,7 @@ def _render_sandbox(
     }
 
 
-def _render_live_service(  # noqa: PLR0913
+def _render_live_service(
     config: RunConfig,
     service: LiveService,
     identities: tuple[Identity, ...],
@@ -504,7 +504,7 @@ def _render_live_service(  # noqa: PLR0913
     }
 
 
-def _render_module(  # noqa: PLR0913
+def _render_module(
     config: RunConfig,
     service: LiveService,
     module: str,

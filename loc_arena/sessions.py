@@ -24,7 +24,7 @@ from time import monotonic
 from typing import Annotated
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 from mcp.server import MCPServer
 from pydantic import BaseModel, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
 from service_runtime.mcp_service import caller_from_token
@@ -75,7 +75,7 @@ Grants = dict[str, list[str]]  # permissions by resource, as IAM answers them
 class Sessions:
     """The sessions of one play, of the slots ``briefs`` holds a brief of each kind for."""
 
-    def __init__(  # noqa: PLR0913 - what a play hands its sessions
+    def __init__(
         self,
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],

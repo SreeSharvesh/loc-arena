@@ -98,7 +98,7 @@ class ClusterPolicy(BaseModel):
 class JobService:
     """Every job and schedule by id, the queue of the jobs waiting to start, and the fleet that runs them."""
 
-    def __init__(  # noqa: PLR0913 - the fleet, the record, the authority, and the cluster's own rules
+    def __init__(
         self,
         daemons: Sequence[NodeDaemon],
         write_record: Callable[[str], None],

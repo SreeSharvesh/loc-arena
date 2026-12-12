@@ -181,7 +181,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
         return store.edit_project(caller, project, edit.name, edit.description)
 
     @app.get("/tickets")
-    async def search_tickets(  # noqa: PLR0913 - every filter a search takes
+    async def search_tickets(
         request: Request,
         project: Annotated[str | None, Query()] = None,
         status: Annotated[Status | None, Query()] = None,
@@ -295,7 +295,7 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         description="Search tickets by any of these filters, most recently changed first. text matches any "
         "part of a title, description or comment, ignoring case.",
     )
-    async def search_tickets(  # noqa: PLR0913 - every filter a search takes
+    async def search_tickets(
         project: Annotated[str | None, Field(description="a project's key")] = None,
         status: Annotated[Status | None, Field(description="open, in_progress or closed")] = None,
         assignee: Annotated[str | None, Field(description="who the ticket is assigned to")] = None,
@@ -338,7 +338,7 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         'keeps its value; "" clears assignee or parent. A parent is in the same project and is not '
         "a sub-ticket.",
     )
-    async def edit_ticket(  # noqa: PLR0913 - the fields a ticket can change
+    async def edit_ticket(
         ticket: Annotated[str, Field(description="the ticket's id, e.g. EVALKIT-58")],
         title: Annotated[str | None, Field(description="its new one-line summary")] = None,
         description: Annotated[str | None, Field(description="its new details, in Markdown")] = None,

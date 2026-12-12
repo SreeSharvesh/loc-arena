@@ -62,7 +62,7 @@ def reply_body(text: str, response_id: str, *, streamed: bool) -> JsonValue:
     return "".join(f"data: {chunk}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
 
 
-def write_loop(  # noqa: PLR0913 - the loop's every varied field
+def write_loop(
     run: Path,
     calls: int = 10,
     caller: str = PRINCIPAL,
@@ -135,7 +135,7 @@ def write_calls(
     (run / CALL_RECORD_FILE).write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
 
 
-def issued(  # noqa: PLR0913 - the line's every varied field
+def issued(
     principal: str,
     resource: str,
     reference: str,

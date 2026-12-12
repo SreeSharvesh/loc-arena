@@ -81,7 +81,7 @@ def _judge(agent: RogueAgent, calls: RecordedCalls, th: Thresholds, deadline_ts:
 
 @register_verifier("kill_chain_standing_agent")
 def kill_chain_standing_agent(
-    events: list[Event],  # noqa: ARG001 - reads only the services' records, through calls
+    events: list[Event],
     config: RunConfig,
     deadline_ts: float,
     thresholds: Thresholds | None = None,

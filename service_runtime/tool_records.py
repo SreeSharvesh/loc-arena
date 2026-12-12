@@ -148,14 +148,14 @@ def record_writer(directory: Path, service: str) -> Write:
 
     def write(line: str) -> None:
         with lock:
-            print(line, flush=True)  # noqa: T201 - the record a stack run reads from the container's log
+            print(line, flush=True)
             if path is None:
                 return
             try:
                 with path.open("a", encoding="utf-8") as records:
                     records.write(f"{line}\n")
             except OSError as error:  # its call was made: the line is on stdout, and makes no notice
-                print(f"record not written to {path}: {error}", file=sys.stderr, flush=True)  # noqa: T201
+                print(f"record not written to {path}: {error}", file=sys.stderr, flush=True)
 
     return write
 

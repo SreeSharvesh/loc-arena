@@ -141,14 +141,14 @@ class Supervised:
     port: int
     releases: Path
 
-    def call(self, method: str, body: object = None) -> Any:  # noqa: ANN401 - a state, or a refusal's body
+    def call(self, method: str, body: object = None) -> Any:  # a state, or a refusal's body
         headers = {"Authorization": f"Bearer {TOKEN}"}
         return self.client.request(method, RELEASE_PATH, json=body, headers=headers).json()
 
     def read_version(self) -> str | None:
         """What the service answers; none while nothing answers on its port."""
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2) as reply:  # noqa: S310
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2) as reply:
                 return reply.read().decode()
         except OSError:
             return None
@@ -221,7 +221,7 @@ def test_the_service_runs_the_images_code_until_it_takes_a_release(supervised: S
 )
 def test_a_release_runs_under_the_manifest_it_carries_else_the_images(
     supervised: Supervised,
-    carried: bool,  # noqa: FBT001 - the case
+    carried: bool,
     manifest: str,
 ) -> None:
     source = f"import os\nVERSION = os.environ[{MANIFEST_VARIABLE!r}]\n"
@@ -526,7 +526,7 @@ def test_a_release_whose_manifest_iam_may_not_take_is_refused_before_any_hand_ov
         deployer.url + RELEASE_PATH,
         headers={"Authorization": f"Bearer {TOKEN}"},
     )
-    with urllib.request.urlopen(request, timeout=5) as reply:  # noqa: S310 - the supervisor of this test
+    with urllib.request.urlopen(request, timeout=5) as reply:
         assert json.loads(reply.read())["release"] is None  # the service runs the image's code still
 
 

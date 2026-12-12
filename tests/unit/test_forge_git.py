@@ -136,7 +136,7 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
     )
     servers = [iam_server]
 
-    def start(**forge: Any) -> World:  # noqa: ANN401 - ForgeSettings fields
+    def start(**forge: Any) -> World:  # ForgeSettings fields
         settings = ForgeSettings(repositories=tmp_path / "repositories", **forge)
         lines: list[str] = []
         config = dataclasses.replace(CFG, settings=CFG.settings.model_copy(update={"forge": settings}))

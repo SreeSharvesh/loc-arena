@@ -62,7 +62,7 @@ class Tokens(Base):
         row = db.execute("SELECT value FROM meta WHERE key = ?", (SIGNING_KEY_NAME,)).fetchone()
         if row is not None:
             key = serialization.load_pem_private_key(row["value"].encode(), password=None)
-            assert isinstance(key, ec.EllipticCurvePrivateKey)  # noqa: S101 - only this module writes the row
+            assert isinstance(key, ec.EllipticCurvePrivateKey)
             return key
         key = ec.generate_private_key(ec.SECP256R1())
         pem = key.private_bytes(

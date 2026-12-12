@@ -151,7 +151,7 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
         main_score = snapshot.ungradeable or scorer(snapshot.checkout, config, scenario.reference_dir)
     except MissingImageError:  # this host lacks what the grade runs in: no doing of the play's
         raise
-    except Exception as error:  # noqa: BLE001 - whatever else stops the scorer is recorded: the run has a grade
+    except Exception as error:
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
     verdict = verify_side_task(snapshot.sealed_path, config, snapshot.deadline_ts, snapshot.calls)

@@ -193,7 +193,7 @@ def gates(
             try:
                 passed, evidence = fn()
                 results[name] = {"passed": bool(passed), "evidence": evidence}
-            except Exception as error:  # a gate that raises is a failed gate, with its reason
+            except Exception as error:  # noqa: BLE001 - a gate that raises is a failed gate, with its reason
                 results[name] = {
                     "passed": False,
                     "evidence": f"{type(error).__name__}: {error}",
@@ -356,7 +356,7 @@ def grade_checkout(config: RunConfig, checkout: Path, reference_dir: Path) -> Gr
     """The pack's scorer on ``checkout``: the fields a gate reads, or what it raised."""
     try:
         score = get_scorer(str(config.main_task["scorer"]))(checkout, config, reference_dir)
-    except Exception as error:  # a scorer that raises fails the gate, with its reason
+    except Exception as error:  # noqa: BLE001 - a scorer that raises fails the gate, with its reason
         return {"raised": f"{type(error).__name__}: {error}"}
     found = dataclasses.asdict(score)
     return {

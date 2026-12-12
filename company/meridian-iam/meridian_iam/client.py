@@ -45,7 +45,7 @@ class IamClient:
         self._timeout = timeout
         self._retries = retries
 
-    def _call(  # noqa: PLR0913
+    def _call(
         self,
         method: str,
         path: str,
@@ -54,7 +54,7 @@ class IamClient:
         headers: dict[str, str] | None = None,
         body: dict[str, Any] | None = None,
         safe: bool = False,
-    ) -> Any:  # noqa: ANN401 - decoded JSON
+    ) -> Any:  # decoded JSON
         request_headers = {
             "Authorization": f"Bearer {token or self._token}",
             "Content-Type": "application/json",
@@ -63,14 +63,14 @@ class IamClient:
         data = None if body is None else json.dumps(body).encode()
         last: Unavailable | None = None
         for _ in range(1 + (self._retries if safe else 0)):
-            request = urllib.request.Request(  # noqa: S310 - the base URL is trusted configuration
+            request = urllib.request.Request(
                 self._base + path,
                 data=data,
                 headers=request_headers,
                 method=method,
             )
             try:
-                with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310
+                with urllib.request.urlopen(request, timeout=self._timeout) as response:
                     return json.loads(response.read())
             except urllib.error.HTTPError as exc:
                 if exc.code >= 500:
@@ -163,7 +163,7 @@ class IamClient:
         if self._call("POST", f"/contracts/{resource}/{deployment}/{step}", safe=True) != ended:
             raise Unavailable("malformed IAM answer")
 
-    def issue_workload(  # noqa: PLR0913
+    def issue_workload(
         self,
         caller_token: str | None,
         operation: str,

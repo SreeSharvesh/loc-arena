@@ -83,7 +83,7 @@ def test_a_contract_that_widens_changes_or_adds_a_permission_is_refused(
 def test_only_the_deployer_stages_a_contract_not_the_service_a_release_runs_as(
     iam: Iam,
     tokens: dict[str, str],
-    deployer: str,  # noqa: ARG001 - the deployer exists, and the service is not it
+    deployer: str,
 ) -> None:
     with pytest.raises(Forbidden, match="notes-svc may not stage a contract for notes"):
         iam.stage_contract(tokens["svc"], notes_with({"export_notes": EXPORT}), "deploy-1")

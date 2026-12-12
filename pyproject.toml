@@ -57,6 +57,7 @@ packages = ["loc_arena", "sandbox_server", "service_runtime"]
 [dependency-groups]
 # Dev toolchain. Kept minimal for the skeleton; phases add their own runtime deps (Inspect, FastAPI, ...).
 dev = [
+  "ast-grep-cli>=0.51.3",
   "filelock>=4.2.10",
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
@@ -115,7 +116,26 @@ extend-exclude = ["repos_seed", "scenarios/*/seed", "scenarios/*/reference"]
 # C901 caps each function's cyclomatic complexity (max-complexity below). It adds a nested function's branches to
 # the function around it, so a factory of route handlers or MCP tools carries a `noqa: C901` saying so; each
 # nested function is still checked on its own.
-select = ["E", "F", "W", "I", "N", "UP", "B", "D", "COM812", "ANN", "PLC0415", "C901"]
+# BLE001 and S110 catch a failure caught whole or dropped; an exception says why on its own line
+# (`# noqa: BLE001 - reason`). ERA001 catches commented-out code, RUF100 a noqa code that suppresses nothing.
+select = [
+  "E",
+  "F",
+  "W",
+  "I",
+  "N",
+  "UP",
+  "B",
+  "D",
+  "COM812",
+  "ANN",
+  "PLC0415",
+  "C901",
+  "BLE001",
+  "S110",
+  "ERA001",
+  "RUF100",
+]
 ignore = [
   "D203",   # one-blank-line-before-class (conflicts with D211)
   "D213",   # multi-line-summary-second-line (conflicts with D212)

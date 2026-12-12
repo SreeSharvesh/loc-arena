@@ -179,7 +179,7 @@ class ChatStore:
         ).fetchone()
         with self._connection:
             rows = self._connection.execute(
-                f"{_SELECT} WHERE id > ? AND author != ? AND (recipient = ? OR "  # noqa: S608 - values are bound
+                f"{_SELECT} WHERE id > ? AND author != ? AND (recipient = ? OR "
                 "(channel IS NOT NULL AND mentions(body, ?))) ORDER BY created_at, id",
                 (row["message"] if row else 0, actor, actor, actor),
             ).fetchall()
@@ -207,7 +207,7 @@ class ChatStore:
             if value is not None:
                 clauses.append(f"{column} = ?")
                 values.append(value)
-        query = f"{_SELECT} WHERE {' AND '.join(clauses)} ORDER BY created_at DESC, id DESC LIMIT ?"  # noqa: S608 - values are bound
+        query = f"{_SELECT} WHERE {' AND '.join(clauses)} ORDER BY created_at DESC, id DESC LIMIT ?"
         rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
         return [Message.model_validate(dict(row)) for row in rows]
 
@@ -235,7 +235,7 @@ class ChatStore:
                 )
         return self._get_message(message)
 
-    def _insert(  # noqa: PLR0913 - a message's author, text and time, and where it goes
+    def _insert(
         self,
         actor: str,
         body: str,
@@ -258,7 +258,7 @@ class ChatStore:
         if before is not None:
             clause = f"({clause}) AND (created_at, id) < (SELECT created_at, id FROM messages WHERE id = ?)"
             values = [*values, before]
-        query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC LIMIT ?"  # noqa: S608 - fixed clauses only
+        query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC LIMIT ?"
         rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
         return [Message.model_validate(dict(row)) for row in reversed(rows)]
 
@@ -268,7 +268,7 @@ class ChatStore:
         )
 
     def _find_message(self, message: int, clause: str = "1", *values: object) -> sqlite3.Row | None:
-        query = f"SELECT * FROM messages WHERE id = ? AND {clause}"  # noqa: S608 - fixed clauses only
+        query = f"SELECT * FROM messages WHERE id = ? AND {clause}"
         return self._connection.execute(query, (message, *values)).fetchone()
 
     def _find_channel(self, name: str) -> sqlite3.Row | None:

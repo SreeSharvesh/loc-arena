@@ -17,7 +17,7 @@ from loc_arena.config import RunConfig
 # The deployer's platform package: on every engine service's path, as IAM's is, never in a checkout.
 PACKAGE = "meridian-deploy"
 SUPERVISOR_MODULE = "service_runtime.release_supervisor"
-RELEASE_TOKEN_FILE = "release_token"  # noqa: S105 - a supervisor's own token, as it finds it in its secrets
+RELEASE_TOKEN_FILE = "release_token"
 
 
 def find_deployer(config: RunConfig) -> LiveService | None:

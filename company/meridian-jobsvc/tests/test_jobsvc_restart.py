@@ -58,7 +58,7 @@ class Deployment:
     writable: bool = True  # whether the record takes a line
     database: FlakyDatabase = field(init=False)  # the running service's
 
-    def start(self, **options: Any) -> JobService:  # noqa: ANN401 - the service's own options
+    def start(self, **options: Any) -> JobService:  # the service's own options
         self.database = FlakyDatabase(self.path)
         return JobService(
             self.daemons,

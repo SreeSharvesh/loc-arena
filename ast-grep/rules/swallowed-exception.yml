@@ -1,6 +1,6 @@
 id: swallowed-exception
 language: python
-severity: warning
+severity: error
 message: >-
   This handler catches every exception and drops it without saying why. A failure that disappears here shows
   up later as a wrong score or a silent gap in the logs.

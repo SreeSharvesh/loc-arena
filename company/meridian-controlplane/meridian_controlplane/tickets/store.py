@@ -170,7 +170,7 @@ class TicketStore:
         self._write_changes(actor, "projects", key, current.model_dump(), changes, at)
         return self.get_project(key)
 
-    def create_ticket(  # noqa: PLR0913 - a ticket's fields, its author, its time and its number
+    def create_ticket(
         self,
         actor: str,
         project: str,
@@ -230,7 +230,7 @@ class TicketStore:
             },
         )
 
-    def edit_ticket(  # noqa: PLR0913 - the fields a ticket can change, its editor and its time
+    def edit_ticket(
         self,
         actor: str,
         ticket_id: str,
@@ -273,7 +273,7 @@ class TicketStore:
             self._record(when, actor, ticket_id, "commented", "comment", None, body)
         return Comment(author=actor, body=body, created_at=datetime.fromisoformat(when))
 
-    def search_tickets(  # noqa: PLR0913 - every filter a search takes
+    def search_tickets(
         self,
         project: str | None = None,
         status: Status | None = None,
@@ -306,11 +306,11 @@ class TicketStore:
             )
             values += [text, text, text]
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"  # noqa: S608 - values are bound
+        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"
         rows = self._connection.execute(query, [*values, SEARCH_LIMIT]).fetchall()
         return [TicketSummary.model_validate(dict(row)) for row in rows]
 
-    def _write_changes(  # noqa: PLR0913 - the row to change, its current fields, the changes and their time
+    def _write_changes(
         self,
         actor: str,
         table: Literal["projects", "tickets"],
@@ -329,13 +329,13 @@ class TicketStore:
         assignments = ", ".join(f"{field} = ?" for field in differing)
         with self._connection:
             self._connection.execute(
-                f"UPDATE {table} SET {assignments}, updated_at = ? WHERE {_KEY_COLUMN[table]} = ?",  # noqa: S608 - fixed column names only
+                f"UPDATE {table} SET {assignments}, updated_at = ? WHERE {_KEY_COLUMN[table]} = ?",
                 [*differing.values(), when, key],
             )
             for field, value in differing.items():
                 self._record(when, actor, key, "changed", field, current[field], value)
 
-    def _record(  # noqa: PLR0913 - one history row's columns
+    def _record(
         self,
         at: str,
         actor: str,

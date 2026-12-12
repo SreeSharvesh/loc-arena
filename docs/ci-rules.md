@@ -6,7 +6,8 @@ Every pull request runs the gates as parallel jobs, so it waits for the slowest 
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
 | `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `uv run python scripts/check_docs.py` |
-| `ruff, ty` | the file-size check, the docs check, Ruff, its formatter and ty | `make checks` |
+| `ruff, ty, ast-grep` | the file-size check, the docs check, Ruff, its formatter, ty, and the repository's ast-grep rules after their own cases pass (`ast-grep/`; a suppression that suppresses nothing fails too) | `make checks` |
+| `secrets (gitleaks)` | gitleaks over the pull request's commits, from its base | `make secrets`, with gitleaks installed |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
 | `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all |

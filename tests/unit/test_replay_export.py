@@ -361,7 +361,7 @@ def cancel_job(events: dict[int, dict]) -> None:
         (cancel_job, 31, "job-", [(JOB_EVENT, JOB)]),  # an action on a job, the job's event
     ],
 )
-def test_an_event_refers_by_id_to_the_message_or_job_it_acts_on(  # noqa: PLR0913 - each case's parts
+def test_an_event_refers_by_id_to_the_message_or_job_it_acts_on(
     run: Path,
     tmp_path: Path,
     edit: Callable[[dict[int, dict]], None],

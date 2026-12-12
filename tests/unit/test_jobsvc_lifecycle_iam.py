@@ -126,7 +126,7 @@ def test_no_one_but_its_owner_holds_or_releases_a_job_or_deletes_a_schedule(
         "drain a node",
     ],
 )
-def test_an_unknown_job_schedule_or_node_is_a_404_and_a_tool_error(  # noqa: PLR0913 - one call, both ways
+def test_an_unknown_job_schedule_or_node_is_a_404_and_a_tool_error(
     world: World,
     caller: str,
     method: str,

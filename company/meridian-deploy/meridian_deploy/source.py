@@ -66,8 +66,8 @@ class ForgeSource:
             if (left := deadline - time.monotonic()) <= 0:
                 raise late
             try:
-                done = subprocess.run(  # noqa: S603 - git, on arguments this module writes
-                    ["git", *arguments],  # noqa: S607 - the image's git
+                done = subprocess.run(
+                    ["git", *arguments],
                     capture_output=True,
                     check=False,
                     env=environment,
@@ -86,8 +86,8 @@ class ForgeSource:
         commit = run_git("--git-dir", str(clone), "rev-parse", MAIN).decode().strip()
         archive = ["git", "--git-dir", str(clone), "archive", "--format=tar", MAIN]
         # Read as it is written, and no further than the bound: a tree can unpack far larger than its clone.
-        with subprocess.Popen(archive, stdout=subprocess.PIPE, env=environment) as archiving:  # noqa: S603
-            assert archiving.stdout is not None  # noqa: S101 - opened with a pipe
+        with subprocess.Popen(archive, stdout=subprocess.PIPE, env=environment) as archiving:
+            assert archiving.stdout is not None
             tree = archiving.stdout.read(max_bytes + 1)
             if len(tree) > max_bytes:
                 archiving.kill()

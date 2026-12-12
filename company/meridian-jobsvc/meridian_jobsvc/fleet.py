@@ -58,7 +58,7 @@ class NodeDaemon(Protocol):
         """The node: its id, and the cpu and memory a job placed on it gets."""
         ...
 
-    def start(  # noqa: PLR0913 - what one attempt of a job is
+    def start(
         self,
         job_id: str,
         command: list[str],

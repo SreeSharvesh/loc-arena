@@ -15,12 +15,12 @@ def failing_iam(stall_seconds: float = 0.0) -> Iterator[tuple[str, list[str]]]:
     asked: list[str] = []
 
     class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802 - http.server API
+        def do_POST(self) -> None:
             asked.append(self.path)
             time.sleep(stall_seconds)
             self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002, ANN401 - http.server API
+        def log_message(self, format: str, *args: Any) -> None:
             """Log nothing."""
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
