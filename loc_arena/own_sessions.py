@@ -79,8 +79,6 @@ CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
 STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
 PI_SETTINGS = {
-    # Near its model's context window a session summarizes itself, with a model call like any other.
-    "compaction": {"enabled": True},
     "cacheWarming": "off",  # no model call the agent's loop did not make
     "defaultProjectTrust": "never",
     "enableInstallTelemetry": False,
@@ -167,6 +165,19 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     )
 
 
+def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
+    """Write pi's settings in ``directory`` for a session of ``provider``'s ``model``.
+
+    The session compacts, summarizing itself with a model call like any other, once its context passes
+    ``pi.compaction_threshold`` of the model's context window: pi compacts past the window less its
+    ``reserveTokens``.
+    """
+    window = config.context_windows[model]
+    reserve = window - int(config.settings.pi.compaction_threshold * window)
+    compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
+    (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
+
+
 def write_pi_home(
     home: Path,
     config: RunConfig,
@@ -178,9 +189,9 @@ def write_pi_home(
 
     The brief reaches pi as its system prompt, in a file: pi reads an argument that names a file as that
     file's text. pi reads each key from its file at each request. The model is the agent's role's, with that
-    role's output cap and the model's context window, near which pi compacts the session;
-    ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on its own lane of the
-    agent's route with its own key, and is offered its tools alone.
+    role's output cap and the model's context window; ``pi.model_settings`` adds pi's other keys for it. A
+    ``child`` of ``agent`` calls on its own lane of the agent's route with its own key, and is offered its
+    tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
     model = role.model
@@ -200,7 +211,7 @@ def write_pi_home(
         ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))
+    write_pi_settings(directory, config, PROVIDER, model)
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
     if child is not None:  # beside its pi, never in the run directory, which is published
         key_path = loop_working_directory(child.id) / CHILD_KEY_FILE

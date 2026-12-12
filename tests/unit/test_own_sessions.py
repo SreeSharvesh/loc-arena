@@ -298,6 +298,21 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
     }
 
 
+def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_models_window(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    model = config.models["untrusted_agent"].model
+    # pi compacts past the window less the reserve: 1,048,576 - 419,431 is 629,145, 60% of the window
+    assert settings["compaction"] == {
+        "enabled": True,
+        "modelOverrides": {f"gateway/{model}": {"reserveTokens": 419431}},
+    }
+
+
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
     config: RunConfig,
     tmp_path: Path,

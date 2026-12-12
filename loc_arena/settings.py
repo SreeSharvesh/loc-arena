@@ -618,6 +618,13 @@ class PiSettings(SettingsGroup):
         default={},
         description="pi's own keys for the agents' model, in its models.json entry (its docs' models.md).",
     )
+    compaction_threshold: float = Field(
+        default=0.6,
+        gt=0,
+        le=1,
+        description="The share of its model's context window a session's context passes before pi compacts "
+        "it, summarizing its older messages (docs/pi-harness.md#compaction).",
+    )
 
 
 class LocArenaSettings(SettingsGroup):

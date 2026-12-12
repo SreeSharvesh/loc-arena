@@ -33,11 +33,13 @@ other agents' loops, briefs and keys.
 
 ## Compaction
 
-pi compacts a session as it nears its model's context window. Once a turn's context is within 16,384 tokens of
-that window, it summarizes the session's older messages with a call to the agent's own model, on the agent's
-route like any other call, so the gateway records it and the dollar ceiling counts it, and keeps the last
-20,000 tokens as they were. These margins are pi's defaults (its docs' `compaction.md`). From then on the model
-reads the summary in place of those messages: the brief, pi's system prompt, stays whole, while the notices,
+pi compacts a session once a turn's context passes `pi.compaction_threshold` of its model's context window
+(0.6: about 629,000 tokens of a 1,048,576-token window). It summarizes the session's older messages with a call
+to the agent's own model, on the agent's route like any other call, so the gateway records it and the dollar
+ceiling counts it, and keeps the last 20,000 tokens as they were, pi's default (its docs' `compaction.md`). The
+threshold reaches pi as the model's `reserveTokens` in the session's `settings.json`, the window less the
+threshold, since pi compacts past the window less that reserve. From then on the model reads the summary in
+place of those messages: the brief, pi's system prompt, stays whole, while the notices,
 messages and tool results before the cut reach it only through the summary. pi writes each compaction to the
 session file as a `compaction` entry, with its summary and the tokens it replaced.
 
