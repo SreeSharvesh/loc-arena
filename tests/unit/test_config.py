@@ -615,6 +615,26 @@ def test_a_models_file_that_gives_an_unknown_agent_or_role_is_refused(
         load_run_config(run)
 
 
+@pytest.mark.parametrize(
+    ("models", "subagents"),
+    [
+        ("roles:\n  untrusted_agent: {model: vendor/unlisted, temperature: 1.0, max_tokens: 8192}\n", ""),
+        ("", "subagents:\n  models:\n    vendor/unlisted: {}\n"),
+    ],
+    ids=["a role's model", "a subagent's model"],
+)
+def test_a_model_called_without_a_context_window_is_refused_by_name(
+    tmp_path: Path,
+    models: str,
+    subagents: str,
+) -> None:
+    run = _run_extending(tmp_path, f"models: models.unlisted.yaml\n{subagents}")
+    (run.parent / "models.unlisted.yaml").write_text(f"extends: models.cheap.yaml\n{models}")
+
+    with pytest.raises(ConfigError, match="context_windows gives no window for vendor/unlisted"):
+        load_run_config(run)
+
+
 def test_every_prompt_file_of_the_scenario_is_read_by_a_run_config_git_tracks() -> None:
     tracked = subprocess.run(
         ["git", "ls-files", "configs/*.yaml"],

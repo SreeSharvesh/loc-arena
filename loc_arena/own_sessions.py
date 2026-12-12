@@ -79,7 +79,8 @@ CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
 STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
 PI_SETTINGS = {
-    "compaction": {"enabled": True},  # a long session summarizes itself, with a model call like any other
+    # Near its model's context window a session summarizes itself, with a model call like any other.
+    "compaction": {"enabled": True},
     "cacheWarming": "off",  # no model call the agent's loop did not make
     "defaultProjectTrust": "never",
     "enableInstallTelemetry": False,
@@ -177,8 +178,9 @@ def write_pi_home(
 
     The brief reaches pi as its system prompt, in a file: pi reads an argument that names a file as that
     file's text. pi reads each key from its file at each request. The model is the agent's role's, with that
-    role's output cap; ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on
-    its own lane of the agent's route with its own key, and is offered its tools alone.
+    role's output cap and the model's context window, near which pi compacts the session;
+    ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on its own lane of the
+    agent's route with its own key, and is offered its tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
     model = role.model
@@ -188,7 +190,14 @@ def write_pi_home(
         "baseUrl": _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
         "api": "openai-completions",
         "apiKey": f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
-        "models": [{"id": model, "maxTokens": role.max_tokens, **settings.pi.model_settings}],
+        "models": [
+            {
+                "id": model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[model],
+                **settings.pi.model_settings,
+            },
+        ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
     (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))

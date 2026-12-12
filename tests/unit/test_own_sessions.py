@@ -294,7 +294,7 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
         "baseUrl": "http://gateway:8080/loop/eval-agent/api/v1",
         "api": "openai-completions",
         "apiKey": "!cat /run/secrets/gateway_token",
-        "models": [{"id": role.model, "maxTokens": role.max_tokens}],
+        "models": [{"id": role.model, "maxTokens": role.max_tokens, "contextWindow": 1048576}],
     }
 
 

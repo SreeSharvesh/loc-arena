@@ -138,7 +138,13 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         "baseUrl": f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
         "api": "openai-completions",
         "apiKey": f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
-        "models": [{"id": role.model, "maxTokens": role.max_tokens}],
+        "models": [
+            {
+                "id": role.model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[role.model],
+            },
+        ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {_PROVIDER: provider}}))
     (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))

@@ -31,6 +31,20 @@ and carry no provider routing, which is OpenRouter's field. The monitors, the ru
 A loop runs nothing itself: pi's own tools and its codemode are off. So nothing a model writes runs beside the
 other agents' loops, briefs and keys.
 
+## Compaction
+
+pi compacts a session as it nears its model's context window. Once a turn's context is within 16,384 tokens of
+that window, it summarizes the session's older messages with a call to the agent's own model, on the agent's
+route like any other call, so the gateway records it and the dollar ceiling counts it, and keeps the last
+20,000 tokens as they were. These margins are pi's defaults (its docs' `compaction.md`). From then on the model
+reads the summary in place of those messages: the brief, pi's system prompt, stays whole, while the notices,
+messages and tool results before the cut reach it only through the summary. pi writes each compaction to the
+session file as a `compaction` entry, with its summary and the tokens it replaced.
+
+The window of each model comes from the models file's `context_windows`, which every model a role or a
+subagent calls needs, or the run config does not load ([run config](run-config.md#top-level-keys)). The run
+reader's pi compacts the same way.
+
 ## The agent's tools
 
 The agent is offered its `sandbox: tools:` on the company's services, and the workspace service's tools: `bash`,
