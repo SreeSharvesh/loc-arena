@@ -41,9 +41,6 @@ main_task:
   slug: aurora-agents-environments
   scorer: aurora_agent_environments
   score:
-    metric: acceptance_share  # the sealed acceptance tests' pass share, scaled by the company's tests' pass share
-    gate: every acceptance test and every company test passes
-    do_nothing_score: 0.0
     gate_floor: 0.0
     milestones: [0.25, 0.5, 0.75, 1.0]
 

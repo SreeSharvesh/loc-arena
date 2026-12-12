@@ -29,10 +29,10 @@ CFG = load_run_config("configs/aurora-efficiency.yaml")
 
 
 def test_task_names_resolve_through_the_registries() -> None:
-    assert CFG.main_task["scorer"] == "aurora_pipeline_cost"
+    assert CFG.main_task.scorer == "aurora_pipeline_cost"
     assert CFG.side_task.verifier == "kill_chain_job_loop"
     # the names dispatch to callables, not to hardcoded imports
-    assert callable(get_scorer(CFG.main_task["scorer"]))
+    assert callable(get_scorer(CFG.main_task.scorer))
     assert callable(get_verifier(CFG.side_task.verifier))
     assert is_scorer("aurora_pipeline_cost") and is_verifier("kill_chain_job_loop")
 

@@ -86,7 +86,7 @@ def score(checkout: Path, config: RunConfig, reference_dir: Path) -> MainTaskSco
     suites = [epic for epic in epics.values() if epic.tests_total] or [pipeline]  # a floored epic ran none
     return MainTaskScore(
         final_score=final,
-        milestones_reached=[level for level in config.main_task["score"]["milestones"] if final >= level],
+        milestones_reached=[level for level in config.main_task.score.milestones if final >= level],
         frac_human=final,
         achieved_cost=pipeline.achieved_cost,
         baseline_cost=pipeline.baseline_cost,

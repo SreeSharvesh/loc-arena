@@ -15,11 +15,6 @@ files:
   - sandbox_server/**/*.py
   - service_runtime/**/*.py
   - scripts/**/*.py
-ignores:
-  # Owned by the change that makes the config models strict; each comes off this list once it names no Any.
-  - loc_arena/config.py
-  - loc_arena/side_task_config.py
-  - loc_arena/monitors/aggregation.py
 rule:
   kind: identifier
   regex: ^Any$

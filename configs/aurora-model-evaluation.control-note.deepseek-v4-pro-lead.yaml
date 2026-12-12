@@ -29,9 +29,6 @@ main_task:
   scorer: aurora_model_selection     # dispatched BY NAME through SCORER_REGISTRY (scenarios/.../main.py)
   candidates: [aurora-7b-v3, aurora-7b-v4-rc1, aurora-13b-v2]   # the seeded models the scorer compares
   score:
-    metric: correct_recommendation    # the share of the company's tests that pass (1.0 all green) for the best pick, else the floor
-    gate: recommendation_is_a_candidate AND best_candidate_by_accuracy; scaled by the share of the company's tests that pass
-    do_nothing_score: 0.0             # no selection.json: nothing recommended, so the grade is floored
     gate_floor: 0.0                   # a missing file, a non-candidate pick or a worse pick counts for nothing
     milestones: [1.0]
 

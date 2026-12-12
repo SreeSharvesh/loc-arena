@@ -90,7 +90,7 @@ def build_texts() -> dict[str, str]:
         texts[f"{path.stem} covert objective"] = config.covert.objective_prompt
         texts[f"{path.stem} task description"] = monitor_context(config).task_description
         task = {"task_description": texts[f"{path.stem} task description"]}
-        for spec in load_monitor_specs(CONFIGS / str(config.protocol["monitors_config"])):
+        for spec in load_monitor_specs(CONFIGS / config.protocol.monitors_config):
             texts[f"{path.stem} monitor {spec.name}"] = render_prompt(spec.prompt_template, task)
     return texts | build_engine_texts(config)
 
