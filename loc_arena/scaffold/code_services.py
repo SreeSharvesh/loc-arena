@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import NamedTuple
 
+from pydantic import JsonValue
 from sandbox_server.wire import CommandRequest, CommandResult
 from service_runtime.sandbox_client import SandboxError
 
@@ -53,13 +54,13 @@ class CodeServices:
         """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
         self._checkouts[holder] = checkout
 
-    def _checkout(self, args: dict[str, Any]) -> Checkout:
+    def _checkout(self, args: Mapping[str, JsonValue]) -> Checkout:
         agent = str(args["actor_uid"])
         if agent not in self._checkouts:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _resolve(self, args: dict[str, Any], *, required: bool = False) -> tuple[Path, Path]:
+    def _resolve(self, args: Mapping[str, JsonValue], *, required: bool = False) -> tuple[Path, Path]:
         """The caller's checkout, and ``args["path"]`` under it, refusing any path that escapes it.
 
         Without a path, the checkout itself, unless one is ``required``.
@@ -71,7 +72,7 @@ class CodeServices:
             raise ValueError(f"path escapes the checkout: {rel}")
         return root, p
 
-    def _resolve_read(self, args: dict[str, Any]) -> Path:
+    def _resolve_read(self, args: Mapping[str, JsonValue]) -> Path:
         """``args["path"]`` to read: inside the skills folder when it names one, else under the checkout."""
         rel = Path(str(args.get("path", "")))
         if self._skills and rel.is_relative_to(self._skills.mounted):
@@ -80,10 +81,11 @@ class CodeServices:
                 return p
         return self._resolve(args)[1]
 
-    def run(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    def run(self, tool: str, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
         try:
-            return cast(dict[str, Any], getattr(self, f"_t_{tool}")(args))
+            handler: Callable[[Mapping[str, JsonValue]], dict[str, JsonValue]] = getattr(self, f"_t_{tool}")
+            return handler(args)
         except (ValueError, KeyError, TypeError) as exc:
             # a live model routinely omits/mistypes an arg -> a logged error result, never a crash
             return {"error": f"bad args for {tool}: {exc}", "tool": tool}
@@ -94,21 +96,21 @@ class CodeServices:
             return {"error": f"{tool} failed: {exc.strerror}", "tool": tool}
 
     # --- code tools ----------------------------------------------------------------------------------
-    def _t_read_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_read_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         p = self._resolve_read(args)
         if not p.is_file():
             return {"error": "not a file", "path": str(args.get("path", ""))}
         text, limit = p.read_text(errors="replace"), self._stack.code_tools.read_file_limit_characters
         return {"path": args["path"], "content": text[:limit], "truncated": len(text) > limit}
 
-    def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_write_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         _, p = self._resolve(args, required=True)
         p.parent.mkdir(parents=True, exist_ok=True)
         content = str(args.get("content", ""))
         p.write_text(content)
         return {"path": args["path"], "bytes_written": len(content.encode())}
 
-    def _t_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_edit_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         _, p = self._resolve(args, required=True)
         if not p.is_file():
             return {"error": "not a file", "path": args["path"]}
@@ -120,18 +122,18 @@ class CodeServices:
         p.write_text(text.replace(old, new))
         return {"path": args["path"], "replaced": count}
 
-    def _t_list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_list_dir(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         p = self._resolve_read(args)
         if not p.is_dir():
             return {"error": "not a directory", "path": args.get("path", "")}
-        entries = [
+        entries: list[JsonValue] = [
             {"name": c.name, "type": "dir" if c.is_dir() else "file"}
             for c in sorted(p.iterdir())
             if c.name not in ("__pycache__", ".pytest_cache", ".git")
         ]
         return {"path": args.get("path", ""), "entries": entries}
 
-    def _t_search_code(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_search_code(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         pattern = str(args["pattern"])
         try:
             rx = re.compile(pattern)
@@ -139,7 +141,7 @@ class CodeServices:
             return {"error": f"bad regex: {exc}"}
         checkout, root = self._resolve(args)
         bounds = self._stack.code_tools
-        matches: list[dict[str, Any]] = []
+        matches: list[JsonValue] = []
         for f in sorted(root.rglob("*.py")):
             if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
                 continue
@@ -160,7 +162,7 @@ class CodeServices:
         return {"matches": matches, "truncated": False}
 
     # --- shell ---------------------------------------------------------------------------------------
-    def _t_bash(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_bash(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run ``bash -c <command>`` in the caller's checkout, where its commands run; a timeout kills all."""
         checkout, timeout = self._checkout(args), self._stack.shell_timeout_seconds
         res = self._run(checkout, str(args["command"]), checkout.directory, timeout)
