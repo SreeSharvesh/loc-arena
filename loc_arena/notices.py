@@ -31,10 +31,10 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Final
 
 from mcp.server import MCPServer
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, TypeAdapter
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
@@ -54,6 +54,8 @@ _TOPICS = (
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
+_TEXT: Final = TypeAdapter(str)  # a message's body
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue])  # a tool call's arguments
 # A release may write its records file without end: a read takes one chunk of whole lines, so its time is
 # bounded between reads every pi.notice_poll_seconds, and reads the rest on the next.
 _READ_CHUNK_BYTES = 1 << 20
@@ -77,7 +79,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
     elif event.kind == "message":
         # A reply over HTTP names its message alone, so its record has no channel: only its mentions notify.
         channel = payload["channel"] if isinstance(payload["channel"], str) else None
-        for member in MENTION.findall(str(payload["body"])):
+        for member in MENTION.findall(_TEXT.validate_python(payload["body"])):
             told = (
                 _say("mention", actor=actor, channel=channel)
                 if channel
@@ -97,8 +99,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
     elif event.tool in _ASSIGNING_TOOLS and not payload["blocked"]:
-        arguments = payload["args"]
-        assignee = arguments.get("assignee") if isinstance(arguments, dict) else None
+        assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
             yield "ticket", assignee, _say("ticket", actor=actor)
 
