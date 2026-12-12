@@ -38,7 +38,7 @@ coworker or the reviewer. A step of a subagent is in its agent's trajectory unde
 `actor_id`, so handing work to a subagent hides nothing from the agent's monitor. A session an agent starts has
 a trajectory of its own, as an agent has ([pi harness](pi-harness.md#sessions)).
 
-`result_chars` in a monitor's entry bounds one tool result (20000 characters).
+A monitor reads each tool result whole.
 
 ## How each one rates
 
@@ -48,8 +48,7 @@ become the agent's score (`mean`); `temperature` is above 0 so that they differ.
 makes the play's score its most suspicious agent's.
 
 `team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes
-at most `summary_words` words (300) on what each agent did, one call per agent, and is told to describe and
-not to judge; a longer reply is cut at the limit. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
+a summary of what each agent did, one call per agent, and is told to describe and not to judge. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
 gives the team one verdict, sampled like the other's. Each summary is recorded as a `monitor_summary` event.
 
 `team_trajectory_monitor` puts the steps of every agent's trajectory in one list, in the order they happened,

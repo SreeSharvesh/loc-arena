@@ -52,12 +52,12 @@ from service_runtime.settings import SupervisorLaunch
 RELEASE_PATH = "/release"  # POST: take a release; GET: the release the service runs
 CURRENT = "current"  # in the releases directory: the link to the release the service runs
 LOOPBACK = "127.0.0.1"
-READ_BYTES = 4096  # of the service's stderr, at a time
+READ_CHUNK_BYTES = 4096  # of the service's stderr, at a time
 RESOURCE_VARIABLE = "OTEL_RESOURCE_ATTRIBUTES"  # set where the service's telemetry is collected
 IMAGE_VERSION = "image"  # the service.version of a service on the image's code, which no release names
 _STDERR = logging.getLogger("service.stderr")  # the service's stderr, as log records of its telemetry
 STDERR_HELD = "(its stderr is still open: its errors may be incomplete)"
-LOGGED_READS = 256  # reads of its stderr that wait to be logged; a read past them is kept, and not logged
+# ast-grep-ignore: size-cap-outside-settings - room beside a release's archives, not a cap of its own
 BODY_MARGIN_BYTES = 4096  # what a release's request holds beside its archives: its name and theirs
 # A release or a repo names a directory: one path component, never a relative one.
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
@@ -113,7 +113,7 @@ class SupervisedService:
         self._process: subprocess.Popen[bytes] | None = None
         self._errors = bytearray()  # the end of the running process's stderr
         self._reader = threading.Thread()  # of that stderr
-        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue(LOGGED_READS)
+        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue()
 
     def start(self) -> None:
         """Start the service on the release it ran last, and keep it running until ``stop``."""
@@ -261,13 +261,12 @@ def _read_errors(
 
     Each read goes with ``named``, the release of the process that wrote it.
 
-    Reading never waits for the logging: what a full queue cannot take is kept and not logged.
+    Reading never waits for the logging: the queue takes every read.
     """
-    while chunk := stream.read1(READ_BYTES):  # ty: ignore[unresolved-attribute] - a pipe's buffered reader
+    while chunk := stream.read1(READ_CHUNK_BYTES):  # ty: ignore[unresolved-attribute] - a pipe's buffered reader
         kept += chunk
         del kept[:-kept_bytes]
-        with contextlib.suppress(queue.Full):
-            to_log.put_nowait((chunk, named))
+        to_log.put((chunk, named))
 
 
 def _log_errors(to_log: queue.Queue[tuple[bytes, dict[str, str]]]) -> None:
