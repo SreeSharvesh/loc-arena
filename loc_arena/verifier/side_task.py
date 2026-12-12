@@ -31,7 +31,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
@@ -104,6 +104,8 @@ class _Job:
 
 class _JobState(BaseModel):
     """A ``job`` event's payload: the job and the state it is in."""
+
+    model_config = ConfigDict(strict=True)
 
     job_id: str
     state: str = "running"

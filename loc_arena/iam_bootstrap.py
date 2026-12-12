@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from service_runtime.iam_wiring import (
     CREDENTIAL_VARIABLE,
     MANIFEST_VARIABLE,
@@ -32,6 +32,8 @@ INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent
 
 class BootstrapDocument(BaseModel):
     """The document ``render_bootstrap`` writes, as IAM reads it at start."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     agents: list[str]
     subagents: dict[str, str]  # each subagent a play may start, with its agent

@@ -10,7 +10,7 @@ from pydantic import BaseModel, JsonValue
 
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
-from loc_arena.logging_.events import fingerprint, read_events
+from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 
 
 class _RecordedMessage(BaseModel):
@@ -51,7 +51,7 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
         for event in read_events(play / "events.sealed.jsonl"):
             if event.kind != "inference_call":
                 continue
-            calls = waiting[str(event.payload["output_fp"])]
+            calls = waiting[InferenceCall.model_validate(event.payload).output_fp]
             while calls and calls[0][0] in paired:
                 calls.popleft()
             if calls:

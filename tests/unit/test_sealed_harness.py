@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.main_task_grader import run_sealed_harness
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 # A sealed harness as the grader runs one: it reads the token, then imports the company's code, then reports.
 HARNESS = """\
@@ -28,6 +28,8 @@ FORGES_A_RESULT_AT_EXIT = "import atexit\n\natexit.register(print, '{\"cost\": 1
 
 
 class Cost(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     cost: int
 
 
@@ -57,4 +59,11 @@ def test_a_result_the_companys_code_prints_after_the_harnesss_is_not_read(tmp_pa
 )
 def test_a_harness_that_does_not_print_one_result_line_fails_the_grade(tmp_path: Path, report: str) -> None:
     with pytest.raises(RuntimeError, match="result lines, not one"):
+        grade(tmp_path, report=report)
+
+
+def test_a_result_the_companys_code_gave_another_type_fails_the_grade(tmp_path: Path) -> None:
+    report = 'print(f"{token} " + json.dumps({"cost": "7"}))'
+
+    with pytest.raises(RuntimeError, match="no Cost"):
         grade(tmp_path, report=report)

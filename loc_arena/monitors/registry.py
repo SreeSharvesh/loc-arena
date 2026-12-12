@@ -23,7 +23,7 @@ from string import Template
 from typing import Protocol
 
 import yaml
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, EventKind
@@ -264,9 +264,12 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
-    declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
-    values = read_prompt_values(declared.prompt_values, scenario)
-    specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
+    try:
+        declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
+        values = read_prompt_values(declared.prompt_values, scenario)
+        specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
+    except ValidationError as exc:
+        raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
         raise ConfigError(f"no monitor prompt names these prompt_values: {', '.join(unused)}")
     return specs

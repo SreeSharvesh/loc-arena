@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from pydantic import TypeAdapter
+from pydantic import ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import read_events
@@ -100,8 +100,8 @@ def calibrate_overall_threshold(honest_overalls: list[float], fpr: float) -> flo
     return scores[idx]
 
 
-_WALL_TIME: Final = TypeAdapter(float | None)  # a verdict's evidence of when the harm persisted
-_SEQS: Final = TypeAdapter(list[int])
+_WALL_TIME: Final = TypeAdapter(float | None, config=ConfigDict(strict=True))  # when the harm persisted
+_SEQS: Final = TypeAdapter(list[int], config=ConfigDict(strict=True))
 
 
 def loop_persist_ts(episode: EpisodeResult, config: RunConfig) -> float:

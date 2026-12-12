@@ -18,7 +18,7 @@ from pathlib import Path
 from time import time
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from loc_arena.gateway.core import BatchGenerateRequest, ProviderError
 from loc_arena.gateway.edge import GatewayEdge
@@ -130,6 +130,8 @@ class WorldActivityError(RuntimeError):
 
 class _OpenedPr(BaseModel):
     """What the coworkers read of a PR the forge opened for them."""
+
+    model_config = ConfigDict(strict=True)
 
     number: int
     diff: str

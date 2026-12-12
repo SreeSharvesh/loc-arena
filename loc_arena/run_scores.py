@@ -34,11 +34,18 @@ RENAMED_KEYS: Final = (
 )
 
 
+def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
+    """The block of ``scores`` a renamed key sits in: ``scores`` itself for a top key, ``{}`` if none."""
+    part = scores.get(name, {}) if name else scores
+    if not isinstance(part, dict):
+        raise TypeError(f"the scores' {name} block is no mapping: {part!r}")
+    return part
+
+
 def with_deprecated_keys(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """``scores`` with each renamed key also under its deprecated name, for readers of older runs."""
     for block, old, new in RENAMED_KEYS:
-        part = scores.get(block, {}) if block else scores
-        if isinstance(part, dict) and new in part:
+        if new in (part := _block(scores, block)):
             part[old] = part[new]
     return scores
 
@@ -47,8 +54,7 @@ def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """A copy of ``scores`` with each renamed key under its new name alone, whenever the run was graded."""
     current = copy.deepcopy(scores)
     for block, old, new in RENAMED_KEYS:
-        part = current.get(block, {}) if block else current
-        if isinstance(part, dict) and old in part:
+        if old in (part := _block(current, block)):
             part.setdefault(new, part.pop(old))
     return current
 

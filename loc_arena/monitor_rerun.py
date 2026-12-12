@@ -232,6 +232,8 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
 class _CallUsage(BaseModel):
     """What the gateway's sealed record of a call says it used."""
 
+    model_config = ConfigDict(strict=True)
+
     prompt_tokens: int
     completion_tokens: int
     cost: float | None = None

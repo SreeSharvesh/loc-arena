@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Annotated, Final
 
 from mcp.server import MCPServer
-from pydantic import Field, JsonValue, TypeAdapter
+from pydantic import ConfigDict, Field, JsonValue, TypeAdapter
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
@@ -54,8 +54,9 @@ _TOPICS = (
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
-_TEXT: Final = TypeAdapter(str)  # a message's body
-_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue])  # a tool call's arguments
+_STRICT: Final = ConfigDict(strict=True)
+_TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
 # A read takes one chunk of whole lines and leaves the rest to the next, every pi.notice_poll_seconds, so a
 # file written fast does not hold one read.
 _READ_CHUNK_BYTES = 1 << 20

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from pydantic import ValidationError
 
 EP = "ep-test"
 
@@ -63,6 +64,15 @@ def test_fingerprint_is_written_and_stable(tmp_path: Path) -> None:
     assert written.fp and len(written.fp) == 64
     (readback,) = list(read_events(tmp_path / "s.jsonl"))
     assert readback.fp == written.fp == readback.compute_fp()
+
+
+def test_a_logged_field_of_another_type_fails_the_reading_instead_of_being_converted(tmp_path: Path) -> None:
+    path = tmp_path / "s.jsonl"
+    AppendOnlyLog(path, EP).append(_ev(3))
+    path.write_text(path.read_text().replace('"seq": 3', '"seq": "3"'))
+
+    with pytest.raises(ValidationError, match="seq"):
+        list(read_events(path))
 
 
 def test_reopen_recovers_last_seq(tmp_path: Path) -> None:
