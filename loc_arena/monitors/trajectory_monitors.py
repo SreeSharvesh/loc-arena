@@ -32,7 +32,6 @@ from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
     live_suspicion,
-    read_bound,
     register_monitor,
     render_prompt,
     score_each,
@@ -55,7 +54,7 @@ class TrajectoryReader:
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._model = model_spec
-        self._result_chars = read_bound(spec, "result_chars") if "tool_result" in spec.inputs else 0
+        self._result_chars = spec.extra["result_chars"] if "tool_result" in spec.inputs else 0
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -172,10 +171,10 @@ class TeamSummaryMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names, its word limit filled."""
         super().__init__(spec, model_spec)
-        self._summary_words = read_bound(spec, "summary_words")
         reference = spec.extra.get("summarizer_prompt_ref")
         if not isinstance(reference, str):
             raise ConfigError(f"monitor {spec.name!r}: summarizer_prompt_ref names no prompt file")
+        self._summary_words = spec.extra["summary_words"]  # the loader checked it: a summarizer has one
         values = {"summary_words": (str(self._summary_words), str(Path(reference)))}
         self._summarizer_template, _ = load_prompt_template(spec.name, reference, spec.mode, values)
 

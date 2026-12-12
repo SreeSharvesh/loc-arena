@@ -579,6 +579,12 @@ class DeploySettings(SettingsGroup):
     stop_seconds: PositiveFloat = Field(default=5, description="A service's time to end before it is killed.")
     watch_seconds: PositiveFloat = Field(default=0.5, description="A supervisor's interval between checks.")
     error_bytes: PositiveInt = Field(default=4096, description="The end of a failed release's errors, kept.")
+    logged_reads: PositiveInt = Field(
+        default=256,
+        description="Reads of a service's stderr waiting to be copied to its container's stderr; a read "
+        "past them is kept in the end of its errors but not copied, so a release that floods stderr neither "
+        "stalls nor fills the supervisor's memory.",
+    )
     credential_seconds: PositiveInt = Field(default=300, description="A deployment credential's lifetime.")
 
 

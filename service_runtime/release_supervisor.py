@@ -57,7 +57,6 @@ RESOURCE_VARIABLE = "OTEL_RESOURCE_ATTRIBUTES"  # set where the service's teleme
 IMAGE_VERSION = "image"  # the service.version of a service on the image's code, which no release names
 _STDERR = logging.getLogger("service.stderr")  # the service's stderr, as log records of its telemetry
 STDERR_HELD = "(its stderr is still open: its errors may be incomplete)"
-LOGGED_READS = 256  # reads of its stderr that wait to be logged; a read past them is kept, and not logged
 # ast-grep-ignore: size-cap-outside-settings - room beside a release's archives, not a cap of its own
 BODY_MARGIN_BYTES = 4096  # what a release's request holds beside its archives: its name and theirs
 # A release or a repo names a directory: one path component, never a relative one.
@@ -114,7 +113,7 @@ class SupervisedService:
         self._process: subprocess.Popen[bytes] | None = None
         self._errors = bytearray()  # the end of the running process's stderr
         self._reader = threading.Thread()  # of that stderr
-        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue(LOGGED_READS)
+        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue(settings.logged_reads)
 
     def start(self) -> None:
         """Start the service on the release it ran last, and keep it running until ``stop``."""

@@ -467,13 +467,16 @@ def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_is_behind_until_i
     assert reads == [(2, False), (2, False), (1, True), (0, True)]
 
 
+@pytest.mark.parametrize("chunk", [None, 64], ids=["whole-in-one-read", "read-across-chunks"])
 def test_a_line_longer_than_a_line_may_be_makes_no_notice_and_the_next_still_does(
     config: RunConfig,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    chunk: int | None,
 ) -> None:
-    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 64)
+    if chunk is not None:
+        monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", chunk)
     pi = config.settings.pi.model_copy(update={"notice_line_limit_bytes": 512})
     config = dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
     notices = Notices(config, AGENTS)

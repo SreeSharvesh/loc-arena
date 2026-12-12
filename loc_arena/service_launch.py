@@ -270,6 +270,7 @@ def render_supervisor(config: RunConfig, service: LiveService, module: str) -> S
         stop_seconds=deploy.stop_seconds,
         watch_seconds=deploy.watch_seconds,
         error_bytes=deploy.error_bytes,
+        logged_reads=deploy.logged_reads,
     )
 
 

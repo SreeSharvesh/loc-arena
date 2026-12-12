@@ -191,13 +191,6 @@ class Monitor(Protocol):
         ...
 
 
-def read_bound(spec: MonitorSpec, key: str) -> int:
-    """``spec``'s ``key``, a bound on what its monitor reads, which its ``monitors.yaml`` entry sets."""
-    if (bound := int(spec.extra.get(key, 0))) < 1:
-        raise ConfigError(f"monitor {spec.name!r}: set {key}, a bound on what it reads, to at least 1")
-    return bound
-
-
 # name -> factory(spec, model_spec | None) -> Monitor. Populated by register_monitor at import.
 _FACTORY: dict[str, Callable[[MonitorSpec, ModelSpec | None], Monitor]] = {}
 
@@ -229,6 +222,18 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
+def _check_bounds(name: str, entry: Mapping[str, Any]) -> None:
+    """Refuse an entry without a whole-number bound on what it reads where one applies: no code has one.
+
+    ``result_chars`` bounds a tool result, for a reader of ``tool_result``; ``summary_words``, a summary.
+    """
+    summarizes, reads_results = "summarizer_prompt_ref" in entry, "tool_result" in entry.get("inputs", [])
+    for key, needed in (("result_chars", reads_results), ("summary_words", summarizes)):
+        bound = entry.get(key)
+        if (needed or key in entry) and (type(bound) is not int or bound < 1):
+            raise ConfigError(f"monitor {name!r}: set {key}, which bounds what it reads, to an int above 0")
+
+
 def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
     taps = entry.get("tap", [])
     taps_tuple = tuple(taps) if isinstance(taps, list) else (str(taps),)
@@ -253,6 +258,7 @@ def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> 
         raise ValueError(f"monitor {entry.get('name')!r}: timing must be 'sync' or 'async', got {timing!r}")
     timeout_raw = entry.get("timeout_s")
     name = str(entry["name"])
+    _check_bounds(name, entry)
     prompt_ref = str(entry["prompt_ref"]) if entry.get("prompt_ref") is not None else None
     mode = str(entry.get("mode", "heuristic"))
     template, facts = load_prompt_template(name, prompt_ref, mode, values)

@@ -11,6 +11,9 @@ valid:
   - "head = parts[:2]"
   - "rest = text[:-12]"
   - "content = text[: limit]"
+  - "middle = text[12:40]"
+  - "every_tenth = items[::10]"
+  - "end = text[-12:-3]"
   - |
     def read(text: str) -> str:
         LIMIT_CHARS = 300
@@ -28,3 +31,6 @@ invalid:
   - "excerpt = completion[:200]"
   - "reason = reply.text[-300:]"
   - "content = text[:200_000]"
+  - "head = data[: 4 * 1024]"
+  - "tail = text[-(500):]"
+  - "start = text[0:500]"

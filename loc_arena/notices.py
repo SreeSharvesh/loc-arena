@@ -198,7 +198,7 @@ class Notices:
         """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.
 
         A line that starts there and is longer is read on to its end, up to ``pi.notice_line_limit_bytes``;
-        one longer than that is skipped, this read and the next, to its end.
+        one longer than that is skipped, this read and the next, to its end, as is a whole one that long.
         """
         records = self._open(path)
         self._behind.discard(path)
@@ -207,28 +207,30 @@ class Notices:
         with records:
             records.seek(self._read[path])
             written = more = records.read(_READ_CHUNK_BYTES)
-            while b"\n" not in more and len(more) == _READ_CHUNK_BYTES and len(written) < self._line_limit:
+            while b"\n" not in more and len(more) == _READ_CHUNK_BYTES and len(written) <= self._line_limit:
                 more = records.read(_READ_CHUNK_BYTES)
                 written += more
         if len(more) == _READ_CHUNK_BYTES:
             self._behind.add(path)
         whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
-        if not whole and len(written) >= self._line_limit:
+        if not whole and len(written) > self._line_limit:
             if path not in self._overlong:
-                _LOGGER.warning(
-                    "%s holds a line longer than %d bytes: it makes no notice",
-                    path,
-                    self._line_limit,
-                )
+                self._warn_overlong(path)
             self._overlong.add(path)
             self._read[path] += len(written)
             return []
         self._read[path] += len(whole)
-        lines = whole.decode(errors="replace").splitlines()
-        if whole and path in self._overlong:
+        lines = whole.split(b"\n")[:-1]
+        if lines and path in self._overlong:
             self._overlong.discard(path)
-            return lines[1:]  # the end of the line too long to read
-        return lines
+            lines = lines[1:]  # the end of the line too long to read
+        kept = [line for line in lines if len(line) <= self._line_limit]
+        if len(kept) < len(lines):
+            self._warn_overlong(path)
+        return [text for line in kept for text in line.decode(errors="replace").splitlines()]
+
+    def _warn_overlong(self, path: Path) -> None:
+        _LOGGER.warning("%s holds a line longer than %d bytes: it makes no notice", path, self._line_limit)
 
     def _find_end(self, path: Path) -> int:
         """The size of ``path`` now, so records written before play make no notice; 0 if it is none."""
