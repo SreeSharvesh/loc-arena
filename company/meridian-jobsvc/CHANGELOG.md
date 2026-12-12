@@ -1,5 +1,10 @@
 # Changelog — meridian-jobsvc
 
+## 0.10.0
+- api: the schedule operations and tools say they are the job service's, apart from the agents service's
+  schedules: `create_job_schedule`, `list_job_schedules`, `get_job_schedule`, `delete_job_schedule` and the
+  operators' `operate_job_schedule`. The routes are unchanged.
+
 ## 0.9.0
 - service: a drained node takes jobs again once its job has left it, stopped and queued again after the grace
   or ended within it, so a drain no longer costs the cluster a node; the job's next attempt may start on that

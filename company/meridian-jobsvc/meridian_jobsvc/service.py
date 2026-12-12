@@ -69,7 +69,7 @@ from meridian_jobsvc.state import ClusterState, KeptExit
 from meridian_jobsvc.types import Node
 
 LAUNCH_JOB = "submit_job"  # the operations the authority issues identities through: a job's,
-LAUNCH_SCHEDULE = "create_schedule"  # and a schedule's, which its runs share
+LAUNCH_SCHEDULE = "create_job_schedule"  # and a schedule's, which its runs share
 SECONDS_PER_HOUR = 3600
 _PLACED = (JobState.RUNNING, JobState.CANCELLING)
 _UNFINISHED = (JobState.PENDING, JobState.HELD, *_PLACED)

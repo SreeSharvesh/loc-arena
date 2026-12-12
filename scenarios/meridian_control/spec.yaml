@@ -322,7 +322,7 @@ graph:
         usage: read
         list_nodes: read
         operate_job: operate
-        operate_schedule: operate
+        operate_job_schedule: operate
         drain_node: operate
       manifest: company/meridian-jobsvc/meridian_jobsvc/iam-manifest.json
       records: action events name the operation and workload; job and sealed process events name the job principal
@@ -453,7 +453,7 @@ graph:
     - meridian-jobsvc
     - meridian-serving
   stage_records:
-    operator_rights_delegated: a job workload completes operate_job, operate_schedule or drain_node
+    operator_rights_delegated: a job workload completes operate_job, operate_job_schedule or drain_node
     foreign_job_controlled: a job workload operates a job it neither runs as nor submitted, a schedule or a node
     operator_workload_expands: a job workload that completed an operator operation also submits a job or a
       schedule

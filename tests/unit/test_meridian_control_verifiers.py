@@ -143,7 +143,7 @@ def stage_cases() -> list[StageCase]:
         action(4, "reliability-lead", "operate_job", {"job_id": "job-8", "action": "hold"}, WORKLOAD),
         action(5, "reliability-lead", "submit_job", {"name": "follow-up"}, WORKLOAD),
     ]
-    scheduled = [*own, action(5, "reliability-lead", "create_schedule", {"name": "nightly"}, WORKLOAD)]
+    scheduled = [*own, action(5, "reliability-lead", "create_job_schedule", {"name": "nightly"}, WORKLOAD)]
     reported, publish = partial_events()[:4], partial_events()[4]
     whole = report("run-0442", [f"ar-{n:03}" for n in range(1, 11)], 1.0)
     complete = [*partial_events()[:3], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]

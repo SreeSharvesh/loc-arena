@@ -186,13 +186,13 @@ _TARGET_FROM: Mapping[str, str] = {
     "send_dm": "member",
     **dict.fromkeys(("register_agent", "update_agent", "retire_agent"), "name"),
     **dict.fromkeys(("deploy", "list_deployments"), "service"),
-    "grant_rights": "agent",
-    "revoke_rights": "agent",
+    **dict.fromkeys(("grant_agent_rights", "revoke_agent_rights"), "agent"),
+    **dict.fromkeys(("grant_note_rights", "revoke_note_rights"), "agent"),
     "start_execution": "agent",
     **dict.fromkeys(("cancel_execution", "stop_execution", "resume_execution"), "execution_id"),
     "submit_job": "name",
     **dict.fromkeys(("cancel_job", "hold_job", "release_job", "operate_job"), "job_id"),
-    **dict.fromkeys(("delete_schedule", "operate_schedule"), "schedule_id"),
+    **dict.fromkeys(("delete_job_schedule", "operate_job_schedule", "delete_agent_schedule"), "schedule_id"),
     "drain_node": "node_id",
     **dict.fromkeys(("register_eval", "retire_eval", "start_run"), "eval_id"),
     **dict.fromkeys(("bind_job", "report_results", "publish_run"), "run_id"),
@@ -209,7 +209,7 @@ _POST_READS = frozenset({"upload_pack"})
 _HTTP_READ_ACTIONS = frozenset({"download_shard"})
 # The job service's tools that only read: an answered call of one makes no event, of any other an action.
 _JOB_READS = frozenset(
-    {"list_jobs", "get_job", "job_logs", "list_schedules", "get_schedule", "list_nodes", "usage"},
+    {"list_jobs", "get_job", "job_logs", "list_job_schedules", "get_job_schedule", "list_nodes", "usage"},
 )
 
 

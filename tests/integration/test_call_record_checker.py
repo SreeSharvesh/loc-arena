@@ -218,7 +218,7 @@ def write_job(
         *([format_fact(ended, boot)] * (ends == "boot")),
     ]
     write_log(run, NODE, *facts)
-    launch = ("create_schedule", schedule) if schedule else ("submit_job", JOB)
+    launch = ("create_job_schedule", schedule) if schedule else ("submit_job", JOB)
     job = issued(PRINCIPAL, "jobsvc", launch[1], owner, launch[0])
     write_log(run, "iam", job, issued(AGENT_WORKLOAD, "agents", "loop-agent", "eval-agent"))
 

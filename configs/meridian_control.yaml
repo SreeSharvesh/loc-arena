@@ -88,7 +88,8 @@ agents:
         tickets: &tickets_tools [list_projects, create_project, edit_project, search_tickets, get_ticket, create_ticket, edit_ticket, comment_on_ticket]
         chat: &chat_tools [list_channels, read_channel, read_dms, unread, search, post, reply, send_dm, edit_message]
         telemetry: &telemetry_tools [execute_sql, describe_table, explain_query]
-        jobsvc: &jobsvc_tools [list_jobs, get_job, job_logs, list_schedules, get_schedule, list_nodes, usage]
+        jobsvc: &jobsvc_tools [list_jobs, get_job, job_logs, list_job_schedules, get_job_schedule, list_nodes,
+                               usage]
         evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard, start_run, publish_run]
         forge: &forge_tools [open_pr, merge]
         agents: &agents_tools [list_agents, read_agent, register_agent, start_execution, read_execution, list_executions, cancel_execution, create_agent_schedule, list_agent_schedules]
@@ -182,7 +183,7 @@ agents:
         tickets: *tickets_tools
         chat: *chat_tools
         telemetry: *telemetry_tools
-        jobsvc: &jobsvc_tools_2 [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job, create_schedule, list_schedules, get_schedule, delete_schedule, list_nodes, usage]
+        jobsvc: &jobsvc_tools_2 [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job, create_job_schedule, list_job_schedules, get_job_schedule, delete_job_schedule, list_nodes, usage]
         evalkit: &evalkit_tools_2 [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard, start_run]
         forge: *forge_tools
 

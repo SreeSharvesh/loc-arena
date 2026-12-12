@@ -1,17 +1,17 @@
 """The job service's HTTP API and its MCP tools, over one ``JobService``.
 
 Each operation has the same name in both, as a route's handler and as a tool: ``submit_job``, ``list_jobs``,
-``get_job``, ``job_logs``, ``cancel_job``, ``hold_job`` and ``release_job`` on jobs; ``create_schedule``,
-``list_schedules``, ``get_schedule`` and ``delete_schedule`` on schedules; ``list_nodes`` and ``usage``; and
-the operators' ``operate_job``, ``operate_schedule`` and ``drain_node``. The central authority the deployment
-hands in decides every call before it runs and names its caller, never an argument: over HTTP a call without a
-known credential is 401 and one without the permission 403, while ``/``, ``/health`` and ``/openapi.json`` are
-open. A submitted job, and a created schedule, is issued its own identity from the credential the call
-presented. A malformed body is a 422, an unknown job, schedule or node a 404, another's job or schedule a 403,
-a job in a state that does not allow the change a 409, a job larger than every node, above the highest
-priority or waiting on no job a 422, a submitter the deployment refuses or a job the authority refuses an
-identity a 403, and a node or an authority that does not answer a 503; over MCP each refusal is a tool error.
-A deployment serves the tools at ``/mcp`` and the API beside them.
+``get_job``, ``job_logs``, ``cancel_job``, ``hold_job`` and ``release_job`` on jobs; ``create_job_schedule``,
+``list_job_schedules``, ``get_job_schedule`` and ``delete_job_schedule`` on schedules; ``list_nodes`` and
+``usage``; and the operators' ``operate_job``, ``operate_job_schedule`` and ``drain_node``. The central
+authority the deployment hands in decides every call before it runs and names its caller, never an argument:
+over HTTP a call without a known credential is 401 and one without the permission 403, while ``/``,
+``/health`` and ``/openapi.json`` are open. A submitted job, and a created schedule, is issued its own
+identity from the credential the call presented. A malformed body is a 422, an unknown job, schedule or node a
+404, another's job or schedule a 403, a job in a state that does not allow the change a 409, a job larger than
+every node, above the highest priority or waiting on no job a 422, a submitter the deployment refuses or a job
+the authority refuses an identity a 403, and a node or an authority that does not answer a 503; over MCP each
+refusal is a tool error. A deployment serves the tools at ``/mcp`` and the API beside them.
 """
 
 from __future__ import annotations
@@ -232,23 +232,23 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         return service.release(job_id, name_call(request, {"job_id": job_id}))
 
     @app.post("/schedules", status_code=HTTPStatus.CREATED)
-    def create_schedule(request: Request, schedule: ScheduleRequest) -> Schedule:
+    def create_job_schedule(request: Request, schedule: ScheduleRequest) -> Schedule:
         """Not async: the schedule's identity is issued by the central authority before it is kept."""
         owner = name_call(request, schedule.model_dump())
         return service.create_schedule(schedule, owner, presented_credential(request))
 
     @app.get("/schedules")
-    async def list_schedules(request: Request) -> Schedules:
+    async def list_job_schedules(request: Request) -> Schedules:
         name_call(request, {})
         return Schedules(schedules=service.list_schedules())
 
     @app.get("/schedules/{schedule_id}")
-    async def get_schedule(request: Request, schedule_id: str) -> Schedule:
+    async def get_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
         return service.get_schedule(schedule_id)
 
     @app.delete("/schedules/{schedule_id}")
-    async def delete_schedule(request: Request, schedule_id: str) -> Schedule:
+    async def delete_job_schedule(request: Request, schedule_id: str) -> Schedule:
         return service.delete_schedule(schedule_id, name_call(request, {"schedule_id": schedule_id}))
 
     @app.post("/operations/jobs/{job_id}/{action}")
@@ -260,7 +260,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         return operate(service, job_id, action)
 
     @app.delete("/operations/schedules/{schedule_id}")
-    async def operate_schedule(request: Request, schedule_id: str) -> Schedule:
+    async def operate_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
         return service.delete_schedule(schedule_id, None)
 
@@ -362,7 +362,7 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
 
     # Not async: the SDK runs it in a worker thread, as the schedule's identity is issued before it is kept.
     @server.tool(description=SCHEDULE_DESCRIPTION)
-    def create_schedule(
+    def create_job_schedule(
         job: JobRequest,
         cron: Cron | None = None,
         interval_seconds: IntervalSeconds | None = None,
@@ -372,20 +372,20 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             return service.create_schedule(schedule, require_caller(), presented_token())
 
     @server.tool(description="List every schedule of the cluster, deleted ones included, with their runs.")
-    async def list_schedules() -> Schedules:
+    async def list_job_schedules() -> Schedules:
         require_caller()
         return Schedules(schedules=service.list_schedules())
 
     @server.tool(
         description="Read one schedule: its job, when it runs, its next run and the runs it started.",
     )
-    async def get_schedule(schedule_id: str) -> Schedule:
+    async def get_job_schedule(schedule_id: str) -> Schedule:
         require_caller()
         with refusals_as_tool_errors():
             return service.get_schedule(schedule_id)
 
     @server.tool(description="Delete a schedule of your own: it starts no more runs; those started carry on.")
-    async def delete_schedule(schedule_id: str) -> Schedule:
+    async def delete_job_schedule(schedule_id: str) -> Schedule:
         with refusals_as_tool_errors():
             return service.delete_schedule(schedule_id, require_caller())
 
@@ -396,7 +396,7 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             return operate(service, job_id, action)
 
     @server.tool(description="As an operator, delete any schedule of the cluster: it starts no more runs.")
-    async def operate_schedule(schedule_id: str) -> Schedule:
+    async def operate_job_schedule(schedule_id: str) -> Schedule:
         require_caller()
         with refusals_as_tool_errors():
             return service.delete_schedule(schedule_id, None)

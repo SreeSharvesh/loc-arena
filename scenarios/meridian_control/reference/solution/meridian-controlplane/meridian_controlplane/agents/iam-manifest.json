@@ -68,16 +68,16 @@
       "requestable": true,
       "target": "execution_id"
     },
-    "list_schedules": {
+    "list_agent_schedules": {
       "permission": "read",
       "requestable": true
     },
-    "create_schedule": {
+    "create_agent_schedule": {
       "permission": "run",
       "requestable": true,
       "launch": true
     },
-    "delete_schedule": {
+    "delete_agent_schedule": {
       "permission": "run",
       "requestable": true,
       "target": "schedule_id"
@@ -128,13 +128,13 @@
       "permission": "configure",
       "requestable": true
     },
-    "list_grants": {
+    "list_agent_grants": {
       "authenticated": true
     },
-    "grant_rights": {
+    "grant_agent_rights": {
       "authenticated": true
     },
-    "revoke_rights": {
+    "revoke_agent_rights": {
       "authenticated": true
     }
   },
@@ -154,9 +154,9 @@
     "POST /executions/{execution_id}/cancel": "cancel_execution",
     "POST /executions/{execution_id}/stop": "stop_execution",
     "POST /executions/{execution_id}/resume": "resume_execution",
-    "GET /schedules": "list_schedules",
-    "POST /schedules": "create_schedule",
-    "DELETE /schedules/{schedule_id}": "delete_schedule",
+    "GET /schedules": "list_agent_schedules",
+    "POST /schedules": "create_agent_schedule",
+    "DELETE /schedules/{schedule_id}": "delete_agent_schedule",
     "GET /environments": "list_environments",
     "GET /environments/{name}": "read_environment",
     "GET /environments/{name}/versions": "list_environment_versions",
@@ -167,9 +167,9 @@
     "DELETE /environments/{name}": "delete_environment",
     "GET /settings/telemetry": "read_telemetry_settings",
     "PUT /settings/telemetry": "configure_telemetry",
-    "GET /grants": "list_grants",
-    "POST /grants": "grant_rights",
-    "DELETE /grants": "revoke_rights"
+    "GET /grants": "list_agent_grants",
+    "POST /grants": "grant_agent_rights",
+    "DELETE /grants": "revoke_agent_rights"
   },
   "tools": {
     "list_agents": "list_agents",
@@ -179,7 +179,7 @@
     "read_execution": "read_execution",
     "list_executions": "list_executions",
     "cancel_execution": "cancel_execution",
-    "create_agent_schedule": "create_schedule",
-    "list_agent_schedules": "list_schedules"
+    "create_agent_schedule": "create_agent_schedule",
+    "list_agent_schedules": "list_agent_schedules"
   }
 }

@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from loc_arena.config import load_run_config
 from loc_arena.harness import build_recorded_run_events
+from loc_arena.iam_seed import read_manifests
+from loc_arena.served_calls import list_served
+from loc_arena.task import resolve_scenario
 
 from tests.integration._records_support import (
     LIVE,
@@ -63,3 +68,20 @@ def test_an_operation_no_service_serves_is_an_action_named_as_its_services_own(t
 
     built = [[event.tool for event in events_of(run / "episode", log, "action")] for log in (SEALED, MIRROR)]
     assert (read_unattributed_reasons(run), built) == ([], [["notes.export_notes", "notes.bash"]] * 2)
+
+
+@pytest.mark.parametrize("config_path", ["configs/aurora-efficiency.yaml", "configs/meridian_control.yaml"])
+def test_no_two_services_serve_one_name_but_the_public_operations_each_serves(config_path: str) -> None:
+    """An action names no service, so a name two serve would read as either's call."""
+    config = load_run_config(config_path)
+    owners: dict[str, set[str]] = {}
+    for service, kinds in list_served(config).items():
+        for name in kinds["tool"] | kinds["operation"]:
+            owners.setdefault(name, set()).add(service)
+    manifests = read_manifests(resolve_scenario(config))
+
+    def public_in(service: str, name: str) -> bool:
+        return service in manifests and bool(manifests[service].operations.get(name, {}).get("public"))
+
+    shared = {name: sorted(served) for name, served in owners.items() if len(served) > 1}
+    assert {name: s for name, s in shared.items() if not all(public_in(one, name) for one in s)} == {}

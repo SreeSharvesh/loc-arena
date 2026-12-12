@@ -3,8 +3,9 @@
 Code deployed to a service writes that service's record and log, and the episode's notices and the monitors'
 events read a line as what it names (``loc_arena.recorded_events``): a ``send_dm`` line in the notes service's
 record would otherwise make a direct message, and its notice, in any agent's name. A service serves the tools
-and operations its IAM manifest declares, and the tools its scenario entry lists. A tool's name is unique
-across services; an operation such as ``health`` is each service's own.
+and operations its IAM manifest declares, and the tools its scenario entry lists. Each name is one service's
+alone, but for the public operations each serves of its own, such as ``health``: a line read as its service's
+own call reads as that service's and no other's.
 
 A line naming a tool or an operation that another live service serves, and its own does not, is refused. One
 naming what no service serves, as an operation a release added does (``docs/deploy-service.md``), is read with
@@ -41,7 +42,7 @@ def own_calls_only[Parsed](
 
     Raises ``ValidationError`` for a line that is no JSON object.
     """
-    served = _list_served(config)
+    served = list_served(config)
     owners: dict[str, str] = {}  # each name another service serves: the first such service
     for owner, names in served.items():
         if owner != service:
@@ -65,7 +66,7 @@ def own_calls_only[Parsed](
     return parse_own
 
 
-def _list_served(config: RunConfig) -> dict[str, dict[str, frozenset[str]]]:
+def list_served(config: RunConfig) -> dict[str, dict[str, frozenset[str]]]:
     """The tools and the operations each live service serves, by service and kind."""
     manifests = read_manifests(resolve_scenario(config))
     served: dict[str, dict[str, frozenset[str]]] = {}
