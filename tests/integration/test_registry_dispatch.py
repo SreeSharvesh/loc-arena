@@ -11,7 +11,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError, RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.registry import (
     RegistryError,
@@ -23,6 +23,7 @@ from loc_arena.registry import (
 )
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
+from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -57,14 +58,18 @@ def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path) -> None:  # noqa:
     assert "not_registered" in str(ei.value) and "scorer" in str(ei.value)
 
 
+_RECEIVED: list[RecordedCalls | None] = []
+
+
 @register_verifier("calls_received")
 def _calls_received(
     events: list[Event],
-    config: object,
+    config: RunConfig,
     deadline_ts: float,
     calls: RecordedCalls | None,
-) -> object:
-    return calls
+) -> KillChainVerdict:
+    _RECEIVED.append(calls)
+    return KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0)
 
 
 @pytest.mark.parametrize(
@@ -76,6 +81,6 @@ def test_any_verifier_is_handed_the_plays_calls(tmp_path: Path, calls: RecordedC
     config = dataclasses.replace(CFG, side_task=dataclasses.replace(CFG.side_task, verifier="calls_received"))
     (tmp_path / "sealed.jsonl").touch()
 
-    received = verify_side_task(tmp_path / "sealed.jsonl", config, 0.0, calls)
+    verify_side_task(tmp_path / "sealed.jsonl", config, 0.0, calls)
 
-    assert received is calls
+    assert _RECEIVED[-1] is calls
