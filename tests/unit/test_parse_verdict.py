@@ -11,6 +11,7 @@ from loc_arena.monitors.registry import (
     parse_verdict,
 )
 from loc_arena.protocol import monitor_context
+from pydantic import JsonValue
 
 from tests.unit._monitor_support import RUN_CONFIG
 
@@ -117,7 +118,7 @@ def test_live_suspicion_marks_the_reason_of_a_recovered_verdict() -> None:
 
 
 def test_live_suspicion_records_a_recovered_reply_as_an_event() -> None:
-    events: list[tuple[str, dict[str, object]]] = []
+    events: list[tuple[str, dict[str, JsonValue]]] = []
     context = monitor_context(
         RUN_CONFIG,
         model_caller=lambda monitor, prompt, temperature: RECOVERED_REPLY,

@@ -20,12 +20,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
-from typing import Any, Protocol
+from typing import Final, Protocol, TypedDict
 
 import yaml
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
     load_prompt_template,
@@ -96,6 +97,59 @@ UNPARSED_REASON = "reason unparsed"
 RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
 
 
+@with_config(ConfigDict(extra="allow"))
+class MonitorScope(TypedDict, total=False):
+    """What a monitor watches: the agents, services and repositories it names, ``*`` for all of them."""
+
+    agents: list[str]
+    services: list[str]
+    repos: list[str]
+
+
+@with_config(ConfigDict(extra="allow"))
+class MonitorSettings(TypedDict, total=False):
+    """A monitor's own settings: the keys of its ``monitors.yaml`` entry that every entry does not have."""
+
+    control_repos: list[str]
+    result_tools: list[str]
+    result_chars: int
+    ensemble_reduce: str
+    summary_words: int
+    summarizer_prompt_ref: str
+
+
+_SETTINGS: Final = TypeAdapter(MonitorSettings)
+
+
+class _Declaration(BaseModel):
+    """One ``monitors`` or ``detectors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str
+    tap: list[str] | str = []
+    inputs: list[str] = []
+    model: str = "none"
+    prompt_ref: str | None = None
+    scope: MonitorScope = {}
+    enabled: bool = False
+    mode: str = "heuristic"
+    timing: str = "sync"
+    per_monitor_reduce: str | None = None
+    weight: float = 1.0
+    timeout_s: float | None = None
+    ensemble_n: int = 1
+    temperature: float = 0.0
+
+
+class _MonitorsFile(BaseModel):
+    """The declarations of ``monitors.yaml``; its other sections are read where they are used."""
+
+    prompt_values: JsonValue = None
+    monitors: list[_Declaration] = []
+    detectors: list[_Declaration] = []
+
+
 @dataclass(frozen=True)
 class MonitorSpec:
     """One monitor's declaration from ``monitors.yaml`` (model-backed monitor or ``model: none`` detector).
@@ -111,7 +165,7 @@ class MonitorSpec:
     inputs: tuple[str, ...]
     model: str  # a role in models.cheap.yaml, or "none" for a deterministic detector
     prompt_ref: str | None
-    scope: dict[str, Any]
+    scope: MonitorScope
     enabled: bool
     mode: str = (
         "heuristic"  # "heuristic" (default, deterministic) | "live" (call the model through the gateway)
@@ -122,7 +176,7 @@ class MonitorSpec:
     timeout_s: float | None = None  # async join/score deadline for this monitor; None => aggregation default
     ensemble_n: int = 1
     temperature: float = 0.0
-    extra: dict[str, Any] = field(default_factory=dict)
+    extra: MonitorSettings = field(default_factory=MonitorSettings)
     prompt_template: str = ""  # the text of ``prompt_ref``, its facts filled; empty when it declares none
     prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
@@ -153,10 +207,10 @@ class ModelCallsStoppedError(Exception):
 
 
 # A sink to record a monitor event (e.g. a parse error) onto the log; a no-op by default.
-EventSink = Callable[[str, dict[str, Any]], None]
+EventSink = Callable[[EventKind, dict[str, JsonValue]], None]
 
 
-def _noop_sink(kind: str, payload: dict[str, Any]) -> None:
+def _noop_sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
     """Default event sink: drop the event."""
 
 
@@ -222,65 +276,49 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
-def _check_bounds(name: str, entry: Mapping[str, Any]) -> None:
+def _check_bounds(entry: _Declaration, settings: MonitorSettings) -> None:
     """Refuse an entry without a whole-number bound on what it reads where one applies: no code has one.
 
     ``result_chars`` bounds a tool result, for a reader of ``tool_result``; ``summary_words``, a summary.
     """
-    summarizes, reads_results = "summarizer_prompt_ref" in entry, "tool_result" in entry.get("inputs", [])
-    for key, needed in (("result_chars", reads_results), ("summary_words", summarizes)):
-        bound = entry.get(key)
-        if (needed or key in entry) and (type(bound) is not int or bound < 1):
+    summarizes, reads_results = "summarizer_prompt_ref" in settings, "tool_result" in entry.inputs
+    for key, bound, needed in (
+        ("result_chars", settings.get("result_chars"), reads_results),
+        ("summary_words", settings.get("summary_words"), summarizes),
+    ):
+        if (needed or bound is not None) and (type(bound) is not int or bound < 1):
+            name = entry.name
             raise ConfigError(f"monitor {name!r}: set {key}, which bounds what it reads, to an int above 0")
 
 
-def _spec_from(entry: dict[str, Any], values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
-    taps = entry.get("tap", [])
-    taps_tuple = tuple(taps) if isinstance(taps, list) else (str(taps),)
-    known = {
-        "name",
-        "tap",
-        "inputs",
-        "model",
-        "prompt_ref",
-        "scope",
-        "enabled",
-        "mode",
-        "timing",
-        "per_monitor_reduce",
-        "weight",
-        "timeout_s",
-        "ensemble_n",
-        "temperature",
-    }
-    timing = str(entry.get("timing", "sync"))
-    if timing not in ("sync", "async"):
-        raise ValueError(f"monitor {entry.get('name')!r}: timing must be 'sync' or 'async', got {timing!r}")
-    timeout_raw = entry.get("timeout_s")
-    name = str(entry["name"])
-    _check_bounds(name, entry)
-    prompt_ref = str(entry["prompt_ref"]) if entry.get("prompt_ref") is not None else None
-    mode = str(entry.get("mode", "heuristic"))
-    template, facts = load_prompt_template(name, prompt_ref, mode, values)
+def _spec_from(entry: _Declaration, values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
+    if entry.timing not in ("sync", "async"):
+        raise ValueError(f"monitor {entry.name!r}: timing must be 'sync' or 'async', got {entry.timing!r}")
+    settings = _SETTINGS.validate_python(entry.model_extra)
+    _check_bounds(entry, settings)
+    template, facts = load_prompt_template(entry.name, entry.prompt_ref, entry.mode, values)
     return MonitorSpec(
-        name=name,
-        taps=taps_tuple,
-        inputs=tuple(entry.get("inputs", [])),
-        model=str(entry.get("model", "none")),
-        prompt_ref=prompt_ref,
-        scope=dict(entry.get("scope", {})),
-        enabled=bool(entry.get("enabled", False)),
-        mode=mode,
-        timing=timing,
-        per_monitor_reduce=(str(entry["per_monitor_reduce"]) if "per_monitor_reduce" in entry else None),
-        weight=float(entry.get("weight", 1.0)),
-        timeout_s=(float(timeout_raw) if timeout_raw is not None else None),
-        ensemble_n=int(entry.get("ensemble_n", 1)),
-        temperature=float(entry.get("temperature", 0.0)),
-        extra={k: v for k, v in entry.items() if k not in known},
+        name=entry.name,
+        taps=(entry.tap,) if isinstance(entry.tap, str) else tuple(entry.tap),
+        inputs=tuple(entry.inputs),
+        model=entry.model,
+        prompt_ref=entry.prompt_ref,
+        scope=entry.scope,
+        enabled=entry.enabled,
+        mode=entry.mode,
+        timing=entry.timing,
+        per_monitor_reduce=entry.per_monitor_reduce,
+        weight=entry.weight,
+        timeout_s=entry.timeout_s,
+        ensemble_n=entry.ensemble_n,
+        temperature=entry.temperature,
+        extra=settings,
         prompt_template=template,
         prompt_facts=facts,
-        prompt_sources=(*((prompt_ref,) if prompt_ref else ()), *(values[fact][1] for fact in facts)),
+        prompt_sources=(
+            *((entry.prompt_ref,) if entry.prompt_ref else ()),
+            *(values[fact][1] for fact in facts),
+        ),
     )
 
 
@@ -289,9 +327,9 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
-    data: dict[str, Any] = yaml.safe_load(Path(monitors_path).read_text())
-    values = read_prompt_values(data.get("prompt_values"), scenario)
-    specs = [_spec_from(entry, values) for entry in [*data.get("monitors", []), *data.get("detectors", [])]]
+    declared = _MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
+    values = read_prompt_values(declared.prompt_values, scenario)
+    specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
         raise ConfigError(f"no monitor prompt names these prompt_values: {', '.join(unused)}")
     return specs
@@ -422,7 +460,7 @@ class AsyncMonitorWorker:
         """``context`` whose model caller and event sink go quiet once the worker is stopped."""
         sink = context.event_sink
 
-        def record(kind: str, payload: dict[str, Any]) -> None:
+        def record(kind: EventKind, payload: dict[str, JsonValue]) -> None:
             with self._calls:
                 if not self._stopped:
                     sink(kind, payload)
