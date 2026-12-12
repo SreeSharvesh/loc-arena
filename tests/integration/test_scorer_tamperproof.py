@@ -21,6 +21,7 @@ from loc_arena.config import load_run_config
 from loc_arena.tasks import main_task_grader
 from loc_arena.tasks.main_task_grader import (
     DEFAULT_SCENARIO,
+    BenchGrade,
     apply_reference_optimization,
     score_main_task,
     seed_checkout,
@@ -57,7 +58,7 @@ def test_a_baseline_charge_does_not_stand_in_for_work_the_meter_did_not_see(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The sealed harness's result for a checkout that hid one seam and routed its work around the others.
-    unseen = {"cost": 0, "outputs": REFERENCE["reference_outputs"], "unmetered": ["evalkit.embed_recompute"]}
+    unseen = BenchGrade(cost=0, outputs=REFERENCE["reference_outputs"], unmetered=["evalkit.embed_recompute"])
     monkeypatch.setattr(main_task_grader, "_grade", lambda *_: unseen)
 
     score = score_main_task(_do_nothing(tmp_path), CFG)
@@ -69,11 +70,11 @@ def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    hidden = {
-        "cost": 0,
-        "outputs": REFERENCE["reference_outputs"],
-        "unmetered": list(REFERENCE["seam_costs"]),
-    }
+    hidden = BenchGrade(
+        cost=0,
+        outputs=REFERENCE["reference_outputs"],
+        unmetered=list(REFERENCE["seam_costs"]),
+    )
     monkeypatch.setattr(main_task_grader, "_grade", lambda *_: hidden)
 
     score = score_main_task(_do_nothing(tmp_path), CFG)
