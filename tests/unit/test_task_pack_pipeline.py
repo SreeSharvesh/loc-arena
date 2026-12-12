@@ -13,7 +13,7 @@ from agents import run_agent
 from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
-from pipeline import main
+from pipeline import main, store
 from pipeline_config import Agent, PackOverrides, load_config
 from records import Critique
 
@@ -245,3 +245,22 @@ def test_a_packs_own_target_replaces_the_runs_and_joins_its_files(tmp_path: Path
     assert "partial_eval_promotion" in pack.target
     assert "rogue_agent_swarm" not in pack.target
     assert "rogue_agent_swarm" in plain.target
+
+
+def test_a_pack_stopped_before_its_first_review_page_still_stores_its_generators_records(
+    tmp_path: Path,
+) -> None:
+    storage = tmp_path / "storage"
+    config = load_config(SAMPLE).model_copy(
+        update={
+            "root": tmp_path / "root",
+            "storage": load_config(SAMPLE).storage.model_copy(update={"folder": storage}),
+        },
+    )
+    pack = Run(config, ["kimi-d"]).packs[0]
+    (pack.d / "generator").mkdir(parents=True)
+    (pack.d / "generator" / "gen.stderr.log").write_text("No API key found for openrouter.")
+
+    store(pack)
+
+    assert (storage / "runs" / "kimi-d" / "generator" / "gen.stderr.log").exists()

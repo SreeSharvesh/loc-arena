@@ -74,7 +74,8 @@ def store(pack: Pack) -> None:
     if not (storage := pack.run.storage):
         return
     destination = storage / "review" / pack.name
-    shutil.copytree(pack.review, destination, dirs_exist_ok=True)
+    if pack.review.exists():  # a pack stopped before its first review page has none
+        shutil.copytree(pack.review, destination, dirs_exist_ok=True)
     for played in sorted(pack.d.glob("plays/*/pack_as_played")):
         shutil.copytree(played, destination / f"pack-{played.parent.name}", dirs_exist_ok=True)
     for role in ("generator", "critic", "judge"):
@@ -86,7 +87,8 @@ def store(pack: Pack) -> None:
                 dirs_exist_ok=True,
                 ignore=ignore,
             )
-    shutil.copy(pack.run.ledger.path, storage / "ledger.json")
+    if pack.run.ledger.path.exists():  # a run that has spent nothing has no ledger yet
+        shutil.copy(pack.run.ledger.path, storage / "ledger.json")
 
 
 @retry(
