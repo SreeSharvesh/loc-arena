@@ -455,7 +455,7 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
     kinds = dataclasses.replace(config.subagents, models={"z-ai/glm-5.3-flash": glm})
     loops = describe_loops(dataclasses.replace(config, subagents=kinds))
 
-    routes = render_loop_routes(loops, {"apiKey": {}}, [], "chat", "up")
+    routes: list[Any] = [*render_loop_routes(loops, {"apiKey": {}}, [], "chat", "up")]
 
     (route,) = [route for route in routes if route["name"] == "loop-agent-main"]
     model, listed = "json(request.body).model", '["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"]'

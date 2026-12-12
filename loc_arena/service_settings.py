@@ -7,7 +7,7 @@ Each service that keeps state has its database, or its directory, in its own con
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Self
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, model_validator
 
@@ -18,7 +18,7 @@ class SettingsGroup(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-def _place_database(file: str, seed: str) -> Any:  # a pydantic field
+def _place_database(file: str, seed: str) -> Path:  # a pydantic field, typed as its default, as `Field` is
     """A service's SQLite file under ``/var/lib``, in its container, which a new one writes from ``seed``."""
     return Field(
         default=Path("/var/lib") / file,
