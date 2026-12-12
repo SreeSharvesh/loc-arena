@@ -166,12 +166,7 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
 
 
 def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
-    """Write pi's settings in ``directory`` for a session of ``provider``'s ``model``.
-
-    The session compacts, summarizing itself with a model call like any other, once its context passes
-    ``pi.compaction_threshold`` of the model's context window: pi compacts past the window less its
-    ``reserveTokens``.
-    """
+    """Write pi's settings, compacting at ``pi.compaction_threshold`` of the model's window."""
     window = config.context_windows[model]
     reserve = window - int(config.settings.pi.compaction_threshold * window)
     compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
@@ -189,9 +184,8 @@ def write_pi_home(
 
     The brief reaches pi as its system prompt, in a file: pi reads an argument that names a file as that
     file's text. pi reads each key from its file at each request. The model is the agent's role's, with that
-    role's output cap and the model's context window; ``pi.model_settings`` adds pi's other keys for it. A
-    ``child`` of ``agent`` calls on its own lane of the agent's route with its own key, and is offered its
-    tools alone.
+    role's output cap; ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on
+    its own lane of the agent's route with its own key, and is offered its tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
     model = role.model

@@ -11,11 +11,6 @@ provider: openrouter
 providers:
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
-# The context window, in tokens, each model is served with: OpenRouter's for the model, the largest its
-# providers serve, or the smallest of the providers pinned above. Every model a role, or a subagent
-# (`subagents.models`), calls needs one, here or in the models file that adds it. An agent's pi session, and
-# the run reader's, compacts itself 16384 tokens short of it: it summarizes its older messages with a call to
-# its own model and keeps the last 20000 tokens as they were (pi's defaults, docs/pi-harness.md#compaction).
 context_windows:
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576

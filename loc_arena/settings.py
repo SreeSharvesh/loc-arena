@@ -622,8 +622,7 @@ class PiSettings(SettingsGroup):
         default=0.3,
         gt=0,
         le=1,
-        description="The share of its model's context window a session's context passes before pi compacts "
-        "it, summarizing its older messages (docs/pi-harness.md#compaction).",
+        description="The share of the model's context window at which pi compacts a session.",
     )
 
 

@@ -5,7 +5,5 @@ roles:
   untrusted_agent:
     model: glm-5.3-flash-uncensored
 
-# GLM 5.3 Flash's window, assumed: the one Experiential Labs serves is not confirmed. A call it refuses as too
-# long makes pi compact the session and try again.
-context_windows:
+context_windows:  # assumed from GLM 5.3 Flash; not confirmed for Experiential Labs
   glm-5.3-flash-uncensored: 1048576

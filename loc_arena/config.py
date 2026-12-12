@@ -264,8 +264,7 @@ class _ModelsFile(BaseModel):
     )
     context_windows: dict[str, PositiveInt] = Field(
         default_factory=dict,
-        description="The context window, in tokens, each model is served with, by model id: every model a "
-        "role or a subagent calls has one. A pi session compacts itself as it nears its model's window.",
+        description="Each called model's context window in tokens, by model id.",
     )
 
 
@@ -376,7 +375,7 @@ class RunConfig:
     agent_transcript: bool = False
     raw: dict[str, Any] = dataclasses.field(default_factory=dict)
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
-    context_windows: dict[str, int] = dataclasses.field(default_factory=dict)  # tokens, by model id
+    context_windows: dict[str, int] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
     live_services: tuple[LiveService, ...] = ()  # the scenario's: each its own container in a stack run
     workspace_prompt: str = ""  # what every agent's brief says of its workspace
@@ -468,7 +467,7 @@ def _find_unknown_agent_role(models_file: _ModelsFile, agents: tuple[AgentConfig
 
 
 def _find_model_without_context_window(models_file: _ModelsFile, subagents: SubagentsConfig) -> str | None:
-    """Why the models cannot be played: a model a role or a subagent calls has no context window."""
+    """A model a role or a subagent calls with no context window, if any."""
     called = {spec.model for spec in models_file.roles.values()} | subagents.models.keys()
     missing = sorted(called - models_file.context_windows.keys())
     return f"context_windows gives no window for {', '.join(missing)}" if missing else None
