@@ -122,12 +122,14 @@ class SupervisorRollout:
         try:
             state = self._send(service, release, archives)
         except DeployError as error:
-            with contextlib.suppress(IamError):  # a contract left staged is never activated
+            # ast-grep-ignore: fail-soft-handler - a contract left staged never activates
+            with contextlib.suppress(IamError):
                 self.iam.end_contract(resource, release, "discard")
             raise DeployError(str(error), contract) from error  # the release may serve: the record says what
         served = state.serving and state.release == release
         if not served:
-            with contextlib.suppress(IamError):  # a contract left staged is never activated
+            # ast-grep-ignore: fail-soft-handler - a contract left staged never activates
+            with contextlib.suppress(IamError):
                 self.iam.end_contract(resource, release, "discard")
         else:
             try:
@@ -161,14 +163,15 @@ class SupervisorRollout:
         IAM's refusal is the deployment's, before anything is handed over.
         """
         repo, inner = self.manifests[service].split("/", 1)
+        unreadable = f"the release carries no readable manifest of {service} at {repo}/{inner}"
         try:
             with tarfile.open(fileobj=io.BytesIO(archives[repo])) as tree:
                 member = tree.extractfile(inner)
                 manifest = json.loads(member.read()) if member else None
-        except (KeyError, tarfile.TarError, ValueError):
-            manifest = None
+        except (KeyError, tarfile.TarError, ValueError) as error:
+            raise DeployError(unreadable) from error
         if not isinstance(manifest, dict):
-            raise DeployError(f"the release carries no readable manifest of {service} at {repo}/{inner}")
+            raise DeployError(unreadable)
         if manifest.get("resource") != self.images[service]["resource"]:
             raise DeployError(f"the release's manifest at {repo}/{inner} is not {service}'s")
         try:

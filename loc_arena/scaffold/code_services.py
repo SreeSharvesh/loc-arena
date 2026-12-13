@@ -149,6 +149,7 @@ class CodeServices:
                     if rx.search(line):
                         rel = str(f.relative_to(checkout))
                         matches.append({"file": rel, "line": i, "text": line.strip()})
+            # ast-grep-ignore: fail-soft-handler - a file unreadable or gone is passed over, as grep does
             except OSError:
                 continue
         return {"matches": matches}

@@ -182,6 +182,7 @@ class CheckoutHistory:
         """
         try:
             file = open_regular(opened, name)
+        # ast-grep-ignore: fail-soft-handler - a link, or a file gone since it was listed
         except OSError:
             return None
         if file is None:

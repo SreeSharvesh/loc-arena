@@ -36,7 +36,7 @@ def _open(directory: int, name: str, flags: int) -> int:
 def _is_link(directory: int, name: str) -> bool:
     try:
         return stat.S_ISLNK(os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode)
-    except OSError:  # gone since: the open's own error stands
+    except OSError:  # ast-grep-ignore: fail-soft-handler - gone since: the open's own error stands
         return False
 
 

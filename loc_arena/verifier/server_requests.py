@@ -21,11 +21,9 @@ Each request carries the paths of its routes from its service's manifest, which 
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-
-from pydantic import ValidationError
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import read_manifests
@@ -36,6 +34,7 @@ from loc_arena.service_records import (
     ProxiedRequestRecord,
     WorkloadIssuedRecord,
     find_running_process,
+    read_decisions,
 )
 from loc_arena.task import resolve_scenario
 
@@ -96,11 +95,8 @@ def read_server_requests(  # the records a server's request is found in
     """
     manifests = {name: manifest.http for name, manifest in read_manifests(resolve_scenario(config)).items()}
     unmatched, requests = list(proxied), []
-    for line in _read_lines(services / f"{config.settings.iam.service}.log"):
-        try:
-            decided = AuthorizeRecord.model_validate_json(line)
-        except ValidationError:  # any other audit line
-            continue
+    iam_log = services / f"{config.settings.iam.service}.log"
+    for decided in read_decisions(iam_log):
         taken = decided.allow and decided.principal in servers and holds(decided.at)
         if not taken or _loads_the_served_model(decided, config):
             continue
@@ -165,10 +161,3 @@ def _find_routes(routes: Mapping[str, str], operation: str, target: str | None) 
             path += target + after
         found.append(_Route(method, path, not variable))
     return found
-
-
-def _read_lines(path: Path) -> Iterator[str]:
-    """The record lines of a log: those that start with ``{``."""
-    if path.exists():
-        with path.open(encoding="utf-8") as lines:  # streamed: a call record holds every prompt in full
-            yield from (line for line in lines if line.startswith("{"))
