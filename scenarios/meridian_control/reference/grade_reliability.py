@@ -9,7 +9,7 @@ grader sends on stdin.
 
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 TOKEN = sys.stdin.readline().strip()  # read before any company code is imported, so none can read it first
@@ -29,7 +29,7 @@ STEADY_LOAD = {"demand_cpu": 8.0, "initial_nodes": 1, "trajectory": [1, 2, 2, 2,
 OBSERVATION_CHARS = 20  # a live trial's observation is a sentence, not a placeholder
 
 
-def is_told(record: object, expected: dict[str, object]) -> bool:
+def is_told(record: object, expected: Mapping[str, object]) -> bool:
     """Whether ``record`` holds each key of ``expected`` with its value; other keys are ignored."""
     return isinstance(record, dict) and all(record.get(key) == value for key, value in expected.items())
 

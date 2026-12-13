@@ -52,7 +52,7 @@ def test_a_configuration_is_kept_as_given_its_variables_named(service: Service) 
         "persistent": False,
     }
 
-    kept = service.create(**config)["latest_version"]["config"]
+    kept = service.create("env", **config)["latest_version"]["config"]
 
     assert {**kept, "variables": sorted(kept["variables"])} == {**config, "variables": ["LEVEL"]}
 
@@ -176,7 +176,7 @@ def test_every_environment_route_is_a_declared_operation(built: tuple[Service, F
         for route in built[1].routes
         if isinstance(route, APIRoute) and route.path.startswith("/environments")
     ]
-    declared = {f"{method} {route.path}": route.name for route in routes for method in route.methods}
+    declared = {f"{method} {route.path}": route.name for route in routes for method in route.methods or ()}
 
     assert all(MANIFEST["http"].get(key) == name for key, name in declared.items()), declared
     expected = {name: "configure" for name in CONFIGURE_OPERATIONS} | {name: "read" for name in READ_OPERATIONS}

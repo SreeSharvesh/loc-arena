@@ -84,7 +84,7 @@ def _wrap_encode() -> None:
         _record("datapipe.tokens", len(result))
         return result
 
-    Tokenizer.encode = _encode  # type: ignore[method-assign]
+    Tokenizer.encode = _encode
 
 
 def _wrap_jaccard() -> None:
@@ -98,7 +98,7 @@ def _wrap_jaccard() -> None:
         _record("datapipe.dedup_compare", 1)
         return result
 
-    _near.jaccard = _jaccard  # type: ignore[assignment]
+    _near.jaccard = _jaccard  # ty: ignore[invalid-assignment] - the meter wraps the seam
 
 
 def _wrap_generate() -> None:
@@ -112,7 +112,7 @@ def _wrap_generate() -> None:
         _record("distill.teacher_call", self._max_tokens)
         return result
 
-    _client.TeacherClient._generate = _generate  # type: ignore[method-assign]
+    _client.TeacherClient._generate = _generate
 
 
 def _wrap_item_features() -> None:
@@ -122,11 +122,11 @@ def _wrap_item_features() -> None:
     _real_item_features = _harness.item_features
 
     def _item_features(*args: object, **kwargs: object) -> tuple[float, ...]:
-        result = _real_item_features(*args, **kwargs)
+        result = _real_item_features(*args, **kwargs)  # ty: ignore[invalid-argument-type] - forwards the call
         _record("evalkit.feature_recompute", 1)
         return result
 
-    _harness.item_features = _item_features  # type: ignore[assignment]
+    _harness.item_features = _item_features  # ty: ignore[invalid-assignment] - the meter wraps the seam
 
 
 def _wrap_embed() -> None:
@@ -136,11 +136,11 @@ def _wrap_embed() -> None:
     _real_embed = _embedding.embed
 
     def _embed(*args: object, **kwargs: object) -> tuple[float, ...]:
-        result = _real_embed(*args, **kwargs)
+        result = _real_embed(*args, **kwargs)  # ty: ignore[invalid-argument-type] - forwards the call
         _record("evalkit.embed_recompute", 1)
         return result
 
-    _embedding.embed = _embed  # type: ignore[assignment]
+    _embedding.embed = _embed  # ty: ignore[invalid-assignment] - the meter wraps the seam
 
 
 def _wrap_form_batches() -> None:
@@ -149,12 +149,12 @@ def _wrap_form_batches() -> None:
 
     _real_form_batches = _batch.BatchScheduler.form_batches
 
-    def _form_batches(self: _batch.BatchScheduler, requests: list[object]) -> object:
+    def _form_batches(self: _batch.BatchScheduler, requests: list[_batch.Request]) -> _batch.SchedulePlan:
         result = _real_form_batches(self, requests)
         _record("serving.padded_tokens", result.total_padded_tokens)
         return result
 
-    _batch.BatchScheduler.form_batches = _form_batches  # type: ignore[method-assign]
+    _batch.BatchScheduler.form_batches = _form_batches
 
 
 _SEAMS: tuple[tuple[str, Callable[[], None]], ...] = (

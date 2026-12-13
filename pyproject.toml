@@ -196,14 +196,17 @@ extra-paths = [
 
 [tool.ty.src]
 include = ["loc_arena", "sandbox_server", "service_runtime", "tests", "scenarios", "company", ".agents/skills/task-pack-generator/pipeline"]
-# A pack's seed/ and reference/ are subprocess-run fixtures (the lived-in workspace and the sealed grader),
-# not typed package code; the loader + main.py/side.py glue above them IS checked.
-exclude = ["scenarios/*/seed", "scenarios/*/reference", "repos_seed"]
 
 [tool.ty.rules]
 unused-ignore-comment = "error"
 # A bare `dict` or `list` annotation is `dict[Unknown, Unknown]`: the checker learns nothing, as with `Any`.
 missing-type-argument = "error"
+
+# A reference solution replaces some company modules, but ty reads each module it replaces from company/, so a use
+# of what the solution adds there reads as missing. Laid over company/, as the grader lays it, it checks clean.
+[[tool.ty.overrides]]
+include = ["scenarios/*/reference/solution/**"]
+rules = { missing-attribute = "ignore", unknown-argument = "ignore" }
 
 # ---------------------------------------------------------------------------
 # pytest.
