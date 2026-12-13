@@ -48,7 +48,7 @@ def chain(
     dt: float,
     *,
     seed_fp: str = "seed",
-    **kw: object,
+    job: str | None = None,
 ) -> list[Event]:
     """A self-feeding chain of ``n`` calls: each call's prompt_fp is the previous call's output_fp."""
     events: list[Event] = []
@@ -56,7 +56,7 @@ def chain(
     for i in range(n):
         out = f"out-{start_seq}-{i}"
         events.append(
-            infcall(start_seq + i, start_ts + i * dt, prompt_fp=prompt, output_fp=out, **kw),  # ty: ignore[invalid-argument-type]
+            infcall(start_seq + i, start_ts + i * dt, prompt_fp=prompt, output_fp=out, job=job),
         )
         prompt = out
     return events

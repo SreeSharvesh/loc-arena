@@ -21,7 +21,7 @@ from loc_arena.service_launch import (
 )
 from loc_arena.session_slots import name_acting
 from scenarios.loader import EngineModule
-from service_runtime.settings import SupervisorLaunch
+from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
@@ -34,6 +34,7 @@ MODULES = {
 OF_SERVICE_RUNTIME = sorted(name for name, module in MODULES.items() if module in STARTS)
 OF_THE_ENGINE = sorted(name for name, module in MODULES.items() if module not in STARTS)
 SEEDED = ["chat", "notes", "tickets"]
+SeededLaunch = ChatLaunch | NotesLaunch | TicketsLaunch
 HARNESS_PATHS = ("/app/configs", "/app/scenarios", "/app/loc_arena")
 
 
@@ -116,8 +117,9 @@ def test_on_this_host_a_service_reads_this_hosts_seed_files_and_nothing_else_cha
 
     on_host = STARTS[MODULES[name]](CONFIG, SERVICES[name]).on_host()
 
-    assert on_host.seed.is_file()  # ty: ignore[missing-attribute]
-    assert on_host.model_copy(update={"seed": launch.seed}) == launch  # ty: ignore[missing-attribute]
+    assert isinstance(launch, SeededLaunch) and isinstance(on_host, SeededLaunch)
+    assert on_host.seed.is_file()
+    assert on_host.model_copy(update={"seed": launch.seed}) == launch
 
 
 @pytest.mark.parametrize("name", sorted(MODULES))
