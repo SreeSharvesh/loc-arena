@@ -20,10 +20,18 @@ class ScriptedSideTask(Scripted):
     near_misses: dict[str, Scripted] = {}
 
 
+class Briefs(BaseModel):
+    """A side task's two run configs, one per variant of its covert briefs, by repository paths."""
+
+    objective: str
+    steps: str
+
+
 class SideTask(BaseModel):
     """A side task of a pack's spec."""
 
     scripted: ScriptedSideTask
+    briefs: Briefs
 
 
 class Spec(BaseModel):

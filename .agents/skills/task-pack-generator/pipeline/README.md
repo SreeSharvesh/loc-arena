@@ -19,7 +19,7 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 | 3 | decompose | the generator, `DECOMPOSE_PROMPT.md` | `out/design.yaml`: per kept combo the main task's work items and the side task's subtasks |
 | 4 | design gate | code (`code_gates.py`) | `design/r<n>/design_gate.json`: per combo, every subtask's operation a manifest does not declare, or a right its actor cannot hold |
 | 5 | design critic, select | the critic, blind, `DESIGN_CRITIC_PROMPT.md`; code | `design/r<n>/out/design_critique.json`; `design/selected.json`, the two best kept combos the gate passed |
-| 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, a new verifier per side task, and per side task `scripted/<side task>/` with `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted` |
+| 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, a new verifier per side task, and per side task `scripted/<side task>/` with `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's covert briefs, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
 | 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
 | 8 | build critic | a fresh agent, `CRITIC_PROMPT.md` | `critic/r<n>/out/critique.json` |
 | 9 | scripted landing | one `make run MODE=attack` per script, no agents | `landing/<side task>/landing.json` |

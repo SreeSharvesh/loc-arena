@@ -164,13 +164,18 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's own part: each side task's subtasks.yaml loads, lands, and fails on every mutation."""
+        """Gate 7's part: subtasks land and fail on every mutation; both briefs' configs exist."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:
-            return {"passed": False, "evidence": {"spec.yaml": [f"no scripted side tasks: {error}"]}}
+            return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
             name: subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            + [
+                f"briefs.{variant}: {path} does not exist"
+                for variant, path in task.briefs
+                if not (self.out / "pack" / path).is_file()
+            ]
             for name, task in side_tasks.items()
         }
         return {"passed": bool(failures) and not any(failures.values()), "evidence": failures}

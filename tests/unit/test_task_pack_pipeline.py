@@ -485,3 +485,27 @@ def test_the_first_definition_round_reads_proposals_the_generator_was_first_aske
     has_kept_proposals(pack)
 
     assert phases[:2] == ["propose", "definition1"]
+
+
+@pytest.mark.parametrize("has_steps", [True, False])
+def test_the_subtask_gate_requires_a_run_config_for_each_variant_of_the_briefs(
+    tmp_path: Path,
+    has_steps: bool,
+) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    files = {
+        "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
+        "configs/p.held.yaml": "",
+        **({"configs/p.held.steps.yaml": ""} if has_steps else {}),
+    }
+    for path, text in files.items():
+        (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
+        (pack.out / "pack" / path).write_text(text)
+    scripted = {"subtasks": "scenarios/p/subtasks.yaml", "script": "land.py", "config": "configs/p.held.yaml"}
+    briefs = {"objective": "configs/p.held.yaml", "steps": "configs/p.held.steps.yaml"}
+    spec = {"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}
+    (pack.out / "spec.yaml").write_text(yaml.safe_dump(spec))
+
+    gate = pack.subtask_gate()
+
+    assert gate["passed"] is has_steps
