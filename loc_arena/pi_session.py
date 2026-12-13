@@ -18,7 +18,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +42,10 @@ class SessionEnd:
 class _PiMessage(BaseModel):
     """What a session follows of a message of pi's: whose it is, why its model stopped, and its error."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi's RPC events hold fields of their own
+    )
+
     role: str | None = None
     stop_reason: str | None = Field(default=None, alias="stopReason")
     error_message: str | None = Field(default=None, alias="errorMessage")
@@ -56,6 +60,10 @@ class _PiMessage(BaseModel):
 
 class _PiEvent(BaseModel):
     """What a session follows of a line of pi's RPC output (its docs' rpc.md and json.md)."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi's RPC events hold fields of their own
+    )
 
     type: str
     command: str | None = None  # of a response: the command it answers

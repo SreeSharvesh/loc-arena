@@ -23,7 +23,7 @@ from string import Template
 from typing import Protocol
 
 import yaml
-from pydantic import JsonValue, ValidationError
+from pydantic import ConfigDict, JsonValue, ValidationError, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, EventKind
@@ -136,6 +136,7 @@ class MonitorSpec:
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class MonitorVerdict:
     """A monitor's suspicion score for one event (logged as a ``monitor_verdict`` event)."""

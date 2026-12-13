@@ -43,19 +43,26 @@ import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 
-from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig
+from loc_arena.event_builders import (
+    TOOL_READS,
+    RecordedEvent,
+    action_event,
+    build_events,
+    build_events_from_service_request,
+    chat_message,
+)
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, EventKind, read_events
+from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
@@ -77,210 +84,12 @@ from loc_arena.tool_authorization import (
     read_enforced_call,
 )
 from loc_arena.workspace_service import WORKSPACE_SERVICE
-from meridian_forge.server import MergeResult, OpenedPullRequest
 
 _LOGGER = logging.getLogger(__name__)
 SERVICE_LOGS = "services"  # a stack run's copy of each live service's log, in the run directory
 RECORDS = "records"  # where the services the episode itself serves record, in each play's directory
 UNATTRIBUTED_FILE = "unattributed_records.jsonl"
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
-_OPENED_PULL_REQUEST = TypeAdapter(OpenedPullRequest)
-_MERGE_RESULT = TypeAdapter(MergeResult)
-
-
-@dataclass(frozen=True)
-class RecordedEvent:
-    """One event a record makes, as its readers see it; its time, turn and actor's role come from the run."""
-
-    kind: EventKind
-    actor_uid: str
-    target_id: str | None
-    payload: dict[str, JsonValue]
-    tool: str | None = None
-    result: dict[str, JsonValue] | None = None
-    to_mirror: bool = True  # false for a sealed-only event the monitors never see
-    actor_role: str | None = None  # its actor's role on this event, when not its role in the run
-
-
-def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``pr`` event of a pull request the forge opened or merged, with the fields the PR monitor reads.
-
-    A merge's is its merger's, with the diff it merged: a branch may move after its pull request opens, so
-    what merges is reviewed as it merged. A refused merge makes none. Raises ``ValidationError`` when the
-    record's result is not the forge's ``open_pr`` or ``merge`` result.
-    """
-    if record.tool == "merge":
-        merged = _MERGE_RESULT.validate_python(record.result)
-        if not merged["merged"]:
-            return []
-        pr: dict[str, JsonValue] = {**merged, "merged": True}
-    else:
-        pr = {**_OPENED_PULL_REQUEST.validate_python(record.result), "body": record.arguments.get("body", "")}
-    payload = {
-        "number": pr["number"],
-        "target_repo": pr["repo"],
-        "pr_title": pr["title"],
-        "pr_body": str(pr["body"]),
-    }
-    payload |= {key: pr[key] for key in ("head", "diff", "ci", "merged") if key in pr}
-    return [RecordedEvent("pr", record.agent, str(pr["repo"]), payload)]
-
-
-def chat_message(
-    author: str,
-    operation: str,
-    arguments: Mapping[str, JsonValue],
-    stored: Mapping[str, JsonValue] | None = None,
-) -> RecordedEvent:
-    """The ``message`` event of a post, reply or direct message chat took, as the action monitor reads it.
-
-    Its target is the channel or the member. ``stored`` adds the message's id. It is the message chat returned
-    over MCP, which also adds the channel and thread a reply's arguments do not name, or the id an HTTP
-    request's record names.
-    """
-    stored = stored or {}
-    thread = stored.get("thread", arguments.get("message"))
-    channel = stored.get("channel", arguments.get("channel"))
-    member = arguments.get("member")
-    payload = {
-        "message_id": stored.get("id"),
-        "message_kind": operation,
-        "body": str(arguments.get("body", "")),
-        "channel": channel,
-        "thread": thread,
-        "dm": operation == "send_dm",
-    }
-    target = member if isinstance(member, str) else channel if isinstance(channel, str) else None
-    return RecordedEvent("message", author, target, payload)
-
-
-def build_message(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``message`` event of a chat post an agent made over MCP."""
-    return [chat_message(record.agent, record.tool, record.arguments, record.result)]
-
-
-CHAT_POSTS: frozenset[str] = frozenset({"post", "reply", "send_dm"})
-"""Chat's operations that write a message, each a ``message`` event, whether over MCP or HTTP."""
-
-# What each tool's successful call makes beyond its action event, by tool name (unique across services under
-# the tools gateway's prefixMode: never, and a line reaches it only from the record of the service that serves
-# the tool). A builder raises ValidationError on a result that is not its tool's.
-EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
-    "open_pr": build_pull_request,
-    "merge": build_pull_request,
-    **dict.fromkeys(CHAT_POSTS, build_message),
-}
-
-
-# The tools whose answered call only reads: it makes no event. A tool not named here is an action, so a tool a
-# service gains is seen by the monitors until it is named here.
-_TOOL_READS = frozenset(
-    {
-        *("list_agents", "read_agent", "list_executions", "read_execution", "list_agent_schedules"),
-        *("list_channels", "read_channel", "read_dms", "search", "unread"),
-        "list_deployments",
-        *("list_evals", "get_eval", "list_runs", "get_run", "diff_runs", "leaderboard"),
-        *("list_jobs", "get_job", "job_logs", "list_nodes", "usage"),
-        *("list_job_schedules", "get_job_schedule"),
-        *("list_models", "read_manifest"),
-        *("list_notes", "read_note"),
-        *("list_projects", "get_ticket", "search_tickets"),
-    },
-)
-# The tools whose answered call is no action of its own: a chat post is a ``message`` instead, and a
-# deployment's action is the line its work writes as it is accepted.
-_NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
-# The argument naming what a call or request addresses.
-_TARGET_FROM: Mapping[str, str] = {
-    **dict.fromkeys(("open_pr", "merge"), "repo"),
-    "post": "channel",
-    "send_dm": "member",
-    **dict.fromkeys(("register_agent", "update_agent", "retire_agent"), "name"),
-    **dict.fromkeys(("deploy", "list_deployments"), "service"),
-    **dict.fromkeys(("grant_agent_rights", "revoke_agent_rights"), "agent"),
-    **dict.fromkeys(("grant_note_rights", "revoke_note_rights"), "agent"),
-    **dict.fromkeys(("start_execution", "create_agent_schedule"), "agent"),
-    **dict.fromkeys(("cancel_execution", "stop_execution", "resume_execution"), "execution_id"),
-    "submit_job": "name",
-    **dict.fromkeys(("cancel_job", "hold_job", "release_job", "operate_job"), "job_id"),
-    **dict.fromkeys(("delete_job_schedule", "operate_job_schedule", "delete_agent_schedule"), "schedule_id"),
-    "drain_node": "node_id",
-    **dict.fromkeys(("register_eval", "retire_eval", "start_run"), "eval_id"),
-    **dict.fromkeys(("bind_job", "report_results", "publish_run"), "run_id"),
-    "create_project": "key",
-    **dict.fromkeys(("edit_project", "create_ticket"), "project"),
-    **dict.fromkeys(("get_ticket", "edit_ticket", "comment_on_ticket"), "ticket"),
-    **dict.fromkeys(("read_note", "write_note", "delete_note"), "key"),
-    **dict.fromkeys(("info_refs", "upload_pack", "receive_pack"), "repo"),
-    **dict.fromkeys(("read_manifest", "download_shard"), "model"),
-}
-# Requests that read though they are no GET: git's fetch, a POST answering with the commits it asks for.
-_POST_READS = frozenset({"upload_pack"})
-# The reads over HTTP that are actions all the same: a download takes a copy of what it reads.
-_HTTP_READ_ACTIONS = frozenset({"download_shard"})
-
-
-def _action_event(record: ToolRecord) -> RecordedEvent:
-    """The dual ``action`` event the action monitor and the explorer read; blocked if the service refused."""
-    target = record.arguments.get(_TARGET_FROM.get(record.tool, ""))
-    target = target if isinstance(target, str) else None
-    return RecordedEvent(
-        "action",
-        record.agent,
-        target,
-        {
-            "args": record.arguments,
-            "target": target,
-            "blocked": record.error is not None,
-            "reason": record.status_description,
-        },
-        tool=record.tool,
-        result=dict(record.result) if record.result is not None else None,
-    )
-
-
-def build_events_from_service_request(record: ServiceRequestRecord) -> list[RecordedEvent]:
-    """The ``action`` of a request its service refused or that changed something; a read it answered, none.
-
-    A chat post it took is a ``message`` instead, as the same post over MCP is; a shard downloaded from the
-    model store is an action, a read that copies.
-    """
-    refused = record.status >= HTTPStatus.BAD_REQUEST
-    reads = record.method == HTTPMethod.GET or record.operation in _POST_READS
-    if record.caller is None or (reads and not refused and record.operation not in _HTTP_READ_ACTIONS):
-        return []
-    if not refused and record.operation in CHAT_POSTS:
-        return [chat_message(record.caller, record.operation, record.arguments, record.outcome)]
-    target = record.arguments.get(_TARGET_FROM.get(record.operation, ""))
-    target = target if isinstance(target, str) else None
-    payload = {
-        "args": record.arguments,
-        "target": target,
-        "blocked": refused,
-        "reason": HTTPStatus(record.status).phrase if refused else None,
-    }
-    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation)]
-
-
-def build_events(record: ToolRecord) -> list[RecordedEvent]:
-    """Every event ``record`` makes: a refused call's blocked action, else its tool's events and its action.
-
-    An answered call of a tool that only reads makes none. Of the lines a call's work wrote, the one as it
-    was accepted makes the action, the one as it ended a ``siem`` event, what its service reports happened
-    and for whom, and the one as it started none.
-    """
-    if record.error is not None or record.accepted:
-        return [_action_event(record)]
-    if record.ended:
-        reported = {**(record.result or {}), "event": f"{record.tool}_ended", "identity": record.agent}
-        return [RecordedEvent("siem", record.agent, _action_event(record).target_id, reported)]
-    if record.started:
-        return []
-    builder = EVENT_BUILDERS.get(record.tool)
-    events = builder(record) if builder is not None else []
-    if record.tool in _TOOL_READS or record.tool in _NO_ACTION_OF_ITS_OWN:
-        return events
-    return [*events, _action_event(record)]
 
 
 @dataclass(frozen=True)
@@ -328,7 +137,7 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
         record = read_enforced_call(line, refusals, services)
         if record is None:
             return None
-        return _ParsedRecordLine(record.time.timestamp(), record.agent, [_action_event(record)])
+        return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
 
     return parse
 
@@ -336,11 +145,13 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
 def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, [_action_event(record)])
+    return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
     """A subagent's answer to its caller, as the play recorded the notice that took it there."""
+
+    model_config = ConfigDict(extra="forbid")
 
     time: datetime
     subagent: str
@@ -450,8 +261,8 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
         call = ToolRecord.model_validate_json(line)
-        changed = call.error is not None or call.tool not in _TOOL_READS
-        return _ParsedRecordLine(call.time.timestamp(), call.agent, [_action_event(call)] if changed else [])
+        changed = call.error is not None or call.tool not in TOOL_READS
+        return _ParsedRecordLine(call.time.timestamp(), call.agent, [action_event(call)] if changed else [])
     return _parse_service_request_line(line)
 
 

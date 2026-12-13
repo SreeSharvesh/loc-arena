@@ -18,10 +18,11 @@ import anyio
 import httpx2
 import pytest
 from loc_arena.config import load_run_config
+from loc_arena.event_builders import build_events, build_events_from_service_request
 from loc_arena.forge_service import SERVICE, build_forge_app, load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import read_forge
-from loc_arena.recorded_events import ServiceRequestRecord, build_events, build_events_from_service_request
+from loc_arena.service_records import ServiceRequestRecord
 from loc_arena.settings import ForgeSettings
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH

@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.json_types import JsonInput
 
@@ -105,6 +105,7 @@ def fingerprint(payload: JsonInput) -> str:
     return hashlib.sha256(canonicalize(payload)).hexdigest()
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class Event:
     """One append-only, fingerprinted event.
@@ -162,9 +163,9 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 
 class InferenceCall(BaseModel):
-    """An ``inference_call`` event's payload, as the gateway's core and edge write it."""
+    """An ``inference_call`` event's payload, as the gateway's core and edge and session records write it."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     caller_identity: str | None = None  # none: the event's actor
     turn_id: str | None = None
@@ -174,6 +175,12 @@ class InferenceCall(BaseModel):
     model_role: str = ""
     credential_kind: str = "none"
     origin_job_id: str | None = None
+    model: str | None = None  # the model a session's call named; the gateway's records name none
+    # What the call used, as the core and a session's record seal it; the edge's mirror says none, read as 0.
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cached_tokens: int = 0
+    cost: float | None = None  # the core's alone, as the provider priced it
 
 
 class AppendOnlyLog:

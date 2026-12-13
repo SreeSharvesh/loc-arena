@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, Validat
 class _Team(BaseModel):
     """The team of a merged run config, and how many of each of its agents the run plays."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     agents: list[dict[str, object]] = Field(default=[], description="The team as the files give it.")
     replicas: dict[StrictStr, Annotated[StrictInt, Field(ge=0, le=len(ascii_lowercase))]] = Field(

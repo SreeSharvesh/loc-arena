@@ -57,6 +57,7 @@ RESOURCE_VARIABLE = "OTEL_RESOURCE_ATTRIBUTES"  # set where the service's teleme
 IMAGE_VERSION = "image"  # the service.version of a service on the image's code, which no release names
 _STDERR = logging.getLogger("service.stderr")  # the service's stderr, as log records of its telemetry
 STDERR_HELD = "(its stderr is still open: its errors may be incomplete)"
+_TOKEN = TypeAdapter(ServerToken)
 # ast-grep-ignore: size-cap-outside-settings - room beside a release's archives, not a cap of its own
 BODY_MARGIN_BYTES = 4096  # what a release's request holds beside its archives: its name and theirs
 # A release or a repo names a directory: one path component, never a relative one.
@@ -376,7 +377,7 @@ def main(arguments: list[str]) -> None:
     The service starts with ``arguments[1]``, its own settings.
     """
     settings = SupervisorLaunch.model_validate_json(arguments[0])
-    token = TypeAdapter(ServerToken).validate_python(settings.token_file.read_text().strip())
+    token = _TOKEN.validate_python(settings.token_file.read_text().strip())
     if not CONTAINER_MARKER.exists():
         raise SystemExit("it runs only in its container: it kills every process its service leaves behind")
     command = [sys.executable, "-m", settings.module, arguments[1]]

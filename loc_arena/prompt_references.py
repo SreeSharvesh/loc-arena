@@ -23,6 +23,7 @@ from string import Template
 from typing import Final
 
 import yaml
+from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 from scenarios.loader import (
     PROMPTS_DIRECTORY,
@@ -46,7 +47,7 @@ SUBAGENT_PROMPTS: Final = ("prompt",)
 REMOVED_PROMPTS_KEY: Final = "prompts_inline"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, config=ConfigDict(extra="forbid"))
 class Section:
     """A part of a prompt as sent: its text, and the files it came from, from the repository's root."""
 

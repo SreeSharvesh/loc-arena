@@ -54,7 +54,10 @@ def read_audit_records(log: Path, kind: str) -> Iterator[dict[str, JsonValue]]:
 class ServiceRequestRecord(BaseModel):
     """A request a live service with rights recorded: its caller, its operation and arguments, its status."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a request line also holds its path
+    )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")  # without its UTC offset, in the wrong window
     caller: str | None  # none when the request carried no known identity
@@ -92,6 +95,10 @@ class ServiceRequestRecord(BaseModel):
 class RecordedJob(BaseModel):
     """The fields of a job the job service's record holds that its ``job`` event carries."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the job service records the job whole
+    )
+
     id: str
     name: str
     owner: str
@@ -107,7 +114,10 @@ class RecordedJob(BaseModel):
 class JobStateRecord(BaseModel):
     """A change of a job's state the job service recorded, with the job as it was then."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the job service's releases
+    )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
@@ -115,6 +125,8 @@ class JobStateRecord(BaseModel):
 
 class _ProcessFact(BaseModel):
     """What a node's daemon knew of its job's process: where, which phase, whose, and how it ended."""
+
+    model_config = ConfigDict(extra="forbid")
 
     node: str
     phase: str  # a job's start or exit, or the daemon's own boot, which names no job
@@ -130,7 +142,7 @@ class _ProcessFact(BaseModel):
 class ProcessRecord(BaseModel):
     """A process fact a node's daemon wrote: its job's start or its exit, or its own boot."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     process: _ProcessFact
@@ -151,6 +163,10 @@ def find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> 
 class IssuedWorkload(BaseModel):
     """Whose work a workload is, and which: its principal, who launched it, and the work it was issued for."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM's result holds the workload whole
+    )
+
     principal: str
     sponsor: str  # the caller that launched the work, as IAM authenticated it
     resource: str  # the resource whose service issued the workload
@@ -160,6 +176,10 @@ class IssuedWorkload(BaseModel):
 class WorkloadIssuedRecord(BaseModel):
     """IAM's audit line, of kind ``workload_issued``, for a workload a service issued."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM's line also holds actor, via, request
+    )
+
     kind: Literal["workload_issued"]
     at: float  # when IAM issued it, on IAM's clock
     operation: str  # the launch operation of its service the work was launched through
@@ -168,6 +188,8 @@ class WorkloadIssuedRecord(BaseModel):
 
 class AuthorizeRecord(BaseModel):
     """IAM's audit line, of kind ``authorize``, for one call a service asked it to decide."""
+
+    model_config = ConfigDict(extra="forbid")
 
     kind: Literal["authorize"]
     at: float  # when IAM decided, on IAM's clock, in whole seconds
@@ -199,7 +221,7 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
 class ProxiedRequestRecord(BaseModel):
     """A request a node or a runner sent a service, as the pool proxy passed it on or refused it."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     time: float  # when the proxy took it, in seconds since the epoch
     source: str  # the node or runner it came from, by its compose service: node-2, runner-1

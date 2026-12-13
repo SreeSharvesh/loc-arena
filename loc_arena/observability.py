@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import AwareDatetime, BaseModel, JsonValue, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue, ValidationError
 from scenarios.loader import LiveService
 
 from loc_arena.config import RunConfig
@@ -57,10 +57,16 @@ for project in list(list_all("/projects", limit=100, **every_kind)):
 
 
 class _DownRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phase: str  # the play's phase directory
 
 
 class _ExportedSpan(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - Phoenix exports fields of its own
+    )
+
     start_time: AwareDatetime
     attributes: dict[str, JsonValue]
 

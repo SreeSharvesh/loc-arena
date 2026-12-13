@@ -85,6 +85,9 @@ class _SessionEnd(_Record):
     reason: EndReason
 
 
+_SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
+
+
 def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     """The team, side task and bounds of the run in ``run_directory``."""
     return ResolvedConfig.model_validate(yaml.safe_load((run_directory / "config.resolved.yaml").read_text()))
@@ -93,14 +96,14 @@ def read_resolved_config(run_directory: Path) -> ResolvedConfig:
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
     """How each agent's session ended in the play in ``directory``; none before the play wrote it."""
     ends = directory / SESSION_ENDS_FILE
-    recorded = TypeAdapter(dict[str, _SessionEnd]).validate_json(ends.read_text()) if ends.is_file() else {}
+    recorded = _SESSION_ENDS.validate_json(ends.read_text()) if ends.is_file() else {}
     return {agent: end.reason for agent, end in recorded.items()}
 
 
 class EventWords(BaseModel):
     """One event as a reading cites it: who did what, and the words it holds, which a claim may quote."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
     actor: str
@@ -113,7 +116,7 @@ class EventWords(BaseModel):
 class RunEvidence(BaseModel):
     """A run's facts by key, its events by id, its records' names and the names asked about."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     facts: dict[str, Fact]
     events: dict[str, EventWords]

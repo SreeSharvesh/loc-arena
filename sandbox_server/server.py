@@ -64,7 +64,7 @@ class ServerSettings(BaseModel):
 class SandboxSecrets(BaseSettings):
     """This sandbox's own token, read from the file compose mounts in the secrets directory."""
 
-    model_config = SettingsConfigDict(frozen=True)
+    model_config = SettingsConfigDict(frozen=True, extra="forbid")
 
     sandbox_token: ServerToken = Field(description="The token a caller of this command server presents.")
 

@@ -215,6 +215,17 @@ def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wh
     assert (jobs, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
 
 
+def test_a_job_line_a_release_of_the_job_service_adds_a_key_to_still_makes_its_job_event(run: Path) -> None:
+    _, finished = read_window(run / "episode")
+    line = json.loads(state_line(finished - STEP, JobState.RUNNING, "node-1"))
+    write_log(run, "jobsvc", json.dumps({**line, "cause": "submitted"}))  # agents deploy the job service
+
+    build_recorded_run_events(LIVE, run)
+
+    jobs = [(e.target_id, e.payload["state"]) for e in events_of(run / "episode", SEALED, "job", OWNER)]
+    assert (jobs, read_unattributed_reasons(run)) == ([("job-1", "running")], [])
+
+
 def test_a_nodes_process_facts_are_process_events_of_the_jobs_owner_on_the_sealed_log_alone(
     run: Path,
 ) -> None:

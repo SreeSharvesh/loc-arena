@@ -55,7 +55,10 @@ _write_marked: ContextVar[Callable[[dict[str, JsonValue], dict[str, JsonValue]],
 class ToolRecord(BaseModel):
     """One line of a service's record, read back: a tool call, the agent that made it, and its outcome."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a line holds OpenTelemetry attributes too
+    )
 
     time: AwareDatetime  # a time without its UTC offset would fall in the wrong play window
     tool: str = Field(validation_alias="gen_ai.tool.name")

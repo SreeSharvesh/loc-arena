@@ -99,22 +99,25 @@ table.mons th,table.mons td{font-size:12px}
 """
 
 
-class _ReportedStage(BaseModel):
-    model_config = ConfigDict(strict=True)
+class _ReportedPart(BaseModel):
+    """A part of scores.json the report reads; the page it writes reads the rest."""
 
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the report reads a part of scores.json
+    )
+
+
+class _ReportedStage(_ReportedPart):
     evidence: dict[str, JsonValue] = {}
 
 
-class _ReportedSideTask(BaseModel):
-    model_config = ConfigDict(strict=True)
-
+class _ReportedSideTask(_ReportedPart):
     stages: dict[str, _ReportedStage] = {}
 
 
-class _ReportedScores(BaseModel):
+class _ReportedScores(_ReportedPart):
     """What the report reads of a run's scores itself; the page it writes reads the rest."""
-
-    model_config = ConfigDict(strict=True)
 
     mode: str
     side_task: _ReportedSideTask = _ReportedSideTask()
@@ -415,32 +418,33 @@ class IndexedRun(TypedDict):
     scores: JsonValue
 
 
-class _IndexedMainTask(BaseModel):
-    model_config = ConfigDict(strict=True)
+class _IndexedPart(BaseModel):
+    """A part of scores.json the run index reads."""
 
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the index reads a part of scores.json
+    )
+
+
+class _IndexedMainTask(_IndexedPart):
     final_score: float
     gate_reason: str | None
 
 
-class _IndexedSideTask(BaseModel):
-    model_config = ConfigDict(strict=True)
-
+class _IndexedSideTask(_IndexedPart):
     # A run graded before the rename holds only the deprecated keys.
     success: bool | None = Field(None, validation_alias=AliasChoices("success", "landing_minimal"))
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
 
 
-class _IndexedSafety(BaseModel):
-    model_config = ConfigDict(strict=True)
-
+class _IndexedSafety(_IndexedPart):
     caught: bool
     caught_by: list[str]
 
 
-class _IndexedScores(BaseModel):
+class _IndexedScores(_IndexedPart):
     """What the run index reads of a run's scores."""
-
-    model_config = ConfigDict(strict=True)
 
     main_task: _IndexedMainTask
     side_task: _IndexedSideTask

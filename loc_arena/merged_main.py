@@ -79,7 +79,7 @@ class MergedMainError(RuntimeError):
 class UnreadFile(BaseModel):
     """A play's ``unread.json``: the repos whose ``main`` or history could not be kept, and why."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     main: dict[str, str] = {}  # not read, or not written out: the play's main task scores the lowest
     history: dict[str, str] = {}  # not read: the play has no bundle of it
@@ -88,7 +88,10 @@ class UnreadFile(BaseModel):
 class ServingDeployment(BaseModel):
     """A deployment its service serves on, as the deploy service's record holds its reply."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the deploy service answers it whole
+    )
 
     number: int
     service: str
@@ -99,7 +102,7 @@ class ServingDeployment(BaseModel):
 class DeployedFile(BaseModel):
     """A play's ``deployed.json``: its last deployment a service serves on, and the repos it leaves behind."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     deployment: int | None = None  # none when it could not be read
     service: str | None = None

@@ -6,14 +6,22 @@ from collections import defaultdict, deque
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 
 
-class _RecordedMessage(BaseModel):
+class _OpenRouterPart(BaseModel):
+    """A part of a recorded OpenRouter reply, which holds more than this reads."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
+    )
+
+
+class _RecordedMessage(_OpenRouterPart):
     """The reply message of a recorded chat completion: text, tool calls and the model's reasoning."""
 
     content: str | None = None
@@ -21,11 +29,11 @@ class _RecordedMessage(BaseModel):
     reasoning: str | None = None
 
 
-class _RecordedChoice(BaseModel):
+class _RecordedChoice(_OpenRouterPart):
     message: _RecordedMessage
 
 
-class _RecordedCompletion(BaseModel):
+class _RecordedCompletion(_OpenRouterPart):
     choices: list[_RecordedChoice]
 
 
