@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.step_context import find_compactions
+from pydantic import JsonValue
 
 
-def event(seq: int, kind: EventKind, **payload: object) -> Event:
+def event(seq: int, kind: EventKind, **payload: JsonValue) -> Event:
     return Event("episode-1", seq, float(seq), "agent-main", "untrusted", kind, dict(payload))
 
 

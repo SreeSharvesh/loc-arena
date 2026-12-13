@@ -324,8 +324,8 @@ def build_recorded_events(
             built[phase.directory].append(_Placed(phase, call.wall, [event], call.turn))
         unattributed += session_events.describe_local_tools(calls)
         for compaction in session_events.read_compactions(phase.directory):
-            payload = {"tokens_before": compaction.tokens_before}
-            event = RecordedEvent("compaction", compaction.agent, None, payload)
+            compacted: dict[str, JsonValue] = {"tokens_before": compaction.tokens_before}
+            event = RecordedEvent("compaction", compaction.agent, None, compacted)
             turn = phase.find_turn(compaction.agent, compaction.wall) or 0
             built[phase.directory].append(_Placed(phase, compaction.wall, [event], turn))
     for service, parse_record_line in record_line_parsers:
