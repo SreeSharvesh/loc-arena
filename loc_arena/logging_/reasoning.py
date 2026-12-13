@@ -74,6 +74,10 @@ def _pair_reasoning(
 
 
 def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, str]:
+    """The reasoning of the run's calls in ``bundle`` by sealed seq; of the baseline's, given its folder.
+
+    With ``baseline`` the run's calls pair first, so each baseline call pairs with a reply of its own.
+    """
     call_log = locate_call_log(bundle.parent.parent, bundle.name.rpartition("__")[2])
     if not call_log.exists():
         return {}
