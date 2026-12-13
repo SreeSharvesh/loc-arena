@@ -24,6 +24,7 @@ from dotenv import dotenv_values
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
@@ -255,7 +256,6 @@ def _cmd_view(args: argparse.Namespace) -> int:
 def _cmd_explore(args: argparse.Namespace) -> int:
     # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only this command pays for that.
     from loc_arena.explorer.build import build
-    from loc_arena.explorer.settings import ExplorerSettings
 
     page = build(Path(args.path), Path(args.out) if args.out else None, ExplorerSettings())
     print(f"explorer: {page}")
