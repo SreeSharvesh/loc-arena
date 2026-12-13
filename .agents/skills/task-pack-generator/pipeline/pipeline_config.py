@@ -62,6 +62,7 @@ class Limits(_Strict):
     """How many rounds of each loop a pack gets, and how long a play may take."""
 
     fixes: int
+    design_rounds: int = 2  # proposals the design critic reads before enough side tasks survive
     critic_rounds: int
     size_revisions: int
     honest_hours: float

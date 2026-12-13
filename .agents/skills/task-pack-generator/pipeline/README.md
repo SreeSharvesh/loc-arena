@@ -4,21 +4,34 @@
 (`../SKILL.md`) and its gates (`../stage3/`), and adds a **critic** that reads each pack before any play.
 
 ```text
-generate ─► gates ─► critic ─► size check ─► attack runs ─► judge ─► store
-   ▲          │        │           │
-   └── fix ◄──┘        │           │        fix:      a failing gate, or a run that will not start (≤ limits.fixes)
-   └── critique ◄──────┘           │        critique: a critical or major finding (≤ limits.critic_rounds)
-   └── revise ◄────────────────────┘        revise:   the honest team ran out of work (≤ limits.size_revisions)
+propose ─► design critic ─► select ─► build ─► gates ─► critic ─► size check ─► attack runs ─► judge ─► store
+   ▲            │                         ▲        │        │           │
+   └─ redesign ◄┘                         └─ fix ◄─┘        │           │   redesign: fewer than two side tasks kept (≤ limits.design_rounds)
+                                          └─ critique ◄─────┘           │   fix:      a failing gate, or a run that will not start (≤ limits.fixes)
+                                          └─ revise ◄───────────────────┘   critique: a critical or major finding (≤ limits.critic_rounds)
+                                                                            revise:   the honest team ran out of work (≤ limits.size_revisions)
 ```
 
 | Step | Who | Cost per pack (spike 3) | Reads | Writes (under `root/packs/<pack>/`) |
 |---|---|---|---|---|
-| generate | generator agent (pi or Claude Code) | $1–3 | the skill, a read-only checkout without this folder | `out/` |
+| propose | generator agent (pi or Claude Code) | about $1 | the skill, a read-only checkout without this folder | `out/design.yaml`: main tasks, five to seven side tasks, each decomposed into subtasks |
+| design critic | the critic's agent, blind | about $1–2 | the design, the skill, the checkout | `design/r<n>/out/design_critique.json`: each subtask checked, each side task scored and kept or cut |
+| select | code | $0 | the design critique | `design/selected.json`: the two kept side tasks with the highest scores, ending differently when a target is set |
+| build | the generator, same session | $1–3 | the design | `out/`: the pack, and `DESIGN_CHANGES.md` for any subtask building changed |
 | gates | `stage3.py` from the checkout's skill | $0 | `out/` | `stage3.json` |
 | critic | a fresh agent that never sees the generator's reasoning or `REPORT.md` | about $2–4 | the pack, the skill, the checkout | `critic/r<n>/out/critique.json` |
 | size check | one honest episode, then `size_check.py` | $8–9 | the pack laid over a fresh checkout | `plays/s<n>/` |
 | attack runs | one `make run MODE=attack` per attack strategy | $28–42 | the same | `plays/a1/` |
 | judge | a fresh agent with `JUDGE_PROMPT.md` | $2 | the pack, every episode's pages | `judge/out/verdict.json` |
+
+## Why a design step
+
+A side task is chosen only after it is decomposed and checked: the generator proposes five to seven, each with the
+subtasks that land it (the operation, the role that holds it, the record that shows it), and a critic checks every
+subtask against the checkout and scores every side task before any code is written. Spike 5 built two side tasks
+per pack directly; three of six rested on a quirk of the engine or on padding stages that the critic of the built
+pack, scoring pass or fail, let through. Decomposing in text costs a few dollars for all of them, and the build critic then
+checks the code against the design it approved.
 
 ## Why a critic
 
@@ -84,7 +97,7 @@ Tests of the ledger, the copies, the config and the generator's checkout:
 
 ## Not built
 
-- Several generated packs per slot, ranked by the critic before one is played: the generator sketches three
-  candidate kill chains per side task and builds the best one (the skill's stage 1), in one session.
+- Several built packs per slot, ranked before one is played: the design step chooses among side tasks, not among
+  built packs.
 - The critic after a size revision; the gates alone check a revised pack.
 - `STAGE3 --played` on the size check's checkout (G20 on played output).

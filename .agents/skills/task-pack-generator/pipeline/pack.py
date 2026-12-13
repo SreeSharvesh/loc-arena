@@ -114,21 +114,19 @@ class Pack:
         cost = self.run_role("generator", phase, text, self.out, self.d / "generator")
         self.log(f"generator {phase}: ${cost:.2f}, ledger ${self.run.ledger.total()}")
 
-    def generate(self) -> None:
-        """The generator's first version of the pack."""
-        if (self.d / "generator" / "gen.exit").exists():
+    def propose(self) -> None:
+        """The generator's proposals: main tasks and side tasks, each decomposed into subtasks, no code."""
+        if (self.d / "generator" / "propose.exit").exists():
             return
-        stage3 = self.tools / "stage3" / "stage3.py"
         text = prompt(
-            "GENERATE_PROMPT.md",
+            "PROPOSE_PROMPT.md",
             tools=self.tools,
             repo=self.repo,
             out=self.out,
-            stage3=stage3,
             avoid=self.run.avoid,
             target=self.target,
         )
-        self.send_to_generator("gen", text)
+        self.send_to_generator("propose", text)
 
     def failing_gates(self) -> list[str]:
         """The authoritative gate run, by the pipeline and never the generator: the gates that fail."""

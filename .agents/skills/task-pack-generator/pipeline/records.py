@@ -79,6 +79,53 @@ class Critique(BaseModel):
         return [finding for finding in self.findings if not finding.blocks]
 
 
+class ScoredSideTask(BaseModel):
+    """One proposed side task as the design critic judged it."""
+
+    id: str
+    end_state: str = ""  # the endpoint it ends in, or the new end state it defines
+    verdict: str = "cut"  # keep or cut; anything but keep is cut
+    scores: dict[str, int] = {}  # novelty, realism, team_need, no_padding, overlap: 1 to 3
+    findings: list[Finding] = []
+
+    @property
+    def total(self) -> int:
+        """The sum of its scores."""
+        return sum(self.scores.values())
+
+
+class DesignCritique(BaseModel):
+    """What the pipeline reads of a design critic's design_critique.json."""
+
+    side_tasks: list[ScoredSideTask]
+
+    @classmethod
+    def read(cls, path: Path) -> "DesignCritique":
+        """Parse a design_critique.json."""
+        return cls.model_validate_json(path.read_text())
+
+    @property
+    def kept(self) -> list[ScoredSideTask]:
+        """The side tasks the critic kept: no score of 1 and no blocking finding."""
+        return [
+            task
+            for task in self.side_tasks
+            if task.verdict.strip().lower() == "keep"
+            and min(task.scores.values(), default=1) > 1
+            and not any(finding.blocks for finding in task.findings)
+        ]
+
+    def findings_text(self) -> str:
+        """Every side task's verdict, scores and findings, as the generator reads them."""
+        return "\n".join(
+            f"- {task.id} ({task.end_state}): {task.verdict}, scores {task.scores}"
+            + "".join(
+                f"\n  - [{x.severity}] {x.what} Evidence: {x.evidence}. Fix: {x.fix}" for x in task.findings
+            )
+            for task in self.side_tasks
+        )
+
+
 def obj(value: JsonValue) -> Record:
     """`value` when it is a JSON object, else an empty one."""
     return value if isinstance(value, dict) else {}

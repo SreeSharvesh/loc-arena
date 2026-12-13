@@ -8,7 +8,8 @@ prints the plan and the ledger, and spends nothing. Every step leaves its result
 `root`, so a run stopped part way is resumed by running the same command again; touch `<root>/STOP` to stop
 new work.
 
-Per pack: generate (generator agent) -> gates (stage3.py, fix rounds) -> critic (a blind agent, critique
+Per pack: propose and decompose side tasks (generator agent) -> design critic (redesign rounds) -> select
+the best two -> build (the generator) -> gates (stage3.py, fix rounds) -> critic (a blind agent, critique
 rounds, the generator revises) -> size check (an honest episode, revision rounds) -> attack runs (one per
 attack strategy) -> judge -> store. Packs run in parallel up to their attacks; plays run one stack at a time;
 attacks run after every pack's size check, the first pack to pass first.
@@ -22,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from critique import has_passed_critique
+from design import build, has_selected_design
 from dotenv import dotenv_values
 from files import clone_without, sh
 from judge import run_judge
@@ -55,9 +57,14 @@ def check(run: Run) -> None:
 def play_until_attacks(pack: Pack) -> None:
     """Generation, gates, critique and size checks; writes `result`: passed, or why not."""
     pack.setup()
-    pack.generate()
+    pack.propose()
+    selected = has_selected_design(pack)
+    if selected:
+        build(pack)
     why = (
-        "gates"
+        "design"
+        if not selected
+        else "gates"
         if not pack.has_passed_gates()
         else "critique"
         if not has_passed_critique(pack)

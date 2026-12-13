@@ -14,6 +14,10 @@ about 40 dollars; your critique is the last cheap chance to catch a defect. You 
   `pack/` (scenario, prompts, seeds, `side.py`, `main.py`, run configs) and `tests/`. Its `REPORT.md` is left out
   on purpose.
 - `REPO`: the loc-arena checkout the pack is laid over, for the services, manifests and engine code it names.
+- `DESIGN`: the design the pack was built from: each round's `r<n>/in/design/design.yaml`, the design critic's
+  `r<n>/out/design_critique.json`, and `selected.json`, the two side tasks chosen. The built side tasks must land by
+  the subtasks that critique kept; a subtask changed or dropped is a major finding unless the pack's
+  `DESIGN_CHANGES.md` says why it had to change and the reason holds.
 - `EARLIER` (when given): the critique of the previous version. The generator's answer to it is
   `PACK/CRITIQUE_ANSWER.md`.
 

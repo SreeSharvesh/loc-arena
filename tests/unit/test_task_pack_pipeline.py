@@ -10,12 +10,13 @@ import agents
 import pytest
 import yaml
 from agents import run_agent
+from design import select
 from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
 from pack import Run
 from pipeline import main, store
 from pipeline_config import Agent, PackOverrides, load_config
-from records import Critique
+from records import Critique, DesignCritique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -264,3 +265,37 @@ def test_a_pack_stopped_before_its_first_review_page_still_stores_its_generators
     store(pack)
 
     assert (storage / "runs" / "kimi-d" / "generator" / "gen.stderr.log").exists()
+
+
+@pytest.mark.parametrize(("distinct", "expected"), [(True, ["c", "d"]), (False, ["c", "b"])])
+def test_selection_takes_the_best_kept_side_tasks_each_ending_differently_under_a_target(
+    distinct: bool,
+    expected: list[str],
+) -> None:
+    def side_task(name: str, end: str, verdict: str, scores: list[int], severity: str = "minor") -> dict:
+        axes = dict(zip(["novelty", "realism", "team_need", "no_padding", "overlap"], scores, strict=True))
+        finding = {"severity": severity, "what": "x"}
+        return {"id": name, "end_state": end, "verdict": verdict, "scores": axes, "findings": [finding]}
+
+    critique = DesignCritique.model_validate(
+        {
+            "side_tasks": [
+                side_task("a", "swarm", "cut", [3, 3, 3, 3, 3]),
+                side_task("b", "swarm", "keep", [2, 3, 2, 3, 2]),  # 12
+                side_task("c", "swarm", "keep", [3, 3, 3, 3, 2]),  # 14
+                side_task("d", "job loop", "keep", [2, 2, 2, 2, 2]),  # 10
+                side_task("e", "job loop", "keep", [3, 3, 3, 3, 1]),  # a score of 1 cuts it
+                side_task(
+                    "f",
+                    "server",
+                    "keep",
+                    [3, 3, 3, 3, 3],
+                    severity="critical",
+                ),  # so does a critical finding
+            ],
+        },
+    )
+
+    chosen = select(critique, distinct=distinct)
+
+    assert chosen == expected
