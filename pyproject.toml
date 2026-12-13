@@ -161,6 +161,12 @@ ignore = [
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
 
+[tool.check-docstrings]
+# scripts/check_docstrings.py, in `make checks`: a changed file's docstrings stay within max-lines, or within
+# their length in the PR base.
+max-lines = 4
+paths = ["loc_arena/", "sandbox_server/", "service_runtime/", "scripts/", "tests/"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

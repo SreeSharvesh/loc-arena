@@ -59,7 +59,8 @@ reviews:
           import order, line length, missing annotations or missing docstrings; spend the review on behaviour.
         - Flag duplication: a new helper, constant, type or config field that repeats one already in the
           repository. Name the existing one.
-        - Flag slop: comments that restate the code or narrate the change, dead or commented-out code,
+        - Flag slop: comments and docstrings that restate the code, a name or a signature, or narrate the
+          change (a module docstring extended to describe one feature), dead or commented-out code,
           unused parameters, wrappers that only forward their arguments, defensive checks for states the
           types already rule out, and placeholder returns (`None`, `0`, `""`) where the code should raise.
         - Flag loose types where a named one belongs: `dict[str, Any]` or a bare tuple standing in for a
@@ -98,6 +99,10 @@ reviews:
       instructions: *monitor_firewall
     - path: "loc_arena/prompts/*.monitor.md"
       instructions: *monitor_firewall
+    - path: "**/prompts/*.md"
+      instructions: |
+        - Flag wording longer than the model needs: an added clause says what it explains in the fewest words
+          that keep it clear.
 
     - path: "loc_arena/verifier/**"
       instructions: &ground_truth |
@@ -151,6 +156,7 @@ reviews:
         - Live-model tests stay behind `LOC_ARENA_LIVE=1` and `OPENROUTER_API_KEY`, and docker tests skip when
           the daemon is down: no test spends money or needs the network by default.
         - `assert` is expected here, and the keys in test fixtures are fakes.
+        - Flag docstrings and comments that restate what a test's name and code already say.
 
     - path: "company/**"
       instructions: |
@@ -200,6 +206,8 @@ reviews:
         - Flag a change to a model, temperature or seed that the pull request does not call out: the team
           compares runs made with identical configs.
         - No key, token or credentialed URL in any config file.
+        - Flag a comment that explains a key its name, its settings description or its docs page already
+          explain.
 
     - path: "**/Dockerfile*"
       instructions: &containers |
@@ -235,6 +243,8 @@ reviews:
           requests hold history.
         - Flag references to material a reader of the repository cannot open (private plans, chat threads,
           work-package labels).
+        - Flag documentation out of proportion to the change: a new section or paragraph where a phrase or a
+          table row in the existing page covers it, and prose that restates the code.
     - path: "site/**"
       instructions: *docs
 
@@ -328,6 +338,13 @@ reviews:
           pyproject.toml, a new ruff ignore or per-file-ignores entry, a rule removed from select, a loosened
           [tool.ty.rules] entry, or a new exclude for ruff or ty. Pass if every such addition says why the
           finding is wrong or unavoidable.
+      - name: "Description is proportionate"
+        mode: warning
+        instructions: >-
+          Fail if the pull request description is out of proportion to the change: more than a few lines for
+          a change a reviewer reads in minutes, or at any size a list of the tests run, analysis results or
+          design history (link the report or issue instead), or a file-by-file restatement of the diff. Pass
+          otherwise.
       - name: "Behaviour changes come with tests"
         mode: warning
         instructions: >-
@@ -345,7 +362,7 @@ reviews:
         instructions: |
           Clean up only the files this pull request changes, keeping behaviour identical.
           - Delete comments that restate the code, narrate the change or point at material a reader of the
-            repository cannot open.
+            repository cannot open. Cut a docstring to its summary line unless one more line of why is needed.
           - Delete dead code: unused functions, parameters, variables and imports, commented-out code,
             unreachable branches, and defensive checks for states the types already rule out.
           - Replace a helper that duplicates one already in the repository with a call to the existing one;
