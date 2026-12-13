@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Sequence
@@ -72,11 +73,10 @@ from loc_arena.node_pool import (
 )
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
-    declare_from_files,
+    hand_over,
     issue_identities,
     issue_secrets,
     token_variable,
-    write_play_folders,
 )
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.runner_pool import (
@@ -572,9 +572,9 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
     stops the run like a failed episode, its logs copied out. The project is kept, stopped, only when a copy
     or the export of Phoenix's spans fails, so nothing recorded is lost. With the gateway's record copied out,
-    the bundle's Inspect log gets each model call's reasoning from it. Compose reads each play's secrets from
-    files in a private folder (``write_play_folders``), removed once the project is stopped or down, so a kept
-    project can be read but not started again. Returns the bundle's directory.
+    the bundle's Inspect log gets each model call's reasoning from it. Compose reads a play's secrets from a
+    private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
+    directory.
     """
     run = Path(run).name.removesuffix(".yaml")
     config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
@@ -585,7 +585,9 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     compose_file.parent.mkdir(parents=True, exist_ok=True)
     plays = issue_secrets(config)
     document = render_compose(config, REPOSITORY, run, episode_arguments)
-    document["secrets"] = declare_from_files(document["secrets"], plays[0])
+    secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
+    document["secrets"], environments = hand_over(document, plays, secrets_folder / "plays")
+    environment, honest_environment = environments
     compose_file.write_text(dump_document(document, sort_keys=True))
     # The repository is the project directory, so compose reads the key from its .env as `make run` does.
     compose = [
@@ -598,8 +600,6 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         "--project-directory",
         str(REPOSITORY),
     ]
-    secrets_folder = tempfile.TemporaryDirectory(prefix="loc-arena-secrets-")  # removed once compose is done
-    environment, honest_environment = write_play_folders(Path(secrets_folder.name) / "plays", plays)
     run_compose = functools.partial(subprocess.run, env=environment)
 
     copied = functools.partial(copy_out, run_compose, made=set())
@@ -666,10 +666,12 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
         copies += [copied(*copy) for copy in copy_pool_record] if started else []
         kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
-        run_compose([*compose, "stop"] if kept else [*compose, "down", "--volumes", "--remove-orphans"])
-        secrets_folder.cleanup()
-        if kept:
-            raise StackError(f"could not copy every log out: kept compose project {project} and its volumes")
+        if kept:  # its containers mount their secrets from the folder, which goes with the project
+            run_compose([*compose, "stop"])
+            kept_with = f"its volumes and its secrets in {secrets_folder}"
+            raise StackError(f"could not copy every log out: kept compose project {project}, {kept_with}")
+        run_compose([*compose, "down", "--volumes", "--remove-orphans"])
+        shutil.rmtree(secrets_folder)
         if created and not started:
             raise StackError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning

@@ -166,7 +166,7 @@ def test_a_live_services_log_that_cannot_be_copied_keeps_the_project_though_the_
     assert (docker.verbs[-1], "down" in docker.verbs) == ("stop", False)
 
 
-def test_a_stack_run_hands_the_tools_gateway_its_config_in_its_plays_folder_alone_without_a_token(
+def test_a_stack_run_hands_the_tools_gateway_its_config_in_its_plays_folder_without_a_token(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -174,7 +174,8 @@ def test_a_stack_run_hands_the_tools_gateway_its_config_in_its_plays_folder_alon
         run_aurora_in_stack(tmp_path)
 
     config = docker.secrets["LOC_ARENA_AGENTGATEWAY_CONFIG"]
-    tokens = [value for name, value in docker.secrets.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")]
+    handed = docker.secrets | docker.environment  # the episode's tokens stay in the environment
+    tokens = [value for name, value in handed.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")]
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
     written += str(docker.environment)
     assert (len(tokens), [token for token in tokens if token in config], config in written) == (8, [], False)

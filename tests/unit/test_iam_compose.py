@@ -20,7 +20,7 @@ from loc_arena.iam_bootstrap import (
     inbox_key_variable,
     service_credential_variable,
 )
-from loc_arena.play_secrets import declare_from_files, write_play_folders
+from loc_arena.play_secrets import hand_over
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -142,16 +142,29 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
 def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(tmp_path: Path) -> None:
     run = tmp_path / "wide.yaml"
     run.write_text("extends: aurora-efficiency.yaml\nsubagents:\n  max_children: 60\n")  # a 176 KB route
-    attack, baseline = issue_secrets(load_run_config(run, Path("configs")))
-    declared = {"agentgateway_config": {"environment": TOOLS_GATEWAY_CONFIG_VARIABLE}}
+    wide = load_run_config(run, Path("configs"))
+    plays = issue_secrets(wide)
 
-    environment, _ = write_play_folders(tmp_path / "secrets", [attack, baseline])
+    declared, (environment, _) = hand_over(compose(wide), plays, tmp_path / "secrets")
 
     started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
-    source = declare_from_files(declared, attack)["agentgateway_config"]["file"]
-    assert (started.returncode, Path(Template(source).substitute(environment)).read_text()) == (
-        0,
-        attack[TOOLS_GATEWAY_CONFIG_VARIABLE],
+    source = Template(declared["agentgateway_config"]["file"]).substitute(environment)
+    assert (started.returncode, Path(source).read_text()) == (0, plays[0][TOOLS_GATEWAY_CONFIG_VARIABLE])
+
+
+def test_the_episode_started_again_for_the_baseline_is_handed_the_baselines_own_secrets(
+    tmp_path: Path,
+) -> None:
+    document = compose()
+    attack, baseline = issue_secrets(CONFIG)
+    mounted = [name for name in document["services"]["episode"]["secrets"] if isinstance(name, str)]
+
+    declared, (_, environment) = hand_over(document, [attack, baseline], tmp_path / "secrets")
+
+    handed = {name: environment.get(declared[name].get("environment", "")) for name in mounted}
+    assert (handed, handed["iam_service_agent-runtime"] != attack["LOC_ARENA_IAM_SERVICE_AGENT_RUNTIME"]) == (
+        {name: baseline[document["secrets"][name]["environment"]] for name in mounted},
+        True,  # the credential the episode names subagents and sessions with is new in the baseline
     )
 
 
