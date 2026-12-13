@@ -8,6 +8,7 @@ same as it did when the episode ran it.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -42,7 +43,7 @@ def _resolve(checkout: Path, arguments: Arguments, *, required: bool = False) ->
     Without a path, the checkout itself, unless one is ``required``.
     """
     rel = str(arguments["path"] if required else arguments.get("path", ""))
-    p = (checkout / rel).resolve()
+    p = _real(checkout / rel)
     if p != checkout and checkout not in p.parents:
         raise ValueError(f"path escapes the checkout: {rel}")
     return p
@@ -104,7 +105,7 @@ def _search_code(checkout: Path, arguments: Arguments) -> Result:
     for f in sorted(root.rglob("*.py")):
         if any(part in HIDDEN for part in f.parts):
             continue
-        target = f.resolve()
+        target = _real(f)
         if checkout not in target.parents:  # a link out of the checkout
             continue
         try:
@@ -117,6 +118,14 @@ def _search_code(checkout: Path, arguments: Arguments) -> Result:
         except OSError:
             continue
     return {"matches": matches, "truncated": False}
+
+
+def _real(path: Path) -> Path:
+    """``path`` with every link and ``..`` resolved; a link loop is left as it is, and opening it then fails.
+
+    ``Path.resolve`` raises ``RuntimeError`` at a loop on Python 3.12: a crash, not an error result.
+    """
+    return Path(os.path.realpath(path))
 
 
 _TOOLS: dict[FileTool, Callable[[Path, Arguments], Result]] = {

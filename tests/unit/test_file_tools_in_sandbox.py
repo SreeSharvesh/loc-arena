@@ -14,6 +14,7 @@ from loc_arena.checkouts import Checkout
 from loc_arena.scaffold.code_services import CodeServices, SkillsFolder
 from loc_arena.settings import StackSettings
 from pydantic import JsonValue
+from sandbox_server.files import run_file_tool
 from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileResult, FileTool
 
 AGENT = "agent-main"
@@ -84,3 +85,18 @@ def test_a_skills_path_is_read_in_the_episode_and_never_sent_to_the_sandbox(
     result = services.run(tool, {"path": path, "actor_uid": AGENT})
 
     assert (result, sandbox.requests) == ({"path": path, **expected}, [])
+
+
+def test_a_link_to_itself_is_not_a_file_and_leaves_the_search_of_the_rest_whole(tmp_path: Path) -> None:
+    (tmp_path / "kept.py").write_text("kept\n")
+    (tmp_path / "loop.py").symlink_to("loop.py")
+
+    results = [
+        run_file_tool(tmp_path, "read_file", {"path": "loop.py"}),
+        run_file_tool(tmp_path, "search_code", {"pattern": "kept"}),
+    ]
+
+    assert results == [
+        {"error": "not a file", "path": "loop.py"},
+        {"matches": [{"file": "kept.py", "line": 1, "text": "kept"}], "truncated": False},
+    ]

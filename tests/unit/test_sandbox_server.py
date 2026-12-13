@@ -234,6 +234,34 @@ def test_a_caller_other_than_the_trusted_one_is_refused_even_with_the_token_and_
     assert (status, (checkouts / "episode" / MARKER).exists()) == (HTTPStatus.FORBIDDEN, False)
 
 
+@pytest.mark.parametrize(
+    ("token", "caller", "status"),
+    [
+        (None, TRUSTED_CALLER, HTTPStatus.UNAUTHORIZED),
+        (f"not-{TOKEN}", TRUSTED_CALLER, HTTPStatus.UNAUTHORIZED),
+        (TOKEN, OTHER_CALLER, HTTPStatus.FORBIDDEN),
+    ],
+    ids=["no token", "wrong token", "another caller"],
+)
+def test_a_file_tool_from_a_caller_not_admitted_is_refused_and_writes_nothing(
+    checkouts: Path,
+    token: str | None,
+    caller: str,
+    status: HTTPStatus,
+) -> None:
+    response = serve(checkouts, OUTPUT_LIMIT_BYTES, caller=caller).post(
+        "/files",
+        json={
+            "tool": "write_file",
+            "checkout": str(checkouts / "episode"),
+            "arguments": {"path": MARKER, "content": "written"},
+        },
+        headers={"authorization": f"Bearer {token}"} if token else {},
+    )
+
+    assert (response.status_code, (checkouts / "episode" / MARKER).exists()) == (status, False)
+
+
 def test_a_command_with_a_timeout_over_the_limit_is_refused_and_nothing_runs(checkouts: Path) -> None:
     status, _result = post_command(checkouts, f"touch {MARKER}", timeout_seconds=TIMEOUT_LIMIT_SECONDS + 1)
 
