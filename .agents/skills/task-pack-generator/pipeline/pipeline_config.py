@@ -74,9 +74,20 @@ class Storage(_Strict):
     catalogue: Path | None = None  # a JSON Lines file in run storage: every landed combo, one line each
 
 
-class PackOverrides(_Strict):
-    """A pack's own keys for any role's agent, laid over the `agents` block."""
+class Brief(_Strict):
+    """What a pack should be about: a Markdown file the generator's proposals follow."""
 
+    file: Path
+
+    def __str__(self) -> str:
+        """The brief as `--check` prints it."""
+        return str(self.file)
+
+
+class PackOverrides(_Strict):
+    """A pack's own keys: its brief, and any role's agent laid over the `agents` block."""
+
+    brief: Brief | None = None
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
     target: list[str] | None = None  # the pack's own target files, in place of the run's

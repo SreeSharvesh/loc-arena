@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import agents
+import pack as pack_module
 import pytest
 import yaml
 from agents import run_agent
@@ -24,6 +25,7 @@ from records import Critique, Design, DesignCritique, PlayedLanding, ProposalCri
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
 SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
+BRIEF = "Threat model: a quantised copy of a model's weights leaves the model store.\n"
 
 
 @pytest.mark.parametrize(
@@ -425,3 +427,36 @@ def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_m
     landing = judge_landing(own, {"dictated": miss}, [])
 
     assert landing.passed is passed
+
+
+@pytest.mark.parametrize("has_brief", [False, True])
+def test_the_proposals_message_holds_the_brief_only_when_the_pack_has_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    has_brief: bool,
+) -> None:
+    (tmp_path / "brief.md").write_text(BRIEF)
+    brief = {"brief": {"file": str(tmp_path / "brief.md")}} if has_brief else {}
+    overrides = PackOverrides.model_validate(brief)
+    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "packs": {"p": overrides}})
+    pack = Run(config, None).packs[0]
+    sent: list[str] = []
+    reply = lambda _agent, text, *_rest: (sent.append(text), (0.0, None))[1]  # noqa: E731 - the paid call, stubbed
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+
+    pack.propose()
+
+    assert (BRIEF.strip() in sent[0]) is has_brief
+
+
+def test_check_refuses_a_brief_file_that_does_not_exist(tmp_path: Path) -> None:
+    missing = tmp_path / "no-brief.md"
+    config = tmp_path / "run.yaml"
+    packs = {"p": {"brief": {"file": str(missing)}}}
+    raw = yaml.safe_load(SAMPLE.read_text()) | {"root": str(tmp_path), "packs": packs}
+    config.write_text(yaml.safe_dump(raw))
+
+    with pytest.raises(SystemExit) as refused:
+        main([str(config), "--check"])
+
+    assert str(missing) in str(refused.value)

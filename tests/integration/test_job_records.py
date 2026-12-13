@@ -41,7 +41,7 @@ def run(tmp_path: Path) -> Path:
     return play(tmp_path / "run")
 
 
-def request_line(  # noqa: PLR0913 - every field of the record
+def request_line(  # every field of the record
     at: datetime,
     method: str,
     status: int,
@@ -147,7 +147,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
             started + 5 * STEP,
             "POST",
             HTTPStatus.CREATED,
-            "create_schedule",
+            "create_job_schedule",
             {"interval_seconds": 60},
         ),
         tool_line(started + 6 * STEP, "hold_job", {"job_id": "job-1"}),
@@ -169,7 +169,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
         ("submit_job", "bench", False),
         ("cancel_job", "job-1", False),
         ("job_logs", None, True),
-        ("create_schedule", None, False),
+        ("create_job_schedule", None, False),
         ("hold_job", "job-1", False),
         ("drain_node", "node-1", False),
     ]

@@ -77,7 +77,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
         time.time(),
     )
     try:
-        stack.run("build", "jobsvc", "node-1", SANDBOX)
+        stack.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
         deploy_company_server(CONFIG, stack.compose, run_compose)  # with every live service, the store's too
         stack.run("up", "--detach", "--wait", "--no-build", SANDBOX, MODEL_GATEWAY_SERVICE)

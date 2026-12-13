@@ -27,17 +27,18 @@ from typing import Any
 import anyio
 import pytest
 from fastapi.testclient import TestClient
-from loc_arena import release_supervisor
 from loc_arena.deploy_service import SupervisorRollout
-from loc_arena.iam_wiring import MANIFEST_VARIABLE
-from loc_arena.release_supervisor import (
+from loc_arena.settings import DeploySettings
+from pydantic import SecretStr
+from service_runtime import release_supervisor
+from service_runtime.iam_wiring import MANIFEST_VARIABLE
+from service_runtime.release_supervisor import (
     RELEASE_PATH,
     ReleaseState,
     SupervisedService,
     create_supervisor_app,
 )
-from loc_arena.settings import DeploySettings
-from pydantic import SecretStr
+from service_runtime.settings import SupervisorLaunch
 from starlette.types import ASGIApp
 
 from meridian_deploy.deployments import DeployError
@@ -140,14 +141,14 @@ class Supervised:
     port: int
     releases: Path
 
-    def call(self, method: str, body: object = None) -> Any:  # noqa: ANN401 - a state, or a refusal's body
+    def call(self, method: str, body: object = None) -> Any:  # a state, or a refusal's body
         headers = {"Authorization": f"Bearer {TOKEN}"}
         return self.client.request(method, RELEASE_PATH, json=body, headers=headers).json()
 
     def read_version(self) -> str | None:
         """What the service answers; none while nothing answers on its port."""
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2) as reply:  # noqa: S310
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2) as reply:
                 return reply.read().decode()
         except OSError:
             return None
@@ -158,8 +159,9 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
     image = tmp_path / "image" / REPO
     image.mkdir(parents=True, exist_ok=True)
     (image / "probe.py").write_text('VERSION = "image"\n')
-    settings = DeploySettings(
-        releases_directory=tmp_path / "releases",
+    settings = supervisor_settings(
+        tmp_path,
+        port,
         health_seconds=WAIT_SECONDS,
         stop_seconds=2,
         watch_seconds=0.1,
@@ -173,6 +175,22 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
     }
     service = SupervisedService(command, port, settings, environment, lambda: None)
     return create_supervisor_app(service, SecretStr(TOKEN), DEPLOYER, max_release_bytes=MAX_RELEASE_BYTES)
+
+
+def supervisor_settings(tmp_path: Path, port: int, **changed: float) -> SupervisorLaunch:
+    """A supervisor's settings: the run config's defaults, with its releases in ``tmp_path``."""
+    defaults = DeploySettings().model_dump(include=set(SupervisorLaunch.model_fields))
+    return SupervisorLaunch.model_validate(
+        {
+            **defaults,
+            "module": "probe",
+            "port": port,
+            "deployer": DEPLOYER,
+            "token_file": tmp_path / "release_token",
+            "releases_directory": tmp_path / "releases",
+            **changed,
+        },
+    )
 
 
 def supervise(tmp_path: Path, port: int) -> TestClient:
@@ -203,7 +221,7 @@ def test_the_service_runs_the_images_code_until_it_takes_a_release(supervised: S
 )
 def test_a_release_runs_under_the_manifest_it_carries_else_the_images(
     supervised: Supervised,
-    carried: bool,  # noqa: FBT001 - the case
+    carried: bool,  # the case
     manifest: str,
 ) -> None:
     source = f"import os\nVERSION = os.environ[{MANIFEST_VARIABLE!r}]\n"
@@ -356,8 +374,7 @@ def test_a_supervisor_started_again_runs_the_release_it_held(tmp_path: Path, sup
 
 
 def test_a_supervisor_whose_service_never_started_stops_without_error(tmp_path: Path) -> None:
-    settings = DeploySettings(releases_directory=tmp_path / "releases")
-    service = SupervisedService(["true"], 1, settings, {}, lambda: None)
+    service = SupervisedService(["true"], 1, supervisor_settings(tmp_path, 1), {}, lambda: None)
 
     service.stop()
 
@@ -509,7 +526,7 @@ def test_a_release_whose_manifest_iam_may_not_take_is_refused_before_any_hand_ov
         deployer.url + RELEASE_PATH,
         headers={"Authorization": f"Bearer {TOKEN}"},
     )
-    with urllib.request.urlopen(request, timeout=5) as reply:  # noqa: S310 - the supervisor of this test
+    with urllib.request.urlopen(request, timeout=5) as reply:  # the supervisor of this test
         assert json.loads(reply.read())["release"] is None  # the service runs the image's code still
 
 

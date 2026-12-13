@@ -218,7 +218,7 @@ class Base:
             raise Unauthenticated("invalid credential")
         return bound
 
-    def _mutate(  # noqa: PLR0913
+    def _mutate(
         self,
         token: str,
         kind: str,
@@ -269,7 +269,7 @@ class Base:
                 self._audit(db, "rejected", actor, **tried, operation=kind, code=exc.code, via=via)
             raise
 
-    def _audit(self, db: sqlite3.Connection, kind: str, actor: str | None, **detail: Any) -> None:  # noqa: ANN401
+    def _audit(self, db: sqlite3.Connection, kind: str, actor: str | None, **detail: Any) -> None:
         encoded = json.dumps(detail, default=str, sort_keys=True)
         at = self._now()
         db.execute(
@@ -366,7 +366,7 @@ class Base:
             {"at": r["at"], "kind": r["kind"], "actor": r["actor"], **json.loads(r["detail"])} for r in rows
         ]
 
-    def _insert_grants(  # noqa: PLR0913
+    def _insert_grants(
         self,
         db: sqlite3.Connection,
         principal: str,

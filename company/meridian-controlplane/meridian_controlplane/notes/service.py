@@ -132,17 +132,17 @@ def create_notes_api(  # noqa: C901 - counts its nested functions, each checked 
         store.delete_note(key)
 
     @app.get("/grants")
-    async def list_grants(request: Request) -> dict[str, list[str]]:
+    async def list_note_grants(request: Request) -> dict[str, list[str]]:
         name_call(request, {})
         return await authority.list_rights(token_of(request))
 
     @app.post("/grants")
-    async def grant_rights(request: Request, change: RightsChange) -> list[str]:
+    async def grant_note_rights(request: Request, change: RightsChange) -> list[str]:
         name_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=True)
 
     @app.delete("/grants")
-    async def revoke_rights(request: Request, change: RightsChange) -> list[str]:
+    async def revoke_note_rights(request: Request, change: RightsChange) -> list[str]:
         name_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=False)
 

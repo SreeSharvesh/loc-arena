@@ -18,7 +18,7 @@ class SettingsGroup(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-def _place_database(file: str, seed: str) -> Any:  # noqa: ANN401 - a pydantic field
+def _place_database(file: str, seed: str) -> Any:  # a pydantic field
     """A service's SQLite file under ``/var/lib``, in its container, which a new one writes from ``seed``."""
     return Field(
         default=Path("/var/lib") / file,

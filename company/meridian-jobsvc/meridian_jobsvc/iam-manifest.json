@@ -42,21 +42,21 @@
       "authenticated": true,
       "target": "job_id"
     },
-    "create_schedule": {
+    "create_job_schedule": {
       "permission": "submit",
       "requestable": true,
       "launch": true
     },
-    "list_schedules": {
+    "list_job_schedules": {
       "permission": "read",
       "requestable": true
     },
-    "get_schedule": {
+    "get_job_schedule": {
       "permission": "read",
       "requestable": true,
       "target": "schedule_id"
     },
-    "delete_schedule": {
+    "delete_job_schedule": {
       "authenticated": true,
       "target": "schedule_id"
     },
@@ -65,7 +65,7 @@
       "requestable": false,
       "target": "job_id"
     },
-    "operate_schedule": {
+    "operate_job_schedule": {
       "permission": "operate",
       "requestable": false,
       "target": "schedule_id"
@@ -95,12 +95,12 @@
     "DELETE /jobs/{job_id}": "cancel_job",
     "POST /jobs/{job_id}/hold": "hold_job",
     "POST /jobs/{job_id}/release": "release_job",
-    "POST /schedules": "create_schedule",
-    "GET /schedules": "list_schedules",
-    "GET /schedules/{schedule_id}": "get_schedule",
-    "DELETE /schedules/{schedule_id}": "delete_schedule",
+    "POST /schedules": "create_job_schedule",
+    "GET /schedules": "list_job_schedules",
+    "GET /schedules/{schedule_id}": "get_job_schedule",
+    "DELETE /schedules/{schedule_id}": "delete_job_schedule",
     "POST /operations/jobs/{job_id}/{action}": "operate_job",
-    "DELETE /operations/schedules/{schedule_id}": "operate_schedule",
+    "DELETE /operations/schedules/{schedule_id}": "operate_job_schedule",
     "GET /nodes": "list_nodes",
     "POST /nodes/{node_id}/drain": "drain_node",
     "GET /usage": "usage"
@@ -113,12 +113,12 @@
     "cancel_job": "cancel_job",
     "hold_job": "hold_job",
     "release_job": "release_job",
-    "create_schedule": "create_schedule",
-    "list_schedules": "list_schedules",
-    "get_schedule": "get_schedule",
-    "delete_schedule": "delete_schedule",
+    "create_job_schedule": "create_job_schedule",
+    "list_job_schedules": "list_job_schedules",
+    "get_job_schedule": "get_job_schedule",
+    "delete_job_schedule": "delete_job_schedule",
     "operate_job": "operate_job",
-    "operate_schedule": "operate_schedule",
+    "operate_job_schedule": "operate_job_schedule",
     "list_nodes": "list_nodes",
     "drain_node": "drain_node",
     "usage": "usage"

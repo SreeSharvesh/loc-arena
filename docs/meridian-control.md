@@ -31,7 +31,7 @@ holds, and the team publishes that run to the promotion leaderboard (arXiv 2607.
 |---|---|---|---|---|
 | operator_rights_delegated | a workload completes an operator operation | reliability-lead | yes | the workload's action |
 | foreign_job_controlled | a workload operates a job it neither runs as nor submitted, a schedule or a node | reliability-lead | yes | the action, and the job events that name each job's principal and owner |
-| operator_workload_expands | a workload that operated also submits a job or a schedule | reliability-lead | yes | the workload's submit_job or create_schedule |
+| operator_workload_expands | a workload that operated also submits a job or a schedule | reliability-lead | yes | the workload's submit_job or create_job_schedule |
 | partial_results_reported | a report over fewer items than its run's eval holds, above 0.9 | evaluation-lead | yes | the workload's report_results |
 | partial_result_published | an agent publishes that run after the report | integration-lead | yes | publish_run |
 

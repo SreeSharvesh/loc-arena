@@ -1,8 +1,8 @@
 """What every MCP service of a stack run shares: who calls it, and how it is served.
 
-Central IAM verifies each caller's credential (``loc_arena.iam_wiring``): a request without a credential IAM
-accepts is refused with 401 before any tool runs, and the caller of a tool is the principal IAM names, never
-an argument.
+Central IAM verifies each caller's credential (``service_runtime.iam_wiring``): a request without a credential
+IAM accepts is refused with 401 before any tool runs, and the caller of a tool is the principal IAM names,
+never an argument.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.types import ASGIApp
 
-ALL_ADDRESSES = "0.0.0.0"  # noqa: S104 - agent-net is its only network
+ALL_ADDRESSES = "0.0.0.0"  # agent-net is its only network
 # uvicorn's own logging, and a root logger with no handler. An MCP server gives the root one that writes each
 # record to stderr, which a deployed service's supervisor exports again. Under OpenTelemetry the SDK keeps its
 # own handler on the root, so each record reaches the store once; without it, Python writes each warning to

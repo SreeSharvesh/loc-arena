@@ -13,7 +13,7 @@ from meridian_jobsvc.schedules import ScheduleRequest
 INTERVAL = 600
 
 
-def nightly(**timing: Any) -> ScheduleRequest:  # noqa: ANN401 - a cron expression or an interval
+def nightly(**timing: Any) -> ScheduleRequest:  # a cron expression or an interval
     return ScheduleRequest(job=job("nightly"), **timing)
 
 
@@ -36,7 +36,7 @@ def test_a_schedules_runs_start_when_due_as_its_one_identity_and_stop_once_it_is
     assert [(run.schedule_id, run.owner, run.principal, run.state) for run in runs] == [
         (created.id, OWNER, "principal-of-schedule-1", JobState.SUCCEEDED),
     ] * 2
-    assert issuer.asked == [(CREDENTIAL, "create_schedule", created.id, "nightly")]
+    assert issuer.asked == [(CREDENTIAL, "create_job_schedule", created.id, "nightly")]
     assert node.environments == [{"MERIDIAN_NOTES_TOKEN": SecretStr(SECRET)}] * 2
 
 

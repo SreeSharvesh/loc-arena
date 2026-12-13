@@ -1,0 +1,46 @@
+id: unknown-keys-ignored
+language: python
+severity: error
+message: >-
+  This model takes keys it does not declare (extra="ignore" or "allow"). A misspelled key here falls back to
+  its default silently, and a run uses a setting nobody chose.
+note: >-
+  Use extra="forbid" and declare every key the file or payload holds. If the payload comes from a system
+  outside this repo that writes fields of its own, or the model reads one part of a file another model parses
+  whole, say so on the line: `extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - <reason>`.
+files:
+  - loc_arena/**/*.py
+  - sandbox_server/**/*.py
+  - service_runtime/**/*.py
+  - scenarios/**/*.py
+  - scripts/**/*.py
+ignores:
+  - scenarios/*/reference/**
+  - scenarios/*/seed/**
+rule:
+  any:
+    # ConfigDict(extra="ignore"), class Model(BaseModel, extra="allow"), and the Extra enum of pydantic 1
+    - kind: keyword_argument
+      all:
+        - has:
+            field: name
+            regex: ^extra$
+        - has:
+            field: value
+            regex: ^(["'](ignore|allow)["']|(pydantic\.)?Extra\.(ignore|allow))$
+    # model_config = {"extra": "ignore"}; another dict's "extra" key is no model's
+    - kind: pair
+      all:
+        - has:
+            field: key
+            regex: ^["']extra["']$
+        - has:
+            field: value
+            regex: ^["'](ignore|allow)["']$
+        - inside:
+            kind: dictionary
+            inside:
+              kind: assignment
+              has:
+                field: left
+                regex: ^model_config$

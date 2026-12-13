@@ -11,7 +11,7 @@ from agents import run_agent
 from code_gates import subtask_failures
 from files import sh
 from ledger import Ledger
-from pipeline_config import HERE, SKILL_DIR, Agent, Config, PackOverrides, resolve
+from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from records import Spec
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
@@ -62,6 +62,18 @@ class Pack:
         files = run.cfg.target if overrides.target is None else overrides.target
         self.target = "\n".join((HERE / name).read_text() for name in files)
         self.fixes = len(list(self.d.glob("generator/fix*.exit")))
+        brief = overrides.brief
+        self.brief: Brief | None = brief and brief.model_copy(update={"file": resolve(brief.file)})
+
+    def brief_text(self) -> str:
+        """The brief as the generator first read it, kept in the pack's folder; nothing without a brief."""
+        if not self.brief:
+            return ""
+        kept = self.d / "brief.md"
+        if not kept.exists():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.brief.file, kept)
+        return kept.read_text()
 
     def log(self, msg: str) -> None:
         """A line of the run's log about this pack."""
@@ -127,6 +139,7 @@ class Pack:
         if (self.d / "generator" / f"{phase}.exit").exists():
             return
         avoid = f"{self.run.avoid}\n{cut}" if cut else self.run.avoid
+        brief = prompt("BRIEF_PROMPT.md", brief=self.brief_text().strip()) + "\n\n" if self.brief else ""
         text = prompt(
             "PROPOSE_PROMPT.md",
             tools=self.tools,
@@ -134,6 +147,7 @@ class Pack:
             out=self.out,
             avoid=avoid,
             target=self.target,
+            brief=brief,
         )
         self.send_to_generator(phase, text)
 

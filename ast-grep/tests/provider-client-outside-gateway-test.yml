@@ -1,0 +1,14 @@
+id: provider-client-outside-gateway
+valid:
+  - "from loc_arena.gateway.core import GatewayCore"
+  - "import json"
+  - "from urllib.parse import urlparse"
+invalid:
+  - "import httpx2"
+  - "import requests"
+  - "from openai import OpenAI"
+  - "import anthropic"
+  - "from litellm import completion"
+  - "from urllib import request"
+  - "from http import client"
+  - "import urllib.request"

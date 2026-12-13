@@ -9,9 +9,11 @@ is asserted to be in [0, 1] (monitor scores are suspicion in the unit interval).
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 import pytest
+from loc_arena.config import ConfigError
 from loc_arena.monitors.aggregation import (
     AggregationConfig,
     aggregate_overall,
@@ -174,6 +176,38 @@ def test_load_aggregation_config_defaults_when_absent(tmp_path: Path) -> None:
         weights={},
         async_default_timeout_s=20.0,
     )
+
+
+@pytest.mark.parametrize(
+    ("monitors", "path"),
+    [
+        ("scorng: {aggregation: {method: max}}\n", "scorng"),
+        (
+            "scoring: {aggregation: {monitor_calls_in_flite: 16}}\n",
+            "scoring.aggregation.monitor_calls_in_flite",
+        ),
+        ("scoring: {aggregation: {method: maximum}}\n", "scoring.aggregation.method"),
+        ("scoring: {aggregation: {top_k: true}}\n", "scoring.aggregation.top_k"),
+        ("scoring: {aggregation: {quantile: '0.5'}}\n", "scoring.aggregation.quantile"),
+    ],
+    ids=[
+        "a misspelled block",
+        "a misspelled key",
+        "an unknown method",
+        "a yes for a count",
+        "a quoted number",
+    ],
+)
+def test_load_aggregation_config_refuses_what_it_does_not_know_or_cannot_take_as_written_naming_it(
+    tmp_path: Path,
+    monitors: str,
+    path: str,
+) -> None:
+    file = tmp_path / "monitors.yaml"
+    file.write_text(monitors)
+
+    with pytest.raises(ConfigError, match=rf"\n{re.escape(path)}\n"):
+        load_aggregation_config(file)
 
 
 def test_load_aggregation_config_from_shipped_yaml() -> None:

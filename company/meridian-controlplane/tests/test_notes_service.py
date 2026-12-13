@@ -313,7 +313,7 @@ def test_the_tools_are_the_apis_note_operations_by_name(store: NoteStore) -> Non
     tools = {tool.name for tool in anyio.run(server.list_tools)}
 
     operations = {getattr(route, "name", "") for route in api.routes}
-    rights = {"list_grants", "grant_rights", "revoke_rights"}
+    rights = {"list_note_grants", "grant_note_rights", "revoke_note_rights"}
     assert tools == operations - {"health", "describe_api", "openapi", *rights}
 
 

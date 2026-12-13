@@ -118,7 +118,7 @@ def find_rebuilt_checkouts(bundle: Path) -> tuple[str, ...]:
         with tempfile.TemporaryDirectory() as work:
             try:
                 rebuild_checkout(play, Path(work) / CHECKOUT)
-            except Exception:  # noqa: BLE001, S112 - a checkout its history cannot rebuild is kept, whatever the reason
+            except Exception:  # noqa: BLE001 - a checkout its history cannot rebuild is kept, whatever the reason
                 continue
             if (play / CHECKOUT).is_dir() and _list_files(play / CHECKOUT) == _list_files(
                 Path(work) / CHECKOUT,

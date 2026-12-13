@@ -16,7 +16,7 @@ CHECK = Path(__file__).resolve().parents[2] / "scripts" / "check_file_size.py"
 def git(repository: Path, *arguments: str) -> str:
     """Run real Git commands against the isolated test repository."""
     return (
-        subprocess.check_output(  # noqa: S603
+        subprocess.check_output(
             ["git", "-c", "user.name=CI Test", "-c", "user.email=ci@example.invalid", *arguments],
             cwd=repository,
         )
@@ -62,7 +62,7 @@ def test_gate_applies_whole_file_cap_or_base_size_ratchet(
     git(repository, "add", path.name)
     git(repository, "commit", "--quiet", "-m", "PR edit")
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(CHECK), "--base", base],
         cwd=repository,
         capture_output=True,
@@ -83,7 +83,7 @@ def test_gate_ignores_untouched_oversized_file_and_untracked_private_file(reposi
     (repository / "small.py").write_bytes(b"x\n")
     git(repository, "add", "small.py")
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(CHECK), "--base", "HEAD"],
         cwd=repository,
         capture_output=True,
@@ -99,7 +99,7 @@ def test_gate_excludes_generated_lock_and_binary_file(repository: Path, name: st
     (repository / name).write_bytes((b"x\n" if name == "uv.lock" else b"\0\n") * 1000)
     git(repository, "add", name)
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(CHECK), "--base", "HEAD"],
         cwd=repository,
         capture_output=True,
@@ -116,7 +116,7 @@ def test_gate_preserves_legacy_baseline_across_rename(repository: Path) -> None:
     git(repository, "commit", "--quiet", "-m", "legacy")
     git(repository, "mv", "old.py", "new.py")
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(CHECK), "--base", "HEAD"],
         cwd=repository,
         capture_output=True,
@@ -137,7 +137,7 @@ def test_gate_rejects_invalid_policy_at_startup(tmp_path: Path, change: dict[str
     policy = {"max_lines": 700, "excluded": []} | change
     (tmp_path / "file_size_limits.json").write_text(json.dumps(policy), encoding="utf-8")
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(script)],
         cwd=tmp_path,
         capture_output=True,
@@ -160,7 +160,7 @@ def test_gate_reads_non_ascii_policy_paths_independent_of_locale(repository: Pat
     (repository / "caf\u00e9.py").write_bytes(b"x\n" * 701)
     git(repository, "add", "caf\u00e9.py")
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         [sys.executable, str(script), "--base", "HEAD"],
         cwd=repository,
         env=os.environ | {"PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C"},

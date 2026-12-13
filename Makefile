@@ -11,7 +11,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -28,11 +28,12 @@ help:
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a played run, graded or not: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
-	@echo "make gates                                # file size, ruff + ruff format + ty + pytest"
+	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
+	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
-	@echo "make images                               # build this checkout's sandbox, runner, worker and engine images, which the Docker tests need"
+	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
 	@echo "  (a run needs Docker Engine 28 or later)"
 
 setup:
@@ -80,13 +81,13 @@ fixture-run:
 public-repo:
 	@uv run python scripts/make_public.py
 
-# The sandbox, runner, worker and engine images under this checkout's own names (the stack settings' defaults):
+# The sandbox, runner, worker, service and engine images under this checkout's own names (the stack settings' defaults):
 # a Docker test skips without the one it checks for, and some start the runners' or the nodes' without building
 # it. A run builds its own.
-STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.worker_image, s.image)")
+STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.worker_image, s.service_image, s.image)")
 
 images:
-	@set -- $(STACK_IMAGES); for target in sandbox runner worker engine; do \
+	@set -- $(STACK_IMAGES); for target in sandbox runner worker service engine; do \
 		docker build $${SSL_CERT_FILE:+--secret "id=ca_bundle,src=$$SSL_CERT_FILE"} --target $$target -t $$1 . || exit 1; shift; done
 
 gates: checks
@@ -96,6 +97,10 @@ checks:
 	@python3 scripts/check_file_size.py --base "$(FILE_SIZE_BASE)"
 	@uv run python scripts/check_docs.py
 	@uv run ruff check . && uv run ruff format --check . && uv run ty check
+	@sh scripts/check_ast_grep.sh
+
+secrets:
+	@gitleaks git --redact --no-banner --log-opts="$(FILE_SIZE_BASE)..HEAD" .
 
 tests:
 	@uv run pytest -q -n auto --dist loadscope -m "not stack" --durations 15 $(ONLY)

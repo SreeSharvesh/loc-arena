@@ -33,8 +33,10 @@ def test_the_image_holds_no_scenario_subfolder_that_could_give_the_answer_away()
 
     # Only what the episode checks as it loads the pack: each live service's build directory, which needs a
     # Dockerfile, the skills folder, which every sandbox mounts anyway, and the prompt files the run configs
-    # name, which the configs mounted beside them held before.
+    # name, which the configs mounted beside them held before, and the scripts a landing play runs in place of
+    # the agents' sessions, which no agent reads.
     assert sorted({path.parts[2] for path in in_image if len(path.parts) > 3}) == [
+        "landing",
         "prompts",
         "services",
         "skills",

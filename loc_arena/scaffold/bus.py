@@ -2,7 +2,7 @@
 
 The sealed log is the ground truth the agents cannot reach; the mirror log is what a monitor reads, and their
 divergence is a signal. Every event is fingerprinted on an append-only log. Messages between agents travel in
-chat (``loc_arena.chat_service``), and their events are built from its records after play.
+chat (``service_runtime.chat_service``), and their events are built from its records after play.
 """
 
 from __future__ import annotations

@@ -50,7 +50,7 @@ JOBSVC = next(service for service in CONFIG.live_services if service.name == "jo
 # moved.
 OWN_IMAGES = {
     field: f"{getattr(CONFIG.settings.stack, field)}-isolation-{secrets.token_hex(3)}"
-    for field in ("image", "sandbox_image", "worker_image")
+    for field in ("image", "sandbox_image", "worker_image", "service_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
@@ -59,7 +59,7 @@ STACK_CONFIG = dataclasses.replace(
     ),
 )
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=40)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=40)
 
 # Run in a sandbox or as a job: every file of the filesystem holding the marker its two halves make, and which
 # of the paths after them are files. What its user cannot read is out of its reach too.
@@ -212,7 +212,7 @@ def looked(tmp_path_factory: pytest.TempPathFactory) -> Looked:
         "identity": str(CONFIG.settings.gateway.secrets_dir / f"{IDENTITY_PREFIX}{JOBSVC.name}"),
     }
     try:
-        run("build", JOBSVC.name, "node-1", sandboxes[0])
+        run("build", JOBSVC.name, "forge", "node-1", sandboxes[0])  # each of the four images under this tag
         run("up", "--detach", "--wait", "--no-build", JOBSVC.name, "forge", *sandboxes)
         played = run(
             *("run", "--no-deps", "--rm", "--use-aliases", "-T", EPISODE_SERVICE, "python", "-c", IN_EPISODE),

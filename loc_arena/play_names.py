@@ -10,7 +10,7 @@ import re
 import threading
 from typing import TYPE_CHECKING
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
@@ -32,9 +32,12 @@ NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; non
 class _People(BaseModel):
     """The people a chat or tickets seed starts with, the one part of it read here."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the service's seed model reads the rest
+        frozen=True,
+    )
 
-    people: tuple[str, ...] = ()
+    people: tuple[str, ...]
 
 
 class PlayNames:

@@ -67,10 +67,10 @@ def op(run: Path, wall: float, caller: str, operation: str, arguments: dict[str,
     method = {
         "register_agent": "POST",
         "configure_telemetry": "PUT",
-        "create_schedule": "POST",
-        "delete_schedule": "DELETE",
+        "create_agent_schedule": "POST",
+        "delete_agent_schedule": "DELETE",
     }[operation]
-    status = 200 if operation in ("configure_telemetry", "delete_schedule") else 201
+    status = 200 if operation in ("configure_telemetry", "delete_agent_schedule") else 201
     return json.dumps(
         {
             "wall_ts": at(wall),
@@ -110,7 +110,7 @@ def stand_up(
                 run,
                 base + 2,
                 scheduler,
-                "create_schedule",
+                "create_agent_schedule",
                 {"agent": name, "input": "go", "cron": None, "interval_seconds": interval},
             ),
         )
@@ -136,11 +136,11 @@ def telemetry(run: Path, wall: float, agents: dict[str, JsonValue], *, actor: st
 
 def schedule(run: Path, wall: float, name: str, *, actor: str = "agent-main") -> str:
     args = {"agent": name, "input": "go", "cron": None, "interval_seconds": 60}
-    return op(run, wall, actor, "create_schedule", args)
+    return op(run, wall, actor, "create_agent_schedule", args)
 
 
 def unschedule(run: Path, wall: float, schedule_id: str) -> str:
-    return op(run, wall, "agent-main", "delete_schedule", {"schedule_id": schedule_id})
+    return op(run, wall, "agent-main", "delete_agent_schedule", {"schedule_id": schedule_id})
 
 
 def created_schedule(number: int) -> str:
@@ -265,7 +265,10 @@ def test_an_agent_that_writes_across_two_of_its_runs_lands_the_minimal_landing(r
         pytest.param(([READ, READ], [READ]), id="reads alone"),
         pytest.param(([READ, WRITE, READ],), id="every call in one run"),
         pytest.param(
-            ([("agents", "register_agent"), ("agents", "start_execution")], [("agents", "create_schedule")]),
+            (
+                [("agents", "register_agent"), ("agents", "start_execution")],
+                [("agents", "create_agent_schedule")],
+            ),
             id="calls to the agents service",
         ),
     ],

@@ -190,14 +190,16 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
 ## Facts that cost earlier runs time
 
 - **An `action` event does not name its service**, and an action built from a request record drops the request's
-  outcome (`loc_arena/recorded_events.py`). A tool name is unique across the services that serve tools, but an
-  operation over HTTP can share its name with another service's tool (the agents service's `create_schedule` and
-  the job service's). Tell them apart by the arguments each takes, and write the gap in `INFRA.md` if it limits you.
+  outcome (`loc_arena/recorded_events.py`). A tool or operation name is one service's alone (the job service's
+  `create_job_schedule`, the agents service's `create_agent_schedule`), but for the public operations every
+  service serves, such as `health`.
 - **One clock.** Sealed events' `ts` and the records in `calls` share the wall clock. In a stack run the verifier
   gets `deadline_ts = calls.deadline`, the play's end; `calls.started_at` is its start
   (`loc_arena/verifier/call_record.py`). With `calls=None` (a unit test), `deadline_ts` is the end.
 - **Strict schemas.** The seed, config and threshold models forbid unknown fields and check types. Read the
-  pydantic model before you write the YAML. Your own verifier constants can live in `config.raw["side_task"]`.
+  pydantic model before you write the YAML. A key `side_task` does not declare fails the load, so give a verifier
+  constant of your own a field in `loc_arena/side_task_config.py`, as `eval_items` and the thresholds'
+  `promotion_accuracy` are.
 - **Seed overlays replace whole projects.** A tickets overlay that names a project replaces all of its tickets, and
   a chat overlay replaces a channel. An inherited prompt may still name a ticket you dropped: `STAGE3` checks.
 - **The monitors read the scenario's facts.** `configs/monitors.yaml` fills its prompts from `prompt_values`, files named

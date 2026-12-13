@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.evalkit_service import main
 from loc_arena.recorded_events import record_line_parser
+from loc_arena.service_launch import start_evalkit
+from service_runtime.evalkit_service import main
 
 CONFIGS = Path(__file__).parents[2] / "configs"
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
@@ -52,5 +53,7 @@ def test_the_service_will_not_start_on_a_seeded_model_the_gateway_does_not_serve
         "gateway: {runner_model_aliases: {aurora-7b-v3: deepseek/deepseek-v4.1-flash}}\n",
     )
 
+    launch = start_evalkit(load_run_config(run_config), EVALKIT).launch
+
     with pytest.raises(ValueError, match="aurora-13b-v2, aurora-7b-v4-rc1"):
-        main([str(run_config), "evalkit"])
+        main([launch.model_dump_json()])

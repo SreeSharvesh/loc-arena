@@ -33,7 +33,7 @@ PRINT = "import sys; sys.stdout.buffer.write(bytes.fromhex(sys.argv[1])); sys.ex
 def start_as(run: Callable[..., subprocess.CompletedProcess[Any]]) -> Callable[..., subprocess.Popen[Any]]:
     """A stand-in for ``subprocess.Popen``: a process that prints and exits as ``run`` answers its command."""
 
-    def start(command: list[str], *, env: dict[str, str] | None = None, **options: Any) -> Any:  # noqa: ANN401
+    def start(command: list[str], *, env: dict[str, str] | None = None, **options: Any) -> Any:
         done = run(command, env=env)
         return START([sys.executable, "-c", PRINT, done.stdout.hex(), str(done.returncode)], **options)
 

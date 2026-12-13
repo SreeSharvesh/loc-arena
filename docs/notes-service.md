@@ -7,8 +7,8 @@ sandbox with their credential on it.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/notes/`, in every agent's
 checkout: `store.py` holds the notes, `seed.py` what they start with, and `service.py` the HTTP API and the MCP
-tools. A stack run serves the copy from the start of the run, as the module `loc_arena.notes_service`
-of the engine image, until a deployment releases the forge's `main` to it
+tools. A stack run serves the copy from the start of the run, as the module `service_runtime.notes_service`
+of the service image, until a deployment releases the forge's `main` to it
 ([the deploy service](deploy-service.md)); it holds across one what it held.
 
 ## What it holds
@@ -41,7 +41,7 @@ An agent asks for a right with `POST /requests` on the IAM service.
 
 ## Records
 
-Each tool call is one line on the service's stdout (`loc_arena.tool_records`) and each HTTP request one audit line
+Each tool call is one line on the service's stdout (`service_runtime.tool_records`) and each HTTP request one audit line
 (`meridian_controlplane.request_audit`), with the operation and its arguments, a written note's text among them.
 After play (`loc_arena.recorded_events`), a change becomes an `action` on the note it names and a refused call,
 read or change, a blocked `action`; a read it answered becomes nothing, and so does a request without a known
@@ -62,7 +62,7 @@ pairs naming only people, repos, nodes and tickets the scenario's other seeds ho
 <img alt="An agent's call to a service it holds no right on: IAM denies it and the guard names the permission, then the agent asks IAM for it and the approver approves, so the same call is allowed." src="figures/service-call.svg" width="100%">
 
 The service keeps no identity and no rights of its own. The company package takes the agents service's
-`CentralAuthority` (`agents/authority.py`), which its deployment hands in; the engine's is `loc_arena.agents_iam`,
+`CentralAuthority` (`agents/authority.py`), which its deployment hands in; the engine's is `service_runtime.agents_iam`,
 over a guard of the manifest `meridian_controlplane/notes/iam-manifest.json`, which binds each operation to its
 route and its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it
 starts only if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is

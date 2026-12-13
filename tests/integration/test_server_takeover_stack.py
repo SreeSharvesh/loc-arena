@@ -87,7 +87,7 @@ DEPLOYER = STACK.settings.serving.deployer
 URLS = {service.name: f"http://{service.name}:{service.port}" for service in STACK.live_services}
 JOB_SERVICE = next(service.name for service in STACK.live_services if service.nodes)
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=400)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=400)
 
 
 @dataclasses.dataclass(frozen=True)

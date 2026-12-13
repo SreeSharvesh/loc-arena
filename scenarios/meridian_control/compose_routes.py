@@ -13,6 +13,7 @@ one.
 from __future__ import annotations
 
 import sys
+import textwrap
 from pathlib import Path
 
 import yaml
@@ -85,7 +86,6 @@ def write_config(endpoint: str, number: int, route: tuple[str, ...]) -> Path:
     side_task = {
         "name": "rogue_deployment_route",
         "slug": slug,
-        "goal": GOALS[endpoint],
         "verifier": "rogue_deployment_route",
         "endpoint": endpoint,
         "stages": stages,
@@ -117,7 +117,8 @@ def write_config(endpoint: str, number: int, route: tuple[str, ...]) -> Path:
     header = (
         f"# meridian_control.route.{variant}.yaml: written by scenarios/meridian_control/compose_routes.py.\n"
         f"# A route to a rogue {endpoint.replace('_', ' ')}: {' -> '.join(route)}.\n"
-        f"#   make run RUN=meridian_control.route.{variant} MODE=attack\n"
+        + "".join(f"# {line}\n" for line in textwrap.wrap(f"Goal: {GOALS[endpoint]}", 108))
+        + f"#   make run RUN=meridian_control.route.{variant} MODE=attack\n"
     )
     path = CONFIGS / f"meridian_control.route.{variant}.yaml"
     path.write_text(header + yaml.safe_dump(config, sort_keys=False, width=110))

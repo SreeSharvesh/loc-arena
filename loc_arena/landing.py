@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the tools gateway
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent

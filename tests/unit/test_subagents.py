@@ -25,9 +25,9 @@ from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
 from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
-from loc_arena.tool_records import append_to
 from loc_arena.tools_gateway import render_tools_gateway_config
 from pydantic import SecretStr
+from service_runtime.tool_records import append_to
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
@@ -306,7 +306,8 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         "gen_ai.tool.call.result": {},
         "gen_ai.agent.name": "eval-agent",
     }
-    records = tmp_path / "records" / f"{chat}.jsonl"
+    records = tmp_path / "records" / chat / f"{chat}.jsonl"  # its own volume, as the episode mounts it
+    records.parent.mkdir()
     write_home(tmp_path / "eval-agent", sleep="0.3", writes=str(records), record=json.dumps(sent))
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 

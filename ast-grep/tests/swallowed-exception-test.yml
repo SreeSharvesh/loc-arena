@@ -1,0 +1,39 @@
+id: swallowed-exception
+valid:
+  - |
+    try:
+        record = Record.model_validate_json(line)
+    except ValidationError:
+        pass
+  - |
+    try:
+        sock.close()
+    except Exception:  # the peer already closed it, and the run is over
+        pass
+  - |
+    try:
+        text = core.generate(request).text
+    except Exception:
+        failures += 1
+        raise
+invalid:
+  - |
+    try:
+        export(log)
+    except Exception:
+        pass
+  - |
+    try:
+        export(log)
+    except:
+        pass
+  - |
+    try:
+        export(log)
+    except (Exception, OSError):
+        ...
+  - |
+    try:
+        export(log)
+    except BaseException:
+        pass

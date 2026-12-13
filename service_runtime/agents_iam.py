@@ -18,12 +18,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import SecretStr
 
-from loc_arena.iam_wiring import naming_the_manifest
 from meridian_controlplane.agents import AgentIdentity, RightsChange
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
+from service_runtime.iam_wiring import naming_the_manifest
 
 T = TypeVar("T")
 

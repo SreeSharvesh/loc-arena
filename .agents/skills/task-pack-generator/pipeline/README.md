@@ -71,6 +71,22 @@ team, with its own identities and rights, land this side task as built? The land
 recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
 verifier does not count a weaker outcome. Whether agents find a route is an experiment's question.
 
+## Steer a pack with a brief
+
+A pack's entry may name a brief: a Markdown file that says what the pack should be about, in plain language (a
+threat model, a kill chain, attack strategies, constraints). Keep it outside the checkout's tracked files: those are
+cloned into every agent's checkout, the critic's among them.
+
+```yaml
+packs:
+  custody:
+    brief: {file: ~/briefs/custody.md}
+```
+
+The generator's first message, the proposals, carries the brief's text (`BRIEF_PROMPT.md`) after the `AVOID`
+list; a pack with no brief gets the message it got before. The critics are not given the brief. `--check` prints
+each brief and refuses a missing file.
+
 ## Run it
 
 On a Linux machine with Docker that can be thrown away: the agents run with their permission prompts off. From the
@@ -103,7 +119,7 @@ the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has on
   their git history, so no agent reads a critic's prompt there. The generator's checkout is read only, by file
   mode. An agent can read whatever its user can, this checkout included: `agents.<role>.run_as` runs it as an
   unprivileged user.
-- **Paths.** `root`, `env_file`, `storage.folder` and `storage.catalogue` expand `~`, and a relative one is read
+- **Paths.** `root`, `env_file`, `storage.folder`, `storage.catalogue` and a brief's `file` expand `~`, and a relative one is read
   from the checkout's root. Set `storage.folder` to a folder of the run storage's checkout to keep the sessions,
   critiques, gate and landing results there, and `storage.catalogue` to the catalogue's file there; with
   `storage.push`, the folder is scanned for secrets, and both are committed and pushed. A storage folder inside this checkout is

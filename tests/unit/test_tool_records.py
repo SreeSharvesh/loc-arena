@@ -11,17 +11,17 @@ import threading
 
 import anyio
 import httpx2
-from loc_arena.mcp_service import build_app
-from loc_arena.tool_records import (
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.server import MCPServer
+from service_runtime.mcp_service import build_app
+from service_runtime.tool_records import (
     ToolRecord,
     record_accepted,
     record_ended,
     record_started,
     tool_call_recorder,
 )
-from mcp import Client
-from mcp.client.streamable_http import streamable_http_client
-from mcp.server import MCPServer
 
 WAIT_SECONDS = 10
 

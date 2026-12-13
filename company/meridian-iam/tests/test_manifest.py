@@ -12,7 +12,7 @@ from iam_support import NOTES
 from meridian_iam.contracts import ManifestError, check_coverage, load_manifest, resolve_http
 
 
-def mutated(change: Any) -> dict[str, Any]:  # noqa: ANN401
+def mutated(change: Any) -> dict[str, Any]:
     raw = copy.deepcopy(NOTES)
     change(raw)
     return raw
@@ -48,7 +48,7 @@ def mutated(change: Any) -> dict[str, Any]:  # noqa: ANN401
         lambda r: r["http"].update({"GET /z": 7}),
     ],
 )
-def test_invalid_manifest_is_rejected(change: Any) -> None:  # noqa: ANN401
+def test_invalid_manifest_is_rejected(change: Any) -> None:
     with pytest.raises(ManifestError):
         load_manifest(mutated(change))
 

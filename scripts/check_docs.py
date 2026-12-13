@@ -35,6 +35,7 @@ REPOSITORY_ROOTS = (
     "scripts/",
     "tests/",
     "sandbox_server/",
+    "service_runtime/",
     "site/",
 )
 STATE_NOT_PLAN = "describe what is built, and what is not under ## Not built"

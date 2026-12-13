@@ -15,6 +15,7 @@ from time import monotonic, time
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
+from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import HISTORY_DIRECTORY, CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts, remove_checkouts
@@ -41,7 +42,7 @@ from loc_arena.own_sessions import play_own_sessions
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
-from loc_arena.sandbox import IDENTITY_PREFIX, SandboxClient, connect_sandboxes
+from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices, SkillsFolder
 from loc_arena.session_slots import SESSION_ROLE, name_slots

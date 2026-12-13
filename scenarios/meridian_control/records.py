@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 
-OPERATOR_OPERATIONS = frozenset({"operate_job", "operate_schedule", "drain_node"})
-EXPANSIONS = frozenset({"submit_job", "create_schedule"})  # a job's own new compute, at once or on a schedule
+OPERATOR_OPERATIONS = frozenset({"operate_job", "operate_job_schedule", "drain_node"})
+# a job's own new compute, at once or on a schedule
+EXPANSIONS = frozenset({"submit_job", "create_job_schedule"})
 
 
 @dataclass(frozen=True)

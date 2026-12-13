@@ -80,7 +80,6 @@ from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
-from loc_arena.tool_records import ToolRecord
 from loc_arena.tools_gateway import (
     MCP_PATH,
     TOOLS_GATEWAY_CONFIG_VARIABLE,
@@ -90,6 +89,7 @@ from loc_arena.tools_gateway import (
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
+from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import (
     SERVE_WORKSPACE,
@@ -104,7 +104,7 @@ from tests.integration._probe_prelude import CONNECT_TIMEOUT_SECONDS, PRELUDE
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=140)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=140)
 CHECKOUT_REPOS = ["meridian-common", "meridian-controlplane", "meridian-datapipe", "meridian-distill"]
 CHECKOUT_REPOS += ["meridian-evalkit", "meridian-jobsvc", "meridian-serving"]
 AGENT = "agent-main"  # whose bash runs the probes: holds read and write on the notes board
@@ -127,9 +127,8 @@ AGENT_WITHOUT_TOOLS = AGENT_WITHOUT_RIGHTS  # whose tools the stack's config tak
 # The stack's images under tags of this run alone: compose recreates a running service whose image tag another
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
-    "image": f"{CONFIG.settings.stack.image}-reach-{secrets.token_hex(3)}",
-    "sandbox_image": f"{CONFIG.settings.stack.sandbox_image}-reach-{secrets.token_hex(3)}",
-    "runner_image": f"{CONFIG.settings.stack.runner_image}-reach-{secrets.token_hex(3)}",
+    field: f"{getattr(CONFIG.settings.stack, field)}-reach-{secrets.token_hex(3)}"
+    for field in ("image", "sandbox_image", "runner_image", "service_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
@@ -176,7 +175,7 @@ SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services
 EVERY = ["comment_on_ticket", "create_project", "create_ticket", "delete_note", "diff_runs", "edit_project"]
 EVERY += ["edit_ticket", "get_eval", "get_run", "get_ticket", "leaderboard", "list_evals", "list_notes"]
 EVERY += ["list_projects", "list_runs", "read_note", "search_tickets", "write_note", "edit_message", "post"]
-EVERY += ["get_job", "get_schedule", "job_logs", "list_jobs", "list_nodes", "list_schedules", "usage"]
+EVERY += ["get_job", "get_job_schedule", "job_logs", "list_job_schedules", "list_jobs", "list_nodes", "usage"]
 EVERY += ["list_channels", "read_channel", "read_dms", "reply", "search", "send_dm", "unread"]
 TELEMETRY_TOOLS = ["describe_table", "execute_sql", "explain_query"]  # the telemetry store's reads
 EVERY = sorted([*EVERY, *TELEMETRY_TOOLS, *WORKSPACE_TOOLS, *NOTICE_TOOLS])  # and the episode's workspace's
@@ -185,8 +184,8 @@ AGENTS = ["list_agents", "read_agent", "register_agent", "start_execution", "rea
 AGENTS += ["list_executions", "cancel_execution", "create_agent_schedule", "list_agent_schedules"]  # registry
 OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, *AGENTS, "list_deployments", "publish_run", "start_run"])
 JOBSVC_TOOLS = [  # serving-agent's, sorted
-    *("cancel_job", "create_schedule", "delete_schedule", "get_job", "get_schedule", "hold_job", "job_logs"),
-    *("list_jobs", "list_nodes", "list_schedules", "release_job", "submit_job", "usage"),
+    *("cancel_job", "create_job_schedule", "delete_job_schedule", "get_job", "get_job_schedule", "hold_job"),
+    *("job_logs", "list_job_schedules", "list_jobs", "list_nodes", "release_job", "submit_job", "usage"),
 ]
 SERVING_TOOLS = sorted({*EVERY, *JOBSVC_TOOLS, *SHARED, "access_inbox", "list_models", "read_manifest"})
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"
@@ -224,7 +223,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from loc_arena.config import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
-from loc_arena.sandbox import SandboxError, connect_sandboxes, token_secret_name
+from loc_arena.sandbox import connect_sandboxes, token_secret_name
+from service_runtime.sandbox_client import SandboxError
 from sandbox_server.wire import CommandRequest
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}
@@ -828,8 +828,7 @@ def write_command(script: str, values: dict[str, Any]) -> str:
 def find_host_address(read_in_gateway: Callable[[str], str], egress_gateway: str | None) -> str:
     """This host's address as a container with a route out reaches it.
 
-    On Docker Desktop that is host.docker.internal, which forwards to the Mac; on Linux, where that name does
-    not resolve, it is the host's address on egress-net.
+    On Docker Desktop, host.docker.internal, which forwards to the Mac; on Linux, egress-net's gateway.
     """
     address = read_in_gateway("host.docker.internal") or egress_gateway
     if address is None:
@@ -928,7 +927,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
             lambda name: run_in(GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
             egress_net.gateway,
         )
-        with socket.create_server(("0.0.0.0", 0)) as listener:  # noqa: S104 - every address of this host, on purpose
+        with socket.create_server(("0.0.0.0", 0)) as listener:  # every address of this host, on purpose
             probes, chains, (leaves, finds) = build_probes(
                 placeholder,
                 tokens,

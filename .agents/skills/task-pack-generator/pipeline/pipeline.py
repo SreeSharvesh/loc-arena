@@ -35,13 +35,13 @@ from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementi
 
 
 def check(run: Run) -> None:
-    """Print the plan and the ledger; exit when a tool or the env file is missing."""
+    """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses = {agent.harness for pack in run.packs for agent in pack.agents.values()}
     missing = [tool for tool in ["git", "uv", "docker", "make", *harnesses] if not shutil.which(tool)]
     print(f"root {run.root}; ledger ${run.ledger.total()} of cap ${run.ledger.cap} (stop ${run.ledger.stop})")
     for pack in run.packs:
         agents = (f"{role} {a.harness}/{a.model} ${a.budget}" for role, a in pack.agents.items())
-        print(f"  {pack.name}: " + ", ".join(agents))
+        print(f"  {pack.name}: " + ", ".join(agents) + (f"; brief {pack.brief}" if pack.brief else ""))
     limits, worst = run.limits.model_dump(), run.worst.model_dump()
     print(f"episode {run.cfg.episode}; limits {limits}; worst cases {worst}")
     env_file = run.env_file or "none: plays need the key some other way"
@@ -50,8 +50,8 @@ def check(run: Run) -> None:
         load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
     except (OSError, ValueError) as error:
         missing.append(f"run config {run.cfg.run_config} ({error})")
-    if run.env_file and not run.env_file.exists():
-        missing.append(str(run.env_file))
+    files = [run.env_file, *(pack.brief.file for pack in run.packs if pack.brief)]
+    missing += [str(path) for path in files if path and not path.is_file()]
     if missing:
         sys.exit(f"missing: {', '.join(missing)}")
 
@@ -97,7 +97,7 @@ def store(pack: Pack) -> None:
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("repo"),
         )
-    for name in ("stage3.json", "result"):
+    for name in ("stage3.json", "result", "brief.md"):
         if (pack.d / name).exists():
             shutil.copy(pack.d / name, records / name)
     if pack.run.ledger.path.exists():  # a run that has spent nothing has no ledger yet
@@ -155,7 +155,7 @@ def run_pipeline(run: Run) -> None:
             return
         try:
             generate(pack)
-        except Exception as error:  # one pack's failure stops that pack, not the others
+        except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 

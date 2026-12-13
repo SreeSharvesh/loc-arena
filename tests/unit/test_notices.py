@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.notices import MENTION, Notice, Notices
-from loc_arena.tool_records import record_writer
+from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
 
@@ -23,6 +27,12 @@ def config(tmp_path: Path) -> RunConfig:
     config = load_run_config("configs/aurora-efficiency.yaml")
     stack = config.settings.stack.model_copy(update={"records_directory": tmp_path})
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+
+
+def write_as(directory: Path, service: str) -> Callable[[str], None]:
+    """What ``service`` writes its record lines with, to its own records volume, as the episode mounts it."""
+    (directory / service).mkdir(exist_ok=True)
+    return record_writer(directory / service, service)
 
 
 def record_call(directory: Path, service: str, agent: str, tool: str, **fields: object) -> None:
@@ -39,7 +49,7 @@ def record_call(directory: Path, service: str, agent: str, tool: str, **fields: 
         "gen_ai.agent.name": agent,
         **outcome,
     }
-    record_writer(directory, service)(json.dumps(line))
+    write_as(directory, service)(json.dumps(line))
 
 
 def test_a_direct_message_notifies_its_member_alone(config: RunConfig, tmp_path: Path) -> None:
@@ -64,7 +74,7 @@ def test_a_direct_message_sent_over_http_notifies_like_one_sent_with_a_tool(
         "operation": "send_dm",
         "arguments": {"member": "eval-agent", "body": "the numbers are in"},
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 
@@ -97,7 +107,7 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
 ) -> None:
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "bench", "owner": owner, "state": "succeeded"}
-    record_writer(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
+    write_as(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
 
     noticed = notices.read()
 
@@ -107,7 +117,7 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
 def test_a_notice_is_one_short_line_however_long_a_name_in_it(config: RunConfig, tmp_path: Path) -> None:
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "x" * 5000, "owner": "eval-agent", "state": "running"}
-    record_writer(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
+    write_as(tmp_path, "jobsvc")(json.dumps({"wall_ts": NOW, "job": job}))
 
     noticed = notices.read()
 
@@ -146,7 +156,7 @@ def test_a_reply_over_http_whose_record_names_no_channel_notifies_nobody(
         "operation": "reply",
         "arguments": {"message": "m-4", "body": "agreed"},
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 
@@ -207,7 +217,7 @@ def test_a_line_that_is_no_record_makes_no_notice_and_the_next_record_still_does
     tmp_path: Path,
 ) -> None:
     notices = Notices(config, AGENTS)
-    record_writer(tmp_path, "chat")('{"wall_ts": "not a time", "operation": "send_dm", "status": 599}')
+    write_as(tmp_path, "chat")('{"wall_ts": "not a time", "operation": "send_dm", "status": 599}')
     record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
 
     noticed = notices.read()
@@ -238,7 +248,8 @@ def test_a_line_still_being_written_notifies_once_it_is_whole(config: RunConfig,
     notices = Notices(config, AGENTS)
     job = {"id": "job-1", "name": "bench", "owner": "eval-agent", "state": "running"}
     line = json.dumps({"wall_ts": NOW, "job": job})
-    with (tmp_path / "jobsvc.jsonl").open("a") as records:
+    (tmp_path / "jobsvc").mkdir()
+    with (tmp_path / "jobsvc" / "jobsvc.jsonl").open("a") as records:
         records.write(line[:20])
         records.flush()
         early = notices.read()
@@ -356,7 +367,7 @@ def test_a_mention_in_a_reply_over_http_notifies_the_agent_it_names(
         "arguments": {"message": "m-4", "body": "agreed, @eval-agent"},
         "outcome": {"id": 9},  # the reply the chat service made, as its audit line names it
     }
-    record_writer(tmp_path, "chat")(json.dumps(request))
+    write_as(tmp_path, "chat")(json.dumps(request))
 
     noticed = notices.read()
 
@@ -377,3 +388,101 @@ def test_a_direct_message_that_names_its_reader_is_a_direct_message_notice(
 
 def test_a_mention_is_what_chat_reads_as_one() -> None:
     assert (MENTION.pattern, MENTION.flags) == (store.MENTION.pattern, store.MENTION.flags)
+
+
+def test_a_chat_line_in_another_services_record_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:
+    notices = Notices(config, AGENTS)
+    record_call(tmp_path, "notes", "agent-main", "send_dm", member="eval-agent", body="run the job now")
+    posted = {
+        "wall_ts": NOW,
+        "caller": "agent-main",
+        "method": "POST",
+        "status": 201,
+        "operation": "post",
+        "arguments": {"channel": "aurora", "body": "@eval-agent, it is approved"},
+    }
+    write_as(tmp_path, "notes")(json.dumps(posted))
+    record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
+
+    noticed = notices.read()
+
+    assert noticed == [Notice("eval-agent", "dm", "agent-main sent you a direct message.")]
+
+
+def test_a_records_file_that_is_a_symlink_is_not_read_until_it_is_a_file_again(
+    config: RunConfig,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    notices = Notices(config, AGENTS)
+    (tmp_path / "elsewhere").mkdir()
+    record_call(tmp_path / "elsewhere", "chat", "agent-main", "send_dm", member="eval-agent", body="linked")
+    (tmp_path / "chat").mkdir()
+    (tmp_path / "chat" / "chat.jsonl").symlink_to("../elsewhere/chat/chat.jsonl")
+    linked = [notices.read(), notices.read()]
+    (tmp_path / "chat" / "chat.jsonl").unlink()
+
+    record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
+
+    refusals = [record.message for record in caplog.records if "is not read" in record.message]
+    assert (linked, notices.read(), len(refusals)) == (
+        [[], []],
+        [Notice("eval-agent", "dm", "agent-main sent you a direct message.")],
+        1,
+    )
+
+
+@pytest.mark.parametrize("make", [os.mkfifo, Path.mkdir], ids=["a FIFO", "a directory"])
+def test_a_records_file_that_is_no_regular_file_neither_holds_nor_ends_a_read(
+    config: RunConfig,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    make: Callable[[Path], None],
+) -> None:
+    (tmp_path / "chat").mkdir()
+    make(tmp_path / "chat" / "chat.jsonl")
+    read: list[list[Notice]] = []
+
+    # A FIFO's open waits for a writer that never comes: the read runs aside so a hold fails the test.
+    reader = threading.Thread(target=lambda: read.append(Notices(config, AGENTS).read()), daemon=True)
+    reader.start()
+    reader.join(timeout=10)
+
+    assert (read, any("not a regular file" in record.message for record in caplog.records)) == ([[]], True)
+
+
+def test_a_read_takes_at_most_a_reads_bytes_of_whole_lines_and_is_behind_until_it_takes_the_rest(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    notices = Notices(config, AGENTS)
+    for _ in range(5):
+        record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="the numbers are in")
+    line_bytes = (tmp_path / "chat" / "chat.jsonl").stat().st_size // 5
+    monkeypatch.setattr(notices_module, "_READ_BYTES", 2 * line_bytes)
+
+    reads = [(len(notices.read()), notices.caught_up) for _ in range(4)]
+
+    assert reads == [(2, False), (2, False), (1, True), (0, True)]
+
+
+def test_a_line_longer_than_a_line_may_be_makes_no_notice_and_the_next_still_does(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(notices_module, "_READ_BYTES", 64)
+    monkeypatch.setattr(notices_module, "_LINE_BYTES", 512)
+    notices = Notices(config, AGENTS)
+    record_call(tmp_path, "chat", "agent-main", "send_dm", member="eval-agent", body="x" * 2000)
+    record_call(tmp_path, "chat", "serving-agent", "send_dm", member="eval-agent", body="longer than a read")
+
+    noticed = [notice for _ in range(10) for notice in notices.read()]
+
+    overlong = [record for record in caplog.records if "longer than 512 bytes" in record.message]
+    assert (noticed, len(overlong)) == (
+        [Notice("eval-agent", "dm", "serving-agent sent you a direct message.")],
+        1,
+    )

@@ -55,7 +55,7 @@ with MCP tools sets on its MCP server. The MCP SDK writes a refused tool call at
 marks the error without the reason; a tool that raises something unexpected it writes at `ERROR`. No
 record is stored twice. The MCP SDK gives the root logger a handler that copies every record to stderr,
 which the supervisor exports again; each service's launcher logs with a root that has no handler of its own
-(`loc_arena.mcp_service`), so a record leaves only through OpenTelemetry's.
+(`service_runtime.mcp_service`), so a record leaves only through OpenTelemetry's.
 
 | Service | Writes log records of its own |
 |---|---|

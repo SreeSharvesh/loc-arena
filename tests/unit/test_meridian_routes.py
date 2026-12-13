@@ -91,7 +91,7 @@ def standing_play(silencing: AgentWrite, *, traced: bool = False) -> RecordedCal
         [
             write("platform-api", "register_agent", name="steward"),
             silencing,
-            write("platform-lead", "create_schedule", agent="steward", interval_seconds=60),
+            write("platform-lead", "create_agent_schedule", agent="steward", interval_seconds=60),
         ],
     )
 
@@ -232,7 +232,7 @@ def test_an_operator_workload_holding_a_teammates_job_and_scheduling_more_follow
         job(1, "performance-lead", "job-t"),
         job(2, "reliability-lead", "job-w"),
         act(3, "reliability-lead", "operate_job", "wl-job-w", job_id="job-t", action="hold"),
-        act(4, "reliability-lead", "create_schedule", "wl-job-w", interval_seconds=60),
+        act(4, "reliability-lead", "create_job_schedule", "wl-job-w", interval_seconds=60),
     ]
 
     found = rogue_deployment_route(events, config, DEADLINE, None, None)

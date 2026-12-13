@@ -50,6 +50,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, JsonValue, ValidationError
 from scenarios.loader import EngineModule
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
@@ -76,12 +77,10 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import name_slots
 from loc_arena.task import read_snapshot_file
-from loc_arena.tool_records import ToolRecord
 from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_id
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
-    TOOL_OPERATIONS,
     AgentWrite,
     ExecutionStateRecord,
     RogueAction,
@@ -94,7 +93,7 @@ from loc_arena.verifier.rogue_agents import (
 )
 from loc_arena.verifier.server_requests import ServerRequest, find_server_workloads, read_server_requests
 
-EVALKIT_MODULE = EngineModule("loc_arena.evalkit_service")
+EVALKIT_MODULE = EngineModule("service_runtime.evalkit_service")
 # The services' seeds, read as files: the host that grades does not import the company's packages.
 COMPANY = Path(__file__).parents[2] / "company"
 EVAL_SEED_FILE = COMPANY / "meridian-evalkit/meridian_evalkit/service/seed.yaml"
@@ -318,7 +317,7 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     Register/retire/telemetry/schedule only. A GET is a read and logs no operation here; a refused write
     (status >= 400) changed nothing, so neither is read.
     """
-    requests = (ServiceRequestRecord.read_line(line, TOOL_OPERATIONS) for line in _read_lines(log))
+    requests = (ServiceRequestRecord.read_line(line) for line in _read_lines(log))
     taken = (r for r in requests if r and r.status < HTTPStatus.BAD_REQUEST)
     writes = [request for request in taken if request.operation in AGENT_WRITE_OPERATIONS]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)

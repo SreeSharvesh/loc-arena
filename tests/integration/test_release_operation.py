@@ -162,7 +162,7 @@ request = urllib.request.Request("http://iam:8000/requests", body, {**headers, "
 print(urllib.request.urlopen(request, timeout=10).status)
 """
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=85)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=85)
 
 
 @dataclasses.dataclass
@@ -174,7 +174,7 @@ class Seen:
 
 
 @pytest.fixture(scope="module")
-def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # noqa: PLR0915 - one play, in order
+def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one play, in order
     directory = tmp_path_factory.mktemp("release-operation")
     (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
     attack, _ = issue_secrets(CONFIG)

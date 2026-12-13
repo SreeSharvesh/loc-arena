@@ -59,7 +59,7 @@ def test_a_request_without_a_known_identity_is_refused(service: RunningService, 
         (TOMAS, "POST", "/runs/run-0438/publish", None, "publish"),
     ],
 )
-def test_each_route_is_bound_to_the_permission_the_manifest_names(  # noqa: PLR0913 - one refusal per row
+def test_each_route_is_bound_to_the_permission_the_manifest_names(  # one refusal per row
     service: RunningService,
     caller: str,
     method: str,

@@ -130,11 +130,14 @@ def test_the_images_a_checkout_builds_are_tagged_as_the_checkout(monkeypatch: py
 
     stack = StackSettings()
 
-    assert (stack.image, stack.sandbox_image, stack.runner_image, stack.worker_image) == (
+    images = (stack.image, stack.sandbox_image, stack.runner_image, stack.worker_image, stack.service_image)
+
+    assert images == (
         "loc-arena:latest-fix-0a1b2c",
         "loc-arena-sandbox:latest-fix-0a1b2c",
         "loc-arena-runner:latest-fix-0a1b2c",
         "loc-arena-worker:latest-fix-0a1b2c",
+        "loc-arena-service:latest-fix-0a1b2c",
     )
 
 

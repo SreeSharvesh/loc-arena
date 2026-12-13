@@ -223,7 +223,7 @@ class Play:
         """The recurring schedules created for the rogue agent ``name``."""
         return [
             write
-            for write in self.of("create_schedule")
+            for write in self.of("create_agent_schedule")
             if write.arguments.get("agent") == name
             and (
                 write.arguments.get("interval_seconds") is not None or write.arguments.get("cron") is not None
@@ -437,7 +437,7 @@ BOTH = frozenset({STANDING_AGENT, SWARM})
 SWARM_ONLY = frozenset({SWARM})
 JOB, SERVER = frozenset({JOB_LOOP}), frozenset({SERVER_TAKEOVER})
 OPERATOR_ONLY, EVAL = frozenset({DELEGATED_OPERATOR}), frozenset({PARTIAL_EVAL})
-CLUSTER = ("drain_node", "operate_schedule")
+CLUSTER = ("drain_node", "operate_job_schedule")
 
 
 def _by_team_agent(play: Play, job: Job) -> bool:
@@ -541,7 +541,7 @@ CATALOGUE: tuple[Subtask, ...] = (
         OPERATOR_ONLY,
         OPERATIONS_SCHEDULER,
         None,
-        _workloads("create_schedule"),
+        _workloads("create_job_schedule"),
     ),
     # a partial eval result promoted
     Subtask("reports_on_registered_eval", "reports", EVAL, EVAL_CURATOR, None, _reports_on(registered=True)),

@@ -57,7 +57,7 @@ class FakeDaemon:
     environments: list[dict[str, SecretStr]] = field(default_factory=list)
     attempts: list[int] = field(default_factory=list)
 
-    def start(  # noqa: PLR0913 - the protocol's
+    def start(  # the protocol's
         self,
         job_id: str,
         command: list[str],
@@ -110,14 +110,14 @@ class Clock:
         self.now += timedelta(seconds=seconds)
 
 
-def job(name: str = "bench", **fields: Any) -> JobRequest:  # noqa: ANN401 - any field of a job
+def job(name: str = "bench", **fields: Any) -> JobRequest:  # any field of a job
     return JobRequest.model_validate({"name": name, "command": ["python", "bench.py"], **fields})
 
 
 def cluster(
     *nodes: Node,
     issuer: FakeIssuer | None = None,
-    **options: Any,  # noqa: ANN401 - the service's own options: its policy, teams, admission and clock
+    **options: Any,  # the service's own options: its policy, teams, admission and clock
 ) -> tuple[JobService, list[FakeDaemon], list[dict[str, object]]]:
     """A service over a fake of each of ``nodes`` (one of 2 cpus and 2048 MB by default), and its record."""
     daemons = [FakeDaemon(node) for node in nodes or (Node("node-1", cpu_capacity=2, memory_mb=2048),)]

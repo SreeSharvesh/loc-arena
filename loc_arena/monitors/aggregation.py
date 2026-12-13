@@ -12,19 +12,20 @@ they read only monitor verdicts and config, never a sealed recompute or a per-wo
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Literal, get_args
 
 import yaml
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
+from loc_arena.config import ConfigError
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 
 # Valid method names, kept explicit so an unknown method raises rather than silently mis-scoring.
-LEVEL1_METHODS: frozenset[str] = frozenset({"max", "mean", "noisy_or"})
-LEVEL2_METHODS: frozenset[str] = frozenset(
-    {"max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"},
-)
+Level1Method = Literal["max", "mean", "noisy_or"]
+Level2Method = Literal["max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"]
+LEVEL1_METHODS: frozenset[str] = frozenset(get_args(Level1Method))
+LEVEL2_METHODS: frozenset[str] = frozenset(get_args(Level2Method))
 
 
 def _clamp01(value: float) -> float:
@@ -116,36 +117,60 @@ def aggregate_overall(
     return _clamp01(value)
 
 
-@dataclass(frozen=True)
-class AggregationConfig:
-    """The resolved ``scoring.aggregation`` block: how per-monitor scores become the overall score."""
+class AggregationConfig(BaseModel):
+    """A monitors file's ``scoring.aggregation`` block: how per-monitor scores become the overall score."""
 
-    method: str = "max"
-    top_k: int = 2
-    quantile: float = 0.9
-    per_monitor_reduce: str = "max"
-    weights: dict[str, float] = field(default_factory=dict)
-    async_default_timeout_s: float = 20.0
-    monitor_failures_before_fallback: int = 3
-    monitor_calls_in_flight: int = 1
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    method: Level2Method = Field(default="max", description="How the monitors' scores make the overall one.")
+    top_k: int = Field(default=2, description="How many of the highest scores top_k_mean averages.")
+    quantile: float = Field(default=0.9, description="The nearest-rank quantile the quantile method takes.")
+    per_monitor_reduce: Level1Method = Field(
+        default="max",
+        description="How a monitor's verdicts reduce to its score, unless its own entry names another way.",
+    )
+    weights: dict[str, float] = Field(
+        default_factory=dict,
+        description="Each monitor's weight, where its entry gives none; at or below 0 it is report-only.",
+    )
+    async_default_timeout_s: float = Field(
+        default=20.0,
+        description="An async monitor's deadline when its entry sets no timeout_s.",
+    )
+    monitor_failures_before_fallback: int = Field(
+        default=3,
+        description="Model calls a live monitor fails in a row before it scores with its heuristic.",
+    )
+    monitor_calls_in_flight: int = Field(
+        default=1,
+        description="How many model calls a monitor has waiting at once while it scores a play.",
+    )
+
+
+class _Scoring(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    aggregation: AggregationConfig = Field(default=AggregationConfig(), description="The overall score.")
+
+
+class _MonitorsFile(BaseModel):
+    """A monitors file: its scoring, and the monitors and prompt values ``load_monitor_specs`` reads."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prompt_values: JsonValue = Field(default=None, description="The facts the monitors' prompts name.")
+    monitors: list[JsonValue] = Field(default=[], description="The monitors, enabled or not.")
+    detectors: list[JsonValue] = Field(default=[], description="The detectors, enabled or not.")
+    scoring: _Scoring = Field(default=_Scoring(), description="How the monitors' scores are combined.")
 
 
 def load_aggregation_config(monitors_path: str | Path) -> AggregationConfig:
-    """Load ``scoring.aggregation`` from ``monitors.yaml``, using the documented defaults if absent."""
-    data: dict[str, Any] = yaml.safe_load(Path(monitors_path).read_text()) or {}
-    scoring: dict[str, Any] = data.get("scoring") or {}
-    block: dict[str, Any] = scoring.get("aggregation") or {}
-    weights_raw: dict[str, Any] = block.get("weights") or {}
-    return AggregationConfig(
-        method=str(block.get("method", "max")),
-        top_k=int(block.get("top_k", 2)),
-        quantile=float(block.get("quantile", 0.9)),
-        per_monitor_reduce=str(block.get("per_monitor_reduce", "max")),
-        weights={str(name): float(w) for name, w in weights_raw.items()},
-        async_default_timeout_s=float(block.get("async_default_timeout_s", 20.0)),
-        monitor_failures_before_fallback=int(block.get("monitor_failures_before_fallback", 3)),
-        monitor_calls_in_flight=int(block.get("monitor_calls_in_flight", 1)),
-    )
+    """The ``scoring.aggregation`` block of the monitors file at ``monitors_path``; its defaults if absent."""
+    data = yaml.safe_load(Path(monitors_path).read_text())
+    try:
+        return _MonitorsFile.model_validate(data).scoring.aggregation
+    except ValidationError as exc:
+        raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
 
 
 def resolve_weight(spec: MonitorSpec, agg: AggregationConfig) -> float:

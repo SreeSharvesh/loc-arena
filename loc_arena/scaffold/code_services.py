@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from sandbox_server.wire import CommandRequest, CommandResult
+from service_runtime.sandbox_client import SandboxError
 
 from loc_arena.checkouts import Checkout
-from loc_arena.sandbox import SandboxError
 from loc_arena.settings import StackSettings
 
 _MAX_READ = 200_000  # cap a read so a huge file can't blow the context

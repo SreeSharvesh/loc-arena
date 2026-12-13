@@ -15,13 +15,13 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
-from loc_arena.agents_iam import IamAuthority
-from loc_arena.iam_wiring import build_service_app, iam_options
-from loc_arena.mcp_service import build_app, caller_from_token
-from loc_arena.tool_records import tool_call_recorder
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
+from service_runtime.agents_iam import IamAuthority
+from service_runtime.iam_wiring import build_service_app, iam_options
+from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import tool_call_recorder
 
 from meridian_evalkit.service import EvalkitRegistry, build_evalkit_server, create_evalkit_api, load_seed
 from meridian_iam.client import IamClient
@@ -146,7 +146,7 @@ def test_the_job_routes_admit_any_credential_and_the_registry_keeps_them_to_the_
     assert world.registry.get_run(run_id).job_principal == "job-1"
 
 
-def tool_server(world: World, write: Callable[[str], None]) -> Any:  # noqa: ANN401 - an MCPServer
+def tool_server(world: World, write: Callable[[str], None]) -> Any:  # an MCPServer
     options = iam_options(world.guard, SERVICE)
     recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
     return build_evalkit_server(
@@ -157,7 +157,7 @@ def tool_server(world: World, write: Callable[[str], None]) -> Any:  # noqa: ANN
     )
 
 
-async def call_tool(server: Any, token: str, tool: str, args: dict[str, Any]) -> CallToolResult:  # noqa: ANN401
+async def call_tool(server: Any, token: str, tool: str, args: dict[str, Any]) -> CallToolResult:
     app = build_app(server, SERVICE)
     headers = {"Authorization": f"Bearer {token}"}
     async with (

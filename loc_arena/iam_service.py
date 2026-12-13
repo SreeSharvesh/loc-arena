@@ -21,6 +21,7 @@ from typing import Any
 
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
+from service_runtime.mcp_service import ALL_ADDRESSES
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
@@ -33,7 +34,6 @@ from loc_arena.iam_bootstrap import (
     SERVICE_CREDENTIAL_PREFIX,
 )
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.mcp_service import ALL_ADDRESSES
 from loc_arena.sandbox import IDENTITY_PREFIX
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
@@ -70,7 +70,7 @@ def read_inbox_keys(secrets_directory: Path) -> dict[str, str]:
     }
 
 
-def seed_iam(  # noqa: PLR0913
+def seed_iam(
     iam: Iam,
     document: Mapping[str, Any],
     identities: Mapping[tuple[str, str], str],

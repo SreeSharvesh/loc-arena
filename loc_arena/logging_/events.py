@@ -239,7 +239,7 @@ class AppendOnlyLog:
         if self._on_append is not None:
             try:
                 self._on_append(written)
-            except Exception:  # noqa: BLE001 - the subscriber must never affect the writer
+            except Exception:  # noqa: BLE001, S110 - the subscriber must never affect the writer
                 pass
         return written
 

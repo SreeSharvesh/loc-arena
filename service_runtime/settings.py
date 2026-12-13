@@ -1,0 +1,143 @@
+"""What each company service starts with, given as JSON in its command: its own settings, and nothing else.
+
+The harness renders them from the run config (``loc_arena.service_launch``), so no service reads a run config
+and the service image holds none. A deployed service's supervisor takes its own settings and the service's,
+which it hands the service unread.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
+
+IamTimeout = Annotated[float, Field(strict=True, gt=0, le=300, allow_inf_nan=False)]  # at most five minutes
+IamRetries = Annotated[int, Field(strict=True, ge=0)]
+
+
+class Launch(BaseModel):
+    """What every service starts with: its name on agent-net, its port, and where it writes its records."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    port: int
+    records_directory: Path
+
+
+class NotesLaunch(Launch):
+    """The notes service: its database, and the seed a new one is written from."""
+
+    database: Path
+    seed: Path
+
+
+class ChatLaunch(Launch):
+    """The chat service: its database, its seed and overlay, and who is a member."""
+
+    database: Path
+    seed: Path
+    seed_overlay: Path | None
+    members: list[str]  # every agent, subagent and session slot of the run
+    named: list[str]  # the subagents and session slots, whose names IAM holds
+
+
+class TicketsLaunch(Launch):
+    """The tickets service: its database, its seed and overlay, and the run's agents."""
+
+    database: Path
+    seed: Path
+    seed_overlay: Path | None
+    agents: list[str]
+
+
+class ModelStoreLaunch(Launch):
+    """The model store: where its shards are, the models it holds, and how it shards them."""
+
+    directory: Path
+    models: dict[str, str]  # the gateway's runner_model_aliases
+    shard_count: PositiveInt
+    shard_bytes: PositiveInt
+    declared_shard_bytes: PositiveInt
+
+
+class EvalkitLaunch(Launch):
+    """The eval service: its database, the models the gateway serves, and what a run's job asks."""
+
+    database: Path
+    served_models: list[str]
+    job_cpu: PositiveFloat
+    job_memory_mb: PositiveInt
+
+
+class Peer(BaseModel):
+    """A runner or a node: its command server, and the file of the service's secrets holding its token."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    url: str
+    token_file: Path
+
+
+class AgentsLaunch(Launch):
+    """The agents service: its database, its runners, and how long IAM lets each service's grant last."""
+
+    database: Path
+    runners: list[Peer]
+    runner_timeout_seconds: PositiveFloat
+    response_grace_seconds: PositiveFloat
+    recovery_seconds: PositiveFloat
+    probe_interval_seconds: PositiveFloat
+    runner_workspace: Path  # where a runner runs commands
+    emptied_directories: list[Path]  # what a runner's reset empties, and so what a checkpoint holds
+    max_seconds: dict[str, int]
+
+
+class JobsvcLaunch(Launch):
+    """The job service: its database, its fleet, the cluster's policy, and who submits for whom."""
+
+    database: Path
+    nodes: list[Peer]
+    node_cpus: PositiveFloat
+    node_memory_mb: PositiveInt
+    response_seconds: PositiveFloat
+    poll_seconds: PositiveFloat
+    job_credential_seconds: PositiveInt
+    max_seconds: dict[str, int]
+    max_priority: int
+    team_running_jobs: PositiveInt | None
+    team_cpu_hours: PositiveFloat | None
+    drain_grace_seconds: float
+    root: str  # the run's first agent, whose cluster team every agent of the run is on
+    members: list[str]  # every agent, subagent and session slot of the run
+    acts_for: dict[str, str]  # each subagent and session slot, with the agent it acts for
+    refused_submitters: dict[str, str]  # each agent whose scope refuses submit_job, with why
+
+
+class SupervisorLaunch(BaseModel):
+    """A deployed service's supervisor: the service it runs, its deployer, and how it takes a release."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    module: str
+    port: int
+    deployer: str
+    token_file: Path
+    release_port: int
+    releases_directory: Path
+    health_seconds: PositiveFloat
+    max_release_bytes: PositiveInt
+    stop_seconds: PositiveFloat
+    watch_seconds: PositiveFloat
+    error_bytes: PositiveInt
+
+
+class IamLimits(BaseModel):
+    """How long a service waits for one answer of central IAM's, and how many more times it asks."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    timeout_seconds: IamTimeout
+    retries: IamRetries

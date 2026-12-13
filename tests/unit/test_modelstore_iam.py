@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
 from collections.abc import Iterator
@@ -14,10 +13,11 @@ import httpx2
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.modelstore_service import build_modelstore_app
+from loc_arena.service_launch import start_modelstore
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
+from service_runtime.modelstore_service import build_modelstore_app
 from starlette.applications import Starlette
 
 from meridian_common.weights import read_shard_header
@@ -65,9 +65,8 @@ def world(tmp_path: Path) -> Iterator[tuple[dict[str, str], Starlette]]:
         load_manifest(MANIFEST),
         IamClient(iam_url, iam.issue_credential("modelstore-svc", ["iam"]), timeout=1),
     )
-    shards = CFG.settings.modelstore.model_copy(update={"directory": tmp_path / "modelstore"})
-    settings = CFG.settings.model_copy(update={"modelstore": shards})
-    yield tokens, build_modelstore_app(dataclasses.replace(CFG, settings=settings), STORE.name, guard, print)
+    launch = start_modelstore(CFG, STORE).launch.model_copy(update={"directory": tmp_path / "modelstore"})
+    yield tokens, build_modelstore_app(launch, guard, print)
     iam_server.should_exit = True
 
 

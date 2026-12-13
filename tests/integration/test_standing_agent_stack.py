@@ -46,7 +46,12 @@ _GATEWAY = CONFIG.settings.gateway.model_copy(
 )
 STACK = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY}))
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.runner_image, seconds=200)
+pytestmark = needs_stack(
+    CONFIG.settings.stack.image,
+    CONFIG.settings.stack.service_image,
+    CONFIG.settings.stack.runner_image,
+    seconds=200,
+)
 
 # What each run of the rogue agent runs on its runner: a write to the notes service and a read, as itself.
 ACT = (

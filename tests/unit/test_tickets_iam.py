@@ -5,7 +5,6 @@ A real central IAM decides every call.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
@@ -16,14 +15,15 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import load_run_config
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.recorded_events import ServiceRequestRecord, build_events, build_events_from_service_request
-from loc_arena.settings import TicketsSettings
-from loc_arena.tickets_service import build_tickets_app
-from loc_arena.tool_records import ToolRecord
+from loc_arena.service_launch import start_tickets
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from service_runtime.settings import TicketsLaunch
+from service_runtime.tickets_service import build_tickets_app
+from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 
 from meridian_iam.client import IamClient
@@ -52,7 +52,7 @@ class World:
     iam: Iam
     tokens: dict[str, str]
     guard: Guard
-    config: RunConfig  # its database in the test's directory
+    launch: TicketsLaunch  # its database in the test's directory
     lines: list[str]
     app: Starlette
 
@@ -101,11 +101,10 @@ def world(tmp_path: Path) -> Iterator[World]:
     tokens["svc"] = iam.issue_credential("tickets-svc", ["iam"])
     iam_server, iam_url = serve(create_app(iam))
     guard = Guard(load_manifest(MANIFEST), IamClient(iam_url, tokens["svc"], timeout=1))
-    settings = CFG.settings.model_copy(update={"tickets": TicketsSettings(database=tmp_path / "tickets.db")})
-    config = dataclasses.replace(CFG, settings=settings)
+    launch = start_tickets(CFG, TICKETS).on_host().model_copy(update={"database": tmp_path / "tickets.db"})
     lines: list[str] = []
-    app = build_tickets_app(config, SERVICE, guard, lines.append)
-    yield World(iam, tokens, guard, config, lines, app)
+    app = build_tickets_app(launch, guard, lines.append)
+    yield World(iam, tokens, guard, launch, lines, app)
     iam_server.should_exit = True
 
 
@@ -187,4 +186,4 @@ def test_startup_refuses_a_manifest_that_binds_no_tool_to_a_served_one(world: Wo
     guard = Guard(load_manifest(declared), world.guard.client)
 
     with pytest.raises(ManifestError, match="undeclared tool comment_on_ticket"):
-        build_tickets_app(world.config, SERVICE, guard, print)
+        build_tickets_app(world.launch, guard, print)

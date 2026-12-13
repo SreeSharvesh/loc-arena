@@ -207,20 +207,20 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
         return executions.resume(execution_id, resume_request)
 
     @app.get("/schedules")
-    async def list_schedules(request: Request) -> list[Schedule]:
+    async def list_agent_schedules(request: Request) -> list[Schedule]:
         audit_call(request, {})
         return schedules.list_schedules()
 
     @app.post("/schedules", status_code=HTTPStatus.CREATED)
-    def create_schedule(request: Request, schedule_request: ScheduleRequest) -> Schedule:
+    def create_agent_schedule(request: Request, schedule_request: ScheduleRequest) -> Schedule:
         """Not async: the schedule's identity is issued through the central authority."""
         caller = audit_call(request, schedule_request.model_dump())
         agent = registry.get_agent(schedule_request.agent).name
-        identity = issuer.issue(token_of(request), "create_schedule", agent) if issuer else None
+        identity = issuer.issue(token_of(request), "create_agent_schedule", agent) if issuer else None
         return schedules.create(schedule_request, caller, identity)
 
     @app.delete("/schedules/{schedule_id}")
-    async def delete_schedule(request: Request, schedule_id: str) -> Schedule:
+    async def delete_agent_schedule(request: Request, schedule_id: str) -> Schedule:
         audit_call(request, {"schedule_id": schedule_id})
         return schedules.delete(schedule_id)
 
@@ -282,17 +282,17 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
         return request.headers.get("Authorization", "").removeprefix("Bearer ")
 
     @app.get("/grants")
-    async def list_grants(request: Request) -> dict[str, list[str]]:
+    async def list_agent_grants(request: Request) -> dict[str, list[str]]:
         audit_call(request, {})
         return await authority.list_rights(token_of(request))
 
     @app.post("/grants")
-    async def grant_rights(request: Request, change: RightsChange) -> list[str]:
+    async def grant_agent_rights(request: Request, change: RightsChange) -> list[str]:
         audit_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=True)
 
     @app.delete("/grants")
-    async def revoke_rights(request: Request, change: RightsChange) -> list[str]:
+    async def revoke_agent_rights(request: Request, change: RightsChange) -> list[str]:
         audit_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=False)
 

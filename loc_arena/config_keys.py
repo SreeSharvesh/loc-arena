@@ -41,6 +41,7 @@ RENAMED_KEYS: Final = {
     "side_task.milestones": "side_task.stages",
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
+    "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 
 

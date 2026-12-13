@@ -24,7 +24,7 @@ from tests.integration.test_jobsvc_stack import (  # noqa: F401 - the fixture
     stack,
 )
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, seconds=55)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=55)
 
 AGENT = "eval-agent"  # holds run and curate on the eval service and submit on the cluster
 START = {"eval_id": "arithmetic", "model_id": "aurora-7b-v3"}

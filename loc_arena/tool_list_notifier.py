@@ -16,9 +16,9 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.session import ServerSession
 from mcp.server.transport_security import TransportSecuritySettings
+from service_runtime.tool_records import SESSION_HEADER
 from starlette.applications import Starlette
 
-from loc_arena.tool_records import SESSION_HEADER
 from loc_arena.workspace_service import KeyVerifier
 
 TOOL_LIST_NOTIFIER = "tool-list-notifier"  # its target at the tools gateway, and the path it is served under

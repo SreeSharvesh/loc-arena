@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Protocol
 
 from sandbox_server.wire import CommandRequest, CommandResult
+from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import ComposeVolume
 from loc_arena.config import RunConfig
 from loc_arena.forge_service import SERVICE as FORGE
-from loc_arena.sandbox import IDENTITY_PREFIX, SandboxClient
+from loc_arena.sandbox import IDENTITY_PREFIX
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from meridian_forge.repositories import EMAIL_DOMAIN

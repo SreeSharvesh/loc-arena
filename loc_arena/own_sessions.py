@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import JsonValue, SecretStr
+from service_runtime.tool_records import Write, append_to
 
 from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
@@ -55,7 +56,6 @@ from loc_arena.subagent_config import name_lanes
 from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
 from loc_arena.tool_offer import await_offered_tools, notify_once_offered
-from loc_arena.tool_records import Write, append_to
 from loc_arena.workspace_service import (
     WORKSPACE_SERVICE,
     Turns,
@@ -83,7 +83,6 @@ CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
 STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
 PI_SETTINGS = {
-    "compaction": {"enabled": True},  # a long session summarizes itself, with a model call like any other
     "cacheWarming": "off",  # no model call the agent's loop did not make
     "defaultProjectTrust": "never",
     "enableInstallTelemetry": False,
@@ -170,6 +169,14 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     )
 
 
+def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
+    """Write pi's settings, compacting at ``pi.compaction_threshold`` of the model's window."""
+    window = config.context_windows[model]
+    reserve = window - int(config.settings.pi.compaction_threshold * window)
+    compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
+    (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
+
+
 def write_pi_home(
     home: Path,
     config: RunConfig,
@@ -192,10 +199,17 @@ def write_pi_home(
         "baseUrl": _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
         "api": "openai-completions",
         "apiKey": f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
-        "models": [{"id": model, "maxTokens": role.max_tokens, **settings.pi.model_settings}],
+        "models": [
+            {
+                "id": model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[model],
+                **settings.pi.model_settings,
+            },
+        ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))
+    write_pi_settings(directory, config, PROVIDER, model)
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
     if child is not None:  # beside its pi, never in the run directory, which is published
         key_path = loop_working_directory(child.id) / CHILD_KEY_FILE
@@ -291,7 +305,7 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and (monotonic() >= floor or not loops):
+            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
                 break
             sleep(config.settings.pi.notice_poll_seconds)
     finally:

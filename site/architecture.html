@@ -99,7 +99,7 @@ checker, has no container agents can reach.</p>
 <div class="keyidea">
   <span class="k">The boundary is structural</span>
   Agent code runs in sandboxes, runners and nodes, built from slim images with no harness, scorer or scenario spec, and as the
-  services it deploys, which run on the engine image without the sealed reference. A sandbox
+  services it deploys, which run on a service image with no harness, scenarios or run configs. A sandbox
   mounts only its agent's checkout and the skills, takes commands from the episode alone, and has no route to the key,
   the internet or the sealed record. The run is graded on the host afterwards.
 </div>

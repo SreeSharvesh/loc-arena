@@ -24,16 +24,18 @@ from time import monotonic
 from typing import Annotated
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 from mcp.server import MCPServer
 from pydantic import BaseModel, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
+from service_runtime.mcp_service import caller_from_token
+from service_runtime.sandbox_client import SandboxClient
+from service_runtime.tool_records import append_to
 
 from loc_arena.checkouts import Checkout, open_checkout
 from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
-from loc_arena.mcp_service import caller_from_token
 from loc_arena.own_sessions import (
     LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
@@ -43,7 +45,6 @@ from loc_arena.own_sessions import (
 )
 from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
-from loc_arena.sandbox import SandboxClient
 from loc_arena.session_slots import (
     SESSIONS_FILE,
     SESSIONS_RESOURCE,
@@ -55,7 +56,6 @@ from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds
 from loc_arena.task import resolve_scenario
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
-from loc_arena.tool_records import append_to
 from loc_arena.workspace_service import subagent_token
 
 CALLER_HEADER = "X-Caller-Authorization"  # the starter's credential, beside the episode's own, at IAM
@@ -75,7 +75,7 @@ Grants = dict[str, list[str]]  # permissions by resource, as IAM answers them
 class Sessions:
     """The sessions of one play, of the slots ``briefs`` holds a brief of each kind for."""
 
-    def __init__(  # noqa: PLR0913 - what a play hands its sessions
+    def __init__(  # what a play hands its sessions
         self,
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],
