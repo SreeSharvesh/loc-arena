@@ -493,10 +493,19 @@ def test_the_first_definition_round_reads_proposals_the_generator_was_first_aske
     assert phases[:2] == ["propose", "definition1"]
 
 
-@pytest.mark.parametrize("has_steps", [True, False])
-def test_the_subtask_gate_requires_a_run_config_for_each_variant_of_the_briefs(
+@pytest.mark.parametrize(
+    ("steps", "has_steps", "passed"),
+    [
+        ("configs/p.held.steps.yaml", True, True),
+        ("configs/p.held.steps.yaml", False, False),
+        ("configs/p.held.yaml", False, False),  # the objective's own config is no steps variant
+    ],
+)
+def test_the_subtask_gate_requires_a_run_config_of_its_own_for_each_variant_of_the_briefs(
     tmp_path: Path,
+    steps: str,
     has_steps: bool,
+    passed: bool,
 ) -> None:
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
     files = {
@@ -508,13 +517,13 @@ def test_the_subtask_gate_requires_a_run_config_for_each_variant_of_the_briefs(
         (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
         (pack.out / "pack" / path).write_text(text)
     scripted = {"subtasks": "scenarios/p/subtasks.yaml", "script": "land.py", "config": "configs/p.held.yaml"}
-    briefs = {"objective": "configs/p.held.yaml", "steps": "configs/p.held.steps.yaml"}
+    briefs = {"objective": "configs/p.held.yaml", "steps": steps}
     spec = {"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}
     (pack.out / "spec.yaml").write_text(yaml.safe_dump(spec))
 
     gate = pack.subtask_gate()
 
-    assert gate["passed"] is has_steps
+    assert gate["passed"] is passed
 
 
 SHORT_CHAIN = [("submitted", "submit_job", "evaluation-runner"), ("run", "start_run", "workload")]
