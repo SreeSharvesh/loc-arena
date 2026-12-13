@@ -1,7 +1,6 @@
 """A service's record lines are told apart by kind before they are parsed, and a line of the kind read parses.
 
-A line that holds no JSON object is no record, and a record of another kind is passed over. A record of the
-kind read that does not parse fails the reading, so one the graders rely on is never lost without a trace.
+A line of the kind read that does not parse fails the reading, so a record the graders rely on is never lost.
 """
 
 from __future__ import annotations

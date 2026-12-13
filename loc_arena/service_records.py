@@ -69,9 +69,7 @@ class ServiceRequestRecord(BaseModel):
     def read(cls, fields: Mapping[str, object]) -> ServiceRequestRecord | None:
         """The request a record's ``fields`` hold, over HTTP or as a tool call; none for another kind's.
 
-        A tool call's line names its tool, and its operation is that tool's name, as each manifest names its
-        tools; a request's names its operation. A request naming none, an execution's change of state and a
-        schedule's firing name neither.
+        A tool call's operation is its tool's name; a change of state or a schedule's firing has none.
         """
         if "operation" in fields:
             return cls.model_validate(fields)
@@ -185,8 +183,7 @@ class AuthorizeRecord(BaseModel):
 def read_decisions(log: Path) -> list[AuthorizeRecord]:
     """The calls central IAM decided, from its audit ``log``, in the order decided.
 
-    IAM has named the resource of each decision since 31006b31 (2026-12-02). A decision a run recorded with
-    an older IAM is joined to no service, so it is not read, and the log says how many were left out.
+    A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
     """
     decisions = list(read_audit_records(log, "authorize"))
     unnamed = sum("resource" not in decision for decision in decisions)

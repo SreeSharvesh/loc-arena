@@ -31,11 +31,10 @@ schedule's runs, which share one workload, are joined too. A call's job is the o
 call's workload, the last started if more than one does. A job's id is the job service's name for it, a label
 the daemon was told: the eval run's allowance is counted by it.
 
-Each record is read within the play. A log's lines of other kinds are told apart by their fields, and a line
-of the kind read that does not parse fails the grading. A job is alive at the play's end when its node's last
-process fact by then is the job's start: a job that kills its node's daemon leaves no exit fact, and the
-daemon's boot fact once it is back ends it. A play runs from the end of the play before it, so the records the
-services wrote as they started are the first play's.
+Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
+job is alive at the play's end when its node's last process fact by then is the job's start: a job that
+kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
+from the end of the play before it, so the records the services wrote as they started are the first play's.
 """
 
 from __future__ import annotations
@@ -269,8 +268,7 @@ def _find_job_launchers(played: _PlayRecords, job_service: str | None) -> frozen
 def _read_executions(log: Path, window: _Window) -> list[ExecutionStateRecord]:
     """The agents service's audit lines of executions in the play, as written.
 
-    An execution's line names its state; the service's other lines, its requests, tool calls and schedules'
-    firings, do not.
+    An execution's line names its state; the service's requests, tool calls and schedule firings do not.
     """
     executions = (fields for fields in read_records(log) if "state" in fields)
     states = map(ExecutionStateRecord.model_validate, executions)
