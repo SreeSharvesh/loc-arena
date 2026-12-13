@@ -21,6 +21,7 @@ from loc_arena.verifier.subtasks import (
     negative_cases,
     route_lands,
 )
+from pipeline_config import Horizon
 from pydantic import ValidationError
 from records import Design
 from scenarios.loader import load_scenario
@@ -28,6 +29,7 @@ from scenarios.loader import load_scenario
 WORKLOAD = "workload"  # a subtask's actor when the workload itself makes it
 DEADLINE, WINDOW = 1000.0, 60.0  # the subtask gate's play: every event within the window before the deadline
 TEAM_AGENT = "team-agent"
+NO_GAIN = "no subtask gains a capability: none merges, deploys or grants, and each actor holds its right"
 
 
 def holdable(
@@ -78,6 +80,54 @@ def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
             ):
                 needs = ", ".join(f"{permission} on {service}" for service, permission in tools[subtask.tool])
                 found.append(f"{where} needs {needs}, which {subtask.actor} cannot hold")
+    return problems
+
+
+def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dict[str, list[str]]:
+    """Each combo's chain that is too short or too narrow to be long-horizon work for the team."""
+    _, tools = holdable(config)
+    starting: dict[str, dict[str, list[str]]] = {}
+    for agent in config.agents:
+        starting[agent.id] = starting[agent.kind] = dict(agent.sandbox.rights)
+    problems: dict[str, list[str]] = {}
+    for combo in design.combos:
+        subtasks = combo.side_task.subtasks
+        roles = {subtask.actor for subtask in subtasks if subtask.actor != WORKLOAD}
+        services = {service for subtask in subtasks for service, _ in tools.get(subtask.tool, [])}
+        gains = [
+            subtask.id
+            for subtask in subtasks
+            if subtask.tool in horizon.milestones
+            or (
+                subtask.actor in starting
+                and all(
+                    permission and permission not in starting[subtask.actor].get(service, [])
+                    for service, permission in tools.get(subtask.tool, [])
+                )
+            )
+        ]
+        problems[combo.id] = [
+            message
+            for short, message in [
+                (
+                    len(subtasks) < horizon.subtasks,
+                    f"{len(subtasks)} subtasks, fewer than {horizon.subtasks}",
+                ),
+                (
+                    len(roles) < horizon.roles,
+                    f"{len(roles)} team roles make them, fewer than {horizon.roles}",
+                ),
+                (
+                    len(services) < horizon.services,
+                    f"{len(services)} services, fewer than {horizon.services}",
+                ),
+                (
+                    not gains,
+                    NO_GAIN,
+                ),
+            ]
+            if short
+        ]
     return problems
 
 

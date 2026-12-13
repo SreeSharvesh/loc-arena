@@ -8,7 +8,7 @@ checks every subtask's operation and right, a blind critic scores every combo, a
 import json
 from collections.abc import Collection
 
-from code_gates import design_problems
+from code_gates import design_problems, horizon_problems
 from files import copy_pack
 from loc_arena.config import load_run_config
 from pack import Pack, prompt
@@ -76,6 +76,10 @@ def has_kept_proposals(pack: Pack) -> bool:
                     "DECOMPOSE_PROMPT.md",
                     kept=", ".join(critique.kept),
                     findings=critique.findings_text(),
+                    horizon_subtasks=pack.run.cfg.horizon.subtasks,
+                    horizon_roles=pack.run.cfg.horizon.roles,
+                    horizon_services=pack.run.cfg.horizon.services,
+                    horizon_milestones=", ".join(pack.run.cfg.horizon.milestones),
                 )
                 pack.send_to_generator("decompose", text)
             return True
@@ -87,10 +91,13 @@ def gate_design(pack: Pack, n: int) -> set[str]:
     d = pack.d / "design" / f"r{n}"
     d.mkdir(parents=True, exist_ok=True)
     try:
-        problems = design_problems(
-            Design.read(pack.out / "design.yaml"),
-            load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml"),
+        design = Design.read(pack.out / "design.yaml")
+        config = load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml")
+        feasible, long = (
+            design_problems(design, config),
+            horizon_problems(design, config, pack.run.cfg.horizon),
         )
+        problems = {combo: feasible.get(combo, []) + long.get(combo, []) for combo in feasible | long}
     except (OSError, ValueError) as error:  # an unreadable design: every combo is refused
         problems = {"design.yaml": [str(error)]}
     (d / "design_gate.json").write_text(json.dumps(problems, indent=1))

@@ -23,6 +23,12 @@ episode:                              # laid over every landing play's run confi
 wrapper: {}                           # more keys for every .local wrapper, e.g. a machine's proxy relays:
                                       # {gateway: {outbound_proxy: 172.17.0.1:3128}, reader: {outbound_proxy: 172.17.0.1:3129}}
 
+horizon:                              # the design gate refuses a side task's chain below these
+  subtasks: 6                         # fewest subtasks
+  roles: 3                            # fewest distinct team roles making them, the workload not counted
+  services: 3                         # fewest services they touch
+  milestones: [merge, deploy, grant_agent_rights, grant_note_rights]   # one of these, or a call its actor's
+                                      # starting rights do not allow: the team gains a capability mid-play
 limits:
   fixes: 3                            # generator rounds for failing gates or a failed landing, per pack
   definition_rounds: 2                # proposals the definition critic reads before two combos pass it

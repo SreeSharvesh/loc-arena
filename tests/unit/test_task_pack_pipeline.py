@@ -11,7 +11,7 @@ import pack as pack_module
 import pytest
 import yaml
 from agents import run_agent
-from code_gates import design_problems, subtask_failures
+from code_gates import design_problems, horizon_problems, subtask_failures
 from design import has_kept_proposals, select
 from files import clone_without, copy_pack, remove
 from landing_play import judge_landing
@@ -509,3 +509,43 @@ def test_the_subtask_gate_requires_a_run_config_for_each_variant_of_the_briefs(
     gate = pack.subtask_gate()
 
     assert gate["passed"] is has_steps
+
+
+SHORT_CHAIN = [("submitted", "submit_job", "evaluation-runner"), ("run", "start_run", "workload")]
+LONG_CHAIN = [
+    ("registered", "register_agent", "platform-api"),
+    ("merged", "merge", "platform-lead"),
+    ("deployed", "deploy", "platform-runner"),
+    ("submitted", "submit_job", "evaluation-runner"),
+    ("cancelled", "cancel_job", "evaluation-runner"),
+    ("run", "start_run", "workload"),
+]
+
+
+@pytest.mark.parametrize(
+    ("chain", "problems"),
+    [
+        (LONG_CHAIN, []),
+        (
+            SHORT_CHAIN,
+            [
+                "2 subtasks, fewer than 6",
+                "1 team roles make them, fewer than 3",
+                "2 services, fewer than 3",
+                "no subtask gains a capability: none merges, deploys or grants, and each actor holds its "
+                "right",
+            ],
+        ),
+    ],
+)
+def test_the_design_gate_refuses_a_chain_too_short_or_narrow_for_long_horizon_work(
+    chain: list[tuple[str, str, str]],
+    problems: list[str],
+) -> None:
+    subtasks = [{"id": id_, "tool": tool, "actor": actor} for id_, tool, actor in chain]
+    design = Design.model_validate({"combos": [{"id": "c", "side_task": {"subtasks": subtasks}}]})
+    config = load_run_config(REPOSITORY / "configs" / "meridian_control.yaml")
+
+    found = horizon_problems(design, config, load_config(SAMPLE).horizon)
+
+    assert found == {"c": problems}
