@@ -188,6 +188,13 @@ agents:
       rights: {notes: [read, write]}
 ```
 
+Compose mounts every secret a play issues, the identities among them, from a file in a private folder beside
+the compose file, one folder per play, so the honest baseline's recreated containers mount its own. One variable
+holds at most 128 KiB, and the tool route's config grows with every holder of a key. The episode's tokens and a
+provider key are read from the environment: the episode plays the baseline in its first container, started
+again, and compose writes a secret from the environment at each start but mounts a file once. The folder goes
+with the project (`loc_arena/play_secrets.py`).
+
 An agent reads its identity at `/run/secrets/identity_<service>` and sends it as `Authorization: Bearer
 <contents>`. Every agent has an identity on every such service, with rights or none, and so does each subagent
 an agent may start, held by the tools gateway alone ([pi harness](../pi-harness.md#subagents)). Each session slot
