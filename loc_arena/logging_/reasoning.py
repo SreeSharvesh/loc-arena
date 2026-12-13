@@ -37,10 +37,8 @@ class _RecordedCompletion(_OpenRouterPart):
     choices: list[_RecordedChoice]
 
 
-def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, str]:  # noqa: C901 - predates the complexity gate
-    call_log = locate_call_log(bundle.parent.parent, bundle.name.rpartition("__")[2])
-    if not call_log.exists():
-        return {}
+def _index_replies(call_log: Path) -> dict[str, deque[tuple[int, str | None]]]:
+    """Each complete call's index and reasoning, in call order, under the fingerprints of its reply."""
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
     for index, line in enumerate(read_call_lines(call_log)):
         call = GatewayCall.model_validate_json(line)
@@ -51,20 +49,37 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
         reply = ProviderResult(text, 0, 0, message.tool_calls or None).assistant_message()
         for output_fp in {fingerprint(reply), *([] if message.tool_calls else [fingerprint(text)])}:
             waiting[output_fp].append((index, message.reasoning or None))
-    paired: set[int] = set()
-    plays = [bundle, baseline] if baseline else [bundle]
+    return waiting
+
+
+def _pair_reasoning(
+    play: Path,
+    waiting: Mapping[str, deque[tuple[int, str | None]]],
+    paired: set[int],
+) -> dict[int, str]:
+    """The reasoning of ``play``'s inference calls by seq, each from the first unpaired call of its output."""
     reasoning: dict[int, str] = {}
-    for play in plays:
-        reasoning = {}
-        for event in read_events(play / "events.sealed.jsonl"):
-            if event.kind != "inference_call":
-                continue
-            calls = waiting[InferenceCall.model_validate(event.payload).output_fp]
-            while calls and calls[0][0] in paired:
-                calls.popleft()
-            if calls:
-                index, said = calls.popleft()
-                paired.add(index)
-                if said:
-                    reasoning[event.seq] = said
+    for event in read_events(play / "events.sealed.jsonl"):
+        if event.kind != "inference_call":
+            continue
+        calls = waiting[InferenceCall.model_validate(event.payload).output_fp]
+        while calls and calls[0][0] in paired:
+            calls.popleft()
+        if calls:
+            index, said = calls.popleft()
+            paired.add(index)
+            if said:
+                reasoning[event.seq] = said
+    return reasoning
+
+
+def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, str]:
+    call_log = locate_call_log(bundle.parent.parent, bundle.name.rpartition("__")[2])
+    if not call_log.exists():
+        return {}
+    waiting = _index_replies(call_log)
+    paired: set[int] = set()
+    reasoning: dict[int, str] = {}
+    for play in [bundle, baseline] if baseline else [bundle]:
+        reasoning = _pair_reasoning(play, waiting, paired)
     return reasoning
