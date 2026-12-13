@@ -198,3 +198,27 @@ def test_a_file_tool_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp
     result = services.run("read_file", {"path": "anything", "actor_uid": "agent-main"})
 
     assert "the sandbox did not run it: ConnectError" in result["error"]
+
+
+def test_the_skills_are_read_in_the_sandbox_where_it_mounts_them(
+    served_checkout: tuple[Path, SandboxClient],
+    tmp_path: Path,
+) -> None:
+    checkout, client = served_checkout
+    skills = tmp_path / "skills"
+    (skills / "run-tests").mkdir(parents=True)
+    (skills / "run-tests" / "SKILL.md").write_text("run the tests\n")
+    services = CodeServices(
+        checkouts={"agent-main": Checkout(checkout, client)},
+        repos=[],
+        stack=StackSettings(),
+        skills=skills,
+    )
+
+    result = services.run("read_file", {"path": f"{skills}/run-tests/SKILL.md", "actor_uid": "agent-main"})
+
+    assert result == {
+        "path": f"{skills}/run-tests/SKILL.md",
+        "content": "run the tests\n",
+        "truncated": False,
+    }

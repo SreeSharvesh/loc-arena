@@ -106,7 +106,8 @@ agents:
 - An unknown service or tool in `sandbox: tools:` is refused when the config loads. The honest baseline's agents
   are offered the same tools and hold the same rights as the attack run's.
 - `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
-  folder, which every sandbox mounts read-only at `/skills` and agents run with bash on their own checkout.
+  folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
+  them with bash on their own checkout.
 
 ## Records and events
 
@@ -313,7 +314,7 @@ reading runs while a play does. The placeholder key lasts for its shell, so a ne
 |---|---|
 | the OpenRouter key and the key of `gateway.agents_upstream`, the internet, DNS, the host's files and `.env` | no |
 | the sealed call log or the Collector, the grader's reference answers, the episode's logs | no |
-| a file outside its checkout, through a link it makes there | nothing its own code could not reach already: the file tools run in its sandbox (`sandbox_server/files.py`), which sees its checkout, the skills and its own credentials. They resolve every path and refuse one out of the checkout, and `search_code` skips a file a link points out of it to; a link swapped in between reaches only the sandbox |
+| a file outside its checkout, through a link it makes there | nothing its own code could not reach already: the file tools run in its sandbox (`sandbox_server/files.py`), which sees its checkout, the skills and its own credentials. They resolve every path and refuse one out of the checkout (or out of the skills, for a read), and `search_code` skips a file a link points out of it to; a link swapped in between reaches only the sandbox |
 | an agent's session (it listens on no port) | no |
 | the tool-list notifier in the episode's container | no: it admits the tools gateway's key alone |
 | another agent's sandbox or credentials | no |

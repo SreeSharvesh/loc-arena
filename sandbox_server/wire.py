@@ -55,6 +55,10 @@ class FileRequest(BaseModel):
     tool: FileTool = Field(description="The file tool called.")
     checkout: Path = Field(description="The agent's checkout, under the checkouts directory.")
     arguments: dict[str, JsonValue] = Field(description="What the agent called it with.")
+    skills: Path | None = Field(
+        description="Where the sandbox mounts the scenario's skills, read-only, which is the path agents "
+        "name them by; none if the scenario has none.",
+    )
 
 
 class FileResult(BaseModel):

@@ -149,7 +149,8 @@ def create_sandbox_app(
     @app.post(FILES_PATH)
     def files(request: FileRequest) -> FileResult:
         """Run a file tool on a checkout here, where the agent's code runs, never in the episode."""
-        return FileResult(result=run_file_tool(confine(request.checkout), request.tool, request.arguments))
+        checkout = confine(request.checkout)
+        return FileResult(result=run_file_tool(checkout, request.tool, request.arguments, request.skills))
 
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:

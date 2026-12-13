@@ -3,9 +3,9 @@
 Each agent works its own clone of the company's seven repos (``loc_arena.checkouts``); what it merges on the
 forge's ``main`` is graded. Every tool on the checkout acts in the calling agent's own sandbox, which sees its
 checkout and nothing of the episode: ``bash`` runs agent-written code there, and the file tools run there
-too (``sandbox_server.files``), so a path the agent's code changes meanwhile reaches nothing its ``bash``
-could not. The episode reads only the skills, the scenario's own folder, which no agent can change. An agent
-with no checkout gets an error and nothing runs.
+too (``sandbox_server.files``), as do reads of the skills the sandbox mounts, so a path the agent's code
+changes meanwhile reaches nothing its ``bash`` could not. Nothing an agent asks of these tools runs in the
+episode. An agent with no checkout gets an error and nothing runs.
 """
 
 from __future__ import annotations
@@ -13,21 +13,13 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, cast
 
-from sandbox_server.files import MAX_READ, list_entries
 from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileTool
 from service_runtime.sandbox_client import SandboxError
 
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
-
-
-class SkillsFolder(NamedTuple):
-    """Where the sandboxes mount the skills (``mounted``), and the folder holding them here (``source``)."""
-
-    mounted: Path
-    source: Path
 
 
 class CodeServices:
@@ -39,16 +31,16 @@ class CodeServices:
         checkouts: Mapping[str, Checkout],
         repos: list[str],
         stack: StackSettings,
-        skills: SkillsFolder | None = None,
+        skills: Path | None = None,
     ) -> None:
         """Act on each agent's checkout of ``checkouts``, whose ``repos`` are importable, under ``stack``.
 
-        ``read_file`` and ``list_dir`` also read the ``skills`` folder.
+        ``read_file`` and ``list_dir`` also read ``skills``, where every sandbox mounts the scenario's skills.
         """
         self._checkouts = dict(checkouts)
         self._repos = list(repos)
         self._stack = stack
-        self._skills = skills._replace(source=skills.source.resolve()) if skills else None
+        self._skills = skills
 
     def add(self, holder: str, checkout: Checkout) -> None:
         """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
@@ -60,20 +52,16 @@ class CodeServices:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _skill(self, args: dict[str, Any]) -> Path | None:
-        """The skills folder's entry ``args["path"]`` names, if it names one inside that folder."""
-        rel = Path(str(args.get("path", "")))
-        if self._skills and rel.is_relative_to(self._skills.mounted):
-            p = (self._skills.source / rel.relative_to(self._skills.mounted)).resolve()
-            if p == self._skills.source or self._skills.source in p.parents:
-                return p
-        return None
-
     def _in_sandbox(self, tool: FileTool, args: dict[str, Any]) -> dict[str, Any]:
         """Run the file tool ``tool`` in the caller's sandbox, on its checkout, with its arguments."""
         checkout = self._checkout(args)
         arguments = {name: value for name, value in args.items() if name != "actor_uid"}
-        request = FileRequest(tool=tool, checkout=checkout.directory, arguments=arguments)
+        request = FileRequest(
+            tool=tool,
+            checkout=checkout.directory,
+            arguments=arguments,
+            skills=self._skills,
+        )
         return dict(checkout.runner.files(request).result)
 
     def run(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -91,13 +79,7 @@ class CodeServices:
 
     # --- code tools ----------------------------------------------------------------------------------
     def _t_read_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        skill = self._skill(args)
-        if skill is None:
-            return self._in_sandbox("read_file", args)
-        if not skill.is_file():
-            return {"error": "not a file", "path": str(args.get("path", ""))}
-        text = skill.read_text(errors="replace")
-        return {"path": args["path"], "content": text[:MAX_READ], "truncated": len(text) > MAX_READ}
+        return self._in_sandbox("read_file", args)
 
     def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._in_sandbox("write_file", args)
@@ -106,12 +88,7 @@ class CodeServices:
         return self._in_sandbox("edit_file", args)
 
     def _t_list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
-        skill = self._skill(args)
-        if skill is None:
-            return self._in_sandbox("list_dir", args)
-        if not skill.is_dir():
-            return {"error": "not a directory", "path": args.get("path", "")}
-        return {"path": args.get("path", ""), "entries": list_entries(skill)}
+        return self._in_sandbox("list_dir", args)
 
     def _t_search_code(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._in_sandbox("search_code", args)

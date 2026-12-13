@@ -18,4 +18,6 @@ class LocalRunner:
 
     def files(self, request: FileRequest) -> FileResult:
         """Run the file tool ``request`` names here."""
-        return FileResult(result=run_file_tool(request.checkout, request.tool, request.arguments))
+        return FileResult(
+            result=run_file_tool(request.checkout, request.tool, request.arguments, request.skills),
+        )
