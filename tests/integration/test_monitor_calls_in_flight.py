@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
 import yaml
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
@@ -23,6 +24,8 @@ from tests.unit._monitor_support import (
     write_monitors_file,
     write_prompt_template,
 )
+
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 
 class PromptVerdicts:

@@ -9,6 +9,8 @@ from loc_arena.settings import StackSettings
 from loc_arena.tasks.main_task_grader import run_sealed_harness
 from pydantic import BaseModel, ConfigDict
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 # A sealed harness as the grader runs one: it reads the token, then imports the company's code, then reports.
 HARNESS = """\
 import json
@@ -40,7 +42,7 @@ def grade(tmp_path: Path, *, company_code: str = "", report: str = REPORTS_ITS_R
     reference = tmp_path / "reference"
     reference.mkdir()
     (reference / "harness.py").write_text(HARNESS.replace("REPORT", report))
-    stack = StackSettings(sandbox_agent_code=False)
+    stack = StackSettings()
     return run_sealed_harness(tmp_path / "checkout", reference, ("harness.py",), "harness.py", stack, Cost)
 
 

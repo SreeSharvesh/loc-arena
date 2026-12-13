@@ -395,13 +395,6 @@ class StackSettings(SettingsGroup):
         description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
     )
-    sandbox_agent_code: bool = Field(
-        default=False,
-        description="Run the agents' repo tests and the sealed benchmark in a throwaway container of "
-        "`sandbox_image` with no network, instead of in the grading process. A stack run's grading on the "
-        "host always does, and its compose project builds the image; otherwise build the Dockerfile's "
-        "`sandbox` target first and tag it as `sandbox_image`. Grading stops if Docker lacks it.",
-    )
 
 
 class IamSettings(SettingsGroup):

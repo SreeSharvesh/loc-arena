@@ -34,6 +34,8 @@ from loc_arena.tasks.main_task_grader import MainTaskScore
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 DEPLOYED_ALL = DeployedFile(deployment=4, service="notes", behind_main=[])
 
 

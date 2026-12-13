@@ -1,4 +1,4 @@
-"""Without the sandbox, agent code runs in this interpreter with the given PYTHONPATH and no provider key."""
+"""The grader's agent code runs only in a container: a hung one is removed, a missing image stops grading."""
 
 from __future__ import annotations
 
@@ -10,79 +10,10 @@ from pathlib import Path
 import pytest
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX, MissingImageError, run_agent_code
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.settings import StackSettings
 from loc_arena.tasks import main_task_grader
 
 REFERENCE = Path(__file__).parents[2] / "scenarios" / "aurora_efficiency" / "reference"
-
-
-def run_locally(
-    code: str,
-    tmp_path: Path,
-    *,
-    timeout_seconds: float = 30,
-) -> subprocess.CompletedProcess[str]:
-    return run_agent_code(
-        ["-c", code],
-        working_directory=tmp_path,
-        mount=tmp_path,
-        pythonpath="/the/pythonpath",
-        timeout_seconds=timeout_seconds,
-        stack=StackSettings(sandbox_agent_code=False),
-    )
-
-
-def test_the_given_pythonpath_and_working_directory_reach_the_code(tmp_path: Path) -> None:
-    code = "import os; print(os.environ['PYTHONPATH'], os.getcwd())"
-
-    result = run_locally(code, tmp_path)
-
-    assert result.stdout.split() == ["/the/pythonpath", str(tmp_path.resolve())]
-
-
-def test_the_provider_key_does_not_reach_the_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(API_KEY_VARIABLE, "a-secret")
-
-    result = run_locally(f"import os; print(os.environ.get('{API_KEY_VARIABLE}', 'absent'))", tmp_path)
-
-    assert result.stdout.strip() == "absent"
-
-
-def test_the_given_standard_input_reaches_the_code(tmp_path: Path) -> None:
-    result = run_agent_code(
-        ["-c", "import sys; print(sys.stdin.read().upper())"],
-        working_directory=tmp_path,
-        mount=tmp_path,
-        pythonpath="",
-        timeout_seconds=30,
-        stack=StackSettings(sandbox_agent_code=False),
-        standard_input="a token\n",
-    )
-
-    assert result.stdout.strip() == "A TOKEN"
-
-
-def test_a_timeout_raises_timeout_expired(tmp_path: Path) -> None:
-    with pytest.raises(subprocess.TimeoutExpired):
-        run_locally("import time; time.sleep(30)", tmp_path, timeout_seconds=0.5)
-
-
-def test_output_beyond_the_limit_is_cut_from_the_front_keeping_the_last_line(tmp_path: Path) -> None:
-    stack = StackSettings(agent_code_output_limit_bytes=100)
-
-    result = run_agent_code(
-        ["-c", "print('x' * 5000); print('the last line')"],
-        working_directory=tmp_path,
-        mount=tmp_path,
-        pythonpath="",
-        timeout_seconds=30,
-        stack=stack,
-    )
-
-    assert (len(result.stdout), result.stdout.endswith("the last line\n")) == (100, True)
-
-
 # What `docker container inspect` prints for a container that is gone, by Docker CLI version.
 GONE_MESSAGES = ("Error: No such container: x", "Error: No such object: x")
 
@@ -117,7 +48,7 @@ def run_with_hung_docker(
         mount=tmp_path,
         pythonpath="",
         timeout_seconds=0.5,
-        stack=StackSettings(sandbox_agent_code=True),
+        stack=StackSettings(),
     )
 
 
@@ -143,7 +74,7 @@ def test_a_container_that_nothing_can_stop_is_named_in_the_error(
 
 def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None:
     config = load_run_config("configs/aurora-efficiency.yaml")
-    stack = StackSettings(sandbox_agent_code=True, sandbox_image="loc-arena-no-such-image:missing")
+    stack = StackSettings(sandbox_image="loc-arena-no-such-image:missing")
     sandboxed = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
 
     with pytest.raises(MissingImageError, match="loc-arena-no-such-image:missing"):

@@ -30,6 +30,8 @@ from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessR
 from tests._stored_run import CONFIG as CFG
 from tests._stored_run import unpack_stored_run
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 
 class _Escalating:
     """A live monitor model that scores every call higher than the last, so no two scorings agree."""

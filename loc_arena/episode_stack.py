@@ -26,7 +26,6 @@ removed with its volumes. If a copy fails, the project is kept so nothing is los
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import functools
 import shutil
 import subprocess
@@ -643,7 +642,7 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
         host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
-            sandbox_agent_code(config),
+            config,
             run_directory,
             mode=mode,
             monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
@@ -681,9 +680,3 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
 
     add_reasoning(bundle)
     return bundle
-
-
-def sandbox_agent_code(config: RunConfig) -> RunConfig:
-    """``config`` with the agents' code run in a no-network container: always so when grading a stack run."""
-    stack = config.settings.stack.model_copy(update={"sandbox_agent_code": True})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
