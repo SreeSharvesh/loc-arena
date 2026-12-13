@@ -296,7 +296,7 @@ class OpenRouterProvider:
         except httpx2.HTTPStatusError as error:
             if error.response.status_code in _MISCONFIGURED:
                 raise
-            raise ProviderError(f"{model}: {error}") from error
+            raise ProviderError(f"{model}: {error}\n{error.response.text}") from error
         except (httpx2.HTTPError, ValidationError) as error:
             raise ProviderError(f"{model}: {error}") from error
         choice = completion.choices[0]
