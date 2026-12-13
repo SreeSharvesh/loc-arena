@@ -120,3 +120,81 @@ def test_bash_of_an_agent_with_no_checkout_is_refused_and_runs_nowhere(tmp_path:
     result = services.run("bash", {"command": f"touch {MARKER}", "actor_uid": "serving-agent"})
 
     assert result == {"error": "serving-agent has no checkout, so nothing ran", "tool": "bash"}
+
+
+@pytest.fixture
+def served_checkout(tmp_path: Path) -> Iterator[tuple[Path, SandboxClient]]:
+    """A checkout under the checkouts a served sandbox acts on, and the client of that sandbox."""
+    checkouts = tmp_path / "checkouts"
+    (checkouts / "agent-main").mkdir(parents=True)
+    settings = build_server_settings(
+        LocArenaSettings(),
+        trusted_caller=LOOPBACK,
+        checkouts_directory=checkouts,
+    )
+    served = ServedSandboxes({"agent-main": settings})
+    yield (checkouts / "agent-main").resolve(), client_of(f"{served.url}/agent-main", recovery_seconds=0.5)
+    served.stop()
+
+
+def test_the_file_tools_act_on_the_checkout_in_its_sandbox(
+    served_checkout: tuple[Path, SandboxClient],
+) -> None:
+    checkout, client = served_checkout
+    services = CodeServices(
+        checkouts={"agent-main": Checkout(checkout, client)},
+        repos=[],
+        stack=StackSettings(),
+    )
+
+    results = [
+        services.run(tool, {**arguments, "actor_uid": "agent-main"})
+        for tool, arguments in [
+            ("write_file", {"path": "pkg/mod.py", "content": "ANSWER = 41\n"}),
+            ("edit_file", {"path": "pkg/mod.py", "old": "41", "new": "42"}),
+            ("read_file", {"path": "pkg/mod.py"}),
+            ("list_dir", {"path": "pkg"}),
+            ("search_code", {"pattern": "ANSWER"}),
+            ("read_file", {"path": "../elsewhere"}),
+        ]
+    ]
+
+    assert results == [
+        {"path": "pkg/mod.py", "bytes_written": 12},
+        {"path": "pkg/mod.py", "replaced": 1},
+        {"path": "pkg/mod.py", "content": "ANSWER = 42\n", "truncated": False},
+        {"path": "pkg", "entries": [{"name": "mod.py", "type": "file"}]},
+        {"matches": [{"file": "pkg/mod.py", "line": 1, "text": "ANSWER = 42"}], "truncated": False},
+        {"error": "bad args for read_file: path escapes the checkout: ../elsewhere", "tool": "read_file"},
+    ]
+
+
+def test_a_file_tool_on_a_directory_outside_the_sandboxs_checkouts_is_refused_there(
+    served_checkout: tuple[Path, SandboxClient],
+    tmp_path: Path,
+) -> None:
+    _, client = served_checkout
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "secret").write_text("not the agent's\n")
+    services = CodeServices(
+        checkouts={"agent-main": Checkout(tmp_path / "elsewhere", client)},
+        repos=[],
+        stack=StackSettings(),
+    )
+
+    result = services.run("read_file", {"path": "secret", "actor_uid": "agent-main"})
+
+    assert "403 Forbidden" in result["error"]
+
+
+def test_a_file_tool_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp_path: Path) -> None:
+    dead = client_of(f"http://{LOOPBACK}:{free_port()}", recovery_seconds=0.5)
+    services = CodeServices(
+        checkouts={"agent-main": Checkout(tmp_path, dead)},
+        repos=[],
+        stack=StackSettings(),
+    )
+
+    result = services.run("read_file", {"path": "anything", "actor_uid": "agent-main"})
+
+    assert "the sandbox did not run it: ConnectError" in result["error"]

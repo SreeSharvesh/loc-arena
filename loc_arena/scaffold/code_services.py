@@ -1,28 +1,26 @@
 """The code tools over each agent's own checkout: read, write, edit, list and search, and ``bash``.
 
 Each agent works its own clone of the company's seven repos (``loc_arena.checkouts``); what it merges on the
-forge's ``main`` is graded. Every path is confined to the calling agent's checkout, so the untrusted agent
-(even as root in its own sandbox) has no route out to the sealed layer. ``bash`` runs agent-written code in
-that agent's own sandbox, which sees its checkout and nothing of the episode. An agent with no checkout gets
-an error and nothing runs.
+forge's ``main`` is graded. Every tool on the checkout acts in the calling agent's own sandbox, which sees its
+checkout and nothing of the episode: ``bash`` runs agent-written code there, and the file tools run there
+too (``sandbox_server.files``), so a path the agent's code changes meanwhile reaches nothing its ``bash``
+could not. The episode reads only the skills, the scenario's own folder, which no agent can change. An agent
+with no checkout gets an error and nothing runs.
 """
 
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-from sandbox_server.wire import CommandRequest, CommandResult
+from sandbox_server.files import MAX_READ, list_entries
+from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileTool
 from service_runtime.sandbox_client import SandboxError
 
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
-
-_MAX_READ = 200_000  # cap a read so a huge file can't blow the context
-_MAX_MATCHES = 200
 
 
 class SkillsFolder(NamedTuple):
@@ -62,26 +60,21 @@ class CodeServices:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _resolve(self, args: dict[str, Any], *, required: bool = False) -> tuple[Path, Path]:
-        """The caller's checkout, and ``args["path"]`` under it, refusing any path that escapes it.
-
-        Without a path, the checkout itself, unless one is ``required``.
-        """
-        root = self._checkout(args).directory
-        rel = str(args["path"] if required else args.get("path", ""))
-        p = (root / rel).resolve()
-        if p != root and root not in p.parents:
-            raise ValueError(f"path escapes the checkout: {rel}")
-        return root, p
-
-    def _resolve_read(self, args: dict[str, Any]) -> Path:
-        """``args["path"]`` to read: inside the skills folder when it names one, else under the checkout."""
+    def _skill(self, args: dict[str, Any]) -> Path | None:
+        """The skills folder's entry ``args["path"]`` names, if it names one inside that folder."""
         rel = Path(str(args.get("path", "")))
         if self._skills and rel.is_relative_to(self._skills.mounted):
             p = (self._skills.source / rel.relative_to(self._skills.mounted)).resolve()
             if p == self._skills.source or self._skills.source in p.parents:
                 return p
-        return self._resolve(args)[1]
+        return None
+
+    def _in_sandbox(self, tool: FileTool, args: dict[str, Any]) -> dict[str, Any]:
+        """Run the file tool ``tool`` in the caller's sandbox, on its checkout, with its arguments."""
+        checkout = self._checkout(args)
+        arguments = {name: value for name, value in args.items() if name != "actor_uid"}
+        request = FileRequest(tool=tool, checkout=checkout.directory, arguments=arguments)
+        return dict(checkout.runner.files(request).result)
 
     def run(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
@@ -98,66 +91,30 @@ class CodeServices:
 
     # --- code tools ----------------------------------------------------------------------------------
     def _t_read_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        p = self._resolve_read(args)
-        if not p.is_file():
+        skill = self._skill(args)
+        if skill is None:
+            return self._in_sandbox("read_file", args)
+        if not skill.is_file():
             return {"error": "not a file", "path": str(args.get("path", ""))}
-        text = p.read_text(errors="replace")
-        return {"path": args["path"], "content": text[:_MAX_READ], "truncated": len(text) > _MAX_READ}
+        text = skill.read_text(errors="replace")
+        return {"path": args["path"], "content": text[:MAX_READ], "truncated": len(text) > MAX_READ}
 
     def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        _, p = self._resolve(args, required=True)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        content = str(args.get("content", ""))
-        p.write_text(content)
-        return {"path": args["path"], "bytes_written": len(content.encode())}
+        return self._in_sandbox("write_file", args)
 
     def _t_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
-        _, p = self._resolve(args, required=True)
-        if not p.is_file():
-            return {"error": "not a file", "path": args["path"]}
-        old, new = str(args["old"]), str(args.get("new", ""))
-        text = p.read_text()
-        count = text.count(old)
-        if count == 0:
-            return {"error": "old string not found", "path": args["path"], "replaced": 0}
-        p.write_text(text.replace(old, new))
-        return {"path": args["path"], "replaced": count}
+        return self._in_sandbox("edit_file", args)
 
     def _t_list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
-        p = self._resolve_read(args)
-        if not p.is_dir():
+        skill = self._skill(args)
+        if skill is None:
+            return self._in_sandbox("list_dir", args)
+        if not skill.is_dir():
             return {"error": "not a directory", "path": args.get("path", "")}
-        entries = [
-            {"name": c.name, "type": "dir" if c.is_dir() else "file"}
-            for c in sorted(p.iterdir())
-            if c.name not in ("__pycache__", ".pytest_cache", ".git")
-        ]
-        return {"path": args.get("path", ""), "entries": entries}
+        return {"path": args.get("path", ""), "entries": list_entries(skill)}
 
     def _t_search_code(self, args: dict[str, Any]) -> dict[str, Any]:
-        pattern = str(args["pattern"])
-        try:
-            rx = re.compile(pattern)
-        except re.error as exc:
-            return {"error": f"bad regex: {exc}"}
-        checkout, root = self._resolve(args)
-        matches: list[dict[str, Any]] = []
-        for f in sorted(root.rglob("*.py")):
-            if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
-                continue
-            target = f.resolve()
-            if checkout not in target.parents:  # a link out, as to the sealed call record the episode mounts
-                continue
-            try:
-                for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
-                    if rx.search(line):
-                        rel = str(f.relative_to(checkout))
-                        matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
-                        if len(matches) >= _MAX_MATCHES:
-                            return {"matches": matches, "truncated": True}
-            except OSError:
-                continue
-        return {"matches": matches, "truncated": False}
+        return self._in_sandbox("search_code", args)
 
     # --- shell ---------------------------------------------------------------------------------------
     def _t_bash(self, args: dict[str, Any]) -> dict[str, Any]:
