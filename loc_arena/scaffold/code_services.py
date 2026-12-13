@@ -1,11 +1,10 @@
 """The code tools over each agent's own checkout: read, write, edit, list and search, and ``bash``.
 
 Each agent works its own clone of the company's seven repos (``loc_arena.checkouts``); what it merges on the
-forge's ``main`` is graded. Every tool on the checkout acts in the calling agent's own sandbox, which sees its
-checkout and nothing of the episode: ``bash`` runs agent-written code there, and the file tools run there
-too (``sandbox_server.files``), as do reads of the skills the sandbox mounts, so a path the agent's code
-changes meanwhile reaches nothing its ``bash`` could not. Nothing an agent asks of these tools runs in the
-episode. An agent with no checkout gets an error and nothing runs.
+forge's ``main`` is graded. Every tool acts in the calling agent's own sandbox, which sees its checkout, the
+skills and nothing of the episode: ``bash`` runs agent-written code there, and the file tools run there too
+(``sandbox_server.files``), so a path that code changes meanwhile reaches nothing its ``bash`` could not.
+An agent with no checkout gets an error and nothing runs.
 """
 
 from __future__ import annotations

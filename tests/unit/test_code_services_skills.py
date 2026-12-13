@@ -1,9 +1,7 @@
 """The read-only file tools reach the skills folder the brief points agents at; writes stay in the checkout.
 
-A stack run's brief tells agents to read each skill's SKILL.md in the folder their sandbox mounts, so
-``read_file`` and ``list_dir`` read that folder too, there, and nothing outside it. ``search_code`` reads the
-checkout alone, never a file a link in it points out to, such as the sealed call record the episode mounts.
-Here the skills are a folder of the test's, named by its path as a sandbox's are by theirs (``{skills}``).
+The brief has agents read each skill's SKILL.md where their sandbox mounts the skills, here a test folder
+(``{skills}``). ``search_code`` reads the checkout alone, never a file a link in it points out to.
 """
 
 from __future__ import annotations

@@ -1,10 +1,6 @@
 """The file tools, run in an agent's sandbox on its checkout: read, write, edit, list and search.
 
-They act where the agent's own code runs, so a path that code changes at any moment, as a directory swapped
-for a link, reaches nothing the agent's ``bash`` could not: the sandbox sees its checkout, the skills and its
-own credentials, and nothing of the episode. A path is still confined to the checkout, or for ``read_file``
-and ``list_dir`` to the skills the sandbox mounts read-only, so each tool means the same as it did when the
-episode ran it.
+Run where the agent's code runs, a path that code swaps for a link reaches nothing its ``bash`` could not.
 """
 
 from __future__ import annotations

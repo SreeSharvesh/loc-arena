@@ -1,7 +1,6 @@
 """The file tools act in the agent's sandbox: the episode sends every call there, and opens nothing itself.
 
-Agent code can change its checkout at any moment, as by swapping a directory for a link. A tool run in the
-sandbox reaches no more than that code already can; one run in the episode would reach the episode's secrets.
+A tool run in the episode would reach its secrets through a link the agent's code swaps into the checkout.
 """
 
 from __future__ import annotations
