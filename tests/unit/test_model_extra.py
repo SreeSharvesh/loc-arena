@@ -1,10 +1,6 @@
 """Every pydantic model of the engine says what it does with a key it does not declare.
 
-Pydantic ignores such a key unless the model says otherwise, so a misspelled or stale key is read as nothing.
-ast-grep sees a class's own lines, not what it inherits, so this imports every engine module and reads each
-model's resolved config. The ``unknown-keys-ignored`` rule asks a reason of every ``ignore`` and ``allow``.
-A TypedDict or a standard dataclass takes its parent's ``extra`` unless it states one, and ignores at the root
-of a ``TypeAdapter``, so the validators the engine builds are read too.
+Pydantic ignores such a key by default, and ast-grep sees no inherited config: this reads the resolved one.
 """
 
 from __future__ import annotations
@@ -12,10 +8,12 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import sys
 import textwrap
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 from pydantic import BaseModel, RootModel, TypeAdapter
 from pydantic.dataclasses import is_pydantic_dataclass
@@ -55,7 +53,11 @@ def _engine_modules() -> Iterator[ModuleType]:
     """Every module of the engine's code, by its file: a directory without ``__init__.py`` included."""
     for path in _engine_files():
         name = ".".join(path.relative_to(ROOT).with_suffix("").parts)
-        yield importlib.import_module(name.removesuffix(".__init__"))
+        # a script imports its neighbours as it does when run by its path, from its own folder
+        folder = [str(path.parent)] if path.parent == ROOT / "scripts" else []
+        with patch.object(sys, "path", [*folder, *sys.path]):
+            module = importlib.import_module(name.removesuffix(".__init__"))
+        yield module
 
 
 def _classes(module: ModuleType) -> set[type]:
