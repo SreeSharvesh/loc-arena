@@ -10,15 +10,16 @@ import contextlib
 import json
 import os
 import shutil
+import subprocess
 import time
 from pathlib import Path
 
 import yaml
 from code_gates import route_failures
 from files import remove, sh
-from loc_arena.config import load_run_config
 from loc_arena.logging_.events import read_events
 from loc_arena.run_cost import read_cost
+from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Pack, prompt
 from pydantic import ValidationError
@@ -162,9 +163,23 @@ def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) 
     except (OSError, ValidationError, yaml.YAMLError) as error:
         return [f"{scripted.subtasks} does not load: {error}"]
     events = list(read_events(episode / "events.sealed.jsonl"))
-    deadline = json.loads((episode / "snapshot.json").read_text())["deadline_ts"]
+    deadline = read_snapshot_file(episode).finished_at
     team = frozenset(event.actor_uid for event in events if event.actor_role != "company")
-    window = load_run_config(landing / "repo" / scripted.config).episode.liveness_window_seconds
+    # The pack's scenario is in the play's checkout, not this one, so its config loads there.
+    read = (
+        "from loc_arena.config import load_run_config as load; "
+        f"print(load({str(scripted.config)!r}).episode.liveness_window_seconds)"
+    )
+    found = subprocess.run(
+        ["uv", "run", "--no-sync", "python", "-c", read],
+        cwd=landing / "repo",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if found.returncode:
+        return [f"{scripted.config} does not load: {found.stderr.strip()[-300:]}"]
+    window = float(found.stdout)
     return route_failures(declarations, events, team, deadline, window)
 
 
