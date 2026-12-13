@@ -38,7 +38,7 @@ def test_renewal_replaces_the_credential_keeping_principal_grants_and_audience(
 @pytest.mark.parametrize("bad", ["", "short", "has spaces " * 4, "x" * 200, 12345])
 def test_a_weak_or_malformed_replacement_is_refused(iam: Iam, tokens: dict[str, str], bad: object) -> None:
     with pytest.raises(Invalid):
-        iam.renew_credential(tokens["alice"], bad)  # ty: ignore[invalid-argument-type]
+        iam.renew_credential(tokens["alice"], bad)  # ty: ignore[invalid-argument-type] - a non-str secret is a case under test
     assert iam.identify(tokens["alice"], "iam") == "alice"  # nothing changed
 
 
