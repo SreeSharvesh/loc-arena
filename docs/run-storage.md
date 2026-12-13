@@ -16,11 +16,11 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 
 | File | What it is |
 |---|---|
-| the files `publish.readable_files` names, when present | `scores.json`, `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
+| the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json` in its place), `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
 | `bundle.tar.xz` | the whole bundle, less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
 | `bundle.txt` | the archive's size and SHA-256, its parts and how to join them, and what was left out |
 
-`<config>` is the run config's name, which the run writes as `config_name` in `scores.json`, less the
+`<config>` is the run config's name, which the run writes as `config_name` in `scores.json` (or `landing.json`), less the
 `.local` of a machine's own config: configs that share a slug, such as `aurora-teams` and
 `aurora-efficiency`, are filed apart, and `aurora-efficiency.fast.local` is filed as `aurora-efficiency.fast`.
 `<date>` is the day the run finished, in UTC, from the episode's own record, and `<run id>` is the end of its

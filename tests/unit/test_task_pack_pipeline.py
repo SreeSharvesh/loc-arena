@@ -12,7 +12,7 @@ import pytest
 import yaml
 from agents import run_agent
 from code_gates import design_problems, subtask_failures
-from design import select
+from design import has_kept_proposals, select
 from files import clone_without, copy_pack, remove
 from landing_play import judge_landing
 from ledger import Ledger, claude_cost, pi_cost
@@ -460,3 +460,18 @@ def test_check_refuses_a_brief_file_that_does_not_exist(tmp_path: Path) -> None:
         main([str(config), "--check"])
 
     assert str(missing) in str(refused.value)
+
+
+def test_the_first_definition_round_reads_proposals_the_generator_was_first_asked_for(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.out.mkdir(parents=True)  # the setup's empty output folder
+    phases: list[str] = []
+    reply = lambda _agent, _text, _cwd, _sdir, phase, *_rest: (phases.append(phase), (0.0, None))[1]  # noqa: E731
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+
+    has_kept_proposals(pack)
+
+    assert phases[:2] == ["propose", "definition1"]

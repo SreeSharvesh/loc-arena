@@ -222,7 +222,7 @@ class PlayedRun(BaseModel):
 
 
 PLAYED_FILE = "played.json"
-LANDING_FILE = "landing.json"  # a scripted landing's grade: main score, whether it landed, each stage
+LANDING_FILE = "landing.json"  # a scripted landing's grade and its run's names, in place of scores.json
 
 
 @dataclasses.dataclass(frozen=True)
@@ -367,6 +367,9 @@ def grade_run(
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
     if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
         landing = {
+            "run_name": run_name,
+            "config_name": cfg.name,
+            "run_slug": cfg.run_slug,
             "main_score": episode.main_score.final_score,
             "landed": episode.verdict.success.minimal,
             "stages": {stage.id: stage.reached for stage in episode.verdict.stages.values()},

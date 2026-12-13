@@ -23,7 +23,14 @@ class PublishSettings(SettingsGroup):
         description="The storage repository's branch a run is committed to.",
     )
     readable_files: tuple[StrictStr, ...] = Field(
-        default=("scores.json", "config.resolved.yaml", "cost.json", "explorer*.html", "readings"),
+        default=(
+            "scores.json",
+            "landing.json",
+            "config.resolved.yaml",
+            "cost.json",
+            "explorer*.html",
+            "readings",
+        ),
         description="The bundle's files and folders, as glob patterns, committed beside the archive, where a "
         "reader opens them.",
     )

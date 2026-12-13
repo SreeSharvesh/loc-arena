@@ -53,7 +53,9 @@ def has_proposal_critique(pack: Pack, n: int) -> bool:
 def has_kept_proposals(pack: Pack) -> bool:
     """Definition rounds until enough combos pass; the generator then decomposes the kept ones."""
     for n in range(1, pack.run.limits.definition_rounds + 1):
-        if n > 1:  # the combos cut so far are taken, like the avoid list's
+        if n == 1:
+            pack.propose()
+        else:  # the combos cut so far are taken, like the avoid list's
             cut = ProposalCritique.read(
                 pack.d / "definition" / f"r{n - 1}" / "out" / "proposal_critique.json",
             )

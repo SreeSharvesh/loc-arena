@@ -139,9 +139,18 @@ def push_storage(run: Run, storage: Path) -> None:
     pull_and_push(storage)
 
 
+def load_env_file(run: Run) -> None:
+    """Put the env file's keys in the environment the agents' harnesses read, below any already set."""
+    values = dotenv_values(run.env_file) if run.env_file else {}
+    for name, value in values.items():
+        if value is not None:
+            os.environ.setdefault(name, value)
+
+
 def run_pipeline(run: Run) -> None:
     """Every pack in parallel, then storage."""
     run.root.mkdir(parents=True, exist_ok=True)
+    load_env_file(run)
     if not run.main.exists():
         # Without this folder, in its files or its history: no agent reads the critics' prompts.
         clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline")

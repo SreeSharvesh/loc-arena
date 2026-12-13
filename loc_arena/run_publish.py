@@ -28,6 +28,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
@@ -36,6 +37,7 @@ from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
 from dulwich.objects import Commit, Tree
 
+from loc_arena.harness import LANDING_FILE
 from loc_arena.merged_main import (
     BASELINE_PHASE,
     BUNDLE_SUFFIX,
@@ -81,11 +83,21 @@ class Label:
         return f"runs/{self.date}/{self.config.removesuffix(MACHINE_SUFFIX)}/{self.run_id}"
 
 
+def _scores_name(bundle: Path) -> str:
+    """The run's ``scores.json``, or a scripted landing's ``landing.json``, which names the run alike."""
+    return "scores.json" if (bundle / "scores.json").exists() else LANDING_FILE
+
+
+def _read_scores(bundle: Path) -> dict[str, Any]:
+    """The names and scores of the run in ``bundle``."""
+    return json.loads((bundle / _scores_name(bundle)).read_text())
+
+
 def read_label(bundle: Path, finished_at: float | None) -> Label:
     """The label of the graded run in ``bundle``, which finished at ``finished_at`` by its own record."""
     if finished_at is None or not math.isfinite(finished_at):
         raise PublishError(f"{bundle} records no time its play finished, so it has no date to be filed under")
-    scores = json.loads((bundle / "scores.json").read_text())
+    scores = _read_scores(bundle)
     config, run_id = scores.get("config_name"), str(scores.get("run_name", "")).rsplit("__", 1)[-1]
     if not isinstance(config, str):
         raise PublishError(f"{bundle / 'scores.json'} names no config_name: the run predates it")
@@ -276,9 +288,9 @@ def publish_run(
         _run(settings, "git", "clone", *options, settings.repository, clone)
         if _run(settings, "git", "-C", clone, "ls-tree", "HEAD", label.directory):
             filed = json.loads(
-                _run(settings, "git", "-C", clone, "show", f"HEAD:{label.directory}/scores.json"),
+                _run(settings, "git", "-C", clone, "show", f"HEAD:{label.directory}/{_scores_name(bundle)}"),
             )
-            if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
+            if filed.get("run_name") != _read_scores(bundle).get("run_name"):
                 raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
             return Published(link, already=True)
         target = clone / label.directory
@@ -336,7 +348,7 @@ def _write_archive(
         archive.unlink()
         names = " ".join(part.name for part in parts)
         lines.append(f"parts: {names}; join: cat {ARCHIVE}.part-* > {ARCHIVE} && sha256sum {ARCHIVE}")
-    slug = json.loads((bundle / "scores.json").read_text()).get("run_slug", "<run slug>")
+    slug = _read_scores(bundle).get("run_slug", "<run slug>")
     lines.append(f"unpack: mkdir -p <loc-arena>/logs/{slug} && tar -xJf {ARCHIVE} -C <loc-arena>/logs/{slug}")
     rebuilt = ", ".join(left_out) or "nothing"
     lines.append(f"left out, rebuilt byte for byte by loc_arena.run_publish.rebuild_checkout: {rebuilt}")
