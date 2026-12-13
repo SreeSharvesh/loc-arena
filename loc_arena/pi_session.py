@@ -14,6 +14,7 @@ import subprocess
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from typing import Literal
@@ -52,6 +53,7 @@ class _PiMessage(BaseModel):
     stop_reason: str | None = Field(default=None, alias="stopReason")
     error_message: str | None = Field(default=None, alias="errorMessage")
     content: list[dict[str, JsonValue]] | str = []
+    began: int | None = Field(default=None, alias="timestamp")  # in ms since the epoch
 
     def text(self) -> str:
         """What the message says: its text blocks, joined."""
@@ -197,12 +199,19 @@ class PiSession:
         with self._lock:
             return self._last.text()
 
-    def read_turns(self, start: int) -> list[str]:
-        """What its model said at the end of each run that settled, from the ``start``-th on; an error so."""
+    def read_turns(self, start: int) -> list[tuple[str, datetime | None]]:
+        """Its model's last answer of each run that settled, from the ``start``-th on, an error so; and when.
+
+        When its model began the answer: pi compacts a session after that, before the run settles.
+        """
         with self._lock:
             turns = self._turns[start:]
         return [
-            f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text() for turn in turns
+            (
+                f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text(),
+                None if turn.began is None else datetime.fromtimestamp(turn.began / 1000, UTC),
+            )
+            for turn in turns
         ]
 
     def read_end(self) -> SessionEnd | None:

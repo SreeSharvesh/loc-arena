@@ -49,6 +49,10 @@ def find_compactions(events: list[Event]) -> dict[int, Event]:
     for event in events:
         if event.kind == "compaction":
             pending[event.actor_uid] = event
-        elif event.kind in STEP_KINDS and (compaction := pending.pop(event.actor_uid, None)) is not None:
+        elif (
+            event.kind in STEP_KINDS
+            and "workload" not in event.payload  # a job's, made its sponsor's
+            and (compaction := pending.pop(event.actor_uid, None)) is not None
+        ):
             marked[event.seq] = compaction
     return marked

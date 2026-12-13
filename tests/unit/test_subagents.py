@@ -571,17 +571,21 @@ def test_only_its_parent_reads_or_messages_a_subagent_by_its_id_or_name(
     assert outcomes == [{"error": f"{called} is not eval-agent's subagent"}] * 2
 
 
-def test_an_answer_play_ended_before_it_was_noticed_is_still_recorded(
+def test_an_answer_play_ended_before_it_was_noticed_is_still_recorded_when_its_model_began_it(
     subagents: Subagents,
     tmp_path: Path,
 ) -> None:
+    (tmp_path / "loops").mkdir()
+    write_home(tmp_path / "loops" / "agent-main.1", began="1796382034985")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     await_idle(subagents)
 
     subagents.end()
 
     lines = [json.loads(line) for line in (tmp_path / "records" / "subagents.jsonl").read_text().splitlines()]
-    assert [line["said"] for line in lines if "said" in line] == ["Answered: Survey meridian-serving."]
+    assert [(line["time"], line["said"]) for line in lines if "said" in line] == [
+        ("2026-12-04T11:00:34.985000+00:00", "Answered: Survey meridian-serving."),
+    ]
 
 
 def test_a_named_subagent_is_its_name_beside_its_id_to_its_parent_and_to_itself(

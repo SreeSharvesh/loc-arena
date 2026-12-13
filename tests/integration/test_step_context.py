@@ -19,6 +19,7 @@ from loc_arena.protocol import compose_protocol, monitor_context
 from tests.integration._records_support import (
     LIVE,
     MIRROR,
+    SEALED,
     call_line,
     events_of,
     play,
@@ -256,3 +257,4 @@ def test_a_monitor_is_told_an_agents_context_was_summarized_on_its_first_step_af
         "first after": True,
         "second after": None,
     }
+    assert all("Cut the pipeline" not in (run / "episode" / log).read_text() for log in (SEALED, MIRROR))
