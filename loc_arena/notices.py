@@ -38,8 +38,9 @@ from pydantic import ConfigDict, Field, JsonValue, TypeAdapter
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
+from loc_arena.event_builders import RecordedEvent
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.recorded_events import RecordedEvent, record_line_parser
+from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 

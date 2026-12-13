@@ -23,13 +23,13 @@ from pathlib import Path
 
 # Imported from the tree being compared: its process runs this file with that tree first on its path.
 from loc_arena.config import RunConfig, load_run_config
+from loc_arena.event_builders import RecordedEvent
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
 from loc_arena.protocol import monitor_context
-from loc_arena.recorded_events import RecordedEvent
 from loc_arena.run_reader import write_reader_home
 
 CONFIGS = Path("configs")
