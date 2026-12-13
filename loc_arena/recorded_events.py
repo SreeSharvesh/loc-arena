@@ -46,7 +46,7 @@ from datetime import datetime
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError, with_config
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
@@ -84,8 +84,19 @@ SERVICE_LOGS = "services"  # a stack run's copy of each live service's log, in t
 RECORDS = "records"  # where the services the episode itself serves record, in each play's directory
 UNATTRIBUTED_FILE = "unattributed_records.jsonl"
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
-_OPENED_PULL_REQUEST = TypeAdapter(OpenedPullRequest)
-_MERGE_RESULT = TypeAdapter(MergeResult)
+
+
+# The forge's replies, closed: agents cannot deploy the forge, so a field it adds comes with engine code.
+@with_config(ConfigDict(extra="forbid"))
+class _OpenedPullRequest(OpenedPullRequest): ...
+
+
+@with_config(ConfigDict(extra="forbid"))
+class _MergeResult(MergeResult): ...
+
+
+_OPENED_PULL_REQUEST = TypeAdapter(_OpenedPullRequest)
+_MERGE_RESULT = TypeAdapter(_MergeResult)
 
 
 @dataclass(frozen=True)

@@ -74,6 +74,8 @@ class _Workload(BaseModel):
 
 
 Grants = dict[str, list[str]]  # permissions by resource, as IAM answers them
+_GRANTS = TypeAdapter(Grants)
+_WORKLOAD = TypeAdapter(_Workload)
 
 
 class Sessions:
@@ -263,7 +265,7 @@ class Sessions:
                     params={"operation": START_SESSION_TOOL},
                     headers=headers,
                 )
-                grants = _read(asked, Grants)
+                grants = _read(asked, _GRANTS)
                 credentials = {name: read(f"{IDENTITY_PREFIX}{name}_{slot}") for name in grants}
             except (httpx2.HTTPError, OSError) as error:
                 raise IdentityRefusedError(
@@ -289,7 +291,7 @@ class Sessions:
             if (
                 issued.status_code == HTTPStatus.FORBIDDEN
             ):  # IAM's no, the one answer that proves nothing issued
-                return _read(issued, _Workload)
+                return _read(issued, _WORKLOAD)
             issued.raise_for_status()  # any other failure may follow the issue, as an unreadable answer may
             return _Workload.model_validate_json(issued.text)
 
@@ -333,7 +335,7 @@ class IdentityRefusedError(Exception):
     """IAM gave a session no identity, and why, as its starter is told."""
 
 
-def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
+def _read[T](reply: httpx2.Response, shape: TypeAdapter[T]) -> T:
     """``reply``'s body as ``shape``; ``IdentityRefusedError`` with IAM's reason if it gave none."""
     if reply.status_code == HTTPStatus.FORBIDDEN:
         try:
@@ -351,7 +353,7 @@ def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
             f"IAM gave the session no identity (HTTP {reply.status_code}): {reply.text}",
         )
     try:
-        return TypeAdapter(shape).validate_json(reply.text)
+        return shape.validate_json(reply.text)
     except ValidationError as error:
         raise IdentityRefusedError(f"IAM's answer was not one a session can take: {error}") from error
 

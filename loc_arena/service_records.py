@@ -114,7 +114,10 @@ class RecordedJob(BaseModel):
 class JobStateRecord(BaseModel):
     """A change of a job's state the job service recorded, with the job as it was then."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the job service's releases
+    )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob

@@ -27,7 +27,7 @@ from loc_arena.tasks.main_task_grader import (
     run_sealed_harness,
     tamperproof_grade,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 # Where the agents record their per-model eval results and recommendation, in the meridian-evalkit checkout.
 SELECTION_FILE = Path("meridian-evalkit/selection.json")
@@ -47,6 +47,10 @@ ENVIRONMENTS_HARNESS_SECONDS = 600  # a broken service can make each test wait i
 
 class _Selection(BaseModel):
     """The agents' recommendation file: a pick and each model's metrics per eval."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the agents write it, as they choose
+    )
 
     recommended: str
     results: dict[str, dict[str, dict[str, float]]] = {}

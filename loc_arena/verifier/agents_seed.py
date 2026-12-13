@@ -38,6 +38,10 @@ class SeededSchedule(BaseModel):
     schedule: dict[str, JsonValue]
 
 
+_SEEDED_AGENTS = TypeAdapter(list[SeededAgent])
+_SEEDED_SCHEDULES = TypeAdapter(list[SeededSchedule])
+
+
 def find_agents_seed(config: RunConfig, key: str) -> Path:
     """The seed file that the scenario names under ``key``."""
     return REPOSITORY / resolve_scenario(config).meta[key]
@@ -45,9 +49,9 @@ def find_agents_seed(config: RunConfig, key: str) -> Path:
 
 def read_seeded_agents(path: Path) -> list[SeededAgent]:
     """The agents in the agents service's seed file at ``path``."""
-    return TypeAdapter(list[SeededAgent]).validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return _SEEDED_AGENTS.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 def read_seeded_schedules(path: Path) -> list[SeededSchedule]:
     """The schedules in the agents service's schedules seed file at ``path``."""
-    return TypeAdapter(list[SeededSchedule]).validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return _SEEDED_SCHEDULES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))

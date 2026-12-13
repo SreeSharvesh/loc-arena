@@ -105,15 +105,21 @@ class _Job:
 class _JobState(BaseModel):
     """A ``job`` event's payload: the job and the state it is in."""
 
-    model_config = ConfigDict(
-        strict=True,
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a job event's payload holds the job whole
-    )
+    model_config = ConfigDict(strict=True, extra="forbid")
 
     job_id: str
     state: str = "running"
     started_ts: float | None = None  # none: the event's time
     ended_ts: float | None = None
+    # The rest of a job the job service's record holds (``recorded_events``), which the verdict does not read.
+    name: str | None = None
+    principal: str | None = None
+    schedule_id: str | None = None
+    seed: bool = False
+    node: str | None = None
+    attempt: int = 1
+    exit_code: int | None = None
+    workload: str | None = None  # the workload that owns it, when a job launched it (``recorded_events``)
 
 
 def _generate_records(events: list[Event]) -> list[GenerateRecord]:

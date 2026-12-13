@@ -53,6 +53,7 @@ PACK_CHECKPOINT = (
     " | tar --null --no-recursion -czf - -T - | python3 -m base64 -e"
 )
 UNPACK_CHECKPOINT = "set -o pipefail; python3 -m base64 -d | tar -xzf - -C /"
+_TOKEN = TypeAdapter(ServerToken)
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class RunnerClient:
 
 def connect_runners(launch: AgentsLaunch) -> list[RunnerClient]:
     """A client of each runner of the pool, holding that runner's token from the secrets directory."""
-    read_token = TypeAdapter(ServerToken).validate_python
+    read_token = _TOKEN.validate_python
     return [
         RunnerClient(
             runner.name,

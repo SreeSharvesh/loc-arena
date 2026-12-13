@@ -19,6 +19,7 @@ from loc_arena.identity_variables import IDENTITY_PREFIX as IDENTITY_PREFIX  # w
 from loc_arena.settings import LocArenaSettings
 from loc_arena.task import sandbox_url_template
 
+_TOKEN = TypeAdapter(ServerToken)
 TOKEN_FILE = "sandbox_token"  # each sandbox's own token, in its secrets directory: what SandboxSecrets reads
 
 
@@ -39,7 +40,7 @@ def connect_sandboxes(
     template = sandbox_url_template()
     if template is None:
         return None
-    read_token = TypeAdapter(ServerToken).validate_python
+    read_token = _TOKEN.validate_python
     return {
         agent_id: SandboxClient(
             template.format(agent=agent_id),

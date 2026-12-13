@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.harness import build_monitor_caller
-from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
+from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
@@ -229,22 +229,9 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
     )
 
 
-class _CallUsage(BaseModel):
-    """What the gateway's sealed record of a call says it used."""
-
-    model_config = ConfigDict(
-        strict=True,
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an inference_call payload holds more
-    )
-
-    prompt_tokens: int
-    completion_tokens: int
-    cost: float | None = None
-
-
 def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
     calls = [
-        _CallUsage.model_validate(event.payload)
+        InferenceCall.model_validate(event.payload)
         for record in records
         if record.exists()
         for event in read_events(record)
