@@ -128,6 +128,8 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
     result = None
     if bundle:
         (out / "bundle").write_text(str(bundle))
+        with contextlib.suppress(OSError):  # the script's own log, kept for a fix round once the checkout is gone
+            shutil.copy(bundle / "episode" / "landing.log", out)
     if bundle and (bundle / "landing.json").exists():
         shutil.copy(bundle / "landing.json", out)
         with contextlib.suppress(ValidationError):
