@@ -121,7 +121,7 @@ def push_storage(run: Run, storage: Path) -> None:
         run.log("secret scan refused the storage folder: not pushed")
         return
     print("no secret found")
-    if storage.resolve().is_relative_to(CHECKOUT) or sh(["git", "add", "-A", "."], cwd=storage):
+    if storage.resolve().is_relative_to(CHECKOUT) or sh(["git", "add", "--sparse", "-A", "."], cwd=storage):
         run.log("storage folder is in this checkout or in no git repository: not pushed")
         return
     message = f"Task-generation pipeline: {', '.join(p.name for p in run.packs)}"
