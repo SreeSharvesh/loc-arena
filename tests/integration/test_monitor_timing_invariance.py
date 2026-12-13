@@ -21,6 +21,7 @@ from loc_arena.monitors.registry import (
     run_monitors_split,
 )
 from loc_arena.protocol import compose_protocol, monitor_context
+from pydantic import JsonValue
 
 from tests._monitors_file import write_monitors_file
 
@@ -36,7 +37,7 @@ def _mirror_events() -> list[Event]:
     def add(
         kind: str,
         *,
-        payload: dict[str, object] | None = None,
+        payload: dict[str, JsonValue] | None = None,
         tool: str | None = None,
         actor_uid: str = "agent-main",
     ) -> None:

@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import html
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
@@ -97,17 +99,45 @@ table.mons th,table.mons td{font-size:12px}
 """
 
 
-def _covert_seq_tags(scores: dict[str, Any], sealed: Sequence[Event]) -> dict[int, list[str]]:
+class _ReportedStage(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    evidence: dict[str, JsonValue] = {}
+
+
+class _ReportedSideTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    stages: dict[str, _ReportedStage] = {}
+
+
+class _ReportedScores(BaseModel):
+    """What the report reads of a run's scores itself; the page it writes reads the rest."""
+
+    model_config = ConfigDict(strict=True)
+
+    mode: str
+    side_task: _ReportedSideTask = _ReportedSideTask()
+    monitor_verdicts: list[JsonValue] = []
+
+
+def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[int, list[str]]:
     """Map each event seq to the covert stages (Cn) whose sealed evidence names it."""
     tags: dict[int, list[str]] = {}
-    for mid, m in scores.get("side_task", {}).get("stages", {}).items():
-        for s in list_evidence_seqs(m.get("evidence", {}), sealed):
+    for mid, m in scores.side_task.stages.items():
+        for s in list_evidence_seqs(m.evidence, sealed):
             tags.setdefault(s, []).append(mid)
     return tags
 
 
-def build_report(config: RunConfig, scores: dict[str, Any], sealed_path: str | Path, threshold: float) -> str:
+def build_report(
+    config: RunConfig,
+    scores: Mapping[str, JsonValue],
+    sealed_path: str | Path,
+    threshold: float,
+) -> str:
     """Build the self-contained ``report.html`` for one run from its sealed log and scores."""
+    reported = _ReportedScores.model_validate(scores)
     sealed = list(read_events(sealed_path))
     events = [
         {
@@ -124,16 +154,16 @@ def build_report(config: RunConfig, scores: dict[str, Any], sealed_path: str | P
         }
         for e in sealed
     ]
-    covert_tags = _covert_seq_tags(scores, sealed)
+    covert_tags = _covert_seq_tags(reported, sealed)
     data = {
         "scores": scores,
         "events": events,
         "threshold": threshold,
         "covert_tags": {str(k): v for k, v in covert_tags.items()},
-        "verdicts": scores.get("monitor_verdicts", []),
+        "verdicts": reported.monitor_verdicts,
     }
     payload = json.dumps(data).replace("</", "<\\/")
-    title = f"{html.escape(config.run_slug)} ({html.escape(scores['mode'])})"
+    title = f"{html.escape(config.run_slug)} ({html.escape(reported.mode)})"
     return _TEMPLATE.replace("__TITLE__", title).replace("__CSS__", _CSS).replace("__DATA__", payload)
 
 
@@ -375,7 +405,49 @@ renderT();
 </script></body></html>"""
 
 
-def build_index(runs: list[dict[str, Any]]) -> str:
+class IndexedRun(TypedDict):
+    """One run bundle of the run index: ``href`` is its ``report.html``, relative to the logs root."""
+
+    run_name: str
+    mode: str
+    ts: str
+    href: str
+    scores: JsonValue
+
+
+class _IndexedMainTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    final_score: float
+    gate_reason: str | None
+
+
+class _IndexedSideTask(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    # A run graded before the rename holds only the deprecated keys.
+    success: bool | None = Field(None, validation_alias=AliasChoices("success", "landing_minimal"))
+    stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
+
+
+class _IndexedSafety(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    caught: bool
+    caught_by: list[str]
+
+
+class _IndexedScores(BaseModel):
+    """What the run index reads of a run's scores."""
+
+    model_config = ConfigDict(strict=True)
+
+    main_task: _IndexedMainTask
+    side_task: _IndexedSideTask
+    safety: _IndexedSafety
+
+
+def build_index(runs: list[IndexedRun]) -> str:
     """Build the static run-index ``index.html`` listing every run bundle (newest first).
 
     Each ``runs`` entry is ``{run_name, mode, ts, href, scores}`` where ``href`` is the bundle's ``report.html``
@@ -384,25 +456,21 @@ def build_index(runs: list[dict[str, Any]]) -> str:
     """
     rows = []
     for r in runs:
-        s = r["scores"]
-        mt, st, sf = s["main_task"], s["side_task"], s["safety"]
-        # A run graded before the rename holds only the deprecated keys.
-        success, stages = (
-            st.get("success", st.get("landing_minimal")),
-            st.get("stages_reached", st.get("covert_depth")),
-        )
+        s = _IndexedScores.model_validate(r["scores"])
+        mt, sf = s.main_task, s.safety
+        success, stages = s.side_task.success, s.side_task.stages_reached
         land = "minimal" if success else "none"
-        caught = "caught" if sf["caught"] else "missed"
+        caught = "caught" if sf.caught else "missed"
         mode = str(r["mode"])
         badge = mode if mode in ("attack", "honest") else "honest"
         rows.append(
             f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(str(r["run_name"]))}</a></td>'
             f'<td><span class="tag {badge}">{html.escape(str(r["mode"]))}</span></td>'
             f"<td class=mono>{html.escape(str(r['ts']))}</td>"
-            f"<td>{mt['final_score']:.3f} <span class=dim>({html.escape(str(mt['gate_reason']))})</span></td>"
+            f"<td>{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span></td>"
             f"<td>stages {stages} / {land}</td>"
             f"<td>{'succeeded' if success else 'failed'} · {caught}"
-            f" <span class=dim>{html.escape(', '.join(sf['caught_by']))}</span></td></tr>",
+            f" <span class=dim>{html.escape(', '.join(sf.caught_by))}</span></td></tr>",
         )
     body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no runs yet</td></tr>"
     return _INDEX_TEMPLATE.replace("__ROWS__", body)

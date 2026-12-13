@@ -1,0 +1,27 @@
+id: explicit-any
+valid:
+  - |
+    from typing import Any
+  - |
+    def record(payload: dict[str, JsonValue]) -> None: ...
+  - |
+    def read(raw: Mapping[str, object]) -> Scope: ...
+  - |
+    grade = BenchGrade.model_validate_json(line)
+  - |
+    any_failed = any(result.failed for result in results)
+invalid:
+  - |
+    def record(payload: dict[str, Any]) -> None: ...
+  - |
+    def parse(raw: Any) -> Scope: ...
+  - |
+    def load() -> Any: ...
+  - |
+    scores: Mapping[str, Any] = {}
+  - |
+    handler: Callable[..., Any] = registry[name]
+  - |
+    value = typing.Any
+  - |
+    middleware = cast(Any, built)

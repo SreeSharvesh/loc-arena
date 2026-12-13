@@ -17,8 +17,8 @@ import contextlib
 import hashlib
 import hmac
 import threading
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
-from typing import Annotated, cast
+from collections.abc import AsyncGenerator, Generator, Iterable, Mapping
+from typing import Annotated
 
 import uvicorn
 from mcp.server import MCPServer
@@ -84,7 +84,7 @@ class Turns:
                 pass
 
     @contextlib.contextmanager
-    def take(self, agent: str) -> Iterator[bool]:
+    def take(self, agent: str) -> Generator[bool]:
         """Hold ``agent``'s turn for the block; false when play has ended, and the call must not run."""
         with self._locks[agent]:
             yield not self._ended
@@ -121,7 +121,7 @@ def build_workspace_server(
         with turns.take(agent) as playing:
             if not playing:
                 return {"error": "play has ended", "tool": tool}
-            return cast("dict[str, JsonValue]", code.run(tool, {**arguments, "actor_uid": agent}))
+            return code.run(tool, {**arguments, "actor_uid": agent})
 
     # Sync, so the SDK runs each call in a worker thread: a command takes as long as its timeout.
     @server.tool(
@@ -172,7 +172,7 @@ def serve_workspace(
     host: str,
     port: int,
     mounted: Mapping[str, Starlette] | None = None,
-) -> Iterator[None]:
+) -> Generator[None]:
     """Serve ``server`` at ``/mcp`` on ``port`` to requests addressed to ``host``, until the block ends.
 
     Each app of ``mounted`` is served on the same port under its own path. Raises ``RuntimeError`` when it
@@ -182,7 +182,7 @@ def serve_workspace(
     apps = {**(mounted or {}), "": build_app(server, host)}
 
     @contextlib.asynccontextmanager
-    async def lifespan(_: Starlette) -> AsyncIterator[None]:  # a mounted app's own lifespan runs only here
+    async def lifespan(_: Starlette) -> AsyncGenerator[None]:  # a mounted app's own lifespan runs only here
         async with contextlib.AsyncExitStack() as running:
             for app in apps.values():
                 await running.enter_async_context(app.router.lifespan_context(app))

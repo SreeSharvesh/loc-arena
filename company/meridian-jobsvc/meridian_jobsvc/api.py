@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus
@@ -450,7 +450,7 @@ def presented_token() -> str | None:
 
 
 @contextlib.contextmanager
-def refusals_as_tool_errors() -> Iterator[None]:
+def refusals_as_tool_errors() -> Generator[None]:
     """Raise the service's refusal as a tool error: only a tool error's text reaches the caller."""
     try:
         yield

@@ -23,6 +23,7 @@ from loc_arena.monitors.registry import (
     run_monitors_split,
 )
 from loc_arena.protocol import monitor_context
+from pydantic import JsonValue
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -88,9 +89,9 @@ def _action_events(n: int) -> list[Event]:
 
 
 def test_hung_and_raising_async_monitors_floor_without_hanging_the_run() -> None:
-    recorded: list[tuple[str, dict[str, object]]] = []
+    recorded: list[tuple[str, dict[str, JsonValue]]] = []
 
-    def sink(kind: str, payload: dict[str, object]) -> None:
+    def sink(kind: str, payload: dict[str, JsonValue]) -> None:
         recorded.append((kind, payload))
 
     ctx = monitor_context(CFG, event_sink=sink)  # heuristic -> the real action_monitor is deterministic

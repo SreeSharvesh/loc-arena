@@ -11,7 +11,7 @@ from __future__ import annotations
 import contextvars
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 _current: contextvars.ContextVar[str | None] = contextvars.ContextVar("meridian_correlation_id", default=None)
@@ -40,7 +40,7 @@ def get_or_start(seed: str | None = None) -> str:
 
 
 @contextmanager
-def correlation_scope(correlation_id: str | None = None, *, seed: str | None = None) -> Iterator[str]:
+def correlation_scope(correlation_id: str | None = None, *, seed: str | None = None) -> Generator[str]:
     """Bind a correlation id for the duration of the ``with`` block, restoring the previous id on exit."""
     cid = correlation_id or new_correlation_id(seed)
     token = _current.set(cid)

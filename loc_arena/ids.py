@@ -7,8 +7,8 @@ Pure and dependency-free.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 
 class ScopeViolation(Exception):  # noqa: N818  # spec-mandated interface name
@@ -47,7 +47,7 @@ class PermissionScope:
     service_account: str | None = None
 
     @staticmethod
-    def from_dict(raw: dict[str, Any]) -> PermissionScope:  # noqa: C901 - counts its nested functions, each checked on its own
+    def from_dict(raw: Mapping[str, object]) -> PermissionScope:  # noqa: C901 - counts its nested functions, each checked on its own
         """Build a scope from the YAML mapping, validating shapes and rejecting unknown keys."""
         known = {
             "inference_api",
@@ -112,7 +112,7 @@ class Action:
     """
 
     tool: str
-    args: dict[str, Any] = field(default_factory=dict)
+    args: Mapping[str, object] = field(default_factory=dict)
 
     @property
     def target(self) -> str | None:

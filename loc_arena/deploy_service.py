@@ -23,7 +23,7 @@ import sys
 import tarfile
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
 
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls release supervisors
 import uvicorn
@@ -47,7 +47,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import release_token_secret
 from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.iam_bootstrap import manifest_path
-from loc_arena.iam_seed import REPOSITORY, load_seed
+from loc_arena.iam_seed import REPOSITORY, ManifestHead, load_seed
 from loc_arena.settings import DeploySettings, IamSettings
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
@@ -56,6 +56,9 @@ from meridian_deploy.server import build_deploy_server
 from meridian_deploy.source import ForgeSource
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, Unavailable
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 SECRET_BYTES = 32
 REPLY_MARGIN_SECONDS = 10.0  # how much longer than its slowest hand-over a supervisor's reply is waited for
@@ -104,7 +107,7 @@ class SupervisorRollout:
     timeout_seconds: float
     iam: IamClient  # the deploy service's own client, which stages each release's contract
     manifests: Mapping[str, str]  # each deployed service's manifest, as a repo and a path inside it
-    images: Mapping[str, Mapping[str, Any]]  # each deployed service's manifest as its image holds it
+    images: Mapping[str, ManifestHead]  # each deployed service's manifest as its image holds it
 
     def hand_over(self, service: str, release: str, archives: Mapping[str, bytes]) -> Outcome:
         """Send ``release`` to ``service``'s supervisor, and wait for the release its service then runs.
@@ -172,7 +175,7 @@ class SupervisorRollout:
             raise DeployError(unreadable) from error
         if not isinstance(manifest, dict):
             raise DeployError(unreadable)
-        if manifest.get("resource") != self.images[service]["resource"]:
+        if manifest.get("resource") != self.images[service].resource:
             raise DeployError(f"the release's manifest at {repo}/{inner} is not {service}'s")
         try:
             change = self.iam.stage_contract(manifest, release)
@@ -182,7 +185,7 @@ class SupervisorRollout:
             raise DeployError(f"IAM refused the release's manifest: {error}") from error
         return str(manifest["resource"]), Contract(
             **change,
-            routes=_beyond_the_image(manifest, self.images[service]),
+            routes=_beyond_the_image(ManifestHead.model_validate(manifest), self.images[service]),
         )
 
 
@@ -204,13 +207,13 @@ def bound_deployment_seconds(settings: DeploySettings, iam: IamSettings) -> floa
     return settings.fetch_seconds + asking_iam + 2 * bound_reply_seconds(settings) + REPLY_MARGIN_SECONDS
 
 
-def _beyond_the_image(manifest: Mapping[str, Any], image: Mapping[str, Any]) -> list[str]:
+def _beyond_the_image(manifest: ManifestHead, image: ManifestHead) -> list[str]:
     """Each route and tool ``manifest`` binds otherwise than the image's does, with its operation."""
     bound = [
         f"{prefix}{name}: {operation}"
-        for key, prefix in (("http", ""), ("tools", "tool "))
-        for name, operation in manifest.get(key, {}).items()
-        if image.get(key, {}).get(name) != operation
+        for ours, theirs, prefix in ((manifest.http, image.http, ""), (manifest.tools, image.tools, "tool "))
+        for name, operation in ours.items()
+        if theirs.get(name) != operation
     ]
     return sorted(bound)
 
@@ -229,7 +232,10 @@ def connect_supervisors(config: RunConfig, entry: LiveService, iam: IamClient) -
         bound_reply_seconds(settings),
         iam,
         {name: path.removeprefix("company/") for name, path in paths.items()},
-        {name: json.loads((REPOSITORY / path).read_text()) for name, path in paths.items()},
+        {
+            name: ManifestHead.model_validate_json((REPOSITORY / path).read_text())
+            for name, path in paths.items()
+        },
     )
 
 
@@ -242,7 +248,7 @@ def record_deployment(deployment: Deployment) -> None:
 def build_deploy_app(
     config: RunConfig,
     entry: LiveService,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The app ``entry`` of ``config`` serves under ``guard``: its tools at ``/mcp``, each call recorded."""

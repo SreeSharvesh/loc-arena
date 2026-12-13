@@ -48,7 +48,7 @@ def grade_deployed(play_directory: Path, config: RunConfig, merged: MainTaskScor
         named = (deployed.deployment, deployed.service, tuple(deployed.behind_main))
         if deployed.error or not deployed.behind_main:
             return DeployedScore(0.0 if deployed.error else merged.final_score, *named, deployed.error)
-        scorer = get_scorer(str(config.main_task["scorer"]))
+        scorer = get_scorer(config.main_task.scorer)
         score = scorer(play_directory / DEPLOYED_CHECKOUT, config, resolve_scenario(config).reference_dir)
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
         return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}")

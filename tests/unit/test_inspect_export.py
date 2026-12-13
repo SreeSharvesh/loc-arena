@@ -16,6 +16,7 @@ from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace, ModelCall, 
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 from loc_arena.logging_.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from loc_arena.scaffold.bus import Recorder
+from pydantic import JsonValue
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
 
@@ -168,7 +169,7 @@ def test_model_event_shows_the_post_injection_input_and_the_reply() -> None:
     }
 
 
-def _action(seq: int, result: dict[str, Any] | None = None, **payload: object) -> Event:
+def _action(seq: int, result: dict[str, Any] | None = None, **payload: JsonValue) -> Event:
     return Event(
         episode_id="ep-export",
         seq=seq,

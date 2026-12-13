@@ -14,9 +14,10 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
 
 from pydantic import JsonValue, SecretStr
+
+from loc_arena.json_types import JsonInput
 
 LOOP_ROUTE_PREFIX = "loop"
 AGENTS_KEY_SECRET_NAME = "agents_upstream_key"  # the key of gateway.agents_upstream, when a run sets one
@@ -45,11 +46,11 @@ class Loops:
 
 def render_loop_routes(
     loops: Loops | None,
-    policies: Mapping[str, Any],
-    backends: Sequence[Mapping[str, Any]],
+    policies: Mapping[str, Mapping[str, JsonInput]],
+    backends: Sequence[JsonInput],
     chat_path: str,
     upstream_chat_path: str,
-) -> list[dict[str, Any]]:
+) -> list[JsonInput]:
     """Each loop's route (agentgateway v1.6 schema): ``policies``, its one caller alone admitted, and its own.
 
     The episode calls a loop on ``chat_path``; its calls reach ``backends`` on ``upstream_chat_path``.
@@ -95,7 +96,7 @@ def render_loop_routes(
     ]
 
 
-def _render_request_fields(loops: Loops, agent: str) -> dict[str, Any]:
+def _render_request_fields(loops: Loops, agent: str) -> dict[str, JsonInput]:
     """How ``agent``'s route sets each call's request fields, and which calls it admits.
 
     Parsed as a chat completion, a call gets its agent's overrides. A route whose subagents may choose a model

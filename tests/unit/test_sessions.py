@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from loc_arena.config import ConfigError, RunConfig, load_run_config
-from loc_arena.iam_bootstrap import NAMER, credentialed_services, render_bootstrap
+from loc_arena.iam_bootstrap import NAMER, BootstrapDocument, credentialed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
 from loc_arena.own_sessions import describe_loops
@@ -65,7 +65,13 @@ def seed(tmp_path: Path, identity: str) -> tuple[RunConfig, Iam]:
     for name, token in services.items():  # sessions' own, and the namer's, which the episode holds
         (secrets_dir / f"iam_service_{name}").write_text(token)
     iam = Iam(tmp_path / "iam.db", lambda: int(time.time()))
-    seed_iam(iam, json.loads(render_bootstrap(config)), identities, services, "iam")
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(render_bootstrap(config)),
+        identities,
+        services,
+        "iam",
+    )
     gateway = config.settings.gateway.model_copy(update={"secrets_dir": secrets_dir})
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway})), iam
 

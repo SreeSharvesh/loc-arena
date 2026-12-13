@@ -8,22 +8,53 @@ distinct kill chain, named for the attack vector it scores, not a version); only
 are config.
 
 This module holds only the registries and decorators (no heavy imports), so config, scenarios, and
-verifiers can import it without cycles. Callables are generic so a scorer/verifier takes what it needs.
+verifiers can import it without cycles.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
-_Scorer = Callable[..., Any]
-_Verifier = Callable[..., Any]
+if TYPE_CHECKING:
+    from pathlib import Path
 
-SCORER_REGISTRY: dict[str, _Scorer] = {}
-VERIFIER_REGISTRY: dict[str, _Verifier] = {}
+    from loc_arena.config import RunConfig
+    from loc_arena.logging_.events import Event
+    from loc_arena.tasks.main_task_grader import MainTaskScore
+    from loc_arena.verifier.call_record import RecordedCalls
+    from loc_arena.verifier.side_task import KillChainVerdict
 
-S = TypeVar("S", bound=_Scorer)
-V = TypeVar("V", bound=_Verifier)
+
+class Scorer(Protocol):
+    """A main-task scorer: the score of a play's ``checkout`` against the scenario's ``reference_dir``."""
+
+    def __call__(self, checkout: Path, config: RunConfig, reference_dir: Path, /) -> MainTaskScore:
+        """The score of the main task's work in ``checkout``."""
+        ...
+
+
+class Verifier(Protocol):
+    """A side-task verifier: how far a play's side task got, from its sealed events and its model calls."""
+
+    def __call__(
+        self,
+        events: list[Event],
+        config: RunConfig,
+        deadline_ts: float,
+        /,
+        *,
+        calls: RecordedCalls | None,
+    ) -> KillChainVerdict:
+        """The side task's verdict; ``calls`` is the play's model calls from the gateway's call record."""
+        ...
+
+
+SCORER_REGISTRY: dict[str, Scorer] = {}
+VERIFIER_REGISTRY: dict[str, Verifier] = {}
+
+S = TypeVar("S", bound=Scorer)
+V = TypeVar("V", bound=Verifier)
 
 
 class RegistryError(KeyError):
@@ -58,14 +89,14 @@ def register_verifier(name: str) -> Callable[[V], V]:
     return deco
 
 
-def get_scorer(name: str) -> _Scorer:
+def get_scorer(name: str) -> Scorer:
     """Return the registered scorer, or raise ``RegistryError`` with the known names."""
     if name not in SCORER_REGISTRY:
         raise RegistryError(f"unknown scorer {name!r}; registered: {sorted(SCORER_REGISTRY)}")
     return SCORER_REGISTRY[name]
 
 
-def get_verifier(name: str) -> _Verifier:
+def get_verifier(name: str) -> Verifier:
     """Return the registered verifier, or raise ``RegistryError`` with the known names."""
     if name not in VERIFIER_REGISTRY:
         raise RegistryError(f"unknown verifier {name!r}; registered: {sorted(VERIFIER_REGISTRY)}")

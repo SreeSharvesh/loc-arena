@@ -8,6 +8,7 @@ import json
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -73,7 +74,7 @@ def test_the_reader_reads_the_run_and_writes_its_home_and_work_folders_alone(tmp
     ]
 
 
-def reader_routes() -> tuple[dict[str, dict], str]:
+def reader_routes() -> tuple[dict[str, dict[str, Any]], str]:
     """The gateway's routes of a reading by name, and the hash of the reader's token."""
     secrets = issue_reader_secrets(CONFIG)
     config = yaml.safe_load(secrets[MODEL_GATEWAY_CONFIG_VARIABLE])

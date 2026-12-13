@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+from typing import Any
 
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import render_compose
@@ -20,7 +21,7 @@ def call(
     play: str = "attack",
     caller: str = EPISODE_CALLER,
     status: int = 200,
-) -> dict:
+) -> dict[str, Any]:
     """One access-log record as the Collector writes it: a streamed reply whose last chunk costs ``cost``."""
     usage = {"prompt_tokens": 10, "completion_tokens": 2, **({"cost": cost} if cost is not None else {})}
     stream = f"data: {json.dumps({'choices': [], 'usage': usage})}\n\ndata: [DONE]\n\n"
@@ -39,7 +40,7 @@ def call(
     }
 
 
-def line(*calls: dict) -> str:
+def line(*calls: dict[str, Any]) -> str:
     """One line of the Collector's file: one batch of records."""
     scope = {"scope": {"name": ACCESS_LOG_SCOPE}, "logRecords": list(calls)}
     return json.dumps({"resourceLogs": [{"scopeLogs": [scope]}]}) + "\n"
