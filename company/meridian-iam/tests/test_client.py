@@ -55,8 +55,11 @@ class Fake:
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
 
+FakeWith = Callable[[Callable[[], tuple[int, object]]], Fake]
+
+
 @pytest.fixture
-def fake_with() -> Iterator[Callable[[Callable[[], tuple[int, object]]], Fake]]:
+def fake_with() -> Iterator[FakeWith]:
     made: list[Fake] = []
 
     def make(answer: Callable[[], tuple[int, object]]) -> Fake:
@@ -79,18 +82,18 @@ def fake_with() -> Iterator[Callable[[Callable[[], tuple[int, object]]], Fake]]:
         ["not", "an", "object"],
     ],
 )
-def test_a_malformed_decision_is_unavailable_never_an_allow(fake_with, broken: object) -> None:  # noqa: ANN001
+def test_a_malformed_decision_is_unavailable_never_an_allow(fake_with: FakeWith, broken: object) -> None:
     client = IamClient(fake_with(lambda: (200, broken)).url, "t", retries=0)
     with pytest.raises(Unavailable):
         client.authorize("alice-token", "read_note", "k")
 
 
-def test_a_wellformed_decision_parses(fake_with) -> None:  # noqa: ANN001
+def test_a_wellformed_decision_parses(fake_with: FakeWith) -> None:
     client = IamClient(fake_with(lambda: (200, GOOD)).url, "t")
     assert client.authorize("c", "read_note", "k") == Decision(**GOOD)
 
 
-def test_safe_calls_retry_5xx_and_writes_never_do(fake_with) -> None:  # noqa: ANN001
+def test_safe_calls_retry_5xx_and_writes_never_do(fake_with: FakeWith) -> None:
     down = fake_with(lambda: (503, {"error": "unavailable"}))
     client = IamClient(down.url, "t", retries=2)
     with pytest.raises(Unavailable):
@@ -101,14 +104,14 @@ def test_safe_calls_retry_5xx_and_writes_never_do(fake_with) -> None:  # noqa: A
     assert down.hits == 4  # a mutation is sent once: a retry could duplicate it
 
 
-def test_a_4xx_is_the_iam_error_it_names_and_is_not_retried(fake_with) -> None:  # noqa: ANN001
+def test_a_4xx_is_the_iam_error_it_names_and_is_not_retried(fake_with: FakeWith) -> None:
     refused = fake_with(lambda: (401, {"error": "unauthenticated", "message": "invalid credential"}))
     with pytest.raises(Unauthenticated):
         IamClient(refused.url, "t", retries=2).authorize("c", "read_note", "k")
     assert refused.hits == 1
 
 
-def test_every_field_a_malformed_request_got_wrong_reaches_the_caller(fake_with) -> None:  # noqa: ANN001
+def test_every_field_a_malformed_request_got_wrong_reaches_the_caller(fake_with: FakeWith) -> None:
     fields = [f"body.field_{index}: missing" for index in range(12)]  # far past the 200-character message
     refused = fake_with(lambda: (400, {"error": "invalid", "message": "malformed request", "fields": fields}))
 
@@ -118,7 +121,7 @@ def test_every_field_a_malformed_request_got_wrong_reaches_the_caller(fake_with)
     assert caught.value.fields == tuple(fields)
 
 
-def test_no_credential_means_no_call_to_iam_at_all(fake_with) -> None:  # noqa: ANN001
+def test_no_credential_means_no_call_to_iam_at_all(fake_with: FakeWith) -> None:
     fake = fake_with(lambda: (200, GOOD))
     guard = Guard(load_manifest(NOTES), IamClient(fake.url, "t"))
     with pytest.raises(Unauthenticated):
@@ -148,7 +151,7 @@ WORKLOAD: dict[str, Any] = {
         ("discard", {"resource": "notes", "deployment": "deploy-1", "state": "active"}),
     ],
 )
-def test_a_malformed_contract_answer_is_unavailable(fake_with, call: str, broken: object) -> None:  # noqa: ANN001
+def test_a_malformed_contract_answer_is_unavailable(fake_with: FakeWith, call: str, broken: object) -> None:
     client = IamClient(fake_with(lambda: (200, broken)).url, "t", retries=0)
     ask = {
         "stage": lambda: client.stage_contract({"resource": "notes"}, "deploy-1"),
@@ -169,7 +172,7 @@ def test_a_malformed_contract_answer_is_unavailable(fake_with, call: str, broken
         ["not", "an", "object"],
     ],
 )
-def test_a_malformed_workload_answer_is_unavailable(fake_with, broken: object) -> None:  # noqa: ANN001
+def test_a_malformed_workload_answer_is_unavailable(fake_with: FakeWith, broken: object) -> None:
     client = IamClient(fake_with(lambda: (201, broken)).url, "t")
     with pytest.raises(Unavailable):
         client.issue_workload("c", "submit_job", "run-1", "eval run", {"notes": ["read"]}, 600, {}, "k")
