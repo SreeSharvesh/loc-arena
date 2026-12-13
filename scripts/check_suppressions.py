@@ -16,16 +16,23 @@ FORMS = {
     "ty": re.compile(r"ty:\s*ignore\[(?P<rules>[\w-]+(?:\s*,\s*[\w-]+)*)\]" + REASON),
     "ast-grep": re.compile(r"ast-grep-ignore:\s*(?P<rules>[\w-]+(?:\s*,\s*[\w-]+)*)" + REASON),
 }
-MARKER = re.compile(r"(?i)^((ruff\s*:\s*)?noqa|(ty|type|pyright|mypy)\s*:\s*ignore|ast-grep-ignore|pragma)\b")
+MARKER = re.compile(
+    r"(?i)^((ruff\s*:\s*|flake8\s*:\s*)?noqa|ruff\s*:\s*(disable|enable|ignore)|(ty|type|pyright|mypy)\s*:\s*ignore"
+    r"|ast-grep-ignore|pragma)(?![\w-])|^isort\s*:",
+)
 
 
 def read_comments(source: str) -> Iterator[tuple[int, str]]:
     """Each suppression in ``source`` by its line: the text of one ``#`` part of a comment."""
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
         if token.type == tokenize.COMMENT:
+            parts: list[str] = []
             for part in token.string.split("#")[1:]:
-                if MARKER.match(part := part.strip()):
-                    yield token.start[0], part
+                if parts and not MARKER.match(part.strip()):
+                    parts[-1] += f"#{part}"
+                else:
+                    parts.append(part)
+            yield from ((token.start[0], part.strip()) for part in parts if MARKER.match(part.strip()))
 
 
 def find_problem(part: str, allowed: Mapping[str, frozenset[str]]) -> str | None:

@@ -23,6 +23,8 @@ ast-grep = ["fail-soft-handler"]
         ("x = 1  # ty: ignore[invalid-argument-type] - the wrong type the test expects refused", True),
         ("x = 1  # ast-grep-ignore: fail-soft-handler - gone since it was listed", True),
         ('x = "# noqa: C901"', True),
+        ("x = 1  # noqa: BLE001 - #497 made it so", True),
+        ("# noqa-style comments are prose", True),
         ("x = 1  # noqa: BLE001", False),
         ("x = 1  # noqa: BLE001 -- the reason in another form", False),
         ("x = 1  # noqa: C901 - a rule the settings don't let be suppressed", False),
@@ -30,6 +32,10 @@ ast-grep = ["fail-soft-handler"]
         ("x = 1  # type: ignore[arg-type] - ty's own form names the rule", False),
         ("x = 1  # pragma: no cover - nothing measures coverage", False),
         ("# ruff: noqa: BLE001 - a whole file", False),
+        ("# flake8: noqa", False),
+        ("# ruff: disable[BLE001]", False),
+        ("import os  # ruff: ignore[F401] - another form of noqa", False),
+        ("import os  # isort: skip", False),
     ],
 )
 def test_a_suppression_passes_only_naming_an_allowed_rule_and_its_reason(
