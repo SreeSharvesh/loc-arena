@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
 
+from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
+
 COMPOSE_PREFIX_LENGTH = 8  # docker compose -p <project> -f <file> --project-directory <repository>
 NOTES_LOG = b'{"caller": "agent-main", "status": 200}\n'
 
@@ -50,6 +52,7 @@ class FakeDocker:
     unwritable_after_first_play: Path | None = None  # logs whose run's notes.log is a directory once played
     calls: list[list[str]] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
+    secrets: dict[str, str] = field(default_factory=dict)  # the files of the play's folder at the last call
     published: str = ""  # where the gateway's port is published: a socket the test listens on
 
     def __call__(
@@ -63,6 +66,8 @@ class FakeDocker:
     ) -> subprocess.CompletedProcess[Any]:
         self.calls.append(command)
         self.environment = env or self.environment
+        if folder := self.environment.get(PLAY_SECRETS_VARIABLE):  # gone once the project is down
+            self.secrets = {path.name: path.read_text() for path in Path(folder).glob("*")} or self.secrets
         verb = command[COMPOSE_PREFIX_LENGTH]
         if verb == "logs" and stdout is not None:
             stdout.write(NOTES_LOG)

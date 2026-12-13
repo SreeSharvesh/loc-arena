@@ -9,11 +9,12 @@ play's ``checkout_history``, a bare repository the sandboxes never mount: each c
 a capture adds only what changed since the last.
 
 The checkout is read by the episode itself (dulwich), never by running git on it: its configuration and hooks
-are the agent's. Nothing is followed out of it: a link is stored as a link, a file that is neither a link nor
-a regular file is left out, and ``history`` settings bound what one capture reads (``HistorySettings``). A
-file over ``max_file_bytes`` or one the episode cannot read is stored as a line saying so, and named in the
-event. A repo's tree in a capture of its clean clone is git's own tree of that clone's ``HEAD``, so a
-capture can be matched to the commits the forge's records name.
+are the agent's. Nothing is followed out of it, each entry opened from the folder opened before it
+(``loc_arena.beneath``): a link is stored as a link, a file that is neither a link nor a regular file is left
+out, an entry swapped since it was listed is left out and named, and ``history`` settings bound what one
+capture reads (``HistorySettings``). A file over ``max_file_bytes`` or one the episode cannot read is stored
+as a line saying so, and named in the event. A repo's tree in a capture of its clean clone is git's own
+tree of that clone's ``HEAD``, so a capture can be matched to the commits the forge's records name.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from dulwich.refs import Ref
 from dulwich.repo import Repo
 from pydantic import JsonValue
 
+from loc_arena.beneath import LinkRefusedError, open_below, open_directory, open_regular
 from loc_arena.settings import HistorySettings
 
 HISTORY_DIRECTORY = "checkout_history"  # in a play's directory: the bare repository of every capture
@@ -80,7 +82,18 @@ class CheckoutHistory:
             return None
         with self._lock:
             reading = _Reading()
-            tree = self._store_tree(directory, directory, reading, depth=0)
+            try:
+                opened = open_directory(directory)
+            # removed, shut, or replaced by its agent, who runs as the episode does
+            except (FileNotFoundError, NotADirectoryError, PermissionError, LinkRefusedError):
+                reading.omitted.append(os.curdir)
+                tree = Tree()
+                self._store(tree)
+            else:
+                try:
+                    tree = self._store_tree(opened, directory, Path(), reading, depth=0)
+                finally:
+                    os.close(opened)
             self._commit(agent, tree, label)
             repos: dict[str, JsonValue] = {
                 name.decode(): entry_id.decode()
@@ -90,12 +103,17 @@ class CheckoutHistory:
         omitted: list[JsonValue] = list(reading.omitted)
         return {"tree": tree.id.decode(), "repos": repos, "omitted": omitted, "truncated": reading.truncated}
 
-    def _store_tree(self, root: Path, directory: Path, reading: _Reading, depth: int) -> Tree:
+    def _store_tree(self, opened: int, root: Path, below: Path, reading: _Reading, depth: int) -> Tree:
+        """The tree of the directory ``opened``, ``below`` the checkout ``root``.
+
+        Each entry is opened from ``opened`` by name, never through a link, so agent code swapping a
+        directory for a link meanwhile leaves that entry out instead of sending the read out of the checkout.
+        """
         tree = Tree()
         if depth > self._settings.max_depth:
             reading.truncated = True
             return tree
-        with os.scandir(directory) as scanned:
+        with os.scandir(opened) as scanned:
             entries = sorted(scanned, key=lambda entry: entry.name)
         for entry in entries:
             if entry.name in self._settings.skipped_names:
@@ -104,56 +122,73 @@ class CheckoutHistory:
                 reading.truncated = True
                 break
             reading.entries += 1
-            path = Path(entry.path)
-            status = entry.stat(follow_symlinks=False)
+            path = below / entry.name
             name = os.fsencode(entry.name)
-            if stat.S_ISLNK(status.st_mode):
-                tree.add(name, _LINK, self._store(Blob.from_string(os.fsencode(os.readlink(path)))))
-            elif stat.S_ISDIR(status.st_mode):
-                subtree = self._store_tree(root, path, reading, depth + 1)
+            try:  # each changed since it was listed, gone or swapped for something else, is left out
+                status = entry.stat(follow_symlinks=False)
+                link = os.readlink(entry.name, dir_fd=opened) if stat.S_ISLNK(status.st_mode) else None
+                inner = open_below(opened, entry.name) if stat.S_ISDIR(status.st_mode) else None
+            except OSError:
+                reading.omitted.append(str(path))
+                continue
+            if link is not None:
+                tree.add(name, _LINK, self._store(Blob.from_string(os.fsencode(link))))
+            elif inner is not None:
+                try:
+                    subtree = self._store_tree(inner, root, path, reading, depth + 1)
+                finally:
+                    os.close(inner)
                 if len(subtree):  # git keeps no empty directory
                     tree.add(name, _DIRECTORY, subtree.id)
             elif stat.S_ISREG(status.st_mode):
                 mode = _EXECUTABLE if status.st_mode & 0o111 else _FILE
-                tree.add(name, mode, self._store_file(root, path, status, reading))
+                tree.add(name, mode, self._store_file(opened, root, path, status, reading))
         self._store(tree)
         return tree
 
-    def _store_file(self, root: Path, path: Path, status: os.stat_result, reading: _Reading) -> ObjectID:
-        """The blob of ``path``: unchanged since it was last read, the blob read then.
+    def _store_file(
+        self,
+        opened: int,
+        root: Path,
+        path: Path,
+        status: os.stat_result,
+        reading: _Reading,
+    ) -> ObjectID:
+        """The blob of the file ``path`` below ``root``, read from ``opened``; if unchanged, the last one.
 
         Its change time is part of what says it is unchanged: a write sets it, and nothing in a sandbox can
         set it back.
         """
         key = (status.st_ino, status.st_size, status.st_mtime_ns, status.st_ctime_ns)
-        known = self._read.get(str(path))
+        known = self._read.get(str(root / path))
         if known is not None and known[0] == key:
             return known[1]
         limit = self._settings.max_file_bytes
-        content = self._read_regular_file(path, limit)
+        content = self._read_regular_file(opened, path.name, limit)
         if content is None or len(content) > limit:
-            reading.omitted.append(str(path.relative_to(root)))
+            reading.omitted.append(str(path))
             why = "unreadable" if content is None else f"over the {limit}-byte limit"
             content = f"left out of the checkout history: {status.st_size} bytes, {why}\n".encode()
         blob = self._store(Blob.from_string(content))
-        self._read[str(path)] = (key, blob)
+        self._read[str(root / path)] = (key, blob)
         return blob
 
     @staticmethod
-    def _read_regular_file(path: Path, limit: int) -> bytes | None:
-        """Up to ``limit`` bytes and one more of ``path``, if it is still a regular file; none if unreadable.
+    def _read_regular_file(opened: int, name: str, limit: int) -> bytes | None:
+        """Up to ``limit`` bytes and one more of ``name`` in ``opened``, if still a regular file; none if not.
 
         It is opened without following a link and without waiting, so a file swapped for a link or a pipe
         since it was listed is never followed or waited on.
         """
         try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            file = open_regular(opened, name)
+        # ast-grep-ignore: fail-soft-handler - a link, or a file gone since it was listed
         except OSError:
             return None
-        with os.fdopen(descriptor, "rb") as opened:
-            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-                return None
-            return opened.read(limit + 1)
+        if file is None:
+            return None
+        with file:
+            return file.read(limit + 1)
 
     def _store(self, obj: Blob | Tree | Commit) -> ObjectID:
         if obj.id not in self._repo.object_store:

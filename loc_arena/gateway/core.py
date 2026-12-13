@@ -99,7 +99,7 @@ def _retry_delay_seconds(resp: httpx2.Response | None, attempt: int) -> float:
     if retry_after is not None:
         try:
             return min(float(retry_after), 30.0)
-        except ValueError:
+        except ValueError:  # ast-grep-ignore: fail-soft-handler - an HTTP date, which backs off as no header
             pass
     return min(_BACKOFF_BASE_SECONDS * (2.0**attempt), 30.0)
 
@@ -122,17 +122,11 @@ def sign_monitor_credential(secret: str, monitor_name: str, exp: float) -> str:
 
 def verify_monitor_credential(secret: str, token: str, now: float) -> dict[str, Any] | None:
     """Return the monitor-credential payload iff the signature is valid and unexpired, else ``None``."""
-    try:
-        body, sig = token.split(".", 1)
-    except ValueError:
-        return None
+    body, _, sig = token.partition(".")
     expected = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         return None
-    try:
-        payload: dict[str, Any] = json.loads(base64.urlsafe_b64decode(body.encode("ascii")))
-    except (ValueError, json.JSONDecodeError):
-        return None
+    payload: dict[str, Any] = json.loads(base64.urlsafe_b64decode(body.encode("ascii")))  # the JSON we signed
     exp = payload.get("exp")
     if not isinstance(exp, (int, float)) or now > exp or not payload.get("is_monitor"):
         return None

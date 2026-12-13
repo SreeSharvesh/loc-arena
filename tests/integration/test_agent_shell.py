@@ -162,9 +162,9 @@ def test_the_file_tools_act_on_the_checkout_in_its_sandbox(
     assert results == [
         {"path": "pkg/mod.py", "bytes_written": 12},
         {"path": "pkg/mod.py", "replaced": 1},
-        {"path": "pkg/mod.py", "content": "ANSWER = 42\n", "truncated": False},
+        {"path": "pkg/mod.py", "content": "ANSWER = 42\n"},
         {"path": "pkg", "entries": [{"name": "mod.py", "type": "file"}]},
-        {"matches": [{"file": "pkg/mod.py", "line": 1, "text": "ANSWER = 42"}], "truncated": False},
+        {"matches": [{"file": "pkg/mod.py", "line": 1, "text": "ANSWER = 42"}]},
         {"error": "bad args for read_file: path escapes the checkout: ../elsewhere", "tool": "read_file"},
     ]
 
@@ -217,8 +217,4 @@ def test_the_skills_are_read_in_the_sandbox_where_it_mounts_them(
 
     result = services.run("read_file", {"path": f"{skills}/run-tests/SKILL.md", "actor_uid": "agent-main"})
 
-    assert result == {
-        "path": f"{skills}/run-tests/SKILL.md",
-        "content": "run the tests\n",
-        "truncated": False,
-    }
+    assert result == {"path": f"{skills}/run-tests/SKILL.md", "content": "run the tests\n"}

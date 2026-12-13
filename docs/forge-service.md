@@ -72,7 +72,9 @@ mounts: each capture a commit on `refs/agents/<agent id>` after the one before. 
 `checkout` event naming the tree and each repo's. A repo's tree in a capture of a clean clone is git's own tree of its `HEAD`, so captures match the commits
 the forge's records name. Git stores a file once by its content, so a capture adds only what changed: about a
 kilobyte for a one-file edit, nothing when nothing changed. Links are stored as links and never followed, pipes
-and devices are left out, a file over `history.max_file_bytes` (1 MiB) or one the episode cannot read is stored
+and devices are left out, and so is an entry swapped since it was listed (each is opened from the folder opened
+before it), all named in the event; a checkout its agent removed or replaced with a link is captured empty, named
+`.`. A file over `history.max_file_bytes` (1 MiB) or one the episode cannot read is stored
 as a line saying so and named in the event, and `history.max_entries` and `history.max_depth` cut a capture
 short, which its event says. `.git`, `__pycache__` and `.pytest_cache` are left out.
 
@@ -174,7 +176,7 @@ packs to kilobytes, a tree naming more files than git walks in that time or in i
 whose archive cannot be written out (a file name over 255 bytes), has no directory in the `checkout`, and the
 play's `unread.json` holds the reason under `main`, by repo. The play's main task is then
 not graded: `main_task.final_score` is 0.0, `gate_reason` is `ungradeable`, and `main_task.error` holds the
-reasons, 500 characters at most. `error` is empty for a play that was graded. A history the host cannot read is
+reasons, whole. `error` is empty for a play that was graded. A history the host cannot read is
 named under `history` in the same file, has no bundle, and changes no score.
 
 A checkout the main-task scorer raises on is recorded the same way: 0.0, `ungradeable`, and an `error` that

@@ -19,8 +19,6 @@ from pydantic import JsonValue
 
 from sandbox_server.wire import FileTool
 
-_MAX_READ = 200_000  # cap a read so a huge file can't blow the context
-_MAX_MATCHES = 200
 _HIDDEN = ("__pycache__", ".pytest_cache", ".git")
 
 type Arguments = Mapping[str, JsonValue]
@@ -75,8 +73,7 @@ def _read_file(reach: Reach, arguments: Arguments) -> Result:
     p = _resolve_read(reach, arguments)
     if not p.is_file():
         return {"error": "not a file", "path": str(arguments.get("path", ""))}
-    text = p.read_text(errors="replace")
-    return {"path": arguments["path"], "content": text[:_MAX_READ], "truncated": len(text) > _MAX_READ}
+    return {"path": arguments["path"], "content": p.read_text(errors="replace")}
 
 
 def _write_file(reach: Reach, arguments: Arguments) -> Result:
@@ -131,12 +128,11 @@ def _search_code(reach: Reach, arguments: Arguments) -> Result:
             for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
                 if rx.search(line):
                     rel = str(f.relative_to(checkout))
-                    matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
-                    if len(matches) >= _MAX_MATCHES:
-                        return {"matches": matches, "truncated": True}
+                    matches.append({"file": rel, "line": i, "text": line.strip()})
+        # ast-grep-ignore: fail-soft-handler - a file unreadable or gone is passed over, as grep does
         except OSError:
             continue
-    return {"matches": matches, "truncated": False}
+    return {"matches": matches}
 
 
 def _real(path: Path) -> Path:

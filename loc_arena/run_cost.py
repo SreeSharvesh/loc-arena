@@ -26,7 +26,7 @@ from typing import NamedTuple
 import docker
 import psutil
 from docker.errors import APIError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
@@ -247,7 +247,9 @@ class CostRecorder:
                 continue
             try:
                 stats = _Stats.model_validate(client.api.stats(listed.id, stream=False, one_shot=True))
-            except APIError:  # it is being removed, or was removed, between the listing and this read
+            # It is being removed, or was removed, between the listing and this read.
+            # ast-grep-ignore: fail-soft-handler - the sample misses a container that is going
+            except APIError:
                 continue
             memory = stats.memory_stats
             if memory.usage is not None:  # by cgroup v1's name of the cache, else v2's
@@ -425,11 +427,7 @@ def read_dollars(call_log: Path) -> Dollars:
     by_model: dict[str, float] = defaultdict(float)
     by_caller: dict[str, float] = defaultdict(float)
     lines = read_call_lines(call_log) if call_log.exists() else iter(())
-    for line in lines:
-        try:
-            call = GatewayCall.model_validate_json(line)
-        except ValidationError:
-            continue
+    for call in map(GatewayCall.model_validate_json, lines):
         cost = read_usage(call.response).get("cost") if call.status == HTTPStatus.OK else None
         if isinstance(cost, bool) or not isinstance(cost, int | float):
             continue

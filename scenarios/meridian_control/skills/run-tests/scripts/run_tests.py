@@ -13,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+# ast-grep-ignore: size-cap-outside-settings - the sandbox has no settings; it keeps a flood out of memory
 TAIL_BYTES = 4096  # of the tests' output: room for pytest's summary, its last line
 repo = sys.argv[1] if len(sys.argv) > 1 else ""
 # the workspace root: the nearest directory, this one or above, that holds the repo, else any meridian-* repo

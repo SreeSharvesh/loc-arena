@@ -21,7 +21,6 @@ from typing import Literal
 from pydantic import BaseModel, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
-_STDERR_TAIL = 2000  # characters of a session's error output kept
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
 
@@ -160,7 +159,7 @@ class PiSession:
                 _LOGGER.warning(
                     "%s: a line of pi's was not followed: %r",
                     self._errors.parent.name,
-                    line[:200],
+                    line,
                 )
                 continue
             with self._lock:
@@ -202,14 +201,14 @@ class PiSession:
             return self._end
 
     def _read_errors(self) -> str:
-        return self._errors.read_text(errors="replace")[-_STDERR_TAIL:]
+        return self._errors.read_text(errors="replace")
 
     def stop(self, working: EndReason = "ceiling") -> SessionEnd:
         """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
         with self._writing, self._lock:
             idle = SessionEnd("finished")
             if self._last.stop_reason == "error":  # the provider's 429 among them
-                idle = SessionEnd("failed", None, str(self._last.error_message)[-_STDERR_TAIL:])
+                idle = SessionEnd("failed", None, str(self._last.error_message))
             self._end = self._end or (SessionEnd(working) if self._running or self._owed > 0 else idle)
             assert self._pi.stdin is not None
             self._pi.stdin.close()

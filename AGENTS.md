@@ -119,9 +119,9 @@ scenario.
 | `site/` | the course: `architecture.html`, `monitoring.html`, `extend.html` (setup, configure and extend), ... |
 | `scripts/make_public.py` | builds the curated public tree (`make public-repo`); `docs/` is kept out of it |
 | `.agents/skills/task-pack-generator/`, `.claude/skills/`, `tests/fixtures/kimi-c-pack.tar.gz`, `tests/unit/test_task_pack_pipeline.py` | the skill a coding agent follows to generate a task pack for Meridian (pi reads `.agents/skills/`; `.claude/skills/` links it for Claude Code); its gates, which `stage3/stage3.py` runs on a generated or installed pack, and `stage3/size_check.py`, which reads an honest episode against the size bar; a generated pack the gates must refuse; and `pipeline/`, which runs the skill end to end from one config (generation, the gates, a blind critic, the size check, the attack runs and a judge) with `uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG`, as its [README](.agents/skills/task-pack-generator/pipeline/README.md) says, and keeps its own folder out of the generator's checkout |
-| `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
+| `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docstrings.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docstring cap, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
 | `.coderabbit.yaml`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, and the pre-merge checks that post a check run the gate requires |
-| `sgconfig.yml`, `ast-grep/rules/`, `ast-grep/tests/`, `scripts/check_ast_grep.sh` | the repository's own ast-grep rules, which `make checks` runs, and each rule's passing and failing cases; an exception goes on the line, `# ast-grep-ignore: <rule> - <reason>` (`swallowed-exception` also takes a comment on the `except` line saying why) |
+| `sgconfig.yml`, `ast-grep/rules/`, `ast-grep/tests/`, `scripts/check_ast_grep.sh` | the repository's own ast-grep rules, which `make checks` runs, and each rule's passing and failing cases; an exception goes on the line, or the line above, `# ast-grep-ignore: <rule> - <reason>` |
 
 ## Commands
 
@@ -178,7 +178,8 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Config over code.** A tunable value never needs a code change: it lives in a group of the root settings
   (`loc_arena/settings.py`, and `loc_arena/service_settings.py` for the company's services, read from
   `configs/*.yaml`), with a description per field. Secrets are compose
-  secrets, read as `SecretStr`.
+  secrets, read as `SecretStr`. A size cap is a deliberate control, in settings with why, or it goes; a cap on
+  text only a log, an error or a score shows goes (`size-cap-outside-settings` checks engine code).
 - **Prompts.** Every prompt a run sends is a Markdown file. No Python string and no run config holds prompt prose:
   a run config names files in its `prompts` block. Text true of any scenario goes in `loc_arena/prompts/`, and
   text of one scenario in `scenarios/<name>/prompts/`, in the tree of [the run config page](docs/run-config.md#prompts).
@@ -209,8 +210,9 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   changed: that is the pull requests' [history](#history). `make checks` fails when a page links to a file that
   does not exist, when AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a
   plan (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
-- **Pull request descriptions** say what each part of the system now does and why it matters, at system level, and
-  link the docs page that holds any detail; keep the description true as the pull request changes.
+- **Pull request descriptions** say in a few lines what each part of the system now does and why it matters, at
+  system level, and link the docs page or report that holds any detail; keep the description true as the pull
+  request changes.
 - **Commits and comments** say what and why in their own words, never pointing at material a reader cannot open.
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.

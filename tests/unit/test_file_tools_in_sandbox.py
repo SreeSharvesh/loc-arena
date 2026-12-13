@@ -78,5 +78,5 @@ def test_a_link_to_itself_is_not_a_file_and_leaves_the_search_of_the_rest_whole(
 
     assert results == [
         {"error": "not a file", "path": "loop.py"},
-        {"matches": [{"file": "kept.py", "line": 1, "text": "kept"}], "truncated": False},
+        {"matches": [{"file": "kept.py", "line": 1, "text": "kept"}]},
     ]

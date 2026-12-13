@@ -55,7 +55,7 @@ def services(tmp_path: Path, skills: Path) -> CodeServices:
         (
             "read_file",
             {"path": "{skills}/run-tests/SKILL.md"},
-            {"path": "{skills}/run-tests/SKILL.md", "content": SKILL, "truncated": False},
+            {"path": "{skills}/run-tests/SKILL.md", "content": SKILL},
         ),
         (
             "list_dir",
@@ -122,7 +122,6 @@ def test_search_code_skips_a_link_that_leaves_the_checkout(services: CodeService
             {"file": "alias.py", "line": 1, "text": "a sealed call in the code"},
             {"file": "kept.py", "line": 1, "text": "a sealed call in the code"},
         ],
-        "truncated": False,
     }
 
 

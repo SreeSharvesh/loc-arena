@@ -54,7 +54,8 @@ def run_command(
             try:
                 returncode: int | None = process.wait(timeout=request.timeout_seconds)
             except subprocess.TimeoutExpired:
-                with contextlib.suppress(ProcessLookupError):  # the whole session ended meanwhile
+                # ast-grep-ignore: fail-soft-handler - the session ended meanwhile
+                with contextlib.suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
                 returncode = None
         return CommandResult(

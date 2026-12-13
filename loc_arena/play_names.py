@@ -100,7 +100,7 @@ class PlayNames:
         if not reply.is_client_error:  # a server's error may follow IAM's commit: it proves nothing
             return f"IAM's answer to the name was lost: HTTP {reply.status_code}"
         self.release(holder)
-        return f"IAM refused the name: {reply.text[-300:]}"
+        return f"IAM refused the name: {reply.text}"
 
     def release(self, holder: str) -> None:
         """Free ``holder``'s name: IAM gave it no identity, or refused the name."""

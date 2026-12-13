@@ -140,10 +140,12 @@ def create_sandbox_app(
             unfinished.add(finished)
         try:
             result = run_command(confined, settings.output_limit_bytes, os.environ)
-            end_leftovers()
         finally:
-            unfinished.discard(finished)
-            finished.set()
+            try:
+                end_leftovers()  # after a command that failed to run as well: nothing it started outlives it
+            finally:
+                unfinished.discard(finished)
+                finished.set()
         return result
 
     @app.post(FILES_PATH)
@@ -167,7 +169,9 @@ def create_sandbox_app(
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry, ignore_errors=True)
                 else:
-                    with contextlib.suppress(PermissionError):  # the image's own files, which no agent wrote
+                    # The image's own files, which no agent wrote.
+                    # ast-grep-ignore: fail-soft-handler - not the agents'
+                    with contextlib.suppress(PermissionError):
                         entry.unlink(missing_ok=True)
 
     return app
@@ -185,7 +189,9 @@ def end_leftover_processes() -> None:
     profile may not signal. The kernel signals every other process all the same, and the one entering was
     started from outside the container, so the refusal is not an error.
     """
-    with contextlib.suppress(ProcessLookupError, PermissionError):  # nothing left behind; one still entering
+    # Nothing left behind; one still entering.
+    # ast-grep-ignore: fail-soft-handler - see the docstring
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.kill(-1, signal.SIGKILL)
 
 

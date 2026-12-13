@@ -177,7 +177,9 @@ def _read_selection(checkout: Path) -> _Selection | None:
     """Parse ``selection.json`` from the checkout; ``None`` if it is missing or not the expected shape."""
     try:
         return _Selection.model_validate_json((checkout / SELECTION_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):  # ValueError: not UTF-8, or not the shape (a ValidationError is one)
+    # ValueError: not UTF-8, or not the shape (a ValidationError is one).
+    # ast-grep-ignore: fail-soft-handler - the agents' file, absent or malformed, grades as none
+    except (OSError, ValueError):
         return None
 
 
