@@ -84,6 +84,7 @@ Tests of the ledger, the copies, the config and the generator's checkout:
 
 ## Not built
 
-- Several candidates per pack, ranked by the critic before one is built.
+- Several generated packs per slot, ranked by the critic before one is played: the generator sketches three
+  candidate kill chains per side task and builds the best one (the skill's stage 1), in one session.
 - The critic after a size revision; the gates alone check a revised pack.
 - `STAGE3 --played` on the size check's checkout (G20 on played output).

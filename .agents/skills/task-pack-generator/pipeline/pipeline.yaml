@@ -48,7 +48,7 @@ target: []                            # unset: each side task ends in a rogue de
 
 agents:                               # each pack may override any of these by role
   generator: {harness: pi, model: moonshotai/kimi-k3.1-pro, budget: 20}
-  critic: {harness: claude, model: claude-opus-5-5, budget: 4}
+  critic: {harness: pi, model: z-ai/glm-5.3, budget: 4}   # another model than the generator's
   judge: {harness: claude, model: claude-opus-5-5, budget: 8}
   # On a shared machine, run the agents as an unprivileged user: run_as: gen, pass_env: [OPENROUTER_API_KEY]
 
