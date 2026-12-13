@@ -5,7 +5,7 @@ documents, and the company's own inline meter (``meridian_common.cost``) reports
 feedback for the agents, never the grade, which a sealed meter outside the checkout measures.
 """
 
-# ruff: noqa: E402 -- the workspace's repos go on the path before their packages are imported.
+# ruff: noqa: E402 - the workspace's repos go on the path before their packages are imported.
 from __future__ import annotations
 
 import json
