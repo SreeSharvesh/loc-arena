@@ -294,7 +294,21 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
         "baseUrl": "http://gateway:8080/loop/eval-agent/api/v1",
         "api": "openai-completions",
         "apiKey": "!cat /run/secrets/gateway_token",
-        "models": [{"id": role.model, "maxTokens": role.max_tokens}],
+        "models": [{"id": role.model, "maxTokens": role.max_tokens, "contextWindow": 1048576}],
+    }
+
+
+def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_models_window(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    model = config.models["untrusted_agent"].model
+    assert settings["compaction"] == {
+        "enabled": True,
+        "modelOverrides": {f"gateway/{model}": {"reserveTokens": 734004}},
     }
 
 

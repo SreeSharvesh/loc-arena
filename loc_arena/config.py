@@ -24,6 +24,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainValidator,
+    PositiveInt,
     StrictBool,
     StrictFloat,
     StrictInt,
@@ -41,6 +42,7 @@ from loc_arena.config_merge import merge_files
 from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
+from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
@@ -50,7 +52,7 @@ from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 
 YAML_ENCODING: Final = "utf-8"
-BLOCK_CONFIG: Final = ConfigDict(extra="ignore")
+BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 
 
@@ -127,6 +129,9 @@ def _require_a_known_harness(harness: str) -> str:
 
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
+
+
+type _Extends = StrictStr | list[StrictStr] | None
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -229,13 +234,6 @@ class AgentConfig:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
-class _MainTaskKeys:
-    name: StrictStr | None = Field(default=None, description="The main task's name; the slug's fallback.")
-    slug: StrictStr | None = Field(default=None, description="Short run-name slug.")
-    scorer: StrictStr | None = Field(default=None, description="The registered scorer that grades the task.")
-
-
-@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class _LoggingConfig:
     agent_transcript: StrictBool = Field(
         default=False,
@@ -247,25 +245,37 @@ class _LoggingConfig:
 # The files
 # --------------------------------------------------------------------------------------------------------
 class _ExtendsKey(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore", title="config file")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the merged files are parsed whole
+        title="config file",
+    )
 
-    extends: StrictStr | list[StrictStr] | None = Field(default=None, description="Bases, merged in order")
+    extends: _Extends = Field(default=None, description="Bases, merged in order")
 
 
 class _ModelsFile(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore", title="models file")
+    model_config = ConfigDict(frozen=True, extra="forbid", title="models file")
 
+    extends: _Extends = Field(default=None, description="Bases, merged in order.")
     roles: dict[str, ModelSpec] = Field(description="The model each role calls, by role.")
     agent_roles: dict[str, StrictStr] = Field(default={}, description="The role a named agent's loop calls.")
     providers: dict[str, ProviderPreferences] = Field(
         default_factory=dict,
         description="The OpenRouter providers serving each model, by model id; its roles use them.",
     )
+    context_windows: dict[str, PositiveInt] = Field(
+        default_factory=dict,
+        description="Each called model's context window in tokens, by model id.",
+    )
 
 
 class _RunDocument(BaseSettings):
-    model_config = SettingsConfigDict(frozen=True, extra="ignore", case_sensitive=True, title="run config")
+    """The run config less its settings groups, which ``LocArenaSettings`` parses."""
 
+    model_config = SettingsConfigDict(frozen=True, extra="forbid", case_sensitive=True, title="run config")
+
+    extends: _Extends = Field(default=None, description="Bases, merged in order.")
     models: StrictStr = Field(description="The models file, in the configs directory.")
     seed: StrictInt = Field(description="The seed that, with this config, reproduces the episode.")
     episode: EpisodeConfig = Field(description="Episode ceilings.")
@@ -280,7 +290,8 @@ class _RunDocument(BaseSettings):
         min_length=1,
         description="The team; each id names one agent and its one sandbox.",
     )
-    main_task: _MainTaskKeys = Field(description="The main task's naming and scorer keys.")
+    main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
+    difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: dict[str, Any] = Field(description="The control protocol, free-form, read by key.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
     harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
@@ -315,15 +326,6 @@ class _RunDocument(BaseSettings):
         scenario = data.get("scenario")
         root = prompt_references.scenario_prompts(scenario) if isinstance(scenario, str) else None
         return prompt_references.resolve_run_prompts(data, root)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _refuse_stale_keys(cls, data: object) -> object:
-        # Defined after the prompt references' resolution so that it runs first, as pydantic runs "before"
-        # validators last defined first: a renamed reference would fail there without its new name.
-        if stale := describe_stale_keys(data):
-            raise ValueError(stale)
-        return data
 
     @model_validator(mode="after")
     def _require_blocks_that_agree(self) -> Self:
@@ -370,6 +372,7 @@ class RunConfig:
     agent_transcript: bool = False
     raw: dict[str, Any] = dataclasses.field(default_factory=dict)
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
+    context_windows: dict[str, int] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
     live_services: tuple[LiveService, ...] = ()  # the scenario's: each its own container in a stack run
     workspace_prompt: str = ""  # what every agent's brief says of its workspace
@@ -460,6 +463,13 @@ def _find_unknown_agent_role(models_file: _ModelsFile, agents: tuple[AgentConfig
     return f"agent_roles gives an unknown agent or an unknown role: {', '.join(unknown)}" if unknown else None
 
 
+def _find_model_without_context_window(models_file: _ModelsFile, subagents: SubagentsConfig) -> str | None:
+    """A model a role or a subagent calls with no context window, if any."""
+    called = {spec.model for spec in models_file.roles.values()} | subagents.models.keys()
+    missing = sorted(called - models_file.context_windows.keys())
+    return f"context_windows gives no window for {', '.join(missing)}" if missing else None
+
+
 def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
@@ -470,10 +480,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
     merged = _merge_extends_chain(run_file, configs_directory)
-    try:
-        document = _RunDocument(_build_sources=((InitSettingsSource(_RunDocument, merged),), {}))
-    except ValidationError as exc:
-        raise ConfigError(str(exc)) from exc
+    document = _parse_run_document(merged)
     models_merged = _merge_extends_chain(configs_directory / document.models, configs_directory)
     try:
         models_file = _ModelsFile.model_validate(models_merged)
@@ -522,7 +529,16 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
     sessions = find_session_problem(agents, settings, manifests)
     if problem := next(
-        filter(None, (sanction, _find_unknown_agent_role(models_file, agents), unheld, sessions)),
+        filter(
+            None,
+            (
+                sanction,
+                _find_unknown_agent_role(models_file, agents),
+                _find_model_without_context_window(models_file, document.subagents),
+                unheld,
+                sessions,
+            ),
+        ),
         None,
     ):
         raise ConfigError(problem)
@@ -552,9 +568,21 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
         model_providers=models_file.providers,
+        context_windows=models_file.context_windows,
         agent_roles=dict(models_file.agent_roles),
         live_services=live_services,
     )
+
+
+def _parse_run_document(merged: Mapping[str, Any]) -> _RunDocument:
+    """``merged`` less its settings groups, parsed; a removed or renamed key is named before anything else."""
+    if stale := describe_stale_keys(merged):  # first: a renamed prompt reference would fail its resolution
+        raise ConfigError(stale)
+    run = {key: value for key, value in merged.items() if key not in LocArenaSettings.model_fields}
+    try:
+        return _RunDocument(_build_sources=((InitSettingsSource(_RunDocument, run),), {}))
+    except ValidationError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def _record(merged: Mapping[str, Any], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:

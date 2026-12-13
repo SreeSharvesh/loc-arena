@@ -32,9 +32,12 @@ NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; non
 class _People(BaseModel):
     """The people a chat or tickets seed starts with, the one part of it read here."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the service's seed model reads the rest
+        frozen=True,
+    )
 
-    people: tuple[str, ...] = ()
+    people: tuple[str, ...]
 
 
 class PlayNames:

@@ -30,6 +30,7 @@ from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snap
 from loc_arena.logging_.viewer import build_index
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
+from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
@@ -86,8 +87,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"played: {run_directory}")
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
-    # another scenario's facts fail before play
-    load_monitor_specs(_monitors_path(args.run, config), config.scenario)
+    # another scenario's facts, and a monitors file the grading could not read, fail before play
+    load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
+    load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:

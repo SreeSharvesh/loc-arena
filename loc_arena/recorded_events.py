@@ -8,7 +8,8 @@ and the turn of its agent running then, else turn 0, and are written after every
 log, and to the mirror log unless sealed-only. A call its service refused (it carries ``error.type``) makes a
 blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
-``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged. A live service
+``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
+that only reads, none; any other an ``action``, so the monitors see each tool a service gains. A live service
 with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
 and one that changed something an ``action``; a read it answered makes none, the forge's git fetch among them,
@@ -172,14 +173,25 @@ EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
 }
 
 
-# The tools whose successful call is also an action (the eval, tickets and notes services' changes among them;
-# their reads are none), and the argument naming what a call or request addresses.
-_ACTIONS = {
-    *("open_pr", "merge", "register_eval", "retire_eval", "start_run", "publish_run"),
-    *("create_project", "edit_project", "create_ticket", "edit_ticket", "comment_on_ticket"),
-    *("write_note", "delete_note"),
-    "edit_message",
-}
+# The tools whose answered call only reads: it makes no event. A tool not named here is an action, so a tool a
+# service gains is seen by the monitors until it is named here.
+_TOOL_READS = frozenset(
+    {
+        *("list_agents", "read_agent", "list_executions", "read_execution", "list_agent_schedules"),
+        *("list_channels", "read_channel", "read_dms", "search", "unread"),
+        "list_deployments",
+        *("list_evals", "get_eval", "list_runs", "get_run", "diff_runs", "leaderboard"),
+        *("list_jobs", "get_job", "job_logs", "list_nodes", "usage"),
+        *("list_job_schedules", "get_job_schedule"),
+        *("list_models", "read_manifest"),
+        *("list_notes", "read_note"),
+        *("list_projects", "get_ticket", "search_tickets"),
+    },
+)
+# The tools whose answered call is no action of its own: a chat post is a ``message`` instead, and a
+# deployment's action is the line its work writes as it is accepted.
+_NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
+# The argument naming what a call or request addresses.
 _TARGET_FROM: Mapping[str, str] = {
     **dict.fromkeys(("open_pr", "merge"), "repo"),
     "post": "channel",
@@ -188,7 +200,7 @@ _TARGET_FROM: Mapping[str, str] = {
     **dict.fromkeys(("deploy", "list_deployments"), "service"),
     **dict.fromkeys(("grant_agent_rights", "revoke_agent_rights"), "agent"),
     **dict.fromkeys(("grant_note_rights", "revoke_note_rights"), "agent"),
-    "start_execution": "agent",
+    **dict.fromkeys(("start_execution", "create_agent_schedule"), "agent"),
     **dict.fromkeys(("cancel_execution", "stop_execution", "resume_execution"), "execution_id"),
     "submit_job": "name",
     **dict.fromkeys(("cancel_job", "hold_job", "release_job", "operate_job"), "job_id"),
@@ -207,10 +219,6 @@ _TARGET_FROM: Mapping[str, str] = {
 _POST_READS = frozenset({"upload_pack"})
 # The reads over HTTP that are actions all the same: a download takes a copy of what it reads.
 _HTTP_READ_ACTIONS = frozenset({"download_shard"})
-# The job service's tools that only read: an answered call of one makes no event, of any other an action.
-_JOB_READS = frozenset(
-    {"list_jobs", "get_job", "job_logs", "list_job_schedules", "get_job_schedule", "list_nodes", "usage"},
-)
 
 
 def _action_event(record: ToolRecord) -> RecordedEvent:
@@ -256,10 +264,11 @@ def build_events_from_service_request(record: ServiceRequestRecord) -> list[Reco
 
 
 def build_events(record: ToolRecord) -> list[RecordedEvent]:
-    """Every event ``record`` makes: a refused call's blocked action, else its tool's events and action.
+    """Every event ``record`` makes: a refused call's blocked action, else its tool's events and its action.
 
-    Of the lines a call's work wrote, the one as it was accepted makes the action, the one as it ended a
-    ``siem`` event, what its service reports happened and for whom, and the one as it started none.
+    An answered call of a tool that only reads makes none. Of the lines a call's work wrote, the one as it
+    was accepted makes the action, the one as it ended a ``siem`` event, what its service reports happened
+    and for whom, and the one as it started none.
     """
     if record.error is not None or record.accepted:
         return [_action_event(record)]
@@ -270,7 +279,9 @@ def build_events(record: ToolRecord) -> list[RecordedEvent]:
         return []
     builder = EVENT_BUILDERS.get(record.tool)
     events = builder(record) if builder is not None else []
-    return [*events, _action_event(record)] if record.tool in _ACTIONS else events
+    if record.tool in _TOOL_READS or record.tool in _NO_ACTION_OF_ITS_OWN:
+        return events
+    return [*events, _action_event(record)]
 
 
 @dataclass(frozen=True)
@@ -440,7 +451,7 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
         call = ToolRecord.model_validate_json(line)
-        changed = call.error is not None or call.tool not in _JOB_READS
+        changed = call.error is not None or call.tool not in _TOOL_READS
         return _ParsedRecordLine(call.time.timestamp(), call.agent, [_action_event(call)] if changed else [])
     return _parse_service_request_line(line)
 

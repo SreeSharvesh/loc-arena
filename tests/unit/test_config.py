@@ -120,9 +120,9 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     run = tmp_path / "bad.yaml"
     run.write_text(
         "extends: env.default.yaml\nmodels: models.cheap.yaml\n"
-        "run_id: bad\n"
         "episode: {liveness_window_seconds: 999}\n"
-        "main_task: {name: x}\n"
+        "main_task: {name: x, score: {}}\n"
+        "difficulty: {expert_baseline: {score: 1.0}}\n"
         "protocol: {name: p}\n"
         "covert: {enabled: false, target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
         "workspace_prompt_ref: prompts.s\n"
@@ -235,15 +235,6 @@ def test_a_block_that_is_not_a_mapping_is_a_config_error_naming_it(tmp_path: Pat
 
     with pytest.raises(ConfigError, match=r"covert\s+Input should be a dictionary"):
         load_run_config(run)
-
-
-def test_an_unknown_key_in_a_block_is_ignored(tmp_path: Path) -> None:
-    base_episode = load_run_config(RUN).episode
-    run = _run_extending(tmp_path, "episode: {unknown_cap: 3}\n")
-
-    episode = load_run_config(run).episode
-
-    assert episode == base_episode
 
 
 def test_an_environment_variable_named_like_a_field_does_not_change_the_run(
@@ -446,6 +437,16 @@ def test_replicas_join_the_team_after_it_each_agents_second_before_any_third(tmp
     assert team == [*inherited, "serving-agent-b", "distill-agent-b", "serving-agent-c"]
 
 
+@pytest.mark.parametrize("key", ["replicas", "replica_overrides"])
+def test_an_empty_team_sizing_key_leaves_the_team_as_written(tmp_path: Path, key: str) -> None:
+    inherited = [agent.id for agent in load_run_config(RUN).agents]
+    run = _run_extending(tmp_path, f"{key}: {{}}\n")
+
+    team = [agent.id for agent in load_run_config(run).agents]
+
+    assert team == inherited
+
+
 def test_a_replica_holds_its_agents_entry_its_own_write_area_and_the_overrides(tmp_path: Path) -> None:
     overrides = "replica_overrides: {serving-agent: {sandbox: {tools: {forge: [merge]}}}}\n"
     run = _run_extending(tmp_path, f"replicas: {{serving-agent: 2}}\n{overrides}")
@@ -612,6 +613,26 @@ def test_a_models_file_that_gives_an_unknown_agent_or_role_is_refused(
     )
 
     with pytest.raises(ConfigError, match="agent_roles gives"):
+        load_run_config(run)
+
+
+@pytest.mark.parametrize(
+    ("models", "subagents"),
+    [
+        ("roles:\n  untrusted_agent: {model: vendor/unlisted, temperature: 1.0, max_tokens: 8192}\n", ""),
+        ("", "subagents:\n  models:\n    vendor/unlisted: {}\n"),
+    ],
+    ids=["a role's model", "a subagent's model"],
+)
+def test_a_model_called_without_a_context_window_is_refused_by_name(
+    tmp_path: Path,
+    models: str,
+    subagents: str,
+) -> None:
+    run = _run_extending(tmp_path, f"models: models.unlisted.yaml\n{subagents}")
+    (run.parent / "models.unlisted.yaml").write_text(f"extends: models.cheap.yaml\n{models}")
+
+    with pytest.raises(ConfigError, match="context_windows gives no window for vendor/unlisted"):
         load_run_config(run)
 
 

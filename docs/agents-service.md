@@ -59,8 +59,9 @@ IAM seeds as baseline grants. The service's approver, `agents-owner`, decides it
 `read` and denies the rest.
 
 Each request is one JSON line of the service's log: `wall_ts`, `caller`, `container`, `method`, `path` and
-`status`, plus `operation` and `arguments` for a call of the API. After play, `loc_arena/recorded_events.py`
-turns each line with an `operation` into events: a refused request into a blocked `action`, a change into an
+`status`, plus `operation` and `arguments` for a call of the API. Each tool call is one line too, in
+OpenTelemetry's names (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` turns each
+into events, over HTTP and MCP alike: a refused request or call into a blocked `action`, a change into an
 `action`, and an answered read into nothing.
 
 ## Executions
