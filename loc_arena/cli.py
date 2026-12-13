@@ -247,7 +247,7 @@ def _cmd_view(args: argparse.Namespace) -> int:
         if target is not None:
             try:
                 webbrowser.open(target.resolve().as_uri())
-            except Exception as exc:  # noqa: BLE001 - opening a browser is best-effort; never fail the command
+            except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
                 print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
     return 0
 
@@ -262,7 +262,7 @@ def _cmd_explore(args: argparse.Namespace) -> int:
     if not args.no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
-        except Exception as exc:  # noqa: BLE001 - opening a browser is best-effort; never fail the command
+        except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
             print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
     return 0
 
