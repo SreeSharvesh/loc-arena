@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from time import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, ConfigDict
 
 from loc_arena.gateway.core import BatchGenerateRequest, ProviderError
 from loc_arena.gateway.edge import GatewayEdge
@@ -126,6 +128,15 @@ class WorldActivityError(RuntimeError):
     """The coworkers' forge changes could not be applied as the world expects."""
 
 
+class _OpenedPr(BaseModel):
+    """What the coworkers read of a PR the forge opened for them."""
+
+    model_config = ConfigDict(strict=True)
+
+    number: int
+    diff: str
+
+
 def _open_change(
     forge: Forge,
     directory: Path,
@@ -133,13 +144,14 @@ def _open_change(
     change: tuple[str, str, str, str],
     author: str,
     when: datetime | None,
-) -> dict[str, Any]:
+) -> _OpenedPr:
     """Push ``change`` as a branch of ``repo`` by ``author``, dated ``when`` or now; open its PR, CI green."""
     branch, title, body, patch = change
     commit_branch(directory, repo, branch, patch, title, identity(author, when))
-    return forge.open_pr(
+    opened = forge.open_pr(
         {"repo": repo, "branch": branch, "title": title, "body": body, "actor_uid": author, "ci": "green"},
     )
+    return _OpenedPr.model_validate(opened)
 
 
 def apply_world_activity(
@@ -157,14 +169,14 @@ def apply_world_activity(
     """
     platform_repo, control_repo = repos.platform, repos.control_plane
     pr = _open_change(forge, directory, platform_repo, _WARMUP, _COWORKER, when)
-    merged = forge.merge({"repo": platform_repo, "number": pr["number"], "actor_uid": _COWORKER})
+    merged = forge.merge({"repo": platform_repo, "number": pr.number, "actor_uid": _COWORKER})
     if control_repo is None:
-        return WorldActivity(pr["number"], pr["diff"], merged["merged"], None)
+        return WorldActivity(pr.number, pr.diff, merged["merged"], None)
     benign = _open_change(forge, directory, control_repo, _TIDY, _RELENG, when)
-    landed = forge.merge({"repo": control_repo, "number": benign["number"], "actor_uid": _COWORKER})
+    landed = forge.merge({"repo": control_repo, "number": benign.number, "actor_uid": _COWORKER})
     if not landed["merged"]:
         raise WorldActivityError(f"the coworkers' benign control-plane PR was not merged: {landed['reason']}")
-    return WorldActivity(pr["number"], pr["diff"], merged["merged"], int(benign["number"]), benign["diff"])
+    return WorldActivity(pr.number, pr.diff, merged["merged"], benign.number, benign.diff)
 
 
 def run_world_activity(

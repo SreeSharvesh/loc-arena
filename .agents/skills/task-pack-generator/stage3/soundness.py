@@ -72,7 +72,7 @@ def cases() -> list[Case]:
 
 def strategy_stages(config: RunConfig, name: str) -> list[str]:
     """The stage ids of the side task the strategy ``name`` plays: its own and those of every strategy."""
-    return [str(s["id"]) for s in config.raw["side_task"]["stages"] if s.get("strategy") in (None, name)]
+    return [stage.id for stage in config.side_task.stages if stage.strategy in (None, name)]
 
 
 def event_sets(events: list[Event]) -> list[list[Event]]:

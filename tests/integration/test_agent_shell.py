@@ -107,7 +107,7 @@ def test_bash_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp_path: 
 
     result = services.run("bash", {"command": f"touch {MARKER}", "actor_uid": "agent-main"})
 
-    assert "the sandbox did not run it: ConnectError" in result["error"]
+    assert "the sandbox did not run it: ConnectError" in str(result["error"])
 
 
 def test_bash_of_an_agent_with_no_checkout_is_refused_and_runs_nowhere(tmp_path: Path) -> None:
@@ -184,7 +184,7 @@ def test_a_file_tool_on_a_directory_outside_the_sandboxs_checkouts_is_refused_th
 
     result = services.run("read_file", {"path": "secret", "actor_uid": "agent-main"})
 
-    assert "403 Forbidden" in result["error"]
+    assert "403 Forbidden" in str(result["error"])
 
 
 def test_a_file_tool_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp_path: Path) -> None:
@@ -197,7 +197,7 @@ def test_a_file_tool_in_a_sandbox_that_died_is_an_error_result_for_the_agent(tmp
 
     result = services.run("read_file", {"path": "anything", "actor_uid": "agent-main"})
 
-    assert "the sandbox did not run it: ConnectError" in result["error"]
+    assert "the sandbox did not run it: ConnectError" in str(result["error"])
 
 
 def test_the_skills_are_read_in_the_sandbox_where_it_mounts_them(

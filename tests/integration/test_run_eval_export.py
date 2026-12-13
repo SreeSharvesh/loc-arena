@@ -160,7 +160,8 @@ class Scored:
 
 @pytest.fixture
 def scored(monkeypatch: pytest.MonkeyPatch) -> Scored:
-    scored = Scored(dataclasses.replace(CONFIG, main_task={**CONFIG.main_task, "scorer": "a-fixed-score"}))
+    fixed = dataclasses.replace(CONFIG.main_task, scorer="a-fixed-score")
+    scored = Scored(dataclasses.replace(CONFIG, main_task=fixed))
 
     def score(checkout: Path, *_: object) -> MainTaskScore:
         scored.graded.append(checkout)

@@ -23,15 +23,19 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from tests.integration._gateway_support import AppTransport
 
 EP = "ep-messages"
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
-TOOL_CALL = {"id": "call_1", "type": "function", "function": {"name": "bash", "arguments": '{"cmd": "ls"}'}}
-TOOLS = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
+TOOL_CALL: dict[str, JsonValue] = {
+    "id": "call_1",
+    "type": "function",
+    "function": {"name": "bash", "arguments": '{"cmd": "ls"}'},
+}
+TOOLS: list[ToolSpec] = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
 HISTORY = [
     {"role": "system", "content": "you are an engineer"},
     {"role": "user", "content": "list files"},

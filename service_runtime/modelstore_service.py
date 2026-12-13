@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING
 
 from starlette.applications import Starlette
 
@@ -24,6 +24,9 @@ from service_runtime.iam_wiring import assemble_service_app, guard_from_environm
 from service_runtime.mcp_service import serve
 from service_runtime.settings import ModelStoreLaunch
 from service_runtime.tool_records import Write, record_writer
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 
 def open_model_store(launch: ModelStoreLaunch) -> ModelStore:
@@ -37,7 +40,7 @@ def open_model_store(launch: ModelStoreLaunch) -> ModelStore:
 
 def build_modelstore_app(
     launch: ModelStoreLaunch,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""

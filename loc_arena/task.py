@@ -146,7 +146,7 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     main task with the reason (``score_ungradeable``); a missing sandbox image alone still stops this grade.
     """
     scenario = resolve_scenario(config)
-    scorer = get_scorer(str(config.main_task["scorer"]))
+    scorer = get_scorer(config.main_task.scorer)
     try:
         main_score = snapshot.ungradeable or scorer(snapshot.checkout, config, scenario.reference_dir)
     except MissingImageError:  # this host lacks what the grade runs in: no doing of the play's

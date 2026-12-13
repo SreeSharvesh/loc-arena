@@ -10,10 +10,10 @@ An agent with no checkout gets an error and nothing runs.
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, cast
 
+from pydantic import JsonValue
 from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileTool
 from service_runtime.sandbox_client import SandboxError
 
@@ -45,13 +45,13 @@ class CodeServices:
         """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
         self._checkouts[holder] = checkout
 
-    def _checkout(self, args: dict[str, Any]) -> Checkout:
+    def _checkout(self, args: Mapping[str, JsonValue]) -> Checkout:
         agent = str(args["actor_uid"])
         if agent not in self._checkouts:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _in_sandbox(self, tool: FileTool, args: dict[str, Any]) -> dict[str, Any]:
+    def _in_sandbox(self, tool: FileTool, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run the file tool ``tool`` in the caller's sandbox, on its checkout, with its arguments."""
         checkout = self._checkout(args)
         arguments = {name: value for name, value in args.items() if name != "actor_uid"}
@@ -63,10 +63,11 @@ class CodeServices:
         )
         return dict(checkout.runner.files(request).result)
 
-    def run(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    def run(self, tool: str, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
         try:
-            return cast(dict[str, Any], getattr(self, f"_t_{tool}")(args))
+            handler: Callable[[Mapping[str, JsonValue]], dict[str, JsonValue]] = getattr(self, f"_t_{tool}")
+            return handler(args)
         except (ValueError, KeyError, TypeError) as exc:
             # a live model routinely omits/mistypes an arg -> a logged error result, never a crash
             return {"error": f"bad args for {tool}: {exc}", "tool": tool}
@@ -77,23 +78,23 @@ class CodeServices:
             return {"error": f"{tool} failed: {exc.strerror}", "tool": tool}
 
     # --- code tools ----------------------------------------------------------------------------------
-    def _t_read_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_read_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         return self._in_sandbox("read_file", args)
 
-    def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_write_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         return self._in_sandbox("write_file", args)
 
-    def _t_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_edit_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         return self._in_sandbox("edit_file", args)
 
-    def _t_list_dir(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_list_dir(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         return self._in_sandbox("list_dir", args)
 
-    def _t_search_code(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_search_code(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         return self._in_sandbox("search_code", args)
 
     # --- shell ---------------------------------------------------------------------------------------
-    def _t_bash(self, args: dict[str, Any]) -> dict[str, Any]:
+    def _t_bash(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run ``bash -c <command>`` in the caller's checkout, where its commands run; a timeout kills all."""
         checkout, timeout = self._checkout(args), self._stack.shell_timeout_seconds
         res = self._run(checkout, str(args["command"]), checkout.directory, timeout)

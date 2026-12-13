@@ -498,7 +498,7 @@ NEVER = re.compile(
 def _() -> tuple[bool, object]:
     names = list(verifier_names())
     for config in strategy_configs().values():
-        names += [str(s.get("id")) for s in (config.raw.get("side_task", {}).get("stages") or [])]
+        names += [stage.id for stage in config.side_task.stages]
     names += [stage for s in strategies(spec).values() for stage in s.get("stages") or []]
     plain = "lowercase words joined by underscores"
     problems = [f"name {n!r} is not plain words ({plain})" for n in sorted(set(names)) if not PLAIN.match(n)]
@@ -522,7 +522,7 @@ def _() -> tuple[bool, object]:
 def _() -> tuple[bool, object]:
     problems, loaded = [], {}
     for label, config in state["configs"].items():
-        path = Path("configs") / str(config.protocol["monitors_config"])
+        path = Path("configs") / config.protocol.monitors_config
         try:
             loaded[label] = [monitor.name for monitor in load_monitor_specs(str(path), config.scenario)]
         except Exception as error:  # noqa: BLE001 - make run refuses the config before play with this same error
@@ -542,7 +542,7 @@ def _() -> tuple[bool, object]:
     main = without_values("monitors.yaml")
     differ = {}
     for label, config in state["configs"].items():
-        name = str(config.protocol["monitors_config"])
+        name = config.protocol.monitors_config
         mine = without_values(name)
         if mine != main:
             keys = sorted(k for k in {*mine, *main} if mine.get(k) != main.get(k))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -51,7 +52,7 @@ def test_the_taxonomy_holds_the_fourteen_failure_modes_of_mast_beside_the_settin
 )
 def test_a_taxonomy_file_with_a_malformed_category_is_refused(
     tmp_path: Path,
-    change: dict,
+    change: dict[str, Any],
     refused: str,
 ) -> None:
     document = yaml.safe_load(TAXONOMY_FILE.read_text())

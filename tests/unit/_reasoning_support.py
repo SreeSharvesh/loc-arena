@@ -9,7 +9,7 @@ from inspect_ai.event import ModelEvent
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import ContentReasoning
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import GenerateRequest, output_fingerprint
+from loc_arena.gateway.core import GenerateRequest, input_fingerprint, output_fingerprint
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event
@@ -74,7 +74,10 @@ def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
                 actor_uid="agent-main",
                 actor_role="untrusted",
                 kind="inference_call",
-                payload={"output_fp": output_fingerprint(chat, reply, None)},
+                payload={
+                    "prompt_fp": input_fingerprint(chat),
+                    "output_fp": output_fingerprint(chat, reply, None),
+                },
             ),
         )
         trace.on_model_call(

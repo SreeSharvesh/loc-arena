@@ -33,7 +33,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, JsonValue, TypeAdapter, ValidationError
@@ -49,6 +49,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS, Loops, render_loop_routes
 from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
+from loc_arena.json_types import JsonInput
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
@@ -177,7 +178,7 @@ def render_model_gateway_config(
     roots = str(gateway.secrets_dir / PROVIDER_ROOTS_SECRET_NAME)
     tunnel = {"backendTunnel": {"proxy": {"host": gateway.outbound_proxy}}} if gateway.outbound_proxy else {}
 
-    def reach(name: str, upstream: HttpUrl, chat_path: str) -> list[dict[str, Any]]:
+    def reach(name: str, upstream: HttpUrl, chat_path: str) -> list[JsonInput]:
         verified = {"policies": {"backendTLS": {"root": roots}, **tunnel}}
         return [
             {

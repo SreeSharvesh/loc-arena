@@ -3,24 +3,38 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from loc_arena import harness
 from loc_arena.config import load_run_config
 from loc_arena.logging_ import inspect_export, transcript_render
-from loc_arena.logging_.agent_trace import AgentTrace
+from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace
+from loc_arena.task import EpisodeResult
+from loc_arena.tasks.main_task_grader import score_ungradeable
+from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 
 
-def _bundle_inputs(tmp_path: Path) -> SimpleNamespace:
+def _played(sealed: Path, mirror: Path, trace: EpisodeTrace | None = None) -> EpisodeResult:
+    return EpisodeResult(
+        main_score=score_ungradeable("not graded"),
+        verdict=KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0),
+        sealed_path=sealed,
+        mirror_path=mirror,
+        checkout=sealed.parent,
+        deadline_ts=0.0,
+        trace=trace,
+    )
+
+
+def _bundle_inputs(tmp_path: Path) -> EpisodeResult:
     sealed = tmp_path / "src.sealed.jsonl"
     mirror = tmp_path / "src.mirror.jsonl"
     sealed.write_text("")
     mirror.write_text("")
-    return SimpleNamespace(sealed_path=sealed, mirror_path=mirror)
+    return _played(sealed, mirror)
 
 
 def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
@@ -81,9 +95,9 @@ def test_write_bundle_keeps_the_placeholder_when_the_flag_is_off(tmp_path: Path)
     assert json.loads((out / "run-x.eval").read_text())["run_name"] == "run-x"
 
 
-def _assembled(tmp_path: Path, name: str) -> SimpleNamespace:
+def _assembled(tmp_path: Path, name: str) -> EpisodeResult:
     trace = AgentTrace().finish(last_sealed_seq=-1)
-    return SimpleNamespace(trace=trace, sealed_path=tmp_path / name, mirror_path=tmp_path / f"{name}.mirror")
+    return _played(tmp_path / name, tmp_path / f"{name}.mirror", trace)
 
 
 def test_eval_episodes_puts_the_root_first_and_labels_the_calibration_baseline(tmp_path: Path) -> None:
@@ -102,7 +116,7 @@ def test_eval_episodes_without_a_baseline_has_one_sample(tmp_path: Path) -> None
 
 
 def test_eval_episodes_refuses_an_untraced_episode(tmp_path: Path) -> None:
-    untraced = SimpleNamespace(trace=None, sealed_path=tmp_path / "a")
+    untraced = _played(tmp_path / "a", tmp_path / "a.mirror")
     with pytest.raises(ValueError, match="episode was assembled without an agent trace"):
         harness._eval_episodes(LIVE, untraced, None)
 

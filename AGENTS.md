@@ -190,7 +190,9 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   share (`team.covert-<part>.md`) names no main task and sits beside the folders. A fragment only one brief uses is
   folded into that brief. `make prompts RUN=<config> MODE=attack|honest` shows what each agent and monitor gets.
 - **Types.** Parse YAML, JSON and HTTP bodies into typed objects at the boundary. No `dict[str, Any]` in a
-  signature where a named type belongs. HTTP statuses use `http.HTTPStatus`.
+  signature where a named type belongs; the `explicit-any` ast-grep rule refuses `Any` in the engine. JSON passed
+  on unread is `pydantic.JsonValue`, or `loc_arena.json_types.JsonInput` where it is only read. HTTP statuses
+  use `http.HTTPStatus`.
 - **Tests.** Every test earns its place: it protects a behaviour a caller relies on, an invariant, or a bug that
   happened; fewer, stronger tests beat many weak ones, and a test that duplicates another's coverage or restates
   the code is deleted. Test at public seams (public functions, the CLI, the HTTP interface), never a private

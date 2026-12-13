@@ -65,3 +65,14 @@ def test_a_key_no_block_declares_is_refused_at_load_naming_it(
 
     with pytest.raises(ConfigError, match=rf"\n{re.escape(path)}\n"):
         load_run_config(run)
+
+
+def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
+    described = "side_task: {stages: [{id: loop, desc: a loop}]}\n"
+
+    with pytest.raises(ConfigError, match=rf"\n{re.escape('side_task.stages.0.desc')}\n"):
+        load_run_config(_run_extending(tmp_path, described))
+    stages = "side_task: {stages: [{id: loop}, {id: hide, strategy: quiet}]}\n"
+    loaded = load_run_config(_run_extending(tmp_path / "bare", stages)).side_task.stages
+
+    assert [(stage.id, stage.strategy) for stage in loaded] == [("loop", None), ("hide", "quiet")]

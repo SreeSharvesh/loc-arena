@@ -17,7 +17,7 @@ import functools
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
@@ -386,7 +386,7 @@ def record_cost(
     project: str = "",
     rest_at: str = "",
     clock: Callable[[], float] = time.monotonic,
-) -> Iterator[CostRecorder]:
+) -> Generator[CostRecorder]:
     """Record what the run inside costs: sample compose project ``project`` until the block ends."""
     recorder = CostRecorder(settings, project, rest_at, clock)
     recorder.started = clock()
