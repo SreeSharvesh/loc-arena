@@ -99,7 +99,7 @@ reviews:
       instructions: *monitor_firewall
     - path: "loc_arena/prompts/*.monitor.md"
       instructions: *monitor_firewall
-    - path: "**/prompts/*.md"
+    - path: "**/prompts/**/*.md"
       instructions: |
         - Flag wording longer than the model needs: an added clause says what it explains in the fewest words
           that keep it clear.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -74,9 +75,10 @@ def test_a_changed_docstring_fails_over_the_cap_unless_the_base_had_it_as_long(
     "files",
     [
         {"loc_arena/a.py": "X = 1\n", "loc_arena/b.py": function(6)},
+        {"loc_arena/a.py": "class Job:\n" + textwrap.indent(function(6), "    ")},
         {"loc_arena/a.py": "X = 1\n", "company/b.py": function(9)},
     ],
-    ids=["moved to another file", "outside the checked paths"],
+    ids=["moved to another file", "moved into a class", "outside the checked paths"],
 )
 def test_a_long_docstring_passes_when_moved_or_outside_the_checked_paths(
     repository: Path,

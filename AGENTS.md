@@ -209,8 +209,9 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   changed: that is the pull requests' [history](#history). `make checks` fails when a page links to a file that
   does not exist, when AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a
   plan (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
-- **Pull request descriptions** say what each part of the system now does and why it matters, at system level, and
-  link the docs page that holds any detail; keep the description true as the pull request changes.
+- **Pull request descriptions** say in a few lines what each part of the system now does and why it matters, at
+  system level, and link the docs page or report that holds any detail; keep the description true as the pull
+  request changes.
 - **Commits and comments** say what and why in their own words, never pointing at material a reader cannot open.
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.

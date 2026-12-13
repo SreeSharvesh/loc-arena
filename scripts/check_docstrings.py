@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import inspect
 import subprocess
 import tomllib
 from pathlib import Path
@@ -54,7 +55,7 @@ def main() -> int:
         text=True,
     )
     moved = {
-        docstring.text
+        inspect.cleandoc(docstring.text)
         for path in touched.split("\0")
         if path.endswith(".py") and path.startswith(included)
         for docstring in read_base(ancestor, path).values()
@@ -66,7 +67,7 @@ def main() -> int:
         before = read_base(ancestor, original) if original else {}
         for what, docstring in read_docstrings(Path(name).read_text()).items():
             limit = max(cap, before[what].lines if what in before else 0)
-            if docstring.lines > limit and docstring.text not in moved:
+            if docstring.lines > limit and inspect.cleandoc(docstring.text) not in moved:
                 print(f"{name}:{docstring.line}: {what or 'module'} docstring is {docstring.lines} lines.")
                 failures += 1
     if failures:
