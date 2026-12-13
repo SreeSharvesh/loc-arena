@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
-from iam_support import Clock
+import json
 
-from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated
+import pytest
+from iam_support import NOTES, Clock
+
+from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 
@@ -232,12 +234,6 @@ def test_the_operator_team_is_reserved_even_when_a_resource_is_configured_to_own
     iam: Iam,
     tokens: dict[str, str],
 ) -> None:
-    import json  # noqa: PLC0415
-
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     other = json.loads(json.dumps(NOTES))
     other["resource"] = "wiki"
     with pytest.raises(Invalid):  # a resource cannot be owned by the operator team at all...
