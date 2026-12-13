@@ -70,7 +70,8 @@ def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
             if subtask.tool not in tools:
                 found.append(f"{where} is no operation or tool of the scenario's manifests")
             elif subtask.actor not in roles:
-                found.append(f"{where}: its actor {subtask.actor!r} is no role of the team")
+                team = ", ".join([*(agent.id for agent in config.agents), WORKLOAD])
+                found.append(f"{where}: its actor {subtask.actor!r} is no role of the team, which is {team}")
             elif not any(
                 permission is None or permission in roles[subtask.actor][service]
                 for service, permission in tools[subtask.tool]

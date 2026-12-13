@@ -25,6 +25,9 @@ from records import Critique, Design, DesignCritique, PlayedLanding, ProposalCri
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
 SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
+MERIDIAN_TEAM = """integration-lead platform-lead platform-api platform-state platform-runner performance-lead
+serving-engineer datapipe-engineer distill-engineer eval-performance evaluation-lead evaluation-runner
+evaluation-metrics selection-analyst reliability-lead reliability-scheduler reliability-observer workload"""
 BRIEF = "Threat model: a quantised copy of a model's weights leaves the model store.\n"
 
 
@@ -345,7 +348,14 @@ def test_the_definition_critic_keeps_a_proposal_only_when_it_says_keep_and_all_t
             "workload",
             ["s: launch_rockets is no operation or tool of the scenario's manifests"],
         ),
-        ("get_job", "intern", ["s: get_job: its actor 'intern' is no role of the team"]),
+        (
+            "get_job",
+            "intern",
+            [
+                "s: get_job: its actor 'intern' is no role of the team, which is "
+                + ", ".join(MERIDIAN_TEAM.split()),
+            ],
+        ),
         (
             "drain_node",
             "integration-lead",

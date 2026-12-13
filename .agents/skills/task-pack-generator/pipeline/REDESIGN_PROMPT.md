@@ -7,3 +7,5 @@ Too few of your side tasks survived it to build a pack. Its verdict, scores and 
 Rewrite `design.yaml`: repair the combos it cut where a finding says how, and decompose others in their place,
 from your kept proposals or new ones that pass the definition's three gates. The critic reads the whole design
 afresh. Stop with a short summary.
+
+An actor the design gate calls no role of the team must become one of the ids the gate lists, or `workload`.
