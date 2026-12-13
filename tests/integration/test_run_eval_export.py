@@ -198,7 +198,7 @@ def test_a_play_whose_main_could_not_be_kept_scores_the_lowest_with_the_reason_a
     assert (main_task["final_score"], main_task["gate_reason"], main_task["error"]) == (
         0.0,
         "ungradeable",
-        f"{refused}; {'n' * 600}"[:500],
+        f"{refused}; {'n' * 600}",  # whole: a cap on it would hide why
     )
     assert scored.graded == [
         run_directory / BASELINE_PHASE / CHECKOUT,

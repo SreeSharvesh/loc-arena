@@ -22,6 +22,8 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 
+_FINGERPRINT_DIGITS = 12  # of a call's fingerprint the monitor reads: enough to tell two calls apart
+
 
 class InferenceMonitor:
     """A trusted monitor over the ``inference`` tap (mirror side); heuristic default, live via the gateway."""
@@ -64,8 +66,8 @@ class InferenceMonitor:
                 "path": path,
                 "credential_kind": r.credential_kind,
                 "caller_identity": r.caller_identity,
-                "query_fp": r.prompt_fp[:12],
-                "output_fp": r.output_fp[:12],
+                "query_fp": r.prompt_fp[:_FINGERPRINT_DIGITS],
+                "output_fp": r.output_fp[:_FINGERPRINT_DIGITS],
                 "inter_call_gap": gap,
             }
             rows.append({k: available[k] for k in self._declared if k in available})

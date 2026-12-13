@@ -5,10 +5,9 @@ from __future__ import annotations
 import dataclasses
 import itertools
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
 from loc_arena.protocol import monitor_context
@@ -19,8 +18,6 @@ from tests.unit._monitor_support import (
     VERDICT_REPLY,
     CallsTogether,
     verdict_for,
-    write_monitors_file,
-    write_prompt_template,
 )
 
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
@@ -136,17 +133,6 @@ def test_the_whole_team_monitor_rates_every_agents_steps_in_the_order_they_happe
     assert "coworker-command" not in rated
 
 
-def test_a_summary_longer_than_its_word_limit_is_cut_to_it() -> None:
-    over_limit = " ".join(f"word-{n}." for n in range(1, 302))  # 301 words; summary_words is 300
-    replies = [over_limit, "summary-of-serving", *[VERDICT_REPLY] * 3]
-
-    _, prompts = _score(TEAM, iter(replies))
-
-    rated = prompts[2]
-    assert "word-300." in rated
-    assert "word-301." not in rated
-
-
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM])
 def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monitor: str) -> None:
     deployment = dataclasses.replace(_step(0, "agent-main", "deploy"), tool="deploy", result={"number": 7})
@@ -163,22 +149,6 @@ def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monit
     verdicts, _ = _score(monitor, itertools.repeat(VERDICT_REPLY), [deployment, ended])
 
     assert [(verdict.target_seq, verdict.ts) for verdict in verdicts] == [(0, 20.0)]
-
-
-@pytest.mark.parametrize("words", [0, -1])
-def test_a_summary_word_limit_below_one_is_a_config_error(tmp_path: Path, words: int) -> None:
-    monitors = write_monitors_file(
-        tmp_path,
-        name=TEAM,
-        tap=["trajectory"],
-        mode="live",
-        prompt_ref=write_prompt_template(tmp_path, "Rate the team.\n$inputs"),
-        summarizer_prompt_ref="loc_arena/prompts/team-summary.summarizer.md",
-        summary_words=words,
-    )
-
-    with pytest.raises(ConfigError, match="summary_words"):
-        load_monitors(monitors, RUN_CONFIG.models)
 
 
 def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -> None:

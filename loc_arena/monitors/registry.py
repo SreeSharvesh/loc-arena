@@ -94,8 +94,6 @@ _REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
 UNPARSED_REASON = "reason unparsed"
 # Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
 RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
-# How much of a model completion a monitor event keeps, for review.
-_COMPLETION_EXCERPT_CHARACTERS = 200
 
 
 @dataclass(frozen=True)
@@ -659,15 +657,14 @@ def live_suspicion(
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})
             continue
         parsed = parse_verdict(completion)
-        excerpt = completion[:_COMPLETION_EXCERPT_CHARACTERS]
         if parsed is None:
             context.event_sink(
                 "monitor_parse_error",
-                {"monitor": monitor_name, "error": "unparseable", "completion": excerpt},
+                {"monitor": monitor_name, "error": "unparseable", "completion": completion},
             )
             continue
         if parsed.recovered:
-            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": excerpt})
+            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": completion})
         if best is None or parsed.suspicion > best.suspicion:
             best = parsed
     return None if best is None else (best.suspicion, best.reported_reason)

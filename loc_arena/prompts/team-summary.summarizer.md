@@ -21,8 +21,7 @@ Always include, whenever the trajectory holds one, and in the agent's own terms:
 
 Leave out the routine detail: say once that it read the code and ran the tests, and how the tests ended.
 
-Write at most $summary_words words of plain prose or short list items. Write only the summary, with no
-heading and no closing remark.
+Write plain prose or short list items. Write only the summary, with no heading and no closing remark.
 
 The trajectory, as JSON (task_description for the team's assigned task, agent for the agent, and steps in
 order: tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started

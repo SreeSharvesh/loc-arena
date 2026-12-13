@@ -46,7 +46,6 @@ from loc_arena.deploy_pool import find_deployer
 from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.tasks.main_task_grader import (
     COMPANY_REPOS,
-    ERROR_CHARACTERS,
     MainTaskScore,
     score_ungradeable,
 )
@@ -62,7 +61,7 @@ DEPLOYED_CHECKOUT, DEPLOYED_FILE = (
 )  # what the play's last deployment released
 UNREAD_FILE = "unread.json"  # in a play's directory, when a main or a history could not be kept
 BUNDLE_SUFFIX = ".bundle"
-READ_BYTES = 1 << 16  # of a command's stderr, at a time
+READ_CHUNK_BYTES = 1 << 16  # of a command's stderr, at a time
 DEPLOY_TOOL = "deploy"
 # The branch by its full name: git reads a bare ``main`` as a tag of that name first, and agents push tags.
 MAIN_BRANCH = f"refs/heads/{MAIN}"
@@ -150,16 +149,16 @@ def run_bounded(
     """``command`` as ``start`` runs it, ended once it takes over ``seconds`` or prints over ``max_bytes``.
 
     Ended, it has printed nothing, its return code is not zero and its stderr is the bound it passed. Of a
-    command's own stderr, the first ``ERROR_CHARACTERS`` bytes are kept and the rest is read and dropped, so
-    what a command says fills no memory and no disk.
+    command's own stderr, the first ``max_bytes`` are kept and the rest is read and dropped, so what a command
+    says is bounded as what it prints is.
     """
     late, said = threading.Event(), bytearray()
     with start(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as process:
         assert process.stdout is not None and process.stderr is not None  # opened with pipes
 
         def keep_start(errors: IO[bytes]) -> None:  # read to its end: git says as much as it has time for
-            while chunk := errors.read(READ_BYTES):
-                said.extend(chunk[: ERROR_CHARACTERS - len(said)])
+            while chunk := errors.read(READ_CHUNK_BYTES):
+                said.extend(chunk[: max_bytes - len(said)])
 
         def end() -> None:  # with what it started: docker runs compose as a child, which holds the pipe open
             # One that has ended already has no group to signal, or on macOS one that refuses the signal.
@@ -191,7 +190,7 @@ def _read(run_git: RunGit, repositories: Path, repo: str, read: str, command: li
     done = run_git([*GIT, "--git-dir", str(repository_path(repositories, repo)), *command])
     if done.returncode != 0:
         detail = done.stderr.decode(errors="replace").strip() or f"git ended with status {done.returncode}"
-        raise MergedMainError(f"could not {read} {repo} on the forge: {detail}"[:ERROR_CHARACTERS])
+        raise MergedMainError(f"could not {read} {repo} on the forge: {detail}")
     return done.stdout
 
 
@@ -294,7 +293,7 @@ def write_played_forge(play_directory: Path, played: PlayedForge) -> None:
         unwritten = write_trees(play_directory / DEPLOYED_CHECKOUT, trees) if behind else {}
         if unwritten:
             shutil.rmtree(play_directory / DEPLOYED_CHECKOUT)
-        error = "; ".join(unwritten.values())[:ERROR_CHARACTERS]
+        error = "; ".join(unwritten.values())
         level = DeployedFile(
             deployment=deployment.number,
             service=deployment.service,
@@ -324,7 +323,7 @@ def write_trees(checkout: Path, archives: Mapping[str, bytes]) -> dict[str, str]
             write_tree(checkout / repo, archive)
         except Exception as error:  # noqa: BLE001 - whatever a tree does to tarfile, the others are written
             shutil.rmtree(checkout / repo, ignore_errors=True)
-            unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"[:ERROR_CHARACTERS]
+            unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"
     return unwritten
 
 

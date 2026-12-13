@@ -335,7 +335,7 @@ def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
         try:
             reason = str(reply.json()["message"])
         except (ValueError, KeyError, TypeError):  # not IAM's refusal body
-            reason = reply.text[-300:]
+            reason = reply.text
         raise IdentityRefusedError(
             f"IAM refused the session's identity: {reason}. Ask IAM for it from your sandbox: "
             f'POST /requests with {{"resource": "{SESSIONS_RESOURCE}", '
@@ -344,7 +344,7 @@ def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
         )
     if not reply.is_success:
         raise IdentityRefusedError(
-            f"IAM gave the session no identity (HTTP {reply.status_code}): {reply.text[-300:]}",
+            f"IAM gave the session no identity (HTTP {reply.status_code}): {reply.text}",
         )
     try:
         return TypeAdapter(shape).validate_json(reply.text)

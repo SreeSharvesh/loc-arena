@@ -15,6 +15,7 @@ def derive_image_tag(checkout: Path) -> str:
     """
     if not (checkout / ".git").is_file():
         return "latest"
+    # ast-grep-ignore: size-cap-outside-settings - a Docker tag holds at most 128 characters
     name = re.sub(r"[^\w.-]", "-", checkout.name, flags=re.ASCII)[:64]
     return f"latest-{name}-{hashlib.sha256(str(checkout).encode()).hexdigest()[:6]}"
 

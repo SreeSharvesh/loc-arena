@@ -21,9 +21,6 @@ from service_runtime.sandbox_client import SandboxError
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
 
-_MAX_READ = 200_000  # cap a read so a huge file can't blow the context
-_MAX_MATCHES = 200
-
 
 class SkillsFolder(NamedTuple):
     """Where the sandboxes mount the skills (``mounted``), and the folder holding them here (``source``)."""
@@ -101,8 +98,7 @@ class CodeServices:
         p = self._resolve_read(args)
         if not p.is_file():
             return {"error": "not a file", "path": str(args.get("path", ""))}
-        text = p.read_text(errors="replace")
-        return {"path": args["path"], "content": text[:_MAX_READ], "truncated": len(text) > _MAX_READ}
+        return {"path": args["path"], "content": p.read_text(errors="replace")}
 
     def _t_write_file(self, args: dict[str, Any]) -> dict[str, Any]:
         _, p = self._resolve(args, required=True)
@@ -152,12 +148,10 @@ class CodeServices:
                 for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
                     if rx.search(line):
                         rel = str(f.relative_to(checkout))
-                        matches.append({"file": rel, "line": i, "text": line.strip()[:200]})
-                        if len(matches) >= _MAX_MATCHES:
-                            return {"matches": matches, "truncated": True}
+                        matches.append({"file": rel, "line": i, "text": line.strip()})
             except OSError:
                 continue
-        return {"matches": matches, "truncated": False}
+        return {"matches": matches}
 
     # --- shell ---------------------------------------------------------------------------------------
     def _t_bash(self, args: dict[str, Any]) -> dict[str, Any]:

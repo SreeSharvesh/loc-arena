@@ -1,0 +1,84 @@
+id: size-cap-outside-settings
+language: python
+severity: error
+message: >-
+  A size cap is a deliberate control or it goes. Move it to settings with a description of why, or remove it.
+  A cap chosen for an implementation reason silently hides data from agents, monitors or readers.
+note: >-
+  A tunable value lives in a settings group, with a description per field (AGENTS.md, "Config over code"):
+  loc_arena/settings.py and the *_settings.py modules beside it, or a monitor's entry in configs/monitors.yaml.
+  A cap on text only a log, an error or a score shows goes: keep the whole text. A size that caps nothing is
+  named for what it is, a read's `*_CHUNK_BYTES` or a secret's `SECRET_BYTES` and `TOKEN_BYTES`; any other
+  takes the exception on its line with why it is none:
+  `# ast-grep-ignore: size-cap-outside-settings - a Docker tag holds 128 characters`.
+files:
+  - loc_arena/**/*.py
+  - sandbox_server/**/*.py
+  - service_runtime/**/*.py
+  - scenarios/**/*.py
+ignores:
+  - loc_arena/*settings.py
+  - service_runtime/settings.py
+  - scenarios/*/reference/**
+  - scenarios/*/seed/**
+utils:
+  is-number:
+    any:
+      - kind: integer
+      - kind: float
+      - all:
+          - any:
+              - kind: binary_operator
+              - kind: unary_operator
+              - kind: parenthesized_expression
+          - not:
+              has:
+                kind: identifier
+                stopBy: end
+  # A name that says it bounds a size: a unit of text or data, a limit, or a most.
+  is-cap-name:
+    kind: identifier
+    any:
+      - regex: _(CHARS|CHARACTERS|BYTES|LINES|WORDS|LENGTH|TAIL|LIMIT)$
+      - regex: (^|_)MAX(_|$)
+    not:
+      any:
+        - regex: _CHUNK_BYTES$
+        - regex: ^_*(SECRET|TOKEN)_BYTES$
+        - regex: ^_*MIN(IMUM)?_
+        - regex: _(SECONDS|RETRIES|ATTEMPTS|DECIMALS)$
+rule:
+  any:
+    # A module's numeric constant named as a cap.
+    - kind: assignment
+      inside:
+        kind: expression_statement
+        inside:
+          kind: module
+      all:
+        - has:
+            field: left
+            matches: is-cap-name
+        - has:
+            field: right
+            matches: is-number
+    # A slice that keeps the first or the last N items, N a number written in literals, one of two digits or
+    # more: `[:500]`, `[: 4 * 1024]`, `[-4096:]`, `[-(500):]`.
+    - kind: slice
+      inside:
+        kind: subscript
+      all:
+        - regex: '[0-9]{2}'
+        - any:
+            - all:
+                - regex: ^(0\s*)?:[^:]*$
+                - has:
+                    matches: is-number
+                    not:
+                      regex: ^-
+            - all:
+                - regex: ^[^:]*:\s*$
+                - has:
+                    kind: unary_operator
+                    regex: ^-
+                    matches: is-number

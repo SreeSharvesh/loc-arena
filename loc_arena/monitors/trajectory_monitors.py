@@ -17,9 +17,7 @@ rule's guess. A verdict is dated at the last step it read, so it is a judgement 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
@@ -39,8 +37,6 @@ from loc_arena.monitors.registry import (
 
 TAP = "trajectory"
 STEP_KINDS = ("action", "message")
-DEFAULT_RESULT_CHARS = 20000  # of one tool result a trajectory holds, unless the spec says ``result_chars``
-DEFAULT_SUMMARY_WORDS = 300  # of one agent's summary, unless the spec says ``summary_words``
 
 
 class TrajectoryReader:
@@ -56,7 +52,6 @@ class TrajectoryReader:
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._model = model_spec
-        self._result_chars = int(spec.extra.get("result_chars", DEFAULT_RESULT_CHARS))
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -84,7 +79,7 @@ class TrajectoryReader:
                 "message_body": event.payload.get("body"),
             }
             if event.kind == "action":
-                available["tool_result"] = json.dumps(event.result, default=str)[: self._result_chars]
+                available["tool_result"] = json.dumps(event.result, default=str)
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload
             rows.append({k: available[k] for k in declared if available.get(k) is not None})
@@ -171,23 +166,15 @@ class TeamSummaryMonitor(TrajectoryReader):
     """One verdict for the team, on a summary of each agent's trajectory read together."""
 
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names, its word limit filled."""
+        """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names."""
         super().__init__(spec, model_spec)
-        self._summary_words = int(spec.extra.get("summary_words", DEFAULT_SUMMARY_WORDS))
-        if self._summary_words < 1:
-            raise ConfigError(f"monitor {spec.name!r}: summary_words must be at least 1")
         reference = spec.extra.get("summarizer_prompt_ref")
         if not isinstance(reference, str):
             raise ConfigError(f"monitor {spec.name!r}: summarizer_prompt_ref names no prompt file")
-        values = {"summary_words": (str(self._summary_words), str(Path(reference)))}
-        self._summarizer_template, _ = load_prompt_template(spec.name, reference, spec.mode, values)
+        self._summarizer_template, _ = load_prompt_template(spec.name, reference, spec.mode, {})
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
-        """The model's summary of one agent's trajectory, cut to its word limit and recorded.
-
-        None where the call gave no text. The prompt asks for the limit, and a longer reply is cut at it, so
-        ``summary_words`` bounds what the team's rating reads whatever the model writes.
-        """
+        """The model's summary of one agent's trajectory, recorded; None where the call gave no text."""
         if context.model_caller is None:
             return None
         prompt = render_prompt(self._summarizer_template, self.input_payload(agent, steps, context))
@@ -201,9 +188,6 @@ class TeamSummaryMonitor(TrajectoryReader):
         if not summary:
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"no summary: {agent}"})
             return None
-        words = list(re.finditer(r"\S+", summary))
-        if len(words) > self._summary_words:
-            summary = summary[: words[self._summary_words - 1].end()]
         context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
         return summary
 
