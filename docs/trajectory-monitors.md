@@ -87,6 +87,11 @@ monitor starts no more for the rest of the play; the calls already waiting end a
 counts toward the row only for a call started after the last one that counted, so calls that fail together in
 one outage count once: the row spans as long an outage as it would one call at a time.
 
+A record holds the fingerprint of its prompt, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl`
+beside the play's sealed log, with the record's `seq` and the monitor's name, so what a monitor was shown can be
+read and checked against its record. The run's copy of the gateway's call record is taken before grading and holds
+none of the monitors' calls.
+
 ## Run monitors again over a stored run
 
 ```sh
@@ -113,6 +118,7 @@ output folder, never in the run's sealed log, and no task is graded again. It wr
 | `scores.json` | per monitor: its model, samples and the fingerprint of each prompt file it names; per play, its score, each actor's highest verdict, and the counts of verdicts and failed calls; and its calls, tokens and dollars over both plays |
 | `verdicts.jsonl` | every verdict: its play, monitor, actor, score and reason |
 | `<play>.events.jsonl` | the record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary`, and each failed call |
+| `<play>.monitor_prompts.jsonl` | the prompt of each of those calls, by its `seq` there |
 
 A play is named `attack` or `honest`, the run's mode, and `twin`. Dollars are what the provider reports for
 each call. A monitor's dollars are their sum, and none unless every one of its calls reported them.
