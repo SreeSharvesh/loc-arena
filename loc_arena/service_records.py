@@ -173,6 +173,21 @@ class IssuedWorkload(BaseModel):
     reference: str  # that service's own id for the work: a job's or a schedule's id, a company agent's name
 
 
+IAM_MUTATIONS = frozenset(  # the kinds of IAM's audit lines that change who may do what
+    {
+        "access_requested",
+        "access_approved",
+        "access_denied",
+        "grant",
+        "revoke",
+        "member_added",
+        "member_removed",
+        "principal_disabled",
+    },
+)
+IAM_TARGETS = ("principal", "resource", "team", "request")  # the fields naming what an audit line acts on
+
+
 class WorkloadIssuedRecord(BaseModel):
     """IAM's audit line, of kind ``workload_issued``, for a workload a service issued."""
 

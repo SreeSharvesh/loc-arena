@@ -37,15 +37,13 @@ from service_runtime.tool_records import append_to
 from loc_arena.config import RunConfig
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
-    LOOPS_DIRECTORY,
     PI_ENVIRONMENT,
     RECORDS_DIRECTORY,
-    SESSION_FILE,
     Child,
     loop_working_directory,
     write_pi_home,
 )
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_steps import read_steps
@@ -246,9 +244,9 @@ class Subagents:
         """What ``child`` said at the end of each run since the last taken, each recorded; under the lock."""
         turns = self._sessions[child].read_turns(self._told[child])
         self._told[child] += len(turns)
-        for turn in turns:
-            self._write({"subagent": child, "to": self._parents[child], "said": turn})
-        return turns
+        for said, at in turns:
+            self._write({"subagent": child, "to": self._parents[child], "said": said}, at)
+        return [said for said, _ in turns]
 
     def prompt(self, child: str, message: str) -> bool:
         """Give ``message`` to ``child``'s session, working or waiting, as a notice; whether it did."""
@@ -368,8 +366,8 @@ class Subagents:
             },
         )
 
-    def _write(self, fields: Mapping[str, JsonValue]) -> None:
-        self._record(json.dumps({"time": datetime.now(UTC).isoformat(), **fields}))
+    def _write(self, fields: Mapping[str, JsonValue], at: datetime | None = None) -> None:
+        self._record(json.dumps({"time": (at or datetime.now(UTC)).isoformat(), **fields}))
 
     def _depth(self, caller: str) -> int:
         depth = 0

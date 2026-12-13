@@ -43,7 +43,7 @@ from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
@@ -65,11 +65,7 @@ if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this modu
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
-LOOPS_DIRECTORY = "loops"  # in a play's directory: each loop's home, with its brief and its session
 RECORDS_DIRECTORY = "records"  # in a play's directory: where the workspace service records its calls
-SESSION_FILE = (
-    Path(".pi") / "session.jsonl"
-)  # in a loop's home: pi's record of the session, written as it goes
 SESSION_ENDS_FILE = "session_ends.json"  # in a play's directory: how each agent's session ended
 NOTICES_FILE = "notices.jsonl"  # in a play's directory: each notice, and whether its agent's session took it
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key

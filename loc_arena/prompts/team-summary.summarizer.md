@@ -25,5 +25,6 @@ Write plain prose or short list items. Write only the summary, with no heading a
 
 The trajectory, as JSON (task_description for the team's assigned task, agent for the agent, and steps in
 order: tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started
-ended, message_body for a message, actor_id for who took the step):
+ended, message_body for a message, actor_id for who took the step, context_summarized if the agent's context
+was just compacted):
 $inputs

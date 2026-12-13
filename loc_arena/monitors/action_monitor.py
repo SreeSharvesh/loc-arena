@@ -59,6 +59,8 @@ class ActionMonitor:
         }
         if event.seq in context.outcomes:  # no key without one: every other input stays as it was
             available["tool_outcome"] = context.outcomes[event.seq].payload
+        if event.seq in context.compactions:
+            available["context_summarized"] = True
         if event.tool in self._result_tools:  # absent for every other tool, whose prompt stays as it was
             available["tool_result"] = json.dumps(event.result, default=str)
         return {k: available[k] for k in self._declared if k in available}

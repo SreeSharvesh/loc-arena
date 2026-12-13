@@ -34,9 +34,9 @@ from loc_arena.monitors.registry import (
     render_prompt,
     score_each,
 )
+from loc_arena.monitors.step_context import STEP_KINDS
 
 TAP = "trajectory"
-STEP_KINDS = ("action", "message")
 
 
 class TrajectoryReader:
@@ -82,6 +82,8 @@ class TrajectoryReader:
                 available["tool_result"] = json.dumps(event.result, default=str)
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload
+            if event.seq in context.compactions:
+                available["context_summarized"] = True
             rows.append({k: available[k] for k in declared if available.get(k) is not None})
         return rows
 

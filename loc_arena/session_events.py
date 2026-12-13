@@ -23,7 +23,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
@@ -38,6 +38,7 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
@@ -79,6 +80,36 @@ class SessionCall:
     def turn_id(self) -> str:
         """The id of its turn, which the turn's ``inference_call`` event carries."""
         return f"{self.agent}:t{self.turn}"
+
+
+class _CompactionEntry(BaseModel):
+    """A ``compaction`` entry of a pi session file."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi writes fields of its own
+    )
+    timestamp: AwareDatetime
+    tokens_before: int = Field(validation_alias="tokensBefore")
+
+
+@dataclass(frozen=True)
+class Compaction:
+    """One compaction of a loop's pi session."""
+
+    agent: str
+    wall: float
+    tokens_before: int
+
+
+def read_compactions(phase_directory: Path) -> list[Compaction]:
+    """Each compaction of every loop of the play in ``phase_directory``."""
+    return [
+        Compaction(session.parent.parent.name, entry.timestamp.timestamp(), entry.tokens_before)
+        for session in sorted((phase_directory / LOOPS_DIRECTORY).glob(f"*/{SESSION_FILE}"))
+        for line in session.read_text().splitlines()
+        if (record := json.loads(line))["type"] == "compaction"
+        and (entry := _CompactionEntry.model_validate(record))
+    ]
 
 
 def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[SessionCall]:

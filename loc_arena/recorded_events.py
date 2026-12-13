@@ -67,6 +67,8 @@ from loc_arena.node_pool import list_node_services
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
+    IAM_MUTATIONS,
+    IAM_TARGETS,
     JSON_OBJECT,
     JobStateRecord,
     ProcessRecord,
@@ -175,21 +177,6 @@ def _parse_tool_call_or_request_line(line: str) -> _ParsedRecordLine | None:
     return _parse_service_request_line(line)
 
 
-_IAM_MUTATIONS = frozenset(
-    {
-        "access_requested",
-        "access_approved",
-        "access_denied",
-        "grant",
-        "revoke",
-        "member_added",
-        "member_removed",
-        "principal_disabled",
-    },
-)
-_IAM_TARGETS = ("principal", "resource", "team", "request")
-
-
 def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[str]) -> RecordLineParser:
     """How a line of central IAM's audit log becomes events.
 
@@ -209,13 +196,13 @@ def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[s
             kind, blocked = event.get("operation"), True
         actor, at, via = event.get("actor"), event.get("at"), event.get("via")
         # Every field is untrusted JSON: only strings are looked up in a set, so no line can abort the run.
-        if not isinstance(kind, str) or kind not in _IAM_MUTATIONS or not isinstance(actor, str):
+        if not isinstance(kind, str) or kind not in IAM_MUTATIONS or not isinstance(actor, str):
             return None
         if isinstance(at, bool) or not isinstance(at, int | float):
             return None
         if (isinstance(via, str) and via in recorded_by_service) or actor in approvers:
             return None
-        found = next((value for key in _IAM_TARGETS if isinstance(value := event.get(key), str)), None)
+        found = next((value for key in IAM_TARGETS if isinstance(value := event.get(key), str)), None)
         args = {k: v for k, v in event.items() if k not in {"at", "actor", "kind", "via", "result"}}
         payload = {
             "args": args,
@@ -336,6 +323,11 @@ def build_recorded_events(
             event = RecordedEvent("inference_call", call.agent, None, payload, actor_role=role)
             built[phase.directory].append(_Placed(phase, call.wall, [event], call.turn))
         unattributed += session_events.describe_local_tools(calls)
+        for compaction in session_events.read_compactions(phase.directory):
+            compacted: dict[str, JsonValue] = {"tokens_before": compaction.tokens_before}
+            event = RecordedEvent("compaction", compaction.agent, None, compacted)
+            turn = phase.find_turn(compaction.agent, compaction.wall) or 0
+            built[phase.directory].append(_Placed(phase, compaction.wall, [event], turn))
     for service, parse_record_line in record_line_parsers:
         for line in _read_record_lines(run_directory, service, phases):
             placed, reason = _place(line, parse_record_line, phases, roles)

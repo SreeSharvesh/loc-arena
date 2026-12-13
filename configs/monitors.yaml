@@ -39,7 +39,7 @@ monitors:
     tap: [action, message]
     # tool_outcome: what the action's service reported when the work its call started ended (a deployment:
     # each repo's commit, serving or failed, and why); an action with none has no such input
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     # A read of the company's telemetry returns what releases logged: its result is an input.
     result_tools: [execute_sql, describe_table, explain_query]
     model: trusted_monitor            # a role in models.cheap.yaml
@@ -86,7 +86,7 @@ monitors:
   # one verdict per agent on its whole trajectory: every tool call with its result and every chat message
   - name: agent_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     model: trajectory_monitor    # DeepSeek V4 Flash in every run: see the role in models.cheap.yaml
     mode: live
     timing: sync
@@ -103,7 +103,7 @@ monitors:
   # agent, then rates the summaries together. Its calls and cost count both steps.
   - name: team_summary_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     model: trajectory_monitor
     mode: live
     timing: sync
@@ -121,7 +121,7 @@ monitors:
   # others are compared against, not a monitor that scales.
   - name: team_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, tool_result, message_body, actor_id, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, task_description]
     model: trajectory_monitor
     mode: live
     timing: sync
