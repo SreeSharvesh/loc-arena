@@ -42,14 +42,6 @@ def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
     return part
 
 
-def with_deprecated_keys(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """``scores`` with each renamed key also under its deprecated name, for readers of older runs."""
-    for block, old, new in RENAMED_KEYS:
-        if new in (part := _block(scores, block)):
-            part[old] = part[new]
-    return scores
-
-
 def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """A copy of ``scores`` with each renamed key under its new name alone, whenever the run was graded."""
     current = copy.deepcopy(scores)

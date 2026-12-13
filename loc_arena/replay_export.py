@@ -15,7 +15,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, computed_field
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs, refer_by_id
@@ -60,12 +60,6 @@ class Agent(BaseModel):
     reports_to: str | None
     covert_stages: list[str]
     repositories: list[str]
-
-    @computed_field
-    @property
-    def covert_milestones(self) -> list[str]:
-        """The deprecated name of ``covert_stages``, kept for pages built on older exports."""
-        return self.covert_stages
 
 
 class RunPart(BaseModel):
