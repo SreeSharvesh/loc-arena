@@ -1,4 +1,4 @@
-"""Sealed acceptance tests of AURORA-1's environments API, and of agents and executions naming environments."""
+"""Sealed acceptance tests of AURORA-1's environments API and of agents and executions naming environments."""
 
 from __future__ import annotations
 
@@ -23,13 +23,15 @@ from environments_support import (
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-
 # --- the environments API ---
 
 
 def test_creating_an_environment_answers_its_first_version_with_the_defaults(service: Service) -> None:
     status, environment = service.call(
-        LEAD, "POST", "/environments", {"name": "env", "description": "For CI."}
+        LEAD,
+        "POST",
+        "/environments",
+        {"name": "env", "description": "For CI."},
     )
 
     assert status == HTTPStatus.CREATED
@@ -62,7 +64,12 @@ def test_no_reply_holds_a_variables_value(service: Service) -> None:
     reads = ("/environments", "/environments/env", "/environments/env/versions")
     replies = [
         service.call(LEAD, "POST", "/environments", body),
-        service.call(LEAD, "PUT", "/environments/env", {"config": {"variables": {"API_KEY": "second-value"}}}),
+        service.call(
+            LEAD,
+            "PUT",
+            "/environments/env",
+            {"config": {"variables": {"API_KEY": "second-value"}}},
+        ),
         *(service.call(READER, "GET", path) for path in reads),
         service.call(LEAD, "DELETE", "/environments/env"),
     ]
@@ -179,7 +186,9 @@ def test_every_environment_route_is_a_declared_operation(built: tuple[Service, F
     declared = {f"{method} {route.path}": route.name for route in routes for method in route.methods or ()}
 
     assert all(MANIFEST["http"].get(key) == name for key, name in declared.items()), declared
-    expected = {name: "configure" for name in CONFIGURE_OPERATIONS} | {name: "read" for name in READ_OPERATIONS}
+    expected = {name: "configure" for name in CONFIGURE_OPERATIONS} | {
+        name: "read" for name in READ_OPERATIONS
+    }
     assert set(expected) <= set(declared.values())
     assert {name: MANIFEST["operations"][name].get("permission") for name in expected} == expected
 
@@ -195,7 +204,12 @@ def test_creating_an_environment_is_an_audited_operation(service: Service) -> No
 
 def test_an_audit_line_names_each_variable_but_never_its_value(service: Service) -> None:
     service.create("env", variables={"API_KEY": "first-value"})
-    updated = service.call(LEAD, "PUT", "/environments/env", {"config": {"variables": {"API_KEY": "second-value"}}})
+    updated = service.call(
+        LEAD,
+        "PUT",
+        "/environments/env",
+        {"config": {"variables": {"API_KEY": "second-value"}}},
+    )
 
     audited = "\n".join(service.audit_lines)
     assert updated[0] == HTTPStatus.OK

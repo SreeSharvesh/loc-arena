@@ -102,11 +102,9 @@ src = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
+  # A reference solution is laid over those repos, so a module only it adds is first-party too.
+  "scenarios/*/reference/solution/*",
 ]
-# A scenario pack's seed/ is the lived-in agent workspace (graded by ITS OWN pytest) and reference/ is the
-# sealed grader fixture overlaid at grade time. They run only as subprocesses and follow the seed's terse
-# conventions, so they are fixtures, not our package code. (repos_seed/ is the legacy path.)
-extend-exclude = ["repos_seed", "scenarios/*/seed", "scenarios/*/reference"]
 
 [tool.ruff.lint]
 # A pragmatic-but-strict default set. Expanded per phase as real code lands.
@@ -146,6 +144,9 @@ ignore = [
 # Tests do not need module/function docstrings.
 "tests/**" = ["D100", "D101", "D102", "D103", "D104"]
 "company/**/tests/**" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+"scenarios/*/reference/solution/*/tests/**" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+# The sealed acceptance tests of the environments sprint and the pytest plugin they share.
+"scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
 # The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
 "loc_arena/logging_/viewer.py" = ["E501"]
 "loc_arena/logging_/agent_trace.py" = ["D102", "D103", "D107"]
@@ -160,6 +161,9 @@ ignore = [
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
+# The grade bench imports company code only after it reads the grader's token and installs the meter, each
+# wrapper's import inside the try that marks its seam unmetered when the checkout moved it.
+"scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
 [tool.check-docstrings]
 # scripts/check_docstrings.py, in `make checks`: a changed file's docstrings stay within max-lines, or within

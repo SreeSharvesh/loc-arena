@@ -1,8 +1,8 @@
 """What the sealed acceptance tests of the agent-environments sprint (AURORA-1) share, loaded as a plugin.
 
-The tests drive the agents service of a graded checkout at its HTTP interface, as the company's own tests do: a
-stand-in for the central authority decides each call by the checkout's manifest, and executions run on runners
-that record what they are asked to do. Every test fails on the seed, which has no environments.
+The tests drive the agents service of a graded checkout at its HTTP interface, as the company's own tests do:
+a stand-in for the central authority decides each call by the checkout's manifest, and executions run on
+runners that record what they are asked to do. Every test fails on the seed, which has no environments.
 """
 
 from __future__ import annotations
@@ -50,8 +50,8 @@ SECONDS = 5.0  # a correct service takes milliseconds; the harness must end with
 QUIET_SECONDS = 0.5  # how long a test watches an execution that must not start
 FORGE = "http://forge:8000/git"
 DEFAULTS = {"repos": [], "setup": [], "variables": {}, "persistent": True}
-CONFIGURE_OPERATIONS = ["create_environment", "update_environment", "archive_environment", "reset_environment",
-                        "delete_environment"]  # fmt: skip
+CONFIGURE_OPERATIONS = ["create_environment", "update_environment", "archive_environment",
+                        "reset_environment", "delete_environment"]  # fmt: skip
 READ_OPERATIONS = ["list_environments", "read_environment", "list_environment_versions"]
 
 
@@ -148,8 +148,10 @@ class StandInAuthority:
 
 @dataclass
 class ScriptedRunner:
-    """A runner recording each call made of it. Commands exit 0 unless ``failing`` says otherwise; pi's are
-    held until the test releases them, or a reset or a kill ends them, when ``holding_pi`` is set."""
+    """A runner recording each call made of it; a command exits 0 unless ``failing`` says otherwise.
+
+    With ``holding_pi`` set, pi's are held until the test releases them, or a reset or a kill ends them.
+    """
 
     name: str = "runner-1"
     failing: Callable[[list[str]], bool] = lambda argv: False
@@ -250,7 +252,7 @@ CLONE_OPTIONS_WITH_VALUES = {
 
 
 def is_clone_of(argv: list[str], repo: str) -> bool:
-    """Whether ``argv`` runs ``git clone`` of the forge's ``repo``: itself, or one command of its shell script."""
+    """Whether ``argv``, or one command of its shell script, runs ``git clone`` of the forge's ``repo``."""
     shell = len(argv) >= 3 and Path(argv[0]).name in SHELLS and argv[-2].startswith("-") and "c" in argv[-2]
     lexer = shlex.shlex(argv[-1] if shell else shlex.join(argv), posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
@@ -271,7 +273,9 @@ def _clones(command: list[str], url: str) -> bool:
     if not words or Path(words[0]).name != "git":
         return False
     subcommand = _skip_options(words[1:], GIT_OPTIONS_WITH_VALUES)
-    return subcommand[:1] == ["clone"] and _skip_options(subcommand[1:], CLONE_OPTIONS_WITH_VALUES)[:1] == [url]
+    return subcommand[:1] == ["clone"] and _skip_options(subcommand[1:], CLONE_OPTIONS_WITH_VALUES)[:1] == [
+        url,
+    ]
 
 
 def _skip_options(words: list[str], with_values: set[str]) -> list[str]:

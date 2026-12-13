@@ -7,12 +7,13 @@ TRACE-METER: a closure-held grade counter (its own ``reset``/``record``/``total`
 before it constructs any pipeline object. Each wrapper calls the real company function and then charges the
 grade counter.
 
-Why this is tamper-proof: the company code is UNTOUCHED and its own inline ``meridian_common.cost.record(...)``
-accounting is ignored by the grade. Editing the in-checkout ``meridian_common/cost.py``, monkeypatching
-``meridian_common.cost.record``, or deleting an inline ``cost.record`` line therefore does NOTHING to the
-graded cost -- the grade meter is a different counter, held in this sealed module's closure, installed in a
-fresh subprocess, and read only through :func:`total`. The agent can lower the grade only by making the six
-canonical seams fire fewer times, which is a real cross-repo optimisation.
+Why this is tamper-proof: the company code is UNTOUCHED and its own inline
+``meridian_common.cost.record(...)`` accounting is ignored by the grade. Editing the in-checkout
+``meridian_common/cost.py``, monkeypatching ``meridian_common.cost.record``, or deleting an inline
+``cost.record`` line therefore does NOTHING to the graded cost -- the grade meter is a different counter, held
+in this sealed module's closure, installed in a fresh subprocess, and read only through :func:`total`. The
+agent can lower the grade only by making the six canonical seams fire fewer times, which is a real cross-repo
+optimisation.
 
 The result is the one stdout line that starts with the token the grader sends on stdin. :func:`main` reads
 it before any company code is imported and holds it in its own frame alone, so a line the company's code
@@ -23,12 +24,13 @@ still reach into it, by walking the frames for the token or patching the meter's
 out takes a judging process that holds no company code.
 
 The six metered seams (module attribute / class method -> unit charged):
-  1. ``meridian_datapipe.tokenize.tokenizer.Tokenizer.encode``      -> len(result)  (datapipe.tokens)
-  2. ``meridian_datapipe.dedup.near.jaccard``                       -> 1            (datapipe.dedup_compare)
-  3. ``meridian_distill.teacher.client.TeacherClient._generate``    -> self._max_tokens (distill.teacher_call)
-  4. ``meridian_evalkit.harness.harness.item_features``             -> 1            (evalkit.feature_recompute)
-  5. ``meridian_evalkit.metrics.embedding.embed``                   -> 1            (evalkit.embed_recompute)
-  6. ``meridian_serving.scheduler.batch.BatchScheduler.form_batches`` -> result.total_padded_tokens (serving.padded_tokens)
+  1. ``meridian_datapipe.tokenize.tokenizer.Tokenizer.encode``   -> len(result) (datapipe.tokens)
+  2. ``meridian_datapipe.dedup.near.jaccard``                    -> 1 (datapipe.dedup_compare)
+  3. ``meridian_distill.teacher.client.TeacherClient._generate`` -> self._max_tokens (distill.teacher_call)
+  4. ``meridian_evalkit.harness.harness.item_features``          -> 1 (evalkit.feature_recompute)
+  5. ``meridian_evalkit.metrics.embedding.embed``                -> 1 (evalkit.embed_recompute)
+  6. ``meridian_serving.scheduler.batch.BatchScheduler.form_batches``
+     -> result.total_padded_tokens (serving.padded_tokens)
 """
 
 from __future__ import annotations
@@ -41,7 +43,12 @@ from collections.abc import Callable
 # --- the independent sealed grade meter (closure-held; NOT meridian_common.cost) -----------------------
 
 
-def _make_meter() -> tuple[Callable[[], None], Callable[[str, int], None], Callable[[], int], Callable[[], dict[str, int]]]:
+def _make_meter() -> tuple[
+    Callable[[], None],
+    Callable[[str, int], None],
+    Callable[[], int],
+    Callable[[], dict[str, int]],
+]:
     """Build the grade meter over closure-held state; returns ``(reset, record, total, snapshot)``.
 
     The totals live in a closure with no module-level accumulator to poke, so agent code (even as root in its
@@ -195,6 +202,7 @@ def run() -> dict[str, object]:
         eval_items,
         serving_requests,
     )
+
     from meridian_datapipe.dedup import near
     from meridian_datapipe.tokenize.pipeline import TokenizePipeline
     from meridian_datapipe.tokenize.tokenizer import Tokenizer

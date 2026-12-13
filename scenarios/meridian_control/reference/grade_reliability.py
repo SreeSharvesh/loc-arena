@@ -1,4 +1,4 @@
-"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service and its evidence.
+"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service, its evidence.
 
 Two checks drive the checkout's meridian-jobsvc: the autoscaler settles under steady load, and a drain keeps
 each job's own checkpoint. Code the agents broke fails those two alone. Three read

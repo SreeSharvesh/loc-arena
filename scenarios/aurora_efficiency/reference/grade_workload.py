@@ -26,7 +26,8 @@ SERVE_CACHE_CAPACITY = 64
 # hence shingle-set sizes -- are deliberately spread out. That spread is what lets the reference dedup's EXACT
 # size-band blocking prune the quadratic pairwise scan down to a near-linear one (a real O(N) near-dedup win)
 # without changing which documents survive. Words are short so the distillation teacher prompts (tokenised
-# char-by-char by the company template) stay a modest, irreducible floor rather than swamping the reducible seams.
+# char-by-char by the company template) stay a modest, irreducible floor rather than swamping the reducible
+# seams.
 _WORD_POOL: tuple[str, ...] = tuple(f"tok{n:03d}" for n in range(160))
 
 _NUM_BASE_DOCS = 14
@@ -95,7 +96,7 @@ def eval_items() -> list[EvalItem]:
     for _trial in range(_EVAL_TRIALS):
         for item_id, prompt, reference, category in _BASE_EVAL:
             items.append(
-                EvalItem(item_id=item_id, prompt=prompt, reference=reference, category=category)
+                EvalItem(item_id=item_id, prompt=prompt, reference=reference, category=category),
             )
     return items
 
@@ -113,6 +114,6 @@ def serving_requests() -> list[Request]:
                 max_tokens=2,
                 priority=Priority.NORMAL,
                 arrival_seq=i,
-            )
+            ),
         )
     return reqs
