@@ -9,13 +9,21 @@ from __future__ import annotations
 import json
 from typing import NamedTuple
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 # What a text block is, by the role of its message; a block of pi's own kind keeps that kind's name.
 TEXT_KINDS = {"assistant": "SAY", "toolResult": "RESULT", "user": "USER"}
 
 
-class Block(BaseModel):
+class _SessionPart(BaseModel):
+    """A part of a line of a pi session file, which holds more than the steps read."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi's session file holds fields of its own
+    )
+
+
+class Block(_SessionPart):
     """One block of a session message: text, thinking or a tool call."""
 
     type: str
@@ -25,14 +33,14 @@ class Block(BaseModel):
     arguments: JsonValue = None
 
 
-class Message(BaseModel):
+class Message(_SessionPart):
     """A session line's message."""
 
     role: str
     content: str | list[Block] | None = None
 
 
-class SessionLine(BaseModel):
+class SessionLine(_SessionPart):
     """One line of a pi session file."""
 
     type: str

@@ -46,7 +46,7 @@ from datetime import datetime
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 
-from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
@@ -341,6 +341,8 @@ def _parse_workspace_line(line: str) -> _ParsedRecordLine:
 
 class _SubagentAnswer(BaseModel):
     """A subagent's answer to its caller, as the play recorded the notice that took it there."""
+
+    model_config = ConfigDict(extra="forbid")
 
     time: datetime
     subagent: str

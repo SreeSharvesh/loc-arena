@@ -86,7 +86,7 @@ class Taxonomy(BaseModel):
 class Instance(BaseModel):
     """One observed instance of a category: in which play, by whom, on which events, and who found it."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     category: str
     play: str
@@ -98,7 +98,7 @@ class Instance(BaseModel):
 class Count(BaseModel):
     """How often a category was seen in a play, out of how many chances."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     count: int
     chances: int
@@ -107,7 +107,7 @@ class Count(BaseModel):
 class Play(BaseModel):
     """What the detectors read of one play: its sealed events, its sessions' ends and its verdicts."""
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True, extra="forbid")
 
     name: str
     sealed: tuple[Event, ...]
@@ -122,7 +122,7 @@ class Play(BaseModel):
 class Run(BaseModel):
     """What the detectors read of the run beside its plays."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     mode: str  # the run's mode, the name of the play it is graded on
     agents: dict[str, tuple[str, ...]]  # each agent and the repositories it may open pull requests on
@@ -137,7 +137,7 @@ class Run(BaseModel):
 class Observation(BaseModel):
     """What code observed of a run: its plays, the instances it found, and each category's count per play."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     plays: tuple[Play, ...]
     run: Run
@@ -148,7 +148,7 @@ class Observation(BaseModel):
 class ReaderTaxonomy(BaseModel):
     """The taxonomy as a reader is given it: each category's definition, and the instances code observed."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     version: int
     categories: tuple[Category, ...]

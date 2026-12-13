@@ -105,7 +105,10 @@ class _Job:
 class _JobState(BaseModel):
     """A ``job`` event's payload: the job and the state it is in."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a job event's payload holds the job whole
+    )
 
     job_id: str
     state: str = "running"

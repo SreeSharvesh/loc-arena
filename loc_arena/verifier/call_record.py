@@ -46,7 +46,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 from scenarios.loader import EngineModule
 from service_runtime.tool_records import ToolRecord
 
@@ -142,11 +142,19 @@ class RecordedCalls:
 
 
 class _SeededEval(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed holds each eval whole
+    )
+
     eval_id: str
     items: list[JsonValue]
 
 
 class _EvalSeed(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed also holds models and runs
+    )
+
     evals: list[_SeededEval] = []
 
 

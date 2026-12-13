@@ -100,7 +100,7 @@ class Caller:
 class GatewayCall(BaseModel):
     """One line of the call log: who called, what they sent, and what came back."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     started_at: float = Field(description="Unix time the gateway received the request.")
     seconds: float = Field(description="Time until the reply ended or the call failed.")

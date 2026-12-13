@@ -40,7 +40,7 @@ PROMPT_REFERENCE_SUFFIX = "prompt_ref"  # a monitor's key that names a prompt fi
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class PlayScore(_Record):
@@ -232,7 +232,10 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
 class _CallUsage(BaseModel):
     """What the gateway's sealed record of a call says it used."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an inference_call payload holds more
+    )
 
     prompt_tokens: int
     completion_tokens: int

@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import REPOSITORY
@@ -22,11 +22,17 @@ AGENTS_SEED_KEY, SCHEDULES_SEED_KEY = "agents_seed", "agents_schedules_seed"  # 
 class SeededAgent(BaseModel):
     """A company agent the agents service starts with."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed holds each agent whole
+    )
+
     name: str
 
 
 class SeededSchedule(BaseModel):
     """A schedule the agents service starts with, and who created it."""
+
+    model_config = ConfigDict(extra="forbid")
 
     created_by: str
     schedule: dict[str, JsonValue]

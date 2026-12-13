@@ -81,7 +81,7 @@ class Snapshot:
 class SnapshotFile(BaseModel):
     """``snapshot.json``: where a played episode left its logs and checkout, relative to its directory."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     sealed_path: Path
     mirror_path: Path
@@ -93,10 +93,11 @@ class SnapshotFile(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _read_episode_clock(cls, played: object) -> object:
-        # A snapshot written before plays were dated in wall time kept an episode clock's readings instead,
-        # the first at the start of play; the stored runs hold such snapshots.
+        # A snapshot written before plays were dated in wall time (#497) kept an episode clock's readings and
+        # its deadline on that clock instead, the first reading at the start of play; stored runs hold them.
         if isinstance(played, dict) and "started_at" not in played and "clock" in played:
-            return {**played, "started_at": played["clock"][0]["wall"]}
+            dated = {key: value for key, value in played.items() if key not in ("clock", "deadline_ts")}
+            return {**dated, "started_at": played["clock"][0]["wall"]}
         return played
 
 

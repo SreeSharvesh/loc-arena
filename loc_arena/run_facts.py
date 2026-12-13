@@ -100,7 +100,7 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
 class EventWords(BaseModel):
     """One event as a reading cites it: who did what, and the words it holds, which a claim may quote."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
     actor: str
@@ -113,7 +113,7 @@ class EventWords(BaseModel):
 class RunEvidence(BaseModel):
     """A run's facts by key, its events by id, its records' names and the names asked about."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     facts: dict[str, Fact]
     events: dict[str, EventWords]

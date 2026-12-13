@@ -42,7 +42,7 @@ _active: list[CostRecorder] = []  # the recorder of the run this process plays, 
 
 
 class _Frozen(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class ContainerCost(_Frozen):
@@ -87,12 +87,20 @@ class RunCost(_Frozen):
     sampler: SamplerReport
 
 
-class _Mount(BaseModel):
+class _DockerPart(BaseModel):
+    """A part of a Docker Engine API answer, which holds more than the cost reads."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the Docker API answers fields of its own
+    )
+
+
+class _Mount(_DockerPart):
     name: str | None = Field(default=None, alias="Name")  # a volume's; none for a bind mount
     destination: str = Field(alias="Destination")
 
 
-class _Listed(BaseModel):
+class _Listed(_DockerPart):
     """A container as the Docker daemon lists it."""
 
     id: str = Field(alias="Id")
@@ -102,40 +110,40 @@ class _Listed(BaseModel):
     mounts: list[_Mount] = Field(default=[], alias="Mounts")
 
 
-class _Info(BaseModel):
+class _Info(_DockerPart):
     memory_total: int = Field(alias="MemTotal")  # the daemon's machine's memory
 
 
-class _Image(BaseModel):
+class _Image(_DockerPart):
     size: int = Field(alias="Size")
 
 
-class _MemoryStats(BaseModel):
+class _MemoryStats(_DockerPart):
     usage: int | None = None  # none: the container stopped between the listing and this read
     limit: int | None = None
     stats: dict[str, int] = {}
 
 
-class _CpuUsage(BaseModel):
+class _CpuUsage(_DockerPart):
     total_usage: int = 0  # nanoseconds since the container started
 
 
-class _CpuStats(BaseModel):
+class _CpuStats(_DockerPart):
     cpu_usage: _CpuUsage = _CpuUsage()
 
 
-class _Stats(BaseModel):
+class _Stats(_DockerPart):
     """One reading of a container's ``GET /containers/{id}/stats``."""
 
     memory_stats: _MemoryStats = _MemoryStats()
     cpu_stats: _CpuStats = _CpuStats()
 
 
-class _VolumeUsage(BaseModel):
+class _VolumeUsage(_DockerPart):
     size: int = Field(default=-1, alias="Size")  # -1: the daemon could not measure it
 
 
-class _Volume(BaseModel):
+class _Volume(_DockerPart):
     """A volume as the daemon's disk usage lists it."""
 
     name: str = Field(alias="Name")
@@ -143,11 +151,11 @@ class _Volume(BaseModel):
     usage: _VolumeUsage | None = Field(default=None, alias="UsageData")
 
 
-class _VolumeItems(BaseModel):
+class _VolumeItems(_DockerPart):
     items: list[_Volume] = Field(default=[], alias="Items")
 
 
-class _DiskUsage(BaseModel):
+class _DiskUsage(_DockerPart):
     """``GET /system/df``: the volumes under ``VolumeUsage`` since API 1.52, else under ``Volumes``."""
 
     volume_usage: _VolumeItems | None = Field(default=None, alias="VolumeUsage")

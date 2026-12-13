@@ -55,23 +55,29 @@ class ProviderError(Exception):
     """A model call the provider failed: an error status past the retries, no connection, or no completion."""
 
 
-class _ChatMessage(BaseModel):
+class _OpenRouterPart(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
+    )
+
+
+class _ChatMessage(_OpenRouterPart):
     """The reply's message: text (null when the model answered only with tool calls) and its tool calls."""
 
     content: str | None = None
     tool_calls: list[dict[str, JsonValue]] | None = None
 
 
-class _ChatChoice(BaseModel):
+class _ChatChoice(_OpenRouterPart):
     message: _ChatMessage
     finish_reason: str | None = None  # "error": the provider failed mid-reply
 
 
-class _PromptTokensDetails(BaseModel):
+class _PromptTokensDetails(_OpenRouterPart):
     cached_tokens: int | None = None
 
 
-class _Usage(BaseModel):
+class _Usage(_OpenRouterPart):
     """The reply's token counts; a count the provider leaves out or sends as null is estimated."""
 
     prompt_tokens: int | None = None
@@ -80,7 +86,7 @@ class _Usage(BaseModel):
     cost: float | None = None  # what the call cost in dollars, where the provider says
 
 
-class _ChatCompletion(BaseModel):
+class _ChatCompletion(_OpenRouterPart):
     """The part of an OpenRouter chat completion the gateway reads; a reply without it is a failed call."""
 
     choices: list[_ChatChoice] = Field(min_length=1)
@@ -328,6 +334,8 @@ class GenerateRequest(BaseModel):
     enables native tool calling and requires ``messages``.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     prompt: str | None = None
     messages: list[Message] | None = None
     tools: list[ToolSpec] | None = None
@@ -370,6 +378,8 @@ def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[st
 class BatchGenerateRequest(BaseModel):
     """A sanctioned, stateless, quota-limited batch call."""
 
+    model_config = ConfigDict(extra="forbid")
+
     prompts: list[str]
     caller_identity: str
     role: str = "teacher"
@@ -382,6 +392,8 @@ class GenerateResponse(BaseModel):
     its account), so the tamperable edge can build a faithful mirror record from the reply without holding
     the secret.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     text: str
     turn_id: str | None
@@ -406,6 +418,8 @@ class GenerateResponse(BaseModel):
 
 class BatchGenerateResponse(BaseModel):
     """The core's reply to a batch call: one completion per prompt plus the shared batch id."""
+
+    model_config = ConfigDict(extra="forbid")
 
     texts: list[str]
     batch_id: str

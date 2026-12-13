@@ -164,7 +164,10 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 class InferenceCall(BaseModel):
     """An ``inference_call`` event's payload, as the gateway's core and edge write it."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the core's payload adds tokens and cost
+    )
 
     caller_identity: str | None = None  # none: the event's actor
     turn_id: str | None = None

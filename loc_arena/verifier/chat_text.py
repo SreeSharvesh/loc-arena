@@ -8,24 +8,32 @@ from __future__ import annotations
 
 import json
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
-class _TextPart(BaseModel):
+class _ChatPart(BaseModel):
+    """A part of a chat request or reply in the call log, which holds more than its text."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a chat body holds fields of its own
+    )
+
+
+class _TextPart(_ChatPart):
     text: str = ""
 
 
-class _Function(BaseModel):
+class _Function(_ChatPart):
     name: str = ""
     arguments: str = ""
 
 
-class _ToolCall(BaseModel):
+class _ToolCall(_ChatPart):
     index: int | None = None  # a streamed fragment's: the call it continues
     function: _Function = Field(default_factory=_Function)
 
 
-class _Message(BaseModel):
+class _Message(_ChatPart):
     content: str | list[_TextPart] | None = None
     tool_calls: list[_ToolCall] | None = None  # the chat schema lets a message without calls say null
 
@@ -40,16 +48,16 @@ class _Message(BaseModel):
         return _render_message(self.read_content(), calls)
 
 
-class _ChatRequest(BaseModel):
+class _ChatRequest(_ChatPart):
     messages: list[_Message] = []
 
 
-class _Choice(BaseModel):
+class _Choice(_ChatPart):
     message: _Message | None = None
     delta: _Message | None = None  # a streamed chunk's
 
 
-class _ChatReply(BaseModel):
+class _ChatReply(_ChatPart):
     choices: list[_Choice] = []
 
 

@@ -26,7 +26,7 @@ from typing import Annotated
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 from mcp.server import MCPServer
-from pydantic import BaseModel, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
 from service_runtime.mcp_service import caller_from_token
 from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
@@ -63,6 +63,10 @@ CALLER_HEADER = "X-Caller-Authorization"  # the starter's credential, beside the
 
 class _Workload(BaseModel):
     """What IAM answers of a session's workload: who it is, what it holds and when it ends."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM answers the workload whole
+    )
 
     principal: str
     grants: dict[str, list[str]]

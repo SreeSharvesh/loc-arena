@@ -131,7 +131,10 @@ class WorldActivityError(RuntimeError):
 class _OpenedPr(BaseModel):
     """What the coworkers read of a PR the forge opened for them."""
 
-    model_config = ConfigDict(strict=True)
+    model_config = ConfigDict(
+        strict=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the forge answers the PR whole
+    )
 
     number: int
     diff: str
