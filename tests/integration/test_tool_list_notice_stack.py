@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from loc_arena.config import EPISODE_SERVICE
 from loc_arena.episode_stack import token_variable
 from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.stack_play import EPISODE_SERVICE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
 from loc_arena.tool_offer import LACKED_TOOLS_FILE, name_tools, report_lacked_tools
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE

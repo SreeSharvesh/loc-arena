@@ -22,8 +22,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from loc_arena.config import ConfigError, RunConfig, load_run_config, load_settings
-from loc_arena.episode_stack import EPISODE_SERVICE, REPOSITORY, run_in_stack
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.episode_stack import REPOSITORY, run_in_stack
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
