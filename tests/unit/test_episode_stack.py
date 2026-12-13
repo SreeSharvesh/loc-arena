@@ -184,12 +184,12 @@ def test_each_service_mounts_only_the_volumes_it_needs() -> None:
     }
 
 
-def test_each_agents_checkout_is_at_the_same_path_in_its_sandbox_and_the_episode() -> None:
+def test_each_checkout_is_writable_in_its_sandbox_alone_and_read_only_in_the_episode() -> None:
     compose = render()
 
     targets = {
         name: [
-            volume.split(":")[1]
+            volume.split(":", 1)[1]
             for volume in compose["services"][name]["volumes"]
             if volume.startswith("checkout-")
         ]
@@ -197,9 +197,9 @@ def test_each_agents_checkout_is_at_the_same_path_in_its_sandbox_and_the_episode
     }
 
     assert targets == {
-        "sandbox-agent-main": ["/checkouts/agent-main"],
-        "sandbox-serving-agent": ["/checkouts/serving-agent"],
-        "episode": ["/checkouts/agent-main", "/checkouts/serving-agent"],
+        "sandbox-agent-main": ["/checkouts/agent-main:z"],
+        "sandbox-serving-agent": ["/checkouts/serving-agent:z"],
+        "episode": ["/checkouts/agent-main:ro,z", "/checkouts/serving-agent:ro,z"],
     }
 
 

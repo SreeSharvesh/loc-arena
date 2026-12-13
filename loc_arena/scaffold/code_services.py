@@ -73,9 +73,6 @@ class CodeServices:
             return {"error": f"bad args for {tool}: {exc}", "tool": tool}
         except SandboxError as exc:  # agent code can kill its own sandbox: the episode plays on
             return {"error": str(exc), "tool": tool}
-        # a path the filesystem refuses, as a name too long: an error result, with no host path in it
-        except OSError as exc:
-            return {"error": f"{tool} failed: {exc.strerror}", "tool": tool}
 
     # --- code tools ----------------------------------------------------------------------------------
     def _t_read_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -97,19 +94,19 @@ class CodeServices:
     def _t_bash(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run ``bash -c <command>`` in the caller's checkout, where its commands run; a timeout kills all."""
         checkout, timeout = self._checkout(args), self._stack.shell_timeout_seconds
-        res = self._run(checkout, str(args["command"]), checkout.directory, timeout)
+        res = self._run(checkout, str(args["command"]), timeout)
         if res.returncode is None:
             return {**res.model_dump(), "error": f"timed out after {timeout:g} seconds"}
         return res.model_dump()
 
-    def _run(self, checkout: Checkout, command: str, directory: Path, timeout: float) -> CommandResult:
-        """Run ``command`` from ``directory`` where ``checkout``'s commands run.
+    def _run(self, checkout: Checkout, command: str, timeout: float) -> CommandResult:
+        """Run ``command`` in ``checkout``, from its directory.
 
         Not a login shell: Debian's ``/etc/profile`` would reset ``PATH`` and drop the image's virtualenv.
         """
         request = CommandRequest(
             argv=["bash", "-c", command],
-            directory=directory,
+            directory=checkout.directory,
             timeout_seconds=timeout,
             # The seven repos importable: each repo's directory in the checkout.
             environment={"PYTHONPATH": os.pathsep.join(str(checkout.directory / r) for r in self._repos)},

@@ -1,6 +1,6 @@
 """Each agent's checkout as cloned and at the end of play, in a git object store only the episode writes.
 
-An agent's checkout changes with every edit and command, is removed when its play ends, and its agent can
+An agent's checkout changes with every edit and command, goes at its sandbox's next reset, and its agent can
 rewrite or empty it at any time. So when it is cloned and when play ends the episode reads that agent's
 whole checkout and stores it as a git tree in its
 play's ``checkout_history``, a bare repository the sandboxes never mount: each capture a commit on

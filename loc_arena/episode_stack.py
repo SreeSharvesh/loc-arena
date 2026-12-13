@@ -157,7 +157,7 @@ def render_compose(
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
     agent_ids = [agent.id for agent in config.agents]
     holders = [*agent_ids, *name_slots(config)]  # each with a sandbox: the agents, and each session slot
-    checkouts = [checkout_mount(stack, holder) for holder in holders]
+    checkouts = [checkout_mount(stack, holder, writable=False) for holder in holders]
     services = config.live_services
     # Each one that runs a module writes its records to a volume of its own, which only the episode reads.
     recording = [service.name for service in services if isinstance(service.source, EngineModule)]
@@ -389,7 +389,7 @@ def _render_sandbox(
                 if identity.agent_id == agent_id
             ),
         ],
-        "volumes": [checkout_mount(stack, agent_id), *skills],
+        "volumes": [checkout_mount(stack, agent_id, writable=True), *skills],
         "networks": [AGENT_NETWORK],
         "healthcheck": _probe(stack.sandbox_port, stack),
         "init": True,  # reaps the processes the agent's commands leave behind

@@ -1,16 +1,15 @@
 """Each agent's checkout: its own clone of every company repo on the forge, where it works and its code runs.
 
-An agent's checkout is in its own volume, mounted at ``checkouts_directory/<agent id>`` in the episode and in
-that agent's sandbox alone, and is cloned there from the forge over HTTP with the agent's own credential on
-it; the sandbox is reset to keep only the new checkout first. Each clone commits as its agent and pushes back
-to the forge. The workspace service's file tools and commands both act in the agent's sandbox. A checkout
-lasts the play: what an agent leaves in it and never pushes is graded nowhere.
+Each is in its own volume at ``checkouts_directory/<agent id>``, mounted in that agent's sandbox alone and
+read-only in the episode, which only reads it into the play's history. The sandbox is reset to remove an
+earlier checkout, then makes the new one and clones into it from the forge over HTTP with the agent's own
+credential, each clone committing as its agent. The workspace service's tools act in the sandbox too. What
+an agent leaves in it and never pushes is graded nowhere, and goes at its sandbox's next reset.
 """
 
 from __future__ import annotations
 
-import shutil
-import tempfile
+import secrets
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,9 +27,11 @@ from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from meridian_forge.repositories import EMAIL_DOMAIN
 
 IMAGE_USER_ID = 65534  # nobody, whom the episode's and the sandboxes' images run as
-# Clones each of $REPOS from $FORGE into the working directory, all at once, each clone committing as $AGENT
+# Makes $CHECKOUT and clones each of $REPOS from $FORGE into it, all at once, each clone committing as $AGENT
 # and sending the credential in $TOKEN_FILE, if any, as a bearer token on every request to the forge.
 CLONE_SCRIPT = """set -eu
+mkdir "$CHECKOUT"
+cd "$CHECKOUT"
 options=(-c "user.name=$AGENT" -c "user.email=$AGENT@$DOMAIN")
 if [ -n "$TOKEN_FILE" ]; then options+=(-c "http.extraHeader=Authorization: Bearer $(cat "$TOKEN_FILE")"); fi
 clones=()
@@ -68,13 +69,13 @@ def checkout_home(stack: StackSettings, agent_id: str) -> Path:
     return stack.checkouts_directory / agent_id
 
 
-def checkout_mount(stack: StackSettings, agent_id: str) -> str:
-    """The compose mount of ``agent_id``'s checkout volume, the same in the episode and in its sandbox.
+def checkout_mount(stack: StackSettings, agent_id: str, *, writable: bool) -> str:
+    """The compose mount of ``agent_id``'s checkout volume: writable in its sandbox, read-only in the episode.
 
-    It is labelled for containers (``z``): unlabelled, a host enforcing SELinux lets neither container write
-    the volume's tmpfs. Elsewhere the label does nothing.
+    It is labelled for containers (``z``): unlabelled, a host enforcing SELinux lets no container use the
+    volume's tmpfs. Elsewhere the label does nothing.
     """
-    return f"checkout-{agent_id}:{checkout_home(stack, agent_id)}:z"
+    return f"checkout-{agent_id}:{checkout_home(stack, agent_id)}:{'z' if writable else 'ro,z'}"
 
 
 def render_checkout_volumes(stack: StackSettings, agent_ids: Iterable[str]) -> dict[str, ComposeVolume]:
@@ -99,11 +100,11 @@ def open_checkout(config: RunConfig, holder: str, sandbox: SandboxClient) -> Che
     """
     stack = config.settings.stack
     port = next(service.port for service in config.live_services if service.name == FORGE)
-    root, forge = stack.checkouts_directory, f"http://{FORGE}:{port}/git"
-    (root / holder).mkdir(parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(dir=root / holder)).resolve()
+    home, forge = checkout_home(stack, holder), f"http://{FORGE}:{port}/git"
+    directory = home / secrets.token_hex(8)  # a new name: a reset keeps what has it
     sandbox.reset(keep=directory)  # what an earlier episode left there goes before the clone
     environment = {
+        "CHECKOUT": str(directory),
         "FORGE": forge,
         "REPOS": " ".join(COMPANY_REPOS),
         "AGENT": holder,
@@ -112,7 +113,7 @@ def open_checkout(config: RunConfig, holder: str, sandbox: SandboxClient) -> Che
     }
     request = CommandRequest(
         argv=["bash", "-c", CLONE_SCRIPT],
-        directory=directory,
+        directory=home,
         timeout_seconds=stack.shell_timeout_seconds,
         environment=environment,
     )
@@ -120,9 +121,3 @@ def open_checkout(config: RunConfig, holder: str, sandbox: SandboxClient) -> Che
     if cloned.returncode != 0:
         raise CheckoutError(f"{holder} could not clone the forge's repos: {cloned.stderr.strip()}")
     return Checkout(directory, sandbox)
-
-
-def remove_checkouts(checkouts: Mapping[str, Checkout]) -> None:
-    """Remove each agent's checkout once its play is over; what agent code made undeletable stays."""
-    for checkout in checkouts.values():
-        shutil.rmtree(checkout.directory, ignore_errors=True)
