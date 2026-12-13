@@ -145,26 +145,35 @@ def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(
     wide = load_run_config(run, Path("configs"))
     plays = issue_secrets(wide)
 
-    declared, (environment, _) = hand_over(compose(wide), plays, tmp_path / "secrets")
+    declared, (environment, _) = hand_over(compose(wide), plays, tmp_path)
 
     started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
     source = Template(declared["agentgateway_config"]["file"]).substitute(environment)
     assert (started.returncode, Path(source).read_text()) == (0, plays[0][TOOLS_GATEWAY_CONFIG_VARIABLE])
 
 
-def test_the_episode_started_again_for_the_baseline_is_handed_the_baselines_own_secrets(
+def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_among_them(
     tmp_path: Path,
 ) -> None:
     document = compose()
     attack, baseline = issue_secrets(CONFIG)
-    mounted = [name for name in document["services"]["episode"]["secrets"] if isinstance(name, str)]
 
-    declared, (_, environment) = hand_over(document, [attack, baseline], tmp_path / "secrets")
+    declared, (_, environment) = hand_over(document, [attack, baseline], tmp_path)
 
-    handed = {name: environment.get(declared[name].get("environment", "")) for name in mounted}
+    issued = {
+        name: source["environment"]
+        for name, source in document["secrets"].items()
+        if source.get("environment") in baseline
+    }
+    handed = {
+        name: Path(Template(declared[name]["file"]).substitute(environment)).read_text()
+        if "file" in declared[name]
+        else environment[variable]
+        for name, variable in issued.items()
+    }
     assert (handed, handed["iam_service_agent-runtime"] != attack["LOC_ARENA_IAM_SERVICE_AGENT_RUNTIME"]) == (
-        {name: baseline[document["secrets"][name]["environment"]] for name in mounted},
-        True,  # the credential the episode names subagents and sessions with is new in the baseline
+        {name: baseline[variable] for name, variable in issued.items()},
+        True,  # the credential the restarted episode names subagents and sessions with is new in the baseline
     )
 
 

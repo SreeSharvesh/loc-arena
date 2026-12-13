@@ -119,7 +119,8 @@ def test_a_record_that_cannot_be_copied_out_keeps_the_project(
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path, mode)
 
-    assert (docker.verbs[-1], "down" in docker.verbs) == ("stop", False)
+    secrets_folder = Path(docker.environment[PLAY_SECRETS_VARIABLE])  # its containers mount their secrets
+    assert (docker.verbs[-1], "down" in docker.verbs, secrets_folder.exists()) == ("stop", False, True)
 
 
 def test_a_stack_run_whose_episode_never_started_copies_each_live_services_log_before_it_removes_the_project(

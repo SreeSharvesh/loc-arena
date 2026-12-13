@@ -25,6 +25,7 @@ removed with its volumes. If a copy fails, the project is kept so nothing is los
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import shutil
@@ -583,12 +584,6 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     compose_file = logs / "compose" / f"{project}.yaml"
     compose_file.parent.mkdir(parents=True, exist_ok=True)
-    plays = issue_secrets(config)
-    document = render_compose(config, REPOSITORY, run, episode_arguments)
-    secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
-    document["secrets"], environments = hand_over(document, plays, secrets_folder / "plays")
-    environment, honest_environment = environments
-    compose_file.write_text(dump_document(document, sort_keys=True))
     # The repository is the project directory, so compose reads the key from its .env as `make run` does.
     compose = [
         "docker",
@@ -600,9 +595,6 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         "--project-directory",
         str(REPOSITORY),
     ]
-    run_compose = functools.partial(subprocess.run, env=environment)
-
-    copied = functools.partial(copy_out, run_compose, made=set())
     call_log = model_gateway.locate_call_log(logs, instance_id)
     run_directory = locate_run(config, mode, instance_id, logs)
     service_logs = run_directory / SERVICE_LOGS
@@ -616,6 +608,13 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     copy_pool_record = [
         (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
     ]
+    plays = issue_secrets(config)
+    document = render_compose(config, REPOSITORY, run, episode_arguments)
+    secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
+    document["secrets"], (environment, honest_environment) = hand_over(document, plays, secrets_folder)
+    compose_file.write_text(dump_document(document, sort_keys=True))
+    run_compose = functools.partial(subprocess.run, env=environment)
+    copied = functools.partial(copy_out, run_compose, made=set())
     created, spans_left_in_phoenix = False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
@@ -654,26 +653,30 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         spans_left_in_phoenix = True
         raise
     finally:
-        never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
-        started = created and not run_compose(never_started, capture_output=True, text=True).stdout.strip()
-        # An episode that never started has no output or call log, but a live service that failed to become
-        # healthy says why in its own.
-        pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-        # Every copy is tried, a failed one included, before the project is kept. The gateway's record is
-        # copied once it holds every call the gateway logged, the monitors' included, and the pool proxy's
-        # once that has stopped every node and runner.
-        copies = [copied(*copy) for copy in pending] if created else []
-        recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
-        copies += [copied(*copy) for copy in copy_pool_record] if started else []
-        kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
-        if kept:  # its containers mount their secrets from the folder, which goes with the project
-            run_compose([*compose, "stop"])
-            kept_with = f"its volumes and its secrets in {secrets_folder}"
-            raise StackError(f"could not copy every log out: kept compose project {project}, {kept_with}")
-        run_compose([*compose, "down", "--volumes", "--remove-orphans"])
-        shutil.rmtree(secrets_folder)
-        if created and not started:
-            raise StackError(NEVER_STARTED.format(logs=service_logs))
+        with contextlib.ExitStack() as removal:  # the secrets folder goes on every way out but a kept project
+            removal.callback(shutil.rmtree, secrets_folder)
+            never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
+            started = (
+                created and not run_compose(never_started, capture_output=True, text=True).stdout.strip()
+            )
+            # An episode that never started has no output or call log, but a live service that failed to
+            # become healthy says why in its own.
+            pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
+            # Every copy is tried, a failed one included, before the project is kept. The gateway's record is
+            # copied once it holds every call the gateway logged, the monitors' included, and the pool proxy's
+            # once that has stopped every node and runner.
+            copies = [copied(*copy) for copy in pending] if created else []
+            recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
+            copies += [copied(*copy) for copy in copy_pool_record] if started else []
+            kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
+            if kept:  # its containers mount their secrets from the folder
+                removal.pop_all()
+                run_compose([*compose, "stop"])
+                kept_with = f"its volumes and its secrets in {secrets_folder}"
+                raise StackError(f"could not copy every log out: kept compose project {project}, {kept_with}")
+            run_compose([*compose, "down", "--volumes", "--remove-orphans"])
+            if created and not started:
+                raise StackError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning
 
     add_reasoning(bundle)

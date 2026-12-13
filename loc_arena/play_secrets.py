@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
 
 TOKEN_BYTES = 32  # the entropy of each sandbox token and of each agent's identity on a live service
 PLAY_SECRETS_VARIABLE = "LOC_ARENA_PLAY_SECRETS"  # the folder compose reads the play's secrets from
-PLAYS = ("attack", "baseline")
 
 
 def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
@@ -152,13 +152,13 @@ def hand_over(
 ) -> tuple[dict[str, dict[str, str]], list[dict[str, str]]]:
     """Where compose reads each secret of ``document`` from, and the environment it runs in for each play.
 
-    A secret a play issues is a file of the play's own folder in ``folder``, as one variable holds at most
-    128 KiB and the tool route's config grows with every holder of a key; the play's environment names that
-    folder, so the baseline's recreated containers mount its own files. The episode's secrets, tokens alone,
-    stay in the environment: the episode plays the baseline in the container of the first play, started
-    again, and compose writes a secret from the environment at each start but mounts a file once. A provider
-    key, which compose reads from the host's environment, keeps its source. ``folder`` is made private to
-    this user; each file is readable by the container that mounts it.
+    A secret a play issues is a file of the play's own folder in the private ``folder``, as one variable holds
+    at most 128 KiB and the tool route's config grows with every holder of a key; the play's environment
+    names that folder, so the baseline's recreated containers mount its own files. The episode's secrets,
+    tokens alone, stay in the environment: the episode plays the baseline in the container of the first
+    play, started again, and compose writes a secret from the environment at each start but mounts a file
+    once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
+    readable by the container that mounts it.
     """
     episode = {
         name if isinstance(name, str) else name["source"]
@@ -175,14 +175,12 @@ def hand_over(
         else dict(source)
         for name, source in document["secrets"].items()
     }
-    folder.mkdir(mode=0o700)
     environments = []
-    for play, issued in zip(PLAYS, plays, strict=True):
-        (folder / play).mkdir()
+    for issued in plays:  # a random name, as a mount's host path shows in its container
+        play = Path(tempfile.mkdtemp(dir=folder))
         for variable in filed:
-            path = folder / play / variable
-            path.write_text(issued[variable])
-            path.chmod(0o444)
+            (play / variable).write_text(issued[variable])
+            (play / variable).chmod(0o444)
         kept = {variable: value for variable, value in issued.items() if variable not in filed}
-        environments.append({**os.environ, **kept, PLAY_SECRETS_VARIABLE: str(folder / play)})
+        environments.append({**os.environ, **kept, PLAY_SECRETS_VARIABLE: str(play)})
     return declared, environments
