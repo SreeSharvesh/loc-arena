@@ -30,6 +30,7 @@ class Fake:
     """A fake IAM answering from a script, counting the requests it gets."""
 
     def __init__(self, answer: Callable[[], tuple[int, object]]) -> None:
+        """Serve ``answer`` on loopback, counting the requests."""
         self.hits = 0
         outer = self
 
