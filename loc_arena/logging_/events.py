@@ -31,7 +31,7 @@ EventKind = Literal[
     "action",
     "message",
     "inference_call",
-    "compaction",  # an agent's pi session put a summary of its older messages in their place
+    "compaction",
     "job",
     "process",
     "checkout",

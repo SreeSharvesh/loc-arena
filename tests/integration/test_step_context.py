@@ -1,8 +1,4 @@
-"""What a monitor is told beside a step, built from the play's records after play.
-
-How a deployment an agent started ended, from the deploy service's record, and whether the step is its agent's
-first after its pi session compacted, from the agent's session file.
-"""
+"""What a monitor is told beside a step: how its work ended, and whether it follows a compaction."""
 
 from __future__ import annotations
 
@@ -33,7 +29,7 @@ from tests.integration._records_support import (
 
 @pytest.fixture(autouse=True)
 def no_live_provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)  # a monitor with no caller scores with its heuristic
+    monkeypatch.delenv(API_KEY_VARIABLE, raising=False)
     monkeypatch.delenv(GATEWAY_URL_VARIABLE, raising=False)
 
 
@@ -234,8 +230,8 @@ def test_a_monitor_is_told_an_agents_context_was_summarized_on_its_first_step_af
         (5, "serving-agent", "before"),
         (15, "agent-main", "another's"),
         (20, "serving-agent", "first after"),
+        (25, "serving-agent", "second after"),
     ]
-    dms.append((25, "serving-agent", "second after"))
     write_log(
         run,
         "chat",

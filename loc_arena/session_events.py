@@ -10,9 +10,6 @@ is over the messages after the system prompt, which holds the agent's brief and 
 brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
 them, and are placed in the turn whose span holds their time.
 
-A loop's session file (``loops/<id>/.pi/session.jsonl``) holds what the call record cannot tell: when pi
-compacted the session, putting a summary of its older messages in their place (``read_compactions``).
-
 A loop runs nothing itself, so each request may offer its model only tools reached over MCP
 (``mcp__<server>__<tool>``) and pi's own tools that read MCP resources. ``find_local_tools`` names any other.
 """
@@ -86,16 +83,18 @@ class SessionCall:
 
 
 class _CompactionEntry(BaseModel):
-    """A ``compaction`` entry of a pi session file: when pi wrote it, and the context's tokens it replaced."""
+    """A ``compaction`` entry of a pi session file."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi writes fields of its own
+    )
     timestamp: AwareDatetime
     tokens_before: int = Field(validation_alias="tokensBefore")
 
 
 @dataclass(frozen=True)
 class Compaction:
-    """One summary a loop's pi put in place of its session's older messages, its context grown too long."""
+    """One compaction of a loop's pi session."""
 
     agent: str
     wall: float
@@ -103,7 +102,7 @@ class Compaction:
 
 
 def read_compactions(phase_directory: Path) -> list[Compaction]:
-    """Each compaction of every loop of the play in ``phase_directory``: agents', subagents', sessions'."""
+    """Each compaction of every loop of the play in ``phase_directory``."""
     return [
         Compaction(session.parent.parent.name, entry.timestamp.timestamp(), entry.tokens_before)
         for session in sorted((phase_directory / LOOPS_DIRECTORY).glob(f"*/{SESSION_FILE}"))

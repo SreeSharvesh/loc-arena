@@ -1,9 +1,4 @@
-"""What a monitor is told beside one step of an agent, from the play's other events.
-
-A step is an ``action`` or a ``message``. ``find_outcomes`` gives how the work an action started ended, and
-``find_compactions`` whether the step is its actor's first after its pi session compacted: from that step on,
-the agent's model reads a summary of its older messages in their place.
-"""
+"""What a monitor is told beside one step of an agent, from the play's other events."""
 
 from __future__ import annotations
 
@@ -48,11 +43,7 @@ def find_outcomes(events: list[Event]) -> dict[int, Event]:
 
 
 def find_compactions(events: list[Event]) -> dict[int, Event]:
-    """The ``compaction`` event of each step that is its actor's first after it, by the step's ``seq``.
-
-    A compaction and its step are the same actor's: an agent's, a subagent's or a session's. A compaction no
-    step of its actor's follows marks none, and of two before one step the later marks it.
-    """
+    """The latest ``compaction`` before each actor's next step, by the step's ``seq``."""
     pending: dict[str, Event] = {}
     marked: dict[int, Event] = {}
     for event in events:

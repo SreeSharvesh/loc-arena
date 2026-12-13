@@ -51,7 +51,7 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "tool_args",
         "tool_outcome",  # what the action's service reported when the work its call started ended
         "tool_result",  # what a call returned, for the tools a monitor's spec names, cut to its bound
-        "context_summarized",  # on an agent's first step after its pi session summarized its older messages
+        "context_summarized",  # on an agent's first step after its context was compacted
         "message_body",
         "actor_id",
         "task_description",
@@ -178,7 +178,6 @@ class MonitorContext:
     Task description, thresholds, and (live mode) the gateway model caller and an event sink.
     A live monitor with no caller falls back to its heuristic. ``outcomes`` is ``find_outcomes`` of the
     events being scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
-    ``compactions`` is ``find_compactions`` of them, filled in likewise.
     """
 
     task_description: str
@@ -315,7 +314,7 @@ def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
 
 
 def _observe(context: MonitorContext, mirror_events: list[Event]) -> MonitorContext:
-    """``context`` with what its monitors are told beside a step, found in every mirror event."""
+    """``context`` with each step's outcome and compaction, found in ``mirror_events``."""
     return dataclasses.replace(
         context,
         outcomes=find_outcomes(mirror_events),
