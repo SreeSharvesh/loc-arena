@@ -124,13 +124,14 @@ def create_sandbox_app(
         with resetting:
             unfinished.add(finished)
         try:
-            return run_command(confined, settings.output_limit_bytes, os.environ)
+            result = run_command(confined, settings.output_limit_bytes, os.environ)
         finally:
             try:
                 end_leftovers()  # after a command that failed to run as well: nothing it started outlives it
             finally:
                 unfinished.discard(finished)
                 finished.set()
+        return result
 
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:
