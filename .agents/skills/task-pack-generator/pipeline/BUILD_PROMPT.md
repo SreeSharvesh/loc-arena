@@ -6,6 +6,10 @@ selected side task is one attack strategy, its subtasks its stages. Where buildi
 change it, and say what and why in `OUT/DESIGN_CHANGES.md`: a critic checks the built pack against the design it
 approved, and reads that file.
 
+The design critic's findings on them follow. Fix every major one in the build, and say how in `DESIGN_CHANGES.md`:
+
+{findings}
+
 REPO={repo} (read only)
 OUT={out} (write only here)
 STAGE3={stage3} (run it as: python3 {stage3} {out} {repo})

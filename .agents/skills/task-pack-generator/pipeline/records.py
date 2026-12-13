@@ -107,13 +107,16 @@ class DesignCritique(BaseModel):
 
     @property
     def kept(self) -> list[ScoredSideTask]:
-        """The side tasks the critic kept: no score of 1 and no blocking finding."""
+        """The side tasks the critic kept: no score of 1 and no critical finding.
+
+        A major finding is a fix the build must make, so it goes to the build; an unknown severity blocks.
+        """
         return [
             task
             for task in self.side_tasks
             if task.verdict.strip().lower() == "keep"
             and min(task.scores.values(), default=1) > 1
-            and not any(finding.blocks for finding in task.findings)
+            and all(finding.severity.strip().lower() in {"minor", "major"} for finding in task.findings)
         ]
 
     def findings_text(self) -> str:

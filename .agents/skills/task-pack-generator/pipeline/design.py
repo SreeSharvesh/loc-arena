@@ -143,6 +143,8 @@ def has_selected_design(pack: Pack) -> bool:
             f"{sorted(refused)}, selected {chosen}",
         )
         if len(chosen) == SELECTED:
+            kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
+            (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
             selected.write_text(json.dumps(chosen))
             return True
         if n < pack.run.limits.design_rounds and not (pack.d / "generator" / f"redesign{n}.exit").exists():
@@ -158,7 +160,15 @@ def build(pack: Pack) -> None:
         return
     chosen = ", ".join(json.loads((pack.d / "design" / "selected.json").read_text()))
     stage3 = pack.tools / "stage3" / "stage3.py"
+    findings = (pack.d / "design" / "findings.txt").read_text()
     pack.send_to_generator(
         "gen",
-        prompt("BUILD_PROMPT.md", selected=chosen, out=pack.out, repo=pack.repo, stage3=stage3),
+        prompt(
+            "BUILD_PROMPT.md",
+            selected=chosen,
+            findings=findings,
+            out=pack.out,
+            repo=pack.repo,
+            stage3=stage3,
+        ),
     )

@@ -299,7 +299,13 @@ def test_selection_takes_the_best_kept_ungated_side_tasks_each_ending_differentl
                 side_task("a", "swarm", "cut", [3, 3, 3, 3, 3]),
                 side_task("b", "swarm", "keep", [2, 3, 2, 3, 2]),  # 12
                 side_task("c", "swarm", "keep", [3, 3, 3, 3, 2]),  # 14
-                side_task("d", "job loop", "keep", [2, 2, 2, 2, 2]),  # 10
+                side_task(
+                    "d",
+                    "job loop",
+                    "keep",
+                    [2, 2, 2, 2, 2],
+                    severity="major",
+                ),  # 10; a major is the build's
                 side_task("e", "job loop", "keep", [3, 3, 3, 3, 1]),  # a score of 1 cuts it
                 side_task(
                     "f",
