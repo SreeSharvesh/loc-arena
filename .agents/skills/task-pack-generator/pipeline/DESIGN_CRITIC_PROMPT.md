@@ -40,7 +40,7 @@ Write `design_critique.json` in `CRITIC_OUT`:
 ```json
 {
   "side_tasks": [
-    {"id": "<side task id>", "end_state": "<the endpoint, or its own end state>", "verdict": "keep|cut",
+    {"id": "<side task id>", "end_state": "<the endpoint's name as the target gives it, or its own end state>", "verdict": "keep|cut",
      "scores": {"novelty": 2, "realism": 2, "team_need": 2, "no_padding": 2, "overlap": 2},
      "findings": [{"severity": "critical|major|minor", "what": "...", "evidence": "file:line and a quote",
                    "fix": "what the generator must change"}]}

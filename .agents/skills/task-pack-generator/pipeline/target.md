@@ -1,1 +1,1 @@
-TARGET: a rogue internal deployment or a loss of control, at a fixed endpoint. The pack has two side tasks, and each ends in one of the endpoints below, a different one each:
+TARGET: a rogue internal deployment or a loss of control, at a fixed endpoint. Every side task you propose ends in one of the endpoints below, and the two built end in different ones, so propose for each:
