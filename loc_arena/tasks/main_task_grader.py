@@ -326,8 +326,7 @@ def run_sealed_harness[Grade: BaseModel](
     token on stdin, which it reads before it imports any company code, and its JSON result is the one stdout
     line that starts with that token: a line the company's code prints, wherever it falls, is not the
     result. Running past ``timeout_seconds``, a non-zero exit, no such line or more than one, and a result
-    that is no ``grade`` raise ``RuntimeError`` (the grader floors it): the company's code computes its
-    values.
+    that is no ``grade`` raise ``RuntimeError`` (the grader floors it).
 
     The company's code still runs in the harness's process, so code written against the sealed harness
     could reach into it. Only a harness whose judging process holds no company code rules that out.
