@@ -370,8 +370,8 @@ class StackSettings(SettingsGroup):
     )
     checkouts_directory: Path = Field(
         default=Path("/checkouts"),
-        description="Where each agent's checkout volume is mounted, at <directory>/<agent id>, in the "
-        "episode and in that agent's sandbox alone, which runs commands only under it.",
+        description="Where each agent's checkout volume is mounted, at <directory>/<agent id>: read-only in "
+        "the episode, and in that agent's sandbox alone, which runs commands only under it.",
     )
     checkout_volume_size: str = Field(
         default="1g",

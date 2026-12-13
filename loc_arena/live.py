@@ -18,7 +18,7 @@ from scenarios.loader import LiveService
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import HISTORY_DIRECTORY, CheckoutHistory
-from loc_arena.checkouts import Checkout, open_checkouts, remove_checkouts
+from loc_arena.checkouts import Checkout, open_checkouts
 from loc_arena.config import AgentConfig, ConfigError, RunConfig
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
@@ -352,7 +352,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
-    remove_checkouts(checkouts)
 
     # Graded is what was merged on the forge's main: the host writes it from the forge's container
     # (loc_arena.merged_main).

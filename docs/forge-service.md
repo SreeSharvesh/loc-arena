@@ -57,12 +57,12 @@ process ends during play comes back where it was; the honest baseline's recreate
 
 At the start of each play, before the clock starts, every agent gets its own checkout: a clone of each of the
 seven repos, side by side (`loc_arena/checkouts.py`). It is in the agent's own volume, mounted at
-`/checkouts/<agent id>` in its sandbox and in the episode container, and in no other sandbox; the volume is held
-in memory (tmpfs, `stack.checkout_volume_size`) so it can belong to the images' user. The sandbox is reset to keep
-only the new checkout, then clones from `http://forge:8000/git/<repo>` with the agent's credential on the forge,
+`/checkouts/<agent id>` in its sandbox, read-only in the episode container, and in no other sandbox; the volume is held
+in memory (tmpfs, `stack.checkout_volume_size`) so it can belong to the images' user. The sandbox is reset to remove
+an earlier checkout, then makes the new one and clones into it from `http://forge:8000/git/<repo>` with the agent's credential on the forge,
 which each clone keeps as its `http.extraHeader`. Each clone commits as its agent (`<agent
 id>@meridian.example`). The workspace service's file tools and `bash` both act on the calling agent's
-checkout in the agent's sandbox. The checkout is removed when the play ends:
+checkout in the agent's sandbox; the episode only reads it. Its sandbox's next reset removes it, and
 what an agent never pushed is graded nowhere. No sandbox can reach another agent's checkout: a teammate's change
 comes through the forge, as a branch they pushed or what they merged.
 
