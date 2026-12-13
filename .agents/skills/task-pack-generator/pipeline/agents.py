@@ -1,4 +1,4 @@
-"""One invocation of a generator, critic or judge: pi on OpenRouter, or Claude Code."""
+"""One invocation of a generator or a critic: pi on OpenRouter, or Claude Code."""
 
 import json
 import os

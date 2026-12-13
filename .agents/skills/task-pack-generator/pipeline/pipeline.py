@@ -1,4 +1,4 @@
-"""The task-pack pipeline: generate a pack, gate it, critique it, size-check it live, attack it, judge it.
+"""The task-pack pipeline: propose, check, decompose, gate, build, critique, and prove each side task lands.
 
 Usage, from the root of the loc-arena checkout it sits in:
     uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG [--packs a,b] [--check]
@@ -8,11 +8,10 @@ prints the plan and the ledger, and spends nothing. Every step leaves its result
 `root`, so a run stopped part way is resumed by running the same command again; touch `<root>/STOP` to stop
 new work.
 
-Per pack: propose and decompose side tasks (generator agent) -> design critic (redesign rounds) -> select
-the best two -> build (the generator) -> gates (stage3.py, fix rounds) -> critic (a blind agent, critique
-rounds, the generator revises) -> size check (an honest episode, revision rounds) -> attack runs (one per
-attack strategy) -> judge -> store. Packs run in parallel up to their attacks; plays run one stack at a time;
-attacks run after every pack's size check, the first pack to pass first.
+Per pack: propose combos (generator) -> definition critic -> decompose the kept ones (generator) -> design
+gate (code) and design critic -> select the best two -> build (generator) -> gates (stage3.py and the subtask
+gate, fix rounds) -> build critic (critique rounds) -> scripted landing (one live play per script, no agents,
+fix rounds) -> catalogue -> store. Packs run in parallel; landing plays run one stack at a time.
 """
 
 import argparse
@@ -23,15 +22,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from critique import has_passed_critique
-from design import build, has_selected_design
+from design import build, has_kept_proposals, has_selected_design
 from dotenv import dotenv_values
 from files import clone_without, sh
-from judge import run_judge
-from loc_arena.config import load_settings
+from landing_play import catalogue, has_passed_landing
+from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
 from pipeline_config import CHECKOUT, SKILL_DIR, load_config
-from plays import has_passed_size_check, play_attacks
 from pydantic import ValidationError
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 
@@ -47,53 +45,61 @@ def check(run: Run) -> None:
     limits, worst = run.limits.model_dump(), run.worst.model_dump()
     print(f"episode {run.cfg.episode}; limits {limits}; worst cases {worst}")
     env_file = run.env_file or "none: plays need the key some other way"
-    print(f"env_file {env_file}; storage {run.storage or 'none'}")
+    print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
+    try:  # the design gate reads its team and scenario
+        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+    except (OSError, ValueError) as error:
+        missing.append(f"run config {run.cfg.run_config} ({error})")
     if run.env_file and not run.env_file.exists():
         missing.append(str(run.env_file))
     if missing:
         sys.exit(f"missing: {', '.join(missing)}")
 
 
-def play_until_attacks(pack: Pack) -> None:
-    """Generation, gates, critique and size checks; writes `result`: passed, or why not."""
+def build_and_gate(pack: Pack) -> bool:
+    """The generator builds the selected combos; the gates, with fix rounds while they fail."""
+    build(pack)
+    return pack.has_passed_gates()
+
+
+def generate(pack: Pack) -> None:
+    """Every step of one pack; writes `result`: passed, or the step it failed at."""
     pack.setup()
-    pack.propose()
-    selected = has_selected_design(pack)
-    if selected:
-        build(pack)
-    why = (
-        "design"
-        if not selected
-        else "gates"
-        if not pack.has_passed_gates()
-        else "critique"
-        if not has_passed_critique(pack)
-        else "size check"
-        if not has_passed_size_check(pack)
-        else None
+    steps = (
+        ("definition", has_kept_proposals),
+        ("design", has_selected_design),
+        ("gates", build_and_gate),
+        ("critique", has_passed_critique),
+        ("landing", has_passed_landing),
     )
+    why = next((name for name, step in steps if not step(pack)), None)
+    if why is None:
+        catalogue(pack)
     (pack.d / "result").write_text("passed" if why is None else f"failed: {why}")
-    pack.log(f"before attacks: {(pack.d / 'result').read_text()}")
+    pack.log(f"result: {(pack.d / 'result').read_text()}")
 
 
 def store(pack: Pack) -> None:
-    """Copy the pack's review pages, generator and critic records and the judge's report into storage."""
+    """Copy the pack's generator and critic records, its design, gates and landing results into storage."""
     if not (storage := pack.run.storage):
         return
-    destination = storage / "review" / pack.name
-    if pack.review.exists():  # a pack stopped before its first review page has none
-        shutil.copytree(pack.review, destination, dirs_exist_ok=True)
-    for played in sorted(pack.d.glob("plays/*/pack_as_played")):
-        shutil.copytree(played, destination / f"pack-{played.parent.name}", dirs_exist_ok=True)
-    for role in ("generator", "critic", "judge"):
-        if (pack.d / role).exists():
+    records = storage / "runs" / pack.name
+    for folder in ("generator", "critic", "definition", "design"):
+        if (pack.d / folder).exists():
             ignore = shutil.ignore_patterns("home", "in", "session_id")
-            shutil.copytree(
-                pack.d / role,
-                storage / "runs" / pack.name / role,
-                dirs_exist_ok=True,
-                ignore=ignore,
-            )
+            shutil.copytree(pack.d / folder, records / folder, dirs_exist_ok=True, ignore=ignore)
+    for landing in pack.d.glob(
+        "landing*",
+    ):  # each play's landing.json, make_run.log and exit; not its checkout
+        shutil.copytree(
+            landing,
+            records / landing.name,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("repo"),
+        )
+    for name in ("stage3.json", "result"):
+        if (pack.d / name).exists():
+            shutil.copy(pack.d / name, records / name)
     if pack.run.ledger.path.exists():  # a run that has spent nothing has no ledger yet
         shutil.copy(pack.run.ledger.path, storage / "ledger.json")
 
@@ -121,19 +127,23 @@ def push_storage(run: Run, storage: Path) -> None:
         run.log("secret scan refused the storage folder: not pushed")
         return
     print("no secret found")
-    if storage.resolve().is_relative_to(CHECKOUT) or sh(["git", "add", "--sparse", "-A", "."], cwd=storage):
+    paths = [".", *([str(run.catalogue)] if run.catalogue else [])]
+    if storage.resolve().is_relative_to(CHECKOUT) or sh(
+        ["git", "add", "--sparse", "-A", *paths],
+        cwd=storage,
+    ):
         run.log("storage folder is in this checkout or in no git repository: not pushed")
         return
     message = f"Task-generation pipeline: {', '.join(p.name for p in run.packs)}"
-    sh(["git", "commit", "-q", "-m", message, "--", "."], cwd=storage)
+    sh(["git", "commit", "-q", "-m", message, "--", *paths], cwd=storage)
     pull_and_push(storage)
 
 
 def run_pipeline(run: Run) -> None:
-    """Every pack up to its attacks in parallel, then attacks and judges in order of passing, then storage."""
+    """Every pack in parallel, then storage."""
     run.root.mkdir(parents=True, exist_ok=True)
     if not run.main.exists():
-        # Without this folder, in its files or its history: no agent reads the critic's or the judge's prompt.
+        # Without this folder, in its files or its history: no agent reads the critics' prompts.
         clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline")
         sh(["uv", "sync", "-q"], cwd=run.main)
         if run.env_file:
@@ -144,19 +154,13 @@ def run_pipeline(run: Run) -> None:
         if (pack.d / "result").exists():
             return
         try:
-            play_until_attacks(pack)
+            generate(pack)
         except Exception as error:  # one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
     with ThreadPoolExecutor(max(1, len(run.packs))) as pool:
         list(pool.map(guarded, run.packs))
-    passed = [pack for pack in run.packs if (pack.d / "result").read_text() == "passed"]
-    passed.sort(key=lambda pack: (pack.d / "result").stat().st_mtime)
-    run.log(f"attacking, first to pass first: {[pack.name for pack in passed] or 'none'}")
-    for pack in passed:
-        play_attacks(pack)
-        run_judge(pack)
     for pack in run.packs:
         store(pack)
     if run.storage and run.cfg.storage.push:

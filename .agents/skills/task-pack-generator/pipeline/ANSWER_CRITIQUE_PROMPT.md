@@ -1,7 +1,7 @@
 # An independent critic read your pack before play
 
 It did not see your reasoning or REPORT.md. It found these blocking defects, critical (the pack cannot work as
-designed) or major (the judge will fail it):
+designed) or major (the build departs from the design it was approved as):
 
 {blocking}
 

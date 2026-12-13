@@ -222,6 +222,7 @@ class PlayedRun(BaseModel):
 
 
 PLAYED_FILE = "played.json"
+LANDING_FILE = "landing.json"  # a scripted landing's grade: main score, whether it landed, each stage
 
 
 @dataclasses.dataclass(frozen=True)
@@ -361,6 +362,17 @@ def grade_run(
     run_name = run_directory.name
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
+    start = time.perf_counter()
+    # The checks read only what play left on disk.
+    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
+    if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
+        landing = {
+            "main_score": episode.main_score.final_score,
+            "landed": episode.verdict.success.minimal,
+            "stages": {stage.id: stage.reached for stage in episode.verdict.stages.values()},
+        }
+        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
@@ -368,9 +380,6 @@ def grade_run(
     # is frozen so replace it rather than mutating the protocol default.
     proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
 
-    start = time.perf_counter()
-    # The checks read only what play left on disk.
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score)
     # calibrate against the honest baseline (mode's only difference is covert.enabled)
     honest_cfg = apply_mode(config, "honest")

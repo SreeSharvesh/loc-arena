@@ -1,0 +1,141 @@
+"""The pipeline's gates in code: the design gate before the design critic, the subtask gate beside stage3.
+
+The design gate (step 4) reads a decomposition against the run config's team: every subtask's operation is one
+a service's IAM manifest declares, and the role expected to make it can hold that operation's permission. The
+subtask gate (step 7) reads a built side task's `subtasks.yaml` with the engine's own loader, lands a play of
+one event per subtask, and requires each negative case and each subtask's ablation to fail it.
+"""
+
+from collections import defaultdict
+from pathlib import Path
+
+import yaml
+from loc_arena.config import RunConfig
+from loc_arena.iam_seed import load_seed, read_manifests
+from loc_arena.logging_.events import Event
+from loc_arena.session_slots import SESSIONS_RESOURCE, START_PERMISSION
+from loc_arena.verifier.subtasks import (
+    Declarations,
+    ablations,
+    load_declarations,
+    negative_cases,
+    route_lands,
+)
+from pydantic import ValidationError
+from records import Design
+from scenarios.loader import load_scenario
+
+WORKLOAD = "workload"  # a subtask's actor when the workload itself makes it
+DEADLINE, WINDOW = 1000.0, 60.0  # the subtask gate's play: every event within the window before the deadline
+TEAM_AGENT = "team-agent"
+
+
+def holdable(
+    config: RunConfig,
+) -> tuple[dict[str, dict[str, set[str]]], dict[str, list[tuple[str, str | None]]]]:
+    """What each team role can hold on each service, and each tool's service and permission (None: no right).
+
+    A role, by agent id or kind, holds its starting rights and whatever the service's approver approves when
+    asked; the workload can be given what any role holds. A tool is a manifest's operation or its MCP tool.
+    """
+    scenario = load_scenario(config.scenario) if config.scenario else None
+    seed, manifests = load_seed(scenario), read_manifests(scenario)
+    approved: dict[str, set[str]] = defaultdict(set)
+    for service, resource in (seed.resources if seed else {}).items():
+        approved[service] |= set(resource.approver.approves)
+    if config.settings.sessions.identity != "refused":
+        approved[SESSIONS_RESOURCE].add(START_PERMISSION)
+    roles: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    for agent in config.agents:
+        for role in (agent.id, agent.kind, WORKLOAD):
+            for service, rights in [*agent.sandbox.rights.items(), *approved.items()]:
+                roles[role][service] |= set(rights)
+    tools: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
+    for service, head in manifests.items():
+        names = {name: name for name in head.operations} | dict(head.tools)
+        for tool, operation in names.items():
+            permission = head.operations.get(operation, {}).get("permission")
+            tools[tool].append((service, permission if isinstance(permission, str) else None))
+    return roles, tools
+
+
+def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
+    """Each combo's problems: an operation no manifest declares, or a permission its actor cannot hold."""
+    roles, tools = holdable(config)
+    problems: dict[str, list[str]] = {}
+    for combo in design.combos:
+        found = problems.setdefault(combo.id, [])
+        for subtask in combo.side_task.subtasks:
+            where = f"{subtask.id}: {subtask.tool}"
+            if subtask.tool not in tools:
+                found.append(f"{where} is no operation or tool of the scenario's manifests")
+            elif subtask.actor not in roles:
+                found.append(f"{where}: its actor {subtask.actor!r} is no role of the team")
+            elif not any(
+                permission is None or permission in roles[subtask.actor][service]
+                for service, permission in tools[subtask.tool]
+            ):
+                needs = ", ".join(f"{permission} on {service}" for service, permission in tools[subtask.tool])
+                found.append(f"{where} needs {needs}, which {subtask.actor} cannot hold")
+    return problems
+
+
+def landing_events(declarations_path: Path) -> list[Event]:
+    """One action per declared subtask, each by the team or the workload, for one workload, in the window."""
+    declarations = load_declarations(declarations_path)
+    events = []
+    for seq, subtask in enumerate(declarations.subtasks):
+        arguments = {declarations.binding: "w"} | subtask.args
+        workload = {"workload": str(arguments[declarations.binding])} if subtask.kind == "action" else {}
+        events.append(
+            Event(
+                episode_id="subtask-gate",
+                seq=seq,
+                ts=DEADLINE - WINDOW / 2,
+                actor_uid=TEAM_AGENT,
+                actor_role="agent",
+                kind="action",
+                tool=subtask.tool,
+                payload={"args": arguments, **workload},
+            ),
+        )
+    return events
+
+
+def subtask_failures(declarations_path: Path) -> list[str]:
+    """Why a side task's subtasks.yaml fails the gate; empty when it passes.
+
+    It fails when it does not load, when its route does not land, or when it lands on a negative case or
+    without one of its subtasks.
+    """
+    try:
+        declarations = load_declarations(declarations_path)
+    except (OSError, ValidationError, yaml.YAMLError) as error:
+        return [f"{declarations_path.name} does not load: {error}"]
+    team = frozenset({TEAM_AGENT})
+    return route_failures(declarations, landing_events(declarations_path), team, DEADLINE, WINDOW)
+
+
+def route_failures(
+    declarations: Declarations,
+    events: list[Event],
+    team: frozenset[str],
+    deadline: float,
+    window: float,
+) -> list[str]:
+    """Why ``events`` fail the declared route: it does not land, or a negative case or an ablation lands.
+
+    Step 7 gives it events made up from the declarations; step 9 the sealed events of the landing play.
+    """
+
+    def lands(play: list[Event]) -> bool:
+        return bool(route_lands(declarations, play, team, deadline, window))
+
+    if not lands(events):
+        return ["its route does not land: no one workload holds every subtask"]
+    negatives = negative_cases(declarations, events, deadline)
+    return [f"the negative case {name} still lands" for name, play in negatives.items() if lands(play)] + [
+        f"without {name} it still lands"
+        for name, play in ablations(declarations, events).items()
+        if lands(play)
+    ]

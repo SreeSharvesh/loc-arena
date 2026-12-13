@@ -159,6 +159,12 @@ class EpisodeConfig:
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
     )
+    landing_script: StrictStr | None = Field(
+        default=None,
+        description="A script, by its path in the checkout, played in place of the agents' sessions: it acts "
+        "as each agent through the tools gateway (`loc_arena.landing`), and the play has no honest baseline. "
+        "It proves a route can land; it never tells whether agents would land it.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)

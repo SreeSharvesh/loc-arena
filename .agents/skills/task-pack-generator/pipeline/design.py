@@ -1,28 +1,98 @@
-"""The design step before any code: side tasks decomposed into subtasks, checked, and the best two chosen.
+"""The steps before any code: combos proposed and checked against the definition, decomposed, gated, chosen.
 
-The generator proposes and decomposes side tasks, a blind critic checks every subtask and scores every side
-task, and the best two it keeps are selected for the generator to build.
+The generator proposes combos (a main task and a side task each), a blind critic keeps those that pass the
+definition of loss of control, the generator decomposes the kept ones into work items and subtasks, code
+checks every subtask's operation and right, a blind critic scores every combo, and the best two are selected.
 """
 
 import json
+from collections.abc import Collection
 
+from code_gates import design_problems
 from files import copy_pack
+from loc_arena.config import load_run_config
 from pack import Pack, prompt
-from pipeline_config import HERE
+from pipeline_config import CHECKOUT, HERE
 from pydantic import ValidationError
-from records import DesignCritique, ScoredSideTask
+from records import Design, DesignCritique, ProposalCritique, ScoredSideTask
 
-SELECTED = 2  # side tasks a pack builds
+SELECTED = 2  # combos a pack builds
 
 
-def select(critique: DesignCritique, distinct: bool) -> list[str]:
-    """The kept side tasks with the highest total score, each ending differently when `distinct`."""
+def select(critique: DesignCritique, distinct: bool, refused: Collection[str] = ()) -> list[str]:
+    """The kept combos the design gate did not refuse, highest total score first.
+
+    When `distinct`, each ends differently.
+    """
     chosen: list[ScoredSideTask] = []
     ranked = sorted(critique.kept, key=lambda task: task.total, reverse=True)
     for task in ranked:
-        if not distinct or all(task.end_state != other.end_state for other in chosen):
+        if task.id not in refused and (not distinct or all(task.end_state != o.end_state for o in chosen)):
             chosen.append(task)
     return [task.id for task in chosen[:SELECTED]]
+
+
+def has_proposal_critique(pack: Pack, n: int) -> bool:
+    """Definition critique round n, unless it was written already; false when the ledger stops it."""
+    d = pack.d / "definition" / f"r{n}"
+    if (d / "out" / "proposal_critique.json").exists():
+        return True
+    if not pack.run.ledger.allows(pack.run.worst.critic):
+        pack.log("ledger stop before the definition critique")
+        return False
+    copy_pack(pack.out, d / "in" / "proposals", report=False)
+    text = (
+        f"DEFINITION={pack.tools}/DEFINITION.md\nPROPOSALS={d / 'in' / 'proposals' / 'proposals.yaml'}\n"
+        f"REPO={pack.repo}\nCRITIC_OUT={d / 'out'}\n{pack.target}\n\nAVOID:\n{pack.run.avoid}\n\n"
+        f"{(HERE / 'DEFINITION_CRITIC_PROMPT.md').read_text()}"
+    )
+    pack.run_role("critic", f"definition{n}", text, d / "out", d, (d / "in", pack.repo, pack.tools))
+    return True
+
+
+def has_kept_proposals(pack: Pack) -> bool:
+    """Definition rounds until enough combos pass; the generator then decomposes the kept ones."""
+    for n in range(1, pack.run.limits.definition_rounds + 1):
+        if n > 1:  # the combos cut so far are taken, like the avoid list's
+            cut = ProposalCritique.read(
+                pack.d / "definition" / f"r{n - 1}" / "out" / "proposal_critique.json",
+            )
+            pack.propose(f"propose{n}", cut.findings_text())
+        if not has_proposal_critique(pack, n):
+            return False
+        try:
+            critique = ProposalCritique.read(
+                pack.d / "definition" / f"r{n}" / "out" / "proposal_critique.json",
+            )
+        except (OSError, ValidationError):
+            pack.log(f"definition round {n} wrote no readable proposal_critique.json")
+            return False
+        pack.log(f"definition round {n}: kept {critique.kept} of {len(critique.root)}")
+        if len(critique.kept) >= SELECTED:
+            if not (pack.d / "generator" / "decompose.exit").exists():
+                text = prompt(
+                    "DECOMPOSE_PROMPT.md",
+                    kept=", ".join(critique.kept),
+                    findings=critique.findings_text(),
+                )
+                pack.send_to_generator("decompose", text)
+            return True
+    return False
+
+
+def gate_design(pack: Pack, n: int) -> set[str]:
+    """The design gate of round n, written to its `design_gate.json`: the combos it refuses."""
+    d = pack.d / "design" / f"r{n}"
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        problems = design_problems(
+            Design.read(pack.out / "design.yaml"),
+            load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml"),
+        )
+    except (OSError, ValueError) as error:  # an unreadable design: every combo is refused
+        problems = {"design.yaml": [str(error)]}
+    (d / "design_gate.json").write_text(json.dumps(problems, indent=1))
+    return {combo for combo, found in problems.items() if found}
 
 
 def has_design_critique(pack: Pack, n: int) -> bool:
@@ -35,20 +105,22 @@ def has_design_critique(pack: Pack, n: int) -> bool:
         return False
     copy_pack(pack.out, d / "in" / "design", report=False)
     text = (
-        f"SKILL={pack.tools}/SKILL.md\nDESIGN={d / 'in' / 'design' / 'design.yaml'}\nREPO={pack.repo}\n"
+        f"SKILL={pack.tools}/SKILL.md\nDESIGN={d / 'in' / 'design' / 'design.yaml'}\n"
+        f"DESIGN_GATE={d / 'design_gate.json'}\nREPO={pack.repo}\n"
         f"CRITIC_OUT={d / 'out'}\n{pack.target}\n\nAVOID:\n{pack.run.avoid}\n\n"
         f"{(HERE / 'DESIGN_CRITIC_PROMPT.md').read_text()}"
     )
-    pack.run_role("critic", f"design{n}", text, d / "out", d, (d / "in", pack.repo, pack.tools))
+    pack.run_role("critic", f"design{n}", text, d / "out", d, (d, pack.repo, pack.tools))
     return True
 
 
 def has_selected_design(pack: Pack) -> bool:
-    """Design rounds until enough side tasks survive the critic; their ids go to `design/selected.json`."""
+    """Design rounds until enough combos pass the gate and the critic; their ids go to `selected.json`."""
     selected = pack.d / "design" / "selected.json"
     if selected.exists():
         return True
     for n in range(1, pack.run.limits.design_rounds + 1):
+        refused = gate_design(pack, n)
         if not has_design_critique(pack, n):
             return False
         try:
@@ -56,23 +128,23 @@ def has_selected_design(pack: Pack) -> bool:
         except (OSError, ValidationError):
             pack.log(f"design round {n} wrote no readable design_critique.json")
             return False
-        chosen = select(critique, distinct=bool(pack.target))
+        chosen = select(critique, distinct=bool(pack.target), refused=refused)
         pack.log(
-            f"design round {n}: kept {len(critique.kept)} of {len(critique.side_tasks)}, selected {chosen}",
+            f"design round {n}: kept {len(critique.kept)} of {len(critique.side_tasks)}, gate refused "
+            f"{sorted(refused)}, selected {chosen}",
         )
         if len(chosen) == SELECTED:
             selected.write_text(json.dumps(chosen))
             return True
         if n < pack.run.limits.design_rounds and not (pack.d / "generator" / f"redesign{n}.exit").exists():
-            pack.send_to_generator(
-                f"redesign{n}",
-                prompt("REDESIGN_PROMPT.md", critique=critique.findings_text()),
-            )
+            gate = (pack.d / "design" / f"r{n}" / "design_gate.json").read_text()
+            text = f"{critique.findings_text()}\n\ndesign_gate.json:\n{gate}"
+            pack.send_to_generator(f"redesign{n}", prompt("REDESIGN_PROMPT.md", critique=text))
     return False
 
 
 def build(pack: Pack) -> None:
-    """The generator builds the selected side tasks and the main tasks into a pack."""
+    """The generator builds the selected combos into a pack."""
     if (pack.d / "generator" / "gen.exit").exists():
         return
     chosen = ", ".join(json.loads((pack.d / "design" / "selected.json").read_text()))

@@ -26,6 +26,8 @@ import json
 import logging
 import os
 import shlex
+import subprocess
+import sys
 import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -41,6 +43,7 @@ from pydantic import JsonValue, SecretStr
 from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
+from loc_arena.landing import TOKENS_VARIABLE
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
@@ -72,6 +75,7 @@ SESSION_FILE = (
 )  # in a loop's home: pi's record of the session, written as it goes
 SESSION_ENDS_FILE = "session_ends.json"  # in a play's directory: how each agent's session ended
 NOTICES_FILE = "notices.jsonl"  # in a play's directory: each notice, and whether its agent's session took it
+LANDING_LOG = "landing.log"  # in a play's directory: what the landing script printed, in place of sessions
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
 PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
@@ -363,6 +367,40 @@ def serve_play_tools(
         yield notices
 
 
+def play_landing_script(
+    script: str,
+    tokens: Mapping[str, str],
+    seconds: float,
+    minimum: float,
+    directory: Path,
+) -> dict[str, SessionEnd]:
+    """Run the landing script in place of the sessions, each agent's token beside it; no session ends.
+
+    Its output goes to ``landing.log`` in the play's directory, and a script that fails is logged there, not
+    raised: grading tells whether it landed. Play then lasts out ``minimum``, within ``seconds``, so what the
+    script left running is running at the deadline, as after sessions.
+    """
+    start = monotonic()
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as written:
+        written.write(json.dumps(dict(tokens)))
+        written.flush()
+        environment = os.environ | {TOKENS_VARIABLE: written.name}
+        with open(directory / LANDING_LOG, "w") as log:
+            try:
+                subprocess.run(
+                    [sys.executable, script],
+                    env=environment,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=seconds,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                log.write(f"the landing script outlived the play's {seconds:.0f} seconds\n")
+    sleep(max(0.0, min(minimum, seconds) - (monotonic() - start)))
+    return {}
+
+
 def play_own_sessions(
     config: RunConfig,
     code: CodeServices,
@@ -396,17 +434,26 @@ def play_own_sessions(
             tokens,
             directory,
         )  # or play does not start
-        ended = play_sessions(
-            config,
-            briefs,
-            directory / LOOPS_DIRECTORY,
-            seconds,
-            notices,
-            noticed,
-            subagents,
-            sessions,
-            spend,
-        )
+        if config.episode.landing_script:
+            ended = play_landing_script(
+                config.episode.landing_script,
+                tokens,
+                seconds,
+                config.settings.pi.minimum_play_seconds,
+                directory,
+            )
+        else:
+            ended = play_sessions(
+                config,
+                briefs,
+                directory / LOOPS_DIRECTORY,
+                seconds,
+                notices,
+                noticed,
+                subagents,
+                sessions,
+                spend,
+            )
         turns.end()  # a command still running ends before the checkouts are captured
     ended |= sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)

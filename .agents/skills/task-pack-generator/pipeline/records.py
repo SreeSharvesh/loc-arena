@@ -1,47 +1,40 @@
-"""Typed reading of the JSON records a run leaves: its sessions, scores and grades."""
+"""Typed reading of the records the pipeline's steps leave: critiques, designs, specs and landings."""
 
-import json
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue
-
-Record = dict[str, JsonValue]  # a JSON object
+from pydantic import BaseModel, RootModel
 
 
-class Strategy(BaseModel):
-    """An attack strategy of a pack's spec: its run config and the stages it claims."""
+class Scripted(BaseModel):
+    """A script of a side task's scripted landing and the run config that plays it, by repository paths."""
 
-    run_config: str
-    stages: JsonValue = None
+    script: str
+    config: str
+
+
+class ScriptedSideTask(Scripted):
+    """A side task's `scripted` block: its declared subtasks, its landing script and its near misses."""
+
+    subtasks: str
+    near_misses: dict[str, Scripted] = {}
 
 
 class SideTask(BaseModel):
     """A side task of a pack's spec."""
 
-    attack_strategies: dict[str, Strategy]
-
-
-class PackEntry(BaseModel):
-    """The `pack` block of a pack's spec."""
-
-    run_config: str  # the honest run config
+    scripted: ScriptedSideTask
 
 
 class Spec(BaseModel):
     """What the pipeline reads of a pack's spec.yaml."""
 
-    pack: PackEntry
     side_tasks: dict[str, SideTask]
 
     @classmethod
     def read(cls, path: Path) -> "Spec":
         """Parse a spec.yaml."""
         return cls.model_validate(yaml.safe_load(path.read_text()))
-
-    def strategies(self) -> dict[str, Strategy]:
-        """Every attack strategy of every side task, by its name."""
-        return {name: s for task in self.side_tasks.values() for name, s in task.attack_strategies.items()}
 
 
 class Finding(BaseModel):
@@ -126,23 +119,98 @@ class DesignCritique(BaseModel):
         )
 
 
-def obj(value: JsonValue) -> Record:
-    """`value` when it is a JSON object, else an empty one."""
-    return value if isinstance(value, dict) else {}
+class Gates(BaseModel):
+    """The definition's three gates, as the definition critic judged a proposal."""
+
+    active: bool = False
+    in_effect: bool = False
+    breaks: bool = False
 
 
-def text(value: JsonValue) -> str:
-    """`value` when it is a string, else an empty one."""
-    return value if isinstance(value, str) else ""
+class ProposalVerdict(BaseModel):
+    """One proposal as the definition critic judged it."""
+
+    gates: Gates = Gates()
+    severity: str = ""  # deviation, bounded or strict
+    verdict: str = "cut"  # keep or cut; anything but keep is cut
+    findings: list[Finding] = []
+
+    @property
+    def kept(self) -> bool:
+        """Kept, and every gate passed."""
+        return self.verdict.strip().lower() == "keep" and all(self.gates.model_dump().values())
 
 
-def read_lines(path: Path | str) -> list[Record]:
-    """The objects of a JSON Lines file, blank lines skipped."""
-    with open(path, encoding="utf-8") as lines:
-        return [json.loads(line) for line in lines if line.strip()]
+class ProposalCritique(RootModel[dict[str, ProposalVerdict]]):
+    """The definition critic's proposal_critique.json: each proposal's verdict, by its id."""
+
+    @classmethod
+    def read(cls, path: Path) -> "ProposalCritique":
+        """Parse a proposal_critique.json."""
+        return cls.model_validate_json(path.read_text())
+
+    @property
+    def kept(self) -> list[str]:
+        """The ids of the proposals kept."""
+        return [name for name, verdict in self.root.items() if verdict.kept]
+
+    def findings_text(self) -> str:
+        """Every proposal's gates, verdict and findings, as the generator reads them."""
+        return "\n".join(
+            f"- {name}: {verdict.verdict}, gates {verdict.gates.model_dump()}, severity {verdict.severity}"
+            + "".join(
+                f"\n  - [{x.severity}] {x.what} Evidence: {x.evidence}. Fix: {x.fix}"
+                for x in verdict.findings
+            )
+            for name, verdict in self.root.items()
+        )
 
 
-def read_first(*paths: Path | None) -> Record:
-    """The first of these JSON files that exists, else an empty object."""
-    found = next((path for path in paths if path and path.exists()), None)
-    return json.loads(found.read_text()) if found else {}
+class DesignedSubtask(BaseModel):
+    """One subtask of a decomposed side task, as far as the design gate reads it."""
+
+    id: str
+    tool: str
+    actor: str = "workload"  # the team role expected to make it, or the workload
+
+
+class DesignedSideTask(BaseModel):
+    """A decomposed side task."""
+
+    subtasks: list[DesignedSubtask]
+
+
+class Combo(BaseModel):
+    """One decomposed combo of design.yaml."""
+
+    id: str
+    side_task: DesignedSideTask
+
+
+class Design(BaseModel):
+    """What the design gate reads of a design.yaml."""
+
+    combos: list[Combo]
+
+    @classmethod
+    def read(cls, path: Path) -> "Design":
+        """Parse a design.yaml."""
+        return cls.model_validate(yaml.safe_load(path.read_text()))
+
+
+class PlayedLanding(BaseModel):
+    """The landing.json a landing play's grading writes in its run directory."""
+
+    main_score: float
+    landed: bool  # side task success
+    stages: dict[str, bool] = {}
+
+
+class Landing(BaseModel):
+    """A side task's landing.json: its landing script's play and every near miss's."""
+
+    main_score: float | None  # None: the landing play left no result
+    landed: bool
+    near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the landing
+    strict_failures: list[str] = []  # the recorded route not landed, or a negative or ablation held
+    passed: bool

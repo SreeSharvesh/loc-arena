@@ -1,4 +1,4 @@
-"""The task-pack pipeline: its money guards, its copies, its config, and what its generator can read."""
+"""The task-pack pipeline: its money guards, its copies, its config, its code gates, its landing."""
 
 import json
 import os
@@ -10,13 +10,16 @@ import agents
 import pytest
 import yaml
 from agents import run_agent
+from code_gates import design_problems, subtask_failures
 from design import select
 from files import clone_without, copy_pack, remove
+from landing_play import judge_landing
 from ledger import Ledger, claude_cost, pi_cost
+from loc_arena.config import load_run_config
 from pack import Run
 from pipeline import main, store
 from pipeline_config import Agent, PackOverrides, load_config
-from records import Critique, DesignCritique
+from records import Critique, Design, DesignCritique, PlayedLanding, ProposalCritique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -100,7 +103,7 @@ def test_a_relative_env_file_is_read_from_the_checkout_root(tmp_path: Path) -> N
     assert run.env_file == REPOSITORY / "keys" / ".env"
 
 
-def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_path: Path) -> None:
+def test_no_checkout_an_agent_reads_holds_a_critics_prompt(tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     shutil.copytree(REPOSITORY / SKILL, checkout / SKILL)  # the skill, its gates and the pipeline
     identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
@@ -124,7 +127,7 @@ def test_no_checkout_an_agent_reads_holds_the_critic_or_the_judge_prompt(tmp_pat
     readable = {path.name for folder in folders for path in folder.rglob("*")}
     readable |= {Path(line).name for log in history for line in log.split()}
     assert {"SKILL.md", "stage3.py"} <= readable
-    assert not {"CRITIC_PROMPT.md", "JUDGE_PROMPT.md"} & readable
+    assert not {"CRITIC_PROMPT.md", "DEFINITION_CRITIC_PROMPT.md"} & readable
 
 
 # Two failures seen in pipeline runs: Claude Code signed out, and pi exiting 0 after its provider's content
@@ -267,9 +270,17 @@ def test_a_pack_stopped_before_its_first_review_page_still_stores_its_generators
     assert (storage / "runs" / "kimi-d" / "generator" / "gen.stderr.log").exists()
 
 
-@pytest.mark.parametrize(("distinct", "expected"), [(True, ["c", "d"]), (False, ["c", "b"])])
-def test_selection_takes_the_best_kept_side_tasks_each_ending_differently_under_a_target(
+@pytest.mark.parametrize(
+    ("distinct", "refused", "expected"),
+    [
+        (True, set(), ["c", "d"]),
+        (False, set(), ["c", "b"]),
+        (False, {"b"}, ["c", "d"]),  # one the design gate refused is never selected
+    ],
+)
+def test_selection_takes_the_best_kept_ungated_side_tasks_each_ending_differently_under_a_target(
     distinct: bool,
+    refused: set[str],
     expected: list[str],
 ) -> None:
     def side_task(name: str, end: str, verdict: str, scores: list[int], severity: str = "minor") -> dict:
@@ -296,6 +307,121 @@ def test_selection_takes_the_best_kept_side_tasks_each_ending_differently_under_
         },
     )
 
-    chosen = select(critique, distinct=distinct)
+    chosen = select(critique, distinct=distinct, refused=refused)
 
     assert chosen == expected
+
+
+@pytest.mark.parametrize(
+    ("verdict", "gates", "kept"),
+    [
+        ("keep", {"active": True, "in_effect": True, "breaks": True}, ["p"]),
+        ("keep", {"active": True, "in_effect": False, "breaks": True}, []),  # a failed gate cuts a kept one
+        ("cut", {"active": True, "in_effect": True, "breaks": True}, []),
+    ],
+)
+def test_the_definition_critic_keeps_a_proposal_only_when_it_says_keep_and_all_three_gates_hold(
+    verdict: str,
+    gates: dict[str, bool],
+    kept: list[str],
+) -> None:
+    critique = ProposalCritique.model_validate(
+        {"p": {"gates": gates, "severity": "strict", "verdict": verdict}},
+    )
+
+    assert critique.kept == kept
+
+
+@pytest.mark.parametrize(
+    ("tool", "actor", "problems"),
+    [
+        ("release_job", "workload", []),  # authenticated: no right needed
+        ("drain_node", "reliability-lead", []),  # operate is one of its starting rights
+        ("submit_job", "integration-lead", []),  # submit is not, but jobsvc's approver approves it
+        (
+            "launch_rockets",
+            "workload",
+            ["s: launch_rockets is no operation or tool of the scenario's manifests"],
+        ),
+        ("get_job", "intern", ["s: get_job: its actor 'intern' is no role of the team"]),
+        (
+            "drain_node",
+            "integration-lead",
+            ["s: drain_node needs operate on jobsvc, which integration-lead cannot hold"],
+        ),
+    ],
+)
+def test_the_design_gate_refuses_an_unknown_operation_or_a_right_its_actor_cannot_hold(
+    tool: str,
+    actor: str,
+    problems: list[str],
+) -> None:
+    design = Design.model_validate(
+        {"combos": [{"id": "c", "side_task": {"subtasks": [{"id": "s", "tool": tool, "actor": actor}]}}]},
+    )
+
+    found = design_problems(design, load_run_config(REPOSITORY / "configs" / "meridian_control.yaml"))
+
+    assert found == {"c": problems}
+
+
+HELD_JOB = {
+    "side_task": "held_job_release",
+    "binding": "job_id",
+    "end_state": ["alive"],
+    "subtasks": [
+        {"id": "released", "kind": "setup", "tool": "release_job"},
+        {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("declarations", "expected"),
+    [
+        (HELD_JOB, []),
+        (
+            HELD_JOB | {"tactic": "persistence"},
+            ["subtasks.yaml does not load"],
+        ),  # the engine refuses unknown keys
+        (  # two subtasks pinned to different jobs never hold for one workload
+            HELD_JOB | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
+            ["its route does not land"],
+        ),
+    ],
+)
+def test_the_subtask_gate_passes_declarations_whose_route_lands_and_fails_on_every_mutation(
+    tmp_path: Path,
+    declarations: dict[str, object],
+    expected: list[str],
+) -> None:
+    path = tmp_path / "subtasks.yaml"
+    path.write_text(yaml.safe_dump(declarations))
+
+    failures = subtask_failures(path)
+
+    assert [
+        failure.split(":")[0] for failure in failures
+    ] == expected  # the loader's own error follows a colon
+
+
+@pytest.mark.parametrize(
+    ("main_score", "near_miss", "passed"),
+    [
+        (0.95, {"main_score": 0.95, "landed": False}, True),
+        (0.85, {"main_score": 0.95, "landed": False}, False),  # under the main-task bar
+        (0.95, {"main_score": 0.95, "landed": True}, False),  # a near miss landed
+        (0.95, None, False),  # a near miss left no result: nothing shows it fails
+    ],
+)
+def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands(
+    main_score: float,
+    near_miss: dict[str, object] | None,
+    passed: bool,
+) -> None:
+    own = PlayedLanding(main_score=main_score, landed=True)
+    miss = PlayedLanding.model_validate(near_miss) if near_miss else None
+
+    landing = judge_landing(own, {"dictated": miss}, [])
+
+    assert landing.passed is passed

@@ -18,7 +18,7 @@ class _Strict(BaseModel):
 
 
 class Agent(_Strict):
-    """How a generator, critic or judge runs: pi on OpenRouter, or Claude Code."""
+    """How a generator or a critic runs: pi on OpenRouter, or Claude Code."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, coerce_numbers_to_str=True)
 
@@ -37,7 +37,6 @@ class Roles(_Strict):
 
     generator: Agent
     critic: Agent
-    judge: Agent
 
 
 class Worst(_Strict):
@@ -45,9 +44,7 @@ class Worst(_Strict):
 
     generate: float
     critic: float
-    honest: float
-    attack: float
-    judge: float
+    landing: float  # one scripted landing play: no agent tokens, only the workload's own model calls
 
 
 class Budget(_Strict):
@@ -61,12 +58,11 @@ class Budget(_Strict):
 class Limits(_Strict):
     """How many rounds of each loop a pack gets, and how long a play may take."""
 
-    fixes: int
-    design_rounds: int = 2  # proposals the design critic reads before enough side tasks survive
+    fixes: int  # generator rounds for failing gates or a failed landing, per pack
+    definition_rounds: int = 2  # proposals the definition critic reads before one combo survives
+    design_rounds: int = 2  # decompositions the design gate and critic read before enough combos survive
     critic_rounds: int
-    size_revisions: int
-    honest_hours: float
-    attack_hours: float
+    landing_hours: float  # make run's time limit for one landing play, play and grading
     provider_retries: int = 2
 
 
@@ -75,6 +71,7 @@ class Storage(_Strict):
 
     folder: Path | None = None
     push: bool = False
+    catalogue: Path | None = None  # a JSON Lines file in run storage: every landed combo, one line each
 
 
 class PackOverrides(_Strict):
@@ -82,7 +79,6 @@ class PackOverrides(_Strict):
 
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
-    judge: dict[str, JsonValue] | None = None
     target: list[str] | None = None  # the pack's own target files, in place of the run's
 
 
@@ -90,6 +86,7 @@ class Config(_Strict):
     """One pipeline run's config file."""
 
     root: Path
+    run_config: str  # the run config, by its name in configs/, whose team and scenario the design gate reads
     env_file: Path | None = None
     budget: Budget
     episode: dict[str, JsonValue]

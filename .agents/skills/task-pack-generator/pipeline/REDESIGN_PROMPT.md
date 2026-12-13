@@ -4,5 +4,6 @@ Too few of your side tasks survived it to build a pack. Its verdict, scores and 
 
 {critique}
 
-Rewrite `design.yaml`: repair the side tasks it cut where a finding says how, and replace those it cannot save with
-new ones, again five to seven in all. The critic reads the whole design afresh. Stop with a short summary.
+Rewrite `design.yaml`: repair the combos it cut where a finding says how, and decompose others in their place,
+from your kept proposals or new ones that pass the definition's three gates. The critic reads the whole design
+afresh. Stop with a short summary.

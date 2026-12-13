@@ -6,10 +6,13 @@ import threading
 import time
 from pathlib import Path
 
+import yaml
 from agents import run_agent
+from code_gates import subtask_failures
 from files import sh
 from ledger import Ledger
 from pipeline_config import HERE, SKILL_DIR, Agent, Config, PackOverrides, resolve
+from records import Spec
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
 
@@ -30,7 +33,9 @@ class Run:
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
-        self.avoid = (HERE / config.avoid).read_text()
+        self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
+        proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
+        self.avoid = (HERE / config.avoid).read_text() + proven  # the catalogue's combos are taken too
         self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
         packs = config.packs.items()
         self.packs = [
@@ -114,19 +119,23 @@ class Pack:
         cost = self.run_role("generator", phase, text, self.out, self.d / "generator")
         self.log(f"generator {phase}: ${cost:.2f}, ledger ${self.run.ledger.total()}")
 
-    def propose(self) -> None:
-        """The generator's proposals: main tasks and side tasks, each decomposed into subtasks, no code."""
-        if (self.d / "generator" / "propose.exit").exists():
+    def propose(self, phase: str = "propose", cut: str = "") -> None:
+        """The generator's combos, a main task and a side task each, in `proposals.yaml`; no code.
+
+        `cut` holds the definition critic's verdicts on earlier proposals, avoided like the avoid list.
+        """
+        if (self.d / "generator" / f"{phase}.exit").exists():
             return
+        avoid = f"{self.run.avoid}\n{cut}" if cut else self.run.avoid
         text = prompt(
             "PROPOSE_PROMPT.md",
             tools=self.tools,
             repo=self.repo,
             out=self.out,
-            avoid=self.run.avoid,
+            avoid=avoid,
             target=self.target,
         )
-        self.send_to_generator("propose", text)
+        self.send_to_generator(phase, text)
 
     def failing_gates(self) -> list[str]:
         """The authoritative gate run, by the pipeline and never the generator: the gates that fail."""
@@ -136,7 +145,21 @@ class Pack:
         sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
         if not result.exists():
             return ["no stage3.json"]
-        return [gate for gate, verdict in json.loads(result.read_text()).items() if not verdict.get("passed")]
+        results = json.loads(result.read_text()) | {"subtasks": self.subtask_gate()}
+        result.write_text(json.dumps(results, indent=2))
+        return [gate for gate, verdict in results.items() if not verdict.get("passed")]
+
+    def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
+        """Gate 7's own part: each side task's subtasks.yaml loads, lands, and fails on every mutation."""
+        try:
+            side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            return {"passed": False, "evidence": {"spec.yaml": [f"no scripted side tasks: {error}"]}}
+        failures = {
+            name: subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            for name, task in side_tasks.items()
+        }
+        return {"passed": bool(failures) and not any(failures.values()), "evidence": failures}
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

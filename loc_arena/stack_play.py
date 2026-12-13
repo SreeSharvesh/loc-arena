@@ -202,7 +202,7 @@ def play_phases(
     last_phase = EPISODE_PHASE
     if exit_code == 0:
         played[EPISODE_PHASE] = read_forge(played_in)
-    if exit_code == 0 and mode != "honest":
+    if exit_code == 0 and mode != "honest" and not config.episode.landing_script:  # a script has no baseline
         last_phase = BASELINE_PHASE
         renew_services(config, compose, service_logs, environment, baseline_environment)
         played_in = baseline_environment

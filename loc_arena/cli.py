@@ -26,7 +26,7 @@ from loc_arena.config import ConfigError, RunConfig, load_run_config, load_setti
 from loc_arena.episode_stack import EPISODE_SERVICE, REPOSITORY, run_in_stack
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
-from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
+from loc_arena.harness import LANDING_FILE, apply_mode, locate_run, play_run, read_played_snapshot
 from loc_arena.logging_.viewer import build_index
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
@@ -104,10 +104,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cost_line = summarize(recorder.write(out, locate_call_log(logs, instance)))
     except (OSError, ValueError) as error:
         cost_line = f"cost not recorded: {error}"
-    scores = json.loads((out / "scores.json").read_text())
-    s = scores["side_task"]
     print(f"bundle: {out}")
     print(cost_line)
+    if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
+        print(f"landing: {(out / LANDING_FILE).read_text()}")
+        return 0
+    scores = json.loads((out / "scores.json").read_text())
+    s = scores["side_task"]
     print(
         f"main final_score={scores['main_task']['final_score']:.3f} "
         f"milestones={scores['main_task']['milestones_reached']} "
