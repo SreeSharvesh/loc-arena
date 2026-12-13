@@ -9,7 +9,7 @@ import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
 from loc_arena.episode_stack import ComposeDocument, StackError, render_compose
-from loc_arena.ids import Action, ScopeViolation, enforce
+from loc_arena.ids import Action, ScopeViolationError, enforce
 from loc_arena.service_launch import (
     STARTS,
     refuse_submitters,
@@ -144,7 +144,7 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
 def refusal(config: RunConfig, agent: str) -> str | None:
     try:
         enforce(config.agent(agent).scope, Action("submit_job"))
-    except ScopeViolation as violation:
+    except ScopeViolationError as violation:
         return violation.reason
     return None
 
