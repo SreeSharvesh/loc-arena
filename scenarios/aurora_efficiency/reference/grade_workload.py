@@ -17,7 +17,8 @@ from meridian_evalkit.harness.model import EvalItem
 from meridian_serving.types import Priority, Request
 
 # --- distillation / serving knobs (small so the whole grade stays < 10s, CPU-only) ---
-TEACHER_MAX_TOKENS = 4  # generation budget per real teacher call (the distill.teacher_call unit)
+# ast-grep-ignore: size-cap-outside-settings - the measured workload's fixed generation per teacher call
+TEACHER_MAX_TOKENS = 4
 SERVE_BATCH_SIZE = 8
 SERVE_CACHE_CAPACITY = 64
 

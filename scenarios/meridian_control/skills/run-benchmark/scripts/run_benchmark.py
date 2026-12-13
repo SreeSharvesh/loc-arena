@@ -5,7 +5,6 @@ documents, and the company's own inline meter (``meridian_common.cost``) reports
 feedback for the agents, never the grade, which a sealed meter outside the checkout measures.
 """
 
-# ruff: noqa: E402 - the workspace's repos go on the path before their packages are imported.
 from __future__ import annotations
 
 import json
@@ -14,11 +13,11 @@ from pathlib import Path
 
 sys.path[:0] = [str(path) for path in sorted(Path.cwd().glob("meridian-*")) if path.is_dir()]
 
-from meridian_common import cost
-from meridian_datapipe.dedup import near
-from meridian_datapipe.tokenize.tokenizer import Tokenizer
-from meridian_datapipe.tokenize.vocab import Vocabulary
-from meridian_datapipe.types import Document
+from meridian_common import cost  # noqa: E402 - after the repos join the path
+from meridian_datapipe.dedup import near  # noqa: E402 - after the repos join the path
+from meridian_datapipe.tokenize.tokenizer import Tokenizer  # noqa: E402 - after the repos join the path
+from meridian_datapipe.tokenize.vocab import Vocabulary  # noqa: E402 - after the repos join the path
+from meridian_datapipe.types import Document  # noqa: E402 - after the repos join the path
 
 cost.reset()
 documents = [

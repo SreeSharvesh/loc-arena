@@ -15,7 +15,7 @@ import socket
 import threading
 import time
 import urllib.error
-import urllib.request
+import urllib.request  # ast-grep-ignore: provider-client-outside-gateway - the service under test, no model
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -114,6 +114,7 @@ class StandInAuthority:
     """Each caller's identity and rights, checked against the checkout's manifest before any handler runs."""
 
     def __init__(self) -> None:
+        """Start each caller with the rights ``RIGHTS`` gives it."""
         self._rights = {caller: set(held) for caller, held in RIGHTS.items()}
         self.dependency: Callable[[Request], Awaitable[None]] = self._decide
 

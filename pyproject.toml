@@ -142,18 +142,13 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Tests do not need module/function docstrings.
-"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
-"company/**/tests/**" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
-"scenarios/*/reference/solution/*/tests/**" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+"tests/**" = ["D100", "D101", "D102", "D103"]
+"company/**/tests/**" = ["D100", "D101", "D102", "D103"]
+"scenarios/*/reference/solution/*/tests/**" = ["D100", "D101", "D102", "D103"]
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
-"scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+"scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
 # The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
 "loc_arena/logging_/viewer.py" = ["E501"]
-"loc_arena/logging_/agent_trace.py" = ["D102", "D103", "D107"]
-"loc_arena/logging_/inspect_export.py" = ["D103"]
-"loc_arena/logging_/reasoning.py" = ["D103"]
-"loc_arena/logging_/transcript_lanes.py" = ["D103"]
-"loc_arena/logging_/transcript_render.py" = ["D103", "E501"]
 # The harness imports the Inspect exporter and renderer lazily inside _write_bundle/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]
@@ -170,6 +165,19 @@ ignore = [
 # their length in the PR base.
 max-lines = 4
 paths = ["loc_arena/", "sandbox_server/", "service_runtime/", "scripts/", "tests/"]
+
+[tool.check-suppressions]
+# scripts/check_suppressions.py, in `make checks`: an inline suppression names its rules and says why
+# (`# noqa: BLE001 - <why>`), and suppresses only a rule listed here. Every other rule holds without exception.
+ruff = ["BLE001", "C901", "E402", "F401", "F811", "N818", "PLC0415", "S110"]
+ty = ["invalid-argument-type", "invalid-assignment"]
+ast-grep = [
+  "explicit-any",
+  "fail-soft-handler",
+  "provider-client-outside-gateway",
+  "size-cap-outside-settings",
+  "unknown-keys-ignored",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
