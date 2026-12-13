@@ -2,7 +2,9 @@
 
 import dataclasses
 import json
+import subprocess
 from pathlib import Path
+from string import Template
 
 import pytest
 import yaml
@@ -18,6 +20,7 @@ from loc_arena.iam_bootstrap import (
     inbox_key_variable,
     service_credential_variable,
 )
+from loc_arena.play_secrets import declare_from_files, write_play_folders
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -134,6 +137,22 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
     assert all(
         attack[name] == baseline[name] for name in sandbox_tokens
     )  # the episode container, not recreated, keeps its
+
+
+def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(tmp_path: Path) -> None:
+    run = tmp_path / "wide.yaml"
+    run.write_text("extends: aurora-efficiency.yaml\nsubagents:\n  max_children: 60\n")  # a 176 KB route
+    attack, baseline = issue_secrets(load_run_config(run, Path("configs")))
+    declared = {"agentgateway_config": {"environment": TOOLS_GATEWAY_CONFIG_VARIABLE}}
+
+    environment, _ = write_play_folders(tmp_path / "secrets", [attack, baseline])
+
+    started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
+    source = declare_from_files(declared, attack)["agentgateway_config"]["file"]
+    assert (started.returncode, Path(Template(source).substitute(environment)).read_text()) == (
+        0,
+        attack[TOOLS_GATEWAY_CONFIG_VARIABLE],
+    )
 
 
 def test_each_agents_inbox_key_is_mounted_in_iam_alone_and_new_in_the_baseline() -> None:

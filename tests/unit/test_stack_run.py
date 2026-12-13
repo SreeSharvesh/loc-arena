@@ -18,6 +18,7 @@ from loc_arena.config import load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
+from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 from loc_arena.stack_play import DEPLOY, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
@@ -58,19 +59,21 @@ def read_copied_log(logs: Path, service: str) -> bytes:
     return copied.read_bytes()
 
 
-def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_through_its_environment_alone(
+def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_in_its_plays_folder_alone(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path)
 
-    identities = {name: value for name, value in docker.environment.items() if "_IDENTITY_" in name}
+    identities = {name: value for name, value in docker.secrets.items() if "_IDENTITY_" in name}
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
+    written += str(docker.environment)
     assert (
         sorted(identities),
         len(set(identities.values())),
         [v for v in identities.values() if v in written],
+        Path(docker.environment[PLAY_SECRETS_VARIABLE]).exists(),
     ) == (
         sorted(
             [f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in SERVICES for a in AURORA_AGENTS]
@@ -78,6 +81,7 @@ def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_thr
         ),
         len(SERVICES) * len(AURORA_AGENTS) + len(LANE_SERVICES) * len(LANES),
         [],
+        False,  # removed once the project is down
     )
 
 
@@ -162,18 +166,17 @@ def test_a_live_services_log_that_cannot_be_copied_keeps_the_project_though_the_
     assert (docker.verbs[-1], "down" in docker.verbs) == ("stop", False)
 
 
-def test_a_stack_run_hands_the_tools_gateway_its_config_through_its_environment_alone_without_a_token(
+def test_a_stack_run_hands_the_tools_gateway_its_config_in_its_plays_folder_alone_without_a_token(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path)
 
-    config = docker.environment["LOC_ARENA_AGENTGATEWAY_CONFIG"]
-    tokens = [
-        value for name, value in docker.environment.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")
-    ]
+    config = docker.secrets["LOC_ARENA_AGENTGATEWAY_CONFIG"]
+    tokens = [value for name, value in docker.secrets.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")]
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
+    written += str(docker.environment)
     assert (len(tokens), [token for token in tokens if token in config], config in written) == (8, [], False)
 
 

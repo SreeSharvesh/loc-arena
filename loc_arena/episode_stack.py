@@ -27,8 +27,8 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import os
 import subprocess
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
@@ -71,7 +71,13 @@ from loc_arena.node_pool import (
     render_nodes,
 )
 from loc_arena.observability import SpansNotExportedError
-from loc_arena.play_secrets import issue_identities, issue_secrets, token_variable
+from loc_arena.play_secrets import (
+    declare_from_files,
+    issue_identities,
+    issue_secrets,
+    token_variable,
+    write_play_folders,
+)
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.runner_pool import (
     RUNNER_TARGET,
@@ -566,7 +572,9 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
     stops the run like a failed episode, its logs copied out. The project is kept, stopped, only when a copy
     or the export of Phoenix's spans fails, so nothing recorded is lost. With the gateway's record copied out,
-    the bundle's Inspect log gets each model call's reasoning from it. Returns the bundle's directory.
+    the bundle's Inspect log gets each model call's reasoning from it. Compose reads each play's secrets from
+    files in a private folder (``write_play_folders``), removed once the project is stopped or down, so a kept
+    project can be read but not started again. Returns the bundle's directory.
     """
     run = Path(run).name.removesuffix(".yaml")
     config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
@@ -575,9 +583,10 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
     episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     compose_file = logs / "compose" / f"{project}.yaml"
     compose_file.parent.mkdir(parents=True, exist_ok=True)
-    compose_file.write_text(
-        dump_document(render_compose(config, REPOSITORY, run, episode_arguments), sort_keys=True),
-    )
+    plays = issue_secrets(config)
+    document = render_compose(config, REPOSITORY, run, episode_arguments)
+    document["secrets"] = declare_from_files(document["secrets"], plays[0])
+    compose_file.write_text(dump_document(document, sort_keys=True))
     # The repository is the project directory, so compose reads the key from its .env as `make run` does.
     compose = [
         "docker",
@@ -589,7 +598,8 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         "--project-directory",
         str(REPOSITORY),
     ]
-    environment, honest_environment = ({**os.environ, **play} for play in issue_secrets(config))
+    secrets_folder = tempfile.TemporaryDirectory(prefix="loc-arena-secrets-")  # removed once compose is done
+    environment, honest_environment = write_play_folders(Path(secrets_folder.name) / "plays", plays)
     run_compose = functools.partial(subprocess.run, env=environment)
 
     copied = functools.partial(copy_out, run_compose, made=set())
@@ -632,7 +642,7 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
             raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
-        host_token = environment[model_gateway.HOST_TOKEN_VARIABLE]
+        host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
             sandbox_agent_code(config),
             run_directory,
@@ -655,10 +665,11 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
         copies = [copied(*copy) for copy in pending] if created else []
         recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
         copies += [copied(*copy) for copy in copy_pool_record] if started else []
-        if created and (spans_left_in_phoenix or not (all(copies) and recorded)):
-            run_compose([*compose, "stop"])
+        kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
+        run_compose([*compose, "stop"] if kept else [*compose, "down", "--volumes", "--remove-orphans"])
+        secrets_folder.cleanup()
+        if kept:
             raise StackError(f"could not copy every log out: kept compose project {project} and its volumes")
-        run_compose([*compose, "down", "--volumes", "--remove-orphans"])
         if created and not started:
             raise StackError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning

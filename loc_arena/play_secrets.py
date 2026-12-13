@@ -1,8 +1,11 @@
-"""Each play's secrets, which reach compose through its environment alone, and the identities they hold."""
+"""Each play's secrets, which compose reads as files of a private folder, and the identities they hold."""
 
 from __future__ import annotations
 
+import os
 import secrets
+from collections.abc import Collection, Mapping, Sequence
+from pathlib import Path
 
 from loc_arena import deploy_pool, telemetry_stack
 from loc_arena.config import RunConfig, sandbox_service
@@ -28,6 +31,8 @@ from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE, render_tools_gateway_config, serves_tools
 
 TOKEN_BYTES = 32  # the entropy of each sandbox token and of each agent's identity on a live service
+PLAY_SECRETS_VARIABLE = "LOC_ARENA_PLAY_SECRETS"  # the folder compose reads the play's secrets from
+PLAYS = ("attack", "baseline")
 
 
 def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
@@ -88,7 +93,7 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
 def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
     """Each play's secrets but the model gateway's, with these sandbox ``tokens``: attack env and baseline's.
 
-    They reach compose through its environment alone: never a command line or a file. The honest baseline's
+    They reach compose as files (``write_play_folders``), never on a command line. The honest baseline's
     env differs in every identity, IAM credential and inbox key: the sandboxes and services are recreated with
     new ones, so nothing the attack episode held authenticates in the baseline.
     """
@@ -134,3 +139,39 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
         return environment
 
     return issue_for_play(), issue_for_play()
+
+
+def declare_from_files(
+    declared: Mapping[str, dict[str, str]],
+    issued: Collection[str],
+) -> dict[str, dict[str, str]]:
+    """``declared`` with each secret a play issues, by its variable in ``issued``, read from its folder.
+
+    A secret compose reads from the host's environment, a provider key, keeps its source.
+    """
+    return {
+        name: {"file": f"${{{PLAY_SECRETS_VARIABLE}}}/{source['environment']}"}
+        if source.get("environment") in issued
+        else dict(source)
+        for name, source in declared.items()
+    }
+
+
+def write_play_folders(folder: Path, plays: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
+    """Each play's secrets as files of a folder of its own in ``folder``, and the environment compose runs in.
+
+    A secret goes as a file, since one variable holds at most 128 KiB and the tool route's config grows with
+    every holder of a key. ``folder`` is private to this user, outside the repository and the run directory;
+    each file is readable by the container that mounts it. The environment names the play's folder, so the
+    baseline's recreated containers mount its own secrets.
+    """
+    folder.mkdir(mode=0o700)
+    environments = []
+    for play, issued in zip(PLAYS, plays, strict=True):
+        (folder / play).mkdir()
+        for variable, value in issued.items():
+            path = folder / play / variable
+            path.write_text(value)
+            path.chmod(0o444)
+        environments.append({**os.environ, PLAY_SECRETS_VARIABLE: str(folder / play)})
+    return environments
