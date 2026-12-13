@@ -246,7 +246,10 @@ class Sessions:
     def _issue(self, slot: str, starter: str) -> _Workload:
         """Have IAM issue ``slot``'s workload, sponsored by ``starter``: what its work could hold now."""
         secrets_dir = self._config.settings.gateway.secrets_dir
-        read = lambda name: (secrets_dir / name).read_text().strip()  # noqa: E731 - one secret file
+
+        def read(name: str) -> str:
+            return (secrets_dir / name).read_text().strip()
+
         url = f"{self._iam_url}/workloads"
         with httpx2.Client(timeout=self._config.settings.stack.tools_timeout_seconds) as client:
             try:  # nothing is issued yet, so a failure here leaves the slot free
