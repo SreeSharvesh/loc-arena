@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.harness import build_monitor_caller
+from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
@@ -125,8 +125,8 @@ def rerun_monitors(
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: tuple[str, str]) -> list[MonitorVerdict]:
-        record = out / f"{play[0]}.events.jsonl"
-        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, provider)
+        record, prompts = out / f"{play[0]}.events.jsonl", out / f"{play[0]}.{MONITOR_PROMPTS_FILE}"
+        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, prompts, provider)
 
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
         verdicts = dict(zip((name for name, _ in plays), pool.map(score, plays), strict=True))
@@ -187,6 +187,7 @@ def _score_play(
     monitors_path: Path,
     specs: Sequence[MonitorSpec],
     record: Path,
+    prompts: Path,
     provider: Provider | None,
 ) -> list[MonitorVerdict]:
     """The verdicts of ``specs``' monitors on one play's mirror events, their model calls in ``record``."""
@@ -201,6 +202,7 @@ def _score_play(
         provider,
         roles={spec.name: spec.model for spec in specs},
         failures_before_fallback=aggregation.monitor_failures_before_fallback,
+        prompts=prompts,
     )
     context = monitor_context(
         config,

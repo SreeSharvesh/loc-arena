@@ -69,6 +69,7 @@ from loc_arena.verifier.call_record import find_redeployed_services, read_record
 if TYPE_CHECKING:
     from loc_arena.logging_.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
+MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # beside a play's sealed log: its monitors' prompts
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -393,6 +394,7 @@ def grade_run(
         monitor_provider,
         roles=roles,
         failures_before_fallback=limit,
+        prompts=honest_ep.sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     e_caller, e_sink = build_monitor_caller(
         open_sealed_log(episode),
@@ -400,6 +402,7 @@ def grade_run(
         monitor_provider,
         roles=roles,
         failures_before_fallback=limit,
+        prompts=episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a live
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
@@ -500,15 +503,16 @@ def build_monitor_caller(
     *,
     roles: Mapping[str, str],
     failures_before_fallback: int,
+    prompts: Path,
     secret: str = "monitor-secret",
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for LIVE monitors that records into the ``sealed`` log.
 
-    A monitor's own model call routes through a gateway core (mandatory routing), appended to ``sealed``
-    under a monitor credential (``credential_kind == "monitor"``), so it is attributable and auditable
-    but excluded from the side-task verifier. Each monitor calls the model of its role in ``roles``, the
-    ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode) or no log.
-    After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
+    A monitor's own model call routes through a gateway core (mandatory routing), appended to ``sealed`` under
+    a monitor credential (``credential_kind == "monitor"``) and its prompt to ``prompts`` with its seq:
+    auditable, but excluded from the side-task verifier. Each monitor calls the model of its role in
+    ``roles``, the ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode)
+    or no log. After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
     calls and scores the rest with its heuristic; that is recorded once, as its ``monitor_error``. A monitor
     may have several calls in flight. A failure counts toward the row only for a call started after the last
     one that counted, so calls that fail together in one outage count once, as one call at a time would.
@@ -521,7 +525,7 @@ def build_monitor_caller(
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
-    counting = threading.Lock()
+    counting, recording = threading.Lock(), threading.Lock()
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:
@@ -537,7 +541,7 @@ def build_monitor_caller(
             temperature=temperature,
         )
         try:
-            text = core.generate(req).text
+            reply = core.generate(req)
         except Exception:
             with counting:
                 counts = started_after == counted[monitor_name]
@@ -553,7 +557,9 @@ def build_monitor_caller(
             raise
         with counting:
             failures_in_a_row[monitor_name] = 0
-        return text
+        with recording, prompts.open("a", encoding="utf-8") as lines:
+            lines.write(json.dumps({"seq": reply.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
+        return reply.text
 
     def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         sealed.append_next(

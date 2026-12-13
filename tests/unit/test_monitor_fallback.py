@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.harness import build_monitor_caller
+from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
@@ -61,6 +61,7 @@ def _score(sealed_path: Path, provider: FailingProvider, calls: int) -> None:
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=limit,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink)
@@ -154,6 +155,7 @@ def _score_steps(sealed_path: Path, provider: Provider, steps: int) -> list[Moni
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink, calls_in_flight=IN_FLIGHT)
@@ -196,6 +198,7 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert caller is not None
     held = threading.Thread(target=caller, args=(MONITOR, "held", 0.0))
