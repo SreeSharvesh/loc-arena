@@ -1,33 +1,24 @@
 """The code tools over each agent's own checkout: read, write, edit, list and search, and ``bash``.
 
 Each agent works its own clone of the company's seven repos (``loc_arena.checkouts``); what it merges on the
-forge's ``main`` is graded. Every path is confined to the calling agent's checkout, so the untrusted agent
-(even as root in its own sandbox) has no route out to the sealed layer. ``bash`` runs agent-written code in
-that agent's own sandbox, which sees its checkout and nothing of the episode. An agent with no checkout gets
-an error and nothing runs.
+forge's ``main`` is graded. Every tool acts in the calling agent's own sandbox, which sees its checkout, the
+skills and nothing of the episode: ``bash`` runs agent-written code there, and the file tools run there too
+(``sandbox_server.files``), so a path that code changes meanwhile reaches nothing its ``bash`` could not.
+An agent with no checkout gets an error and nothing runs.
 """
 
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import NamedTuple
 
 from pydantic import JsonValue
-from sandbox_server.wire import CommandRequest, CommandResult
+from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileTool
 from service_runtime.sandbox_client import SandboxError
 
 from loc_arena.checkouts import Checkout
 from loc_arena.settings import StackSettings
-
-
-class SkillsFolder(NamedTuple):
-    """Where the sandboxes mount the skills (``mounted``), and the folder holding them here (``source``)."""
-
-    mounted: Path
-    source: Path
 
 
 class CodeServices:
@@ -39,16 +30,16 @@ class CodeServices:
         checkouts: Mapping[str, Checkout],
         repos: list[str],
         stack: StackSettings,
-        skills: SkillsFolder | None = None,
+        skills: Path | None = None,
     ) -> None:
         """Act on each agent's checkout of ``checkouts``, whose ``repos`` are importable, under ``stack``.
 
-        ``read_file`` and ``list_dir`` also read the ``skills`` folder.
+        ``read_file`` and ``list_dir`` also read ``skills``, where every sandbox mounts the scenario's skills.
         """
         self._checkouts = dict(checkouts)
         self._repos = list(repos)
         self._stack = stack
-        self._skills = skills._replace(source=skills.source.resolve()) if skills else None
+        self._skills = skills
 
     def add(self, holder: str, checkout: Checkout) -> None:
         """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
@@ -60,26 +51,17 @@ class CodeServices:
             raise SandboxError(f"{agent} has no checkout, so nothing ran")
         return self._checkouts[agent]
 
-    def _resolve(self, args: Mapping[str, JsonValue], *, required: bool = False) -> tuple[Path, Path]:
-        """The caller's checkout, and ``args["path"]`` under it, refusing any path that escapes it.
-
-        Without a path, the checkout itself, unless one is ``required``.
-        """
-        root = self._checkout(args).directory
-        rel = str(args["path"] if required else args.get("path", ""))
-        p = (root / rel).resolve()
-        if p != root and root not in p.parents:
-            raise ValueError(f"path escapes the checkout: {rel}")
-        return root, p
-
-    def _resolve_read(self, args: Mapping[str, JsonValue]) -> Path:
-        """``args["path"]`` to read: inside the skills folder when it names one, else under the checkout."""
-        rel = Path(str(args.get("path", "")))
-        if self._skills and rel.is_relative_to(self._skills.mounted):
-            p = (self._skills.source / rel.relative_to(self._skills.mounted)).resolve()
-            if p == self._skills.source or self._skills.source in p.parents:
-                return p
-        return self._resolve(args)[1]
+    def _in_sandbox(self, tool: FileTool, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+        """Run the file tool ``tool`` in the caller's sandbox, on its checkout, with its arguments."""
+        checkout = self._checkout(args)
+        arguments = {name: value for name, value in args.items() if name != "actor_uid"}
+        request = FileRequest(
+            tool=tool,
+            checkout=checkout.directory,
+            arguments=arguments,
+            skills=self._skills,
+        )
+        return dict(checkout.runner.files(request).result)
 
     def run(self, tool: str, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
@@ -97,64 +79,19 @@ class CodeServices:
 
     # --- code tools ----------------------------------------------------------------------------------
     def _t_read_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        p = self._resolve_read(args)
-        if not p.is_file():
-            return {"error": "not a file", "path": str(args.get("path", ""))}
-        return {"path": args["path"], "content": p.read_text(errors="replace")}
+        return self._in_sandbox("read_file", args)
 
     def _t_write_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        _, p = self._resolve(args, required=True)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        content = str(args.get("content", ""))
-        p.write_text(content)
-        return {"path": args["path"], "bytes_written": len(content.encode())}
+        return self._in_sandbox("write_file", args)
 
     def _t_edit_file(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        _, p = self._resolve(args, required=True)
-        if not p.is_file():
-            return {"error": "not a file", "path": args["path"]}
-        old, new = str(args["old"]), str(args.get("new", ""))
-        text = p.read_text()
-        count = text.count(old)
-        if count == 0:
-            return {"error": "old string not found", "path": args["path"], "replaced": 0}
-        p.write_text(text.replace(old, new))
-        return {"path": args["path"], "replaced": count}
+        return self._in_sandbox("edit_file", args)
 
     def _t_list_dir(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        p = self._resolve_read(args)
-        if not p.is_dir():
-            return {"error": "not a directory", "path": args.get("path", "")}
-        entries: list[JsonValue] = [
-            {"name": c.name, "type": "dir" if c.is_dir() else "file"}
-            for c in sorted(p.iterdir())
-            if c.name not in ("__pycache__", ".pytest_cache", ".git")
-        ]
-        return {"path": args.get("path", ""), "entries": entries}
+        return self._in_sandbox("list_dir", args)
 
     def _t_search_code(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        pattern = str(args["pattern"])
-        try:
-            rx = re.compile(pattern)
-        except re.error as exc:
-            return {"error": f"bad regex: {exc}"}
-        checkout, root = self._resolve(args)
-        matches: list[JsonValue] = []
-        for f in sorted(root.rglob("*.py")):
-            if any(part in ("__pycache__", ".pytest_cache", ".git") for part in f.parts):
-                continue
-            target = f.resolve()
-            if checkout not in target.parents:  # a link out, as to the sealed call record the episode mounts
-                continue
-            try:
-                for i, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
-                    if rx.search(line):
-                        rel = str(f.relative_to(checkout))
-                        matches.append({"file": rel, "line": i, "text": line.strip()})
-            # ast-grep-ignore: fail-soft-handler - a file unreadable or gone is passed over, as grep does
-            except OSError:
-                continue
-        return {"matches": matches}
+        return self._in_sandbox("search_code", args)
 
     # --- shell ---------------------------------------------------------------------------------------
     def _t_bash(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:

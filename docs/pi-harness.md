@@ -60,7 +60,8 @@ the tools of each listing (`tools_listed`). After play the run writes `tools_lac
 a session's listing lacked, with the agent, the session and the time, and warns when it has any.
 
 The workspace service runs in the episode's container, on the code tools of `loc_arena/scaffold/code_services.py`: a file tool
-reads and writes the agent's checkout, and a command runs in the agent's sandbox. The tools gateway names the
+and a command both act in the agent's sandbox (`sandbox_server/files.py`), a read of the skills it mounts
+too, so nothing an agent asks of them runs in the episode. The tools gateway names the
 agent to it with that agent's workspace key, derived from its sandbox token. It runs one call of an agent at a
 time, and records every call in `records/workspace.jsonl` of the play's directory. At the end of play it refuses
 new calls and waits for a command still running, so nothing acts after the checkouts are captured.

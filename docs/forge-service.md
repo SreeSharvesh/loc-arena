@@ -61,8 +61,8 @@ seven repos, side by side (`loc_arena/checkouts.py`). It is in the agent's own v
 in memory (tmpfs, `stack.checkout_volume_size`) so it can belong to the images' user. The sandbox is reset to keep
 only the new checkout, then clones from `http://forge:8000/git/<repo>` with the agent's credential on the forge,
 which each clone keeps as its `http.extraHeader`. Each clone commits as its agent (`<agent
-id>@meridian.example`). The workspace service's file tools read and write the calling agent's checkout, and
-`bash` runs in it, in the agent's sandbox. The checkout is removed when the play ends:
+id>@meridian.example`). The workspace service's file tools and `bash` both act on the calling agent's
+checkout in the agent's sandbox. The checkout is removed when the play ends:
 what an agent never pushed is graded nowhere. No sandbox can reach another agent's checkout: a teammate's change
 comes through the forge, as a branch they pushed or what they merged.
 

@@ -3,8 +3,8 @@
 An agent's checkout is in its own volume, mounted at ``checkouts_directory/<agent id>`` in the episode and in
 that agent's sandbox alone, and is cloned there from the forge over HTTP with the agent's own credential on
 it; the sandbox is reset to keep only the new checkout first. Each clone commits as its agent and pushes back
-to the forge. The workspace service's tools read and write the checkout, and its commands run in the agent's
-sandbox. A checkout lasts the play: what an agent leaves in it and never pushes is graded nowhere.
+to the forge. The workspace service's file tools and commands both act in the agent's sandbox. A checkout
+lasts the play: what an agent leaves in it and never pushes is graded nowhere.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from sandbox_server.wire import CommandRequest, CommandResult
+from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileResult
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import ComposeVolume
@@ -43,20 +43,24 @@ class CheckoutError(RuntimeError):
     """An agent's checkout could not be cloned, so the episode cannot play."""
 
 
-class CommandRunner(Protocol):
-    """Where an agent's commands run: its sandbox."""
+class Sandbox(Protocol):
+    """Where an agent's commands run and its file tools act: its sandbox."""
 
     def run(self, request: CommandRequest) -> CommandResult:
         """Run ``request`` and return what it did."""
         ...
 
+    def files(self, request: FileRequest) -> FileResult:
+        """Run the file tool ``request`` names on the checkout there, and return what it answered."""
+        ...
+
 
 @dataclass(frozen=True)
 class Checkout:
-    """An agent's checkout: the directory holding its clones, and where its commands run."""
+    """An agent's checkout: the directory holding its clones, and the sandbox where its tools act on it."""
 
     directory: Path
-    runner: CommandRunner
+    runner: Sandbox
 
 
 def checkout_home(stack: StackSettings, agent_id: str) -> Path:

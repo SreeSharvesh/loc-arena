@@ -1,13 +1,17 @@
-"""What the episode and the sandbox's command server say to each other: two paths and their bodies."""
+"""What the episode and the sandbox's command server say to each other: three paths and their bodies."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat
 
 RUN_PATH = "/run"
 RESET_PATH = "/reset"
+FILES_PATH = "/files"
+
+type FileTool = Literal["read_file", "write_file", "edit_file", "list_dir", "search_code"]
 
 
 class CommandRequest(BaseModel):
@@ -41,3 +45,25 @@ class ResetRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     keep: Path = Field(description="The new episode's checkout, under the checkouts directory.")
+
+
+class FileRequest(BaseModel):
+    """A file tool's call on an agent's checkout: the tool, the checkout, and the agent's own arguments."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tool: FileTool = Field(description="The file tool called.")
+    checkout: Path = Field(description="The agent's checkout, under the checkouts directory.")
+    arguments: dict[str, JsonValue] = Field(description="What the agent called it with.")
+    skills: Path | None = Field(
+        description="Where the sandbox mounts the scenario's skills, read-only, which is the path agents "
+        "name them by; none if the scenario has none.",
+    )
+
+
+class FileResult(BaseModel):
+    """What a file tool answers the agent: its result, or an error result for a call it could not serve."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    result: dict[str, JsonValue] = Field(description="The tool's result, as the agent gets it.")

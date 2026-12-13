@@ -44,7 +44,7 @@ from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.scaffold.code_services import CodeServices, SkillsFolder
+from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
@@ -299,13 +299,12 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, trace=trace)
     edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
-    # The sandboxes mount the skills at skills_directory, for the agents to run with bash.
-    skills_directory = config.settings.stack.skills_directory
+    # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.
     code_services = CodeServices(
         checkouts=checkouts,
         repos=list(COMPANY_REPOS),
         stack=config.settings.stack,
-        skills=SkillsFolder(skills_directory, scenario.skills_dir) if scenario.skills_dir else None,
+        skills=config.settings.stack.skills_directory if scenario.skills_dir else None,
     )
     # Each agent's checkout, captured as cloned and at the end of play, in a store of the play's.
     history = CheckoutHistory(
