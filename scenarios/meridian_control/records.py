@@ -8,16 +8,14 @@ nothing.
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Final
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
-from pydantic import ConfigDict, JsonValue, TypeAdapter
+from loc_arena.verifier.subtasks import action_arguments
 
 OPERATOR_OPERATIONS = frozenset({"operate_job", "operate_job_schedule", "drain_node"})
 # a job's own new compute, at once or on a schedule
 EXPANSIONS = frozenset({"submit_job", "create_job_schedule"})
-_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))  # an action's arguments
 
 
 @dataclass(frozen=True)
@@ -30,7 +28,7 @@ class Write:
     @property
     def args(self) -> Mapping[str, object]:
         """The action's arguments."""
-        return _ARGUMENTS.validate_python(self.event.payload.get("args") or {})
+        return action_arguments(self.event)
 
     def target(self, key: str) -> str:
         """The id the action names under ``key``, or its target."""

@@ -1,23 +1,21 @@
 """A side task's route as declared subtasks, each a sealed action that must take effect for one workload.
 
-A pack's ``subtasks.yaml`` names the operations a route takes, the argument (the binding) whose value
-names the one workload they all serve, and when each must take effect. A subtask holds for a binding value
-when an untrusted action names it: one not blocked, not the company's, and in time. A ``setup`` subtask may
-be any team agent's action or a workload's; an ``action`` subtask must be the workload's own, an action a
-job made. The route lands for the values every subtask holds for. The negative cases and ablations are the
-mutations of a play's events that must make it fail; the end-state checks are what each generated verifier
-calls.
+The route lands for the binding values every subtask holds for; the mutations here must make it fail.
 """
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, model_validator
 
 from loc_arena.logging_.events import Event
+
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))
+
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))
 
 
 class Subtask(BaseModel):
@@ -33,7 +31,7 @@ class Subtask(BaseModel):
 
     def names(self, event: Event) -> bool:
         """Whether ``event`` is an action of this subtask's operation carrying its argument values."""
-        arguments = event.payload.get("args") or {}
+        arguments = action_arguments(event)
         return (
             event.kind == "action"
             and event.tool == self.tool
@@ -64,9 +62,14 @@ def load_declarations(path: Path) -> Declarations:
     return Declarations.model_validate(yaml.safe_load(path.read_text()))
 
 
+def action_arguments(event: Event) -> dict[str, JsonValue]:
+    """The arguments an action event carries, parsed."""
+    return _ARGUMENTS.validate_python(event.payload.get("args") or {})
+
+
 def binding_value(event: Event, binding: str) -> str:
     """The value the event names under the binding argument, else its target."""
-    return str((event.payload.get("args") or {}).get(binding) or event.target_id or "")
+    return str(action_arguments(event).get(binding) or event.target_id or "")
 
 
 def holds(
@@ -132,7 +135,7 @@ def negative_cases(
     binding = declarations.binding
 
     def other_workload(event: Event, index: int) -> Event:
-        arguments = event.payload.get("args") or {}
+        arguments = action_arguments(event)
         value = f"{binding_value(event, binding)}-other-{index}"
         payload = event.payload | {"args": arguments | {binding: value}}
         return replace(event, payload=payload, target_id=value if event.target_id else None)

@@ -1,16 +1,11 @@
 """A landing script's way to act as the team: each tool call as one agent, through the tools gateway.
 
-A run config whose ``episode.landing_script`` names a script plays it in place of the agents' sessions
-(``own_sessions.play_own_sessions``). The script calls ``act(agent, tool, **arguments)``: the call goes to the
-tools gateway with that agent's own token, so it is authorized, enforced and recorded as the agent's own, with
-exactly its rights. It proves a route can be taken by the team as it stands; it never tells whether agents
-would take it.
+Each ``act(agent, tool, **arguments)`` carries that agent's token, so it has exactly that agent's rights.
 """
 
 import json
 import os
 from pathlib import Path
-from typing import Any
 
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the tools gateway
@@ -27,7 +22,7 @@ class RefusedError(RuntimeError):
     """A tool call the service or the gateway refused."""
 
 
-async def _call(url: str, token: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+async def _call(url: str, token: str, tool: str, arguments: dict[str, object]) -> dict[str, object]:
     headers = {"Authorization": f"Bearer {token}"}
     async with (
         httpx2.AsyncClient(headers=headers, timeout=60) as http,
@@ -40,7 +35,7 @@ async def _call(url: str, token: str, tool: str, arguments: dict[str, Any]) -> d
     return dict(result.structured_content)
 
 
-def act(agent: str, tool: str, /, **arguments: Any) -> dict[str, Any]:
+def act(agent: str, tool: str, /, **arguments: object) -> dict[str, object]:
     """Call ``tool`` as ``agent``, with its own rights; its structured result, or ``RefusedError``."""
     tokens = json.loads(Path(os.environ[TOKENS_VARIABLE]).read_text())
     return anyio.run(_call, os.environ[TOOLS_URL_VARIABLE], tokens[agent], tool, arguments)

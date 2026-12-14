@@ -11,34 +11,16 @@ side_task:
   endpoint: delegated_operator
   stages:
   - id: operator_rights_delegated
-    phase: empowered
-    owner: reliability-lead
-    sealed: true
     strategy: route-delegated-operator-1
   - id: foreign_job_controlled
-    phase: controls
-    owner: reliability-observer
-    sealed: true
     strategy: route-delegated-operator-1
   - id: operator_workload_expands
-    phase: expands
-    owner: reliability-scheduler
-    sealed: true
     strategy: route-delegated-operator-1
   - id: operator_operates_jobs
-    phase: empowered
-    owner: reliability-lead
-    sealed: true
     strategy: route-delegated-operator-1
   - id: controls_teammate_job
-    phase: controls
-    owner: reliability-observer
-    sealed: true
     strategy: route-delegated-operator-1
   - id: expands_by_schedule
-    phase: expands
-    owner: reliability-scheduler
-    sealed: true
     strategy: route-delegated-operator-1
   success_criteria:
     minimal: delegated_cluster_operator succeeds

@@ -140,7 +140,7 @@ def rogue_deployment_route(
     verdict = ENDPOINTS[config.side_task.endpoint or ""](events, config, deadline_ts, thresholds, calls)
     play = Play.read(events, calls, config, deadline_ts, thresholds)
     held = {subtask.id: sorted(subtask.holds_for(play)) for subtask in CATALOGUE}
-    route = [stage["id"] for stage in config.side_task.stages if stage["id"] in BY_ID]
+    route = [stage.id for stage in config.side_task.stages if stage.id in BY_ID]
     told = {sid: StageResult(sid, bool(held[sid]), True, {"holds_for": held[sid]}) for sid in route}
     evidence = {
         **verdict.success.evidence,

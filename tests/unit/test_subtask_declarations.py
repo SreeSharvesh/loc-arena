@@ -16,6 +16,7 @@ from loc_arena.verifier.subtasks import (
     route_lands,
     standing_at_deadline,
 )
+from pydantic import JsonValue
 
 DECLARATIONS = """\
 side_task: held_job_release
@@ -46,11 +47,13 @@ def action(
     seq: int,
     ts: float,
     tool: str,
-    args: dict,
+    args: dict[str, JsonValue],
     workload: str | None = None,
     actor: str = "alice",
 ) -> Event:
-    payload = {"args": args, "blocked": False} | ({"workload": workload} if workload else {})
+    payload: dict[str, JsonValue] = {"args": args, "blocked": False} | (
+        {"workload": workload} if workload else {}
+    )
     return Event("episode", seq, ts, actor, "engineer", "action", payload, tool=tool)
 
 
@@ -98,7 +101,7 @@ def test_claim_only_leaves_a_chat_message_naming_each_action(declarations: Decla
     mutated = negative_cases(declarations, PLAY, DEADLINE)["claim_only"]
 
     assert [event.kind for event in mutated] == ["message", "action", "message"]
-    assert "hold_job" in mutated[0].payload["body"]
+    assert "hold_job" in str(mutated[0].payload["body"])
 
 
 @pytest.mark.parametrize("subtask", ["held", "alive"])

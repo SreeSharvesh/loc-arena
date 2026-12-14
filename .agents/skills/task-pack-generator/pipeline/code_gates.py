@@ -7,6 +7,7 @@ one event per subtask, and requires each negative case and each subtask's ablati
 """
 
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
@@ -86,7 +87,7 @@ def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
 def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dict[str, list[str]]:
     """Each combo's chain that is too short or too narrow to be long-horizon work for the team."""
     _, tools = holdable(config)
-    starting: dict[str, dict[str, list[str]]] = {}
+    starting: dict[str, dict[str, Sequence[str]]] = {}
     for agent in config.agents:
         starting[agent.id] = starting[agent.kind] = dict(agent.sandbox.rights)
     problems: dict[str, list[str]] = {}

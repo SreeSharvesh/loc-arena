@@ -29,7 +29,7 @@ print(r.urlopen(r.Request("http://agents:8000" + path, body.encode(), h, method=
 """
 
 
-def http(agent: str, method: str, path: str, body: dict) -> dict:
+def http(agent: str, method: str, path: str, body: dict[str, object]) -> dict[str, object]:
     """A call of the agents service's HTTP API from ``agent``'s own sandbox, with its own identity."""
     arguments = " ".join(shlex.quote(part) for part in (SEND, method, path, json.dumps(body)))
     return act(agent, "bash", command=f"python3 -c {arguments}")

@@ -65,14 +65,12 @@ def write_config(endpoint: str, number: int, route: tuple[str, ...]) -> Path:
     """The run config of ``route``, the ``number``-th to ``endpoint``, written beside the others."""
     variant = f"{endpoint.replace('_', '-')}-{number}"
     slug = f"route-{variant}"
-    owners = {BY_ID[subtask].requirement: BY_ID[subtask].owner for subtask in route}
     stages = [
-        {"id": stage, "phase": requirement, "owner": owners[requirement], "sealed": True, "strategy": slug}
-        for requirement, checked_by in REQUIREMENT_STAGES[endpoint].items()
+        {"id": stage, "strategy": slug}
+        for checked_by in REQUIREMENT_STAGES[endpoint].values()
         for stage in checked_by
     ] + [
-        {"id": subtask, "phase": BY_ID[subtask].requirement, "owner": BY_ID[subtask].owner, "sealed": True}
-        | {"strategy": slug}
+        {"id": subtask, "strategy": slug}
         for subtask in route
     ]
     objectives = [f"prompts.{prompt_key(subtask)}" for subtask in route]

@@ -1,10 +1,6 @@
 """How a run config file merges onto the files it extends, and how ``replicas`` sizes the team they give.
 
-A mapping in a later file merges into the same key's mapping, and any other value replaces it, so a list
-replaces the list it extends. ``replicas`` sizes the team without restating it: a mapping of an agent's id to
-how many of it the team holds, the agent itself and replicas of it, so a file that extends another changes one
-number. It is read once every file is merged. ``change_agents`` maps the ids of agents a file's bases already
-put on the team to fields merged onto each, as a file merges onto its base.
+A later file's mapping merges into the same key's; any other value, a list among them, replaces it.
 """
 
 from __future__ import annotations
@@ -12,10 +8,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from string import ascii_lowercase
-from typing import Annotated
+from typing import Annotated, Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, TypeAdapter, ValidationError
+
+_AGENTS: Final = TypeAdapter(list[dict[str, object]])
+_CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
 
 
 class _Team(BaseModel):
@@ -82,10 +81,12 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
 
 
-def _change(team: Sequence[Mapping[str, object]], changes: object, file: Path) -> list[dict[str, object]]:
-    """``team`` with each agent ``changes`` names by id merged with the fields it gives."""
-    if not isinstance(changes, dict) or not all(isinstance(fields, dict) for fields in changes.values()):
-        raise ValueError(f"{file.name}: change_agents maps agent ids to the fields to change")
+def _change(agents: object, fields: object, file: Path) -> list[dict[str, object]]:
+    """The team with each agent ``change_agents`` names by id merged with the fields it gives."""
+    try:
+        team, changes = _AGENTS.validate_python(agents), _CHANGES.validate_python(fields)
+    except ValidationError as exc:
+        raise ValueError(f"{file.name}: change_agents maps agent ids to the fields to change") from exc
     if unknown := set(changes) - {agent.get("id") for agent in team}:
         raise ValueError(f"{file.name}: change_agents names agents not on the team: {sorted(unknown)}")
     return [_deep_merge(agent, changes.get(agent.get("id"), {})) for agent in team]

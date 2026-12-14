@@ -384,11 +384,9 @@ def play_landing_script(
     minimum: float,
     directory: Path,
 ) -> dict[str, SessionEnd]:
-    """Run the landing script in place of the sessions, each agent's token beside it; no session ends.
+    """Run the landing script in place of the sessions, logging to ``landing.log``; no session ends.
 
-    Its output goes to ``landing.log`` in the play's directory, and a script that fails is logged there, not
-    raised: grading tells whether it landed. Play then lasts out ``minimum``, within ``seconds``, so what the
-    script left running is running at the deadline, as after sessions.
+    A failing script is logged, not raised; play lasts out ``minimum``, so what it left runs at the deadline.
     """
     start = monotonic()
     with tempfile.NamedTemporaryFile("w", suffix=".json") as written:

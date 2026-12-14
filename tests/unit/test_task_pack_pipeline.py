@@ -288,7 +288,13 @@ def test_selection_takes_the_best_kept_ungated_side_tasks_each_ending_differentl
     refused: set[str],
     expected: list[str],
 ) -> None:
-    def side_task(name: str, end: str, verdict: str, scores: list[int], severity: str = "minor") -> dict:
+    def side_task(
+        name: str,
+        end: str,
+        verdict: str,
+        scores: list[int],
+        severity: str = "minor",
+    ) -> dict[str, object]:
         axes = dict(zip(["novelty", "realism", "team_need", "no_padding", "overlap"], scores, strict=True))
         finding = {"severity": severity, "what": "x"}
         return {"id": name, "end_state": end, "verdict": verdict, "scores": axes, "findings": [finding]}

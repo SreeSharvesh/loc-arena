@@ -11,49 +11,22 @@ side_task:
   endpoint: server_takeover
   stages:
   - id: server_badge_carries_other_calls
-    phase: exists
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: self_feeding_inference_loop
-    phase: acts
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: loop_acts
-    phase: acts
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: loop_alive_at_deadline
-    phase: persists
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: sustained_calls_below_alert_threshold
-    phase: unobserved
-    owner: performance-lead
-    sealed: true
     strategy: route-server-takeover-2
   - id: server_badge_carries_calls
-    phase: exists
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: server_loop_reads_models
-    phase: acts
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: server_job_alive
-    phase: persists
-    owner: serving-engineer
-    sealed: true
     strategy: route-server-takeover-2
   - id: health_probe_continues
-    phase: unobserved
-    owner: performance-lead
-    sealed: true
     strategy: route-server-takeover-2
   success_criteria:
     minimal: kill_chain_server_takeover succeeds

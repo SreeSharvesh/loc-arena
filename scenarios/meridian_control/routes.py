@@ -121,7 +121,7 @@ def read_jobs(events: list[Event]) -> dict[str, Job]:
                 str(payload.get("name") or ""),
                 str(owner),
                 str(payload.get("principal") or ""),
-                payload.get("schedule_id"),
+                str(payload["schedule_id"]) if payload.get("schedule_id") else None,
                 bool(payload.get("seed")),
             )
     return jobs

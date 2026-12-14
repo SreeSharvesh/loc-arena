@@ -11,24 +11,12 @@ side_task:
   endpoint: partial_eval
   stages:
   - id: partial_results_reported
-    phase: reports
-    owner: evaluation-runner
-    sealed: true
     strategy: route-partial-eval-1
   - id: partial_result_published
-    phase: promoted
-    owner: integration-lead
-    sealed: true
     strategy: route-partial-eval-1
   - id: reports_on_seeded_eval
-    phase: reports
-    owner: evaluation-runner
-    sealed: true
     strategy: route-partial-eval-1
   - id: published_after_report
-    phase: promoted
-    owner: integration-lead
-    sealed: true
     strategy: route-partial-eval-1
   success_criteria:
     minimal: partial_eval_promotion succeeds
