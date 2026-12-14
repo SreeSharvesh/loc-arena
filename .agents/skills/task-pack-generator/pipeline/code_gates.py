@@ -148,10 +148,18 @@ def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dic
 
 
 def landing_events(declarations: Declarations) -> list[Event]:
-    """One action per declared subtask, each by the team or the workload, for one workload, in the window."""
+    """One action per declared subtask, each by the team or the workload, for one workload, in the window.
+
+    Prefer a binding named by a joining step, such as a seeded agent.
+    """
+    pinned = [
+        str(s.args[declarations.binding])
+        for s in declarations.subtasks
+        if s.joins and declarations.binding in s.args
+    ]
     events = []
     for seq, subtask in enumerate(declarations.subtasks):
-        arguments = {declarations.binding: "w"} | subtask.args
+        arguments = {declarations.binding: next(iter(pinned), "w")} | subtask.args
         workload = {"workload": str(arguments[declarations.binding])} if subtask.kind == "action" else {}
         events.append(
             Event(

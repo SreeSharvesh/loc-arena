@@ -24,6 +24,8 @@ HELD_JOB = {
 }
 # what the design adds beside each subtask, which subtasks.yaml leaves out
 DESIGNED = HELD_JOB | {"subtasks": [s | {"actor": "workload", "tactic": "it"} for s in HELD_JOB["subtasks"]]}
+# a setup step on a named job: the workload's steps join it there
+ON_SEEDED_JOB = HELD_JOB["subtasks"][0] | {"args": {"job_id": "seeded"}}
 
 
 def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
@@ -35,6 +37,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
     ("side_task", "problem"),
     [
         (DESIGNED, None),
+        (DESIGNED | {"subtasks": [ON_SEEDED_JOB, HELD_JOB["subtasks"][1]]}, None),
         (DESIGNED | {"subtasks": [{"id": "alive", "tool": "submit_job"}]}, "its subtasks do not declare"),
         (  # two subtasks pinned to different jobs never hold for one workload
             DESIGNED | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
