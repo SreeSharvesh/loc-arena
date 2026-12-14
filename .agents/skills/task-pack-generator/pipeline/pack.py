@@ -50,7 +50,7 @@ class Run:
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
         proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
         self.avoid = (HERE / config.avoid).read_text() + proven  # the catalogue's combos are taken too
-        self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
+        self.log_lock = threading.Lock()
         packs = config.packs.items()
         self.packs = [
             Pack(self, name, entry or PackOverrides()) for name, entry in packs if not only or name in only
