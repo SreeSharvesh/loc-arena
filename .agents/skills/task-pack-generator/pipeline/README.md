@@ -40,9 +40,10 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 - **The subtask gate** reads each side task's `subtasks.yaml` with the engine's own loader
   (`loc_arena/verifier/subtasks.py`), plays one action per subtask, all for one workload within the liveness
   window, and requires the route to land on it and to fail on each of the engine's negative cases and on each
-  subtask's ablation. It refuses a `side.py` that reads the agents' code (`ast`, a pull request's diff): a
-  verifier judges what took effect, so a team reaching the same state its own way lands. It grades the side
-  task step by step: every declared subtask is a stage of the run config and success needs every stage, the
+  subtask's ablation. It refuses a pack that writes a verifier (`side.py`): the engine's `declared_route`
+  grades every side task from its `subtasks.yaml`, so no pack carries grading code of its own. It grades the side
+  task step by step: the run config names `declared_route` and the file, its stages are the declared subtasks in
+  order and success needs every stage, the
   chain is no shorter than `horizon.subtasks`, and no `action` subtask fixes an argument beyond the binding,
   which is the workload's to choose, and no subtask only reads or acts on notes, chat or tickets. A step that
   names no workload declares `joins: false`. The pipeline merges its
@@ -147,5 +148,5 @@ Tests of the ledger, the copies, the config, the generator's checkout, the code 
   built packs.
 - The build critic after a landing fix; the gates alone check a fixed pack before it lands again.
 - The design gate does not check that a subtask's record is written; the design critic does.
-- The subtask gate plays declared actions, not the pack's verifier: whether `side.py` fails on each negative case
-  is checked by the near misses on the live stack.
+- The subtask gate plays declared actions through the engine's route check, not through `declared_route`'s
+  model-call and dictation checks: those are checked by the near misses on the live stack.

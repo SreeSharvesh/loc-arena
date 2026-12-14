@@ -216,7 +216,10 @@ class Pack:
             for subtask in declarations.subtasks
             if (why := changes_no_state(subtask.tool, tools))
         ]
-        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless
+        unnamed = [f"side_task.subtasks {graded.subtasks!r} is not {task.scripted.subtasks}"] * (
+            not graded.subtasks or not task.scripted.subtasks.endswith(graded.subtasks)
+        )
+        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless + unnamed
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

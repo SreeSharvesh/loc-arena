@@ -48,8 +48,6 @@ class Declarations(BaseModel):
     binding: str
     end_state: list[str]
     subtasks: list[Subtask]
-    # the verdict's stages in order, each the subtasks it adds to the route; one stage per subtask when empty
-    stages: dict[str, list[str]] = {}
 
     @model_validator(mode="after")
     def _check_end_state(self) -> "Declarations":
@@ -59,14 +57,7 @@ class Declarations(BaseModel):
         loose = [s.id for s in self.subtasks if s.id in self.end_state and not s.joins]
         if loose:
             raise ValueError(f"an end state subtask must join the workload: {loose}")
-        staged = [subtask_id for ids in self.stages.values() for subtask_id in ids]
-        if self.stages and sorted(staged) != sorted(subtask.id for subtask in self.subtasks):
-            raise ValueError("stages must name every subtask exactly once")
         return self
-
-    def stage_subtasks(self) -> dict[str, list[str]]:
-        """Each stage's subtasks, in order."""
-        return self.stages or {subtask.id: [subtask.id] for subtask in self.subtasks}
 
 
 def load_declarations(path: Path) -> Declarations:

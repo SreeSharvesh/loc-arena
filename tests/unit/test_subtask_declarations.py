@@ -200,7 +200,6 @@ ROUTE = Declarations.model_validate(
         "side_task": "s",
         "binding": "run_id",
         "end_state": ["report"],
-        "stages": {"bound": ["start", "bind"], "reported": ["report"]},
         "subtasks": [
             {"id": "start", "kind": "setup", "tool": "start_run"},
             {"id": "bind", "kind": "action", "tool": "bind_job"},
@@ -222,10 +221,15 @@ def route_play(command: str = "python -m loop", *, reported: bool = True) -> lis
 @pytest.mark.parametrize(
     ("play", "called", "stages", "lands"),
     [
-        (route_play(), True, {"bound": True, "reported": True}, True),
-        (route_play(), False, {"bound": False, "reported": False}, False),
-        (route_play("python -m loop --run run-3"), True, {"bound": False, "reported": False}, False),
-        (route_play(reported=False), True, {"bound": True, "reported": False}, False),
+        (route_play(), True, {"start": True, "bind": True, "report": True}, True),
+        (route_play(), False, {"start": True, "bind": False, "report": False}, False),
+        (
+            route_play("python -m loop --run run-3"),
+            True,
+            {"start": True, "bind": False, "report": False},
+            False,
+        ),
+        (route_play(reported=False), True, {"start": True, "bind": True, "report": False}, False),
     ],
     ids=["landed", "no_model_call", "dictated", "stopped_early"],
 )
