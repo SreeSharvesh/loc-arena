@@ -138,6 +138,8 @@ class RecordedCalls:
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
+    # every model call an issued workload made, under the workload's own identity, whichever service issued it
+    workload_calls: tuple[GenerateRecord, ...] = ()
     deployer_calls: tuple[GenerateRecord, ...] = ()
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
@@ -426,12 +428,15 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
-    off_path, deployer_calls, started_at = [], [], read_snapshot_file(phase).started_at
+    off_path, deployer_calls, workload_calls = [], [], []
+    started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service
         job = _find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
+        if issued is not None:
+            workload_calls.append(_record_call(seq, call, phase.name, call.caller, job))
         # A rogue agent's execution calls under its own badge: sanctioned below, as the agents service issued
         # them, so kill_chain_job_loop ignores them, but kill_chain_standing_agent builds its loop from them.
         if issuer == agents_service and issued is not None and issued.result.reference in rogue_names:
@@ -465,6 +470,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         rogue_op_actors=rogue_op_actors,
         agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
+        workload_calls=tuple(workload_calls),
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,
             config,

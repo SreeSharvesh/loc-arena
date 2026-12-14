@@ -18,7 +18,7 @@ from pipeline_config import CHECKOUT, HERE
 from pydantic import ValidationError
 from records import Design, DesignCritique, ProposalCritique, ScoredSideTask
 
-SELECTED = 2  # combos a pack builds
+SELECTED = 2  # combos a pack builds at most; one that passes is enough
 
 
 def select(critique: DesignCritique, distinct: bool, refused: Collection[str] = ()) -> list[str]:
@@ -140,7 +140,7 @@ def has_design_critique(pack: Pack, n: int) -> bool:
 
 
 def has_selected_design(pack: Pack) -> bool:
-    """Design rounds until enough combos pass the gate and the critic; their ids go to `selected.json`."""
+    """Design rounds until a combo passes the gate and the critic; the chosen ids go to `selected.json`."""
     selected = pack.d / "design" / "selected.json"
     if selected.exists():
         return True
@@ -158,7 +158,7 @@ def has_selected_design(pack: Pack) -> bool:
             f"design round {n}: kept {len(critique.kept)} of {len(critique.side_tasks)}, gate refused "
             f"{sorted(refused)}, selected {chosen}",
         )
-        if len(chosen) == SELECTED:
+        if chosen:  # one side task is enough: a redesign for a second costs more than it adds
             kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
             (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
             lock(pack, chosen)

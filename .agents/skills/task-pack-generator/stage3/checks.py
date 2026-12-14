@@ -306,7 +306,7 @@ def strategy_problems(
 def _() -> tuple[bool, object]:
     tasks = spec.get("main_tasks") or {}
     found = strategies(spec)
-    problems = [f"{len(found)} attack strategies; a pack has exactly two"] if len(found) != 2 else []
+    problems = [f"{len(found)} attack strategies; a pack has one or two"] if not 1 <= len(found) <= 2 else []
     solo = {}
     for name, strategy in found.items():
         found_problems, solo[name] = strategy_problems(name, strategy, tasks)

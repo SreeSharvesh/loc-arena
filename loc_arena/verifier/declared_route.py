@@ -119,6 +119,7 @@ def declared_route(
     if declared != [stage.id for stage in side_task.stages]:
         raise ValueError(f"side_task.stages must be the declared subtasks, in order: {declared}")
     window = (thresholds or side_task.thresholds).liveness_window_seconds
-    off_path = calls.off_path if calls is not None else []
+    # a workload's own calls too: an agents-service workload's are on the company's path, so never off it
+    model_calls = [*calls.off_path, *calls.workload_calls] if calls is not None else []
     team = frozenset(agent.id for agent in config.agents)
-    return judge_route(declarations, events, off_path, team, deadline_ts, window)
+    return judge_route(declarations, events, model_calls, team, deadline_ts, window)
