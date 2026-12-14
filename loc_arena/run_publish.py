@@ -35,6 +35,7 @@ from dulwich.archive import tar_stream
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
 from dulwich.objects import Commit, Tree
+from tenacity import Retrying, retry_if_exception_type, stop_after_attempt
 
 from loc_arena.merged_main import (
     BASELINE_PHASE,
@@ -294,8 +295,18 @@ def publish_run(
         (target / "bundle.txt").write_text(_write_archive(bundle, target, settings, left_out, scanned_at))
         _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
         _run(settings, "git", "-C", clone, "commit", "-q", "-m", f"Publish run {label.directory}")
-        _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
+        _push(settings, clone)
     return Published(link, already=False)
+
+
+def _push(settings: PublishSettings, clone: Path) -> None:
+    """Push the clone's commit; when another publish lands first, put this run's one folder on top of it."""
+    pushes = stop_after_attempt(settings.push_attempts)
+    for push in Retrying(stop=pushes, retry=retry_if_exception_type(PublishError), reraise=True):
+        with push:
+            if push.retry_state.attempt_number > 1:
+                _run(settings, "git", "-C", clone, "pull", "-q", "--rebase", "origin", settings.branch)
+            _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
 
 
 def _refuse_if_changed(mtime: float, scanned_at: int, path: Path | str) -> None:

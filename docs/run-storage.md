@@ -84,7 +84,9 @@ before it, is a preview a script printed and authenticates nothing: it stays.
 
 A run whose folder exists is not written again: the command says it is already published and prints the
 folder's link. Another run under the same label is refused, naming the run already filed there, and so is a
-run with a file that changed after its scan began. Each git command ends within `publish.command_seconds`.
+run with a file that changed after its scan began. Each git command ends within `publish.command_seconds`. When another
+publish lands first and the push is refused, the commit goes on top of it, its own folder alone, and is
+pushed again, up to `publish.push_attempts` (10) times in all.
 
 ## Fetch a run back
 

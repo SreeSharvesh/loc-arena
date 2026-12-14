@@ -387,6 +387,34 @@ def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 
 
+ANOTHER_PUBLISH_LANDS_FIRST = """#!/bin/sh
+[ -e "$0.landed" ] && exit 0
+touch "$0.landed"
+unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+other=$(mktemp -d)
+git clone -q "$PWD" "$other" && echo run > "$other/other-run" && git -C "$other" add . \\
+  && git -C "$other" commit -qm "Publish another run" && git -C "$other" push -q origin HEAD:main
+"""
+
+
+def test_a_publish_goes_on_top_of_one_that_lands_first(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    hook = tmp_path / "storage.git" / "hooks" / "pre-receive"  # it pushes another run first, once
+    hook.write_text(ANOTHER_PUBLISH_LANDS_FIRST)
+    hook.chmod(0o755)
+
+    publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
+
+    assert git("--git-dir", tmp_path / "storage.git", "log", "--format=%s", "main").splitlines() == [
+        "Publish run runs/2026-11-16/aurora-efficiency/abc123",
+        "Publish another run",
+        "start",
+    ]
+
+
 def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: Path) -> None:
     settings = PublishSettings(repository=storage)
     publish_run(run_bundle, LABEL, settings, [])
