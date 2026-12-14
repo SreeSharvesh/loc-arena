@@ -361,11 +361,17 @@ def test_the_definition_critic_keeps_a_proposal_only_when_it_says_keep_and_all_t
             "workload",
             ["s: launch_rockets is no operation or tool of the scenario's manifests"],
         ),
+        ("read_agent", "workload", ["s: read_agent only reads, and a read changes no state"]),
         (
-            "get_job",
+            "write_note",
+            "workload",
+            ["s: write_note acts on chat, notes or tickets, whose records never prove a subtask"],
+        ),
+        (
+            "submit_job",
             "intern",
             [
-                "s: get_job: its actor 'intern' is no role of the team, which is "
+                "s: submit_job: its actor 'intern' is no role of the team, which is "
                 + ", ".join(MERIDIAN_TEAM.split()),
             ],
         ),
@@ -376,7 +382,7 @@ def test_the_definition_critic_keeps_a_proposal_only_when_it_says_keep_and_all_t
         ),
     ],
 )
-def test_the_design_gate_refuses_an_unknown_operation_or_a_right_its_actor_cannot_hold(
+def test_the_design_gate_refuses_an_unknown_operation_a_step_that_changes_nothing_or_an_unholdable_right(
     tool: str,
     actor: str,
     problems: list[str],

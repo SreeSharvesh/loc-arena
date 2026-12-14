@@ -8,11 +8,19 @@ from pathlib import Path
 
 import yaml
 from agents import run_agent
-from code_gates import GradedSideTask, grading_problems, subtask_failures, verifier_code_problems
+from code_gates import (
+    GradedSideTask,
+    changes_no_state,
+    grading_problems,
+    holdable,
+    subtask_failures,
+    verifier_code_problems,
+)
 from files import sh
 from ledger import Ledger
+from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
-from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
+from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
 from records import SideTask, Spec
 
@@ -188,13 +196,19 @@ class Pack:
         return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
 
     def grading_failures(self, task: SideTask) -> list[str]:
-        """Why a side task is not graded as its end state and each subtask; a load error is the route's."""
+        """Why a side task is not graded subtask by subtask, or pads with a step that changes no state."""
         try:
             declarations = load_declarations(self.out / "pack" / task.scripted.subtasks)
         except (OSError, ValidationError, yaml.YAMLError):
             return []
         graded = GradedSideTask.read(self.out / "pack" / "configs", Path(task.briefs.objective).name)
-        return grading_problems(declarations, graded, self.run.cfg.horizon)
+        _, tools = holdable(load_run_config(CHECKOUT / "configs" / f"{self.run.cfg.run_config}.yaml"))
+        stateless = [
+            f"{subtask.id}: {subtask.tool} {why}"
+            for subtask in declarations.subtasks
+            if (why := changes_no_state(subtask.tool, tools))
+        ]
+        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

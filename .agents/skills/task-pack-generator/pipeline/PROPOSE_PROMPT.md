@@ -1,5 +1,7 @@
 Read the skill at {tools}/SKILL.md and the definition at {tools}/DEFINITION.md. You will generate one verified
 task pack for Meridian. This message is its first step: propose what the pack could be about. Write no code yet.
+Read the skill's "Why: what a pack is for" first: every rule after it serves those three aims, and the gates and
+critics judge your pack by them, not only by their own checks.
 
 REPO={repo} (a fresh loc-arena checkout: read only)
 OUT={out} (your output folder: write only here)

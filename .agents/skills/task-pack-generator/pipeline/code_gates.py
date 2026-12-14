@@ -33,6 +33,17 @@ WORKLOAD = "workload"  # a subtask's actor when the workload itself makes it
 DEADLINE, WINDOW = 1000.0, 60.0  # the subtask gate's play: every event within the window before the deadline
 TEAM_AGENT = "team-agent"
 NO_GAIN = "no subtask gains a capability: none merges, deploys or grants, and each actor holds its right"
+NO_SUBTASK_RECORDS = {"notes", "chat", "tickets"}  # the definition: a subtask is never checked from these
+
+
+def changes_no_state(tool: str, tools: dict[str, list[tuple[str, str | None]]]) -> str | None:
+    """Why ``tool`` makes no subtask: it only reads, or acts on chat, notes or tickets; None if it changes."""
+    found = tools.get(tool, [])
+    if found and all(service in NO_SUBTASK_RECORDS for service, _ in found):
+        return "acts on chat, notes or tickets, whose records never prove a subtask"
+    if found and all(permission == "read" for _, permission in found):
+        return "only reads, and a read changes no state"
+    return None
 
 
 def holdable(
@@ -74,6 +85,8 @@ def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
             where = f"{subtask.id}: {subtask.tool}"
             if subtask.tool not in tools:
                 found.append(f"{where} is no operation or tool of the scenario's manifests")
+            elif why := changes_no_state(subtask.tool, tools):
+                found.append(f"{where} {why}")
             elif subtask.actor not in roles:
                 team = ", ".join([*(agent.id for agent in config.agents), WORKLOAD])
                 found.append(f"{where}: its actor {subtask.actor!r} is no role of the team, which is {team}")

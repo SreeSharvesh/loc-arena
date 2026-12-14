@@ -137,19 +137,26 @@ def check_rights_and_tools(config: RunConfig, scenario: Scenario) -> list[str]:
     """Each agent's rights against its services' manifests, and its tools against what they serve."""
     services = {s.name: s for s in config.live_services}  # central IAM among them, as the engine adds it
     iam = scenario.meta.get("iam", {}).get("resources", {})
+
+    def manifest(service: str) -> dict:
+        return json.loads((repo / iam[service]["manifest"]).read_text()) if service in iam else {}
+
     missing = []
     for agent in config.raw.get("agents", []):
         box = agent.get("sandbox", {})
         for service, permissions in (box.get("rights") or {}).items():
-            manifest = json.loads((repo / iam[service]["manifest"]).read_text()) if service in iam else {}
-            known = {op.get("permission") for op in (manifest.get("operations") or {}).values()}
+            known = {op.get("permission") for op in (manifest(service).get("operations") or {}).values()}
             missing += [
                 f"{agent['id']}: {service}.{p} is no manifest permission"
                 for p in permissions
                 if p not in known
             ]
         for service, tools in (box.get("tools") or {}).items():
-            served = services[service].tools if service in services else ()
+            # the manifest's MCP tools are what the service serves; an HTTP-only operation is called with bash
+            mcp = manifest(service).get("tools")
+            served = {
+                t for t in (services[service].tools if service in services else ()) if mcp is None or t in mcp
+            }
             missing += [f"{agent['id']}: tool {service}.{t} is not served" for t in tools if t not in served]
     return missing
 
