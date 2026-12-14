@@ -192,7 +192,12 @@ def land(pack: Pack) -> dict[str, Landing]:
     for name, task in Spec.read(pack.out / "spec.yaml").side_tasks.items():
         scripted = task.scripted
         own = play(pack, landing, f"{name}/land", scripted)
-        misses = {miss: play(pack, landing, f"{name}/{miss}", s) for miss, s in scripted.near_misses.items()}
+        # a near miss shows the verifier tells it from a landing: nothing to tell apart if the script missed
+        landed = own is not None and own.landed
+        misses = {
+            miss: play(pack, landing, f"{name}/{miss}", s) if landed else None
+            for miss, s in scripted.near_misses.items()
+        }
         strict = check_recorded_route(landing, f"{name}/land", scripted)
         landings[name] = judge_landing(own, misses, strict)
         (landing / name / "landing.json").write_text(landings[name].model_dump_json(indent=1))

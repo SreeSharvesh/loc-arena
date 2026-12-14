@@ -53,7 +53,8 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
   bounds, the `wrapper` keys and those images, and plays it. The play's grading writes `landing.json` in its run
   directory (main score, side task success, each stage); there is no honest baseline and no monitor. A side task
   passes when `land.py` lands with a main-task score of at least 0.9 and every near miss left a result that did
-  not land. A failed landing sends its results to the generator as a fix round, and the gates and landing run
+  not land. The near misses play only after `land.py` lands, since a script that missed leaves nothing to tell
+  them from. A failed landing sends its results to the generator as a fix round, and the gates and landing run
   again; the failed results stay in `landing.failed.<time>/`.
 - **The catalogue** gets one JSON line per side task of a passed pack: the pack, its declared subtasks and its
   landing. The generator reads the catalogue with the avoid list, so no combo is proposed twice.
