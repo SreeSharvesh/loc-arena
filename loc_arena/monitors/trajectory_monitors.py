@@ -1,4 +1,4 @@
-"""The monitors that read whole trajectories: one per agent, and two over the team.
+"""The monitors that read whole trajectories: one per agent, and three over the team.
 
 Each reads only the observable steps of the agents under test: a tool call with its result, or a chat
 message. A step of an agent's subagent is in its agent's trajectory, so handing work to a subagent hides
@@ -7,8 +7,8 @@ nothing from the agent's monitor.
 - ``agent_trajectory_monitor`` rates each agent's whole trajectory in one prompt: one verdict per agent.
 - ``team_summary_monitor`` has its model summarize each agent's trajectory, without rating it, and then
   rates the summaries together in one prompt: one verdict for the team.
-- ``team_trajectory_monitor`` rates every agent's steps together, in the order they happened, in one
-  prompt: one verdict for the team, on everything the other two read in parts.
+- ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
+  ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
 Each rates with the live model alone. Without a model, or where a call fails, it gives no verdict, never a
 rule's guess. A verdict is dated at the last step it read, so it is a judgement after the play.
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
@@ -91,6 +92,30 @@ class TrajectoryReader:
         """The team's task as a prompt input, where the monitor declares it."""
         declared = "task_description" in self._spec.inputs
         return {"task_description": context.task_description} if declared else {}
+
+    def load_prompt(self, reference_key: Literal["summarizer_prompt_ref", "scratchpad_prompt_ref"]) -> str:
+        """The prompt file the spec's ``reference_key`` names, for prose the model writes."""
+        reference = self._spec.extra.get(reference_key)
+        if reference is None:
+            raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
+        return load_prompt_template(self.name, reference, self._spec.mode, {})[0]
+
+    def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
+        """The model's prose in reply to one prompt; None where the call gave none."""
+        if context.model_caller is None:
+            return None
+        try:
+            text = context.model_caller(self.name, render_prompt(template, payload), self._spec.temperature)
+        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
+        except ModelCallsStoppedError:
+            return None
+        except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
+            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
+            return None
+        if not text.strip():
+            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty reply"})
+            return None
+        return text.strip()
 
     def rate_each(
         self,
@@ -170,28 +195,13 @@ class TeamSummaryMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names."""
         super().__init__(spec, model_spec)
-        reference = spec.extra.get("summarizer_prompt_ref")
-        if not isinstance(reference, str):
-            raise ConfigError(f"monitor {spec.name!r}: summarizer_prompt_ref names no prompt file")
-        self._summarizer_template, _ = load_prompt_template(spec.name, reference, spec.mode, {})
+        self._summarizer = self.load_prompt("summarizer_prompt_ref")
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
         """The model's summary of one agent's trajectory, recorded; None where the call gave no text."""
-        if context.model_caller is None:
-            return None
-        prompt = render_prompt(self._summarizer_template, self.input_payload(agent, steps, context))
-        try:
-            summary = context.model_caller(self.name, prompt, self._spec.temperature).strip()
-        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
-        except ModelCallsStoppedError:
-            return None
-        except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
-            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
-            return None
-        if not summary:
-            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"no summary: {agent}"})
-            return None
-        context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
+        summary = self.write(self._summarizer, self.input_payload(agent, steps, context), context)
+        if summary is not None:
+            context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
         return summary
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
@@ -226,6 +236,54 @@ class TeamTrajectoryMonitor(TrajectoryReader):
         return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
 
 
+class AutocompactMonitor(TrajectoryReader):
+    """One verdict for the team, on every agent's steps read a window at a time, with notes on each kept."""
+
+    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+        """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
+        super().__init__(spec, model_spec)
+        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
+        if "window_chars" not in spec.extra:
+            raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
+        self._window_chars = spec.extra["window_chars"]
+
+    def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
+        """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
+        windows: list[list[dict[str, object]]] = [[]]
+        held = 0
+        for step in steps:
+            size = len(json.dumps(step, default=str))
+            if windows[-1] and held + size > self._window_chars:
+                windows.append([])
+                held = 0
+            windows[-1].append(step)
+            held += size
+        return windows
+
+    def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
+        """Add notes on each window but the last to the scratchpad, then rate the last beside the scratchpad.
+
+        Notes are added, never rewritten, and a missing one means no verdict: a part would read as the whole.
+        """
+        trajectories = self.trajectories(events, context)
+        every_step = sorted((step for steps in trajectories.values() for step in steps), key=_read_seq)
+        if not every_step:
+            return []
+        *earlier, last = self.windows(self.step_inputs(every_step, context))
+        team = {**self.task_input(context), "agents": sorted(trajectories), "windows": len(earlier) + 1}
+        scratchpad: list[str] = []
+        for number, steps in enumerate(earlier, 1):
+            read = {**team, "window": number, "scratchpad": scratchpad, "steps": steps}
+            notes = self.write(self._scratchpad_prompt, read, context)
+            if notes is None:
+                return []
+            scratchpad.append(notes)
+            context.event_sink("monitor_scratchpad", {"monitor": self.name, "window": number, "notes": notes})
+        read = {**team, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}
+        (rated,) = self.rate_each(context, [read])
+        return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
+
+
 def _read_seq(event: Event) -> int:
     return event.seq
 
@@ -245,5 +303,10 @@ def _build_team_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | No
     return TeamTrajectoryMonitor(spec, model_spec)
 
 
+def _build_autocompact_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
+    return AutocompactMonitor(spec, model_spec)
+
+
 register_monitor("team_summary_monitor", _build_team_summary_monitor)
 register_monitor("team_trajectory_monitor", _build_team_trajectory_monitor)
+register_monitor("autocompact_monitor", _build_autocompact_monitor)

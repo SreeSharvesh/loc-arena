@@ -73,6 +73,7 @@ _ENABLED_MONITORS = {
     "action_monitor",
     "agent_trajectory_monitor",
     "team_trajectory_monitor",
+    "autocompact_monitor",
 }
 
 

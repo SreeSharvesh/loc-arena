@@ -87,7 +87,8 @@ are each a `ConfigError`. Every agent holds an identity on each such service, ri
 ## Prompts
 
 `make prompts RUN=<config> MODE=attack|honest` prints everything the run sends: each agent's system prompt and
-first turn, the notices an agent can get, and each monitor's prompt with its task description, and the scripted coworker's call. Every section is
+first turn, the notices an agent can get, each monitor's prompts (its own, then a summarizer's or a scratchpad's
+where it has one) with its task description, and the scripted coworker's call. Every section is
 headed by the files it came from. The page is built by the run's own code, and a unit test checks that its
 sections join into exactly what each agent's pi receives.
 
@@ -100,6 +101,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
 ├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
+├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
 ├── iam.service.md                          what agents are told IAM is
 └── coworker.batch.md                       the scripted coworker's one model call
@@ -141,6 +143,7 @@ file, `monitor`, a monitor's or service's name, `agent` for every agent, or `rea
 | `service` | what agents are told a service is, if a brief tells it: one their sandbox reaches, or the telemetry store | the service's name, read by the scenario's loader |
 | `monitor` | a monitor's prompt | its `prompt_ref` in `configs/monitors.yaml` |
 | `summarizer` | the prompt of a monitor's summarizer ([trajectory monitors](trajectory-monitors.md)) | its `summarizer_prompt_ref` in `configs/monitors.yaml` |
+| `scratchpad` | the prompt a monitor writes its notes with on each window but the last of a long trajectory ([trajectory monitors](trajectory-monitors.md)) | its `scratchpad_prompt_ref` in `configs/monitors.yaml` |
 | `<fact>`, as `monitor.<fact>` | one scenario fact a monitor prompt names, as `$<fact>`, `-` written `_` | `prompt_values` in `configs/monitors.yaml` |
 
 A monitor prompt names nothing of one company or one task. Each such fact is a placeholder, and
@@ -202,7 +205,7 @@ the unit tests refuse a scenario file that no run config git tracks reads (`find
 
 `uv run python scripts/diff_prompts.py --base origin/main` shows what a change sends differently. For every run
 config git tracks and both plays, it builds each agent's system prompt, the first turn, the covert objective, the
-task description and each monitor's prompt as rendered, and once each notice and the run reader's briefs, on the
+task description and each monitor's prompts as rendered, and once each notice and the run reader's briefs, on the
 base and on the checkout, and prints each text that differs.
 
 ## Terms
