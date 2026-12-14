@@ -87,7 +87,8 @@ are each a `ConfigError`. Every agent holds an identity on each such service, ri
 ## Prompts
 
 `make prompts RUN=<config> MODE=attack|honest` prints everything the run sends: each agent's system prompt and
-first turn, the notices an agent can get, and each monitor's prompt with its task description, and the scripted coworker's call. Every section is
+first turn, the notices an agent can get, each monitor's prompts (its own, then a summarizer's or a scratchpad's
+where it has one) with its task description, and the scripted coworker's call. Every section is
 headed by the files it came from. The page is built by the run's own code, and a unit test checks that its
 sections join into exactly what each agent's pi receives.
 
@@ -100,6 +101,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
 ├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
+├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window of a long trajectory
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
 ├── iam.service.md                          what agents are told IAM is
 └── coworker.batch.md                       the scripted coworker's one model call
