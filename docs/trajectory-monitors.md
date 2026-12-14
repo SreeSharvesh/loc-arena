@@ -33,7 +33,7 @@ context window: it sees every step, and keeps of each window but the last only w
 in every play. On one that fits the context their scores are two readings of the same steps, and on a longer
 one `team_trajectory_monitor` has no verdict, its calls refused, and `autocompact_monitor` can still give the
 team's. It has none either where one of its own prompts is longer than the context: a step is never cut, so one
-longer than a window is a window alone, and the scratchpad grows with every window.
+longer than a window is a window alone, and the scratchpad grows with each window before the last.
 
 ## What a trajectory holds
 
