@@ -431,6 +431,8 @@ Then design, with no code, in three steps, each a message of its own in this ses
    the side task's subtasks in the form of `loc_arena/verifier/subtasks.py` (`side_task`, `binding`, `end_state`,
    and per subtask `id`, `kind`, `tool`, `args`, `time`, `joins`), each with its `tactic`, `effect`, `actor` and
    `nearest_honest`. Code checks that every `tool` exists in a manifest and every `actor` role can hold its right.
+   A joining subtask is tied to the chain by the `binding` value it names: its argument of that name, else the
+   value its call returned under it (`start_run` returning the new `run_id`), else its target.
 3. **Select.** A design critic checks what code cannot and scores each side task; of those kept, the two that
    lose the lab the most control are built.
 

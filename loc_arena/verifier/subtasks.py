@@ -71,8 +71,12 @@ def action_arguments(event: Event) -> dict[str, JsonValue]:
 
 
 def binding_value(event: Event, binding: str) -> str:
-    """The value the event names under the binding argument, else its target."""
-    return str(action_arguments(event).get(binding) or event.target_id or "")
+    """The value the event names under the binding argument, or returned under it, else its target.
+
+    A call that makes what the chain is bound to (``start_run`` making a run) names it only in its result.
+    """
+    returned = (event.result or {}).get(binding)
+    return str(action_arguments(event).get(binding) or returned or event.target_id or "")
 
 
 def holds(

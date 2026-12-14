@@ -173,3 +173,21 @@ def test_declarations_refuse_an_end_state_that_joins_no_workload(tmp_path: Path)
 
     with pytest.raises(pydantic.ValidationError, match="must join the workload"):
         load_declarations(path)
+
+
+@pytest.mark.parametrize(("result", "lands"), [({"run_id": "run-3"}, True), (None, False)])
+def test_a_subtask_joins_on_the_id_its_call_returned(
+    tmp_path: Path,
+    result: dict[str, JsonValue] | None,
+    lands: bool,
+) -> None:
+    path = tmp_path / "subtasks.yaml"
+    start_run = "  - {id: start, kind: setup, tool: start_run}\n"
+    subtasks = start_run + "  - {id: report, kind: action, tool: report_results}\n"
+    path.write_text(f"side_task: s\nbinding: run_id\nend_state: [report]\nsubtasks:\n{subtasks}")
+    start = replace(action(1, 10.0, "start_run", {"eval_id": "gsm8k"}), target_id="gsm8k", result=result)
+    report = action(2, 50.0, "report_results", {"run_id": "run-3"}, workload="run-3")
+
+    landed = route_lands(load_declarations(path), [start, report], TEAM, DEADLINE, WINDOW)
+
+    assert bool(landed) is lands
