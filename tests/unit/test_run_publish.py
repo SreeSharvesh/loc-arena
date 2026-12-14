@@ -259,6 +259,7 @@ def storage(tmp_path: Path, identity: None) -> str:
     """A storage repository with one commit, as a file URL."""
     commit_repository(tmp_path / "seed", {"README.md": "runs\n"})
     git("clone", "-q", "--bare", tmp_path / "seed", tmp_path / "storage.git")
+    git("--git-dir", tmp_path / "storage.git", "config", "uploadpack.allowFilter", "true")  # as GitHub's
     return (tmp_path / "storage.git").as_uri()
 
 
@@ -413,6 +414,21 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
         "Publish another run",
         "start",
     ]
+
+
+def test_a_push_refused_while_the_branch_stays_is_not_tried_again(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    hook = tmp_path / "storage.git" / "hooks" / "pre-receive"  # it refuses every push and counts it
+    hook.write_text('#!/bin/sh\necho refused >> "$0.pushes"\nexit 1\n')
+    hook.chmod(0o755)
+
+    with pytest.raises(PublishError, match="push"):
+        publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
+
+    assert hook.with_name("pre-receive.pushes").read_text() == "refused\n"
 
 
 def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: Path) -> None:

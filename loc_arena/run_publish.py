@@ -35,7 +35,6 @@ from dulwich.archive import tar_stream
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
 from dulwich.objects import Commit, Tree
-from tenacity import Retrying, retry_if_exception_type, stop_after_attempt
 
 from loc_arena.merged_main import (
     BASELINE_PHASE,
@@ -275,12 +274,7 @@ def publish_run(
         clone = Path(work) / "storage"
         options = ("--depth=1", "--sparse", "--filter=blob:none", "--branch", settings.branch)
         _run(settings, "git", "clone", *options, settings.repository, clone)
-        if _run(settings, "git", "-C", clone, "ls-tree", "HEAD", label.directory):
-            filed = json.loads(
-                _run(settings, "git", "-C", clone, "show", f"HEAD:{label.directory}/scores.json"),
-            )
-            if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
-                raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
+        if _holds_run(settings, clone, "HEAD", label, bundle):
             return Published(link, already=True)
         target = clone / label.directory
         target.mkdir(parents=True)
@@ -295,18 +289,40 @@ def publish_run(
         (target / "bundle.txt").write_text(_write_archive(bundle, target, settings, left_out, scanned_at))
         _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
         _run(settings, "git", "-C", clone, "commit", "-q", "-m", f"Publish run {label.directory}")
-        _push(settings, clone)
-    return Published(link, already=False)
+        landed = _push(settings, clone, label, bundle)
+    return Published(link, already=not landed)
 
 
-def _push(settings: PublishSettings, clone: Path) -> None:
-    """Push the clone's commit; when another publish lands first, put this run's one folder on top of it."""
-    pushes = stop_after_attempt(settings.push_attempts)
-    for push in Retrying(stop=pushes, retry=retry_if_exception_type(PublishError), reraise=True):
-        with push:
-            if push.retry_state.attempt_number > 1:
-                _run(settings, "git", "-C", clone, "pull", "-q", "--rebase", "origin", settings.branch)
+def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Label, bundle: Path) -> bool:
+    """Whether the storage at ``revision`` files this run under its label already; another run is refused."""
+    if not _run(settings, "git", "-C", clone, "ls-tree", revision, label.directory):
+        return False
+    scores = f"{revision}:{label.directory}/scores.json"
+    filed = json.loads(_run(settings, "git", "-C", clone, "show", scores))
+    if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
+        raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
+    return True
+
+
+def _push(settings: PublishSettings, clone: Path, label: Label, bundle: Path) -> bool:
+    """Push the clone's commit; whether it landed, as the same run may land first under its label.
+
+    Another publish may land first: the commit goes on top of it, its own folder alone; a refusal else stands.
+    """
+    for _ in range(settings.push_attempts - 1):
+        try:
             _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
+        except PublishError:
+            _run(settings, "git", "-C", clone, "fetch", "-q", "origin", settings.branch)
+            if _run(settings, "git", "-C", clone, "rev-list", "--count", "HEAD..FETCH_HEAD").strip() == "0":
+                raise
+        else:
+            return True
+        if _holds_run(settings, clone, "FETCH_HEAD", label, bundle):
+            return False
+        _run(settings, "git", "-C", clone, "rebase", "-q", "FETCH_HEAD")
+    _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
+    return True
 
 
 def _refuse_if_changed(mtime: float, scanned_at: int, path: Path | str) -> None:
