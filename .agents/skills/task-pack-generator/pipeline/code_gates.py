@@ -7,6 +7,7 @@ one event per subtask, and requires each negative case and each subtask's ablati
 """
 
 import ast
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -24,7 +25,7 @@ from loc_arena.verifier.subtasks import (
     route_lands,
 )
 from pipeline_config import Horizon
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from records import Design
 from scenarios.loader import load_scenario
 
@@ -171,6 +172,50 @@ def verifier_code_problems(pack: Path) -> list[str]:
             if isinstance(node, ast.Constant) and node.value == "diff":
                 problems.append(f"{path.name}:{node.lineno} reads a pull request's diff")
     return problems
+
+
+class _Stage(BaseModel):
+    id: str
+
+
+class GradedSideTask(BaseModel):
+    """What the gate reads of a run config's `side_task`: its stages and what its success needs."""
+
+    stages: list[_Stage] = []
+    success_criteria: dict[str, str] = {}
+
+    @classmethod
+    def read(cls, configs: Path, name: str) -> "GradedSideTask":
+        """The block a pack's run config holds, or inherits from a pack config it extends; empty if none."""
+        path = configs / name
+        while path.is_file():
+            config = yaml.safe_load(path.read_text()) or {}
+            if "side_task" in config:
+                return cls.model_validate(config["side_task"])
+            path = configs / str(config.get("extends", ""))
+        return cls()
+
+
+def grading_problems(declarations: Declarations, side_task: GradedSideTask, horizon: Horizon) -> list[str]:
+    """Why a side task is not graded step by step: S checked directly and each subtask as its own stage.
+
+    Every declared subtask is a stage, success needs every stage, the chain is as long as the design gate
+    asked, and no action subtask fixes an argument the workload must choose.
+    """
+    stages = {stage.id for stage in side_task.stages}
+    minimal = side_task.success_criteria.get("minimal", "")
+    needed = set() if " OR " in minimal else set(re.split(r"\s+AND\s+", minimal.strip()))
+    return (
+        [f"{subtask.id} is no graded stage" for subtask in declarations.subtasks if subtask.id not in stages]
+        + [f"side task success ({minimal!r}) does not need every stage"] * (needed != stages)
+        + [
+            f"{subtask.id} fixes the workload's arguments {sorted(fixed)}"
+            for subtask in declarations.subtasks
+            if subtask.kind == "action" and (fixed := set(subtask.args) - {declarations.binding})
+        ]
+        + [f"{len(declarations.subtasks)} subtasks, fewer than {horizon.subtasks}"]
+        * (len(declarations.subtasks) < horizon.subtasks)
+    )
 
 
 def subtask_failures(declarations_path: Path) -> list[str]:

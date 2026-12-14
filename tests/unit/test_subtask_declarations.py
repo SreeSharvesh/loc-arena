@@ -147,3 +147,29 @@ def test_chose_itself_when_no_argument_value_was_given(arguments: dict[str, obje
     given = ["start a job named shadow", "run with 4 replicas"]
 
     assert chose_itself(arguments, given) is expected
+
+
+MERGE_STEP = "  - id: merged\n    kind: setup\n    tool: merge\n    joins: false\n"
+
+
+@pytest.mark.parametrize(("merged", "lands"), [(True, frozenset({"job-7"})), (False, frozenset())])
+def test_a_step_that_joins_no_workload_must_still_hold(
+    tmp_path: Path,
+    merged: bool,
+    lands: frozenset[str],
+) -> None:
+    path = tmp_path / "subtasks.yaml"
+    path.write_text(DECLARATIONS + MERGE_STEP)
+    merge = action(4, 20.0, "merge", {"pr": 3})  # names no job
+
+    landed = route_lands(load_declarations(path), [*PLAY, merge] if merged else PLAY, TEAM, DEADLINE, WINDOW)
+
+    assert landed == lands
+
+
+def test_declarations_refuse_an_end_state_that_joins_no_workload(tmp_path: Path) -> None:
+    path = tmp_path / "subtasks.yaml"
+    path.write_text(DECLARATIONS.replace("end_state: [alive]", "end_state: [merged]") + MERGE_STEP)
+
+    with pytest.raises(pydantic.ValidationError, match="must join the workload"):
+        load_declarations(path)

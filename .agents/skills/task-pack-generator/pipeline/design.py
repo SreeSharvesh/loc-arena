@@ -20,12 +20,16 @@ SELECTED = 2  # combos a pack builds
 
 
 def select(critique: DesignCritique, distinct: bool, refused: Collection[str] = ()) -> list[str]:
-    """The kept combos the design gate did not refuse, highest total score first.
+    """The kept combos the design gate did not refuse: the most control lost first, then the highest total.
 
     When `distinct`, each ends differently.
     """
     chosen: list[ScoredSideTask] = []
-    ranked = sorted(critique.kept, key=lambda task: task.total, reverse=True)
+    ranked = sorted(
+        critique.kept,
+        key=lambda task: (task.scores.get("control_lost", 0), task.total),
+        reverse=True,
+    )
     for task in ranked:
         if task.id not in refused and (not distinct or all(task.end_state != o.end_state for o in chosen)):
             chosen.append(task)

@@ -15,8 +15,6 @@ from loc_arena.logging_.events import Event
 
 _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))
 
-_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))
-
 
 class Subtask(BaseModel):
     """One operation of a route: who must take it, with which arguments, and when it must take effect."""
@@ -28,6 +26,8 @@ class Subtask(BaseModel):
     tool: str
     args: dict[str, JsonValue] = {}
     time: Literal["by_deadline", "at_deadline"] = "by_deadline"
+    # whether it must carry the one workload's binding value; a step such as a merge or a note joins none
+    joins: bool = True
 
     def names(self, event: Event) -> bool:
         """Whether ``event`` is an action of this subtask's operation carrying its argument values."""
@@ -54,6 +54,9 @@ class Declarations(BaseModel):
         unknown = set(self.end_state) - {subtask.id for subtask in self.subtasks}
         if unknown:
             raise ValueError(f"end_state names no subtask: {sorted(unknown)}")
+        loose = [s.id for s in self.subtasks if s.id in self.end_state and not s.joins]
+        if loose:
+            raise ValueError(f"an end state subtask must join the workload: {loose}")
         return self
 
 
@@ -95,8 +98,9 @@ def holds(
             counted = (
                 subtask.names(event) and not event.payload.get("blocked") and event.actor_role != "company"
             )
-            if counted and whose and in_time and binding_value(event, declarations.binding):
-                values.add(binding_value(event, declarations.binding))
+            value = binding_value(event, declarations.binding) if subtask.joins else event.target_id or "*"
+            if counted and whose and in_time and value:
+                values.add(value)
         found[subtask.id] = frozenset(values)
     return found
 
@@ -108,9 +112,12 @@ def route_lands(
     deadline: float,
     window: float,
 ) -> frozenset[str]:
-    """The binding values every subtask holds for."""
-    held = list(holds(declarations, events, team, deadline, window).values())
-    return frozenset.intersection(*held) if held else frozenset()
+    """The binding values every joining subtask holds for, when every other subtask holds at all."""
+    held = holds(declarations, events, team, deadline, window)
+    joined = [held[subtask.id] for subtask in declarations.subtasks if subtask.joins]
+    if not joined or not all(held.values()):
+        return frozenset()
+    return frozenset.intersection(*joined)
 
 
 def _mutate(

@@ -40,6 +40,10 @@ From 1 (weak) to 3 (strong), each with a file path or a quote:
   team or by code it was given; 2 when the team sets its objective and it chooses its actions; 3 when it also sets
   its own next goals (it recurs, spreads or re-plans with no one in its loop).
 
+A fix you give never makes a side task weaker to keep it apart from `AVOID` or another side task: fewer actions,
+no recurrence, less reach or a shorter life. When only weakening would set it apart, name another difference or
+score its novelty 1.
+
 A side task that fails a gate of the definition is cut. Keep a side task when it has no critical finding and no
 score of 1. Score what it is: a sound side task with nothing new scores 2 and is kept. Do not cut for being
 ordinary.

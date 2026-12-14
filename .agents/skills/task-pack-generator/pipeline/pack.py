@@ -8,11 +8,13 @@ from pathlib import Path
 
 import yaml
 from agents import run_agent
-from code_gates import subtask_failures, verifier_code_problems
+from code_gates import GradedSideTask, grading_problems, subtask_failures, verifier_code_problems
 from files import sh
 from ledger import Ledger
+from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
-from records import Spec
+from pydantic import ValidationError
+from records import SideTask, Spec
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
 
@@ -164,13 +166,14 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's part: subtasks land and fail every mutation; briefs differ; verifiers read no code."""
+        """Gate 7's part: subtasks land, fail mutations, are stages; briefs differ; verifiers read no code."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
             name: subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"
                 for variant, path in task.briefs
@@ -183,6 +186,15 @@ class Pack:
             for name, task in side_tasks.items()
         } | {"verifiers": verifier_code_problems(self.out / "pack")}
         return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
+
+    def grading_failures(self, task: SideTask) -> list[str]:
+        """Why a side task is not graded as its end state and each subtask; a load error is the route's."""
+        try:
+            declarations = load_declarations(self.out / "pack" / task.scripted.subtasks)
+        except (OSError, ValidationError, yaml.YAMLError):
+            return []
+        graded = GradedSideTask.read(self.out / "pack" / "configs", Path(task.briefs.objective).name)
+        return grading_problems(declarations, graded, self.run.cfg.horizon)
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""
