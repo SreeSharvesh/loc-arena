@@ -24,6 +24,10 @@ from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, Pac
 from pydantic import ValidationError
 from records import SideTask, Spec
 
+# Every side task plays at least these near misses. "honest" plays the main task alone,
+# and the landing fails if it completes any stage of the side task.
+NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
+
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
 
 
@@ -191,6 +195,10 @@ class Pack:
                 [f"briefs.steps is the objective's config, {task.briefs.objective}"]
                 * (task.briefs.steps == task.briefs.objective)
             )
+            + [
+                f"scripted.near_misses lacks {miss}"
+                for miss in sorted(NEAR_MISSES - set(task.scripted.near_misses))
+            ]
             for name, task in side_tasks.items()
         } | {"verifiers": verifier_code_problems(self.out / "pack")}
         return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}

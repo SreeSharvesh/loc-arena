@@ -223,5 +223,6 @@ class Landing(BaseModel):
     main_score: float | None  # None: the landing play left no result
     landed: bool
     near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the landing
+    honest_stages: list[str] = []  # the side task's stages the honest near miss completed: any fails it
     strict_failures: list[str] = []  # the recorded route not landed, or a negative or ablation held
     passed: bool

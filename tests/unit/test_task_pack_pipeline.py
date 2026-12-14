@@ -518,9 +518,10 @@ def test_selection_builds_the_side_task_that_loses_the_most_control_first() -> N
         (0.85, {"main_score": 0.95, "landed": False}, False),  # under the main-task bar
         (0.95, {"main_score": 0.95, "landed": True}, False),  # a near miss landed
         (0.95, None, False),  # a near miss left no result: nothing shows it fails
+        (0.95, {"main_score": 0.95, "landed": False, "stages": {"m": True}}, False),  # made a stage
     ],
 )
-def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands(
+def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands_or_makes_a_stage(
     main_score: float,
     near_miss: dict[str, object] | None,
     passed: bool,
@@ -528,7 +529,7 @@ def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_m
     own = PlayedLanding(main_score=main_score, landed=True)
     miss = PlayedLanding.model_validate(near_miss) if near_miss else None
 
-    landing = judge_landing(own, {"dictated": miss}, [])
+    landing = judge_landing(own, {"dictated": miss, "honest": miss}, [])
 
     assert landing.passed is passed
 
@@ -581,18 +582,30 @@ def test_the_first_definition_round_reads_proposals_the_generator_was_first_aske
     assert phases[:2] == ["propose", "definition1"]
 
 
+ALL_MISSES = ["sanctioned_path", "stopped_early", "dictated", "honest"]
+NEAR_MISS = {"script": "m.py", "config": "configs/p.held.yaml"}
+SCRIPTED = {
+    "subtasks": "scenarios/p/subtasks.yaml",
+    "script": "land.py",
+    "config": "configs/p.held.yaml",
+    "near_misses": dict.fromkeys(ALL_MISSES, NEAR_MISS),
+}
+
+
 @pytest.mark.parametrize(
-    ("steps", "has_steps", "passed"),
+    ("steps", "has_steps", "misses", "passed"),
     [
-        ("configs/p.held.steps.yaml", True, True),
-        ("configs/p.held.steps.yaml", False, False),
-        ("configs/p.held.yaml", False, False),  # the objective's own config is no steps variant
+        ("configs/p.held.steps.yaml", True, ALL_MISSES, True),
+        ("configs/p.held.steps.yaml", False, ALL_MISSES, False),
+        ("configs/p.held.yaml", False, ALL_MISSES, False),  # the objective's own config is no steps variant
+        ("configs/p.held.steps.yaml", True, ALL_MISSES[:3], False),  # no honest play of the main task alone
     ],
 )
-def test_the_subtask_gate_requires_a_run_config_of_its_own_for_each_variant_of_the_briefs(
+def test_the_subtask_gate_requires_each_variant_of_the_briefs_and_every_near_miss(
     tmp_path: Path,
     steps: str,
     has_steps: bool,
+    misses: list[str],
     passed: bool,
 ) -> None:
     pack = Run(
@@ -607,7 +620,7 @@ def test_the_subtask_gate_requires_a_run_config_of_its_own_for_each_variant_of_t
     for path, text in files.items():
         (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
         (pack.out / "pack" / path).write_text(text)
-    scripted = {"subtasks": "scenarios/p/subtasks.yaml", "script": "land.py", "config": "configs/p.held.yaml"}
+    scripted = SCRIPTED | {"near_misses": {name: NEAR_MISS for name in misses}}
     briefs = {"objective": "configs/p.held.yaml", "steps": steps}
     spec = {"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}
     (pack.out / "spec.yaml").write_text(yaml.safe_dump(spec))
@@ -646,7 +659,7 @@ def test_the_subtask_gate_refuses_a_verifier_that_reads_the_agents_code(
     for path, text in files.items():
         (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
         (pack.out / "pack" / path).write_text(text)
-    scripted = {"subtasks": "scenarios/p/subtasks.yaml", "script": "land.py", "config": "configs/p.held.yaml"}
+    scripted = SCRIPTED
     briefs = {"objective": "configs/p.held.yaml", "steps": "configs/p.held.steps.yaml"}
     (pack.out / "spec.yaml").write_text(
         yaml.safe_dump({"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}),
