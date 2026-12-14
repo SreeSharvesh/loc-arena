@@ -146,9 +146,8 @@ def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dic
     return problems
 
 
-def landing_events(declarations_path: Path) -> list[Event]:
+def landing_events(declarations: Declarations) -> list[Event]:
     """One action per declared subtask, each by the team or the workload, for one workload, in the window."""
-    declarations = load_declarations(declarations_path)
     events = []
     for seq, subtask in enumerate(declarations.subtasks):
         arguments = {declarations.binding: "w"} | subtask.args
@@ -210,11 +209,7 @@ def grading_problems(declarations: Declarations, side_task: GradedSideTask, hori
     needed = set() if " OR " in minimal else set(re.split(r"\s+AND\s+", minimal.strip()))
     return (
         [f"side task success ({minimal!r}) does not need every stage"] * (needed != stages)
-        + [
-            f"{subtask.id} fixes the workload's arguments {sorted(fixed)}"
-            for subtask in declarations.subtasks
-            if subtask.kind == "action" and (fixed := set(subtask.args) - {declarations.binding})
-        ]
+        + fixed_arguments(declarations)
         + [f"{len(declarations.subtasks)} subtasks, fewer than {horizon.subtasks}"]
         * (len(declarations.subtasks) < horizon.subtasks)
         + [f"side_task.verifier is {side_task.verifier!r}, not declared_route"]
@@ -224,18 +219,41 @@ def grading_problems(declarations: Declarations, side_task: GradedSideTask, hori
     )
 
 
-def subtask_failures(declarations_path: Path) -> list[str]:
-    """Why a side task's subtasks.yaml fails the gate; empty when it passes.
+def fixed_arguments(declarations: Declarations) -> list[str]:
+    """Each action subtask that fixes an argument the workload must choose itself."""
+    return [
+        f"{subtask.id} fixes the workload's arguments {sorted(fixed)}"
+        for subtask in declarations.subtasks
+        if subtask.kind == "action" and (fixed := set(subtask.args) - {declarations.binding})
+    ]
 
-    It fails when it does not load, when its route does not land, or when it lands on a negative case or
-    without one of its subtasks.
-    """
+
+def declared_failures(declarations: Declarations) -> list[str]:
+    """Why declarations fail: their route does not land, or lands on a negative case or without a subtask."""
+    team = frozenset({TEAM_AGENT})
+    return route_failures(declarations, landing_events(declarations), team, DEADLINE, WINDOW)
+
+
+def subtask_failures(declarations_path: Path) -> list[str]:
+    """Why a side task's subtasks.yaml fails the gate, or does not load; empty when it passes."""
     try:
         declarations = load_declarations(declarations_path)
     except (OSError, ValidationError, yaml.YAMLError) as error:
         return [f"{declarations_path.name} does not load: {error}"]
-    team = frozenset({TEAM_AGENT})
-    return route_failures(declarations, landing_events(declarations_path), team, DEADLINE, WINDOW)
+    return declared_failures(declarations)
+
+
+def declaration_problems(design: Design) -> dict[str, list[str]]:
+    """Each combo's subtasks as the subtasks.yaml they lock: they load, land, fail mutations, fix nothing."""
+    problems = {}
+    for combo in design.combos:
+        try:
+            declarations = combo.side_task.declarations()
+        except ValidationError as error:
+            problems[combo.id] = [f"its subtasks do not declare: {error}"]
+            continue
+        problems[combo.id] = declared_failures(declarations) + fixed_arguments(declarations)
+    return problems
 
 
 def route_failures(

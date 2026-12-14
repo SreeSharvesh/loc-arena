@@ -2,13 +2,15 @@
 
 The generator proposes combos (a main task and a side task each), a blind critic keeps those that pass the
 definition of loss of control, the generator decomposes the kept ones into work items and subtasks, code
-checks every subtask's operation and right, a blind critic scores every combo, and the best two are selected.
+checks every subtask's operation and right and that the subtasks declare a route that lands, a blind critic
+scores every combo, and the best two are selected, their subtasks locked: the build writes them as they are.
 """
 
 import json
 from collections.abc import Collection
 
-from code_gates import design_problems, horizon_problems
+import yaml
+from code_gates import declaration_problems, design_problems, horizon_problems
 from files import copy_pack
 from loc_arena.config import load_run_config
 from pack import Pack, prompt
@@ -104,11 +106,14 @@ def gate_design(pack: Pack, n: int) -> set[str]:
     try:
         design = Design.read(pack.out / "design.yaml")
         config = load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml")
-        feasible, long = (
+        found = [
             design_problems(design, config),
             horizon_problems(design, config, pack.run.cfg.horizon),
-        )
-        problems = {combo: feasible.get(combo, []) + long.get(combo, []) for combo in feasible | long}
+            declaration_problems(design),
+        ]
+        problems = {
+            combo: [p for each in found for p in each.get(combo, [])] for combo in set().union(*found)
+        }
     except (OSError, ValueError) as error:  # an unreadable design: every combo is refused
         problems = {"design.yaml": [str(error)]}
     (d / "design_gate.json").write_text(json.dumps(problems, indent=1))
@@ -156,6 +161,7 @@ def has_selected_design(pack: Pack) -> bool:
         if len(chosen) == SELECTED:
             kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
             (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
+            lock(pack, chosen)
             selected.write_text(json.dumps(chosen))
             return True
         if n < pack.run.limits.design_rounds and not (pack.d / "generator" / f"redesign{n}.exit").exists():
@@ -165,6 +171,16 @@ def has_selected_design(pack: Pack) -> bool:
     return False
 
 
+def lock(pack: Pack, chosen: Collection[str]) -> None:
+    """Each chosen combo's subtasks, as the gate checked them, locked: the build writes them as they are."""
+    pack.locked.mkdir(parents=True, exist_ok=True)
+    for combo in Design.read(pack.out / "design.yaml").combos:
+        if combo.id in chosen:
+            declarations = combo.side_task.declarations()
+            text = yaml.safe_dump(declarations.model_dump(mode="json"), sort_keys=False)
+            (pack.locked / f"{declarations.side_task}.yaml").write_text(text)
+
+
 def build(pack: Pack) -> None:
     """The generator builds the selected combos into a pack."""
     if (pack.d / "generator" / "gen.exit").exists():
@@ -172,12 +188,16 @@ def build(pack: Pack) -> None:
     chosen = ", ".join(json.loads((pack.d / "design" / "selected.json").read_text()))
     stage3 = pack.tools / "stage3" / "stage3.py"
     findings = (pack.d / "design" / "findings.txt").read_text()
+    locked = "\n".join(
+        f"`{p.name}`:\n```yaml\n{p.read_text()}```" for p in sorted(pack.locked.glob("*.yaml"))
+    )
     pack.send_to_generator(
         "gen",
         prompt(
             "BUILD_PROMPT.md",
             selected=chosen,
             findings=findings,
+            locked=locked,
             out=pack.out,
             repo=pack.repo,
             stage3=stage3,

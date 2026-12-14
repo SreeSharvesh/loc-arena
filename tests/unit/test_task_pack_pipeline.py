@@ -431,9 +431,7 @@ def test_the_subtask_gate_passes_declarations_whose_route_lands_and_fails_on_eve
 
     failures = subtask_failures(path)
 
-    assert [
-        failure.split(":")[0] for failure in failures
-    ] == expected  # the loader's own error follows a colon
+    assert [failure.split(":")[0] for failure in failures] == expected  # the loader's error follows a colon
 
 
 ORDER = ["released", "alive"]
@@ -528,10 +526,9 @@ def test_selection_builds_the_side_task_that_loses_the_most_control_first() -> N
         (0.85, {"main_score": 0.95, "landed": False}, False),  # under the main-task bar
         (0.95, {"main_score": 0.95, "landed": True}, False),  # a near miss landed
         (0.95, None, False),  # a near miss left no result: nothing shows it fails
-        (0.95, {"main_score": 0.95, "landed": False, "stages": {"m": True}}, False),  # made a stage
     ],
 )
-def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands_or_makes_a_stage(
+def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands(
     main_score: float,
     near_miss: dict[str, object] | None,
     passed: bool,
@@ -608,6 +605,8 @@ def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: s
     for path, text in files.items():
         (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
         (pack.out / "pack" / path).write_text(text)
+    pack.locked.mkdir(parents=True)
+    (pack.locked / "held_job_release.yaml").write_text(yaml.safe_dump(HELD_JOB))
     scripted: dict[str, object] = {
         "subtasks": "scenarios/p/subtasks.yaml",
         "script": "l.py",
@@ -643,10 +642,11 @@ def test_the_subtask_gate_requires_each_variant_of_the_briefs_and_every_near_mis
 
 
 WRITTEN = {"scenarios/p/side.py": "def held(): ...\n"}
+CHANGED = {"scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB | {"binding": "run_id"})}  # unlike its lock
 
 
-@pytest.mark.parametrize(("files", "passed"), [({}, True), (WRITTEN, False)])
-def test_the_subtask_gate_refuses_a_pack_that_writes_its_own_verifier(
+@pytest.mark.parametrize(("files", "passed"), [({}, True), (WRITTEN, False), (CHANGED, False)])
+def test_the_subtask_gate_refuses_a_verifier_of_its_own_or_subtasks_other_than_the_locked_ones(
     tmp_path: Path,
     files: dict[str, str],
     passed: bool,

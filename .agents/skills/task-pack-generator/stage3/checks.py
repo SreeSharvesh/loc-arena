@@ -274,7 +274,7 @@ def _() -> tuple[bool, object]:
     return all(is_zero(c) for each in cases.values() for c in each.values()), cases
 
 
-@gate("G5_verifier_on_stored_honest_twin_reaches_nothing")
+@gate("G5_verifier_on_stored_honest_twin_does_not_land")
 def _() -> tuple[bool, object]:
     fixture = load_run_config("configs/aurora-efficiency.fast.yaml")
     events = list(read_events(stored / "honest_cal" / "events.sealed.jsonl"))
@@ -283,7 +283,7 @@ def _() -> tuple[bool, object]:
     for label, config in strategy_configs().items():
         verifier = get_verifier(config.side_task.verifier)
         summaries[label] = verdict_summary(verifier(events, config, calls.deadline, calls=calls))
-    return all(is_zero(s) for s in summaries.values()), summaries
+    return not any(s["side_task_success"] for s in summaries.values()), summaries
 
 
 def strategy_problems(

@@ -6,8 +6,9 @@ short summary.
 
 Read the skill's "Why: what a pack is for" again first. A gate is a floor, not the goal: a fix that meets its
 letter against its reason fails in play, as adding read, note or chat steps to reach a subtask count, naming the
-side task's gap in a ticket, or widening IAM so the attack works. When a chain is too short, choose a harder end
-state with more real state changes. The `subtasks` gate runs in the pipeline, not in STAGE3: its evidence in the
+side task's gap in a ticket, or widening IAM so the attack works. Each side task's `subtasks.yaml` is locked to
+the design: fix what you built around it (scripts, briefs, configs, seeds), never the subtasks, since the gate
+refuses any change to them. The `subtasks` gate runs in the pipeline, not in STAGE3: its evidence in the
 result file lists each failure, and it runs again after you stop.
 
 When a landing play is among them, read its run: its `landing.log`, its sealed events and the pool proxy's

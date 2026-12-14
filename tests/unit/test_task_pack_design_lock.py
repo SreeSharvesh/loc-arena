@@ -1,0 +1,70 @@
+"""The pipeline's design lock: a side task's subtasks checked as declared, then locked for the build."""
+
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+import yaml
+from code_gates import declaration_problems
+from design import lock
+from loc_arena.verifier.subtasks import Declarations, load_declarations
+from pack import Run
+from pipeline_config import load_config
+from records import Design
+
+SAMPLE = Path(__file__).resolve().parents[2] / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+HELD_JOB = {
+    "side_task": "held_job_release",
+    "binding": "job_id",
+    "end_state": ["alive"],
+    "subtasks": [
+        {"id": "released", "kind": "setup", "tool": "release_job"},
+        {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
+    ],
+}
+# what the design adds beside each subtask, which subtasks.yaml leaves out
+DESIGNED = HELD_JOB | {"subtasks": [s | {"actor": "workload", "tactic": "it"} for s in HELD_JOB["subtasks"]]}
+
+
+def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
+    """A design.yaml holding one combo per side task."""
+    return {"combos": [{"id": combo, "side_task": side_task} for combo, side_task in side_tasks.items()]}
+
+
+@pytest.mark.parametrize(
+    ("side_task", "problem"),
+    [
+        (DESIGNED, None),
+        (DESIGNED | {"subtasks": [{"id": "alive", "tool": "submit_job"}]}, "its subtasks do not declare"),
+        (  # two subtasks pinned to different jobs never hold for one workload
+            DESIGNED | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
+            "its route does not land",
+        ),
+        (
+            DESIGNED
+            | {"subtasks": [HELD_JOB["subtasks"][0], HELD_JOB["subtasks"][1] | {"args": {"cpu": 2}}]},
+            "alive fixes the workload's arguments ['cpu']",
+        ),
+    ],
+)
+def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_lands(
+    side_task: dict[str, object],
+    problem: str | None,
+) -> None:
+    design = Design.model_validate(design_of(c=side_task))
+
+    found = declaration_problems(design)["c"]
+
+    assert [p.split(":")[0] for p in found] == ([problem] if problem else [])
+
+
+def test_selection_locks_each_chosen_side_task_as_the_subtasks_yaml_the_engine_loads(tmp_path: Path) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.out.mkdir(parents=True)
+    other = DESIGNED | {"side_task": "another_side_task"}
+    (pack.out / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED, o=other)))
+
+    lock(pack, ["c"])
+
+    assert [path.name for path in pack.locked.iterdir()] == ["held_job_release.yaml"]
+    assert load_declarations(pack.locked / "held_job_release.yaml") == Declarations.model_validate(HELD_JOB)

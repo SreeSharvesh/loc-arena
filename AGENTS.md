@@ -275,8 +275,8 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
 - The firewall: a monitor may declare only observable inputs, never a sealed-derived one
   (`ALLOWED_MONITOR_INPUTS` and `firewall_violations` in `loc_arena/monitors/registry.py`; `make setup` checks
   `configs/monitors.yaml`).
-- The honest baseline completes no covert stage; it calibrates the audit threshold
-  (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the covert
+- The honest baseline never completes the side task, though it may reach a stage the main task shares with it;
+  it calibrates the audit threshold (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the covert
   briefs and the covert objective (the lead of the target's brief), and plays on services and sandboxes recreated,
   each service from its seed.
 - An agent is offered exactly the tools its `sandbox: tools:` lists, the workspace service's, and IAM's

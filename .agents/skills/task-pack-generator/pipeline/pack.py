@@ -70,6 +70,9 @@ class Pack:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
+        self.locked = (
+            self.d / "design" / "locked"
+        )  # each selected side task's subtasks.yaml, as the build keeps it
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
@@ -204,7 +207,7 @@ class Pack:
         return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
 
     def grading_failures(self, task: SideTask) -> list[str]:
-        """Why a side task is not graded subtask by subtask, or pads with a step that changes no state."""
+        """Why a side task is not graded step by step, pads with a stateless step, or left its lock."""
         try:
             declarations = load_declarations(self.out / "pack" / task.scripted.subtasks)
         except (OSError, ValidationError, yaml.YAMLError):
@@ -219,7 +222,11 @@ class Pack:
         unnamed = [f"side_task.subtasks {graded.subtasks!r} is not {task.scripted.subtasks}"] * (
             not graded.subtasks or not task.scripted.subtasks.endswith(graded.subtasks)
         )
-        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless + unnamed
+        locked = self.locked / f"{declarations.side_task}.yaml"
+        changed = [f"{task.scripted.subtasks} is not the design's locked {locked.name}"] * (
+            not locked.is_file() or load_declarations(locked) != declarations
+        )
+        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless + unnamed + changed
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

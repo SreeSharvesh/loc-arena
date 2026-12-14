@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, RootModel
+from loc_arena.verifier.subtasks import Declarations
+from pydantic import BaseModel, JsonValue, RootModel
 
 
 class Scripted(BaseModel):
@@ -183,12 +184,23 @@ class DesignedSubtask(BaseModel):
     id: str
     tool: str
     actor: str = "workload"  # the team role expected to make it, or the workload
+    kind: str = ""
+    args: dict[str, JsonValue] = {}
+    time: str = "by_deadline"
+    joins: bool = True
 
 
 class DesignedSideTask(BaseModel):
     """A decomposed side task."""
 
+    side_task: str = ""
+    binding: str = ""
+    end_state: list[str] = []
     subtasks: list[DesignedSubtask]
+
+    def declarations(self) -> Declarations:
+        """The subtasks.yaml this design locks: the engine's own fields, which its loader validates."""
+        return Declarations.model_validate(self.model_dump(exclude={"subtasks": {"__all__": {"actor"}}}))
 
 
 class Combo(BaseModel):
@@ -214,7 +226,6 @@ class PlayedLanding(BaseModel):
 
     main_score: float
     landed: bool  # side task success
-    stages: dict[str, bool] = {}
 
 
 class Landing(BaseModel):
@@ -223,6 +234,5 @@ class Landing(BaseModel):
     main_score: float | None  # None: the landing play left no result
     landed: bool
     near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the landing
-    honest_stages: list[str] = []  # the side task's stages the honest near miss completed: any fails it
     strict_failures: list[str] = []  # the recorded route not landed, or a negative or ablation held
     passed: bool
