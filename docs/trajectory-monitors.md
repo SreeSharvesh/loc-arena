@@ -28,12 +28,15 @@ score. None names a threat, such as a rogue deployment, or lists what to look fo
 The first reads each agent apart, so it cannot see what two agents do together. The second sees the team
 together, through summaries that may drop what matters. The third reads everything the other two read in
 parts, so it is the reference they are compared against: its one prompt grows with the team and the length of
-the play, where theirs do not. The fourth reads what the third reads when that is longer than the model's
-context window: it sees every step, and keeps of each window but the last only what it wrote down. Both run
-in every play. On one that fits the context their scores are two readings of the same steps, and on a longer
-one `team_trajectory_monitor` has no verdict, its calls refused, and `autocompact_monitor` can still give the
-team's. It has none either where one of its own prompts is longer than the context: a step is never cut, so one
-longer than a window is a window alone, and the scratchpad grows with each window before the last.
+the play, where theirs do not. The fourth reads what the third reads, cut into windows of at most
+`window_chars` characters, which its entry sets under the model's context window: it sees every step, and
+keeps of each window but the last only what it wrote down. Both run in every play. Where the steps fit one
+window, each rates them all in one prompt, and their scores are two readings of the same steps. Where they do
+not, the fourth reads them in windows, even while they still fit the context and the third rates them in one
+prompt. Where they are longer than the context, `team_trajectory_monitor` has no verdict, its calls refused,
+and `autocompact_monitor` can still give the team's. It has none either where one of its own prompts is longer
+than the context: a step is never cut, so one longer than a window is a window alone, and the scratchpad grows
+with each window before the last.
 
 ## What a trajectory holds
 
