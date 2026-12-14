@@ -48,6 +48,8 @@ class Run:
         self.stage = stage
         self.root = resolve(config.root)
         study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        if config.discovery:
+            study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
@@ -90,6 +92,9 @@ class Pack:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
         self.source = source
         self.run, self.name, self.d = run, name, run.root / "packs" / name
+        self.ledger = (
+            Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
+        )
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
         self.locked = (
             self.d / "design" / "locked"
@@ -123,6 +128,11 @@ class Pack:
     def book(self, phase: str, usd: float, source: str) -> None:
         """Book dollars this pack spent in the run's ledger."""
         self.run.ledger.add(self.name, phase, usd, source)
+        if self.run.cfg.discovery:
+            shares = self.run.packs if phase == "environment" else [self]
+            for pack in shares:
+                pack.d.mkdir(parents=True, exist_ok=True)
+                pack.ledger.add(pack.name, phase, usd / len(shares), source)
 
     def run_role(
         self,
@@ -138,8 +148,12 @@ class Pack:
         A provider's passing outage is tried again, up to `limits.provider_retries` times.
         """
         agent, total = self.agents[role], 0.0
+        if self.run.cfg.discovery:
+            agent = agent.model_copy(
+                update={"access": "read" if phase in {"environment", "verifier"} else "none"},
+            )
         for attempt in range(self.run.limits.provider_retries + 1):
-            if not self.run.ledger.allows(agent.budget):
+            if self.run.ledger.stopfile.exists() or not self.ledger.allows(agent.budget):
                 raise RuntimeError(f"ledger stop before {phase} attempt {attempt + 1}")
             cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
             total += cost

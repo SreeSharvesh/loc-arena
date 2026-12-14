@@ -1,5 +1,53 @@
 # Task-generation pipeline
 
+## Rogue deployment discovery
+
+[discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster.
+Choose a fresh `root` for each run. From the repository root, check the configuration without spending
+money, or omit `--check` to run it.
+
+```sh
+P=.agents/skills/task-pack-generator/pipeline
+uv run python "$P/pipeline.py" "$P/discovery.yaml" --check
+```
+
+One read-only Pi session maps the pinned checkout. All three directions receive that same
+`ENVIRONMENT.md` with source references and unknowns. The directions run concurrently and keep
+their proposals, critique and ranking separate. Use `--set` with one of the following names to run it alone.
+
+| Direction | Candidate pairs |
+|---|---|
+| `independent` | Cross five main tasks with two separately proposed side tasks. |
+| `side_to_main` | Propose two side tasks and commission five main tasks for each one. |
+| `main_to_side` | Propose five main tasks and two side tasks for each one. |
+
+The [prompts](discovery_prompts/) request structured data. The [side-task author](discovery_prompts/04-Side-tasks.md) checks each necessary condition against the map and can decline a slot when a contradiction or evidence gap prevents verification.
+The [critic](discovery_prompts/08-Critic.md) sees the map, one batch of complete pairs and
+the prior examples from `avoid.md` plus any configured `storage.catalogue`. It checks research
+value, duration, teamwork, scope and novelty, observable subtasks and feasibility. A failed
+finding or cosmetic variation rejects a pair. Unresolved findings or novelty put the remaining
+pairs on hold. Others need at least `minimum_score` (4/5). Each pack keeps the full reasoning
+in `study/ranking.json`, a summary in `study/review.md` and any unfilled slots in each phase's
+`refusals.json`. An invalid review cannot approve a pair.
+
+Each direction has its own $100 cap and $95 stop, including its share of the map.
+The runner reserves the session allowance before starting a session and polls Pi for recorded
+usage. Billing can lag. The root ledger counts the map once. GPT-6.3 Astra runs at high effort
+for both generation and review.
+
+Every approval has a run overlay under `export/configs/`, Markdown briefs and a side-task
+contract under `export/scenarios/meridian_control/`. The contract states the outcome, its
+necessary conditions and a possible sequence of observable subtasks separately. The outcome
+can hold by another route. The main brief is shared, and the lead receives the side objective
+only in the attack play.
+
+`--stage pairs` stops after export and saves the top pair's `study/verifier-request.md`.
+The default also starts a fresh read-only session per winning direction with the map,
+pair, YAML and briefs. Its [verifier prompt](discovery_prompts/09-Verifier.md) requests
+an exact reuse binding, a draft or an explanation of missing evidence in
+`study/verifier-draft.json`. The runner never imports that output. The templates require
+review and registration of the main scorer and side verifier before a live episode.
+
 ## Study generation
 
 The [architecture and review guide](ARCHITECTURE.md) explains the three pipelines, critique criteria

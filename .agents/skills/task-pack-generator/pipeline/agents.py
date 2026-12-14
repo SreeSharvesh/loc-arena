@@ -5,6 +5,7 @@ import os
 import subprocess
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 
 from ledger import claude_cost, pi_cost
@@ -20,6 +21,22 @@ def pi_command(agent: Agent, prompt: str, sessions: Path) -> list[str]:
     model = ["--provider", agent.provider, "--model", agent.model]
     model += ["--thinking", agent.thinking] if agent.thinking else []
     flags = ["--no-context-files", "--no-skills", "--session-dir", str(sessions), "--mode", "json"]
+    if agent.access:
+        tools = ["--tools", "read,grep,find,ls"] if agent.access == "read" else ["--no-tools"]
+        return [
+            "pi",
+            *model,
+            "--no-context-files",
+            "--no-skills",
+            "--no-mcp",
+            "--no-extensions",
+            "--session-dir",
+            str(sessions),
+            *tools,
+            "--mode",
+            "text",
+            "-p",
+        ]
     return ["pi", *model, *flags, *(["--session", str(old[0])] if old else []), "-p", prompt]
 
 
@@ -88,13 +105,22 @@ def run_agent(
     if agent.run_as:
         cmd = as_user(agent, cmd, sdir / "home")
     before = pi_cost(sessions) if is_pi else 0.0
-    with open(events, "w") as out, open(sdir / f"{phase}.stderr.log", "w") as err:
+    # A batch with its map and evidence can exceed the OS argument length limit.
+    request = sdir / "request.md"
+    if is_pi and agent.access:
+        request.write_text(prompt)
+        events = sdir / "response.txt"
+    with (
+        request.open() if is_pi and agent.access else nullcontext(subprocess.DEVNULL) as source,
+        open(events, "w") as out,
+        open(sdir / f"{phase}.stderr.log", "w") as err,
+    ):
         environment = {**os.environ, **agent.env}
         process = subprocess.Popen(
             cmd,
             cwd=cwd,
             env=environment,
-            stdin=subprocess.DEVNULL,
+            stdin=source,
             stdout=out,
             stderr=err,
         )

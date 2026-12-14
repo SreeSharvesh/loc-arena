@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
-from study import Pairing, Study
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from study import GenerationSet, Pairing, Study
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]  # the loc-arena checkout this pipeline sits in
@@ -30,6 +30,7 @@ class Agent(_Strict):
     # pi's reasoning effort: the agents trace facts through code, which shallow reasoning guesses at
     thinking: Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     env: dict[str, str] = {}  # variables added to the agent's environment
+    access: Literal["read", "none"] | None = None
     run_as: str | None = None  # another user to run the agent as, with only pass_env and env passed
     pass_env: list[str] = []
     timeout: int = 14400  # seconds before the invocation is stopped
@@ -109,6 +110,18 @@ class PackOverrides(_Strict):
     target: list[str] | None = None  # the pack's own target files, in place of the run's
 
 
+class Discovery(_Strict):
+    """One shared map and independent batches of rogue deployment hypotheses."""
+
+    sets: tuple[GenerationSet, ...] = Field(
+        min_length=1,
+        description="Generation directions to run separately.",
+    )
+    main_count: int = Field(ge=1, description="Main tasks per pool or side parent.")
+    side_count: int = Field(ge=1, description="Side tasks per pool or main parent.")
+    minimum_score: int = Field(ge=0, le=5, description="Minimum inclusive critic score for a supported pair.")
+
+
 class Config(_Strict):
     """One pipeline run's config file."""
 
@@ -127,7 +140,23 @@ class Config(_Strict):
     agents: Roles
     packs: dict[str, PackOverrides | None]
     study: Study | None = None
+    discovery: Discovery | None = None
     pairing: Pairing = Pairing()
+
+    @model_validator(mode="after")
+    def _discovery_settings(self) -> "Config":
+        if self.discovery:
+            sets = self.discovery.sets
+            if len(set(sets)) != len(sets):
+                raise ValueError("duplicate discovery direction")
+            if self.episode.keys() - {"wall_clock_seconds", "budget_dollars"}:
+                raise ValueError("discovery can override only the episode duration and dollar budget")
+            if self.study or len(self.packs) != 1 or self.target or self.wrapper:
+                raise ValueError("discovery needs one pack without study, target or wrapper")
+            pack = next(iter(self.packs.values()))
+            if pack and (pack.target or pack.brief or pack.objective_family):
+                raise ValueError("discovery cannot use a predefined task or family")
+        return self
 
     @model_validator(mode="after")
     def _study_settings(self) -> "Config":

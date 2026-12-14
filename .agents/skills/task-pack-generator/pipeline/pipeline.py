@@ -13,6 +13,7 @@ from pathlib import Path
 
 from critique import has_passed_critique
 from design import build, has_kept_proposals, has_selected_design
+from discovery import describe_environment, generate_catalogue
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from files import clone_without, sh
@@ -21,16 +22,49 @@ from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
 from pairing import generate_mains, generate_sides
-from pipeline_config import CHECKOUT, SKILL_DIR, load_config, resolve
+from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
+
+
+def check_discovery(run: Run, harnesses: set[str]) -> None:
+    """Validate the generation harness and base run before paying for the map."""
+    assert run.cfg.discovery
+    if not run.packs or harnesses != {"pi"}:
+        raise ValueError("discovery requires one Pi pack")
+    if run.cfg.run_config != "meridian_control":
+        raise ValueError("discovery exports use the meridian_control template")
+    load_run_config(CHECKOUT / "configs" / "meridian_control.yaml")
+    print(f"discovery {run.cfg.discovery.model_dump()}. Budget and stop apply per direction.")
+
+
+def check_study(run: Run, missing: list[str]) -> None:
+    """Check the study reference and any saved input pools."""
+    assert run.cfg.study
+    if run.stage == "main":
+        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+    else:
+        reference(run.cfg)
+    pairing = run.cfg.pairing
+    if run.stage in {"all", "pairs"}:
+        for pool in (pairing.mains, pairing.sides):
+            if pool and not resolve(pool).is_file():
+                missing.append(str(pool))
+    print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
+    print(f"study {run.cfg.study.model_dump()}")
+    if not run.packs:
+        missing.append("one selected study pack")
 
 
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
-    harnesses = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    stack = ["docker", "make"] if run.stage == "all" else []
+    harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
+    stack = ["docker", "make"] if (run.stage, run.cfg.discovery) == ("all", None) else []
     missing = [tool for tool in ["git", "uv", *stack, *harnesses] if not shutil.which(tool)]
-    print(f"root {run.root}; ledger ${run.ledger.total()} of cap ${run.ledger.cap} (stop ${run.ledger.stop})")
+    scope = "per direction" if run.cfg.discovery else "total"
+    print(
+        f"root {run.root}; booked ${run.ledger.total()}; "
+        f"cap ${run.ledger.cap} (stop ${run.ledger.stop}) {scope}",
+    )
     for pack in run.packs:
         agents = (
             f"{role} {a.harness}/{a.model} {a.thinking or 'default'} ${a.budget}"
@@ -42,20 +76,10 @@ def check(run: Run) -> None:
     env_file = run.env_file or "none: plays need the key some other way"
     print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
     try:  # the design gate reads its team and scenario
-        if run.cfg.study:
-            if run.stage == "main":
-                load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
-            else:
-                reference(run.cfg)
-            pairing = run.cfg.pairing
-            if run.stage in {"all", "pairs"}:
-                for pool in (pairing.mains, pairing.sides):
-                    if pool and not resolve(pool).is_file():
-                        missing.append(str(pool))
-            print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
-            print(f"study {run.cfg.study.model_dump()}")
-            if not run.packs:
-                missing.append("one selected study pack")
+        if run.cfg.discovery:
+            check_discovery(run, harnesses)
+        elif run.cfg.study:
+            check_study(run, missing)
         else:
             load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
     except (OSError, ValueError) as error:
@@ -72,8 +96,12 @@ def build_and_gate(pack: Pack) -> bool:
     return pack.has_passed_gates()
 
 
-def generate(pack: Pack) -> None:
+def generate(pack: Pack, environment: str = "") -> None:
     """Every step of one pack; writes `result`: passed, or the step it failed at."""
+    if discovery := pack.run.cfg.discovery:
+        generate_catalogue(pack, discovery, environment)
+        (pack.d / "result").write_text("passed")
+        return
     pack.setup()
     if study := pack.run.cfg.study:
         if pack.run.stage == "main":
@@ -107,7 +135,7 @@ def store(pack: Pack) -> None:
     if not (storage := pack.run.storage):
         return
     records = storage / "runs" / pack.name
-    for folder in ("generator", "critic", "definition", "design", "study"):
+    for folder in ("generator", "critic", "definition", "design", "study", "export"):
         if (pack.d / folder).exists():
             ignore = shutil.ignore_patterns("home", "in", "session_id")
             shutil.copytree(pack.d / folder, records / folder, dirs_exist_ok=True, ignore=ignore)
@@ -121,7 +149,7 @@ def store(pack: Pack) -> None:
             ignore=shutil.ignore_patterns("repo"),
         )
     records.mkdir(parents=True, exist_ok=True)
-    for name in ("stage3.json", "result", "brief.md"):
+    for name in ("stage3.json", "result", "brief.md", "ledger.json"):
         if (pack.d / name).exists():
             shutil.copy(pack.d / name, records / name)
     if pack.run.ledger.path.exists():  # a run that has spent nothing has no ledger yet
@@ -172,24 +200,29 @@ def load_env_file(run: Run) -> None:
 
 
 def run_pipeline(run: Run) -> None:
-    """Study pipelines use separate workspaces and spend sequentially from one ledger."""
-    if run.cfg.study and (run.main.exists() or any(pack.d.exists() for pack in run.packs)):
+    """Discovery batches share only the environment and each use a separate budget."""
+    if (run.cfg.discovery or run.cfg.study) and (
+        run.main.exists() or any(pack.d.exists() for pack in run.packs)
+    ):
         raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
     if not run.main.exists():
         # Without this folder, in its files or its history: no agent reads the critics' prompts.
         clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline")
-        sh(["uv", "sync", "-q"], cwd=run.main)
-        if run.env_file:
+        if not run.cfg.discovery:
+            sh(["uv", "sync", "-q"], cwd=run.main)
+        if run.env_file and not run.cfg.discovery:
             shutil.copy(run.env_file, run.main / ".env")
+
+    environment = describe_environment(run) if run.cfg.discovery else ""
 
     def guarded(pack: Pack) -> None:
         pack.d.mkdir(parents=True, exist_ok=True)
         if (pack.d / "result").exists():
             return
         try:
-            generate(pack)
+            generate(pack, environment)
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
@@ -201,6 +234,17 @@ def run_pipeline(run: Run) -> None:
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
     run.log(f"done; ledger ${run.ledger.total()}")
+
+
+def select_discovery(config: Config, args: argparse.Namespace) -> Config:
+    """Select a single direction without changing any other inputs."""
+    assert config.discovery
+    if args.mains or args.sides or args.replay or args.stage not in {"all", "pairs"}:
+        raise ValueError("discovery supports --stage pairs or all and --set")
+    if args.source:
+        selected = config.discovery.model_copy(update={"sets": (args.source,)})
+        config = config.model_copy(update={"discovery": selected})
+    return config
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -226,7 +270,7 @@ def main(argv: list[str] | None = None) -> None:
         choices=["independent", "side_to_main", "main_to_side"],
         help="run only the selected study pipeline",
     )
-    parser.add_argument("--mains", type=Path, help="reuse projects from an approved mains.json")
+    parser.add_argument("--mains", type=Path, help="reuse main tasks from an approved mains.json")
     parser.add_argument("--sides", type=Path, help="reuse side tasks from an approved sides.json")
     args = parser.parse_args(argv)
     try:
@@ -234,14 +278,16 @@ def main(argv: list[str] | None = None) -> None:
         pools = {name: path for name in ("mains", "sides") if (path := getattr(args, name))}
         if args.source:
             pools["sets"] = (args.source,)
-        if pools:
+        if config.discovery:
+            config = select_discovery(config, args)
+        elif pools:
             if not config.study or args.stage not in {"pairs", "all"} or args.replay:
                 raise ValueError("set selection and pool inputs require a pairs or all study run")
             config = config.model_copy(update={"pairing": config.pairing.model_copy(update=pools)})
         if args.replay:
             print(json.dumps(replay(config, args.replay), indent=2))
             return
-        if args.stage != "all" and not config.study:
+        if args.stage != "all" and not (config.study or config.discovery):
             raise ValueError("standalone pools require a study configuration")
         run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
     except (OSError, ValueError) as error:
@@ -249,6 +295,8 @@ def main(argv: list[str] | None = None) -> None:
     check(run)
     if not args.check:
         run_pipeline(run)
+        if config.discovery and any((p.d / "result").read_text() != "passed" for p in run.packs):
+            sys.exit("discovery failed in one or more directions, see each pack's result")
 
 
 if __name__ == "__main__":
