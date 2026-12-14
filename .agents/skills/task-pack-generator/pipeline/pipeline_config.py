@@ -4,7 +4,8 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from study import Study
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]  # the loc-arena checkout this pipeline sits in
@@ -125,6 +126,24 @@ class Config(_Strict):
     target: list[str] = []  # files beside pipeline.py, joined into the text the generator and critic get
     agents: Roles
     packs: dict[str, PackOverrides | None]
+    study: Study | None = None
+
+    @model_validator(mode="after")
+    def _study_settings(self) -> "Config":
+        if self.study:
+            if (
+                min(self.limits.definition_rounds, self.limits.design_rounds, self.limits.critic_rounds) < 1
+                or self.limits.fixes < 0
+            ):
+                raise ValueError("study decisions need at least one attempt and nonnegative repairs")
+            if len(self.packs) != 1 or self.target or "horizon" in self.model_fields_set:
+                raise ValueError("a study takes one pack and uses its own question and constraints")
+            pack = next(iter(self.packs.values()))
+            if pack and (pack.target or pack.brief or pack.objective_family):
+                raise ValueError("a study replaces the legacy target, brief and objective_family")
+            if set(self.wrapper) - {"gateway", "reader"} or "landing_script" in self.episode:
+                raise ValueError("a study wrapper cannot override the experiment or script")
+        return self
 
 
 def load_config(path: Path) -> Config:

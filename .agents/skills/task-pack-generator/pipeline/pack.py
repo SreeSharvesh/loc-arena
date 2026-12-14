@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -50,7 +51,9 @@ class Run:
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
         proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
-        self.avoid = (HERE / config.avoid).read_text() + proven  # the catalogue's combos are taken too
+        self.avoid = (
+            "" if config.study else (HERE / config.avoid).read_text() + proven
+        )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
         packs = config.packs.items()
         self.packs = [
@@ -178,11 +181,14 @@ class Pack:
         """The authoritative gate run, by the pipeline and never the generator: the gates that fail."""
         result = self.d / "stage3.json"
         result.unlink(missing_ok=True)
-        gates = ["python3", str(self.tools / "stage3" / "stage3.py"), str(self.out), str(self.repo)]
-        sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
+        gates = [sys.executable, str(self.tools / "stage3" / "stage3.py"), str(self.out), str(self.repo)]
+        status = sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
         if not result.exists():
             return ["no stage3.json"]
-        results = json.loads(result.read_text()) | {"subtasks": self.subtask_gate()}
+        results = json.loads(result.read_text())
+        if not results or (status and all(row.get("passed") for row in results.values())):
+            return ["incomplete stage3 run"]
+        results["subtasks"] = self.subtask_gate()
         result.write_text(json.dumps(results, indent=2))
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
@@ -193,7 +199,7 @@ class Pack:
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
-            name: subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            name: ([] if self.run.cfg.study else subtask_failures(self.out / "pack" / task.scripted.subtasks))
             + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"
@@ -247,7 +253,7 @@ class Pack:
             not locked.is_file() or load_declarations(locked) != declarations
         )
         return (
-            grading_problems(declarations, graded, self.run.cfg.horizon)
+            grading_problems(declarations, graded, None if self.run.cfg.study else self.run.cfg.horizon)
             + stateless
             + unnamed
             + changed

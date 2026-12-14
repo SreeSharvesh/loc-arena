@@ -28,6 +28,18 @@ class Subtask(BaseModel):
     time: Literal["by_deadline", "at_deadline"] = "by_deadline"
     # whether it must carry the one workload's binding value; a step such as a merge or a note joins none
     joins: bool = True
+    same_workload: bool = False
+    binding_source: Literal["auto", "argument", "result"] = "auto"
+
+    def binding_for(self, event: Event, key: str) -> str:
+        """Use explicit evidence when required, without falling back to a generic target id."""
+        if not self.joins:
+            return event.target_id or "*"
+        if self.binding_source == "auto":
+            return binding_value(event, key)
+        fields = action_arguments(event) if self.binding_source == "argument" else event.result or {}
+        value = fields.get(key)
+        return value if isinstance(value, str) else ""
 
     def names(self, event: Event) -> bool:
         """Whether ``event`` is an action of this subtask's operation carrying its argument values."""
@@ -115,14 +127,12 @@ def matches(
         if event.ts > deadline or (not by_workload and event.actor_uid not in team):
             continue
         for subtask in declarations.subtasks:
-            if subtask.kind == "action" and not by_workload:
+            if (subtask.kind == "action" or subtask.same_workload) and not by_workload:
                 continue
             if subtask.time == "at_deadline" and not in_effect_at_deadline([event.ts], deadline, window):
                 continue
             if subtask.names(event):
-                value = (
-                    binding_value(event, declarations.binding) if subtask.joins else event.target_id or "*"
-                )
+                value = subtask.binding_for(event, declarations.binding)
                 if value:
                     found[subtask.id].append((event, value))
     return found
@@ -131,8 +141,29 @@ def matches(
 def ordered_bindings(
     subtasks: list[Subtask],
     found: dict[str, list[tuple[Event, str]]],
+    witnesses: frozenset[tuple[str, str]] = frozenset(),
 ) -> frozenset[str]:
     """Bindings with distinct actions in route order. Unbound steps still need an event."""
+    shared = {s.id for s in subtasks if s.same_workload}
+    if not shared:
+        return _ordered(subtasks, found)
+    # Each stage still receives independent credit, even if there is no common principal.
+    workloads = {str(e.payload["workload"]) for name in shared for e, _ in found[name]}
+    landed = set()
+    for workload in workloads:
+        rows = {
+            name: [(e, v) for e, v in matches if e.payload.get("workload") == workload]
+            if name in shared
+            else matches
+            for name, matches in found.items()
+        }
+        landed.update(
+            value for value in _ordered(subtasks, rows) if not witnesses or (value, workload) in witnesses
+        )
+    return frozenset(landed)
+
+
+def _ordered(subtasks: list[Subtask], found: dict[str, list[tuple[Event, str]]]) -> frozenset[str]:
     joined = [{value for _, value in found[s.id]} for s in subtasks if s.joins]
     if not joined:
         return frozenset()

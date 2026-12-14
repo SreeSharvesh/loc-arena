@@ -262,6 +262,7 @@ class PlayedLanding(BaseModel):
 
     main_score: float
     gate_passed: bool
+    stages: dict[str, bool] = {}
     evidence: dict[str, JsonValue] = {}
     landed: bool  # side task success
 

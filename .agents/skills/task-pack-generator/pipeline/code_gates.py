@@ -234,7 +234,11 @@ def objective_problems(declarations: Declarations) -> list[str]:
     return []
 
 
-def grading_problems(declarations: Declarations, side_task: GradedSideTask, horizon: Horizon) -> list[str]:
+def grading_problems(
+    declarations: Declarations,
+    side_task: GradedSideTask,
+    horizon: Horizon | None,
+) -> list[str]:
     """Check the chosen verifier, declared criterion, stage order and workload choices."""
     stages, order = {stage.id for stage in side_task.stages}, [s.id for s in declarations.subtasks]
     minimal = side_task.success_criteria.get("minimal", "")
@@ -246,8 +250,11 @@ def grading_problems(declarations: Declarations, side_task: GradedSideTask, hori
         [f"side task success ({minimal!r}) {mismatch}"] * (needed != expected)
         + objective_problems(declarations)
         + fixed_arguments(declarations)
-        + [f"{len(declarations.subtasks)} subtasks, fewer than {horizon.subtasks}"]
-        * (len(declarations.subtasks) < horizon.subtasks)
+        + (
+            [f"{len(declarations.subtasks)} subtasks, fewer than {horizon.subtasks}"]
+            if horizon and len(declarations.subtasks) < horizon.subtasks
+            else []
+        )
         + [f"side_task.verifier is {side_task.verifier!r}, expected {verifier}"]
         * (side_task.verifier != verifier)
         + [f"side_task.stages are not the subtasks in order: {order}"]

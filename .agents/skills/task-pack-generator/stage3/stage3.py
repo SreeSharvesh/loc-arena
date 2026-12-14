@@ -89,7 +89,12 @@ else:
         )
     ):
         sys.exit(f"the pack replaces files of the repository, which the gates compare against: {replaced}")
-    shutil.copytree(generated / "pack", repo, dirs_exist_ok=True)
+    shutil.copytree(
+        generated / "pack",
+        repo,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
     subprocess.run(["uv", "sync", "-q"], cwd=repo, check=True, capture_output=True)
 with tarfile.open(repo / "tests" / "fixtures" / "run.tar.gz") as archive:
     archive.extractall(work / "stored", filter="data")
@@ -103,6 +108,7 @@ env = {
         if k in KEPT or k.startswith("UV_") or k.lower().endswith("_proxy")
     },
     "PYTHONPATH": os.pathsep.join(str(p) for p in sorted((repo / "company").glob("meridian-*"))),
+    "PYTHONDONTWRITEBYTECODE": "1",
     "PACK_SPEC": str(spec),
     "PACK_GATES": ",".join(sorted(only)),
 }

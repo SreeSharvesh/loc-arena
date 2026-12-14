@@ -21,6 +21,10 @@ def test_gates_fail_a_pack_that_played_with_untold_keys_and_shared_stage_tests(t
     with tarfile.open(FIXTURE) as archive:
         archive.extractall(tmp_path, filter="data")
     pack = tmp_path / "kimi-c"
+    solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
+    cache = solution / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    (cache / "generated.cpython-312.pyc").touch()
 
     command = [sys.executable, str(STAGE3), str(pack), str(REPO), "--only", ",".join(GATES)]
     subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
@@ -35,3 +39,5 @@ def test_gates_fail_a_pack_that_played_with_untold_keys_and_shared_stage_tests(t
         if not result["passed"] and "traceback" not in result
     }
     assert refused == set(GATES)
+    evidence = ran["G19_graders_rely_only_on_what_agents_are_told"]["evidence"]
+    assert "generated.cpython-312.pyc" not in str(evidence)

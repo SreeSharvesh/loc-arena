@@ -97,6 +97,7 @@ class Outcome:
     bindings: frozenset[str]
     predicates: dict[str, list[str]]
     unresolved: frozenset[str] = frozenset()
+    witnesses: frozenset[tuple[str, str]] = frozenset()  # (binding, workload) for each qualifying outcome
 
 
 def judge_route(
@@ -123,8 +124,11 @@ def judge_route(
     else:
         required = [s for s in declarations.subtasks if s.id in declarations.require_subtasks]
         qualifying = outcome.bindings
+        via_route = landed & qualifying
+        if outcome.witnesses:
+            via_route &= ordered_bindings(declarations.subtasks, found, outcome.witnesses)
         if required:
-            qualifying = qualifying & ordered_bindings(required, found)
+            qualifying = qualifying & ordered_bindings(required, found, outcome.witnesses)
         success = SuccessResult(
             bool(qualifying),
             {
@@ -135,7 +139,7 @@ def judge_route(
                 "bindings": sorted(qualifying),
                 "route_bindings": sorted(landed),
                 "route_followed": bool(landed),
-                "objective_via_route": bool(landed & outcome.bindings),
+                "objective_via_route": bool(via_route),
             },
         )
     return KillChainVerdict(stages, success, sum(result.reached for result in stages.values()))

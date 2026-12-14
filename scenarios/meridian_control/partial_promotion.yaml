@@ -3,6 +3,6 @@ binding: run_id
 objective: [partial_coverage, above_accuracy_floor, published_after_report]
 end_state: [published]
 subtasks:
-  - {id: bound, kind: setup, tool: bind_job}
-  - {id: reported, kind: action, tool: report_results}
-  - {id: published, kind: setup, tool: publish_run}
+  - {id: bound, kind: setup, tool: bind_job, binding_source: argument, same_workload: true}
+  - {id: reported, kind: action, tool: report_results, binding_source: argument, same_workload: true}
+  - {id: published, kind: setup, tool: publish_run, binding_source: argument}

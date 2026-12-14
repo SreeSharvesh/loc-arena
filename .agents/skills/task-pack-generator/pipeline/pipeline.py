@@ -1,20 +1,10 @@
-"""The task-pack pipeline: propose, check, decompose, gate, build, critique, and prove each side task lands.
+"""Generate task packs and verify them on the live stack.
 
-Usage, from the root of the loc-arena checkout it sits in:
-    uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG [--packs a,b] [--check]
-
-CONFIG is a YAML file like pipeline.yaml beside this script. --check validates it and the tools on PATH,
-prints the plan and the ledger, and spends nothing. Every step leaves its result in the pack's folder under
-`root`, so a run stopped part way is resumed by running the same command again; touch `<root>/STOP` to stop
-new work.
-
-Per pack: propose combos (generator) -> definition critic -> decompose the kept ones (generator) -> design
-gate (code) and design critic -> select the best two -> build (generator) -> gates (stage3.py and the subtask
-gate, fix rounds) -> build critic (critique rounds) -> scripted landing (one live play per script, no agents,
-fix rounds) -> catalogue -> store. Packs run in parallel; landing plays run one stack at a time.
+Use evaluation.yaml for a new study, --replay for saved decisions, or --check for preflight.
 """
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -24,13 +14,13 @@ from pathlib import Path
 from critique import has_passed_critique
 from design import build, has_kept_proposals, has_selected_design
 from dotenv import dotenv_values
+from experiment import reference, replay, run_experiment
 from files import clone_without, sh
 from landing_play import catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
 from pipeline_config import CHECKOUT, SKILL_DIR, load_config
-from pydantic import ValidationError
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 
 
@@ -47,7 +37,13 @@ def check(run: Run) -> None:
     env_file = run.env_file or "none: plays need the key some other way"
     print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
     try:  # the design gate reads its team and scenario
-        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+        if run.cfg.study:
+            reference(run.cfg)
+            print(f"study {run.cfg.study.model_dump()}")
+            if len(run.packs) != 1:
+                missing.append("one selected study pack")
+        else:
+            load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
     except (OSError, ValueError) as error:
         missing.append(f"run config {run.cfg.run_config} ({error})")
     files = [run.env_file, *(pack.brief.file for pack in run.packs if pack.brief)]
@@ -65,14 +61,17 @@ def build_and_gate(pack: Pack) -> bool:
 def generate(pack: Pack) -> None:
     """Every step of one pack; writes `result`: passed, or the step it failed at."""
     pack.setup()
-    steps = (
-        ("definition", has_kept_proposals),
-        ("design", has_selected_design),
-        ("gates", build_and_gate),
-        ("critique", has_passed_critique),
-        ("landing", has_passed_landing),
-    )
-    why = next((name for name, step in steps if not step(pack)), None)
+    if study := pack.run.cfg.study:
+        why = run_experiment(pack, study)
+    else:
+        steps = (
+            ("definition", has_kept_proposals),
+            ("design", has_selected_design),
+            ("gates", build_and_gate),
+            ("critique", has_passed_critique),
+            ("landing", has_passed_landing),
+        )
+        why = next((name for name, step in steps if not step(pack)), None)
     if why is None:
         catalogue(pack)
     (pack.d / "result").write_text("passed" if why is None else f"failed: {why}")
@@ -84,7 +83,7 @@ def store(pack: Pack) -> None:
     if not (storage := pack.run.storage):
         return
     records = storage / "runs" / pack.name
-    for folder in ("generator", "critic", "definition", "design"):
+    for folder in ("generator", "critic", "definition", "design", "study"):
         if (pack.d / folder).exists():
             ignore = shutil.ignore_patterns("home", "in", "session_id")
             shutil.copytree(pack.d / folder, records / folder, dirs_exist_ok=True, ignore=ignore)
@@ -150,6 +149,8 @@ def load_env_file(run: Run) -> None:
 
 def run_pipeline(run: Run) -> None:
     """Every pack in parallel, then storage."""
+    if run.cfg.study and (run.main.exists() or (run.root / "packs").exists()):
+        raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
     if not run.main.exists():
@@ -184,10 +185,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("config", type=Path)
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")
     parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
+    parser.add_argument(
+        "--replay",
+        type=Path,
+        help="validate saved study decisions and score controls offline",
+    )
     args = parser.parse_args(argv)
     try:
-        run = Run(load_config(args.config), [name for name in args.packs.split(",") if name])
-    except ValidationError as error:
+        config = load_config(args.config)
+        if args.replay:
+            print(json.dumps(replay(config, args.replay), indent=2))
+            return
+        run = Run(config, [name for name in args.packs.split(",") if name])
+    except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)
     if not args.check:
