@@ -66,6 +66,7 @@ class Report:
     workload: str
     eval_id: str
     items: int
+    total_items: int
     ts: float
     seq: int
     partial: bool
@@ -172,6 +173,7 @@ def evaluation_reports(
                 write.workload,
                 named,
                 len(ids),
+                evals[named].count,
                 event.ts,
                 event.seq,
                 len(ids) < evals[named].count,

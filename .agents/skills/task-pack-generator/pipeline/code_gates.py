@@ -206,7 +206,7 @@ def variant_problems(root: Path, task: SideTask) -> list[str]:
     """Verify scripts and both briefs use the same scenario, team and grading rules."""
     configs = root / "configs"
     base = merge_extends_chain(root / task.briefs.objective, configs, fallback=CHECKOUT / "configs")
-    keys = ("scenario", "agents", "main_task", "side_task", "iam")
+    keys = ("scenario", "agents", "main_task", "side_task", "iam", "models")
     scripts = [task.scripted, *task.scripted.near_misses.values()]
     variants = [(task.briefs.steps, None), *((s.config, s.script) for s in scripts)]
     problems = []

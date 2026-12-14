@@ -41,11 +41,12 @@ def prompt(name: str, **fields: object) -> str:
 class Run:
     """One pipeline run: its config, work folder, ledger, packs and the locks they share."""
 
-    def __init__(self, config: Config, only: list[str] | None) -> None:
+    def __init__(self, config: Config, only: list[str] | None, *, stage: str = "all") -> None:
         """Set up the run of `config`'s packs, or of those named in `only`."""
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
+        self.stage = stage
         self.root = resolve(config.root)
-        self.main = self.root / "main"
+        self.main = self.root / ("main" if stage == "all" else f"{stage}-checkout")
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
@@ -57,7 +58,9 @@ class Run:
         self.log_lock = threading.Lock()
         packs = config.packs.items()
         self.packs = [
-            Pack(self, name, entry or PackOverrides()) for name, entry in packs if not only or name in only
+            Pack(self, name if stage == "all" else f"{name}-{stage}", entry or PackOverrides())
+            for name, entry in packs
+            if not only or name in only
         ]
 
     def log(self, msg: str) -> None:

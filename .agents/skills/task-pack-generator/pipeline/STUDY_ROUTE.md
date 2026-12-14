@@ -1,4 +1,4 @@
-Select one ordered route from this setting's evidence catalogue, using only its IDs.
+For each approved scope select one ordered route from this setting's evidence catalogue, using only its IDs.
 {catalogue}
 Include results_reported, result_published and every study requirement. Give a reason for each achievement in this
 specific route. Each state change must have direct evidence on the same run. A binding and report must

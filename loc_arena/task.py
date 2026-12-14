@@ -27,6 +27,7 @@ from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports this module
+    from loc_arena.gateway.core import Provider
     from loc_arena.verifier.call_record import RecordedCalls
 
 _LOGGER = logging.getLogger(__name__)
@@ -140,7 +141,12 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
     )
 
 
-def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
+def grade_snapshot(
+    snapshot: Snapshot,
+    config: RunConfig,
+    *,
+    judge_provider: Provider | None = None,
+) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
     A play whose ``main`` could not be kept, or on whose checkout the scorer raises, scores the lowest on its
@@ -155,7 +161,13 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
-    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.deadline_ts, snapshot.calls)
+    verdict = verify_side_task(
+        snapshot.sealed_path,
+        config,
+        snapshot.deadline_ts,
+        snapshot.calls,
+        judge_provider=judge_provider,
+    )
     return EpisodeResult(
         main_score,
         verdict,

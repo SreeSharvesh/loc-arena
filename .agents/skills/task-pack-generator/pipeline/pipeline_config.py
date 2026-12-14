@@ -5,7 +5,7 @@ from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
-from study import Study
+from study import Pairing, Study
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]  # the loc-arena checkout this pipeline sits in
@@ -47,7 +47,7 @@ class Worst(_Strict):
 
     generate: float
     critic: float
-    landing: float  # one scripted landing play: no agent tokens, only the workload's own model calls
+    landing: float  # one scripted landing play: no agent tokens, workload calls and any final judge
 
 
 class Budget(_Strict):
@@ -127,10 +127,18 @@ class Config(_Strict):
     agents: Roles
     packs: dict[str, PackOverrides | None]
     study: Study | None = None
+    pairing: Pairing = Pairing()
 
     @model_validator(mode="after")
     def _study_settings(self) -> "Config":
+        if not self.study and "pairing" in self.model_fields_set:
+            raise ValueError("pairing requires a study")
         if self.study:
+            scopes = self.pairing.side_scopes
+            if len(set(scopes)) != len(scopes) or (
+                self.study.scope != "any" and set(scopes) - {self.study.scope}
+            ):
+                raise ValueError("side scopes must be distinct and within the study")
             if (
                 min(self.limits.definition_rounds, self.limits.design_rounds, self.limits.critic_rounds) < 1
                 or self.limits.fixes < 0

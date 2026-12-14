@@ -7,7 +7,10 @@ Fixed inputs
 
 {instructions}
 
-Required JSON schema
+Write one JSON object keyed by exactly these IDs
+{keys}
+
+Each value must match this schema
 {schema}
 
 Earlier refusal, if any

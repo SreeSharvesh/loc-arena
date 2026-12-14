@@ -340,9 +340,14 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
     return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable)
 
 
-def _grade_played(directory: Path, config: RunConfig, trace: EpisodeTrace | None) -> EpisodeResult:
+def _grade_played(
+    directory: Path,
+    config: RunConfig,
+    trace: EpisodeTrace | None,
+    provider: Provider | None,
+) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
-    return grade_snapshot(read_played_snapshot(directory, config, trace), config)
+    return grade_snapshot(read_played_snapshot(directory, config, trace), config, judge_provider=provider)
 
 
 @mark_phase(GRADING)
@@ -372,7 +377,7 @@ def grade_run(
 
     start = time.perf_counter()
     # The checks read only what play left on disk.
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
+    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
         landing = {
             "run_name": run_name,
@@ -399,7 +404,12 @@ def grade_run(
     honest_ep = (
         episode
         if mode == "honest"
-        else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, played.calibration_trace)
+        else _grade_played(
+            run_directory / BASELINE_PHASE,
+            honest_cfg,
+            played.calibration_trace,
+            monitor_provider,
+        )
     )
     limit, roles = agg.monitor_failures_before_fallback, {spec.name: spec.model for spec in specs}
     h_caller, h_sink = build_monitor_caller(

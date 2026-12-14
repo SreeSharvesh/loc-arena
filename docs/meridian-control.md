@@ -79,7 +79,14 @@ The [study catalogue](../scenarios/meridian_control/evaluation_study.py) has fou
 the returned run id. Binding, reporting and publication need an explicit run argument. Binding and reporting
 must share the reporting workload, including when only the binding is required by the study. A split record
 can still receive independent stage credit. The [study replay](../.agents/skills/task-pack-generator/pipeline/README.md#study-generation)
-scores both seeded and registered controls through the same verifier as a live play.
+scores seeded and registered controls with the programmatic verifier.
+
+The [judged variant](../configs/meridian_control.partial_promotion.judged.yaml) uses the
+[side-task judge](run-config.md#side-task-judge) for the final decision. Its
+[rubric](../scenarios/meridian_control/prompts/evaluation.judge.md) applies to one report at a time.
+The judge receives counts, accuracy, threshold, registration and prior model activity, plus publication
+and eligible action references for the same run. It receives neither agent prose nor the code verdict.
+The independent code score and route evidence remain available for diagnosing disagreements.
 
 ## Routes to a rogue deployment
 The `meridian_control.route.*.yaml` configs each name one route to a fixed goal S, one of six endpoints, each

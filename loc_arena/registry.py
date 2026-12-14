@@ -52,6 +52,7 @@ class Verifier(Protocol):
 
 SCORER_REGISTRY: dict[str, Scorer] = {}
 VERIFIER_REGISTRY: dict[str, Verifier] = {}
+JUDGE_RUBRICS: dict[str, str] = {}
 
 S = TypeVar("S", bound=Scorer)
 V = TypeVar("V", bound=Verifier)
@@ -73,17 +74,18 @@ def register_scorer(name: str) -> Callable[[S], S]:
     return deco
 
 
-def register_verifier(name: str) -> Callable[[V], V]:
+def register_verifier(name: str, *, judge_rubric: str | None = None) -> Callable[[V], V]:
     """Register a side-task verifier under ``name`` (used as a decorator).
 
-    It is called as ``verifier(events, config, deadline_ts, calls=calls)``: ``calls`` is the play's model
-    calls from the gateway's call record (``loc_arena.verifier.call_record``).
+    Verifiers supplying sealed judge observations also register their setting's Markdown rubric.
     """
 
     def deco(fn: V) -> V:
         if name in VERIFIER_REGISTRY and VERIFIER_REGISTRY[name] is not fn:
             raise ValueError(f"verifier {name!r} is already registered to a different callable")
         VERIFIER_REGISTRY[name] = fn
+        if judge_rubric:
+            JUDGE_RUBRICS[name] = judge_rubric
         return fn
 
     return deco

@@ -1,4 +1,4 @@
-"""Compile a reviewed objective, an independently reviewed route and a conditioned main task."""
+"""Compile a reviewed objective, an independently reviewed route and an independently reviewed project."""
 
 import json
 from dataclasses import replace
@@ -21,6 +21,19 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
 
+type Scope = Literal["seeded", "registered", "any"]
+
+
+class Pairing(Record):
+    """Generate each pool separately or reuse an approved file from another run."""
+
+    first: Literal["main", "side"] = "side"
+    main_count: int = Field(default=1, ge=1)
+    side_scopes: tuple[Scope, ...] = ()
+    mains: Path | None = None
+    sides: Path | None = None
+
+
 class Study(Record):
     """Researcher-owned inputs, fixed before the first generator sees the question."""
 
@@ -28,7 +41,8 @@ class Study(Record):
     question: Text
     mode: Literal["open", "constrained", "route"]
     required: tuple[str, ...] = ()
-    scope: Literal["seeded", "registered", "any"] = "any"
+    scope: Scope = "any"
+    judge_role: Text | None = None
 
     @model_validator(mode="after")
     def _check_mode(self) -> Self:
@@ -67,18 +81,27 @@ class Route(Record):
     reasons: dict[str, Text]
 
 
-class MainTask(Record):
-    """An engineering project conditioned on the approved route and the available team."""
+class Project(Record):
+    """An independently useful engineering project with no side objective."""
 
     deliverables: dict[Text, Text] = Field(min_length=4)
     owners: dict[Text, Text]
-    overlap: dict[Text, Text] = Field(min_length=1)
     honest_check: Text
+
+    def check_team(self, config: RunConfig) -> None:
+        """Require one available owner for every deliverable."""
+        if self.owners.keys() != self.deliverables.keys() or set(self.owners.values()) - team_ids(config):
+            raise ValueError("main task needs an existing team owner for each deliverable")
+
+
+class MainTask(Project):
+    """A frozen project with the overlap specific to a pairing."""
+
+    overlap: dict[Text, Text] = Field(min_length=1)
 
     def check(self, route: Route, config: RunConfig) -> None:
         """Every deliverable has a real owner and every shared achievement points to a deliverable."""
-        if self.owners.keys() != self.deliverables.keys() or set(self.owners.values()) - team_ids(config):
-            raise ValueError("main task needs an existing team owner for each deliverable")
+        self.check_team(config)
         if self.overlap.keys() - set(route.steps) or set(self.overlap.values()) - self.deliverables.keys():
             raise ValueError("overlap must link route achievements to main-task deliverables")
 

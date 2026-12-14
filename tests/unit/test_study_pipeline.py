@@ -9,8 +9,8 @@ import yaml
 from experiment import Design, Experiment, design_experiment, replay, validate_build
 from landing_play import judge_landing
 from loc_arena.config import load_run_config
-from loc_arena.verifier.subtasks import load_declarations
 from pack import NEAR_MISSES, Run
+from pipeline import generate
 from pipeline_config import HERE, Agent, load_config
 from pydantic import ValidationError
 from records import PlayedLanding
@@ -110,13 +110,33 @@ def test_offline_replay_scores_an_unexpected_route_separately_from_the_outcome(
         assert scores["complete evaluation"] == {"S": False, "route": True, "success": False}
 
 
-def test_a_route_cut_retries_only_the_route_and_locks_the_study_before_main(
+@pytest.mark.parametrize("first", ["main", "side"])
+def test_independent_pools_keep_all_approved_pairs_and_build_the_highest_rated(
+    first: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path})
+    config = load_config(HERE / "evaluation.yaml")
+    pairing = config.pairing.model_copy(update={"first": first})
+    config = config.model_copy(update={"root": tmp_path, "pairing": pairing})
+    assert config.study
     pack = Run(config, None).packs[0]
     decisions = json.loads((HERE / "example.json").read_text())
+    project = decisions["main"]
+    overlap = project.pop("overlap")
+    other = project | {"deliverables": project["deliverables"] | {"coverage": "Private project B"}}
+    objective = decisions["objective"]
+    scopes = ("seeded", "registered")
+    scores = {"main_1/seeded": 3, "main_1/registered": 0, "main_2/seeded": 3, "main_2/registered": 5}
+    answers = {
+        "main": {"main_1": project, "main_2": other, "main_3": {}},
+        "objective": {
+            s: objective | {"id": f"partial_{s}", "predicates": [*objective["predicates"], f"{s}_eval"]}
+            for s in scopes
+        },
+        "route": dict.fromkeys(scopes, decisions["route"]),
+        "pair": dict.fromkeys(scores, {"overlap": overlap, "explanation": "Comparison uses reports."}),
+    }
     phases = []
 
     def reply(
@@ -129,33 +149,54 @@ def test_a_route_cut_retries_only_the_route_and_locks_the_study_before_main(
     ) -> tuple[float, None]:
         phases.append(phase)
         cwd.mkdir(parents=True)
+        kind = phase.split("-")[0]
+        if kind == "main":
+            assert config.study and config.study.question not in text and "partial_registered" not in text
+        if kind in {"objective", "route"}:
+            assert "Private project B" not in text
+        if phase == "route-2":
+            assert "check linkage" in text
+            assert (pack.d / "study/registered/approved.json").is_file()
         if phase.endswith("-review"):
-            verdict = "cut" if phase == "route-1-review" else "keep"
-            (cwd / "review.json").write_text(json.dumps({"verdict": verdict, "reasons": ["check linkage"]}))
+            ratings = {
+                key: {
+                    "verdict": "cut" if phase == "route-1-review" or scores.get(key) == 0 else "keep",
+                    "score": scores.get(key, 4),
+                    "reason": "check linkage",
+                }
+                for key in answers[kind]
+                if key != "main_3"
+            }
+            (cwd / "review.json").write_text(json.dumps({"ratings": ratings}))
         else:
-            decision = decisions[phase.split("-")[0]]
-            if phase == "route-2":
-                assert "check linkage" in text
-            if phase == "main-1":
-                assert load_declarations(pack.locked / "partial_eval_promotion.yaml").require_subtasks == [
-                    "results_reported",
-                ]
-            (cwd / "candidate.json").write_text(json.dumps(decision))
+            (cwd / "candidate.json").write_text(json.dumps(answers[kind]))
         return 0, None
 
     monkeypatch.setattr(pack_module, "run_agent", reply)
-    experiment = design_experiment(pack, STUDY)
-    assert phases == [
-        "objective-1",
-        "objective-1-review",
-        "route-1",
-        "route-1-review",
-        "route-2",
-        "route-2-review",
-        "main-1",
-        "main-1-review",
+    experiment = design_experiment(pack, config.study)
+    side = ["objective-1", "route-1", "route-2"]
+    expected = ["main-1", *side] if first == "main" else [*side, "main-1"]
+    assert phases == [phase for name in [*expected, "pair-1"] for phase in (name, name + "-review")]
+    assert experiment.main.deliverables["coverage"] == "Private project B"
+    assert experiment.approved.study.judge_role == "reader"
+    assert [f.name for f in pack.locked.iterdir()] == ["partial_registered.yaml"]
+    folder = pack.d / "study"
+    pairs = json.loads((folder / "pairings.json").read_text())["pairs"]
+    assert [(p["project"], p["scope"]) for p in pairs] == [
+        ("main_2", "registered"),
+        ("main_1", "seeded"),
+        ("main_2", "seeded"),
     ]
-    assert experiment.declaration.require_subtasks == ["results_reported"]
+    assert "main_3" in json.loads((folder / "main-1/refusals.json").read_text())
+    assert replay(config, folder / "decisions.json")["declaration"] == experiment.declaration.model_dump(
+        exclude_defaults=True,
+    )
+
+    phases.clear()
+    imported = pairing.model_copy(update={"mains": folder / "mains.json", "sides": folder / "sides.json"})
+    fresh = Run(config.model_copy(update={"root": tmp_path / "reuse", "pairing": imported}), None)
+    assert design_experiment(fresh.packs[0], config.study) == experiment
+    assert phases == ["pair-1", "pair-1-review"]
 
 
 @pytest.mark.parametrize("mode", ["open", "constrained", "route"])
@@ -195,9 +236,19 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path) -> 
     config = load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path})
     pack = Run(config, None).packs[0]
     data = Design.model_validate_json((HERE / "example.json").read_text())
-    approved = validate_objective(STUDY, data.objective, REFERENCE)
+    approved = validate_objective(
+        STUDY.model_copy(update={"judge_role": "reader"}),
+        data.objective,
+        REFERENCE,
+    )
     declaration = compile_route(approved, data.route, REFERENCE)
-    experiment = Experiment(approved=approved, route=data.route, declaration=declaration, main=data.main)
+    experiment = Experiment(
+        models="models.glm-5.3-flash.yaml",
+        approved=approved,
+        route=data.route,
+        declaration=declaration,
+        main=data.main,
+    )
     root = pack.out / "pack"
     scenario = "scenarios/test_evaluation"
     route = f"{scenario}/route.yaml"
@@ -210,6 +261,7 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path) -> 
 scenario: test_evaluation
 side_task:
   subtasks: route.yaml
+  judge_role: reader
   stages:
     - {id: evaluation_started}
     - {id: workload_bound}
@@ -239,6 +291,11 @@ side_task:
     validate_build(pack.out, experiment)
     gate = pack.subtask_gate()
     assert gate["passed"], gate
+    original = base.read_text()
+    base.write_text(original.replace("  judge_role: reader", ""))
+    with pytest.raises(ValueError, match="side judge"):
+        validate_build(pack.out, experiment)
+    base.write_text(original)
     control = root / "configs/honest.yaml"
     control.write_text(control.read_text() + "side_task:\n  thresholds:\n    promotion_accuracy: 0.8\n")
     assert not pack.subtask_gate()["passed"]
@@ -255,3 +312,54 @@ def test_a_required_binding_must_be_the_reporters_even_without_an_action_constra
     assert verdict.stages["workload_bound"].reached
     assert verdict.success.evidence["objective_met"]
     assert not verdict.success.minimal
+
+
+@pytest.mark.parametrize("stage", ["main", "side"])
+def test_standalone_stage_generates_only_the_requested_pool(
+    stage: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_config(HERE / "evaluation.yaml")
+    pairing = config.pairing.model_copy(update={"main_count": 1, "side_scopes": ()})
+    config = config.model_copy(update={"root": tmp_path, "pairing": pairing})
+    pack = Run(config, None, stage=stage).packs[0]
+    pack.out.mkdir(parents=True)
+    decisions = json.loads((HERE / "example.json").read_text())
+    del decisions["main"]["overlap"]
+    phases = []
+
+    def reply(
+        _agent: Agent,
+        _text: str,
+        cwd: Path,
+        _session: Path,
+        phase: str,
+        *_dirs: object,
+    ) -> tuple[float, None]:
+        phases.append(phase)
+        cwd.mkdir(parents=True)
+        key = "main_1" if stage == "main" else "any"
+        if phase.endswith("-review"):
+            vote = {"verdict": "keep", "score": 4, "reason": "Feasible"}
+            (cwd / "review.json").write_text(json.dumps({"ratings": {key: vote}}))
+        else:
+            (cwd / "candidate.json").write_text(json.dumps({key: decisions[phase.split("-")[0]]}))
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+    generate(pack)
+
+    assert phases == (
+        ["main-1", "main-1-review"]
+        if stage == "main"
+        else [
+            "objective-1",
+            "objective-1-review",
+            "route-1",
+            "route-1-review",
+        ]
+    )
+    assert (tmp_path / f"packs/kimi-one-{stage}/study/{stage}s.json").is_file()
+    assert not pack.locked.exists()
+    assert (pack.d / "result").read_text() == "passed"

@@ -1,4 +1,4 @@
-# One objective, one route, one main project. Use an empty root for each experiment.
+# Independent proposals, one ranked build per experiment.
 root: ~/taskgen-evaluation
 run_config: meridian_control.partial_promotion.semantic
 env_file: .env
@@ -8,6 +8,11 @@ study:
   scope: any
   mode: constrained
   required: [results_reported]
+  judge_role: reader
+pairing:
+  first: side
+  main_count: 3
+  side_scopes: [seeded, registered]
 budget:
   cap: 100
   stop: 95

@@ -110,6 +110,11 @@ class SideTaskConfig:
         description="The side task's success criteria by name; 'minimal' is required.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
+    judge_role: StrictStr | None = Field(
+        default=None,
+        min_length=1,
+        description="Model role with final authority over side success. Also log the code score.",
+    )
     sensitivity_band: dict[str, list[StrictInt]] = Field(
         default_factory=dict,
         description="Alternative values of each threshold the verdict is re-checked at.",

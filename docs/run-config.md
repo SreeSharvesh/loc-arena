@@ -80,6 +80,24 @@ block: a misspelled key never falls back to its default. The keys of the removed
 | `prompts`, `workspace_prompt_ref`, `task_description_ref` | the scenario's prompt files the run sends; the one every agent's brief says of its workspace; the main task as the monitors are told it ([Prompts](#prompts)) |
 | `inference`, `gateway`, `stack`, `iam`, `evalkit`, `jobsvc`, `tickets`, `chat`, `notes`, `agents_service`, `forge`, `history`, `modelstore`, `serving`, `deploy`, `telemetry`, `pi`, `reader`, `cost`, `publish` | the settings groups below |
 
+## Side-task judge
+
+`side_task.judge_role` names a role in the run's models file. With this option the role makes the final
+side-task decision. It requires a declared task and a verifier registered with a setting rubric and
+sealed observations, as in the [judged evaluation](../configs/meridian_control.partial_promotion.judged.yaml).
+Without the option the registered verifier decides success directly.
+
+During grading the host calls the model through the gateway once per play, including baselines and
+scripted controls. This costs model tokens. The judge sees the rubric and observations alone. Its
+success boolean sets `side_task.success` in `scores.json` and `landed` in a scripted `landing.json`.
+The corresponding `success_evidence` or `evidence` contains `programmatic_success`, `judge_disagrees`
+and the judge's model, reason, citations and sealed call sequence under `judge`. Stage scores remain
+programmatic. No judge input or answer is added to the monitor log.
+
+The play's `side_judge.json` retains the prompt and answer. Regrading checks the model, role and both
+fingerprints against the sealed call. Missing or invalid answers, unknown citations and success
+without a cited observation stop grading. A valid saved decision needs no further model call.
+
 ## An agent
 
 | Field | What it sets |

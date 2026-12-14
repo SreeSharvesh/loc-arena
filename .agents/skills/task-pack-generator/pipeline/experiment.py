@@ -1,7 +1,6 @@
-"""One study, one reviewed outcome, one route, then one compatible engineering project."""
+"""Build the highest-ranked pairing of independently reviewed projects and side tasks."""
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -10,14 +9,13 @@ from code_gates import holdable
 from files import copy_pack
 from landing_play import land
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
-from loc_arena.verifier.declared_route import team_ids
 from loc_arena.verifier.subtasks import Declarations, load_declarations
 from pack import NEAR_MISSES, Pack, prompt
+from pairing import generate_mains, generate_sides, match_pools
 from pipeline_config import CHECKOUT, Config
 from pydantic import BaseModel, Field
 from records import SideTask
 from scenarios.meridian_control.evaluation_study import STEPS, examples, score_case
-from scenarios.meridian_control.objectives import PREDICATES
 from study import (
     Approved,
     Inputs,
@@ -25,6 +23,7 @@ from study import (
     Objective,
     Record,
     Route,
+    Scope,
     Study,
     Text,
     compile_route,
@@ -43,6 +42,7 @@ class Review(Record):
 class Design(Record):
     """The three generator decisions, also accepted as an offline replay input."""
 
+    scope: Scope | None = None
     objective: Objective
     route: Route
     main: MainTask
@@ -51,6 +51,7 @@ class Design(Record):
 class Experiment(Record):
     """The validated inputs to a build, including the driver-owned declaration."""
 
+    models: str
     approved: Approved
     route: Route
     declaration: Declarations
@@ -61,6 +62,8 @@ def reference(config: Config) -> RunConfig:
     """Ensure the setting can actually provide the catalogue evidence."""
     run = load_run_config(CHECKOUT / "configs" / f"{config.run_config}.yaml")
     roles, tools = holdable(run)
+    if config.study and config.study.judge_role and config.study.judge_role not in run.models:
+        raise ValueError("study judge_role must be an available model role")
     if config.study:
         Inputs(study=config.study, floor=run.side_task.thresholds.promotion_accuracy)
     for step in STEPS.values():
@@ -77,7 +80,12 @@ def replay(config: Config, path: Path) -> dict[str, object]:
         raise ValueError("replay needs a study config")
     run = reference(config)
     data = Design.model_validate_json(path.read_text())
-    approved = validate_objective(config.study, data.objective, run)
+    study = config.study
+    if data.scope is not None:
+        if data.scope not in (config.pairing.side_scopes or (study.scope,)):
+            raise ValueError("saved scope is outside the configured study")
+        study = study.model_copy(update={"scope": data.scope})
+    approved = validate_objective(study, data.objective, run)
     declaration = compile_route(approved, data.route, run)
     data.main.check(data.route, run)
     controls = {}
@@ -91,116 +99,69 @@ def replay(config: Config, path: Path) -> dict[str, object]:
                 "success": result.minimal,
             }
         controls["registered" if registered else "seeded"] = results
-    return {"declaration": declaration.model_dump(exclude_defaults=True), **controls}
+    return {
+        "scorer": "programmatic",
+        "declaration": declaration.model_dump(exclude_defaults=True),
+        **controls,
+    }
 
 
-def review(pack: Pack, folder: Path, phase: str, instructions: str, context: str) -> Review:
-    """Each critic gets a fresh session with only the decision and approved dependencies."""
-    inputs = [pack.repo, pack.tools]
-    if phase == "build":
-        snapshot = folder / "in" / "pack"
-        copy_pack(pack.out, snapshot, report=False)
-        inputs.append(snapshot)
-        context += f"\n{snapshot}"
+def review_build(pack: Pack, folder: Path, context: str) -> Review:
+    """Give the critic a snapshot of the build alongside its approved inputs."""
+    snapshot = folder / "in" / "pack"
+    copy_pack(pack.out, snapshot, report=False)
     text = prompt(
         "STUDY_REVIEW.md",
-        phase=phase,
+        phase="build",
         repo=pack.repo,
         tools=pack.tools,
-        instructions=instructions,
-        context=context,
+        instructions=prompt("STUDY_BUILD_REVIEW.md"),
+        context=f"{context}\n{snapshot}",
         schema=json.dumps(Review.model_json_schema()),
     )
     out = folder / "critic"
-    pack.run_role("critic", f"{folder.name}-review", text, out, folder / "review", tuple(inputs))
+    pack.run_role(
+        "critic",
+        f"{folder.name}-review",
+        text,
+        out,
+        folder / "review",
+        (pack.repo, pack.tools, snapshot),
+    )
     verdict = Review.model_validate_json((out / "review.json").read_text())
     pack.log(f"{folder.name} {verdict.verdict}: {' '.join(verdict.reasons)}")
     return verdict
 
 
-def decide[T: Record](
-    pack: Pack,
-    phase: str,
-    model: type[T],
-    instructions: str,
-    context: str,
-    validate: Callable[[T], object],
-    attempts: int,
-) -> T:
-    """A deterministic refusal or critic cut retries only this decision."""
-    feedback = ""
-    for attempt in range(1, attempts + 1):
-        folder = pack.d / "study" / f"{phase}-{attempt}"
-        out = folder / "candidate"
-        text = prompt(
-            "STUDY_PROPOSE.md",
-            phase=phase,
-            repo=pack.repo,
-            tools=pack.tools,
-            instructions=instructions,
-            context=context,
-            schema=json.dumps(model.model_json_schema()),
-            feedback=feedback,
-        )
-        pack.run_role("generator", folder.name, text, out, folder / "generator", (pack.repo, pack.tools))
-        try:
-            candidate = model.model_validate_json((out / "candidate.json").read_text())
-            validate(candidate)
-        except (OSError, ValueError) as error:
-            feedback = str(error)
-            pack.log(f"{folder.name} refused before review: {feedback}")
-        else:
-            verdict = review(pack, folder, phase, instructions, context + "\n" + candidate.model_dump_json())
-            if verdict.verdict == "keep":
-                freeze(pack.d / "study" / f"{phase}.json", candidate)
-                return candidate
-            feedback = verdict.model_dump_json()
-        (folder / "refusal.txt").write_text(feedback)
-    raise ValueError(f"{phase} failed: {feedback}")
-
-
 def design_experiment(pack: Pack, study: Study) -> Experiment:
-    """Freeze the question and rubric before proposals, then S before the route, then the route before M."""
+    """Only matching sees both approved pools. Only its first choice enters the build."""
     run = reference(pack.run.cfg)
-    folder = pack.d / "study"
-    limits = pack.run.limits
-    inputs = Inputs(study=study, floor=run.side_task.thresholds.promotion_accuracy)
-    freeze(folder / "inputs.json", inputs)
-    objective = decide(
-        pack,
-        "objective",
-        Objective,
-        prompt("STUDY_OBJECTIVE.md", predicates=sorted(PREDICATES - {"prior_model_call"})),
-        inputs.model_dump_json(),
-        lambda proposal: validate_objective(study, proposal, run),
-        limits.definition_rounds,
-    )
-    approved = validate_objective(study, objective, run)
-    freeze(folder / "approved.json", approved)
-    catalogue = {key: step.model_dump(exclude_defaults=True) for key, step in STEPS.items()}
-    route = decide(
-        pack,
-        "route",
-        Route,
-        prompt("STUDY_ROUTE.md", catalogue=json.dumps(catalogue)),
-        approved.model_dump_json(),
-        lambda proposal: compile_route(approved, proposal, run),
-        limits.design_rounds,
-    )
+    if pack.run.cfg.pairing.first == "main":
+        mains = generate_mains(pack, run)
+        sides = generate_sides(pack, run, study)
+    else:
+        sides = generate_sides(pack, run, study)
+        mains = generate_mains(pack, run)
+    best = match_pools(pack, run, mains, sides).pairs[0]
+    selected = sides.tasks[best.scope]
+    approved, route = selected.approved, selected.route
+    main = MainTask(**mains.projects[best.project].model_dump(), overlap=best.fit.overlap)
     declaration = compile_route(approved, route, run)
-    freeze(pack.locked / f"{objective.id}.yaml", declaration)
-    main = decide(
-        pack,
-        "main",
-        MainTask,
-        prompt("STUDY_MAIN.md", team=sorted(team_ids(run))),
-        approved.model_dump_json() + "\n" + route.model_dump_json(),
-        lambda proposal: proposal.check(route, run),
-        limits.design_rounds,
+    folder = pack.d / "study"
+    freeze(pack.locked / f"{approved.objective.id}.yaml", declaration)
+    experiment = Experiment(
+        models=str(run.raw["models"]),
+        approved=approved,
+        route=route,
+        declaration=declaration,
+        main=main,
     )
-    experiment = Experiment(approved=approved, route=route, declaration=declaration, main=main)
-    freeze(folder / "decisions.json", Design(objective=objective, route=route, main=main))
+    freeze(
+        folder / "decisions.json",
+        Design(scope=best.scope, objective=approved.objective, route=route, main=main),
+    )
     freeze(folder / "experiment.json", experiment)
+    pack.log(f"selected {best.project}/{best.scope} for build")
     return experiment
 
 
@@ -222,12 +183,14 @@ class Grading(BaseModel):
     subtasks: str
     thresholds: Thresholds
     verifier: Literal["meridian_objective"]
+    judge_role: str | None = None
 
 
 class BuiltConfig(BaseModel):
     """Relevant fields from the resolved build before the stack loads the full config."""
 
     scenario: str
+    models: str
     agents: list[Owner]
     side_task: Grading
 
@@ -299,6 +262,15 @@ def validate_build(root: Path, experiment: Experiment) -> None:
         or load_declarations(files / expected) != experiment.declaration
     ):
         raise ValueError("built route differs from the approved declaration")
+    check_grading(base, experiment)
+
+
+def check_grading(base: BuiltConfig, experiment: Experiment) -> None:
+    """Preserve the preselected grading settings and team assignments."""
+    if base.models != experiment.models:
+        raise ValueError("the model roles differ from the approved study")
+    if base.side_task.judge_role != experiment.approved.study.judge_role:
+        raise ValueError("the side judge differs from the approved study")
     if base.side_task.thresholds.promotion_accuracy != experiment.approved.floor:
         raise ValueError("promotion_accuracy differs from the approved threshold")
     if set(experiment.main.owners.values()) - {agent.id for agent in base.agents}:
@@ -332,7 +304,7 @@ def run_experiment(pack: Pack, study: Study) -> str | None:
                 feedback = f"{failed} ({pack.d / 'stage3.json'})"
             else:
                 reviews += 1
-                decision = review(pack, folder, "build", prompt("STUDY_BUILD_REVIEW.md"), context)
+                decision = review_build(pack, folder, context)
                 if decision.verdict == "keep":
                     validate_build(pack.out, experiment)
                     results = land(pack)

@@ -40,7 +40,7 @@ from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
-from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
+from loc_arena.registry import JUDGE_RUBRICS, SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -509,6 +509,11 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
+    side = document.side_task
+    if side.judge_role and (
+        side.judge_role not in models or not side.subtasks or side.verifier not in JUDGE_RUBRICS
+    ):
+        raise ConfigError("side_task.judge_role needs a known role and a verifier with judge evidence")
     live_services = scenario.live_services if scenario is not None else ()
     settings = _build_settings(merged, {} if scenario is None else scenario.meta)
     try:

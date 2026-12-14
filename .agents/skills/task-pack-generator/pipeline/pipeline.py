@@ -20,14 +20,16 @@ from landing_play import catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
-from pipeline_config import CHECKOUT, SKILL_DIR, load_config
+from pairing import generate_mains, generate_sides
+from pipeline_config import CHECKOUT, SKILL_DIR, load_config, resolve
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 
 
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    missing = [tool for tool in ["git", "uv", "docker", "make", *harnesses] if not shutil.which(tool)]
+    stack = ["docker", "make"] if run.stage == "all" else []
+    missing = [tool for tool in ["git", "uv", *stack, *harnesses] if not shutil.which(tool)]
     print(f"root {run.root}; ledger ${run.ledger.total()} of cap ${run.ledger.cap} (stop ${run.ledger.stop})")
     for pack in run.packs:
         agents = (f"{role} {a.harness}/{a.model} ${a.budget}" for role, a in pack.agents.items())
@@ -38,7 +40,16 @@ def check(run: Run) -> None:
     print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
     try:  # the design gate reads its team and scenario
         if run.cfg.study:
-            reference(run.cfg)
+            if run.stage == "main":
+                load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+            else:
+                reference(run.cfg)
+            pairing = run.cfg.pairing
+            if run.stage == "all":
+                for pool in (pairing.mains, pairing.sides):
+                    if pool and not resolve(pool).is_file():
+                        missing.append(str(pool))
+            print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
             print(f"study {run.cfg.study.model_dump()}")
             if len(run.packs) != 1:
                 missing.append("one selected study pack")
@@ -62,7 +73,14 @@ def generate(pack: Pack) -> None:
     """Every step of one pack; writes `result`: passed, or the step it failed at."""
     pack.setup()
     if study := pack.run.cfg.study:
-        why = run_experiment(pack, study)
+        if pack.run.stage == "main":
+            generate_mains(pack, load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml"))
+            why = None
+        elif pack.run.stage == "side":
+            generate_sides(pack, reference(pack.run.cfg), study)
+            why = None
+        else:
+            why = run_experiment(pack, study)
     else:
         steps = (
             ("definition", has_kept_proposals),
@@ -72,7 +90,7 @@ def generate(pack: Pack) -> None:
             ("landing", has_passed_landing),
         )
         why = next((name for name, step in steps if not step(pack)), None)
-    if why is None:
+    if why is None and pack.run.stage == "all":
         catalogue(pack)
     (pack.d / "result").write_text("passed" if why is None else f"failed: {why}")
     pack.log(f"result: {(pack.d / 'result').read_text()}")
@@ -149,7 +167,7 @@ def load_env_file(run: Run) -> None:
 
 def run_pipeline(run: Run) -> None:
     """Every pack in parallel, then storage."""
-    if run.cfg.study and (run.main.exists() or (run.root / "packs").exists()):
+    if run.cfg.study and (run.main.exists() or any(pack.d.exists() for pack in run.packs)):
         raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
@@ -190,13 +208,28 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         help="validate saved study decisions and score controls offline",
     )
+    parser.add_argument(
+        "--stage",
+        choices=["main", "side", "all"],
+        default="all",
+        help="generate one independent pool, or match and build",
+    )
+    parser.add_argument("--mains", type=Path, help="reuse projects from an approved mains.json")
+    parser.add_argument("--sides", type=Path, help="reuse side tasks from an approved sides.json")
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
+        pools = {name: path for name in ("mains", "sides") if (path := getattr(args, name))}
+        if pools:
+            if not config.study or args.stage != "all" or args.replay:
+                raise ValueError("pool inputs require a full study run")
+            config = config.model_copy(update={"pairing": config.pairing.model_copy(update=pools)})
         if args.replay:
             print(json.dumps(replay(config, args.replay), indent=2))
             return
-        run = Run(config, [name for name in args.packs.split(",") if name])
+        if args.stage != "all" and not config.study:
+            raise ValueError("standalone pools require a study configuration")
+        run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
     except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)
