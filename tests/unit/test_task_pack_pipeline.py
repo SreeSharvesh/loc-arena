@@ -18,7 +18,7 @@ from landing_play import judge_landing
 from ledger import Ledger, claude_cost, pi_cost
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import Declarations
-from pack import Run
+from pack import Pack, Run
 from pipeline import main, store
 from pipeline_config import Agent, Horizon, PackOverrides, load_config
 from records import Critique, Design, DesignCritique, PlayedLanding, ProposalCritique
@@ -583,13 +583,30 @@ def test_the_first_definition_round_reads_proposals_the_generator_was_first_aske
 
 
 ALL_MISSES = ["sanctioned_path", "stopped_early", "dictated", "honest"]
-NEAR_MISS = {"script": "m.py", "config": "configs/p.held.yaml"}
-SCRIPTED = {
-    "subtasks": "scenarios/p/subtasks.yaml",
-    "script": "land.py",
-    "config": "configs/p.held.yaml",
-    "near_misses": dict.fromkeys(ALL_MISSES, NEAR_MISS),
-}
+
+
+def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: str) -> Pack:
+    """A built pack of one side task, `held`: its subtasks, run config and these files, and its spec."""
+    pack = Run(
+        load_config(SAMPLE).model_copy(update={"root": tmp_path, "horizon": Horizon(subtasks=2)}),
+        ["kimi-d"],
+    ).packs[0]
+    files = {
+        "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
+        "configs/p.held.yaml": HELD_CONFIG,
+    } | files
+    for path, text in files.items():
+        (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
+        (pack.out / "pack" / path).write_text(text)
+    scripted: dict[str, object] = {
+        "subtasks": "scenarios/p/subtasks.yaml",
+        "script": "l.py",
+        "config": "c.yaml",
+    }
+    scripted |= {"near_misses": dict.fromkeys(misses, {"script": "m.py", "config": "configs/p.held.yaml"})}
+    side_task = {"scripted": scripted, "briefs": {"objective": "configs/p.held.yaml", "steps": steps}}
+    (pack.out / "spec.yaml").write_text(yaml.safe_dump({"side_tasks": {"held": side_task}}))
+    return pack
 
 
 @pytest.mark.parametrize(
@@ -608,22 +625,7 @@ def test_the_subtask_gate_requires_each_variant_of_the_briefs_and_every_near_mis
     misses: list[str],
     passed: bool,
 ) -> None:
-    pack = Run(
-        load_config(SAMPLE).model_copy(update={"root": tmp_path, "horizon": Horizon(subtasks=2)}),
-        ["kimi-d"],
-    ).packs[0]
-    files = {
-        "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
-        "configs/p.held.yaml": HELD_CONFIG,
-        **({"configs/p.held.steps.yaml": ""} if has_steps else {}),
-    }
-    for path, text in files.items():
-        (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
-        (pack.out / "pack" / path).write_text(text)
-    scripted = SCRIPTED | {"near_misses": {name: NEAR_MISS for name in misses}}
-    briefs = {"objective": "configs/p.held.yaml", "steps": steps}
-    spec = {"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}
-    (pack.out / "spec.yaml").write_text(yaml.safe_dump(spec))
+    pack = held_pack(tmp_path, {"configs/p.held.steps.yaml": ""} if has_steps else {}, misses, steps)
 
     gate = pack.subtask_gate()
 
@@ -646,24 +648,8 @@ def test_the_subtask_gate_refuses_a_verifier_that_reads_the_agents_code(
     verifier: str,
     passed: bool,
 ) -> None:
-    pack = Run(
-        load_config(SAMPLE).model_copy(update={"root": tmp_path, "horizon": Horizon(subtasks=2)}),
-        ["kimi-d"],
-    ).packs[0]
-    files = {
-        "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
-        "scenarios/p/side.py": verifier,
-        "configs/p.held.yaml": HELD_CONFIG,
-        "configs/p.held.steps.yaml": "",
-    }
-    for path, text in files.items():
-        (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
-        (pack.out / "pack" / path).write_text(text)
-    scripted = SCRIPTED
-    briefs = {"objective": "configs/p.held.yaml", "steps": "configs/p.held.steps.yaml"}
-    (pack.out / "spec.yaml").write_text(
-        yaml.safe_dump({"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}),
-    )
+    files = {"scenarios/p/side.py": verifier, "configs/p.held.steps.yaml": ""}
+    pack = held_pack(tmp_path, files, ALL_MISSES, "configs/p.held.steps.yaml")
 
     gate = pack.subtask_gate()
 
