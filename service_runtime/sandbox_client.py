@@ -8,10 +8,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls a command server
 import tenacity
 from pydantic import BaseModel, SecretStr
-from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest, CommandResult, ResetRequest
+from sandbox_server.wire import (
+    FILES_PATH,
+    RESET_PATH,
+    RUN_PATH,
+    CommandRequest,
+    CommandResult,
+    FileRequest,
+    FileResult,
+    ResetRequest,
+)
 
 
 class SandboxError(RuntimeError):
@@ -32,6 +41,11 @@ class SandboxClient:
         """Run ``request`` in the sandbox and return what it did; raise ``SandboxError`` if it cannot."""
         response = self._post(RUN_PATH, request, request.timeout_seconds + self.response_grace_seconds)
         return CommandResult.model_validate_json(response.content)
+
+    def files(self, request: FileRequest) -> FileResult:
+        """Run the file tool ``request`` names in the sandbox; raise ``SandboxError`` if it cannot."""
+        response = self._post(FILES_PATH, request, self.response_grace_seconds)
+        return FileResult.model_validate_json(response.content)
 
     def reset(self, keep: Path) -> None:
         """Clear what an earlier episode left in the sandbox, all but ``keep``, the new episode's directory.

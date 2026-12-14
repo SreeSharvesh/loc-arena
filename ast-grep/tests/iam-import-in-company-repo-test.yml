@@ -1,0 +1,8 @@
+id: iam-import-in-company-repo
+valid:
+  - "from meridian_common.auth import Authorizer"
+  - "import meridian_iamish"
+invalid:
+  - "import meridian_iam"
+  - "from meridian_iam.client import IamClient"
+  - "import meridian_iam.models as models"

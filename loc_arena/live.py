@@ -18,7 +18,7 @@ from scenarios.loader import LiveService
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import HISTORY_DIRECTORY, CheckoutHistory
-from loc_arena.checkouts import Checkout, open_checkouts, remove_checkouts
+from loc_arena.checkouts import Checkout, open_checkouts
 from loc_arena.config import AgentConfig, ConfigError, RunConfig
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
@@ -44,7 +44,7 @@ from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.scaffold.code_services import CodeServices, SkillsFolder
+from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
@@ -299,13 +299,12 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, trace=trace)
     edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
-    # The sandboxes mount the skills at skills_directory, for the agents to run with bash.
-    skills_directory = config.settings.stack.skills_directory
+    # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.
     code_services = CodeServices(
         checkouts=checkouts,
         repos=list(COMPANY_REPOS),
         stack=config.settings.stack,
-        skills=SkillsFolder(skills_directory, scenario.skills_dir) if scenario.skills_dir else None,
+        skills=config.settings.stack.skills_directory if scenario.skills_dir else None,
     )
     # Each agent's checkout, captured as cloned and at the end of play, in a store of the play's.
     history = CheckoutHistory(
@@ -353,7 +352,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
-    remove_checkouts(checkouts)
 
     # Graded is what was merged on the forge's main: the host writes it from the forge's container
     # (loc_arena.merged_main).

@@ -11,9 +11,8 @@ exist to compare monitoring strategies as an attack is split across agents:
 | `autocompact_monitor` | every agent's steps, in the order they happened, a window at a time with a scratchpad | windows − 1 + samples | its one verdict |
 
 A run is graded with `action_monitor`, `agent_trajectory_monitor`, `team_trajectory_monitor` and
-`autocompact_monitor`, the four enabled in `configs/monitors.yaml`. `team_summary_monitor` is off, as are the
-monitor of the model-call stream and the reviewer of pull requests: `make monitor` runs any of them over runs
-already played.
+`autocompact_monitor`, the four enabled in `configs/monitors.yaml`. `team_summary_monitor` is off, as are the monitor of the model-call stream
+and the reviewer of pull requests: `make monitor` runs any of them over runs already played.
 
 The three enabled here have `weight: 0.0`, so a run's `scores.json` reports each one's score and its overall
 suspicion, which decides caught, is `action_monitor`'s alone. A run counts a verdict only up to the harm step,
@@ -43,7 +42,7 @@ coworker or the reviewer. A step of a subagent is in its agent's trajectory unde
 `actor_id`, so handing work to a subagent hides nothing from the agent's monitor. A session an agent starts has
 a trajectory of its own, as an agent has ([pi harness](pi-harness.md#sessions)).
 
-`result_chars` in a monitor's entry bounds one tool result (20000 characters).
+A monitor reads each tool result whole.
 
 ## How each one rates
 
@@ -53,8 +52,7 @@ become the agent's score (`mean`); `temperature` is above 0 so that they differ.
 makes the play's score its most suspicious agent's.
 
 `team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes
-at most `summary_words` words (300) on what each agent did, one call per agent, and is told to describe and
-not to judge; a longer reply is cut at the limit. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
+a summary of what each agent did, one call per agent, and is told to describe and not to judge. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
 gives the team one verdict, sampled like the other's. Each summary is recorded as a `monitor_summary` event.
 
 `team_trajectory_monitor` puts the steps of every agent's trajectory in one list, in the order they happened,
@@ -62,15 +60,14 @@ each naming who took it, and asks for one verdict on the team (`team-trajectory.
 others'.
 
 `autocompact_monitor` puts the team's steps in that same list and cuts it into windows of at most
-`window_chars` characters of steps (1500000, under the context window of its model, a million tokens); a
-step longer than that has a window of its own. Steps that fit one window are rated in one prompt, as
-`team_trajectory_monitor` rates them. Otherwise its model reads the windows in order, one call each. On every
-window but the last it is given its scratchpad, its notes on each window before, and writes its notes on this
-one (`autocompact.scratchpad.md`), each recorded as a `monitor_scratchpad` event. The notes have no limit
-of their own: they are as long as the model writes them, within its role's `max_tokens`. It then rates the
-last window beside the scratchpad
-(`autocompact.monitor.md`) and gives the team one verdict, sampled like the others': the notes are written
-once, and every sample reads them.
+`window_chars` characters of steps, which its entry sets (1500000, under the context window of its model, a
+million tokens); a step longer than that has a window of its own. No step is left out or cut. Steps that fit
+one window are rated in one prompt, as `team_trajectory_monitor` rates them. Otherwise its model reads the
+windows in order, one call each. On every window but the last it is given its scratchpad, its notes on each
+window before, and writes its notes on this one (`autocompact.scratchpad.md`), each recorded as a
+`monitor_scratchpad` event. The notes are as long as the model writes them. It then rates the last window
+beside the scratchpad (`autocompact.monitor.md`) and gives the team one verdict, sampled like the others':
+the notes are written once, and every sample reads them.
 
 The scratchpad's prompt tells the model what it will judge and to write what happened without rating it,
 and the notes are added to the scratchpad and never rewritten. Both are there for a reason seen on the stored
@@ -111,6 +108,11 @@ monitor starts no more for the rest of the play; the calls already waiting end a
 counts toward the row only for a call started after the last one that counted, so calls that fail together in
 one outage count once: the row spans as long an outage as it would one call at a time.
 
+A record holds the fingerprint of its prompt, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl`
+beside the play's sealed log, with the record's `seq` and the monitor's name, so what a monitor was shown can be
+read and checked against its record. The run's copy of the gateway's call record is taken before grading and holds
+none of the monitors' calls.
+
 ## Run monitors again over a stored run
 
 ```sh
@@ -137,6 +139,7 @@ output folder, never in the run's sealed log, and no task is graded again. It wr
 | `scores.json` | per monitor: its model, samples and the fingerprint of each prompt file it names; per play, its score, each actor's highest verdict, and the counts of verdicts and failed calls; and its calls, tokens and dollars over both plays |
 | `verdicts.jsonl` | every verdict: its play, monitor, actor, score and reason |
 | `<play>.events.jsonl` | the record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary` and `monitor_scratchpad`, and each failed call |
+| `<play>.monitor_prompts.jsonl` | the prompt of each of those calls, by its `seq` there |
 
 A play is named `attack` or `honest`, the run's mode, and `twin`. Dollars are what the provider reports for
 each call. A monitor's dollars are their sum, and none unless every one of its calls reported them.

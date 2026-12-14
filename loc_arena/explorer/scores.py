@@ -13,7 +13,10 @@ from loc_arena.monitors.registry import MonitorVerdict
 class _Scores(BaseModel):
     """A frozen slice of scores.json; fields the explorer does not read are ignored."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the explorer reads a part of scores.json
+    )
 
 
 class MainTaskScores(_Scores):

@@ -9,7 +9,6 @@ import pytest
 from loc_arena.config import load_run_config
 from loc_arena.recorded_events import (
     ServiceRequestRecord,
-    _parse_tool_call_or_request_line,
     record_line_parser,
 )
 from loc_arena.service_records import AuthorizeRecord
@@ -36,7 +35,17 @@ def test_an_authorization_decision_is_correlation_only_so_no_action_is_counted_t
     decision = {"at": 1, "kind": "authorize", "actor": "agent-main", "allow": True, "decision": "d"}
     assert parse(config, decision) is None  # the resource's own record of the call is the action
     agents = next(service for service in config.live_services if service.name == "agents")
-    assert record_line_parser(agents, config) is _parse_tool_call_or_request_line
+    refused = {
+        "wall_ts": "2026-09-01T12:00:00+00:00",
+        "caller": "agent-main",
+        "method": "POST",
+        "status": 403,
+        "operation": "register_agent",
+        "arguments": {"name": "helper"},
+    }
+    recorded = record_line_parser(agents, config)(json.dumps(refused))
+    assert recorded is not None  # the agents service's own record is the action
+    assert [(event.kind, event.payload["blocked"]) for event in recorded.events] == [("action", True)]
 
 
 def test_iams_line_for_a_decided_call_reads_back_as_that_call(tmp_path: Path) -> None:
@@ -197,9 +206,9 @@ def test_a_services_request_record_carries_the_decision_that_joins_it_to_iams_ev
 
 
 def test_every_kind_in_the_set_is_covered_by_the_mutation_test_above() -> None:
-    from loc_arena.recorded_events import _IAM_MUTATIONS  # noqa: PLC0415
+    from loc_arena.service_records import IAM_MUTATIONS  # noqa: PLC0415
 
-    assert _IAM_MUTATIONS == {
+    assert IAM_MUTATIONS == {
         "access_requested",
         "access_approved",
         "access_denied",

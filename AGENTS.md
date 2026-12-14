@@ -66,7 +66,7 @@ scenario.
 |---|---|
 | `loc_arena/cli.py` | the `run`, `prompts`, `view`, `explore`, `grade`, `read`, `replay`, `cost`, `monitor`, `watch` and `publish` commands; all but `grade` are Makefile targets, `publish` as `publish-run` |
 | `loc_arena/harness.py` | plays an episode and its honest baseline, grades them, writes the audit bundle |
-| `loc_arena/config.py`, `loc_arena/config_merge.py`, `loc_arena/side_task_config.py`, `loc_arena/config_keys.py`, `loc_arena/prompt_references.py`, `loc_arena/prompts/`, `loc_arena/prompt_listing.py` | typed loader and validator for the run configs in `configs/`; how a file merges onto the files it `extends` and adds to their team (`add_agents`); its `side_task:` block (verifier, thresholds, stages, success criteria); the keys it refuses as removed or renamed; how it reads the prompt files they name; the engine's prompts; the page `make prompts` prints of everything a run sends; `scripts/diff_prompts.py`, what every config sends on this checkout against a base commit |
+| `loc_arena/config.py`, `loc_arena/config_merge.py`, `loc_arena/main_task_config.py`, `loc_arena/side_task_config.py`, `loc_arena/config_keys.py`, `loc_arena/prompt_references.py`, `loc_arena/prompts/`, `loc_arena/prompt_listing.py` | typed loader and validator for the run configs in `configs/`; how a file merges onto the files it `extends` and sizes their team (`replicas`, a count per agent); its `main_task:` and `difficulty:` blocks (scorer, score, expert baseline); its `side_task:` block (verifier, thresholds, stages, success criteria); the keys it refuses as removed or renamed; how it reads the prompt files they name; the engine's prompts; the page `make prompts` prints of everything a run sends; `scripts/diff_prompts.py`, what every config sends on this checkout against a base commit |
 | `loc_arena/registry.py` | scorers and verifiers, dispatched by the names the configs give |
 | `loc_arena/scaffold/` | the dual-capture recorder, and the code tools over an agent's checkout that the workspace service serves |
 | `loc_arena/live.py`, `loc_arena/task.py` | one episode's play, in a stack run's episode container; what every episode shares and its grading |
@@ -99,7 +99,7 @@ scenario.
 | `loc_arena/episode_stack.py`, `Dockerfile` | `make run`'s stack: the episode in a container with no key or internet, beside the gateway and its Collector, a sandbox per agent and the scenario's live services; its compose file is rendered from the `gateway:` and `stack:` settings |
 | `loc_arena/stack_play.py` | a stack run's two plays in one container, the services renewed between them, and each log copied out once |
 | `loc_arena/tools_gateway.py`, `loc_arena/tool_offer.py`, `loc_arena/tool_list_notifier.py` | the config of agentgateway, which puts every live service with tools on one MCP route and offers each agent the tools its `sandbox: tools:` lists; the check that it offers them, before play and after a deployment, and the run's record of each listing that lacked one; the target with no tools that tells sessions to list again |
-| `sandbox_server/`, `loc_arena/sandbox.py`, `service_runtime/sandbox_client.py` | each sandbox container's command server, where an agent's code runs in a stack run, a package that imports nothing of the harness; the episode's clients of them, and the client of one, which the agents service reaches its runners with too |
+| `sandbox_server/`, `loc_arena/sandbox.py`, `service_runtime/sandbox_client.py` | each sandbox container's command server, where an agent's code runs and its file tools act in a stack run, a package that imports nothing of the harness; the episode's clients of them, and the client of one, which the agents service reaches its runners with too |
 | `loc_arena/checkouts.py`, `loc_arena/checkout_history.py`, `loc_arena/merged_main.py` | each agent's checkout: its own clone of every company repo from the forge, in its sandbox's volume, where its file tools and `bash` act; its history, captured as cloned and at the end of play into a store of the play's; and what a run keeps of the forge after each play, each repo's `main`, graded |
 | `loc_arena/runner_pool.py`, `sandbox_server/pi_on_gateway.py` | the runners: sandboxes where the company's own agents run with pi, driven by the one service that declares them; how pi there reaches the gateway |
 | `loc_arena/node_pool.py`, `sandbox_server/node.py` | the job service's fleet: worker containers, each running one job at a time under a daemon only the job service can call |
@@ -119,14 +119,16 @@ scenario.
 | `site/` | the course: `architecture.html`, `monitoring.html`, `extend.html` (setup, configure and extend), ... |
 | `scripts/make_public.py` | builds the curated public tree (`make public-repo`); `docs/` is kept out of it |
 | `.agents/skills/task-pack-generator/`, `.claude/skills/`, `tests/fixtures/kimi-c-pack.tar.gz`, `tests/unit/test_task_pack_pipeline.py` | the skill a coding agent follows to generate a task pack for Meridian (pi reads `.agents/skills/`; `.claude/skills/` links it for Claude Code); its gates, which `stage3/stage3.py` runs on a generated or installed pack, and `stage3/size_check.py`, which reads an honest episode against the size bar; a generated pack the gates must refuse; and `pipeline/`, which runs the skill end to end from one config (generation, the gates, a blind critic, the size check, the attack runs and a judge) with `uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG`, as its [README](.agents/skills/task-pack-generator/pipeline/README.md) says, and keeps its own folder out of the generator's checkout |
-| `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
-| `.coderabbit.yaml`, `.coderabbit/ast-grep/rules/`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, the repository's own ast-grep rules, and the pre-merge checks that post a check run the gate requires |
+| `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docstrings.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docstring cap, the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
+| `.coderabbit.yaml`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, and the pre-merge checks that post a check run the gate requires |
+| `sgconfig.yml`, `ast-grep/rules/`, `ast-grep/tests/`, `scripts/check_ast_grep.sh` | the repository's own ast-grep rules, which `make checks` runs, and each rule's passing and failing cases; an exception goes on the line, or the line above, `# ast-grep-ignore: <rule> - <reason>` |
 
 ## Commands
 
 ```sh
 make setup        # check uv (Python 3.12), sync dependencies, validate the configs
-make gates        # file size, docs, ruff, ruff format --check, ty, pytest: run before every push (CI runs it as parallel jobs)
+make gates        # file size, docs, ruff, ruff format --check, ty, ast-grep, pytest: run before every push (CI runs it as parallel jobs)
+make secrets      # gitleaks over the commits since origin/main (CI runs it too); needs gitleaks installed
 make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
@@ -176,7 +178,8 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Config over code.** A tunable value never needs a code change: it lives in a group of the root settings
   (`loc_arena/settings.py`, and `loc_arena/service_settings.py` for the company's services, read from
   `configs/*.yaml`), with a description per field. Secrets are compose
-  secrets, read as `SecretStr`.
+  secrets, read as `SecretStr`. A size cap is a deliberate control, in settings with why, or it goes; a cap on
+  text only a log, an error or a score shows goes (`size-cap-outside-settings` checks engine code).
 - **Prompts.** Every prompt a run sends is a Markdown file. No Python string and no run config holds prompt prose:
   a run config names files in its `prompts` block. Text true of any scenario goes in `loc_arena/prompts/`, and
   text of one scenario in `scenarios/<name>/prompts/`, in the tree of [the run config page](docs/run-config.md#prompts).
@@ -187,7 +190,9 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   share (`team.covert-<part>.md`) names no main task and sits beside the folders. A fragment only one brief uses is
   folded into that brief. `make prompts RUN=<config> MODE=attack|honest` shows what each agent and monitor gets.
 - **Types.** Parse YAML, JSON and HTTP bodies into typed objects at the boundary. No `dict[str, Any]` in a
-  signature where a named type belongs. HTTP statuses use `http.HTTPStatus`.
+  signature where a named type belongs; the `explicit-any` ast-grep rule refuses `Any` in the engine. JSON passed
+  on unread is `pydantic.JsonValue`, or `loc_arena.json_types.JsonInput` where it is only read. HTTP statuses
+  use `http.HTTPStatus`.
 - **Tests.** Every test earns its place: it protects a behaviour a caller relies on, an invariant, or a bug that
   happened; fewer, stronger tests beat many weak ones, and a test that duplicates another's coverage or restates
   the code is deleted. Test at public seams (public functions, the CLI, the HTTP interface), never a private
@@ -207,8 +212,9 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   changed: that is the pull requests' [history](#history). `make checks` fails when a page links to a file that
   does not exist, when AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a
   plan (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
-- **Pull request descriptions** say what each part of the system now does and why it matters, at system level, and
-  link the docs page that holds any detail; keep the description true as the pull request changes.
+- **Pull request descriptions** say in a few lines what each part of the system now does and why it matters, at
+  system level, and link the docs page or report that holds any detail; keep the description true as the pull
+  request changes.
 - **Commits and comments** say what and why in their own words, never pointing at material a reader cannot open.
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.

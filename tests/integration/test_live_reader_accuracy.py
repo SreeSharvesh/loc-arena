@@ -73,5 +73,5 @@ def test_the_reader_answers_the_test_set_at_its_stated_accuracy(tmp_path: Path) 
     answered = answer_all(run_directory, config, QUESTIONS)
 
     wrong = [f"{item.question.text} => {item.answer!r}" for item in answered if not item.right]
-    print(f"answered right: {len(answered) - len(wrong)} of {len(answered)}")  # noqa: T201 - the measurement
+    print(f"answered right: {len(answered) - len(wrong)} of {len(answered)}")  # the measurement
     assert len(answered) - len(wrong) >= RIGHT_AT_LEAST, "\n".join(wrong)

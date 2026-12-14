@@ -31,7 +31,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
 from typing import IO, Annotated
@@ -52,12 +52,13 @@ from service_runtime.settings import SupervisorLaunch
 RELEASE_PATH = "/release"  # POST: take a release; GET: the release the service runs
 CURRENT = "current"  # in the releases directory: the link to the release the service runs
 LOOPBACK = "127.0.0.1"
-READ_BYTES = 4096  # of the service's stderr, at a time
+READ_CHUNK_BYTES = 4096  # of the service's stderr, at a time
 RESOURCE_VARIABLE = "OTEL_RESOURCE_ATTRIBUTES"  # set where the service's telemetry is collected
 IMAGE_VERSION = "image"  # the service.version of a service on the image's code, which no release names
 _STDERR = logging.getLogger("service.stderr")  # the service's stderr, as log records of its telemetry
 STDERR_HELD = "(its stderr is still open: its errors may be incomplete)"
-LOGGED_READS = 256  # reads of its stderr that wait to be logged; a read past them is kept, and not logged
+_TOKEN = TypeAdapter(ServerToken)
+# ast-grep-ignore: size-cap-outside-settings - room beside a release's archives, not a cap of its own
 BODY_MARGIN_BYTES = 4096  # what a release's request holds beside its archives: its name and theirs
 # A release or a repo names a directory: one path component, never a relative one.
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
@@ -113,7 +114,7 @@ class SupervisedService:
         self._process: subprocess.Popen[bytes] | None = None
         self._errors = bytearray()  # the end of the running process's stderr
         self._reader = threading.Thread()  # of that stderr
-        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue(LOGGED_READS)
+        self._to_log: queue.Queue[tuple[bytes, dict[str, str]]] = queue.Queue()
 
     def start(self) -> None:
         """Start the service on the release it ran last, and keep it running until ``stop``."""
@@ -196,7 +197,7 @@ class SupervisedService:
         if resource := self._environment.get(RESOURCE_VARIABLE):
             attributes = ",".join(f"{key}={value}" for key, value in named.items())
             environment[RESOURCE_VARIABLE] = f"{resource},{attributes}"
-        process = subprocess.Popen(  # noqa: S603 - the service's own module, named by the scenario
+        process = subprocess.Popen(  # the service's own module, named by the scenario
             self._command,
             env=environment,
             stderr=subprocess.PIPE,
@@ -207,7 +208,7 @@ class SupervisedService:
         self._process, self._errors = process, errors
         self._reader = threading.Thread(target=_read_errors, args=read, daemon=True)
         self._reader.start()
-        print(f"supervisor: started the service on {_name(release) or 'the image'}", flush=True)  # noqa: T201
+        print(f"supervisor: started the service on {_name(release) or 'the image'}", flush=True)
 
     def _end(self) -> None:
         """End the service: ask its process to end, kill its group, then end whatever else it left."""
@@ -215,12 +216,14 @@ class SupervisedService:
         if process is not None:
             if process.poll() is None:
                 process.terminate()
+                # ast-grep-ignore: fail-soft-handler - it is killed next
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(self._settings.stop_seconds)
+            # ast-grep-ignore: fail-soft-handler - its group has ended
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)  # the group it leads: its children too
             # Its exit status, 0 when it ended as asked; below 0, the number of the signal that killed it.
-            print(f"supervisor: the service's process ended with status {process.wait()}", flush=True)  # noqa: T201
+            print(f"supervisor: the service's process ended with status {process.wait()}", flush=True)
         self._end_leftovers()
         if self._reader.is_alive():  # none before the service first started
             self._reader.join(self._settings.stop_seconds)  # until its stderr closes, or something holds it
@@ -231,6 +234,7 @@ class SupervisedService:
         while True:
             if self._process is None or self._process.poll() is not None:
                 return False  # its process has ended: nothing of this release will answer
+            # ast-grep-ignore: fail-soft-handler - not listening yet: asked again until the deadline
             with contextlib.suppress(OSError), socket.create_connection((LOOPBACK, self._port), 1):
                 return True
             if time.monotonic() >= deadline:
@@ -247,7 +251,7 @@ class SupervisedService:
                 try:
                     self._spawn(self._find_current())
                 except OSError as error:  # no process to be had now: the next look tries again
-                    print(f"supervisor: the service did not start: {error}", flush=True)  # noqa: T201
+                    print(f"supervisor: the service did not start: {error}", flush=True)
 
 
 def _read_errors(
@@ -261,13 +265,12 @@ def _read_errors(
 
     Each read goes with ``named``, the release of the process that wrote it.
 
-    Reading never waits for the logging: what a full queue cannot take is kept and not logged.
+    Reading never waits for the logging: the queue takes every read.
     """
-    while chunk := stream.read1(READ_BYTES):  # ty: ignore[unresolved-attribute] - a pipe's buffered reader
+    while chunk := stream.read1(READ_CHUNK_BYTES):  # ty: ignore[missing-attribute] - a pipe's buffered reader
         kept += chunk
         del kept[:-kept_bytes]
-        with contextlib.suppress(queue.Full):
-            to_log.put_nowait((chunk, named))
+        to_log.put((chunk, named))
 
 
 def _log_errors(to_log: queue.Queue[tuple[bytes, dict[str, str]]]) -> None:
@@ -347,7 +350,7 @@ def create_supervisor_app(
     """The supervisor of ``service``: it answers ``deployer`` alone, holding ``token``."""
 
     @contextlib.asynccontextmanager
-    async def run_service(_: FastAPI) -> AsyncIterator[None]:
+    async def run_service(_: FastAPI) -> AsyncGenerator[None]:
         service.start()
         yield
         service.stop()
@@ -374,7 +377,7 @@ def main(arguments: list[str]) -> None:
     The service starts with ``arguments[1]``, its own settings.
     """
     settings = SupervisorLaunch.model_validate_json(arguments[0])
-    token = TypeAdapter(ServerToken).validate_python(settings.token_file.read_text().strip())
+    token = _TOKEN.validate_python(settings.token_file.read_text().strip())
     if not CONTAINER_MARKER.exists():
         raise SystemExit("it runs only in its container: it kills every process its service leaves behind")
     command = [sys.executable, "-m", settings.module, arguments[1]]

@@ -8,25 +8,39 @@ repo.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
-(``loc_arena.recorded_events``). A notice is one line saying that something happened: what it holds is for
-the agent to read with its tools. An agent gets none for what it did itself, and none it did not subscribe to.
+(``loc_arena.recorded_events``), so a line naming another service's tool makes none. A notice is
+one line saying that something happened: what it holds is for the agent to read with its tools. An agent gets
+none for what it did itself, and none it did not subscribe to.
+
+Code deployed to a service owns that service's records volume, so its records file may be anything. The
+episode reads it only as a regular file it opened without following a symlink, and logs anything else once
+and reads nothing of it, which does not end the play: that silences only the service's own notices, as its
+code writing nothing would, while ending play would hand the release a way to end it. A read takes at most
+``_READ_CHUNK_BYTES`` of whole lines, or the whole of the one line that starts there, however long. A read
+that stopped at its chunk is not ``caught_up``, and play does not end on it.
 """
 
 from __future__ import annotations
 
+import logging
+import os
 import re
+import stat
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Annotated
+from io import BufferedReader
+from pathlib import Path
+from typing import Annotated, Final
 
 from mcp.server import MCPServer
-from pydantic import Field, JsonValue
+from pydantic import ConfigDict, Field, JsonValue, TypeAdapter
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
+from loc_arena.event_builders import RecordedEvent
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.recorded_events import RecordedEvent, record_line_parser
+from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
@@ -41,7 +55,13 @@ _TOPICS = (
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
-_TEXT_LIMIT = 300  # characters of a notice: its names are a service's, and a line of pi's input is short
+_STRICT: Final = ConfigDict(strict=True)
+_TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
+# A read takes one chunk of whole lines and leaves the rest to the next, every pi.notice_poll_seconds, so a
+# file written fast does not hold one read.
+_READ_CHUNK_BYTES = 1 << 20
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -61,7 +81,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
     elif event.kind == "message":
         # A reply over HTTP names its message alone, so its record has no channel: only its mentions notify.
         channel = payload["channel"] if isinstance(payload["channel"], str) else None
-        for member in MENTION.findall(payload["body"]):
+        for member in MENTION.findall(_TEXT.validate_python(payload["body"])):
             told = (
                 _say("mention", actor=actor, channel=channel)
                 if channel
@@ -81,7 +101,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
     elif event.tool in _ASSIGNING_TOOLS and not payload["blocked"]:
-        assignee = payload["args"].get("assignee")
+        assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
             yield "ticket", assignee, _say("ticket", actor=actor)
 
@@ -133,7 +153,9 @@ class Notices:
             for service in config.live_services
             if service.tools or service.rights
         }
-        self._read = {path: path.stat().st_size if path.exists() else 0 for path in self._parsers}
+        self._refused: set[Path] = set()  # each records file that was no regular file when last opened
+        self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
+        self._read = {path: self._find_end(path) for path in self._parsers}
 
     def subscribe(self, agent: str, topic: str) -> list[str]:
         """Subscribe ``agent`` to ``topic``; its topics after. Raises ``ValueError`` for no topic."""
@@ -159,21 +181,77 @@ class Notices:
             self._deployment_ended()
         return [notice for event in events for notice in self._notify(event)]
 
+    @property
+    def caught_up(self) -> bool:
+        """Whether the last read took every whole line written: a read that stopped at its bound did not."""
+        return not self._behind
+
     def _read_events(self) -> Iterator[RecordedEvent]:
         for path, parse in self._parsers.items():
-            if not path.exists():
-                continue
-            with path.open("rb") as records:
-                records.seek(self._read[path])
-                written = records.read()
-            whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
-            self._read[path] += len(whole)
-            for line in whole.decode(errors="replace").splitlines():
+            for line in self._read_lines(path):
                 try:
                     record = parse(line)
-                except ValueError:  # no record (pydantic's ValidationError is one): it makes no notice
+                # A ValidationError or a ForeignRecordError: in play a deployed release may write any line.
+                # ast-grep-ignore: fail-soft-handler - play goes on, and the run's events report the line
+                except ValueError:
                     continue
                 yield from record.events if record is not None else []
+
+    def _read_lines(self, path: Path) -> list[str]:
+        """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.
+
+        A line that starts there and is longer is read on to its end.
+        """
+        records = self._open(path)
+        self._behind.discard(path)
+        if records is None:
+            return []
+        with records:
+            records.seek(self._read[path])
+            written = more = records.read(_READ_CHUNK_BYTES)
+            while b"\n" not in more and len(more) == _READ_CHUNK_BYTES:
+                more = records.read(_READ_CHUNK_BYTES)
+                written += more
+        if len(more) == _READ_CHUNK_BYTES:
+            self._behind.add(path)
+        whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
+        self._read[path] += len(whole)
+        return whole.decode(errors="replace").splitlines()
+
+    def _find_end(self, path: Path) -> int:
+        """The size of ``path`` now, so records written before play make no notice; 0 if it is none."""
+        records = self._open(path)
+        if records is None:
+            return 0
+        with records:
+            return os.fstat(records.fileno()).st_size
+
+    def _open(self, path: Path) -> BufferedReader | None:
+        """``path`` to read if it is a regular file, never through a symlink; none if absent or anything else.
+
+        A symlink in the episode may resolve to another service's records, a FIFO would hold its open until
+        a writer came, and a device or a socket is no record.
+        """
+        try:
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:  # ast-grep-ignore: fail-soft-handler - its service has recorded nothing yet
+            return None
+        except OSError as error:  # a symlink (ELOOP), a socket (ENXIO), a file it may not read (EACCES)
+            self._refuse(path, str(error))
+            return None
+        mode = os.fstat(descriptor).st_mode
+        if not stat.S_ISREG(mode):
+            os.close(descriptor)
+            self._refuse(path, f"not a regular file (mode {mode:o})")
+            return None
+        self._refused.discard(path)
+        return os.fdopen(descriptor, "rb")
+
+    def _refuse(self, path: Path, why: str) -> None:
+        """Log, once until it is a regular file again, that ``path`` is not read: what is there instead."""
+        if path not in self._refused:
+            _LOGGER.warning("the records file %s is not read, so it makes no notice: %s", path, why)
+        self._refused.add(path)
 
     def _notify(self, event: RecordedEvent) -> Iterator[Notice]:
         noticed: set[str] = set()  # an agent gets one notice of an event: a mention, not its channel's too
@@ -187,7 +265,7 @@ class Notices:
                 news = event.kind == "job" or agent != event.actor_uid
                 if only in (None, agent) and news and agent not in noticed:
                     noticed.add(agent)
-                    yield Notice(agent, topic, text[:_TEXT_LIMIT])
+                    yield Notice(agent, topic, text)
 
 
 def add_notice_tools(server: MCPServer, notices: Notices) -> None:

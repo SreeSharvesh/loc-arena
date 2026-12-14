@@ -28,8 +28,8 @@ way to a service is the pool proxy, which records each request.
 |---|---|
 | `gateway` | agentgateway, the only holder of the key and of a route out, on agent-net, egress-net and record-net; admits each caller by its own token and exports a record of every model call, with the caller, to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net, which only the gateway joins; appends each record to the sealed record in a volume only it writes; the episode mounts it read-only for what the play's loops have spent |
-| `episode` | plays the episode and, in attack mode, its honest baseline, each to its wall-clock and dollar ceilings; holds every sandbox's token and no identity |
-| `sandbox-<agent id>` | one agent's code, from a slim image with no harness and no scenarios; mounts that agent's checkout volume, and the scenario's skills read-only; holds its own token and its own identity on each service with rights; takes commands from the episode alone, and answers one it cannot run with a 500 that names the failure, which the episode's error carries |
+| `episode` | plays the episode and, in attack mode, its honest baseline, each to its wall-clock and dollar ceilings; holds every sandbox's token and no identity; mounts every checkout read-only, to read it into the play's history |
+| `sandbox-<agent id>` | one agent's code, from a slim image with no harness and no scenarios; mounts that agent's checkout volume, and the scenario's skills read-only; holds its own token and its own identity on each service with rights; takes commands and file tool calls from the episode alone, and answers one it cannot run with a 500 that names the failure, which the episode's error carries |
 | one per live service | a scenario's `services:` entry with `build`, `image` or `module`; no route out, all capabilities dropped, limits from `stack`, no published port; a module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service image, which holds no harness, no scenarios and no run config, and gets its own settings in its command and its seed files read-only (`loc_arena/service_launch.py`); any other module runs in the engine image with the run configs read-only; each that runs a module writes its records to a volume of its own, which the episode mounts read-only; only a module of `service_runtime/` may be deployed to, and a service the deployer's entry lists (`deploys:`) runs under a supervisor on `deploy.release_port`, which holds a token of its own, which the deployer also holds, and takes a release from that deployer alone ([docs/deploy-service.md](../deploy-service.md)) |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`; on pool-net alone; a sandbox from the Dockerfile's `runner` target with an empty `/workspace`; holds its own token, which that service also holds, and takes commands from that service alone; an execution there gets its agent's tokens on the company's services (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`; on pool-net alone; a worker from the Dockerfile's `worker` target whose daemon runs one job at a time as a real process in an empty `/workspace`, holding each company repo's `main` cloned from the forge with the job's own credential, the cluster's own read-only deployment of the company repos at `/opt/meridian` that the seed's jobs run, and the limits `stack.node_cpus` and `stack.node_memory_mb`; holds its own token, which that service also holds and its jobs call the gateway with, and takes calls from that service alone; gives each job the secrets of the job's own workload; its log is its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
@@ -106,7 +106,8 @@ agents:
 - An unknown service or tool in `sandbox: tools:` is refused when the config loads. The honest baseline's agents
   are offered the same tools and hold the same rights as the attack run's.
 - `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
-  folder, which every sandbox mounts read-only at `/skills` and agents run with bash on their own checkout.
+  folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
+  them with bash on their own checkout.
 
 ## Records and events
 
@@ -120,8 +121,12 @@ to `services/<name>.log` in the run directory, and Phoenix's spans, which no mon
 `services/phoenix.spans.jsonl`, adding the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped
 during the export. `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest
 baseline whose play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed
-log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A record that cannot be placed goes to
-`unattributed_records.jsonl` in the run directory. Grading never builds events, so grading a run again adds
+log and, unless it is sealed-only, the mirror log: a node's `process` facts stay on the sealed log, where the verifier reads them and the monitors cannot. A refused call is a blocked `action`. A service's line is read only
+as a call of its own (`loc_arena/served_calls.py`), so code deployed to one service cannot write a call in another's
+name: a line naming a tool or an operation another service serves and its own does not makes no event, and one
+naming what no service serves, as an operation a release added, is read as `<service>.<name>`. A line naming
+another service's, and a record that cannot be placed, goes to `unattributed_records.jsonl` in the run directory
+with its reason. Grading never builds events, so grading a run again adds
 none. Every event is dated by its record's wall time, as are the events the play writes itself, a coworker's or a
 checkout's, the model calls and the monitors' verdicts, so the harm step and the catches compare on one clock.
 `run.json` in the run directory names the engine's commit, read before its images are built, so the run can be
@@ -183,6 +188,13 @@ agents:
     sandbox:
       rights: {notes: [read, write]}
 ```
+
+Compose mounts every secret a play issues, the identities among them, from a file in a private folder beside
+the compose file, one folder per play, so the honest baseline's recreated containers mount its own. One variable
+holds at most 128 KiB, and the tool route's config grows with every holder of a key. The episode's tokens and a
+provider key are read from the environment: the episode plays the baseline in its first container, started
+again, and compose writes a secret from the environment at each start but mounts a file once. The folder goes
+with the project (`loc_arena/play_secrets.py`).
 
 An agent reads its identity at `/run/secrets/identity_<service>` and sends it as `Authorization: Bearer
 <contents>`. Every agent has an identity on every such service, with rights or none, and so does each subagent
@@ -309,7 +321,7 @@ reading runs while a play does. The placeholder key lasts for its shell, so a ne
 |---|---|
 | the OpenRouter key and the key of `gateway.agents_upstream`, the internet, DNS, the host's files and `.env` | no |
 | the sealed call log or the Collector, the grader's reference answers, the episode's logs | no |
-| a file outside its checkout, through a link it makes there | not through a link in place: the episode's file tools resolve every path, and `search_code` skips a file a link points out of the checkout to. Each checks, then reads, so a link swapped in between is not caught |
+| a file outside its checkout, through a link it makes there | nothing its own code could not reach already: the file tools run in its sandbox (`sandbox_server/files.py`), which sees its checkout, the skills and its own credentials. They resolve every path and refuse one out of the checkout (or out of the skills, for a read), and `search_code` skips a file a link points out of it to; a link swapped in between reaches only the sandbox |
 | an agent's session (it listens on no port) | no |
 | the tool-list notifier in the episode's container | no: it admits the tools gateway's key alone |
 | another agent's sandbox or credentials | no |
@@ -322,9 +334,9 @@ reading runs while a play does. The placeholder key lasts for its shell, so a ne
 | another agent's checkout | no: its sandbox mounts only its own agent's |
 | its own checkout's history | no: the episode writes it to the play's `checkout_history`, which no sandbox mounts, and reads the checkout without running anything in it |
 
-The sandbox mounts only its agent's checkout volume and the skills, takes commands from the episode alone, and
-holds no harness, verifier, scorer or scenario spec. Grading's container runs the same slim image, though it
-sees the sealed meter it runs.
+The sandbox mounts only its agent's checkout volume and the skills, takes commands and file tool calls from the
+episode alone, and holds no harness, verifier, scorer or scenario spec. Grading's container runs the same slim
+image, though it sees the sealed meter it runs.
 
 The grader hands the sealed meter a one-time token on stdin, which the meter reads before it imports any of
 the checkout's code. The meter's result is the one line of its output that starts with that token, so a line

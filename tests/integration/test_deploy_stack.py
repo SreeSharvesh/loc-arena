@@ -162,11 +162,11 @@ class Stack:
     def call(self, url: str, token: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.caller.call(url, token, tool, arguments)
 
-    def tool(self, agent: str, tool: str, **arguments: Any) -> dict[str, Any]:  # noqa: ANN401 - a tool's arguments
+    def tool(self, agent: str, tool: str, **arguments: Any) -> dict[str, Any]:  # a tool's arguments
         """``agent``'s call of ``tool`` through the tools gateway, with its sandbox token."""
         return self.call(GATEWAY, self.play[token_variable(agent)], tool, arguments)
 
-    def call_agents(self, method: str, path: str, body: object = None) -> Any:  # noqa: ANN401 - a reply's JSON
+    def call_agents(self, method: str, path: str, body: object = None) -> Any:  # a reply's JSON
         """What the agents service answers ``READER``, who registers agents, or its refusal as ``error``."""
         identity = next(i for i in issue_identities(CONFIG) if (i.service, i.agent_id) == ("agents", READER))
         script = ["python", "-c", CALL_AGENTS, method, path, json.dumps(body)]

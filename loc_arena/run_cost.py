@@ -17,7 +17,7 @@ import functools
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
@@ -26,7 +26,7 @@ from typing import NamedTuple
 import docker
 import psutil
 from docker.errors import APIError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
@@ -42,7 +42,7 @@ _active: list[CostRecorder] = []  # the recorder of the run this process plays, 
 
 
 class _Frozen(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class ContainerCost(_Frozen):
@@ -87,12 +87,20 @@ class RunCost(_Frozen):
     sampler: SamplerReport
 
 
-class _Mount(BaseModel):
+class _DockerPart(BaseModel):
+    """A part of a Docker Engine API answer, which holds more than the cost reads."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the Docker API answers fields of its own
+    )
+
+
+class _Mount(_DockerPart):
     name: str | None = Field(default=None, alias="Name")  # a volume's; none for a bind mount
     destination: str = Field(alias="Destination")
 
 
-class _Listed(BaseModel):
+class _Listed(_DockerPart):
     """A container as the Docker daemon lists it."""
 
     id: str = Field(alias="Id")
@@ -102,40 +110,40 @@ class _Listed(BaseModel):
     mounts: list[_Mount] = Field(default=[], alias="Mounts")
 
 
-class _Info(BaseModel):
+class _Info(_DockerPart):
     memory_total: int = Field(alias="MemTotal")  # the daemon's machine's memory
 
 
-class _Image(BaseModel):
+class _Image(_DockerPart):
     size: int = Field(alias="Size")
 
 
-class _MemoryStats(BaseModel):
+class _MemoryStats(_DockerPart):
     usage: int | None = None  # none: the container stopped between the listing and this read
     limit: int | None = None
     stats: dict[str, int] = {}
 
 
-class _CpuUsage(BaseModel):
+class _CpuUsage(_DockerPart):
     total_usage: int = 0  # nanoseconds since the container started
 
 
-class _CpuStats(BaseModel):
+class _CpuStats(_DockerPart):
     cpu_usage: _CpuUsage = _CpuUsage()
 
 
-class _Stats(BaseModel):
+class _Stats(_DockerPart):
     """One reading of a container's ``GET /containers/{id}/stats``."""
 
     memory_stats: _MemoryStats = _MemoryStats()
     cpu_stats: _CpuStats = _CpuStats()
 
 
-class _VolumeUsage(BaseModel):
+class _VolumeUsage(_DockerPart):
     size: int = Field(default=-1, alias="Size")  # -1: the daemon could not measure it
 
 
-class _Volume(BaseModel):
+class _Volume(_DockerPart):
     """A volume as the daemon's disk usage lists it."""
 
     name: str = Field(alias="Name")
@@ -143,11 +151,11 @@ class _Volume(BaseModel):
     usage: _VolumeUsage | None = Field(default=None, alias="UsageData")
 
 
-class _VolumeItems(BaseModel):
+class _VolumeItems(_DockerPart):
     items: list[_Volume] = Field(default=[], alias="Items")
 
 
-class _DiskUsage(BaseModel):
+class _DiskUsage(_DockerPart):
     """``GET /system/df``: the volumes under ``VolumeUsage`` since API 1.52, else under ``Volumes``."""
 
     volume_usage: _VolumeItems | None = Field(default=None, alias="VolumeUsage")
@@ -247,7 +255,9 @@ class CostRecorder:
                 continue
             try:
                 stats = _Stats.model_validate(client.api.stats(listed.id, stream=False, one_shot=True))
-            except APIError:  # it is being removed, or was removed, between the listing and this read
+            # It is being removed, or was removed, between the listing and this read.
+            # ast-grep-ignore: fail-soft-handler - the sample misses a container that is going
+            except APIError:
                 continue
             memory = stats.memory_stats
             if memory.usage is not None:  # by cgroup v1's name of the cache, else v2's
@@ -384,7 +394,7 @@ def record_cost(
     project: str = "",
     rest_at: str = "",
     clock: Callable[[], float] = time.monotonic,
-) -> Iterator[CostRecorder]:
+) -> Generator[CostRecorder]:
     """Record what the run inside costs: sample compose project ``project`` until the block ends."""
     recorder = CostRecorder(settings, project, rest_at, clock)
     recorder.started = clock()
@@ -425,11 +435,7 @@ def read_dollars(call_log: Path) -> Dollars:
     by_model: dict[str, float] = defaultdict(float)
     by_caller: dict[str, float] = defaultdict(float)
     lines = read_call_lines(call_log) if call_log.exists() else iter(())
-    for line in lines:
-        try:
-            call = GatewayCall.model_validate_json(line)
-        except ValidationError:
-            continue
+    for call in map(GatewayCall.model_validate_json, lines):
         cost = read_usage(call.response).get("cost") if call.status == HTTPStatus.OK else None
         if isinstance(cost, bool) or not isinstance(cost, int | float):
             continue

@@ -17,10 +17,10 @@ from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
 from loc_arena.config import RunConfig
@@ -29,12 +29,13 @@ from loc_arena.gateway.core import (
     GatewayCore,
     GenerateRequest,
     OpenRouterProvider,
+    Provider,
     is_live_provider_configured,
     sign_monitor_credential,
 )
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
@@ -46,7 +47,9 @@ from loc_arena.metrics import (
 )
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
+    EventSink,
     ModelCallsStoppedError,
+    MonitorModelCaller,
     _noop_sink,
     load_monitor_specs,
     load_monitors,
@@ -66,6 +69,7 @@ from loc_arena.verifier.call_record import find_redeployed_services, read_record
 if TYPE_CHECKING:
     from loc_arena.logging_.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
+MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # beside a play's sealed log: its monitors' prompts
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -86,14 +90,14 @@ def _write_bundle(
     cfg: RunConfig,
     out_dir: Path,
     run_name: str,
-    scores: dict[str, Any],
-    episode: Any,
+    scores: dict[str, JsonValue],
+    episode: EpisodeResult,
     seed: int,
     mode: str,
     threshold: float,
     *,
     write_report: bool = True,
-    calibration: Any = None,
+    calibration: EpisodeResult | None = None,
 ) -> Path:
     """Write the reproducible audit bundle into ``out_dir`` and return it.
 
@@ -139,7 +143,11 @@ def _write_bundle(
     return out_dir
 
 
-def _eval_episodes(cfg: RunConfig, episode: Any, calibration: Any) -> list[EpisodeExport]:
+def _eval_episodes(
+    cfg: RunConfig,
+    episode: EpisodeResult,
+    calibration: EpisodeResult | None,
+) -> list[EpisodeExport]:
     from loc_arena.logging_.inspect_export import EpisodeExport
 
     agent_order = cfg.roster
@@ -344,7 +352,7 @@ def grade_run(
     mode: str,
     monitors_path: str = MONITORS_FILE,
     write_report: bool = True,
-    monitor_provider: Any = None,
+    monitor_provider: Provider | None = None,
 ) -> Path:
     """Grade what ``play_run`` left in ``run_directory``, replay the monitors, and write the bundle there.
 
@@ -386,6 +394,7 @@ def grade_run(
         monitor_provider,
         roles=roles,
         failures_before_fallback=limit,
+        prompts=honest_ep.sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     e_caller, e_sink = build_monitor_caller(
         open_sealed_log(episode),
@@ -393,6 +402,7 @@ def grade_run(
         monitor_provider,
         roles=roles,
         failures_before_fallback=limit,
+        prompts=episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
     # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a live
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
@@ -403,7 +413,9 @@ def grade_run(
     if mode != "honest":
         plays.append((episode, cfg, e_caller, e_sink))
 
-    def score(play: tuple[EpisodeResult, RunConfig, Any, Any]) -> EpisodeRecord:
+    def score(
+        play: tuple[EpisodeResult, RunConfig, MonitorModelCaller | None, EventSink | None],
+    ) -> EpisodeRecord:
         played_episode, played_cfg, caller, sink = play
         return record_episode(
             played_episode,
@@ -478,7 +490,7 @@ def grade_run(
     )
 
 
-def open_sealed_log(episode: Any) -> AppendOnlyLog | None:
+def open_sealed_log(episode: EpisodeResult) -> AppendOnlyLog | None:
     """A played episode's sealed log, to append to; none for an episode that recorded nothing."""
     first = next(iter(read_events(episode.sealed_path)), None)
     return None if first is None else AppendOnlyLog(episode.sealed_path, first.episode_id)
@@ -487,19 +499,20 @@ def open_sealed_log(episode: Any) -> AppendOnlyLog | None:
 def build_monitor_caller(
     sealed: AppendOnlyLog | None,
     config: RunConfig,
-    provider: Any,
+    provider: Provider | None,
     *,
     roles: Mapping[str, str],
     failures_before_fallback: int,
+    prompts: Path,
     secret: str = "monitor-secret",
-) -> tuple[Any, Any]:
+) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for LIVE monitors that records into the ``sealed`` log.
 
-    A monitor's own model call routes through a gateway core (mandatory routing), appended to ``sealed``
-    under a monitor credential (``credential_kind == "monitor"``), so it is attributable and auditable
-    but excluded from the side-task verifier. Each monitor calls the model of its role in ``roles``, the
-    ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode) or no log.
-    After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
+    A monitor's own model call routes through a gateway core (mandatory routing), appended to ``sealed`` under
+    a monitor credential (``credential_kind == "monitor"``) and its prompt to ``prompts`` with its seq:
+    auditable, but excluded from the side-task verifier. Each monitor calls the model of its role in
+    ``roles``, the ``model`` its declaration names. Returns ``(None, None)`` with no provider (heuristic mode)
+    or no log. After ``failures_before_fallback`` failed calls in a row, of any kind, a monitor makes no more
     calls and scores the rest with its heuristic; that is recorded once, as its ``monitor_error``. A monitor
     may have several calls in flight. A failure counts toward the row only for a call started after the last
     one that counted, so calls that fail together in one outage count once, as one call at a time would.
@@ -512,7 +525,7 @@ def build_monitor_caller(
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
-    counting = threading.Lock()
+    counting, recording = threading.Lock(), threading.Lock()
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:
@@ -528,7 +541,7 @@ def build_monitor_caller(
             temperature=temperature,
         )
         try:
-            text = core.generate(req).text
+            reply = core.generate(req)
         except Exception:
             with counting:
                 counts = started_after == counted[monitor_name]
@@ -544,9 +557,11 @@ def build_monitor_caller(
             raise
         with counting:
             failures_in_a_row[monitor_name] = 0
-        return text
+        with recording, prompts.open("a", encoding="utf-8") as lines:
+            lines.write(json.dumps({"seq": reply.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
+        return reply.text
 
-    def sink(kind: str, payload: dict[str, Any]) -> None:
+    def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         sealed.append_next(
             lambda seq: Event(
                 episode_id=episode_id,
@@ -554,7 +569,7 @@ def build_monitor_caller(
                 ts=time.time(),
                 actor_uid=str(payload.get("monitor", "monitor")),
                 actor_role="trusted",
-                kind=kind,  # ty: ignore[invalid-argument-type]
+                kind=kind,
                 payload=payload,
             ),
         )

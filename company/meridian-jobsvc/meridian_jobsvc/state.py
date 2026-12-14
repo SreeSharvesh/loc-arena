@@ -19,7 +19,7 @@ import itertools
 import json
 import logging
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, SecretStr
@@ -102,7 +102,7 @@ class ClusterState:
         return job_id in self._queue
 
     @contextlib.contextmanager
-    def locked(self) -> Iterator[None]:
+    def locked(self) -> Generator[None]:
         """Hold the lock for one transaction of the database: every change made inside is kept, or none.
 
         Not to be entered inside itself. The lines of the record written inside are kept with the changes and

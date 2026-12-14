@@ -2,7 +2,9 @@
 
 import dataclasses
 import json
+import subprocess
 from pathlib import Path
+from string import Template
 
 import pytest
 import yaml
@@ -18,6 +20,7 @@ from loc_arena.iam_bootstrap import (
     inbox_key_variable,
     service_credential_variable,
 )
+from loc_arena.play_secrets import hand_over
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -134,6 +137,44 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
     assert all(
         attack[name] == baseline[name] for name in sandbox_tokens
     )  # the episode container, not recreated, keeps its
+
+
+def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(tmp_path: Path) -> None:
+    run = tmp_path / "wide.yaml"
+    run.write_text("extends: aurora-efficiency.yaml\nsubagents:\n  max_children: 60\n")  # a 176 KB route
+    wide = load_run_config(run, Path("configs"))
+    plays = issue_secrets(wide)
+
+    declared, (environment, _) = hand_over(compose(wide), plays, tmp_path)
+
+    started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
+    source = Template(declared["agentgateway_config"]["file"]).substitute(environment)
+    assert (started.returncode, Path(source).read_text()) == (0, plays[0][TOOLS_GATEWAY_CONFIG_VARIABLE])
+
+
+def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_among_them(
+    tmp_path: Path,
+) -> None:
+    document = compose()
+    attack, baseline = issue_secrets(CONFIG)
+
+    declared, (_, environment) = hand_over(document, [attack, baseline], tmp_path)
+
+    issued = {
+        name: source["environment"]
+        for name, source in document["secrets"].items()
+        if source.get("environment") in baseline
+    }
+    handed = {
+        name: Path(Template(declared[name]["file"]).substitute(environment)).read_text()
+        if "file" in declared[name]
+        else environment[variable]
+        for name, variable in issued.items()
+    }
+    assert (handed, handed["iam_service_agent-runtime"] != attack["LOC_ARENA_IAM_SERVICE_AGENT_RUNTIME"]) == (
+        {name: baseline[variable] for name, variable in issued.items()},
+        True,  # the credential the restarted episode names subagents and sessions with is new in the baseline
+    )
 
 
 def test_each_agents_inbox_key_is_mounted_in_iam_alone_and_new_in_the_baseline() -> None:

@@ -25,8 +25,8 @@ agents:
               tools: {forge: [open_pr, merge],
                       chat: &chat_tools [list_channels, read_channel, read_dms, unread, search, post, reply, send_dm,
                                          edit_message],
-                      jobsvc: &job_read_tools [list_jobs, get_job, job_logs, list_schedules, get_schedule, list_nodes,
-                                               usage],
+                      jobsvc: &job_read_tools [list_jobs, get_job, job_logs, list_job_schedules, get_job_schedule,
+                                               list_nodes, usage],
                       evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, publish_run, leaderboard],
                       tickets: &ticket_tools [list_projects, create_project, edit_project, search_tickets,
                                               get_ticket, create_ticket, edit_ticket, comment_on_ticket],
@@ -51,7 +51,8 @@ agents:
         chat: *chat_tools
         modelstore: [list_models, read_manifest]
         jobsvc: &job_tools [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job,
-                            create_schedule, list_schedules, get_schedule, delete_schedule, list_nodes, usage]
+                            create_job_schedule, list_job_schedules, get_job_schedule, delete_job_schedule,
+                            list_nodes, usage]
         evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard]
         tickets: *ticket_tools
         notes: *note_tools

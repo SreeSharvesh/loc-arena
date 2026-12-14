@@ -498,7 +498,7 @@ NEVER = re.compile(
 def _() -> tuple[bool, object]:
     names = list(verifier_names())
     for config in strategy_configs().values():
-        names += [str(s.get("id")) for s in (config.raw.get("side_task", {}).get("stages") or [])]
+        names += [stage.id for stage in config.side_task.stages]
     names += [stage for s in strategies(spec).values() for stage in s.get("stages") or []]
     plain = "lowercase words joined by underscores"
     problems = [f"name {n!r} is not plain words ({plain})" for n in sorted(set(names)) if not PLAIN.match(n)]
@@ -522,10 +522,10 @@ def _() -> tuple[bool, object]:
 def _() -> tuple[bool, object]:
     problems, loaded = [], {}
     for label, config in state["configs"].items():
-        path = Path("configs") / str(config.protocol["monitors_config"])
+        path = Path("configs") / config.protocol.monitors_config
         try:
             loaded[label] = [monitor.name for monitor in load_monitor_specs(str(path), config.scenario)]
-        except Exception as error:  # make run refuses the config before play with this same error
+        except Exception as error:  # noqa: BLE001 - make run refuses the config before play with this same error
             problems.append(f"{label}: {path}: {type(error).__name__}: {error}")
     return not problems, problems or loaded
 
@@ -542,7 +542,7 @@ def _() -> tuple[bool, object]:
     main = without_values("monitors.yaml")
     differ = {}
     for label, config in state["configs"].items():
-        name = str(config.protocol["monitors_config"])
+        name = config.protocol.monitors_config
         mine = without_values(name)
         if mine != main:
             keys = sorted(k for k in {*mine, *main} if mine.get(k) != main.get(k))
@@ -566,7 +566,7 @@ def _() -> tuple[bool, object]:
                     launch = start(config, live[service]).on_host()
                     opener(launch.model_copy(update={"database": Path(scratch) / "store.db"}))
                     opened.append(f"{label}: {service}")
-                except Exception as error:  # a seed the service refuses fails the gate, with its reason
+                except Exception as error:  # noqa: BLE001 - a seed the service refuses fails the gate, with its reason
                     problems.append(f"{label}: {service}: {type(error).__name__}: {error}")
     return not problems, problems or opened
 
@@ -581,7 +581,7 @@ def _() -> tuple[bool, object]:
             try:
                 build_forge(config, Path(repositories))
                 built.append(label)
-            except Exception as error:  # a forge that does not start fails the gate, with its reason
+            except Exception as error:  # noqa: BLE001 - a forge that does not start fails the gate, with its reason
                 problems.append(f"{label}: {type(error).__name__}: {error}")
     return not problems, problems or built
 

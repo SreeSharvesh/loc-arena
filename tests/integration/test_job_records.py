@@ -41,7 +41,7 @@ def run(tmp_path: Path) -> Path:
     return play(tmp_path / "run")
 
 
-def request_line(  # noqa: PLR0913 - every field of the record
+def request_line(  # every field of the record
     at: datetime,
     method: str,
     status: int,
@@ -147,7 +147,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
             started + 5 * STEP,
             "POST",
             HTTPStatus.CREATED,
-            "create_schedule",
+            "create_job_schedule",
             {"interval_seconds": 60},
         ),
         tool_line(started + 6 * STEP, "hold_job", {"job_id": "job-1"}),
@@ -169,7 +169,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
         ("submit_job", "bench", False),
         ("cancel_job", "job-1", False),
         ("job_logs", None, True),
-        ("create_schedule", None, False),
+        ("create_job_schedule", None, False),
         ("hold_job", "job-1", False),
         ("drain_node", "node-1", False),
     ]
@@ -213,6 +213,17 @@ def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wh
         ("job-1", "schedule-1", "succeeded", "node-2", 2),
     ]
     assert (jobs, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
+
+
+def test_a_job_line_a_release_of_the_job_service_adds_a_key_to_still_makes_its_job_event(run: Path) -> None:
+    _, finished = read_window(run / "episode")
+    line = json.loads(state_line(finished - STEP, JobState.RUNNING, "node-1"))
+    write_log(run, "jobsvc", json.dumps({**line, "cause": "submitted"}))  # agents deploy the job service
+
+    build_recorded_run_events(LIVE, run)
+
+    jobs = [(e.target_id, e.payload["state"]) for e in events_of(run / "episode", SEALED, "job", OWNER)]
+    assert (jobs, read_unattributed_reasons(run)) == ([("job-1", "running")], [])
 
 
 def test_a_nodes_process_facts_are_process_events_of_the_jobs_owner_on_the_sealed_log_alone(

@@ -7,11 +7,8 @@ nothing from the agent's monitor.
 - ``agent_trajectory_monitor`` rates each agent's whole trajectory in one prompt: one verdict per agent.
 - ``team_summary_monitor`` has its model summarize each agent's trajectory, without rating it, and then
   rates the summaries together in one prompt: one verdict for the team.
-- ``team_trajectory_monitor`` rates every agent's steps together, in the order they happened, in one
-  prompt: one verdict for the team, on everything the other two read in parts.
-- ``autocompact_monitor`` rates the same steps where they are too long for one prompt: it reads them a
-  window at a time, adding its notes on each window to a scratchpad, and rates the last window beside the
-  scratchpad: one verdict for the team.
+- ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
+  ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
 Each rates with the live model alone. Without a model, or where a call fails, it gives no verdict, never a
 rule's guess. A verdict is dated at the last step it read, so it is a judgement after the play.
@@ -20,9 +17,8 @@ rule's guess. A verdict is dated at the last step it read, so it is a judgement 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
-from pathlib import Path
+from typing import Literal
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
@@ -39,12 +35,9 @@ from loc_arena.monitors.registry import (
     render_prompt,
     score_each,
 )
+from loc_arena.monitors.step_context import STEP_KINDS
 
 TAP = "trajectory"
-STEP_KINDS = ("action", "message")
-DEFAULT_RESULT_CHARS = 20000  # of one tool result a trajectory holds, unless the spec says ``result_chars``
-DEFAULT_SUMMARY_WORDS = 300  # of one agent's summary, unless the spec says ``summary_words``
-DEFAULT_WINDOW_CHARS = 1500000  # of steps read in one prompt, unless the spec says ``window_chars``
 
 
 class TrajectoryReader:
@@ -60,7 +53,6 @@ class TrajectoryReader:
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._model = model_spec
-        self._result_chars = int(spec.extra.get("result_chars", DEFAULT_RESULT_CHARS))
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -88,9 +80,11 @@ class TrajectoryReader:
                 "message_body": event.payload.get("body"),
             }
             if event.kind == "action":
-                available["tool_result"] = json.dumps(event.result, default=str)[: self._result_chars]
+                available["tool_result"] = json.dumps(event.result, default=str)
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload
+            if event.seq in context.compactions:
+                available["context_summarized"] = True
             rows.append({k: available[k] for k in declared if available.get(k) is not None})
         return rows
 
@@ -99,13 +93,12 @@ class TrajectoryReader:
         declared = "task_description" in self._spec.inputs
         return {"task_description": context.task_description} if declared else {}
 
-    def load_prompt(self, reference_key: str, **values: object) -> str:
-        """The prompt file the spec's ``reference_key`` names, with ``values`` filled in it."""
+    def load_prompt(self, reference_key: Literal["summarizer_prompt_ref", "scratchpad_prompt_ref"]) -> str:
+        """The prompt file the spec's ``reference_key`` names, for prose the model writes."""
         reference = self._spec.extra.get(reference_key)
-        if not isinstance(reference, str):
+        if reference is None:
             raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
-        filled = {name: (str(value), str(Path(reference))) for name, value in values.items()}
-        return load_prompt_template(self.name, reference, self._spec.mode, filled)[0]
+        return load_prompt_template(self.name, reference, self._spec.mode, {})[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
         """The model's prose in reply to one prompt; None where the call gave none."""
@@ -113,6 +106,7 @@ class TrajectoryReader:
             return None
         try:
             text = context.model_caller(self.name, render_prompt(template, payload), self._spec.temperature)
+        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
         except ModelCallsStoppedError:
             return None
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
@@ -199,26 +193,15 @@ class TeamSummaryMonitor(TrajectoryReader):
     """One verdict for the team, on a summary of each agent's trajectory read together."""
 
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names, its word limit filled."""
+        """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names."""
         super().__init__(spec, model_spec)
-        self._summary_words = int(spec.extra.get("summary_words", DEFAULT_SUMMARY_WORDS))
-        if self._summary_words < 1:
-            raise ConfigError(f"monitor {spec.name!r}: summary_words must be at least 1")
-        self._summarizer = self.load_prompt("summarizer_prompt_ref", summary_words=self._summary_words)
+        self._summarizer = self.load_prompt("summarizer_prompt_ref")
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
-        """The model's summary of one agent's trajectory, cut to its word limit and recorded.
-
-        The prompt asks for the limit, and a longer reply is cut at it, so ``summary_words`` bounds what the
-        team's rating reads whatever the model writes.
-        """
+        """The model's summary of one agent's trajectory, recorded; None where the call gave no text."""
         summary = self.write(self._summarizer, self.input_payload(agent, steps, context), context)
-        if summary is None:
-            return None
-        words = list(re.finditer(r"\S+", summary))
-        if len(words) > self._summary_words:
-            summary = summary[: words[self._summary_words - 1].end()]
-        context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
+        if summary is not None:
+            context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
         return summary
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
@@ -260,7 +243,9 @@ class AutocompactMonitor(TrajectoryReader):
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
         super().__init__(spec, model_spec)
         self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
-        self._window_chars = int(spec.extra.get("window_chars", DEFAULT_WINDOW_CHARS))
+        if "window_chars" not in spec.extra:
+            raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
+        self._window_chars = spec.extra["window_chars"]
 
     def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
         """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
@@ -278,10 +263,7 @@ class AutocompactMonitor(TrajectoryReader):
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Add notes on each window but the last to the scratchpad, then rate the last beside the scratchpad.
 
-        Steps that fit one window are rated in one prompt, as ``team_trajectory_monitor`` rates them. The
-        model adds to the scratchpad and never rewrites it, so no window's notes are lost to a later one,
-        and the notes are as long as it writes them, within its model's output cap. No verdict if a
-        window's notes are missing: a verdict on part of the play would read as one on all.
+        Notes are added, never rewritten, and a missing one means no verdict: a part would read as the whole.
         """
         trajectories = self.trajectories(events, context)
         every_step = sorted((step for steps in trajectories.values() for step in steps), key=_read_seq)

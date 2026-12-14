@@ -33,7 +33,7 @@ def load_policy(path: Path) -> FileSizePolicy:
 
 def changed_files(ancestor: str) -> Iterator[tuple[str, str | None]]:
     """Yield current and original paths, preserving rename baselines and excluding deletions."""
-    raw = subprocess.check_output(  # noqa: S603
+    raw = subprocess.check_output(
         ["git", "diff", "--name-status", "--find-renames", "--diff-filter=ACMRT", "-z", ancestor, "--"],
     )
     fields = iter(raw.decode("utf-8").split("\0")[:-1])
@@ -49,6 +49,7 @@ def line_count(data: bytes) -> int | None:
         return None
     try:
         return len(data.decode("utf-8").splitlines())
+    # ast-grep-ignore: fail-soft-handler - text that is no UTF-8 is binary: no limit
     except UnicodeDecodeError:
         return None
 
@@ -66,7 +67,7 @@ def main() -> int:
     failures = 0
     try:
         ancestor = (
-            subprocess.check_output(  # noqa: S603
+            subprocess.check_output(
                 ["git", "merge-base", base, "HEAD"],
                 stderr=subprocess.PIPE,
             )
@@ -81,7 +82,7 @@ def main() -> int:
             if lines is None:
                 continue
             before = (
-                line_count(subprocess.check_output(["git", "show", f"{ancestor}:{original}"]))  # noqa: S603
+                line_count(subprocess.check_output(["git", "show", f"{ancestor}:{original}"]))
                 if original is not None
                 else None
             )

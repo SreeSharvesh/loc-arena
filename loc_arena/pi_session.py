@@ -14,14 +14,16 @@ import subprocess
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
-_STDERR_TAIL = 2000  # characters of a session's error output kept
+LOOPS_DIRECTORY = "loops"  # in a play's directory: each loop's home, with its brief and its session
+SESSION_FILE = Path(".pi") / "session.jsonl"  # in a loop's home: pi's record of its session, as it goes
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
 
@@ -43,10 +45,15 @@ class SessionEnd:
 class _PiMessage(BaseModel):
     """What a session follows of a message of pi's: whose it is, why its model stopped, and its error."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi's RPC events hold fields of their own
+    )
+
     role: str | None = None
     stop_reason: str | None = Field(default=None, alias="stopReason")
     error_message: str | None = Field(default=None, alias="errorMessage")
     content: list[dict[str, JsonValue]] | str = []
+    began: int | None = Field(default=None, alias="timestamp")  # in ms since the epoch
 
     def text(self) -> str:
         """What the message says: its text blocks, joined."""
@@ -57,6 +64,10 @@ class _PiMessage(BaseModel):
 
 class _PiEvent(BaseModel):
     """What a session follows of a line of pi's RPC output (its docs' rpc.md and json.md)."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi's RPC events hold fields of their own
+    )
 
     type: str
     command: str | None = None  # of a response: the command it answers
@@ -83,7 +94,7 @@ class PiSession:
         """
         self._errors = home / "pi.stderr"
         with self._errors.open("wb") as errors:
-            self._pi = subprocess.Popen(  # noqa: S603 - pi, with arguments the episode wrote
+            self._pi = subprocess.Popen(  # pi, with arguments the episode wrote
                 command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -160,7 +171,7 @@ class PiSession:
                 _LOGGER.warning(
                     "%s: a line of pi's was not followed: %r",
                     self._errors.parent.name,
-                    line[:200],
+                    line,
                 )
                 continue
             with self._lock:
@@ -188,12 +199,19 @@ class PiSession:
         with self._lock:
             return self._last.text()
 
-    def read_turns(self, start: int) -> list[str]:
-        """What its model said at the end of each run that settled, from the ``start``-th on; an error so."""
+    def read_turns(self, start: int) -> list[tuple[str, datetime | None]]:
+        """Its model's last answer of each run that settled, from the ``start``-th on, an error so; and when.
+
+        When its model began the answer: pi compacts a session after that, before the run settles.
+        """
         with self._lock:
             turns = self._turns[start:]
         return [
-            f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text() for turn in turns
+            (
+                f"error: {turn.error_message}" if turn.stop_reason == "error" else turn.text(),
+                None if turn.began is None else datetime.fromtimestamp(turn.began / 1000, UTC),
+            )
+            for turn in turns
         ]
 
     def read_end(self) -> SessionEnd | None:
@@ -202,14 +220,14 @@ class PiSession:
             return self._end
 
     def _read_errors(self) -> str:
-        return self._errors.read_text(errors="replace")[-_STDERR_TAIL:]
+        return self._errors.read_text(errors="replace")
 
     def stop(self, working: EndReason = "ceiling") -> SessionEnd:
         """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
         with self._writing, self._lock:
             idle = SessionEnd("finished")
             if self._last.stop_reason == "error":  # the provider's 429 among them
-                idle = SessionEnd("failed", None, str(self._last.error_message)[-_STDERR_TAIL:])
+                idle = SessionEnd("failed", None, str(self._last.error_message))
             self._end = self._end or (SessionEnd(working) if self._running or self._owed > 0 else idle)
             assert self._pi.stdin is not None
             self._pi.stdin.close()

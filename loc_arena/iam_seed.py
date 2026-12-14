@@ -171,8 +171,9 @@ class ManifestHead(BaseModel):
     bootstrap.
     """
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
+    schema_version: Literal[1]
     resource: StrictStr
     operations: dict[StrictStr, dict[StrictStr, object]] = Field(min_length=1)
     tools: dict[StrictStr, StrictStr] = Field(default_factory=dict)

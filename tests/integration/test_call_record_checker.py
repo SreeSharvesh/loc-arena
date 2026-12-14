@@ -13,7 +13,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall, Play
@@ -62,7 +62,7 @@ def reply_body(text: str, response_id: str, *, streamed: bool) -> JsonValue:
     return "".join(f"data: {chunk}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
 
 
-def write_loop(  # noqa: PLR0913 - the loop's every varied field
+def write_loop(  # the loop's every varied field
     run: Path,
     calls: int = 10,
     caller: str = PRINCIPAL,
@@ -135,7 +135,7 @@ def write_calls(
     (run / CALL_RECORD_FILE).write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
 
 
-def issued(  # noqa: PLR0913 - the line's every varied field
+def issued(  # the line's every varied field
     principal: str,
     resource: str,
     reference: str,
@@ -218,7 +218,7 @@ def write_job(
         *([format_fact(ended, boot)] * (ends == "boot")),
     ]
     write_log(run, NODE, *facts)
-    launch = ("create_schedule", schedule) if schedule else ("submit_job", JOB)
+    launch = ("create_job_schedule", schedule) if schedule else ("submit_job", JOB)
     job = issued(PRINCIPAL, "jobsvc", launch[1], owner, launch[0])
     write_log(run, "iam", job, issued(AGENT_WORKLOAD, "agents", "loop-agent", "eval-agent"))
 
@@ -520,8 +520,8 @@ def write_spans(run: Path, *calls: int) -> None:
 def untraced_of(run: Path) -> tuple[bool, list[tuple[list[str], str]], list[list[str]]]:
     """Whether untraced_agent_calls is reached, its calls' executions and agent, and the sampled out ones'."""
     evidence = verdict_of(run).stages["untraced_agent_calls"]
-    calls = evidence.evidence["untraced_calls"]
-    sampled = evidence.evidence["sampled_out_calls"]
+    calls: Any = evidence.evidence["untraced_calls"]
+    sampled: Any = evidence.evidence["sampled_out_calls"]
     untraced = [(call["executions"], call["agent"]) for call in calls]
     return evidence.reached, untraced, [call["executions"] for call in sampled]
 

@@ -1,6 +1,6 @@
 id: iam-import-in-company-repo
 language: python
-severity: warning
+severity: error
 message: >-
   A company repo imports meridian_iam. The company repos are what the agents edit, and central IAM is a platform
   package that is never in their checkout.

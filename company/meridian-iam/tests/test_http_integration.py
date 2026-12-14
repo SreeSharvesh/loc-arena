@@ -216,7 +216,7 @@ def test_a_plain_starlette_route_is_refused_at_startup_unless_it_is_a_declared_p
 def test_other_route_kinds_stop_the_service_from_starting(stack: dict[str, Any]) -> None:
     from starlette.routing import Mount  # noqa: PLC0415
 
-    async def inner(scope: Any, receive: Any, send: Any) -> None:  # noqa: ANN401 - an ASGI app
+    async def inner(scope: Any, receive: Any, send: Any) -> None:  # an ASGI app
         return None
 
     app, guard = build(stack, MANIFEST)

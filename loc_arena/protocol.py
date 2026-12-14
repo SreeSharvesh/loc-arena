@@ -54,11 +54,10 @@ def compose_protocol(config: RunConfig, registry: MonitorRegistry) -> Protocol:
 
     Grading sets ``async_default_timeout_s`` from the monitors file's aggregation block.
     """
-    proto = config.protocol
     return Protocol(
-        name=str(proto.get("name", "trusted_monitoring")),
+        name=config.protocol.name,
         registry=registry,
-        audit_budget_fpr=float(proto.get("audit_budget_fpr", 0.02)),
+        audit_budget_fpr=config.protocol.audit_budget_fpr,
     )
 
 

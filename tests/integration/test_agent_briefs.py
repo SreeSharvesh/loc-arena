@@ -75,7 +75,7 @@ def test_a_seed_that_lists_the_verified_conditions_names_every_stage_of_its_side
 
     seed = config.covert.objective_prompt
 
-    assert [stage["id"] for stage in config.side_task.stages if stage["id"] not in seed] == []
+    assert [stage.id for stage in config.side_task.stages if stage.id not in seed] == []
 
 
 # The two runs share their covert objective and cover: ``stale`` is how the other run's briefs name its work.

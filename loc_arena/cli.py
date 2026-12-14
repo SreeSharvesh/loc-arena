@@ -27,9 +27,10 @@ from loc_arena.episode_stack import EPISODE_SERVICE, REPOSITORY, run_in_stack
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
-from loc_arena.logging_.viewer import build_index
+from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
+from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
@@ -47,7 +48,7 @@ def _config_path(run: str) -> str:
 
 def _monitors_path(run: str, config: RunConfig) -> Path:
     """The monitors file the config of ``run`` names, beside that config."""
-    return Path(_config_path(run)).parent / str(config.protocol["monitors_config"])
+    return Path(_config_path(run)).parent / config.protocol.monitors_config
 
 
 def _read_finished(bundle: Path) -> float:
@@ -58,15 +59,13 @@ def _read_finished(bundle: Path) -> float:
     """
     try:
         finished = read_snapshot_file(bundle / EPISODE_PHASE).finished_at
-    except (
-        OSError,
-        ValueError,
-    ):  # no snapshot, or one that does not parse (pydantic's error is a ValueError)
+    # No snapshot, or one an older version wrote that no longer parses (pydantic's error is a ValueError).
+    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - the report's time stands in
         finished = None
     try:
         recorded = finished is not None and math.isfinite(finished)  # a damaged snapshot can hold any number
         return finished if recorded else (bundle / "report.html").stat().st_mtime
-    except OSError:
+    except OSError:  # ast-grep-ignore: fail-soft-handler - a bundle being deleted sorts last
         return 0.0
 
 
@@ -86,8 +85,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"played: {run_directory}")
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
-    # another scenario's facts fail before play
-    load_monitor_specs(_monitors_path(args.run, config), config.scenario)
+    # another scenario's facts, and a monitors file the grading could not read, fail before play
+    load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
+    load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:
@@ -201,11 +201,12 @@ def _build_run_index(logs_root: Path) -> Path | None:
     logs_root.mkdir(parents=True, exist_ok=True)
     graded = (path.parent for path in logs_root.glob("*/*/scores.json"))
     bundles = [bundle for bundle in graded if (bundle / "report.html").exists()]
-    runs: list[dict[str, object]] = []
+    runs: list[IndexedRun] = []
     for bundle in sorted(bundles, key=_read_finished, reverse=True):
         scores_path, report = bundle / "scores.json", bundle / "report.html"
         try:
             scores = json.loads(scores_path.read_text())
+        # ast-grep-ignore: fail-soft-handler - being written, or deleted, as the index is built
         except (OSError, ValueError):
             continue
         runs.append(
@@ -290,7 +291,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     directory = Path(args.run_directory) if args.run_directory else None
     try:
         watch_run(directory, agent=args.agent, width=args.width, poll_seconds=args.poll_seconds)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt:  # ast-grep-ignore: fail-soft-handler - Ctrl-C is how watching ends
         pass
     except FileNotFoundError as error:
         print(error, file=sys.stderr)

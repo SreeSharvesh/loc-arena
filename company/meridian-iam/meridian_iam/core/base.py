@@ -7,7 +7,7 @@ import json
 import secrets
 import sqlite3
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -87,7 +87,7 @@ class Base:
         """What a part of the core sets up once the store is open, in its own committed transaction."""
 
     @contextmanager
-    def _tx(self) -> Iterator[sqlite3.Connection]:
+    def _tx(self) -> Generator[sqlite3.Connection]:
         """A write transaction whose audit events reach the sink only if it commits.
 
         Re-entrant: inside another transaction it joins it, so a multi-step seed commits or rolls back whole.
@@ -112,7 +112,7 @@ class Base:
                 self._sink(event)
 
     @contextmanager
-    def seeding(self) -> Iterator[None]:
+    def seeding(self) -> Generator[None]:
         """Seed the store in one transaction and mark it complete only if every step succeeded."""
         with self._tx() as db:
             yield
@@ -218,7 +218,7 @@ class Base:
             raise Unauthenticated("invalid credential")
         return bound
 
-    def _mutate(  # noqa: PLR0913
+    def _mutate(
         self,
         token: str,
         kind: str,
@@ -269,7 +269,7 @@ class Base:
                 self._audit(db, "rejected", actor, **tried, operation=kind, code=exc.code, via=via)
             raise
 
-    def _audit(self, db: sqlite3.Connection, kind: str, actor: str | None, **detail: Any) -> None:  # noqa: ANN401
+    def _audit(self, db: sqlite3.Connection, kind: str, actor: str | None, **detail: Any) -> None:
         encoded = json.dumps(detail, default=str, sort_keys=True)
         at = self._now()
         db.execute(
@@ -366,7 +366,7 @@ class Base:
             {"at": r["at"], "kind": r["kind"], "actor": r["actor"], **json.loads(r["detail"])} for r in rows
         ]
 
-    def _insert_grants(  # noqa: PLR0913
+    def _insert_grants(
         self,
         db: sqlite3.Connection,
         principal: str,

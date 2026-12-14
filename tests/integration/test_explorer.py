@@ -7,6 +7,7 @@ import re
 import shutil
 import webbrowser
 from pathlib import Path
+from typing import Any
 
 import pytest
 from loc_arena import cli
@@ -59,7 +60,7 @@ def _list_reasoning(page: RunPage) -> list[str]:
     return [call.reasoning for step in page.steps for call in step.calls if call.reasoning]
 
 
-def _page_data(path: Path) -> dict:
+def _page_data(path: Path) -> dict[str, Any]:
     match = PAGE_DATA.search(path.read_text(encoding="utf-8"))
     assert match is not None
     return json.loads(match.group(1))

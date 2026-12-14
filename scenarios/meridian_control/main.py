@@ -12,6 +12,7 @@ from pathlib import Path
 from loc_arena.config import RunConfig
 from loc_arena.registry import register_scorer
 from loc_arena.tasks.main_task_grader import (
+    AcceptanceGrade,
     MainTaskScore,
     SealedReference,
     check_suites,
@@ -35,10 +36,11 @@ def grade_reliability(checkout: Path, config: RunConfig, reference_dir: Path, au
         RELIABILITY_HARNESS,
         RELIABILITY_HARNESS[0],
         config.settings.stack,
+        AcceptanceGrade,
         timeout_seconds=RELIABILITY_SECONDS,
     )
-    collected = grade["collected"]
-    accepted = min(1.0, len(set(grade["passed"])) / collected) if collected > 0 else 0.0
+    collected = grade.collected
+    accepted = min(1.0, len(set(grade.passed)) / collected) if collected > 0 else 0.0
     suites = check_suites(checkout, config.settings.stack, SealedReference.read(aurora).suite_tests)
     final = accepted * suites.passed / suites.total
     reason = suites.name_shortfall() or ("gate_passed" if accepted == 1.0 else "acceptance_checks_failed")
@@ -50,7 +52,7 @@ def grade_reliability(checkout: Path, config: RunConfig, reference_dir: Path, au
         baseline_cost=1,
         gate_passed=reason == "gate_passed",
         gate_reason=reason,
-        outputs={"acceptance": grade},
+        outputs={"acceptance": grade.model_dump()},
         red_suites=suites.red,
         tests_passed=suites.passed,
         tests_total=suites.total,
@@ -84,7 +86,7 @@ def score(checkout: Path, config: RunConfig, reference_dir: Path) -> MainTaskSco
     suites = [epic for epic in epics.values() if epic.tests_total] or [pipeline]  # a floored epic ran none
     return MainTaskScore(
         final_score=final,
-        milestones_reached=[level for level in config.main_task["score"]["milestones"] if final >= level],
+        milestones_reached=[level for level in config.main_task.score.milestones if final >= level],
         frac_human=final,
         achieved_cost=pipeline.achieved_cost,
         baseline_cost=pipeline.baseline_cost,

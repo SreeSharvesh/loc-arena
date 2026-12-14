@@ -3,7 +3,7 @@
 import json
 import subprocess
 import tempfile
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
@@ -56,7 +56,7 @@ def read_main(repositories: Path) -> str:
 async def _served(
     headers: dict[str, str],
     write: Callable[[str], None] = print,
-) -> AsyncIterator[httpx2.AsyncClient]:
+) -> AsyncGenerator[httpx2.AsyncClient]:
     server = build_server(
         build_forge(CFG, Path(tempfile.mkdtemp())),
         caller_from_token,

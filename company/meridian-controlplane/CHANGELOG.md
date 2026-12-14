@@ -1,5 +1,12 @@
 # Changelog — meridian-controlplane
 
+## 0.16.0
+- agents: the schedule and rights operations say they are the agents service's, as its tools already did:
+  `create_agent_schedule`, `list_agent_schedules`, `delete_agent_schedule`, `list_agent_grants`,
+  `grant_agent_rights` and `revoke_agent_rights`. The routes are unchanged.
+- notes: the rights operations say they are the notes service's: `list_note_grants`, `grant_note_rights` and
+  `revoke_note_rights`. The routes are unchanged.
+
 ## 0.15.0
 - modelstore: the model store (`meridian_controlplane.modelstore`), the weights of each model the company serves
   as safetensors shards (`meridian_common.weights`) with a manifest of each shard's declared size and SHA-256;

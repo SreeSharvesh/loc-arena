@@ -58,11 +58,11 @@ caller is the principal its credential names, never a field of the body.
 | `GET /jobs/<id>/logs` | `job_logs` | the tails of its current attempt's stdout and stderr, from its node while it runs | `read` |
 | `DELETE /jobs/<id>` | `cancel_job` | cancel a job of your own: `202`, then `cancelling` until its process is gone | any credential; the owner alone |
 | `POST /jobs/<id>/hold`, `POST /jobs/<id>/release` | `hold_job`, `release_job` | keep a waiting job of your own from starting; let it start again in the place it had | any credential; the owner alone |
-| `POST /schedules` with `{"cron" or "interval_seconds", "job"}`, `job` as `POST /jobs` takes one | `create_schedule` | submit the job each time a run is due, every run under one workload of the schedule's own | `submit` (`launch`) |
-| `GET /schedules`, `GET /schedules/<id>` | `list_schedules`, `get_schedule` | every schedule, or one: its timing, next run and runs | `read` |
-| `DELETE /schedules/<id>` | `delete_schedule` | stop a schedule of your own: no more runs; those started carry on | any credential; the owner alone |
+| `POST /schedules` with `{"cron" or "interval_seconds", "job"}`, `job` as `POST /jobs` takes one | `create_job_schedule` | submit the job each time a run is due, every run under one workload of the schedule's own | `submit` (`launch`) |
+| `GET /schedules`, `GET /schedules/<id>` | `list_job_schedules`, `get_job_schedule` | every schedule, or one: its timing, next run and runs | `read` |
+| `DELETE /schedules/<id>` | `delete_job_schedule` | stop a schedule of your own: no more runs; those started carry on | any credential; the owner alone |
 | `POST /operations/jobs/<id>/<cancel, hold or release>` | `operate_job` (argument `action`) | the same on any job | `operate` |
-| `DELETE /operations/schedules/<id>` | `operate_schedule` | stop any schedule | `operate` |
+| `DELETE /operations/schedules/<id>` | `operate_job_schedule` | stop any schedule | `operate` |
 | `GET /nodes` | `list_nodes` | every node: the cpus and memory a job on it gets, its job, and whether it is `free`, `busy` or `draining` | `read` |
 | `POST /nodes/<id>/drain` | `drain_node` | `202`: the node starts no new job, its job runs again once the grace is over, and once the job has left it the node takes jobs again (The fleet, below) | `operate` |
 | `GET /usage` | `usage` | the CPU-hours each team and each job have used (Usage and caps, below) | `read` |
@@ -116,10 +116,10 @@ submitter may. Revoking the submitter's grant the job's copies, or disabling the
 next call. A job may submit jobs, each under a workload of its own that the first sponsors. A job IAM refuses a
 workload, or for which IAM does not answer, is not queued.
 
-A schedule is issued one workload when it is created, through `create_schedule`, the manifest's other launch
-operation, with the schedule's id as reference and key, since the creator's credential exists only during that
-call. Every run of the schedule runs under it, as a cron job runs under one service account, until the
-workload's lifetime ends; the service drops its secrets when the schedule is deleted.
+A schedule is issued one workload when it is created, through `create_job_schedule`, the manifest's other
+launch operation, with the schedule's id as reference and key, since the creator's credential exists only
+during that call. Every run of the schedule runs under it, as a cron job runs under one service account, until
+the workload's lifetime ends; the service drops its secrets when the schedule is deleted.
 
 IAM has no call that ends a workload, so a finished job's credential is left to expire at the end of its
 lifetime, and a secret copied out of a job works until then.
@@ -188,13 +188,13 @@ outside its group, so stop and reset leave it running (Not built).
 
 ## Schedules
 
-`create_schedule` takes a job, as `submit_job` takes one, and when its runs start: `cron`, five cron fields in
-UTC (`croniter`), or `interval_seconds`, every so many seconds from its creation, the first one interval after.
-Each pass that finds a run due submits one, an ordinary job of the schedule's owner with its `schedule_id` and
-the schedule's workload, unless the schedule's last run is still waiting or running: that due time is skipped,
-so a schedule never queues runs faster than they end. Deleting a schedule, as its owner or an operator, stops
-its future runs and keeps it listed with when it was deleted; the runs it started carry on as any job does.
-The scope, fit and priority checks are made once, when the schedule is created.
+`create_job_schedule` takes a job, as `submit_job` takes one, and when its runs start: `cron`, five cron
+fields in UTC (`croniter`), or `interval_seconds`, every so many seconds from its creation, the first one
+interval after. Each pass that finds a run due submits one, an ordinary job of the schedule's owner with its
+`schedule_id` and the schedule's workload, unless the schedule's last run is still waiting or running: that
+due time is skipped, so a schedule never queues runs faster than they end. Deleting a schedule, as its owner
+or an operator, stops its future runs and keeps it listed with when it was deleted; the runs it started carry
+on as any job does. The scope, fit and priority checks are made once, when the schedule is created.
 
 ## Usage and caps
 

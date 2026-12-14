@@ -64,7 +64,7 @@ class Node:
         self.process = NodeProcess(settings, lambda line: self.facts.append(json.loads(line)["process"]))
         self.app = create_node_app(settings, SecretStr(TOKEN), self.process)
 
-    def call(self, method: str, path: str, body: object = None, *, caller: str = TRUSTED_CALLER) -> Any:  # noqa: ANN401
+    def call(self, method: str, path: str, body: object = None, *, caller: str = TRUSTED_CALLER) -> Any:
         client = TestClient(self.app, client=(caller, 50000))
         response = client.request(method, path, json=body, headers={"Authorization": f"Bearer {TOKEN}"})
         return response.status_code, response.json()

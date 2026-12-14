@@ -28,7 +28,7 @@ import os
 import shlex
 import tempfile
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,7 +43,7 @@ from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
@@ -65,11 +65,7 @@ if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this modu
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
-LOOPS_DIRECTORY = "loops"  # in a play's directory: each loop's home, with its brief and its session
 RECORDS_DIRECTORY = "records"  # in a play's directory: where the workspace service records its calls
-SESSION_FILE = (
-    Path(".pi") / "session.jsonl"
-)  # in a loop's home: pi's record of the session, written as it goes
 SESSION_ENDS_FILE = "session_ends.json"  # in a play's directory: how each agent's session ended
 NOTICES_FILE = "notices.jsonl"  # in a play's directory: each notice, and whether its agent's session took it
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
@@ -79,7 +75,6 @@ CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
 STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
 PI_SETTINGS = {
-    "compaction": {"enabled": True},  # a long session summarizes itself, with a model call like any other
     "cacheWarming": "off",  # no model call the agent's loop did not make
     "defaultProjectTrust": "never",
     "enableInstallTelemetry": False,
@@ -166,6 +161,14 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     )
 
 
+def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
+    """Write pi's settings, compacting at ``pi.compaction_threshold`` of the model's window."""
+    window = config.context_windows[model]
+    reserve = window - int(config.settings.pi.compaction_threshold * window)
+    compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
+    (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
+
+
 def write_pi_home(
     home: Path,
     config: RunConfig,
@@ -188,10 +191,17 @@ def write_pi_home(
         "baseUrl": _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
         "api": "openai-completions",
         "apiKey": f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
-        "models": [{"id": model, "maxTokens": role.max_tokens, **settings.pi.model_settings}],
+        "models": [
+            {
+                "id": model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[model],
+                **settings.pi.model_settings,
+            },
+        ],
     }
     (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    (directory / "settings.json").write_text(json.dumps(PI_SETTINGS))
+    write_pi_settings(directory, config, PROVIDER, model)
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
     if child is not None:  # beside its pi, never in the run directory, which is published
         key_path = loop_working_directory(child.id) / CHILD_KEY_FILE
@@ -287,7 +297,7 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and (monotonic() >= floor or not loops):
+            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
                 break
             sleep(config.settings.pi.notice_poll_seconds)
     finally:
@@ -332,7 +342,7 @@ def serve_play_tools(
     turns: Turns,
     subagents: Subagents,
     sessions: Sessions,
-) -> Iterator[Notices]:
+) -> Generator[Notices]:
     """Serve the episode's targets of the tools gateway for the holders of ``tokens``; yield their notices.
 
     The workspace service serves ``code``'s tools and each agent's subscriptions, recorded with ``records``,

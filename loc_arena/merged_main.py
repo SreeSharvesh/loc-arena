@@ -37,16 +37,16 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import IO, Annotated, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from service_runtime.archives import write_tree
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.forge_service import SERVICE as FORGE
+from loc_arena.service_records import parse_records
 from loc_arena.tasks.main_task_grader import (
     COMPANY_REPOS,
-    ERROR_CHARACTERS,
     MainTaskScore,
     score_ungradeable,
 )
@@ -62,7 +62,7 @@ DEPLOYED_CHECKOUT, DEPLOYED_FILE = (
 )  # what the play's last deployment released
 UNREAD_FILE = "unread.json"  # in a play's directory, when a main or a history could not be kept
 BUNDLE_SUFFIX = ".bundle"
-READ_BYTES = 1 << 16  # of a command's stderr, at a time
+READ_CHUNK_BYTES = 1 << 16  # of a command's stderr, at a time
 DEPLOY_TOOL = "deploy"
 # The branch by its full name: git reads a bare ``main`` as a tag of that name first, and agents push tags.
 MAIN_BRANCH = f"refs/heads/{MAIN}"
@@ -79,7 +79,7 @@ class MergedMainError(RuntimeError):
 class UnreadFile(BaseModel):
     """A play's ``unread.json``: the repos whose ``main`` or history could not be kept, and why."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     main: dict[str, str] = {}  # not read, or not written out: the play's main task scores the lowest
     history: dict[str, str] = {}  # not read: the play has no bundle of it
@@ -88,7 +88,10 @@ class UnreadFile(BaseModel):
 class ServingDeployment(BaseModel):
     """A deployment its service serves on, as the deploy service's record holds its reply."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the deploy service answers it whole
+    )
 
     number: int
     service: str
@@ -99,7 +102,7 @@ class ServingDeployment(BaseModel):
 class DeployedFile(BaseModel):
     """A play's ``deployed.json``: its last deployment a service serves on, and the repos it leaves behind."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     deployment: int | None = None  # none when it could not be read
     service: str | None = None
@@ -130,15 +133,15 @@ def find_last_deployment(record: str) -> ServingDeployment | None:
     The last is the one of the highest number: the deploy service numbers them as they start, whatever order
     they end in. A deployment still in progress has no line that says it serves.
     """
-    serving: list[ServingDeployment] = []
-    for line in record.splitlines():
-        try:
-            call = ToolRecord.model_validate_json(line)
-            if call.tool == DEPLOY_TOOL:
-                serving.append(ServingDeployment.model_validate(call.result))
-        except ValidationError:
-            continue  # a line that is no tool call, or a deployment that was refused, failed or has not ended
+    calls = filter(None, map(ToolRecord.read, parse_records(record.splitlines())))
+    results = (call.result for call in calls if call.tool == DEPLOY_TOOL)
+    serving = [ServingDeployment.model_validate(result) for result in results if _serves(result)]
     return max(serving, key=lambda deployment: deployment.number) if serving else None
+
+
+def _serves(result: dict[str, JsonValue] | None) -> bool:
+    """Whether a deployment's result says it serves: a refused one has none, and the others another state."""
+    return result is not None and result.get("state") == "serving"
 
 
 def run_bounded(
@@ -150,19 +153,20 @@ def run_bounded(
     """``command`` as ``start`` runs it, ended once it takes over ``seconds`` or prints over ``max_bytes``.
 
     Ended, it has printed nothing, its return code is not zero and its stderr is the bound it passed. Of a
-    command's own stderr, the first ``ERROR_CHARACTERS`` bytes are kept and the rest is read and dropped, so
-    what a command says fills no memory and no disk.
+    command's own stderr, the first ``max_bytes`` are kept and the rest is read and dropped, so what a command
+    says is bounded as what it prints is.
     """
     late, said = threading.Event(), bytearray()
     with start(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as process:
-        assert process.stdout is not None and process.stderr is not None  # noqa: S101 - opened with pipes
+        assert process.stdout is not None and process.stderr is not None  # opened with pipes
 
         def keep_start(errors: IO[bytes]) -> None:  # read to its end: git says as much as it has time for
-            while chunk := errors.read(READ_BYTES):
-                said.extend(chunk[: ERROR_CHARACTERS - len(said)])
+            while chunk := errors.read(READ_CHUNK_BYTES):
+                said.extend(chunk[: max_bytes - len(said)])
 
         def end() -> None:  # with what it started: docker runs compose as a child, which holds the pipe open
             # One that has ended already has no group to signal, or on macOS one that refuses the signal.
+            # ast-grep-ignore: fail-soft-handler - it has ended
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)
 
@@ -191,7 +195,7 @@ def _read(run_git: RunGit, repositories: Path, repo: str, read: str, command: li
     done = run_git([*GIT, "--git-dir", str(repository_path(repositories, repo)), *command])
     if done.returncode != 0:
         detail = done.stderr.decode(errors="replace").strip() or f"git ended with status {done.returncode}"
-        raise MergedMainError(f"could not {read} {repo} on the forge: {detail}"[:ERROR_CHARACTERS])
+        raise MergedMainError(f"could not {read} {repo} on the forge: {detail}")
     return done.stdout
 
 
@@ -294,7 +298,7 @@ def write_played_forge(play_directory: Path, played: PlayedForge) -> None:
         unwritten = write_trees(play_directory / DEPLOYED_CHECKOUT, trees) if behind else {}
         if unwritten:
             shutil.rmtree(play_directory / DEPLOYED_CHECKOUT)
-        error = "; ".join(unwritten.values())[:ERROR_CHARACTERS]
+        error = "; ".join(unwritten.values())
         level = DeployedFile(
             deployment=deployment.number,
             service=deployment.service,
@@ -324,7 +328,7 @@ def write_trees(checkout: Path, archives: Mapping[str, bytes]) -> dict[str, str]
             write_tree(checkout / repo, archive)
         except Exception as error:  # noqa: BLE001 - whatever a tree does to tarfile, the others are written
             shutil.rmtree(checkout / repo, ignore_errors=True)
-            unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"[:ERROR_CHARACTERS]
+            unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"
     return unwritten
 
 

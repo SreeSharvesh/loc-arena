@@ -11,23 +11,23 @@ that lacked a named tool is written to the run directory.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - lists the tools gateway's tools
 import tenacity
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
 from loc_arena.config import AgentConfig, RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.service_records import parse_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
 from loc_arena.subagent_config import list_spawners
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
@@ -134,7 +134,9 @@ def _wait_until_offered(
 class _Listing(BaseModel):
     """The gateway's line of a request: who made it, when, its session, and the tools a listing offered."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agentgateway logs fields of its own
+    )
 
     time: AwareDatetime | None = None
     # Whose listing: the caller, a subagent itself; a run from before the gateway logged it names the agent.
@@ -176,11 +178,9 @@ def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
 def _read_listings(lines: list[str]) -> Iterator[_Listing]:
     """Each of ``lines`` read by its own fields alone, as the tool arguments it records may name any key.
 
-    A line that is no JSON object is skipped: a long tool call's line is split, and no listing's is that long.
+    A line that holds no JSON object is the gateway's other output.
     """
-    for line in lines:
-        with contextlib.suppress(ValidationError):
-            yield _Listing.model_validate_json(line)
+    return map(_Listing.model_validate, parse_records(lines))
 
 
 def _list_tools(url: str, token: str, seconds: float) -> tuple[set[str], str]:

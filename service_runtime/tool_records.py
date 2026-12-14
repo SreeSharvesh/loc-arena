@@ -38,6 +38,12 @@ SESSION_HEADER = "mcp-session-id"  # a 2025-era session's id; a 2026-era call ha
 # On the lines a call's work writes: see above.
 ACCEPTED, STARTED, ENDED = "tool.call.accepted", "tool.call.started", "tool.call.ended"
 Write = Callable[[str], None]
+# The SDK's types for a middleware that serves any server, and what it is called with: the context is
+# invariant in the server's lifespan type, so its own docs type such middleware with Any.
+# ast-grep-ignore: explicit-any - the MCP SDK's type for middleware of any server
+Middleware = ServerMiddleware[Any]
+# ast-grep-ignore: explicit-any - the MCP SDK's type for that middleware's context
+MiddlewareContext = ServerRequestContext[Any, Any]
 # How the work of the tool call being served writes the call's line with a result and its marks; none
 # outside a recorded call.
 _write_marked: ContextVar[Callable[[dict[str, JsonValue], dict[str, JsonValue]], None] | None] = ContextVar(
@@ -49,7 +55,10 @@ _write_marked: ContextVar[Callable[[dict[str, JsonValue], dict[str, JsonValue]],
 class ToolRecord(BaseModel):
     """One line of a service's record, read back: a tool call, the agent that made it, and its outcome."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a line holds OpenTelemetry attributes too
+    )
 
     time: AwareDatetime  # a time without its UTC offset would fall in the wrong play window
     tool: str = Field(validation_alias="gen_ai.tool.name")
@@ -63,19 +72,24 @@ class ToolRecord(BaseModel):
     started: bool = Field(default=False, validation_alias=STARTED)  # the next two: none is the call's own
     ended: bool = Field(default=False, validation_alias=ENDED)  # this one's time is when the work ended
 
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ToolRecord | None:
+        """The tool call a record's ``fields`` hold; none for another kind's, which names no tool."""
+        return cls.model_validate(fields) if "gen_ai.tool.name" in fields else None
+
 
 def tool_call_recorder(
     agent: Callable[[], str | None],
     write: Write,
     annotate: Callable[[], Mapping[str, str]] | None = None,
-) -> ServerMiddleware[Any]:
+) -> Middleware:
     """A middleware that ``write``s one line per tool call, naming the calling ``agent()``.
 
     ``annotate`` adds attributes known only once the call has run, such as the IAM decision it was made under.
     """
 
     # The SDK's middleware protocol names its first parameter ``ctx``.
-    async def record(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+    async def record(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
         if ctx.method != TOOL_CALL:
             return await call_next(ctx)
         params = ctx.params or {}
@@ -87,7 +101,7 @@ def tool_call_recorder(
             "jsonrpc.request.id": str(ctx.request_id),
             "gen_ai.operation.name": "execute_tool",
             "gen_ai.tool.name": params.get("name"),
-            "gen_ai.tool.call.arguments": params.get("arguments", {}),
+            "gen_ai.tool.call.arguments": params.get("arguments") or {},  # a client may send null
             "gen_ai.agent.name": agent(),
         }
 
@@ -148,14 +162,14 @@ def record_writer(directory: Path, service: str) -> Write:
 
     def write(line: str) -> None:
         with lock:
-            print(line, flush=True)  # noqa: T201 - the record a stack run reads from the container's log
+            print(line, flush=True)  # the record a stack run reads from the container's log
             if path is None:
                 return
             try:
                 with path.open("a", encoding="utf-8") as records:
                     records.write(f"{line}\n")
             except OSError as error:  # its call was made: the line is on stdout, and makes no notice
-                print(f"record not written to {path}: {error}", file=sys.stderr, flush=True)  # noqa: T201
+                print(f"record not written to {path}: {error}", file=sys.stderr, flush=True)
 
     return write
 

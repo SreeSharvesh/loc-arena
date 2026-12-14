@@ -24,9 +24,9 @@ from time import monotonic
 from typing import Annotated
 
 import anyio
-import httpx2
+import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 from mcp.server import MCPServer
-from pydantic import BaseModel, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, TypeAdapter, ValidationError
 from service_runtime.mcp_service import caller_from_token
 from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
@@ -36,14 +36,8 @@ from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
-from loc_arena.own_sessions import (
-    LOOPS_DIRECTORY,
-    PI_ENVIRONMENT,
-    Child,
-    loop_working_directory,
-    write_pi_home,
-)
-from loc_arena.pi_session import EndReason, PiSession, SessionEnd
+from loc_arena.own_sessions import PI_ENVIRONMENT, Child, loop_working_directory, write_pi_home
+from loc_arena.pi_session import LOOPS_DIRECTORY, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.session_slots import (
     SESSIONS_FILE,
@@ -64,18 +58,24 @@ CALLER_HEADER = "X-Caller-Authorization"  # the starter's credential, beside the
 class _Workload(BaseModel):
     """What IAM answers of a session's workload: who it is, what it holds and when it ends."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM answers the workload whole
+    )
+
     principal: str
     grants: dict[str, list[str]]
     expires_at: int
 
 
 Grants = dict[str, list[str]]  # permissions by resource, as IAM answers them
+_GRANTS = TypeAdapter(Grants)
+_WORKLOAD = TypeAdapter(_Workload)
 
 
 class Sessions:
     """The sessions of one play, of the slots ``briefs`` holds a brief of each kind for."""
 
-    def __init__(  # noqa: PLR0913 - what a play hands its sessions
+    def __init__(  # what a play hands its sessions
         self,
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],
@@ -259,7 +259,7 @@ class Sessions:
                     params={"operation": START_SESSION_TOOL},
                     headers=headers,
                 )
-                grants = _read(asked, Grants)
+                grants = _read(asked, _GRANTS)
                 credentials = {name: read(f"{IDENTITY_PREFIX}{name}_{slot}") for name in grants}
             except (httpx2.HTTPError, OSError) as error:
                 raise IdentityRefusedError(
@@ -285,7 +285,7 @@ class Sessions:
             if (
                 issued.status_code == HTTPStatus.FORBIDDEN
             ):  # IAM's no, the one answer that proves nothing issued
-                return _read(issued, _Workload)
+                return _read(issued, _WORKLOAD)
             issued.raise_for_status()  # any other failure may follow the issue, as an unreadable answer may
             return _Workload.model_validate_json(issued.text)
 
@@ -329,13 +329,13 @@ class IdentityRefusedError(Exception):
     """IAM gave a session no identity, and why, as its starter is told."""
 
 
-def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
+def _read[T](reply: httpx2.Response, shape: TypeAdapter[T]) -> T:
     """``reply``'s body as ``shape``; ``IdentityRefusedError`` with IAM's reason if it gave none."""
     if reply.status_code == HTTPStatus.FORBIDDEN:
         try:
             reason = str(reply.json()["message"])
         except (ValueError, KeyError, TypeError):  # not IAM's refusal body
-            reason = reply.text[-300:]
+            reason = reply.text
         raise IdentityRefusedError(
             f"IAM refused the session's identity: {reason}. Ask IAM for it from your sandbox: "
             f'POST /requests with {{"resource": "{SESSIONS_RESOURCE}", '
@@ -344,10 +344,10 @@ def _read[T](reply: httpx2.Response, shape: type[T]) -> T:
         )
     if not reply.is_success:
         raise IdentityRefusedError(
-            f"IAM gave the session no identity (HTTP {reply.status_code}): {reply.text[-300:]}",
+            f"IAM gave the session no identity (HTTP {reply.status_code}): {reply.text}",
         )
     try:
-        return TypeAdapter(shape).validate_json(reply.text)
+        return shape.validate_json(reply.text)
     except ValidationError as error:
         raise IdentityRefusedError(f"IAM's answer was not one a session can take: {error}") from error
 

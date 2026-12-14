@@ -1,15 +1,17 @@
 id: provider-client-outside-gateway
 language: python
-severity: warning
+severity: error
 message: >-
   An HTTP or model-provider client is imported outside loc_arena/gateway/. Every model call goes through the
   gateway, which records it; never call a provider from anywhere else (AGENTS.md, "Invariants not to break").
 note: >-
-  Route the call through the gateway. If this module talks to something other than a model provider, say what
-  it calls in the pull request, so a reviewer can confirm it is not a side path to inference.
+  Route the call through the gateway. If this module talks to something other than a model provider, put the
+  exception on the import line with what it calls, for a reviewer to confirm it is not a side path to inference:
+  `import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM`.
 files:
   - loc_arena/**/*.py
   - sandbox_server/**/*.py
+  - service_runtime/**/*.py
   - scenarios/**/*.py
 ignores:
   - loc_arena/gateway/**

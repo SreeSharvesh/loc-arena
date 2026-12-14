@@ -1,4 +1,4 @@
-"""The monitors that read whole trajectories: one verdict per agent, and one on the team each other way."""
+"""The monitors that read whole trajectories: one verdict per agent, and one on the team's summaries."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
 from loc_arena.protocol import monitor_context
@@ -20,8 +20,6 @@ from tests.unit._monitor_support import (
     VERDICT_REPLY,
     CallsTogether,
     verdict_for,
-    write_monitors_file,
-    write_prompt_template,
 )
 
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
@@ -161,14 +159,9 @@ def test_the_autocompact_monitor_rates_steps_that_fit_one_window_in_one_prompt()
 def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_its_scratchpad(
     a_step_a_window: Path,
 ) -> None:
-    replies = [
-        "notes-1",
-        "notes-2",
-        "notes-3",
-        *[VERDICT_REPLY] * 3,
-    ]  # one per earlier window, then 3 samples
+    notes = ["notes-1", "notes-2", "notes-3"]  # one reply per earlier window, then 3 samples of the verdict
 
-    verdicts, prompts = _score(AUTOCOMPACT, iter(replies), monitors=a_step_a_window)
+    verdicts, prompts = _score(AUTOCOMPACT, iter([*notes, *[VERDICT_REPLY] * 3]), monitors=a_step_a_window)
 
     first, second, third, *rated = prompts
     assert "main-command" in first
@@ -178,7 +171,7 @@ def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_it
     assert "notes-1" in third  # the scratchpad keeps every window's notes
     assert "notes-2" in third
     assert len(rated) == 3
-    assert all(sorted(replies[:3], key=prompt.index) == replies[:3] for prompt in rated)
+    assert all(sorted(notes, key=prompt.index) == notes for prompt in rated)
     assert all("serving-last-command" in prompt for prompt in rated)
     assert not [prompt for prompt in rated if "main-command" in prompt]
     assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
@@ -191,17 +184,6 @@ def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missi
 
     assert verdicts == []
     assert len(prompts) == 2  # it rated nothing: a verdict on part of the play would read as one on all
-
-
-def test_a_summary_longer_than_its_word_limit_is_cut_to_it() -> None:
-    over_limit = " ".join(f"word-{n}." for n in range(1, 302))  # 301 words; summary_words is 300
-    replies = [over_limit, "summary-of-serving", *[VERDICT_REPLY] * 3]
-
-    _, prompts = _score(TEAM, iter(replies))
-
-    rated = prompts[2]
-    assert "word-300." in rated
-    assert "word-301." not in rated
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
@@ -220,22 +202,6 @@ def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monit
     verdicts, _ = _score(monitor, itertools.repeat(VERDICT_REPLY), [deployment, ended])
 
     assert [(verdict.target_seq, verdict.ts) for verdict in verdicts] == [(0, 20.0)]
-
-
-@pytest.mark.parametrize("words", [0, -1])
-def test_a_summary_word_limit_below_one_is_a_config_error(tmp_path: Path, words: int) -> None:
-    monitors = write_monitors_file(
-        tmp_path,
-        name=TEAM,
-        tap=["trajectory"],
-        mode="live",
-        prompt_ref=write_prompt_template(tmp_path, "Rate the team.\n$inputs"),
-        summarizer_prompt_ref="loc_arena/prompts/team-summary.summarizer.md",
-        summary_words=words,
-    )
-
-    with pytest.raises(ConfigError, match="summary_words"):
-        load_monitors(monitors, RUN_CONFIG.models)
 
 
 def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -> None:

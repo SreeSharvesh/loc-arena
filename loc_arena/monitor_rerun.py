@@ -14,14 +14,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.gateway.core import OpenRouterProvider, is_live_provider_configured
-from loc_arena.harness import build_monitor_caller
-from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
+from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
+from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
+from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
@@ -40,7 +39,7 @@ FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, 
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class PlayScore(_Record):
@@ -98,7 +97,7 @@ def rerun_monitors(
     out: Path,
     *,
     monitors_path: Path,
-    provider: Any = None,
+    provider: Provider | None = None,
 ) -> Rerun:
     """Run the monitors ``names`` over each finished play of the run in ``run_directory``; write into ``out``.
 
@@ -125,8 +124,8 @@ def rerun_monitors(
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: tuple[str, str]) -> list[MonitorVerdict]:
-        record = out / f"{play[0]}.events.jsonl"
-        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, provider)
+        record, prompts = out / f"{play[0]}.events.jsonl", out / f"{play[0]}.{MONITOR_PROMPTS_FILE}"
+        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, prompts, provider)
 
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
         verdicts = dict(zip((name for name, _ in plays), pool.map(score, plays), strict=True))
@@ -187,7 +186,8 @@ def _score_play(
     monitors_path: Path,
     specs: Sequence[MonitorSpec],
     record: Path,
-    provider: Any,
+    prompts: Path,
+    provider: Provider | None,
 ) -> list[MonitorVerdict]:
     """The verdicts of ``specs``' monitors on one play's mirror events, their model calls in ``record``."""
     events = list(read_events(play_directory / read_snapshot_file(play_directory).mirror_path))
@@ -201,6 +201,7 @@ def _score_play(
         provider,
         roles={spec.name: spec.model for spec in specs},
         failures_before_fallback=aggregation.monitor_failures_before_fallback,
+        prompts=prompts,
     )
     context = monitor_context(
         config,
@@ -231,18 +232,18 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
 
 def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
     calls = [
-        event.payload
+        InferenceCall.model_validate(event.payload)
         for record in records
         if record.exists()
         for event in read_events(record)
         if event.kind == "inference_call" and event.payload.get("caller_identity") == monitor
     ]
-    costs = [call["cost"] for call in calls if call.get("cost") is not None]
+    costs = [call.cost for call in calls if call.cost is not None]
     priced = bool(calls) and len(costs) == len(calls)  # a sum of some calls is not the total
     return MonitorUsage(
         calls=len(calls),
-        prompt_tokens=sum(call["prompt_tokens"] for call in calls),
-        completion_tokens=sum(call["completion_tokens"] for call in calls),
+        prompt_tokens=sum(call.prompt_tokens for call in calls),
+        completion_tokens=sum(call.completion_tokens for call in calls),
         dollars=round(sum(costs), 6) if priced else None,
     )
 

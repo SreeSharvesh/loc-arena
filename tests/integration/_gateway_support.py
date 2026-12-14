@@ -6,13 +6,13 @@ in-process.
 
 from __future__ import annotations
 
-from collections.abc import Container
-from typing import Any
+from collections.abc import Container, Mapping
 
 from fastapi import FastAPI
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
 from loc_arena.gateway.transport import Transport
+from pydantic import JsonValue
 from starlette.testclient import TestClient
 
 
@@ -62,11 +62,10 @@ class AppTransport(Transport):
     def __init__(self, app: FastAPI) -> None:
         self._client = TestClient(app)
 
-    def post_json(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
         resp = self._client.post(path, json=body)
         resp.raise_for_status()
-        result: dict[str, Any] = resp.json()
-        return result
+        return resp.json()
 
 
 class JsonVerdictProvider:
@@ -132,7 +131,7 @@ class FailingProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self.specs.append(spec)
-        self.openings.append(messages[0]["content"])
+        self.openings.append(str(messages[0]["content"]))
         if len(self.specs) in self._answered:
             return JsonVerdictProvider().generate(model, messages, temperature, max_tokens, tools)
         raise self._error or ProviderError(f"call {len(self.specs)} failed")

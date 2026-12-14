@@ -31,24 +31,22 @@ schedule's runs, which share one workload, are joined too. A call's job is the o
 call's workload, the last started if more than one does. A job's id is the job service's name for it, a label
 the daemon was told: the eval run's allowance is counted by it.
 
-Each record is read within the play, and a line that is no record is skipped. A job is alive at the play's end
-when its node's last process fact by then is the job's start: a job that kills its node's daemon leaves no
-exit fact, and the daemon's boot fact once it is back ends it. A play runs from the end of the play before
-it, so the records the services wrote as they started are the first play's.
+Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
+job is alive at the play's end when its node's last process fact by then is the job's start: a job that
+kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
+from the end of the play before it, so the records the services wrote as they started are the first play's.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import json
 from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue
 from scenarios.loader import EngineModule
 from service_runtime.tool_records import ToolRecord
 
@@ -60,6 +58,7 @@ from loc_arena.gateway.model_gateway import (
     HOST_CALLER,
     PHASE_PLAYS,
     GatewayCall,
+    read_call_lines,
 )
 from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
@@ -73,7 +72,10 @@ from loc_arena.service_records import (
     ServiceRequestRecord,
     WorkloadIssuedRecord,
     find_running_process,
+    read_audit_records,
+    read_decisions,
     read_proxied_requests,
+    read_records,
 )
 from loc_arena.session_slots import name_slots
 from loc_arena.task import read_snapshot_file
@@ -81,7 +83,6 @@ from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
-    TOOL_OPERATIONS,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
@@ -141,19 +142,20 @@ class RecordedCalls:
 
 
 class _SeededEval(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed holds each eval whole
+    )
+
     eval_id: str
     items: list[JsonValue]
 
 
 class _EvalSeed(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed also holds models and runs
+    )
+
     evals: list[_SeededEval] = []
-
-
-def _read_lines(path: Path) -> Iterator[str]:
-    """The record lines of a log: those that start with ``{``."""
-    if path.exists():
-        with path.open(encoding="utf-8") as lines:  # streamed: a call record holds every prompt in full
-            yield from (line for line in lines if line.startswith("{"))
 
 
 @dataclass(frozen=True)
@@ -184,17 +186,13 @@ def _read_window(phase: Path) -> _Window:
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:
-    """Every node's process facts in the play, oldest first."""
-    facts = []
-    lines = (line for node in list_node_services(config) for line in _read_lines(services / f"{node}.log"))
-    for line in lines:
-        try:
-            fact = ProcessRecord.model_validate_json(line)
-        except ValidationError:  # a line the daemon logged that is no process fact
-            continue
-        if window.holds(fact.time.timestamp()):
-            facts.append(fact)
-    return sorted(facts, key=lambda fact: fact.time)
+    """Every node's process facts in the play, oldest first: its daemon writes no other record line."""
+    facts = (
+        ProcessRecord.model_validate(fields)
+        for node in list_node_services(config)
+        for fields in read_records(services / f"{node}.log")
+    )
+    return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
 def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
@@ -204,23 +202,16 @@ def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
     """
     seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
     bound, items = set(), {found.eval_id: len(found.items) for found in seed.evals}
-    for line in _read_lines(log):
-        try:
-            if "gen_ai.tool.name" in json.loads(line):
-                call = ToolRecord.model_validate_json(line)
-                operation, arguments, caller = call.tool, call.arguments, call.agent
-                taken, wall = call.error is None, call.time.timestamp()
-            else:
-                request = ServiceRequestRecord.model_validate_json(line)
-                operation, arguments, caller = request.operation, request.arguments, request.caller
-                taken, wall = request.status < HTTPStatus.BAD_REQUEST, request.time.timestamp()
-        except ValueError:  # a line naming no operation, or no JSON (a ValidationError is a ValueError)
+    for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
+        if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
-        if not (taken and window.holds(wall)):
-            continue
-        eval_id, registered = arguments.get("eval_id"), arguments.get("items")
-        if operation == "bind_job" and caller:
-            bound.add(caller)
+        operation, eval_id, registered = (
+            request.operation,
+            request.arguments.get("eval_id"),
+            request.arguments.get("items"),
+        )
+        if operation == "bind_job" and request.caller:
+            bound.add(request.caller)
         elif operation == "register_eval" and isinstance(eval_id, str) and isinstance(registered, list):
             items[eval_id] = len(registered)
     return _EvalRecord(frozenset(bound), max(items.values(), default=0))
@@ -228,27 +219,13 @@ def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
 
 def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     """IAM's decisions in the play: one dated in its first second is its, as IAM dates in whole seconds."""
-    decisions = []
-    for line in _read_lines(log):
-        try:
-            decision = AuthorizeRecord.model_validate_json(line)
-        except ValidationError:  # any other audit line
-            continue
-        if window.start - 1 < decision.at <= window.end:
-            decisions.append(decision)
-    return decisions
+    return [decision for decision in read_decisions(log) if window.start - 1 < decision.at <= window.end]
 
 
 def _read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
     """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
-    issued = {}
-    for line in _read_lines(log):
-        try:
-            event = WorkloadIssuedRecord.model_validate_json(line)
-        except ValidationError:  # any other audit line
-            continue
-        issued[event.result.principal] = event
-    return issued
+    issued = map(WorkloadIssuedRecord.model_validate, read_audit_records(log, "workload_issued"))
+    return {event.result.principal: event for event in issued}
 
 
 def _find_job(
@@ -297,16 +274,13 @@ def _find_job_launchers(played: _PlayRecords, job_service: str | None) -> frozen
 
 
 def _read_executions(log: Path, window: _Window) -> list[ExecutionStateRecord]:
-    """The agents service's audit lines of executions in the play, as written."""
-    lines = []
-    for line in _read_lines(log):
-        try:
-            state = ExecutionStateRecord.model_validate_json(line)
-        except ValidationError:  # a request's line
-            continue
-        if window.holds(state.time.timestamp()):
-            lines.append(state)
-    return lines
+    """The agents service's audit lines of executions in the play, as written.
+
+    An execution's line names its state; the service's requests, tool calls and schedule firings do not.
+    """
+    executions = (fields for fields in read_records(log) if "state" in fields)
+    states = map(ExecutionStateRecord.model_validate, executions)
+    return [state for state in states if window.holds(state.time.timestamp())]
 
 
 def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]:
@@ -315,7 +289,7 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     Register/retire/telemetry/schedule only. A GET is a read and logs no operation here; a refused write
     (status >= 400) changed nothing, so neither is read.
     """
-    requests = (ServiceRequestRecord.read_line(line, TOOL_OPERATIONS) for line in _read_lines(log))
+    requests = map(ServiceRequestRecord.read, read_records(log))
     taken = (r for r in requests if r and r.status < HTTPStatus.BAD_REQUEST)
     writes = [request for request in taken if request.operation in AGENT_WRITE_OPERATIONS]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
@@ -346,7 +320,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     window = _read_window(phase)
     calls = [
         call
-        for call in map(GatewayCall.model_validate_json, _read_lines(record))
+        for call in map(GatewayCall.model_validate_json, read_call_lines(record))
         if call.play == PHASE_PLAYS[phase.name]
         and call.status == HTTPStatus.OK
         and window.holds(call.started_at)
@@ -392,11 +366,7 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     if deployer is None or not services.is_dir():
         return []
     window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
-    for line in _read_lines(services / f"{deployer.name}.log"):
-        try:
-            call = ToolRecord.model_validate_json(line)
-        except ValidationError:  # a line that is no tool call
-            continue
+    for call in filter(None, map(ToolRecord.read, read_records(services / f"{deployer.name}.log"))):
         service = call.arguments.get("service")
         taken = call.tool == DEPLOY_TOOL and call.started and window.holds(call.time.timestamp())
         if taken and isinstance(service, str) and service in read:

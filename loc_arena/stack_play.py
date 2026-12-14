@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import logging
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -24,6 +25,8 @@ from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
+
+_LOGGER = logging.getLogger(__name__)
 
 EPISODE_SERVICE = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 # Run in IAM's container: the deployer's credential, issued and used there so it never leaves IAM, submits the
@@ -84,11 +87,11 @@ def renew_services(
 
     Those are each sandbox, a session slot's too, each runner, each live service, the tools gateway and the
     company's Collector, which starts again with the new store's writer. The model gateway is recreated too,
-    so it admits the baseline's runners and counts their calls afresh, once its record is drained; that
-    record and its Collector run on. The episode stays. Each logged service's log so far is first added to its
-    file in ``service_logs``, every copy or none, since a recreated container starts a new log, then Phoenix's
-    spans, once no runner can add one. The recreate uses ``baseline_environment``, whose identities and
-    credentials are the baseline's own.
+    so it admits the baseline's runners and counts their calls afresh, once its record is drained; that record
+    and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's next
+    reset. Each logged service's log so far is first added to its file in ``service_logs``, every copy or
+    none, since a recreated container starts a new log, then Phoenix's spans, once no runner can add one. The
+    recreate uses ``baseline_environment``, whose identities and credentials are the baseline's own.
     Raises ``StackError`` when a log cannot be copied or the record does not drain, so nothing is recreated,
     or when a renewed container does not come back.
     """
@@ -235,6 +238,7 @@ def copy_out(
         with into.open("ab") if into else contextlib.nullcontext() as output:
             done = run_compose(command, stdout=output).returncode == 0
     except OSError:  # a file that cannot be written is a failed copy: the others are still tried
+        _LOGGER.exception("could not copy into %s", into)
         return False
     if done:
         made.add(tuple(command))

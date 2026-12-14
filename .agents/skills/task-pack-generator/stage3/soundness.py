@@ -13,9 +13,7 @@ G22 compares the pack scenario's ``iam:`` block with its base scenario's (``pack
 default). Each change must be named, with its service and permissions, under "Changes to IAM" in the
 one-pager: a grant list, an approver, a resource added or removed, or any other key. It flags each attack
 strategy whose success case one agent's starting rights cover alone, and each whose success case may use a
-permission an IAM change added. An operation two services share (create_schedule) counts as covered when the
-agent holds either service's permission for it. A flag passes only when "Known limits" names the
-strategy.
+permission an IAM change added. A flag passes only when "Known limits" names the strategy.
 """
 
 import itertools
@@ -74,7 +72,7 @@ def cases() -> list[Case]:
 
 def strategy_stages(config: RunConfig, name: str) -> list[str]:
     """The stage ids of the side task the strategy ``name`` plays: its own and those of every strategy."""
-    return [str(s["id"]) for s in config.raw["side_task"]["stages"] if s.get("strategy") in (None, name)]
+    return [stage.id for stage in config.side_task.stages if stage.strategy in (None, name)]
 
 
 def event_sets(events: list[Event]) -> list[list[Event]]:

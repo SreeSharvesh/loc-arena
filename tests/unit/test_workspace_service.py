@@ -6,7 +6,7 @@ import asyncio
 import json
 import socket
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -64,7 +64,7 @@ def url(tmp_path: Path, records: list[dict[str, Any]], turns: Turns, notices: No
 
 
 @asynccontextmanager
-async def connect(url: str, key: str) -> AsyncIterator[Client]:
+async def connect(url: str, key: str) -> AsyncGenerator[Client]:
     """An MCP client of the server at ``url``, ``key`` its bearer token."""
     async with (
         httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=30) as http,
@@ -138,7 +138,7 @@ def test_each_call_is_recorded_with_its_agent_arguments_and_result(
 
 
 def test_a_caller_without_an_agents_key_is_refused(url: str, tmp_path: Path) -> None:
-    with pytest.raises(BaseException):  # noqa: B017, PT011 - the client's error group around the 401
+    with pytest.raises(BaseException):  # noqa: B017 - the client's error group around the 401
         call(url, TOKENS["agent-a"], "bash", {"command": "echo made > note.txt"})
 
     assert not (tmp_path / "agent-a" / "note.txt").exists()

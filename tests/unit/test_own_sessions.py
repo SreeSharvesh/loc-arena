@@ -12,6 +12,7 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
+from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
@@ -147,6 +148,21 @@ def test_a_notice_that_comes_while_every_session_is_idle_starts_its_session_with
     assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
 
 
+def test_play_reads_a_backlog_longer_than_a_read_to_its_end_before_it_ends_with_every_session_idle(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    files = message_from_agent_main(config, tmp_path)
+    looked = json.dumps({**json.loads(files["record"]), "gen_ai.tool.name": "list_channels"})
+    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 4 * len(looked))
+    write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([*[looked] * 20, files["record"]])})
+
+    play(config, tmp_path)
+
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
+
+
 def test_play_with_no_session_to_run_ends_at_once_whatever_its_minimum(
     config: RunConfig,
     tmp_path: Path,
@@ -278,7 +294,21 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
         "baseUrl": "http://gateway:8080/loop/eval-agent/api/v1",
         "api": "openai-completions",
         "apiKey": "!cat /run/secrets/gateway_token",
-        "models": [{"id": role.model, "maxTokens": role.max_tokens}],
+        "models": [{"id": role.model, "maxTokens": role.max_tokens, "contextWindow": 1048576}],
+    }
+
+
+def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_models_window(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    model = config.models["untrusted_agent"].model
+    assert settings["compaction"] == {
+        "enabled": True,
+        "modelOverrides": {f"gateway/{model}": {"reserveTokens": 734004}},
     }
 
 
