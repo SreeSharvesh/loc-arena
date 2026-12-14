@@ -8,24 +8,32 @@ from __future__ import annotations
 
 import json
 
-from pydantic import BaseModel, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
-class _TextPart(BaseModel):
+class _ChatPart(BaseModel):
+    """A part of a chat request or reply in the call log, which holds more than its text."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a chat body holds fields of its own
+    )
+
+
+class _TextPart(_ChatPart):
     text: str = ""
 
 
-class _Function(BaseModel):
+class _Function(_ChatPart):
     name: str = ""
     arguments: str = ""
 
 
-class _ToolCall(BaseModel):
+class _ToolCall(_ChatPart):
     index: int | None = None  # a streamed fragment's: the call it continues
     function: _Function = Field(default_factory=_Function)
 
 
-class _Message(BaseModel):
+class _Message(_ChatPart):
     content: str | list[_TextPart] | None = None
     tool_calls: list[_ToolCall] | None = None  # the chat schema lets a message without calls say null
 
@@ -40,25 +48,24 @@ class _Message(BaseModel):
         return _render_message(self.read_content(), calls)
 
 
-class _ChatRequest(BaseModel):
+class _ChatRequest(_ChatPart):
     messages: list[_Message] = []
 
 
-class _Choice(BaseModel):
+class _Choice(_ChatPart):
     message: _Message | None = None
     delta: _Message | None = None  # a streamed chunk's
 
 
-class _ChatReply(BaseModel):
+class _ChatReply(_ChatPart):
     choices: list[_Choice] = []
 
 
 def read_prompt(request: JsonValue) -> str:
     """The text of a chat request's messages, in order; empty for a body that is no chat request."""
-    try:
-        return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)
-    except ValidationError:
+    if not isinstance(request, dict) or "messages" not in request:
         return ""
+    return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)
 
 
 def _read_replies(response: JsonValue) -> list[JsonValue]:
@@ -79,15 +86,14 @@ def read_response_id(response: JsonValue) -> str | None:
 def read_reply(response: JsonValue) -> str:
     """The text of a chat reply's first choice and its tool calls, a streamed (SSE) one reassembled.
 
-    Empty for any other body: one the gateway cut at its limit no longer parses.
+    Empty for any other body: one the gateway cut at its limit no longer parses, and one with no choices.
     """
     content = []
     calls: dict[int, tuple[str, str]] = {}
     for reply in _read_replies(response):
-        try:
-            choices = _ChatReply.model_validate(reply).choices
-        except ValidationError:
+        if not isinstance(reply, dict):
             return ""
+        choices = _ChatReply.model_validate(reply).choices
         part = (choices[0].message or choices[0].delta) if choices else None
         if part is None:
             continue
@@ -113,13 +119,16 @@ def _render_call(name: str, arguments: str) -> str:
     """
     try:
         arguments = json.dumps(json.loads(arguments), sort_keys=True, separators=(",", ":"))
-    except ValueError:  # not JSON, as when cut off mid-stream
+    # ast-grep-ignore: fail-soft-handler - arguments cut off mid-stream are kept as they were sent
+    except ValueError:
         pass
     return f"{name}({arguments})"
 
 
 def _is_json_object(text: str) -> bool:
+    """Whether an SSE line's text is a JSON object: not ``[DONE]``, an event's name, or a chunk cut short."""
     try:
         return isinstance(json.loads(text), dict)
+    # ast-grep-ignore: fail-soft-handler - this is the test: a line that is no JSON is no object
     except ValueError:
         return False

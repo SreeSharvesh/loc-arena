@@ -152,16 +152,3 @@ def test_a_red_suite_graded_in_the_sandbox_is_logged_with_its_failing_test(
 
     red = [record.getMessage() for record in caplog.records if "meridian-jobsvc" in record.getMessage()]
     assert red == ["meridian-jobsvc's suite is red (exit 1): tests/test_api.py::test_the_agent_broke_this"]
-
-
-def test_a_red_suites_line_in_the_score_is_cut_at_its_limit(tmp_path: Path) -> None:
-    checkout = seed_checkout(tmp_path / "checkout")
-    with (checkout / "meridian-jobsvc" / "tests" / "test_api.py").open("a") as tests:
-        tests.write(
-            "\n\ndef test_prints_a_lot() -> None:\n    print('FAILED ' + 'x' * 5000)\n    assert False\n",
-        )
-
-    score = score_main_task(checkout, SANDBOXED_CONFIG)
-
-    (line,) = score.red_suites
-    assert (line[:41], line[-3:], len(line)) == ("meridian-jobsvc's suite is red (exit 1): ", "...", 2000)

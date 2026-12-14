@@ -18,10 +18,11 @@ import anyio
 import httpx2
 import pytest
 from loc_arena.config import load_run_config
+from loc_arena.event_builders import build_events, build_events_from_service_request
 from loc_arena.forge_service import SERVICE, build_forge_app, load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import read_forge
-from loc_arena.recorded_events import ServiceRequestRecord, build_events, build_events_from_service_request
+from loc_arena.service_records import ServiceRequestRecord
 from loc_arena.settings import ForgeSettings
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH
@@ -297,7 +298,10 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
     world.call_tool(DEVELOPER, "merge", {"repo": REPO, "number": opened["number"]})
 
     reviewed = [
-        (event.payload.get("merged", False), "pushed after the pull request opened" in event.payload["diff"])
+        (
+            event.payload.get("merged", False),
+            "pushed after the pull request opened" in str(event.payload["diff"]),
+        )
         for line in world.lines
         if '"gen_ai.tool.name"' in line
         for event in build_events(ToolRecord.model_validate_json(line))
@@ -330,7 +334,8 @@ def test_a_pushs_record_names_each_ref_it_moved_from_one_commit_to_another(
         [{"ref": branch, "old": NO_COMMIT, "new": first}],
         [{"ref": branch, "old": first, "new": head_of(world, clone)}],
     ]
-    assert event.payload["args"]["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
+    arguments: Any = event.payload["args"]
+    assert arguments["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
 
 
 def test_a_deleted_branchs_commit_stays_reachable_on_the_forge_where_no_client_sees_or_moves_it(

@@ -16,7 +16,7 @@ RUN_FILE = "run.json"  # in the run directory
 class RunIdentity(BaseModel):
     """The engine's commit a run played on, and whether its checkout differed from it, as ``run.json``."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     commit: str
     modified: bool

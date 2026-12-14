@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any
 
 import yaml
 
@@ -33,6 +32,6 @@ _Yaml12SafeDumper.add_implicit_resolver(
 )
 
 
-def dump_document(document: Mapping[str, Any], *, sort_keys: bool = False) -> str:
+def dump_document(document: Mapping[str, object], *, sort_keys: bool = False) -> str:
     """``document`` as YAML a YAML 1.2 reader reads back with every string still a string."""
     return yaml.dump(dict(document), Dumper=_Yaml12SafeDumper, sort_keys=sort_keys)

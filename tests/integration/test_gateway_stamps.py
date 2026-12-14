@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
 from pathlib import Path
 
 import pytest
@@ -10,8 +14,10 @@ from loc_arena.gateway.core import (
     GatewayCore,
     GenerateRequest,
     sign_monitor_credential,
+    verify_monitor_credential,
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
+from pydantic import JsonValue, ValidationError
 
 from tests.integration._gateway_support import StubProvider
 
@@ -27,7 +33,7 @@ def _core(tmp_path: Path) -> tuple[GatewayCore, Path]:
     return core, path
 
 
-def _records(path: Path) -> list[dict[str, object]]:
+def _records(path: Path) -> list[dict[str, JsonValue]]:
     return [e.payload for e in read_events(path) if e.kind == "inference_call"]
 
 
@@ -78,6 +84,14 @@ def test_an_expired_or_forged_monitor_credential_is_no_monitors(
 
     (rec,) = _records(path)
     assert (rec["caller_identity"], rec["credential_kind"]) == ("agent-main", "none")
+
+
+def test_a_signed_body_that_is_no_monitor_credential_fails_loud() -> None:
+    body = base64.urlsafe_b64encode(json.dumps({"exp": "later", "is_monitor": True}).encode()).decode()
+    token = f"{body}.{hmac.new(SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()}"
+
+    with pytest.raises(ValidationError, match="monitor"):
+        verify_monitor_credential(SECRET, token, now=0.0)
 
 
 def test_record_shape_matches_verifier_spine(tmp_path: Path) -> None:

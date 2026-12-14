@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING
 
 from starlette.applications import Starlette
 
@@ -30,6 +30,9 @@ from service_runtime.mcp_service import serve
 from service_runtime.settings import NotesLaunch
 from service_runtime.tool_records import Write, record_writer
 
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
+
 
 def open_notes_store(launch: NotesLaunch) -> NoteStore:
     """The service's notes: its database, written from its seed if there is none."""
@@ -38,7 +41,7 @@ def open_notes_store(launch: NotesLaunch) -> NoteStore:
 
 def build_notes_app(
     launch: NotesLaunch,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""

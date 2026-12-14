@@ -8,8 +8,8 @@ from pathlib import Path
 import httpx2
 import pytest
 from loc_arena.config import ModelSpec
-from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
-from loc_arena.harness import build_monitor_caller
+from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
@@ -61,7 +61,9 @@ def _score(sealed_path: Path, provider: FailingProvider, calls: int) -> None:
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=limit,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
+    assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink)
     live_suspicion(context, MONITOR, "prompt", ensemble_n=calls, temperature=0.0)
 
@@ -145,7 +147,7 @@ class AnswersOnceReleased:
         return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
 
 
-def _score_steps(sealed_path: Path, provider: object, steps: int) -> list[MonitorVerdict]:
+def _score_steps(sealed_path: Path, provider: Provider, steps: int) -> list[MonitorVerdict]:
     """The shipped action monitor's verdicts on ``steps`` steps, ``IN_FLIGHT`` of its calls at once."""
     caller, sink = build_monitor_caller(
         AppendOnlyLog(sealed_path, ACTION_EVENT.episode_id),
@@ -153,14 +155,16 @@ def _score_steps(sealed_path: Path, provider: object, steps: int) -> list[Monito
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
+    assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink, calls_in_flight=IN_FLIGHT)
     events = [observable_event(n, "action", tool="read_file", args={"path": f"{n}.md"}) for n in range(steps)]
     return run_monitors(load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={MONITOR}), events, context)
 
 
 def _monitor_errors(sealed_path: Path) -> list[str]:
-    return [e.payload["monitor"] for e in read_events(sealed_path) if e.kind == "monitor_error"]
+    return [str(e.payload["monitor"]) for e in read_events(sealed_path) if e.kind == "monitor_error"]
 
 
 def test_a_monitor_with_calls_in_flight_stops_once_its_calls_fail_in_a_row_and_records_it_once(
@@ -194,7 +198,9 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
     )
+    assert caller is not None
     held = threading.Thread(target=caller, args=(MONITOR, "held", 0.0))
     held.start()
     provider.held.wait()

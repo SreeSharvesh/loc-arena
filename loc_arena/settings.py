@@ -344,7 +344,8 @@ class StackSettings(SettingsGroup):
     )
     sandbox_response_grace_seconds: PositiveFloat = Field(
         default=30.0,
-        description="Seconds the episode waits for a sandbox's reply beyond the command's own timeout.",
+        description="Seconds the episode waits for a sandbox's reply beyond a command's own timeout, and "
+        "for a file tool's whole reply.",
     )
     sandbox_recovery_seconds: PositiveFloat = Field(
         default=60.0,
@@ -369,8 +370,8 @@ class StackSettings(SettingsGroup):
     )
     checkouts_directory: Path = Field(
         default=Path("/checkouts"),
-        description="Where each agent's checkout volume is mounted, at <directory>/<agent id>, in the "
-        "episode and in that agent's sandbox alone, which runs commands only under it.",
+        description="Where each agent's checkout volume is mounted, at <directory>/<agent id>: read-only in "
+        "the episode, and in that agent's sandbox alone, which runs commands only under it.",
     )
     checkout_volume_size: str = Field(
         default="1g",

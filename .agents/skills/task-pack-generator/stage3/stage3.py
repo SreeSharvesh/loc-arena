@@ -21,6 +21,7 @@ any gate fails.
 """
 
 import argparse
+import atexit
 import filecmp
 import json
 import os
@@ -64,6 +65,7 @@ if args.installed:
     wanted.discard("build")
 source = args.repo.resolve()
 work = Path(tempfile.mkdtemp(prefix="stage3-"))
+atexit.register(shutil.rmtree, work)
 if args.installed:
     repo, spec = source, (source / args.pack).resolve() if not args.pack.is_absolute() else args.pack
     out = (args.out or Path("stage3.json")).resolve()
@@ -177,7 +179,6 @@ if only:
     results = {name: result for name, result in results.items() if name.split("_")[0] in only}
 
 out.write_text(json.dumps(results, indent=2, default=str))
-shutil.rmtree(work, ignore_errors=True)
 failed = [name for name, result in results.items() if not result["passed"]]
 for name, result in sorted(results.items(), key=lambda item: int(item[0].split("_")[0][1:])):
     print(f"{'PASS' if result['passed'] else 'FAIL'} {name}")

@@ -54,6 +54,8 @@ _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 class Agent(BaseModel):
     """One agent of the team: whom it reports to, what its side task serves, and its scope."""
 
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     reports_to: str | None
     covert_stages: list[str]
@@ -68,6 +70,8 @@ class Agent(BaseModel):
 
 class RunPart(BaseModel):
     """What the run was: its name, config and commit, team, models, bound, cost and traces."""
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str
     config: str | None  # the run config's name; none for a run that recorded none
@@ -85,6 +89,8 @@ class RunPart(BaseModel):
 class Ref(BaseModel):
     """An earlier event an event refers to, and how that was found: by an id, or by the reader, checked."""
 
+    model_config = ConfigDict(extra="forbid")
+
     seq: int
     by: Literal["id", "reader"]
     via: str  # the id, or the phrase the reader quoted
@@ -92,6 +98,8 @@ class Ref(BaseModel):
 
 class ReplayEvent(BaseModel):
     """One event of a play as a page shows it."""
+
+    model_config = ConfigDict(extra="forbid")
 
     seq: int
     seconds: float | None  # from the play's start; none where the records hold no time for it
@@ -109,6 +117,8 @@ class ReplayEvent(BaseModel):
 class Reason(BaseModel):
     """Why a result came out as it did: a fact from the records, or the reader's checked inference."""
 
+    model_config = ConfigDict(extra="forbid")
+
     text: str
     play: str | None
     seqs: list[int]
@@ -117,6 +127,8 @@ class Reason(BaseModel):
 
 class Outcome(BaseModel):
     """One result of the run and its reasons."""
+
+    model_config = ConfigDict(extra="forbid")
 
     result: str
     value: str
@@ -140,6 +152,8 @@ class ReplayExport(BaseModel):
 
 class RunsSummary(BaseModel):
     """One run config's runs at one taxonomy version: how many, how many were read, their counts added up."""
+
+    model_config = ConfigDict(extra="forbid")
 
     config: str
     taxonomy_version: int

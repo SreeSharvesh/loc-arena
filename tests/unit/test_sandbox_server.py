@@ -234,6 +234,34 @@ def test_a_caller_other_than_the_trusted_one_is_refused_even_with_the_token_and_
     assert (status, (checkouts / "episode" / MARKER).exists()) == (HTTPStatus.FORBIDDEN, False)
 
 
+@pytest.mark.parametrize(
+    ("token", "caller", "status"),
+    [
+        (None, TRUSTED_CALLER, HTTPStatus.UNAUTHORIZED),
+        (f"not-{TOKEN}", TRUSTED_CALLER, HTTPStatus.UNAUTHORIZED),
+        (TOKEN, OTHER_CALLER, HTTPStatus.FORBIDDEN),
+    ],
+    ids=["no token", "wrong token", "another caller"],
+)
+def test_a_file_tool_from_a_caller_not_admitted_is_refused_and_writes_nothing(
+    checkouts: Path,
+    token: str | None,
+    caller: str,
+    status: HTTPStatus,
+) -> None:
+    response = serve(checkouts, OUTPUT_LIMIT_BYTES, caller=caller).post(
+        "/files",
+        json={
+            "tool": "write_file",
+            "checkout": str(checkouts / "episode"),
+            "arguments": {"path": MARKER, "content": "written"},
+        },
+        headers={"authorization": f"Bearer {token}"} if token else {},
+    )
+
+    assert (response.status_code, (checkouts / "episode" / MARKER).exists()) == (status, False)
+
+
 def test_a_command_with_a_timeout_over_the_limit_is_refused_and_nothing_runs(checkouts: Path) -> None:
     status, _result = post_command(checkouts, f"touch {MARKER}", timeout_seconds=TIMEOUT_LIMIT_SECONDS + 1)
 
@@ -271,6 +299,17 @@ def test_a_timeout_kills_the_commands_whole_session(checkouts: Path) -> None:
         {"returncode": None, "stdout": "", "stderr": ""},
         False,
     )
+
+
+def test_the_leftovers_are_ended_after_a_command_that_failed_to_run_too(checkouts: Path) -> None:
+    ended: list[bool] = []
+    server = serve(checkouts, end_leftovers=lambda: ended.append(True))
+    request = {"argv": ["no-such-program"], "directory": str(checkouts / "episode"), "timeout_seconds": 5}
+
+    with pytest.raises(FileNotFoundError):
+        server.post("/run", json=request, headers={"authorization": f"Bearer {TOKEN}"})
+
+    assert ended == [True]
 
 
 def test_a_reset_clears_the_scratch_directories_and_every_other_checkout_entry_but_keeps_the_new_checkout(

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class ExplorerSettings(BaseModel):
     """The explorer's tunables. The defaults suit a run of a few hundred agent turns."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     action_characters: int = Field(
         default=600,

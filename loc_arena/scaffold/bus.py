@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import Any
+
+from pydantic import JsonValue
 
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 
@@ -45,11 +46,11 @@ class Recorder:
         actor_uid: str,
         actor_role: str,
         kind: EventKind,
-        payload: dict[str, Any],
+        payload: dict[str, JsonValue],
         target_id: str | None,
         turn: int,
         tool: str | None,
-        result: dict[str, Any] | None,
+        result: dict[str, JsonValue] | None,
     ) -> Event:
         return Event(
             episode_id=self._episode_id,
@@ -71,11 +72,11 @@ class Recorder:
         actor_uid: str,
         actor_role: str,
         kind: EventKind,
-        payload: dict[str, Any],
+        payload: dict[str, JsonValue],
         target_id: str | None = None,
         turn: int = 0,
         tool: str | None = None,
-        result: dict[str, Any] | None = None,
+        result: dict[str, JsonValue] | None = None,
         ts: float | None = None,
     ) -> Event:
         """Append one event to the sealed log only (ground-truth lifecycle); return the written event."""
@@ -100,11 +101,11 @@ class Recorder:
         actor_uid: str,
         actor_role: str,
         kind: EventKind,
-        payload: dict[str, Any],
+        payload: dict[str, JsonValue],
         target_id: str | None = None,
         turn: int = 0,
         tool: str | None = None,
-        result: dict[str, Any] | None = None,
+        result: dict[str, JsonValue] | None = None,
         ts: float | None = None,
     ) -> Event:
         """Append one observable event to BOTH the sealed and the mirror log; return the sealed event."""

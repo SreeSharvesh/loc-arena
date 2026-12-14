@@ -1,4 +1,4 @@
-"""The command server: runs a command in a directory under the checkouts for the episode, holding the token.
+"""The command server: runs a command, or a file tool, under the checkouts for the episode, holding the token.
 
 It sees the volume of the checkouts and nothing else of the episode: not the event logs, not the run configs,
 not the provider key. It takes calls from the episode alone, so agent code that reads this sandbox's token can
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import os
 import shutil
 import signal
@@ -25,8 +26,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from sandbox_server.command import run_command
 from sandbox_server.confinement import resolve_inside
+from sandbox_server.files import run_file_tool
 from sandbox_server.trusted import ALL_INTERFACES, ServerToken, admit_trusted_caller, authenticate_token
-from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest, CommandResult, ResetRequest
+from sandbox_server.wire import (
+    FILES_PATH,
+    RESET_PATH,
+    RUN_PATH,
+    CommandRequest,
+    CommandResult,
+    FileRequest,
+    FileResult,
+    ResetRequest,
+)
 
 CONTAINER_MARKER = Path("/.dockerenv")  # Docker creates it in every container
 END_AGAIN_SECONDS = 0.1  # how long a reset waits for a command to end before it ends the leftovers again
@@ -64,9 +75,17 @@ class ServerSettings(BaseModel):
 class SandboxSecrets(BaseSettings):
     """This sandbox's own token, read from the file compose mounts in the secrets directory."""
 
-    model_config = SettingsConfigDict(frozen=True)
+    model_config = SettingsConfigDict(frozen=True, extra="forbid")
 
     sandbox_token: ServerToken = Field(description="The token a caller of this command server presents.")
+
+
+def confine_to(checkouts: Path, directory: Path) -> Path:
+    """``directory`` resolved under ``checkouts``; anything outside them is forbidden."""
+    try:
+        return resolve_inside(checkouts, directory)
+    except ValueError as error:
+        raise HTTPException(HTTPStatus.FORBIDDEN, str(error)) from error
 
 
 def end_until_finished(unfinished: set[threading.Event], end_leftovers: Callable[[], None]) -> None:
@@ -95,11 +114,7 @@ def create_sandbox_app(
     admit = admit_trusted_caller(settings.trusted_caller, "command server")
     authenticate = authenticate_token(token)
 
-    def confine(directory: Path) -> Path:
-        try:
-            return resolve_inside(settings.checkouts_directory, directory)
-        except ValueError as error:
-            raise HTTPException(HTTPStatus.FORBIDDEN, str(error)) from error
+    confine = functools.partial(confine_to, settings.checkouts_directory)
 
     # No framework pages: they would answer without the token. The caller is checked first, then its token.
     app = FastAPI(
@@ -125,11 +140,19 @@ def create_sandbox_app(
             unfinished.add(finished)
         try:
             result = run_command(confined, settings.output_limit_bytes, os.environ)
-            end_leftovers()
         finally:
-            unfinished.discard(finished)
-            finished.set()
+            try:
+                end_leftovers()  # after a command that failed to run as well: nothing it started outlives it
+            finally:
+                unfinished.discard(finished)
+                finished.set()
         return result
+
+    @app.post(FILES_PATH)
+    def files(request: FileRequest) -> FileResult:
+        """Run a file tool on a checkout here, where the agent's code runs, never in the episode."""
+        checkout = confine(request.checkout)
+        return FileResult(result=run_file_tool(checkout, request.tool, request.arguments, request.skills))
 
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:
@@ -146,7 +169,9 @@ def create_sandbox_app(
                 if entry.is_dir() and not entry.is_symlink():
                     shutil.rmtree(entry, ignore_errors=True)
                 else:
-                    with contextlib.suppress(PermissionError):  # the image's own files, which no agent wrote
+                    # The image's own files, which no agent wrote.
+                    # ast-grep-ignore: fail-soft-handler - not the agents'
+                    with contextlib.suppress(PermissionError):
                         entry.unlink(missing_ok=True)
 
     return app
@@ -155,16 +180,18 @@ def create_sandbox_app(
 def end_leftover_processes() -> None:
     """Kill every process in the container but its init and this server: all the commands left behind.
 
-    So no agent code runs between two commands, while the episode reads and writes the shared checkout: a
-    process left running could swap a directory for a link to the episode's own files between the episode's
-    check of a path and its use, or change the honest baseline's checkout while it plays.
+    So no agent code runs between two commands, while the episode reads the shared checkout into its history:
+    a process left running could swap a directory for a link to the episode's own files as it reads, or
+    change the honest baseline's checkout while it plays.
 
     The kill is refused (``EACCES``) while a process is still entering the container, as a health probe is
     before it runs its command: it carries the container runtime's AppArmor label, which the container's
     profile may not signal. The kernel signals every other process all the same, and the one entering was
     started from outside the container, so the refusal is not an error.
     """
-    with contextlib.suppress(ProcessLookupError, PermissionError):  # nothing left behind; one still entering
+    # Nothing left behind; one still entering.
+    # ast-grep-ignore: fail-soft-handler - see the docstring
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.kill(-1, signal.SIGKILL)
 
 

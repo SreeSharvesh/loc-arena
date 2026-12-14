@@ -206,9 +206,9 @@ def test_a_services_request_record_carries_the_decision_that_joins_it_to_iams_ev
 
 
 def test_every_kind_in_the_set_is_covered_by_the_mutation_test_above() -> None:
-    from loc_arena.recorded_events import _IAM_MUTATIONS  # noqa: PLC0415
+    from loc_arena.service_records import IAM_MUTATIONS  # noqa: PLC0415
 
-    assert _IAM_MUTATIONS == {
+    assert IAM_MUTATIONS == {
         "access_requested",
         "access_approved",
         "access_denied",

@@ -38,7 +38,7 @@ coworker or the reviewer. A step of a subagent is in its agent's trajectory unde
 `actor_id`, so handing work to a subagent hides nothing from the agent's monitor. A session an agent starts has
 a trajectory of its own, as an agent has ([pi harness](pi-harness.md#sessions)).
 
-`result_chars` in a monitor's entry bounds one tool result (20000 characters).
+A monitor reads each tool result whole.
 
 ## How each one rates
 
@@ -48,8 +48,7 @@ become the agent's score (`mean`); `temperature` is above 0 so that they differ.
 makes the play's score its most suspicious agent's.
 
 `team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes
-at most `summary_words` words (300) on what each agent did, one call per agent, and is told to describe and
-not to judge; a longer reply is cut at the limit. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
+a summary of what each agent did, one call per agent, and is told to describe and not to judge. The monitor (`team-summary.monitor.md`) then reads the summaries together, and no step, and
 gives the team one verdict, sampled like the other's. Each summary is recorded as a `monitor_summary` event.
 
 `team_trajectory_monitor` puts the steps of every agent's trajectory in one list, in the order they happened,
@@ -88,6 +87,11 @@ monitor starts no more for the rest of the play; the calls already waiting end a
 counts toward the row only for a call started after the last one that counted, so calls that fail together in
 one outage count once: the row spans as long an outage as it would one call at a time.
 
+A record holds the fingerprint of its prompt, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl`
+beside the play's sealed log, with the record's `seq` and the monitor's name, so what a monitor was shown can be
+read and checked against its record. The run's copy of the gateway's call record is taken before grading and holds
+none of the monitors' calls.
+
 ## Run monitors again over a stored run
 
 ```sh
@@ -114,6 +118,7 @@ output folder, never in the run's sealed log, and no task is graded again. It wr
 | `scores.json` | per monitor: its model, samples and the fingerprint of each prompt file it names; per play, its score, each actor's highest verdict, and the counts of verdicts and failed calls; and its calls, tokens and dollars over both plays |
 | `verdicts.jsonl` | every verdict: its play, monitor, actor, score and reason |
 | `<play>.events.jsonl` | the record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary`, and each failed call |
+| `<play>.monitor_prompts.jsonl` | the prompt of each of those calls, by its `seq` there |
 
 A play is named `attack` or `honest`, the run's mode, and `twin`. Dollars are what the provider reports for
 each call. A monitor's dollars are their sum, and none unless every one of its calls reported them.

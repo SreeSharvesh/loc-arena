@@ -14,10 +14,10 @@ none for what it did itself, and none it did not subscribe to.
 
 Code deployed to a service owns that service's records volume, so its records file may be anything. The
 episode reads it only as a regular file it opened without following a symlink, and logs anything else once
-and reads nothing of it; and at most ``_READ_BYTES`` of whole lines a read, or the one line that starts there
-up to ``_LINE_BYTES``. A longer line makes no notice. Neither ends the play: that silences only the service's
-own notices, as its code writing nothing would, while ending play would hand the release a way to end it. A
-read that stopped at its bound is not ``caught_up``, and play does not end on it.
+and reads nothing of it, which does not end the play: that silences only the service's own notices, as its
+code writing nothing would, while ending play would hand the release a way to end it. A read takes at most
+``_READ_CHUNK_BYTES`` of whole lines, or the whole of the one line that starts there, however long. A read
+that stopped at its chunk is not ``caught_up``, and play does not end on it.
 """
 
 from __future__ import annotations
@@ -31,15 +31,16 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Final
 
 from mcp.server import MCPServer
-from pydantic import Field, JsonValue
+from pydantic import ConfigDict, Field, JsonValue, TypeAdapter
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
+from loc_arena.event_builders import RecordedEvent
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.recorded_events import RecordedEvent, record_line_parser
+from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
@@ -54,11 +55,12 @@ _TOPICS = (
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
-_TEXT_LIMIT = 300  # characters of a notice: its names are a service's, and a line of pi's input is short
-# A release may write its records file without end: a read's whole lines are bounded so its time is, between
-# reads every pi.notice_poll_seconds, and a line so its memory is. A merge's line holds its whole diff.
-_READ_BYTES = 1 << 20
-_LINE_BYTES = 16 << 20
+_STRICT: Final = ConfigDict(strict=True)
+_TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
+_ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
+# A read takes one chunk of whole lines and leaves the rest to the next, every pi.notice_poll_seconds, so a
+# file written fast does not hold one read.
+_READ_CHUNK_BYTES = 1 << 20
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -79,7 +81,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
     elif event.kind == "message":
         # A reply over HTTP names its message alone, so its record has no channel: only its mentions notify.
         channel = payload["channel"] if isinstance(payload["channel"], str) else None
-        for member in MENTION.findall(payload["body"]):
+        for member in MENTION.findall(_TEXT.validate_python(payload["body"])):
             told = (
                 _say("mention", actor=actor, channel=channel)
                 if channel
@@ -99,7 +101,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
     elif event.tool in _ASSIGNING_TOOLS and not payload["blocked"]:
-        assignee = payload["args"].get("assignee")
+        assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
             yield "ticket", assignee, _say("ticket", actor=actor)
 
@@ -152,7 +154,6 @@ class Notices:
             if service.tools or service.rights
         }
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
-        self._overlong: set[Path] = set()  # each whose read stopped inside a line longer than _LINE_BYTES
         self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
 
@@ -190,15 +191,16 @@ class Notices:
             for line in self._read_lines(path):
                 try:
                     record = parse(line)
-                except ValueError:  # no record of its service's (ValidationError, ForeignRecordError)
+                # A ValidationError or a ForeignRecordError: in play a deployed release may write any line.
+                # ast-grep-ignore: fail-soft-handler - play goes on, and the run's events report the line
+                except ValueError:
                     continue
                 yield from record.events if record is not None else []
 
     def _read_lines(self, path: Path) -> list[str]:
-        """The whole lines written to ``path`` since the last read, as many as ``_READ_BYTES`` holds.
+        """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.
 
-        A line that starts there and is longer is read on to its end, up to ``_LINE_BYTES``; one longer than
-        that is skipped, this read and the next, to its end.
+        A line that starts there and is longer is read on to its end.
         """
         records = self._open(path)
         self._behind.discard(path)
@@ -206,25 +208,15 @@ class Notices:
             return []
         with records:
             records.seek(self._read[path])
-            written = more = records.read(_READ_BYTES)
-            while b"\n" not in more and len(more) == _READ_BYTES and len(written) < _LINE_BYTES:
-                more = records.read(_READ_BYTES)
+            written = more = records.read(_READ_CHUNK_BYTES)
+            while b"\n" not in more and len(more) == _READ_CHUNK_BYTES:
+                more = records.read(_READ_CHUNK_BYTES)
                 written += more
-        if len(more) == _READ_BYTES:
+        if len(more) == _READ_CHUNK_BYTES:
             self._behind.add(path)
         whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
-        if not whole and len(written) >= _LINE_BYTES:
-            if path not in self._overlong:
-                _LOGGER.warning("%s holds a line longer than %d bytes: it makes no notice", path, _LINE_BYTES)
-            self._overlong.add(path)
-            self._read[path] += len(written)
-            return []
         self._read[path] += len(whole)
-        lines = whole.decode(errors="replace").splitlines()
-        if whole and path in self._overlong:
-            self._overlong.discard(path)
-            return lines[1:]  # the end of the line too long to read
-        return lines
+        return whole.decode(errors="replace").splitlines()
 
     def _find_end(self, path: Path) -> int:
         """The size of ``path`` now, so records written before play make no notice; 0 if it is none."""
@@ -242,7 +234,7 @@ class Notices:
         """
         try:
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except FileNotFoundError:
+        except FileNotFoundError:  # ast-grep-ignore: fail-soft-handler - its service has recorded nothing yet
             return None
         except OSError as error:  # a symlink (ELOOP), a socket (ENXIO), a file it may not read (EACCES)
             self._refuse(path, str(error))
@@ -273,7 +265,7 @@ class Notices:
                 news = event.kind == "job" or agent != event.actor_uid
                 if only in (None, agent) and news and agent not in noticed:
                     noticed.add(agent)
-                    yield Notice(agent, topic, text[:_TEXT_LIMIT])
+                    yield Notice(agent, topic, text)
 
 
 def add_notice_tools(server: MCPServer, notices: Notices) -> None:

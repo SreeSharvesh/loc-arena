@@ -45,7 +45,8 @@ for line in sys.stdin:
             records.write(read("record") + "\\n")
     reply = [dict(type="text", text="Answered: " + prompt["message"])]
     stop, error = read("stop", "stop"), read("error")
-    answer = dict(role="assistant", stopReason=stop, errorMessage=error, content=reply)
+    began = int(read("began", str(int(time.time() * 1000))))
+    answer = dict(role="assistant", stopReason=stop, errorMessage=error, content=reply, timestamp=began)
     if "--session" in sys.argv:  # pi writes each message to its session file as it goes
         with Path(sys.argv[sys.argv.index("--session") + 1]).open("a") as session:
             session.write(json.dumps(dict(type="message", message=answer)) + "\\n")

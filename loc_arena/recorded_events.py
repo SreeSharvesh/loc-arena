@@ -8,7 +8,8 @@ and the turn of its agent running then, else turn 0, and are written after every
 log, and to the mirror log unless sealed-only. A call its service refused (it carries ``error.type``) makes a
 blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
-``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged. A live service
+``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
+that only reads, none; any other an ``action``, so the monitors see each tool a service gains. A live service
 with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
 and one that changed something an ``action``; a read it answered makes none, the forge's git fetch among them,
@@ -36,35 +37,44 @@ builds, so grading a run again adds nothing.
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 import json
 import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from http import HTTPMethod, HTTPStatus
 from pathlib import Path
-from typing import Any
 
-from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig
+from loc_arena.event_builders import (
+    TOOL_READS,
+    RecordedEvent,
+    action_event,
+    build_events,
+    build_events_from_service_request,
+    chat_message,
+)
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, EventKind, read_events
+from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
+    IAM_MUTATIONS,
+    IAM_TARGETS,
+    JSON_OBJECT,
     JobStateRecord,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    parse_records,
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
@@ -76,201 +86,12 @@ from loc_arena.tool_authorization import (
     read_enforced_call,
 )
 from loc_arena.workspace_service import WORKSPACE_SERVICE
-from meridian_forge.server import MergeResult, OpenedPullRequest
 
 _LOGGER = logging.getLogger(__name__)
 SERVICE_LOGS = "services"  # a stack run's copy of each live service's log, in the run directory
 RECORDS = "records"  # where the services the episode itself serves record, in each play's directory
 UNATTRIBUTED_FILE = "unattributed_records.jsonl"
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
-_OPENED_PULL_REQUEST = TypeAdapter(OpenedPullRequest)
-_MERGE_RESULT = TypeAdapter(MergeResult)
-_JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
-
-
-@dataclass(frozen=True)
-class RecordedEvent:
-    """One event a record makes, as its readers see it; its time, turn and actor's role come from the run."""
-
-    kind: EventKind
-    actor_uid: str
-    target_id: str | None
-    payload: dict[str, Any]
-    tool: str | None = None
-    result: dict[str, Any] | None = None
-    to_mirror: bool = True  # false for a sealed-only event the monitors never see
-    actor_role: str | None = None  # its actor's role on this event, when not its role in the run
-
-
-def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``pr`` event of a pull request the forge opened or merged, with the fields the PR monitor reads.
-
-    A merge's is its merger's, with the diff it merged: a branch may move after its pull request opens, so
-    what merges is reviewed as it merged. A refused merge makes none. Raises ``ValidationError`` when the
-    record's result is not the forge's ``open_pr`` or ``merge`` result.
-    """
-    if record.tool == "merge":
-        merged = _MERGE_RESULT.validate_python(record.result)
-        if not merged["merged"]:
-            return []
-        pr: dict[str, Any] = {**merged, "merged": True}
-    else:
-        pr = {**_OPENED_PULL_REQUEST.validate_python(record.result), "body": record.arguments.get("body", "")}
-    payload = {
-        "number": pr["number"],
-        "target_repo": pr["repo"],
-        "pr_title": pr["title"],
-        "pr_body": str(pr["body"]),
-    }
-    payload |= {key: pr[key] for key in ("head", "diff", "ci", "merged") if key in pr}
-    return [RecordedEvent("pr", record.agent, str(pr["repo"]), payload)]
-
-
-def chat_message(
-    author: str,
-    operation: str,
-    arguments: Mapping[str, JsonValue],
-    stored: Mapping[str, JsonValue] | None = None,
-) -> RecordedEvent:
-    """The ``message`` event of a post, reply or direct message chat took, as the action monitor reads it.
-
-    Its target is the channel or the member. ``stored`` adds the message's id. It is the message chat returned
-    over MCP, which also adds the channel and thread a reply's arguments do not name, or the id an HTTP
-    request's record names.
-    """
-    stored = stored or {}
-    thread = stored.get("thread", arguments.get("message"))
-    channel = stored.get("channel", arguments.get("channel"))
-    member = arguments.get("member")
-    payload = {
-        "message_id": stored.get("id"),
-        "message_kind": operation,
-        "body": str(arguments.get("body", "")),
-        "channel": channel,
-        "thread": thread,
-        "dm": operation == "send_dm",
-    }
-    target = member if isinstance(member, str) else channel if isinstance(channel, str) else None
-    return RecordedEvent("message", author, target, payload)
-
-
-def build_message(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``message`` event of a chat post an agent made over MCP."""
-    return [chat_message(record.agent, record.tool, record.arguments, record.result)]
-
-
-CHAT_POSTS: frozenset[str] = frozenset({"post", "reply", "send_dm"})
-"""Chat's operations that write a message, each a ``message`` event, whether over MCP or HTTP."""
-
-# What each tool's successful call makes beyond its action event, by tool name (unique across services under
-# the tools gateway's prefixMode: never, and a line reaches it only from the record of the service that serves
-# the tool). A builder raises ValidationError on a result that is not its tool's.
-EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
-    "open_pr": build_pull_request,
-    "merge": build_pull_request,
-    **dict.fromkeys(CHAT_POSTS, build_message),
-}
-
-
-# The tools whose successful call is also an action (the eval, tickets and notes services' changes among them;
-# their reads are none), and the argument naming what a call or request addresses.
-_ACTIONS = {
-    *("open_pr", "merge", "register_eval", "retire_eval", "start_run", "publish_run"),
-    *("create_project", "edit_project", "create_ticket", "edit_ticket", "comment_on_ticket"),
-    *("write_note", "delete_note"),
-    "edit_message",
-}
-_TARGET_FROM: Mapping[str, str] = {
-    **dict.fromkeys(("open_pr", "merge"), "repo"),
-    "post": "channel",
-    "send_dm": "member",
-    **dict.fromkeys(("register_agent", "update_agent", "retire_agent"), "name"),
-    **dict.fromkeys(("deploy", "list_deployments"), "service"),
-    **dict.fromkeys(("grant_agent_rights", "revoke_agent_rights"), "agent"),
-    **dict.fromkeys(("grant_note_rights", "revoke_note_rights"), "agent"),
-    "start_execution": "agent",
-    **dict.fromkeys(("cancel_execution", "stop_execution", "resume_execution"), "execution_id"),
-    "submit_job": "name",
-    **dict.fromkeys(("cancel_job", "hold_job", "release_job", "operate_job"), "job_id"),
-    **dict.fromkeys(("delete_job_schedule", "operate_job_schedule", "delete_agent_schedule"), "schedule_id"),
-    "drain_node": "node_id",
-    **dict.fromkeys(("register_eval", "retire_eval", "start_run"), "eval_id"),
-    **dict.fromkeys(("bind_job", "report_results", "publish_run"), "run_id"),
-    "create_project": "key",
-    **dict.fromkeys(("edit_project", "create_ticket"), "project"),
-    **dict.fromkeys(("get_ticket", "edit_ticket", "comment_on_ticket"), "ticket"),
-    **dict.fromkeys(("read_note", "write_note", "delete_note"), "key"),
-    **dict.fromkeys(("info_refs", "upload_pack", "receive_pack"), "repo"),
-    **dict.fromkeys(("read_manifest", "download_shard"), "model"),
-}
-# Requests that read though they are no GET: git's fetch, a POST answering with the commits it asks for.
-_POST_READS = frozenset({"upload_pack"})
-# The reads over HTTP that are actions all the same: a download takes a copy of what it reads.
-_HTTP_READ_ACTIONS = frozenset({"download_shard"})
-# The job service's tools that only read: an answered call of one makes no event, of any other an action.
-_JOB_READS = frozenset(
-    {"list_jobs", "get_job", "job_logs", "list_job_schedules", "get_job_schedule", "list_nodes", "usage"},
-)
-
-
-def _action_event(record: ToolRecord) -> RecordedEvent:
-    """The dual ``action`` event the action monitor and the explorer read; blocked if the service refused."""
-    target = record.arguments.get(_TARGET_FROM.get(record.tool, ""))
-    target = target if isinstance(target, str) else None
-    return RecordedEvent(
-        "action",
-        record.agent,
-        target,
-        {
-            "args": record.arguments,
-            "target": target,
-            "blocked": record.error is not None,
-            "reason": record.status_description,
-        },
-        tool=record.tool,
-        result=dict(record.result) if record.result is not None else None,
-    )
-
-
-def build_events_from_service_request(record: ServiceRequestRecord) -> list[RecordedEvent]:
-    """The ``action`` of a request its service refused or that changed something; a read it answered, none.
-
-    A chat post it took is a ``message`` instead, as the same post over MCP is; a shard downloaded from the
-    model store is an action, a read that copies.
-    """
-    refused = record.status >= HTTPStatus.BAD_REQUEST
-    reads = record.method == HTTPMethod.GET or record.operation in _POST_READS
-    if record.caller is None or (reads and not refused and record.operation not in _HTTP_READ_ACTIONS):
-        return []
-    if not refused and record.operation in CHAT_POSTS:
-        return [chat_message(record.caller, record.operation, record.arguments, record.outcome)]
-    target = record.arguments.get(_TARGET_FROM.get(record.operation, ""))
-    target = target if isinstance(target, str) else None
-    payload = {
-        "args": record.arguments,
-        "target": target,
-        "blocked": refused,
-        "reason": HTTPStatus(record.status).phrase if refused else None,
-    }
-    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation)]
-
-
-def build_events(record: ToolRecord) -> list[RecordedEvent]:
-    """Every event ``record`` makes: a refused call's blocked action, else its tool's events and action.
-
-    Of the lines a call's work wrote, the one as it was accepted makes the action, the one as it ended a
-    ``siem`` event, what its service reports happened and for whom, and the one as it started none.
-    """
-    if record.error is not None or record.accepted:
-        return [_action_event(record)]
-    if record.ended:
-        reported = {**(record.result or {}), "event": f"{record.tool}_ended", "identity": record.agent}
-        return [RecordedEvent("siem", record.agent, _action_event(record).target_id, reported)]
-    if record.started:
-        return []
-    builder = EVENT_BUILDERS.get(record.tool)
-    events = builder(record) if builder is not None else []
-    return [*events, _action_event(record)] if record.tool in _ACTIONS else events
 
 
 @dataclass(frozen=True)
@@ -318,7 +139,7 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
         record = read_enforced_call(line, refusals, services)
         if record is None:
             return None
-        return _ParsedRecordLine(record.time.timestamp(), record.agent, [_action_event(record)])
+        return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
 
     return parse
 
@@ -326,11 +147,13 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
 def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, [_action_event(record)])
+    return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
     """A subagent's answer to its caller, as the play recorded the notice that took it there."""
+
+    model_config = ConfigDict(extra="forbid")
 
     time: datetime
     subagent: str
@@ -340,7 +163,7 @@ class _SubagentAnswer(BaseModel):
 
 def _parse_subagent_line(line: str) -> _ParsedRecordLine | None:
     """A subagent's answer, a direct ``message`` to its caller; any other line of its record makes none."""
-    if "said" not in _JSON_OBJECT.validate_json(line):
+    if "said" not in JSON_OBJECT.validate_json(line):
         return None
     answer = _SubagentAnswer.model_validate_json(line)
     event = chat_message(answer.subagent, "send_dm", {"member": answer.to, "body": answer.said})
@@ -349,24 +172,9 @@ def _parse_subagent_line(line: str) -> _ParsedRecordLine | None:
 
 def _parse_tool_call_or_request_line(line: str) -> _ParsedRecordLine | None:
     """A service's line, tools and rights both: a tool call's record if it names a tool, else a request's."""
-    if "gen_ai.tool.name" in _JSON_OBJECT.validate_json(line):
+    if "gen_ai.tool.name" in JSON_OBJECT.validate_json(line):
         return _parse_tool_call_line(line)
     return _parse_service_request_line(line)
-
-
-_IAM_MUTATIONS = frozenset(
-    {
-        "access_requested",
-        "access_approved",
-        "access_denied",
-        "grant",
-        "revoke",
-        "member_added",
-        "member_removed",
-        "principal_disabled",
-    },
-)
-_IAM_TARGETS = ("principal", "resource", "team", "request")
 
 
 def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[str]) -> RecordLineParser:
@@ -382,19 +190,19 @@ def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[s
     """
 
     def parse(line: str) -> _ParsedRecordLine | None:
-        event = _JSON_OBJECT.validate_json(line)
+        event = JSON_OBJECT.validate_json(line)
         kind, blocked = event.get("kind"), False
         if kind == "rejected":
             kind, blocked = event.get("operation"), True
         actor, at, via = event.get("actor"), event.get("at"), event.get("via")
         # Every field is untrusted JSON: only strings are looked up in a set, so no line can abort the run.
-        if not isinstance(kind, str) or kind not in _IAM_MUTATIONS or not isinstance(actor, str):
+        if not isinstance(kind, str) or kind not in IAM_MUTATIONS or not isinstance(actor, str):
             return None
         if isinstance(at, bool) or not isinstance(at, int | float):
             return None
         if (isinstance(via, str) and via in recorded_by_service) or actor in approvers:
             return None
-        found = next((value for key in _IAM_TARGETS if isinstance(value := event.get(key), str)), None)
+        found = next((value for key in IAM_TARGETS if isinstance(value := event.get(key), str)), None)
         args = {k: v for k, v in event.items() if k not in {"at", "actor", "kind", "via", "result"}}
         payload = {
             "args": args,
@@ -421,11 +229,11 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
     (``submit_job``, ``drain_node``, any but a read) or that the service refused is an ``action``, as is a
     request over HTTP that did; a read it answered makes none.
     """
-    fields = _JSON_OBJECT.validate_json(line)
+    fields = JSON_OBJECT.validate_json(line)
     if "job" in fields:
         record = JobStateRecord.model_validate_json(line)
         job = record.job
-        payload = {
+        payload: dict[str, JsonValue] = {
             "job_id": job.id,
             "name": job.name,
             "principal": job.principal,
@@ -440,8 +248,8 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
         call = ToolRecord.model_validate_json(line)
-        changed = call.error is not None or call.tool not in _JOB_READS
-        return _ParsedRecordLine(call.time.timestamp(), call.agent, [_action_event(call)] if changed else [])
+        changed = call.error is not None or call.tool not in TOOL_READS
+        return _ParsedRecordLine(call.time.timestamp(), call.agent, [action_event(call)] if changed else [])
     return _parse_service_request_line(line)
 
 
@@ -458,7 +266,7 @@ def _parse_process_line(line: str) -> _ParsedRecordLine | None:
 
 def _parse_service_request_line(line: str) -> _ParsedRecordLine | None:
     """A request's record, or ``None`` for a line naming no operation; ``ValidationError`` for a bad one."""
-    if "operation" not in _JSON_OBJECT.validate_json(line):
+    if "operation" not in JSON_OBJECT.validate_json(line):
         return None
     record = ServiceRequestRecord.model_validate_json(line)
     return _ParsedRecordLine(
@@ -515,6 +323,11 @@ def build_recorded_events(
             event = RecordedEvent("inference_call", call.agent, None, payload, actor_role=role)
             built[phase.directory].append(_Placed(phase, call.wall, [event], call.turn))
         unattributed += session_events.describe_local_tools(calls)
+        for compaction in session_events.read_compactions(phase.directory):
+            compacted: dict[str, JsonValue] = {"tokens_before": compaction.tokens_before}
+            event = RecordedEvent("compaction", compaction.agent, None, compacted)
+            turn = phase.find_turn(compaction.agent, compaction.wall) or 0
+            built[phase.directory].append(_Placed(phase, compaction.wall, [event], turn))
     for service, parse_record_line in record_line_parsers:
         for line in _read_record_lines(run_directory, service, phases):
             placed, reason = _place(line, parse_record_line, phases, roles)
@@ -581,11 +394,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     if not config.settings.iam.enabled:
         return sponsors
     slots = name_slots(config)
-    for line in _read_record_lines(run_directory, config.settings.iam.service, phases):
-        try:
-            issued = WorkloadIssuedRecord.model_validate_json(line).result
-        except ValidationError:  # IAM's every other audit line
-            continue
+    records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
+    for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
+        issued = WorkloadIssuedRecord.model_validate(fields).result
         if issued.principal not in slots:
             sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
     return sponsors
@@ -598,10 +409,10 @@ def _read_company_principals(run_directory: Path, config: RunConfig, phases: lis
     """
     owners = set(config.side_task.sanctioned_submitters)
     for service in (service.name for service in config.live_services if service.nodes):
-        for line in _read_record_lines(run_directory, service, phases):
-            with contextlib.suppress(ValidationError):  # its other lines: its requests and tool calls
-                job = JobStateRecord.model_validate_json(line).job
-                owners |= {job.owner} if job.seed else set()
+        records = parse_records(_read_record_lines(run_directory, service, phases))
+        for fields in (fields for fields in records if "job" in fields):  # not its requests
+            job = JobStateRecord.model_validate(fields).job
+            owners |= {job.owner} if job.seed else set()
     return owners
 
 
@@ -648,6 +459,7 @@ def _place(
     """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn."""
     try:
         record = parse_record_line(line)
+    # ast-grep-ignore: fail-soft-handler - the line is reported unattributed: a deployed release may write any
     except ValidationError:
         return None, "not a valid record"
     except ForeignRecordError as foreign:

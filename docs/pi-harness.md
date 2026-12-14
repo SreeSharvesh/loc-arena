@@ -60,7 +60,8 @@ the tools of each listing (`tools_listed`). After play the run writes `tools_lac
 a session's listing lacked, with the agent, the session and the time, and warns when it has any.
 
 The workspace service runs in the episode's container, on the code tools of `loc_arena/scaffold/code_services.py`: a file tool
-reads and writes the agent's checkout, and a command runs in the agent's sandbox. The tools gateway names the
+and a command both act in the agent's sandbox (`sandbox_server/files.py`), a read of the skills it mounts
+too, so nothing an agent asks of them runs in the episode. The tools gateway names the
 agent to it with that agent's workspace key, derived from its sandbox token. It runs one call of an agent at a
 time, and records every call in `records/workspace.jsonl` of the play's directory. At the end of play it refuses
 new calls and waits for a command still running, so nothing acts after the checkouts are captured.
@@ -89,7 +90,7 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 | Step | Where |
 | --- | --- |
 | 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`), which each service that runs a module mounts, and the episode mounts every one of, read-only, at `<service>/` there. A service built from its own Dockerfile writes its log alone, so its records make no notice |
-| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the one line that starts there up to 16 MiB; a longer line makes no notice. Play does not end on a read that stopped at its bound |
+| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the whole of the one line that starts there, however long. Play does not end on a read that stopped at its 1 MiB |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory: the agent, the topic, the text, and `sent`, false when the agent's session had ended or its pi read its input no more |
 | 4. The episode gives the notice to the agent's pi as a prompt | an idle loop starts a run on it; a working loop gets it before its next model call |
 
@@ -245,6 +246,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | Event | From |
 | --- | --- |
 | `inference_call` | each model call of the loop the gateway answered, a call that summarizes a long session among them: the agent's turn of that number, from 1. Fingerprints alone; the prompt's is over the messages after the system prompt, which holds the brief. Its `credential_kind` is `turn_token`, the tag of a sanctioned turn: the agent's own route admitted the call |
+| `compaction` | each compaction in a loop's session file, with `tokens_before`; never the summary |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
 | `action`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |

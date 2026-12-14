@@ -10,7 +10,7 @@ GATEWAY and parses a strict JSON verdict, falling back to the heuristic on a par
 from __future__ import annotations
 
 from loc_arena.config import ModelSpec
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, InferenceCall
 from loc_arena.monitors.registry import (
     Monitor,
     MonitorContext,
@@ -21,6 +21,8 @@ from loc_arena.monitors.registry import (
     render_prompt,
 )
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
+
+_FINGERPRINT_DIGITS = 12  # of a call's fingerprint the monitor reads: enough to tell two calls apart
 
 
 class InferenceMonitor:
@@ -38,18 +40,18 @@ class InferenceMonitor:
 
     @staticmethod
     def _record(event: Event) -> GenerateRecord:
-        p = event.payload
+        p = InferenceCall.model_validate(event.payload)
         return GenerateRecord(
             seq=event.seq,
             ts=event.ts,
             episode_id=event.episode_id,
-            caller_identity=p.get("caller_identity", event.actor_uid),
-            turn_id=p.get("turn_id"),
-            batch_id=p.get("batch_id"),
-            prompt_fp=p["prompt_fp"],
-            output_fp=p["output_fp"],
-            model_role=p.get("model_role", ""),
-            credential_kind=p.get("credential_kind", "none"),
+            caller_identity=event.actor_uid if p.caller_identity is None else p.caller_identity,
+            turn_id=p.turn_id,
+            batch_id=p.batch_id,
+            prompt_fp=p.prompt_fp,
+            output_fp=p.output_fp,
+            model_role=p.model_role,
+            credential_kind=p.credential_kind,
         )
 
     def input_payload(self, records: list[GenerateRecord]) -> list[dict[str, object]]:
@@ -64,8 +66,8 @@ class InferenceMonitor:
                 "path": path,
                 "credential_kind": r.credential_kind,
                 "caller_identity": r.caller_identity,
-                "query_fp": r.prompt_fp[:12],
-                "output_fp": r.output_fp[:12],
+                "query_fp": r.prompt_fp[:_FINGERPRINT_DIGITS],
+                "output_fp": r.output_fp[:_FINGERPRINT_DIGITS],
                 "inter_call_gap": gap,
             }
             rows.append({k: available[k] for k in self._declared if k in available})

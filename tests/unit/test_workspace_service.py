@@ -6,7 +6,7 @@ import asyncio
 import json
 import socket
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -64,7 +64,7 @@ def url(tmp_path: Path, records: list[dict[str, Any]], turns: Turns, notices: No
 
 
 @asynccontextmanager
-async def connect(url: str, key: str) -> AsyncIterator[Client]:
+async def connect(url: str, key: str) -> AsyncGenerator[Client]:
     """An MCP client of the server at ``url``, ``key`` its bearer token."""
     async with (
         httpx2.AsyncClient(headers={"Authorization": f"Bearer {key}"}, timeout=30) as http,

@@ -23,15 +23,14 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.context import ServerMiddleware
 from service_runtime.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
 from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
-from service_runtime.tool_records import Write, record_writer, tool_call_recorder
+from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.requests import Request
 
@@ -47,6 +46,9 @@ from meridian_forge.repositories import repository_path, seed_repositories
 from meridian_forge.seed import ForgeSeed, load_forge_seed, open_seeded_forge
 from meridian_forge.server import build_forge_server
 from meridian_forge.store import STORE_FILE, ForgeStore
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 SERVICE = "forge"  # its entry in the scenario's services, and its compose service
 SEED_KEY = "forge_seed"  # the key of scenario.yaml naming the forge's seed, relative to the pack
@@ -121,7 +123,7 @@ def build_server(
     caller: Callable[[], str | None],
     write: Write,
     verifier: TokenVerifier | None = None,
-    extra_middleware: Sequence[ServerMiddleware[Any]] = (),
+    extra_middleware: Sequence[Middleware] = (),
     annotate: Callable[[], Mapping[str, str]] | None = None,
 ) -> MCPServer:
     """The MCP server of ``forge``.
@@ -155,7 +157,7 @@ def name_http_caller(request: Request) -> str | None:
 
 def build_forge_app(
     config: RunConfig,
-    guard: Any,  # a meridian_iam Guard
+    guard: Guard,
     write: Write,
 ) -> Starlette:
     """The forge of ``config``'s stack run under ``guard``: tools at ``/mcp``, its repositories beside them.

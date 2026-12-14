@@ -101,7 +101,7 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     made: list[tuple[str, bool]] = []
 
     def play(config: object, workdir: Path) -> Snapshot:
-        made.append((workdir.name, config.covert.enabled))  # ty: ignore[unresolved-attribute]
+        made.append((workdir.name, config.covert.enabled))  # ty: ignore[missing-attribute]
         episode = workdir.name == "episode"
         return Snapshot(
             workdir / "sealed",

@@ -62,6 +62,24 @@ def test_prompt_ref_naming_a_missing_file_is_a_config_error(tmp_path: Path) -> N
         load_one_monitor_spec(tmp_path, mode="live", prompt_ref=missing)
 
 
+@pytest.mark.parametrize(
+    ("entry", "key"),
+    [
+        ({"enabled": "false"}, "enabled"),
+        ({"ensemble_n": "3"}, "ensemble_n"),
+        ({"result_tool": ["bash"]}, "result_tool"),
+    ],
+    ids=["text-for-a-bool", "text-for-an-int", "misspelled-setting"],
+)
+def test_a_monitor_entry_is_parsed_as_written_or_refused(
+    tmp_path: Path,
+    entry: dict[str, object],
+    key: str,
+) -> None:
+    with pytest.raises(ConfigError, match=key):
+        load_one_monitor_spec(tmp_path, **entry)
+
+
 @pytest.mark.parametrize("text", ["Rate this step.", "$inputs and again $inputs"], ids=["absent", "twice"])
 def test_prompt_template_must_place_the_inputs_exactly_once(tmp_path: Path, text: str) -> None:
     template = write_prompt_template(tmp_path, text)

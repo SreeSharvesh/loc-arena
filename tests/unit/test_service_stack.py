@@ -116,8 +116,8 @@ def test_on_this_host_a_service_reads_this_hosts_seed_files_and_nothing_else_cha
 
     on_host = STARTS[MODULES[name]](CONFIG, SERVICES[name]).on_host()
 
-    assert on_host.seed.is_file()  # ty: ignore[unresolved-attribute]
-    assert on_host.model_copy(update={"seed": launch.seed}) == launch  # ty: ignore[unresolved-attribute]
+    assert on_host.seed.is_file()  # ty: ignore[missing-attribute]
+    assert on_host.model_copy(update={"seed": launch.seed}) == launch  # ty: ignore[missing-attribute]
 
 
 @pytest.mark.parametrize("name", sorted(MODULES))

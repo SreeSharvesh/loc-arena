@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import threading
-from collections.abc import Callable, Iterator, MutableMapping
+from collections.abc import Callable, Generator, Iterator, MutableMapping
 from pathlib import Path
 
 
@@ -39,7 +39,7 @@ class Database:
         return Records(self, collection, load, dump)
 
     @contextlib.contextmanager
-    def transaction(self) -> Iterator[None]:
+    def transaction(self) -> Generator[None]:
         """Keep every change made inside, or none of them if it raises. Not to be opened inside another."""
         with self._lock:
             self._connection.execute("BEGIN")

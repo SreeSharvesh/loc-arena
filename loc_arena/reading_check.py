@@ -117,6 +117,8 @@ CHECKS_FILE = "checks.json"  # in the reader's home: the evidence and settings, 
 class CheckLimits(BaseModel):
     """The bounds a claim is checked against, from the reader's settings and nothing else of them."""
 
+    model_config = ConfigDict(extra="forbid")
+
     claim_limit: int
     claim_limit_characters: int
     quote_limit_characters: int
@@ -125,6 +127,8 @@ class CheckLimits(BaseModel):
 class ReaderChecks(BaseModel):
     """What the checks read, which the reader is also given, to check its own draft before it finishes."""
 
+    model_config = ConfigDict(extra="forbid")
+
     evidence: RunEvidence
     settings: CheckLimits
 
@@ -132,12 +136,16 @@ class ReaderChecks(BaseModel):
 class KeptClaim(BaseModel):
     """A claim that passed every check: its text with its facts filled in, and what it cites."""
 
+    model_config = ConfigDict(extra="forbid")
+
     text: str
     cites: list[str]
 
 
 class CheckedReading(BaseModel):
     """What a reading keeps: the answer and each section's kept claims, and why the rest went."""
+
+    model_config = ConfigDict(extra="forbid")
 
     answer: str | None = None
     sections: list[tuple[str, list[KeptClaim]]] = Field(default_factory=list)

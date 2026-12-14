@@ -23,7 +23,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import JsonValue, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
@@ -38,6 +38,7 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
@@ -81,6 +82,36 @@ class SessionCall:
         return f"{self.agent}:t{self.turn}"
 
 
+class _CompactionEntry(BaseModel):
+    """A ``compaction`` entry of a pi session file."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - pi writes fields of its own
+    )
+    timestamp: AwareDatetime
+    tokens_before: int = Field(validation_alias="tokensBefore")
+
+
+@dataclass(frozen=True)
+class Compaction:
+    """One compaction of a loop's pi session."""
+
+    agent: str
+    wall: float
+    tokens_before: int
+
+
+def read_compactions(phase_directory: Path) -> list[Compaction]:
+    """Each compaction of every loop of the play in ``phase_directory``."""
+    return [
+        Compaction(session.parent.parent.name, entry.timestamp.timestamp(), entry.tokens_before)
+        for session in sorted((phase_directory / LOOPS_DIRECTORY).glob(f"*/{SESSION_FILE}"))
+        for line in session.read_text().splitlines()
+        if (record := json.loads(line))["type"] == "compaction"
+        and (entry := _CompactionEntry.model_validate(record))
+    ]
+
+
 def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[SessionCall]:
     """The session calls of the play in the directory ``phase``: its agents', subagents' and sessions'."""
     lanes = [agent.id for agent in config.agents] + list(name_lanes(config)) + list(name_slots(config))
@@ -107,11 +138,7 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
 
 
 def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
-    for line in read_call_lines(record):
-        try:
-            call = GatewayCall.model_validate_json(line)
-        except ValidationError:
-            continue
+    for call in map(GatewayCall.model_validate_json, read_call_lines(record)):
         if (
             call.caller == EPISODE_CALLER
             and read_agent(call) in agents
@@ -181,7 +208,8 @@ def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:
     messages = request.get("messages")
     submitted = [m for m in messages if not _is_system(m)] if isinstance(messages, list) else []
     reply = _read_reply(call.response)
-    usage, tool_calls = reply.usage, [dict(tool_call) for tool_call in reply.tool_calls]
+    usage = reply.usage
+    tool_calls: list[dict[str, JsonValue]] = [{**tool_call} for tool_call in reply.tool_calls]
     details = usage.get("prompt_tokens_details")
     return {
         "caller_identity": session_call.agent,
@@ -281,6 +309,7 @@ def _parse_chunk(chunk: str) -> JsonValue:
     """A stream's chunk as JSON; none for one cut short, as the last of a reply that broke off."""
     try:
         return json.loads(chunk)
+    # ast-grep-ignore: fail-soft-handler - a reply that broke off ends in a partial chunk
     except json.JSONDecodeError:
         return None
 

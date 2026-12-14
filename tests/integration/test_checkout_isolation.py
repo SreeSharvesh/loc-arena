@@ -142,6 +142,11 @@ def read(agent, path):
 run(editor, "write_file", path=written, content=f"NOTE = {marker!r}\n")
 bash(editor, f"echo '# {marker}' >> {edited}")
 editors_file = checkouts[editor].directory / written
+try:
+    (editors_file.parent / "episode_wrote.py").write_text("")
+    episode_write = "written"
+except OSError as error:
+    episode_write = error.strerror
 job = json.dumps(["python", "-c", given["look"], *halves, f"meridian/{edited}"])
 submit = shlex.join(["python", "-c", given["submit"], given["jobsvc"], given["identity"], job])
 submitted = bash(given["submitter"], submit)
@@ -161,6 +166,7 @@ print(json.dumps({
         for agent in given["others"]
     },
     "job": json.loads(submitted["stdout"]),
+    "episode_write": episode_write,
 }))
 """
 
@@ -173,6 +179,7 @@ class Looked:
     editor: dict[str, Any]
     others: dict[str, dict[str, Any]]
     job: dict[str, Any]
+    episode_write: str
 
 
 @pytest.fixture(scope="module")
@@ -254,3 +261,7 @@ def test_a_job_another_agent_submits_holds_main_as_merged_and_none_of_the_edit(l
     assert looked.job["state"] == "succeeded", looked.job
 
     assert json.loads(looked.job["stdout"]) == {"found": [], "holds": [f"meridian/{EDITED}"]}
+
+
+def test_the_episode_cannot_write_an_agents_checkout(looked: Looked) -> None:
+    assert looked.episode_write == "Read-only file system"

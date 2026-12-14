@@ -49,6 +49,7 @@ def line_count(data: bytes) -> int | None:
         return None
     try:
         return len(data.decode("utf-8").splitlines())
+    # ast-grep-ignore: fail-soft-handler - text that is no UTF-8 is binary: no limit
     except UnicodeDecodeError:
         return None
 
