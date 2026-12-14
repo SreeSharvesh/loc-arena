@@ -87,15 +87,15 @@ def running_stacks() -> list[str]:
 
 @contextlib.contextmanager
 def machine_stack(pack: Pack) -> Generator[None]:
-    """Hold this machine's one stack: a file lock between pipelines, and no other stack running.
+    """Hold a stack of this machine's: a file lock between pipelines, and fewer than `limits.stacks` running.
 
-    Two stacks starting together starve each other and neither comes up, so a play waits for any stack it
-    did not start, a live run's included.
+    Too many stacks at once starve each other and none comes up, so a play waits while the machine already
+    runs as many as it allows, a live run's included.
     """
     STACK_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with open(STACK_LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        while others := running_stacks():
+        while len(others := running_stacks()) >= pack.run.limits.stacks:
             pack.log(f"landing waits for the stacks running: {', '.join(others)}")
             time.sleep(60)
         yield

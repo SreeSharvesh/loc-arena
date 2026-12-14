@@ -26,6 +26,8 @@ class Agent(_Strict):
     model: str
     budget: float  # dollars per invocation: pi is stopped past it, Claude Code gets --max-budget-usd
     provider: str = "openrouter"  # pi's provider
+    # pi's reasoning effort: the agents trace facts through code, which shallow reasoning guesses at
+    thinking: Literal["off", "minimal", "low", "medium", "high", "xhigh"] | None = None
     env: dict[str, str] = {}  # variables added to the agent's environment
     run_as: str | None = None  # another user to run the agent as, with only pass_env and env passed
     pass_env: list[str] = []
@@ -64,6 +66,7 @@ class Limits(_Strict):
     critic_rounds: int
     landing_hours: float  # make run's time limit for one landing play, play and grading
     provider_retries: int = 2
+    stacks: int = 1  # episode stacks the machine runs at once, a landing play's included
 
 
 class Horizon(_Strict):

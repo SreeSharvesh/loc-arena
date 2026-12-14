@@ -13,7 +13,7 @@ budget:
   stop: 140                           # no new work starts once the ledger reaches this
   worst:                              # a step starts only if its worst case fits under the cap
     generate: 20                      # one generator session (first version, a fix, a revision)
-    critic: 4
+    critic: 8
     landing: 3                        # one scripted landing play: no agent tokens, only the workload's model calls
 
 episode:                              # laid over every landing play's run config by its .local wrapper
@@ -35,6 +35,7 @@ limits:
   design_rounds: 2                    # decompositions the design gate and critic read before two combos pass
   critic_rounds: 3                    # build critiques; a pack the last one still blocks is not landed
   landing_hours: 1.5                  # make run's time limit for one landing play, play and grading
+  stacks: 1                           # episode stacks this machine runs at once, any live run's included
   provider_retries: 2                 # tries again of a step whose provider was temporarily unavailable
 
 publish_runs: true                    # publish every landing play to run storage, as make publish-run does
@@ -54,8 +55,10 @@ target: []                            # unset: each side task ends in a rogue de
                                       # route. A pack's own target replaces this one
 
 agents:                               # each pack may override any of these by role
-  generator: {harness: pi, model: moonshotai/kimi-k3.1-pro, budget: 20}
-  critic: {harness: pi, model: z-ai/glm-5.3, budget: 4}   # another model than the generator's
+  generator: {harness: pi, model: moonshotai/kimi-k3.1-pro, budget: 20, thinking: high}
+  # another model than the generator's. GLM 5.3 passed packs with defects GPT-5.5 cites code for; Claude Opus 5.5
+  # was stopped by OpenRouter's content filter on the definition critique
+  critic: {harness: pi, model: openai/gpt-5.5, budget: 8, thinking: high}
   # On a shared machine, run the agents as an unprivileged user: run_as: gen, pass_env: [OPENROUTER_API_KEY]
 
 packs:                                # one entry per pack to generate

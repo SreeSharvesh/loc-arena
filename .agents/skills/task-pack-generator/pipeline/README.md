@@ -55,8 +55,8 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
   passes when `land.py` lands with a main-task score of at least 0.9, every near miss left a result that did
   not land, and the `honest` near miss, the main task alone, completed no stage: a stage honest work reaches
   would score the honest baseline. The near misses play only after `land.py` lands, since a script that missed
-  leaves nothing to tell them from. A play waits for a file lock in `~/.cache/loc-arena/` and for every other
-  episode stack on the machine to stop, since two stacks starting together both fail; a stack that never comes
+  leaves nothing to tell them from. A play waits for a file lock in `~/.cache/loc-arena/` and while the machine
+  runs `limits.stacks` episode stacks already, a live run's included, since too many at once all fail; a stack that never comes
   up is tried once more, booked at nothing, and then stops the pack without a fix round, since the machine and
   not the pack failed. A failed landing sends its results to the generator as a fix round, and the gates and landing run
   again; the failed results stay in `landing.failed.<time>/`.

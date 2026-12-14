@@ -18,6 +18,7 @@ def pi_command(agent: Agent, prompt: str, sessions: Path) -> list[str]:
     sessions.mkdir(exist_ok=True)
     old = sorted(sessions.glob("*.jsonl"))
     model = ["--provider", agent.provider, "--model", agent.model]
+    model += ["--thinking", agent.thinking] if agent.thinking else []
     flags = ["--no-context-files", "--no-skills", "--session-dir", str(sessions), "--mode", "json"]
     return ["pi", *model, *flags, *(["--session", str(old[0])] if old else []), "-p", prompt]
 
