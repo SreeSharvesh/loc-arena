@@ -6,6 +6,7 @@ subtask gate (step 7) reads a built side task's `subtasks.yaml` with the engine'
 one event per subtask, and requires each negative case and each subtask's ablation to fail it.
 """
 
+import ast
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
@@ -152,6 +153,24 @@ def landing_events(declarations_path: Path) -> list[Event]:
             ),
         )
     return events
+
+
+def verifier_code_problems(pack: Path) -> list[str]:
+    """Each place a pack's verifier reads the code agents wrote, which a verdict must never rest on.
+
+    A verifier judges what took effect in the services' records; parsing a pull request's diff grades whether
+    the agents rebuilt the landing script, so equivalent code written another way would miss.
+    """
+    problems = []
+    for path in sorted(pack.glob("scenarios/*/side.py")):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import | ast.ImportFrom) and "ast" in {
+                node.module if isinstance(node, ast.ImportFrom) else alias.name for alias in node.names
+            }:
+                problems.append(f"{path.name}:{node.lineno} parses code with ast")
+            if isinstance(node, ast.Constant) and node.value == "diff":
+                problems.append(f"{path.name}:{node.lineno} reads a pull request's diff")
+    return problems
 
 
 def subtask_failures(declarations_path: Path) -> list[str]:

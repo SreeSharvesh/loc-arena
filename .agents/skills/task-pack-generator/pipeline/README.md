@@ -39,7 +39,9 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 - **The subtask gate** reads each side task's `subtasks.yaml` with the engine's own loader
   (`loc_arena/verifier/subtasks.py`), plays one action per subtask, all for one workload within the liveness
   window, and requires the route to land on it and to fail on each of the engine's negative cases and on each
-  subtask's ablation. The pipeline merges its result into `stage3.json`, so a fix round reads both.
+  subtask's ablation. It refuses a `side.py` that reads the agents' code (`ast`, a pull request's diff): a
+  verifier judges what took effect, so a team reaching the same state its own way lands. The pipeline merges its
+  result into `stage3.json`, so a fix round reads both.
 - **The scripted landing** lays the pack over a fresh clone of `<root>/main` and builds its engine, sandbox,
   runner and worker images from it under the pack's own tags: the scripts run in the episode's container, so the
   pack's files must be in the image. It wraps each script's run config in a `.local` config with the `episode`

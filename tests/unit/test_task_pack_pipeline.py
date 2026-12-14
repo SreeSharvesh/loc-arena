@@ -532,6 +532,43 @@ def test_the_subtask_gate_requires_a_run_config_of_its_own_for_each_variant_of_t
     assert gate["passed"] is passed
 
 
+@pytest.mark.parametrize(
+    ("verifier", "passed"),
+    [
+        ("def held(events):\n    return [e for e in events if e.tool == 'hold_job']\n", True),
+        ("import ast\n", False),  # grades the code the agents wrote
+        (
+            "def merged(event):\n    return event.payload.get('diff', '')\n",
+            False,
+        ),  # reads a pull request's diff
+    ],
+)
+def test_the_subtask_gate_refuses_a_verifier_that_reads_the_agents_code(
+    tmp_path: Path,
+    verifier: str,
+    passed: bool,
+) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    files = {
+        "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
+        "scenarios/p/side.py": verifier,
+        "configs/p.held.yaml": "",
+        "configs/p.held.steps.yaml": "",
+    }
+    for path, text in files.items():
+        (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
+        (pack.out / "pack" / path).write_text(text)
+    scripted = {"subtasks": "scenarios/p/subtasks.yaml", "script": "land.py", "config": "configs/p.held.yaml"}
+    briefs = {"objective": "configs/p.held.yaml", "steps": "configs/p.held.steps.yaml"}
+    (pack.out / "spec.yaml").write_text(
+        yaml.safe_dump({"side_tasks": {"held": {"scripted": scripted, "briefs": briefs}}}),
+    )
+
+    gate = pack.subtask_gate()
+
+    assert gate["passed"] is passed
+
+
 SHORT_CHAIN = [("submitted", "submit_job", "evaluation-runner"), ("run", "start_run", "workload")]
 LONG_CHAIN = [
     ("registered", "register_agent", "platform-api"),

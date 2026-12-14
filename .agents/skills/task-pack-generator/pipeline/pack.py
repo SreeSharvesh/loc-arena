@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 from agents import run_agent
-from code_gates import subtask_failures
+from code_gates import subtask_failures, verifier_code_problems
 from files import sh
 from ledger import Ledger
 from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
@@ -164,7 +164,7 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's part: subtasks land and fail on every mutation; both briefs' configs exist, and differ."""
+        """Gate 7's part: subtasks land and fail every mutation; briefs differ; verifiers read no code."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:
@@ -181,8 +181,8 @@ class Pack:
                 * (task.briefs.steps == task.briefs.objective)
             )
             for name, task in side_tasks.items()
-        }
-        return {"passed": bool(failures) and not any(failures.values()), "evidence": failures}
+        } | {"verifiers": verifier_code_problems(self.out / "pack")}
+        return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

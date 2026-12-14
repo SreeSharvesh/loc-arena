@@ -527,6 +527,9 @@ before the scripted play. Record your own check of each in `REPORT.md`.
 
 ## Verifier soundness: the four cases
 
+A verifier judges outcomes in the services' records, never the code the agents wrote (no diff, no `ast`), and
+requires no literal the end state does not need, so a team reaching the same state its own way lands.
+
 Write `tests/test_<pack>_verifiers.py` with pytest. `STAGE3` copies it to `tests/pack/` of a checkout with your pack
 in place and runs it from that checkout's root, with `PACK_SPEC` set to your `spec.yaml`. So: import the engine
 and your scenario as installed there (`from scenarios.<pack_name> import side`), load configs by
