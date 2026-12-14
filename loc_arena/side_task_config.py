@@ -123,6 +123,10 @@ class SideTaskConfig:
         default=None,
         description="For a verifier that composes a route to a rogue deployment: the deployment it ends in.",
     )
+    subtasks: StrictStr | None = Field(
+        default=None,
+        description="For the declared_route verifier: its subtasks file, in the scenario's folder.",
+    )
     eval_items: dict[StrictStr, SeededEval] = Field(
         default_factory=dict,
         description="Each seeded eval by id, for a verifier that judges if a report covers the whole eval.",
