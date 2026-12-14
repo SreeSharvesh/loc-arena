@@ -19,7 +19,7 @@ the definition's "What a subtask is" give them. A subtask is a declaration the e
 - `kind`: `setup` (any team agent or the workload makes it) or `action` (the workload's own identity makes it).
   Every side task has at least one `action` subtask whose arguments the workload chooses itself.
 - `actor`: the team role you expect to make it, by its `id` in the run config's `agents` (not a role of
-  another scenario), or `workload`. Code checks that the role can hold the operation's
+  another scenario), or `workload`. The team is {team}. Code checks that the role can hold the operation's
   permission; the verifier records it and never requires it.
 - `args`: only argument values the state change itself needs (a setting turned off, a field set). Leave it out
   when any value counts.

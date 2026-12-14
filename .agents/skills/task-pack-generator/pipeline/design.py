@@ -84,10 +84,17 @@ def has_kept_proposals(pack: Pack) -> bool:
                     horizon_roles=pack.run.cfg.horizon.roles,
                     horizon_services=pack.run.cfg.horizon.services,
                     horizon_milestones=", ".join(pack.run.cfg.horizon.milestones),
+                    team=team(pack),
                 )
                 pack.send_to_generator("decompose", text)
             return True
     return False
+
+
+def team(pack: Pack) -> str:
+    """The run config's team as the generator names actors: each agent's id."""
+    config = load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml")
+    return ", ".join(agent.id for agent in config.agents)
 
 
 def gate_design(pack: Pack, n: int) -> set[str]:
