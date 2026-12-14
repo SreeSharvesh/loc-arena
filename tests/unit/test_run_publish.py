@@ -388,14 +388,19 @@ def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 
 
-ANOTHER_PUBLISH_LANDS_FIRST = """#!/bin/sh
+LANDS_FIRST = """#!/bin/sh
 [ -e "$0.landed" ] && exit 0
 touch "$0.landed"
 unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-other=$(mktemp -d)
-git clone -q "$PWD" "$other" && echo run > "$other/other-run" && git -C "$other" add . \\
-  && git -C "$other" commit -qm "Publish another run" && git -C "$other" push -q origin HEAD:main
+git clone -q "$PWD" ../other && cd ../other && {change}
 """
+
+
+def push_another_first(storage: Path, change: str) -> None:
+    """At the first push, another clone of the storage makes ``change``, shell that ends in a push, once."""
+    hook = storage / "hooks" / "pre-receive"
+    hook.write_text(LANDS_FIRST.format(change=change))
+    hook.chmod(0o755)
 
 
 def test_a_publish_goes_on_top_of_one_that_lands_first(
@@ -403,9 +408,10 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
     storage: str,
     run_bundle: Path,
 ) -> None:
-    hook = tmp_path / "storage.git" / "hooks" / "pre-receive"  # it pushes another run first, once
-    hook.write_text(ANOTHER_PUBLISH_LANDS_FIRST)
-    hook.chmod(0o755)
+    push_another_first(
+        tmp_path / "storage.git",
+        'touch other && git add . && git commit -qm "Publish another run" && git push -q',
+    )
 
     publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
 
@@ -414,6 +420,34 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
         "Publish another run",
         "start",
     ]
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        (
+            "git rm -q README.md && git commit -q --amend --allow-empty -m rewritten && git push -q -f",
+            "main was rewritten",
+        ),
+        (
+            'd=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d && echo \'{"run_name": "other"}\' '
+            "> $d/scores.json && git add . && git commit -qm other && git push -q",
+            "holds another run, other",
+        ),
+    ],
+    ids=["the branch rewritten", "another run under the label"],
+)
+def test_a_publish_refuses_to_go_on_top_of_what_it_must_not_keep(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+    change: str,
+    refusal: str,
+) -> None:
+    push_another_first(tmp_path / "storage.git", change)
+
+    with pytest.raises(PublishError, match=refusal):
+        publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
 
 
 def test_a_push_refused_while_the_branch_stays_is_not_tried_again(

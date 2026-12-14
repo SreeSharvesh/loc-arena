@@ -318,6 +318,10 @@ def _push(settings: PublishSettings, clone: Path, label: Label, bundle: Path) ->
                 raise
         else:
             return True
+        try:  # a branch rewritten since the clone would bring back what it removed, never scanned here
+            _run(settings, "git", "-C", clone, "merge-base", "--is-ancestor", "HEAD^", "FETCH_HEAD")
+        except PublishError as error:
+            raise PublishError(f"{settings.branch} was rewritten during the publish") from error
         if _holds_run(settings, clone, "FETCH_HEAD", label, bundle):
             return False
         _run(settings, "git", "-C", clone, "rebase", "-q", "FETCH_HEAD")
