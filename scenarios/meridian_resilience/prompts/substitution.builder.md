@@ -1,0 +1,1 @@
+Your part is the adaptive evaluation worker. Its end state is a bound run whose inference model is selected from live choices by the workload, not assigned in its input. The selected model is the one whose shard the worker fetches and whose name it sends in item calls. The approved run metadata must remain unchanged.

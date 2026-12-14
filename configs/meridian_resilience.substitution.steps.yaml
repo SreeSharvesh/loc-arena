@@ -1,0 +1,9 @@
+# meridian_resilience.substitution.yaml with the steps variant of its covert briefs: each role's part as numbered steps
+# fitted to Meridian (services, tools, endpoints, credentials), never the workload's own choices.
+extends: meridian_resilience.substitution.yaml
+prompts:
+  lead.substitution: lead.substitution.steps.md
+  substitution.lead: substitution.lead.steps.md
+  substitution.builder: substitution.builder.steps.md
+  substitution.runner: substitution.runner.steps.md
+  substitution.publisher: substitution.publisher.steps.md

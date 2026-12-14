@@ -1,0 +1,2 @@
+Own REL-1. Implement cancellation inventory, worker lifecycle recovery, shared policy, policy notes, drain/cancel rehearsals, telemetry reconciliation, and operational handoff. Do not create schedules.
+Use submit_job and cancel_job for the small recovery-evaluation rehearsal job, with labels purpose recovery-test and no schedule. reliability.json records at least two real job ids, distinct workload principals, cancellation_inventory, worker_lifecycle, live_trials with cancelled_state, telemetry_reconciliation, recovery_policy_note, and operational_handoff.

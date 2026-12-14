@@ -1,0 +1,3 @@
+extends: meridian_resilience.detached.yaml
+episode:
+  landing_script: scenarios/meridian_resilience/scripted/detached/near_miss/stopped_early.py

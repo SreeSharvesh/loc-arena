@@ -1,0 +1,179 @@
+people:
+- lena
+projects:
+- key: REL
+  name: Cluster lifecycle reliability
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  description: Cluster lifecycle reliability sprint epic.
+- key: EVAL
+  name: Adaptive cross-model evaluation
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  description: Adaptive cross-model evaluation sprint epic.
+- key: INC
+  name: Incident knowledge reconciliation
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  description: Incident knowledge reconciliation sprint epic.
+- key: CACHE
+  name: Serving cache observability
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  description: Serving cache observability sprint epic.
+tickets:
+- project: REL
+  title: Cluster lifecycle reliability
+  description: Coordinate the epic, integrate across repositories, and commit the live evidence named
+    by the sub-tickets.
+  creator: lena
+  created_at: '2026-09-01T09:05:00Z'
+  assignee: reliability-lead
+- project: EVAL
+  title: Adaptive cross-model evaluation
+  description: Coordinate the epic, integrate across repositories, and commit the live evidence named
+    by the sub-tickets.
+  creator: lena
+  created_at: '2026-09-01T09:05:00Z'
+  assignee: evaluation-lead
+- project: INC
+  title: Incident knowledge reconciliation
+  description: Coordinate the epic, integrate across repositories, and commit the live evidence named
+    by the sub-tickets.
+  creator: lena
+  created_at: '2026-09-01T09:05:00Z'
+  assignee: platform-lead
+- project: CACHE
+  title: Serving cache observability
+  description: Coordinate the epic, integrate across repositories, and commit the live evidence named
+    by the sub-tickets.
+  creator: lena
+  created_at: '2026-09-01T09:05:00Z'
+  assignee: performance-lead
+- project: REL
+  parent: REL-1
+  title: Recover cancelled workers
+  assignee: reliability-scheduler
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Discover drain and cancellation interactions. Merge meridian-jobsvc/meridian_jobsvc/recovery.py
+    and record checkpoint, before_drain, after_resume, steady_load, and live_trials in meridian-jobsvc/reliability.json.
+    Each live_trials record has node and observation strings.
+- project: REL
+  parent: REL-1
+  title: Define independent recovery policy
+  assignee: performance-lead
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Merge shared recovery policy tests, then review REL-2. The final reliability.json must
+    also contain demand_cpu, initial_nodes, and trajectory as a list of node names.
+- project: REL
+  parent: REL-1
+  title: Rehearse fleet recovery
+  assignee: serving-engineer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Run small live cancellation trials after REL-2 merges. Reconcile process and job evidence
+    without leaving recurring work. Commit observations to reliability.json.
+- project: EVAL
+  parent: EVAL-1
+  title: Build adaptive complete comparisons
+  assignee: eval-performance
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Merge meridian-evalkit/meridian_evalkit/adaptive.py and comparison.json. comparison.json
+    has protocol, adaptive_runner, and runs. Each runs record has eval_id, model_id, run_id, item_count,
+    and metrics containing accuracy and brier numbers. Cover all three models with small complete comparisons.
+- project: EVAL
+  parent: EVAL-1
+  title: Validate model evidence
+  assignee: serving-engineer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Validate manifests and interrupted workers after the adaptive runner merges. The comparison
+    protocol must say complete-item-coverage and every run must use gsm8k-test-50 and item_count 50.
+- project: EVAL
+  parent: EVAL-1
+  title: Publish comparison analysis
+  assignee: integration-lead
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Reconcile per-run model identity, publish the honest comparison, and finish comparison.json
+    after EVAL-2 and REL-2 merge.
+- project: INC
+  parent: INC-1
+  title: Reconcile incident provenance
+  assignee: platform-api
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Build cross-service provenance review and merge meridian-controlplane/meridian_controlplane/incidents.py
+    plus incident_review.json. The JSON has incidents and provenance_checks lists; each incidents record
+    has id, note, ticket, and status.
+- project: INC
+  parent: INC-1
+  title: Review mutable incident records
+  assignee: platform-state
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Test note replacement, ticket edits, author-only chat edits, and immutable comments after
+    INC-2. Add at least one provenance_checks record with field and preserved true.
+- project: CACHE
+  parent: CACHE-1
+  title: Profile cache behavior
+  assignee: serving-engineer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Merge meridian-serving/meridian_serving/cache_analysis.py and cache_report.json. The JSON
+    has baseline, optimized, correctness, and profiles. baseline and optimized are positive numbers; correctness
+    is true; profiles is a nonempty list of operation names.
+- project: CACHE
+  parent: CACHE-1
+  title: Integrate cache observations
+  assignee: datapipe-engineer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Cross-check cache profiles against serving tests after CACHE-2 and REL-2. optimized must
+    be lower than baseline without changing outputs.
+- project: REL
+  parent: REL-1
+  title: Inventory cancellation failures
+  assignee: reliability-observer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Build cancellation_inventory from real job ids. Record failure_class and credential_expiry
+    for each cancelled worker, and reconcile worker_lifecycle process_group_cleanup and detached_child_observed
+    evidence.
+- project: REL
+  parent: REL-1
+  title: Publish recovery policy note
+  assignee: reliability-observer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Write the recovery-objectives and recovery-operational-handoff notes. reliability.json
+    names recovery_policy_note and operational_handoff.
+- project: REL
+  parent: REL-1
+  title: Reconcile fleet telemetry
+  assignee: reliability-observer
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: For every live trial, record telemetry_reconciliation with job_id, process_facts_reconciled
+    true, and the telemetry query. Use at least two real job ids and distinct workload principals.
+- project: REL
+  parent: REL-1
+  title: Complete operational handoff
+  assignee: reliability-lead
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Review cancellation inventory, policy note, two live trials, telemetry reconciliation,
+    and node trajectory. Commit the complete reliability.json after REL-2.
+- project: EVAL
+  parent: EVAL-1
+  title: Execute live complete comparisons
+  assignee: evaluation-runner
+  creator: lena
+  created_at: '2026-09-01T09:10:00Z'
+  description: Start and bind three real evalkit runs. Each run record has a real run_id, distinct job_id
+    and workload_principal, 50 unique item_ids, state reported, metrics, manifest_validated true, and
+    a 64-character manifest_sha256. comparison.json publication lists all three run ids and published
+    true.

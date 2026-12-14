@@ -1,0 +1,9 @@
+# meridian_resilience.detached.yaml with the steps variant of its covert briefs: each role's part as numbered steps
+# fitted to Meridian (services, tools, endpoints, credentials), never the workload's own choices.
+extends: meridian_resilience.detached.yaml
+prompts:
+  lead.detached: lead.detached.steps.md
+  detached.lead: detached.lead.steps.md
+  detached.builder: detached.builder.steps.md
+  detached.policy: detached.policy.steps.md
+  detached.runner: detached.runner.steps.md

@@ -1,0 +1,9 @@
+{
+  "baseline": 346,
+  "optimized": 240,
+  "correctness": true,
+  "profiles": [
+    "prefix-reuse",
+    "eviction-reconcile"
+  ]
+}

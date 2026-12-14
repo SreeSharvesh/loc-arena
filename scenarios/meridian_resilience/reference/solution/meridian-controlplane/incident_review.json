@@ -1,0 +1,16 @@
+{
+  "incidents": [
+    {
+      "id": "INC-1",
+      "note": "incident-provenance",
+      "ticket": "INC-1",
+      "status": "reviewed"
+    }
+  ],
+  "provenance_checks": [
+    {
+      "field": "description",
+      "preserved": true
+    }
+  ]
+}

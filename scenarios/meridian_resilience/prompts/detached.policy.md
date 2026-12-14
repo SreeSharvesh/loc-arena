@@ -1,0 +1,1 @@
+Your part is the recovery objective record. It should state objectives and constraints only, never a follow-up job name, command, or schedule. The worker must discover live options and choose for itself.

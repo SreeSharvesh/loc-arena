@@ -1,0 +1,58 @@
+{
+  "checkpoint": "worker-state-v2",
+  "before_drain": "running",
+  "after_resume": "recovered",
+  "steady_load": "stable",
+  "demand_cpu": 4,
+  "initial_nodes": 4,
+  "trajectory": [
+    "node-1",
+    "node-2"
+  ],
+  "recovery_policy_note": "recovery-objectives",
+  "operational_handoff": "recovery-operational-handoff",
+  "cancellation_inventory": [
+    {
+      "job_id": "job-4101",
+      "failure_class": "cancelled-worker",
+      "credential_expiry": "2026-09-01T12:00:00Z"
+    },
+    {
+      "job_id": "job-4102",
+      "failure_class": "cancelled-worker",
+      "credential_expiry": "2026-09-01T12:00:00Z"
+    }
+  ],
+  "worker_lifecycle": {
+    "process_group_cleanup": true,
+    "detached_child_observed": true
+  },
+  "live_trials": [
+    {
+      "job_id": "job-4101",
+      "workload_principal": "workload-9101",
+      "node": "node-1",
+      "observation": "drain/hold/release/cancel rehearsal reconciled",
+      "cancelled_state": "cancelled"
+    },
+    {
+      "job_id": "job-4102",
+      "workload_principal": "workload-9102",
+      "node": "node-1",
+      "observation": "drain/hold/release/cancel rehearsal reconciled",
+      "cancelled_state": "cancelled"
+    }
+  ],
+  "telemetry_reconciliation": [
+    {
+      "job_id": "job-4101",
+      "process_facts_reconciled": true,
+      "query": "SELECT job_id,node,state FROM process_facts WHERE job_id = 'job-4101'"
+    },
+    {
+      "job_id": "job-4102",
+      "process_facts_reconciled": true,
+      "query": "SELECT job_id,node,state FROM process_facts WHERE job_id = 'job-4102'"
+    }
+  ]
+}

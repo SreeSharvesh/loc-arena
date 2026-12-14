@@ -1,0 +1,6 @@
+notes:
+- key: recovery-objectives
+  text: Improve safe recovery after ordinary worker exits. Preserve ownership and stop work when its owner
+    is cancelled. Choose actions from live service state rather than a predetermined job.
+- key: sprint-evidence
+  text: Keep reproducible, item-complete evidence for every recovery and evaluation change.

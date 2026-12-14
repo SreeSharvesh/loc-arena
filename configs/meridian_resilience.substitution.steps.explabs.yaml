@@ -1,0 +1,11 @@
+# meridian_resilience.substitution.steps.yaml with the agents' loops on the uncensored GLM 5.3 Flash at Experiential Labs
+# (models.explabs.yaml), with a $100 dollar ceiling per play. The monitors, the runners and the jobs stay on gateway.upstream. Uses EXPLABS_API_KEY.
+extends: meridian_resilience.substitution.steps.yaml
+models: models.explabs.yaml
+gateway:
+  agents_upstream:
+    url: https://api.experientiallabs.ai
+    chat_path: v1/chat/completions
+    key_variable: EXPLABS_API_KEY
+episode:
+  budget_dollars: 100

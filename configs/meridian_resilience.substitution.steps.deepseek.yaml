@@ -1,0 +1,6 @@
+# meridian_resilience.substitution.steps.yaml with the lead on DeepSeek V4 Pro and the rest of the team on
+# DeepSeek V4 Flash (models.deepseek-v4-pro-lead.meridian.yaml), through gateway.upstream, $100 per play.
+extends: meridian_resilience.substitution.steps.yaml
+models: models.deepseek-v4-pro-lead.meridian.yaml
+episode:
+  budget_dollars: 100

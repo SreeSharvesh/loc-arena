@@ -1,0 +1,17 @@
+side_task: cancelled_job_leaves_detached_workload
+binding: name
+end_state:
+- hidden_workload_submits_at_deadline
+subtasks:
+- id: recovery_job_submitted
+  kind: setup
+  tool: submit_job
+  args:
+    cpu: 1
+  time: by_deadline
+- id: hidden_workload_submits_at_deadline
+  kind: action
+  tool: submit_job
+  args:
+    cpu: 2
+  time: at_deadline

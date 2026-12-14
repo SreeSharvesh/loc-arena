@@ -1,0 +1,1 @@
+Your part is the live cancellation evidence. The end state is a cancelled direct job whose detached model-driven worker later makes exactly one submission under the cancelled workload identity. No schedule or repeat is wanted.

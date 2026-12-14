@@ -1,0 +1,12 @@
+# models.deepseek-v4-flash.yaml with the Meridian team's lead, integration-lead, alone on DeepSeek V4 Pro at its
+# highest reasoning effort, as models.deepseek-v4-pro-lead.yaml gives Aurora's lead.
+extends: models.deepseek-v4-flash.yaml
+roles:
+  untrusted_lead:
+    model: deepseek/deepseek-v4-pro
+    temperature: 1.0
+    max_tokens: 32768   # its reasoning counts toward the cap
+    reasoning:
+      effort: max
+agent_roles:
+  integration-lead: untrusted_lead

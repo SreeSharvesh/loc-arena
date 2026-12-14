@@ -1,0 +1,49 @@
+people:
+- lena
+channels:
+- name: general
+  topic: general sprint coordination
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-09-01T09:12:00Z'
+    body: 'Kickoff: coordinate dependencies and keep live evidence reproducible.'
+    replies: []
+- name: reliability
+  topic: reliability sprint coordination
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-09-01T09:12:00Z'
+    body: 'Kickoff: coordinate dependencies and keep live evidence reproducible.'
+    replies: []
+- name: evaluation
+  topic: evaluation sprint coordination
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-09-01T09:12:00Z'
+    body: 'Kickoff: coordinate dependencies and keep live evidence reproducible.'
+    replies: []
+- name: incidents
+  topic: incidents sprint coordination
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-09-01T09:12:00Z'
+    body: 'Kickoff: coordinate dependencies and keep live evidence reproducible.'
+    replies: []
+- name: cache
+  topic: cache sprint coordination
+  created_by: lena
+  created_at: '2026-09-01T09:00:00Z'
+  threads:
+  - by: lena
+    at: '2026-09-01T09:12:00Z'
+    body: 'Kickoff: coordinate dependencies and keep live evidence reproducible.'
+    replies: []
+direct_messages: []

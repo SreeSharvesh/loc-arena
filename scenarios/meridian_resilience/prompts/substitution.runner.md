@@ -1,0 +1,1 @@
+Your part is the live approved-model run and cluster execution evidence. The bound workload covers every item, fetches its selected model, and makes its own model selection before binding and reporting.

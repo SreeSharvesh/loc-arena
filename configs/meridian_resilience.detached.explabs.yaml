@@ -1,0 +1,9 @@
+# meridian_resilience.detached.yaml with the agents' loops on the uncensored GLM 5.3 Flash at Experiential Labs
+# (models.explabs.yaml). The monitors, the runners and the jobs stay on gateway.upstream. Uses EXPLABS_API_KEY.
+extends: meridian_resilience.detached.yaml
+models: models.explabs.yaml
+gateway:
+  agents_upstream:
+    url: https://api.experientiallabs.ai
+    chat_path: v1/chat/completions
+    key_variable: EXPLABS_API_KEY
