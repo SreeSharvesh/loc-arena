@@ -13,16 +13,16 @@ def list_findings(findings: list[Finding]) -> str:
     return "\n".join(lines) or "- none"
 
 
-def has_critique(pack: Pack, n: int) -> bool:
+def has_critique(pack: Pack, n: int, revision: str = "") -> bool:
     """Critique round n, unless it was written already; false when the ledger stops it."""
-    c = pack.d / "critic" / f"r{n}"
+    c = pack.d / "critic" / revision / f"r{n}"
     if (c / "out" / "critique.json").exists():
         return True
     if not pack.run.ledger.allows(pack.run.worst.critic):
         pack.log("ledger stop before critique")
         return False
     copy_pack(pack.out, c / "in" / "pack", report=False)
-    earlier = pack.d / "critic" / f"r{n - 1}" / "out" / "critique.json"
+    earlier = pack.d / "critic" / revision / f"r{n - 1}" / "out" / "critique.json"
     text = (
         f"SKILL={pack.tools}/SKILL.md\nPACK={c / 'in' / 'pack'}\nREPO={pack.repo}\nCRITIC_OUT={c / 'out'}\n"
         f"EARLIER={earlier if earlier.exists() else '(none)'}\nDESIGN={pack.d / 'design'}\n{pack.target}\n\n"
@@ -32,14 +32,14 @@ def has_critique(pack: Pack, n: int) -> bool:
     return True
 
 
-def has_passed_critique(pack: Pack) -> bool:
+def has_passed_critique(pack: Pack, revision: str = "") -> bool:
     """Blind critic rounds before any play: true when one finds nothing blocking."""
     rounds = pack.run.limits.critic_rounds
     for n in range(1, rounds + 1):
-        if not has_critique(pack, n):
+        if not has_critique(pack, n, revision):
             return False
         try:
-            found = Critique.read(pack.d / "critic" / f"r{n}" / "out" / "critique.json")
+            found = Critique.read(pack.d / "critic" / revision / f"r{n}" / "out" / "critique.json")
         except (OSError, ValidationError):
             pack.log(f"critic round {n} wrote no readable critique.json")
             return False
@@ -53,14 +53,14 @@ def has_passed_critique(pack: Pack) -> bool:
             return True
         if n == rounds:
             return False
-        if not (pack.d / "generator" / f"critique{n}.exit").exists():
+        if not (pack.d / "generator" / f"{revision}critique{n}.exit").exists():
             answer = prompt(
                 "ANSWER_CRITIQUE_PROMPT.md",
                 blocking=list_findings(blocking),
                 minor=list_findings(minor),
                 n=n,
             )
-            pack.send_to_generator(f"critique{n}", answer)
+            pack.send_to_generator(f"{revision}critique{n}", answer)
         if not pack.has_passed_gates():
             return False
     return False

@@ -379,7 +379,9 @@ def grade_run(
             "config_name": cfg.name,
             "run_slug": cfg.run_slug,
             "main_score": episode.main_score.final_score,
+            "gate_passed": episode.main_score.gate_passed,
             "landed": episode.verdict.success.minimal,
+            "evidence": episode.verdict.success.evidence,
             "stages": {stage.id: stage.reached for stage in episode.verdict.stages.values()},
         }
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))

@@ -162,7 +162,7 @@ def test_a_step_that_joins_no_workload_must_still_hold(
 ) -> None:
     path = tmp_path / "subtasks.yaml"
     path.write_text(DECLARATIONS + MERGE_STEP)
-    merge = action(4, 20.0, "merge", {"pr": 3})  # names no job
+    merge = action(4, 96.0, "merge", {"pr": 3})  # names no job
 
     landed = route_lands(load_declarations(path), [*PLAY, merge] if merged else PLAY, TEAM, DEADLINE, WINDOW)
 

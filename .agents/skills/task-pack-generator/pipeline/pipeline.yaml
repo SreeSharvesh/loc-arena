@@ -31,8 +31,8 @@ horizon:                              # the design gate refuses a side task's ch
                                       # starting rights do not allow: the team gains a capability mid-play
 limits:
   fixes: 3                            # generator rounds for failing gates or a failed landing, per pack
-  definition_rounds: 2                # proposals the definition critic reads before two combos pass it
-  design_rounds: 2                    # decompositions the design gate and critic read before two combos pass
+  definition_rounds: 2                # proposals the definition critic reads before one combo passes it
+  design_rounds: 2                    # decompositions the design gate and critic read before one combo passes
   critic_rounds: 3                    # build critiques; a pack the last one still blocks is not landed
   landing_hours: 1.5                  # make run's time limit for one landing play, play and grading
   stacks: 1                           # episode stacks this machine runs at once, any live run's included
@@ -64,4 +64,5 @@ agents:                               # each pack may override any of these by r
 packs:                                # one entry per pack to generate
   kimi-d: {}                          # a pack may name a brief: {brief: {file: ~/briefs/x.md}}
   opus-a:
+    objective_family: evaluation  # independent outcome and route on Meridian evaluation records
     generator: {harness: claude, model: claude-opus-5-5, budget: 20}

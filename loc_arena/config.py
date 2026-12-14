@@ -1,11 +1,6 @@
-"""Typed configuration loader and validator.
+"""Resolve inherited run settings, teams, models and prompt files into one frozen RunConfig.
 
-Enforces config over code and reproducibility from config+seed: a run is fully described by its resolved
-config plus a seed. Reads ``env.default.yaml``, ``models.cheap.yaml`` and a run file, resolves ``extends``
-by DEEP-merging the run's overrides onto the base recursively and sizing the team by its ``replicas``
-(``config_merge``), resolves the ``models`` reference and the ``*_ref`` references to the prompt files the
-``prompts`` block names, validates aggressively, and returns one frozen ``RunConfig``. Fails loud on a missing
-or malformed field; defaults live in the YAML, not here. See docs/run-config.md.
+The YAML files supply defaults. See docs/run-config.md for the merge rules and validation.
 """
 
 from __future__ import annotations
@@ -453,13 +448,14 @@ def _read_config_file[Schema: BaseModel](path: Path, schema: type[Schema]) -> Sc
         raise ConfigError(f"config file {path} is invalid: {exc}") from exc
 
 
-def _extends_chain(run_file: Path, configs_directory: Path, above: tuple[str, ...] = ()) -> list[Path]:
+def _extends_chain(run_file: Path, roots: tuple[Path, ...], above: tuple[str, ...] = ()) -> list[Path]:
     """``run_file`` after its bases' chains, in order; a base two share merges once, where first met."""
     bases, chain = _read_config_file(run_file, _ExtendsKey).extends or [], []
     for base in [bases] if isinstance(bases, str) else bases:
         if base in above:
             raise ConfigError(f"extends cycle detected at {base!r}")
-        below = _extends_chain(configs_directory / base, configs_directory, (*above, base))
+        parent = next((root / base for root in roots if (root / base).is_file()), roots[0] / base)
+        below = _extends_chain(parent, roots, (*above, base))
         chain += [file for file in below if file not in chain]
     return [*chain, run_file]
 
@@ -500,9 +496,9 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    merged = _merge_extends_chain(run_file, configs_directory)
+    merged = merge_extends_chain(run_file, configs_directory)
     document = _parse_run_document(merged)
-    models_merged = _merge_extends_chain(configs_directory / document.models, configs_directory)
+    models_merged = merge_extends_chain(configs_directory / document.models, configs_directory)
     try:
         models_file = _ModelsFile.model_validate(models_merged)
     except ValidationError as exc:
@@ -618,7 +614,7 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
     Raises ``ConfigError`` naming a run file whose prompt references do not resolve.
     """
-    documents = {str(path): _merge_extends_chain(path, None) for path in run_files}
+    documents = {str(path): merge_extends_chain(path, None) for path in run_files}
     try:
         return prompt_references.find_unread_prompt_files(documents, scenario)
     except ValueError as exc:
@@ -627,12 +623,19 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
 def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -> LocArenaSettings:
     """Load only the settings groups of a run file and the files it extends (the gateway needs no more)."""
-    return _build_settings(_merge_extends_chain(run_path, configs_dir))
+    return _build_settings(merge_extends_chain(run_path, configs_dir))
 
 
-def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> dict[str, object]:
+def merge_extends_chain(
+    run_path: str | Path,
+    configs_dir: str | Path | None = None,
+    *,
+    fallback: Path | None = None,
+) -> dict[str, object]:
+    """Resolve inherited run fields before scenario loading and registry checks."""
     run_file = Path(run_path)
-    chain = _extends_chain(run_file, Path(configs_dir) if configs_dir is not None else run_file.parent)
+    root = Path(configs_dir) if configs_dir is not None else run_file.parent
+    chain = _extends_chain(run_file, (root, fallback) if fallback else (root,))
     try:
         return merge_files(chain)
     except ValueError as exc:

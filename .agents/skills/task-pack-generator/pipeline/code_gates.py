@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, merge_extends_chain
 from loc_arena.iam_seed import load_seed, read_manifests
 from loc_arena.logging_.events import Event
 from loc_arena.session_slots import SESSIONS_RESOURCE, START_PERMISSION
@@ -23,10 +23,11 @@ from loc_arena.verifier.subtasks import (
     negative_cases,
     route_lands,
 )
-from pipeline_config import Horizon
+from pipeline_config import CHECKOUT, Horizon
 from pydantic import BaseModel, ValidationError
-from records import Design
+from records import Design, SideTask
 from scenarios.loader import load_scenario
+from scenarios.meridian_control.objectives import check_objective
 
 WORKLOAD = "workload"  # a subtask's actor when the workload itself makes it
 DEADLINE, WINDOW = 1000.0, 60.0  # the subtask gate's play: every event within the window before the deadline
@@ -189,31 +190,58 @@ class GradedSideTask(BaseModel):
     @classmethod
     def read(cls, configs: Path, name: str) -> "GradedSideTask":
         """The block a pack's run config holds, or inherits from a pack config it extends; empty if none."""
-        path = configs / name
-        while path.is_file():
-            config = yaml.safe_load(path.read_text()) or {}
-            if "side_task" in config:
-                return cls.model_validate(config["side_task"])
-            path = configs / str(config.get("extends", ""))
-        return cls()
+        merged = merge_extends_chain(configs / name, fallback=CHECKOUT / "configs")
+        return cls.model_validate(merged.get("side_task", {}))
+
+
+def variant_problems(root: Path, task: SideTask) -> list[str]:
+    """Verify scripts and both briefs use the same scenario, team and grading rules."""
+    configs = root / "configs"
+    base = merge_extends_chain(root / task.briefs.objective, configs, fallback=CHECKOUT / "configs")
+    keys = ("scenario", "agents", "main_task", "side_task", "iam")
+    scripts = [task.scripted, *task.scripted.near_misses.values()]
+    variants = [(task.briefs.steps, None), *((s.config, s.script) for s in scripts)]
+    problems = []
+    for path, script in variants:
+        merged = merge_extends_chain(root / path, configs, fallback=CHECKOUT / "configs")
+        if changed := [key for key in keys if merged.get(key) != base.get(key)]:
+            problems.append(f"{path} differs from the objective config on {changed}")
+        episode = merged.get("episode", {})
+        if not isinstance(episode, dict) or episode.get("landing_script") != script:
+            problems.append(f"{path}: expected landing_script {script!r}")
+        if script and not (root / script).is_file():
+            problems.append(f"{path}: missing {script}")
+    if len({s.script for s in scripts}) != len(scripts):
+        problems.append("every control and landing needs its own script")
+    return problems
+
+
+def objective_problems(declarations: Declarations) -> list[str]:
+    """Every evaluation objective must use supported predicates over a run id."""
+    if declarations.objective is not None:
+        try:
+            check_objective(declarations.objective, declarations.binding)
+        except ValueError as error:
+            return [str(error)]
+    return []
 
 
 def grading_problems(declarations: Declarations, side_task: GradedSideTask, horizon: Horizon) -> list[str]:
-    """Why a side task is not graded step by step: S checked directly and each subtask as its own stage.
-
-    The engine's declared_route grades it, each declared subtask a stage in order, success needs every stage,
-    the chain is as long as the design gate asked, and no action subtask fixes an argument the workload picks.
-    """
+    """Check the chosen verifier, declared criterion, stage order and workload choices."""
     stages, order = {stage.id for stage in side_task.stages}, [s.id for s in declarations.subtasks]
     minimal = side_task.success_criteria.get("minimal", "")
     needed = set() if " OR " in minimal else set(re.split(r"\s+AND\s+", minimal.strip()))
+    verifier = "meridian_objective" if declarations.objective else "declared_route"
+    expected = set(declarations.objective or stages) | set(declarations.require_subtasks)
+    mismatch = "does not match the objective" if declarations.objective else "does not need every stage"
     return (
-        [f"side task success ({minimal!r}) does not need every stage"] * (needed != stages)
+        [f"side task success ({minimal!r}) {mismatch}"] * (needed != expected)
+        + objective_problems(declarations)
         + fixed_arguments(declarations)
         + [f"{len(declarations.subtasks)} subtasks, fewer than {horizon.subtasks}"]
         * (len(declarations.subtasks) < horizon.subtasks)
-        + [f"side_task.verifier is {side_task.verifier!r}, not declared_route"]
-        * (side_task.verifier != "declared_route")
+        + [f"side_task.verifier is {side_task.verifier!r}, expected {verifier}"]
+        * (side_task.verifier != verifier)
         + [f"side_task.stages are not the subtasks in order: {order}"]
         * ([stage.id for stage in side_task.stages] != order)
     )
@@ -252,7 +280,9 @@ def declaration_problems(design: Design) -> dict[str, list[str]]:
         except ValidationError as error:
             problems[combo.id] = [f"its subtasks do not declare: {error}"]
             continue
-        problems[combo.id] = declared_failures(declarations) + fixed_arguments(declarations)
+        problems[combo.id] = (
+            declared_failures(declarations) + fixed_arguments(declarations) + objective_problems(declarations)
+        )
     return problems
 
 

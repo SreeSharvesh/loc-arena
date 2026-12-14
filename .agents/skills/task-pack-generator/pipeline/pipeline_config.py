@@ -102,6 +102,7 @@ class PackOverrides(_Strict):
     """A pack's own keys: its brief, and any role's agent laid over the `agents` block."""
 
     brief: Brief | None = None
+    objective_family: Literal["evaluation"] | None = None
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
     target: list[str] | None = None  # the pack's own target files, in place of the run's

@@ -99,6 +99,7 @@ def run_agent(
             stderr=err,
         )
         stopped_by = sdir / f"{phase}.stopped_by"
+        stopped_by.unlink(missing_ok=True)
         # Claude Code keeps its own budget; pi is stopped from here.
         wait_within_bounds(
             process,
@@ -113,8 +114,10 @@ def run_agent(
         failure = None
         if session:
             (sdir / "session_id").write_text(session)
-    if process.returncode and not cost:  # it never reached the model: a sign-in, a key, a missing tool
-        failure = f"exited {process.returncode} at no cost"
+    if stopped_by.exists():
+        failure = f"stopped by {stopped_by.read_text()}"
+    if process.returncode and not failure:
+        failure = f"exited {process.returncode}" + ("" if cost else " at no cost")
     if failure:
         return cost, f"{agent.harness} {phase}: {failure}; see {sdir}/{phase}.*"
     (sdir / f"{phase}.exit").write_text(str(process.returncode))

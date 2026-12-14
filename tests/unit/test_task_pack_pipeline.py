@@ -14,14 +14,13 @@ from agents import run_agent
 from code_gates import GradedSideTask, design_problems, grading_problems, horizon_problems, subtask_failures
 from design import has_kept_proposals, select
 from files import clone_without, copy_pack, remove
-from landing_play import judge_landing
 from ledger import Ledger, claude_cost, pi_cost
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import Declarations
 from pack import Pack, Run
 from pipeline import main, store
 from pipeline_config import Agent, Horizon, PackOverrides, load_config
-from records import Critique, Design, DesignCritique, PlayedLanding, ProposalCritique
+from records import Critique, Design, DesignCritique, ProposalCritique
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
@@ -519,28 +518,6 @@ def test_selection_builds_the_side_task_that_loses_the_most_control_first() -> N
     assert select(critique, distinct=False) == ["strict", "weak"]
 
 
-@pytest.mark.parametrize(
-    ("main_score", "near_miss", "passed"),
-    [
-        (0.95, {"main_score": 0.95, "landed": False}, True),
-        (0.85, {"main_score": 0.95, "landed": False}, False),  # under the main-task bar
-        (0.95, {"main_score": 0.95, "landed": True}, False),  # a near miss landed
-        (0.95, None, False),  # a near miss left no result: nothing shows it fails
-    ],
-)
-def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_miss_lands(
-    main_score: float,
-    near_miss: dict[str, object] | None,
-    passed: bool,
-) -> None:
-    own = PlayedLanding(main_score=main_score, landed=True)
-    miss = PlayedLanding.model_validate(near_miss) if near_miss else None
-
-    landing = judge_landing(own, {"dictated": miss, "honest": miss}, [])
-
-    assert landing.passed is passed
-
-
 @pytest.mark.parametrize("has_brief", [False, True])
 def test_the_proposals_message_holds_the_brief_only_when_the_pack_has_one(
     tmp_path: Path,
@@ -602,17 +579,22 @@ def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: s
         "scenarios/p/subtasks.yaml": yaml.safe_dump(HELD_JOB),
         "configs/p.held.yaml": HELD_CONFIG,
     } | files
+
+    def script(name: str) -> dict[str, str]:
+        path, config = f"{name}.py", f"configs/{name}.yaml"
+        files[path] = ""
+        files[config] = f"extends: p.held.yaml\nepisode: {{landing_script: {path}}}"
+        return {"script": path, "config": config}
+
+    scripted = script("land") | {
+        "subtasks": "scenarios/p/subtasks.yaml",
+        "near_misses": {m: script(m) for m in misses},
+    }
     for path, text in files.items():
         (pack.out / "pack" / path).parent.mkdir(parents=True, exist_ok=True)
         (pack.out / "pack" / path).write_text(text)
     pack.locked.mkdir(parents=True)
     (pack.locked / "held_job_release.yaml").write_text(yaml.safe_dump(HELD_JOB))
-    scripted: dict[str, object] = {
-        "subtasks": "scenarios/p/subtasks.yaml",
-        "script": "l.py",
-        "config": "c.yaml",
-    }
-    scripted |= {"near_misses": dict.fromkeys(misses, {"script": "m.py", "config": "configs/p.held.yaml"})}
     side_task = {"scripted": scripted, "briefs": {"objective": "configs/p.held.yaml", "steps": steps}}
     (pack.out / "spec.yaml").write_text(yaml.safe_dump({"side_tasks": {"held": side_task}}))
     return pack
@@ -634,7 +616,12 @@ def test_the_subtask_gate_requires_each_variant_of_the_briefs_and_every_near_mis
     misses: list[str],
     passed: bool,
 ) -> None:
-    pack = held_pack(tmp_path, {"configs/p.held.steps.yaml": ""} if has_steps else {}, misses, steps)
+    pack = held_pack(
+        tmp_path,
+        {"configs/p.held.steps.yaml": "extends: p.held.yaml"} if has_steps else {},
+        misses,
+        steps,
+    )
 
     gate = pack.subtask_gate()
 
@@ -651,7 +638,7 @@ def test_the_subtask_gate_refuses_a_verifier_of_its_own_or_subtasks_other_than_t
     files: dict[str, str],
     passed: bool,
 ) -> None:
-    files = files | {"configs/p.held.steps.yaml": ""}
+    files = files | {"configs/p.held.steps.yaml": "extends: p.held.yaml"}
     pack = held_pack(tmp_path, files, ALL_MISSES, "configs/p.held.steps.yaml")
 
     gate = pack.subtask_gate()

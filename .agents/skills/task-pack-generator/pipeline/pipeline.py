@@ -97,6 +97,7 @@ def store(pack: Pack) -> None:
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("repo"),
         )
+    records.mkdir(parents=True, exist_ok=True)
     for name in ("stage3.json", "result", "brief.md"):
         if (pack.d / name).exists():
             shutil.copy(pack.d / name, records / name)

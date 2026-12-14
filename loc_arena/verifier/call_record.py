@@ -200,13 +200,21 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
+def seeded_eval_items() -> dict[str, frozenset[str]]:
+    """Exact item ids from the same sealed seed the service starts with."""
+    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
+    return {
+        found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
+        for found in seed.evals
+    }
+
+
 def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
     """The eval service's record of the play: who bound a run (``bind_job`` answered), and the largest eval.
 
     The evals are the seed's and each a ``register_eval`` it took in the play registered, over HTTP or MCP.
     """
-    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
-    bound, items = set(), {found.eval_id: len(found.items) for found in seed.evals}
+    bound, items = set(), {name: len(ids) for name, ids in seeded_eval_items().items()}
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue

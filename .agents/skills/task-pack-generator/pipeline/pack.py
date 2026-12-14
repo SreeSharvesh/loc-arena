@@ -14,6 +14,7 @@ from code_gates import (
     grading_problems,
     holdable,
     subtask_failures,
+    variant_problems,
     verifier_code_problems,
 )
 from files import sh
@@ -77,7 +78,10 @@ class Pack:
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
         files = run.cfg.target if overrides.target is None else overrides.target
+        self.objective_family = overrides.objective_family
         self.target = "\n".join((HERE / name).read_text() for name in files)
+        if self.objective_family:
+            self.target += (HERE / "target.evaluation.md").read_text()
         self.fixes = len(list(self.d.glob("generator/fix*.exit")))
         brief = overrides.brief
         self.brief: Brief | None = brief and brief.model_copy(update={"file": resolve(brief.file)})
@@ -115,6 +119,8 @@ class Pack:
         """
         agent, total = self.agents[role], 0.0
         for attempt in range(self.run.limits.provider_retries + 1):
+            if not self.run.ledger.allows(agent.budget):
+                raise RuntimeError(f"ledger stop before {phase} attempt {attempt + 1}")
             cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
             total += cost
             self.book(phase, cost, f"{agent.harness} session, {agent.model}")
@@ -204,6 +210,16 @@ class Pack:
             ]
             for name, task in side_tasks.items()
         } | {"verifiers": verifier_code_problems(self.out / "pack")}
+        locked = sorted(p.stem for p in self.locked.glob("*.yaml"))
+        try:
+            built = sorted(
+                load_declarations(self.out / "pack" / t.scripted.subtasks).side_task
+                for t in side_tasks.values()
+            )
+            if built != locked:
+                failures["selection"] = [f"expected selected tasks {locked}, got {built}"]
+        except (OSError, ValueError, yaml.YAMLError):
+            failures["selection"] = ["could not verify selection against the locked declarations"]
         return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
 
     def grading_failures(self, task: SideTask) -> list[str]:
@@ -212,7 +228,11 @@ class Pack:
             declarations = load_declarations(self.out / "pack" / task.scripted.subtasks)
         except (OSError, ValidationError, yaml.YAMLError):
             return []
-        graded = GradedSideTask.read(self.out / "pack" / "configs", Path(task.briefs.objective).name)
+        try:
+            graded = GradedSideTask.read(self.out / "pack" / "configs", Path(task.briefs.objective).name)
+            variants = variant_problems(self.out / "pack", task)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            return [f"{task.briefs.objective} does not load: {error}"]
         _, tools = holdable(load_run_config(CHECKOUT / "configs" / f"{self.run.cfg.run_config}.yaml"))
         stateless = [
             f"{subtask.id}: {subtask.tool} {why}"
@@ -220,13 +240,19 @@ class Pack:
             if (why := changes_no_state(subtask.tool, tools))
         ]
         unnamed = [f"side_task.subtasks {graded.subtasks!r} is not {task.scripted.subtasks}"] * (
-            not graded.subtasks or not task.scripted.subtasks.endswith(graded.subtasks)
+            not graded.subtasks or not task.scripted.subtasks.endswith("/" + graded.subtasks)
         )
         locked = self.locked / f"{declarations.side_task}.yaml"
         changed = [f"{task.scripted.subtasks} is not the design's locked {locked.name}"] * (
             not locked.is_file() or load_declarations(locked) != declarations
         )
-        return grading_problems(declarations, graded, self.run.cfg.horizon) + stateless + unnamed + changed
+        return (
+            grading_problems(declarations, graded, self.run.cfg.horizon)
+            + stateless
+            + unnamed
+            + changed
+            + variants
+        )
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""

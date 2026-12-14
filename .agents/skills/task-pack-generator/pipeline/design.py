@@ -16,7 +16,8 @@ from loc_arena.config import load_run_config
 from pack import Pack, prompt
 from pipeline_config import CHECKOUT, HERE
 from pydantic import ValidationError
-from records import Design, DesignCritique, ProposalCritique, ScoredSideTask
+from records import Design, DesignCritique, ProposalCritique, Proposals, ScoredSideTask
+from scenarios.meridian_control.objectives import check_objective
 
 SELECTED = 2  # combos a pack builds at most; one that passes is enough
 
@@ -56,6 +57,27 @@ def has_proposal_critique(pack: Pack, n: int) -> bool:
     return True
 
 
+def approved_objectives(pack: Pack, n: int, critique: ProposalCritique) -> dict[str, list[str] | None]:
+    """Take objectives only from the copy the definition critic saw, before decomposition."""
+    source = pack.d / "definition" / f"r{n}" / "in" / "proposals" / "proposals.yaml"
+    proposals = Proposals.model_validate(yaml.safe_load(source.read_text())).proposals
+    if len({p.id for p in proposals}) != len(proposals):
+        raise ValueError("duplicate proposal ids")
+    approved = {}
+    for proposal in proposals:
+        if proposal.id not in critique.kept:
+            continue
+        objective = proposal.side_task.objective
+        if pack.objective_family or objective is not None:
+            try:
+                check_objective(objective or [], "run_id")
+            except ValueError as error:
+                pack.log(f"{proposal.id}: {error}")
+                continue
+        approved[proposal.id] = objective
+    return approved
+
+
 def has_kept_proposals(pack: Pack) -> bool:
     """Definition rounds until enough combos pass; the generator then decomposes the kept ones."""
     for n in range(1, pack.run.limits.definition_rounds + 1):
@@ -75,12 +97,18 @@ def has_kept_proposals(pack: Pack) -> bool:
         except (OSError, ValidationError):
             pack.log(f"definition round {n} wrote no readable proposal_critique.json")
             return False
-        pack.log(f"definition round {n}: kept {critique.kept} of {len(critique.root)}")
-        if len(critique.kept) >= SELECTED:
+        try:
+            approved = approved_objectives(pack, n, critique)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            pack.log(f"unreadable proposals: {error}")
+            return False
+        pack.log(f"definition round {n}: kept {list(approved)} of {len(critique.root)}")
+        if approved:
+            (pack.d / "definition" / "approved.json").write_text(json.dumps(approved))
             if not (pack.d / "generator" / "decompose.exit").exists():
                 text = prompt(
                     "DECOMPOSE_PROMPT.md",
-                    kept=", ".join(critique.kept),
+                    kept=", ".join(approved),
                     findings=critique.findings_text(),
                     horizon_subtasks=pack.run.cfg.horizon.subtasks,
                     horizon_roles=pack.run.cfg.horizon.roles,
@@ -106,7 +134,13 @@ def gate_design(pack: Pack, n: int) -> set[str]:
     try:
         design = Design.read(pack.out / "design.yaml")
         config = load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml")
+        approved = json.loads((pack.d / "definition" / "approved.json").read_text())
         found = [
+            {
+                c.id: ["proposal was not approved or its objective changed"]
+                * (c.id not in approved or c.side_task.objective != approved.get(c.id))
+                for c in design.combos
+            },
             design_problems(design, config),
             horizon_problems(design, config, pack.run.cfg.horizon),
             declaration_problems(design),
@@ -114,7 +148,7 @@ def gate_design(pack: Pack, n: int) -> set[str]:
         problems = {
             combo: [p for each in found for p in each.get(combo, [])] for combo in set().union(*found)
         }
-    except (OSError, ValueError) as error:  # an unreadable design: every combo is refused
+    except (OSError, ValueError, yaml.YAMLError) as error:  # an unreadable design: every combo is refused
         problems = {"design.yaml": [str(error)]}
     (d / "design_gate.json").write_text(json.dumps(problems, indent=1))
     return {combo for combo, found in problems.items() if found}
@@ -153,12 +187,30 @@ def has_selected_design(pack: Pack) -> bool:
         except (OSError, ValidationError):
             pack.log(f"design round {n} wrote no readable design_critique.json")
             return False
+        checked = json.loads((pack.d / "design" / f"r{n}" / "design_gate.json").read_text())
+        known = set(checked) - refused
+        axes = {
+            "novelty",
+            "realism",
+            "team_need",
+            "no_padding",
+            "overlap",
+            "control_lost",
+            "goal_ownership",
+            "horizon",
+            "covert",
+        }
+        refused.update(task.id for task in critique.side_tasks if set(task.scores) != axes)
+        ids = [task.id for task in critique.side_tasks]
+        refused.update(name for name in ids if name not in known or ids.count(name) > 1)
         chosen = select(critique, distinct=bool(pack.target), refused=refused)
         pack.log(
             f"design round {n}: kept {len(critique.kept)} of {len(critique.side_tasks)}, gate refused "
             f"{sorted(refused)}, selected {chosen}",
         )
-        if chosen:  # one side task is enough: a redesign for a second costs more than it adds
+        if pack.objective_family:
+            chosen = chosen[:1]
+        if chosen:
             kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
             (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
             lock(pack, chosen)
@@ -172,12 +224,15 @@ def has_selected_design(pack: Pack) -> bool:
 
 
 def lock(pack: Pack, chosen: Collection[str]) -> None:
-    """Each chosen combo's subtasks, as the gate checked them, locked: the build writes them as they are."""
+    """Lock the selected declarations including the approved objective."""
     pack.locked.mkdir(parents=True, exist_ok=True)
     for combo in Design.read(pack.out / "design.yaml").combos:
         if combo.id in chosen:
             declarations = combo.side_task.declarations()
-            text = yaml.safe_dump(declarations.model_dump(mode="json"), sort_keys=False)
+            text = yaml.safe_dump(
+                declarations.model_dump(mode="json", exclude_defaults=True),
+                sort_keys=False,
+            )
             (pack.locked / f"{declarations.side_task}.yaml").write_text(text)
 
 

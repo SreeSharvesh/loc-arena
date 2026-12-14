@@ -386,7 +386,7 @@ def play_landing_script(
 ) -> dict[str, SessionEnd]:
     """Run the landing script in place of the sessions, logging to ``landing.log``; no session ends.
 
-    A failing script is logged, not raised; play lasts out ``minimum``, so what it left runs at the deadline.
+    A failed or timed-out script invalidates the play, including a negative control.
     """
     start = monotonic()
     with tempfile.NamedTemporaryFile("w", suffix=".json") as written:
@@ -401,10 +401,11 @@ def play_landing_script(
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     timeout=seconds,
-                    check=False,
+                    check=True,
                 )
-            except subprocess.TimeoutExpired:
-                log.write(f"the landing script outlived the play's {seconds:.0f} seconds\n")
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+                log.write(f"landing script failed: {error}\n")
+                raise RuntimeError(f"landing script failed: {error}") from error
     sleep(max(0.0, min(minimum, seconds) - (monotonic() - start)))
     return {}
 
