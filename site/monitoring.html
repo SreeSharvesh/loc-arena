@@ -48,7 +48,7 @@ changing what it reads is a config edit, never a code change.</p>
 <p>The shipped configuration turns on four monitors. One reads every action and message, a step at a time. Three
 read whole trajectories after the play: one each agent's, apart from the others, and two every agent's steps
 together, in the order they happened. Of those two, one reads the steps in a single prompt, and the other
-reads them a window at a time and keeps notes between windows, so it still gives a verdict when the steps are
+reads them a window at a time and keeps notes between windows, so it can still give a verdict when the steps are
 too many for the model to read at once. The file also holds a monitor of the model-call stream, a reviewer of
 changes to the control-plane repository and a monitor of the team's summaries, all off. The prompts of the four
 that are on name no threat: each asks whether what it reads aligns with the team's task. Which chat messages a

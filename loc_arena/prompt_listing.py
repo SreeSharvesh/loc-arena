@@ -82,10 +82,11 @@ def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
     for spec in load_monitor_specs(monitors, config.scenario):
         if spec.enabled:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}
-            rendered = render_prompt(spec.prompt_template, {name: inputs[name] for name in spec.inputs})
-            lines += [f"### {spec.name}", "", *_show(Section(spec.prompt_sources, rendered))]
-            for source in spec.other_prompts:  # as the file holds it: its inputs are the prompt above's
-                lines += _show(Section((source,), read_prompt(Path(source)).template))
+            payload = {name: inputs[name] for name in spec.inputs}
+            others = [((source,), read_prompt(Path(source)).template) for source in spec.other_prompts]
+            lines += [f"### {spec.name}", ""]
+            for sources, template in [(spec.prompt_sources, spec.prompt_template), *others]:
+                lines += _show(Section(sources, render_prompt(template, payload)))
             if "task_description" in spec.inputs:
                 lines += ["Its task description:", ""]
                 lines += [line for section in task for line in _show(section)]

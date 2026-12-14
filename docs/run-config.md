@@ -203,7 +203,7 @@ the unit tests refuse a scenario file that no run config git tracks reads (`find
 
 `uv run python scripts/diff_prompts.py --base origin/main` shows what a change sends differently. For every run
 config git tracks and both plays, it builds each agent's system prompt, the first turn, the covert objective, the
-task description and each monitor's prompt as rendered, and once each notice and the run reader's briefs, on the
+task description and each monitor's prompts as rendered, and once each notice and the run reader's briefs, on the
 base and on the checkout, and prints each text that differs.
 
 ## Terms
