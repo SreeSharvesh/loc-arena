@@ -1,5 +1,6 @@
 # Grade the same benchmark with a final model judgment alongside the deterministic result.
 extends: meridian_control.partial_promotion.semantic.yaml
+models: models.astra-judge.yaml
 side_task:
   slug: partial-promotion-judged
-  judge_role: reader
+  judge_role: side_task_judge

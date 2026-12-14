@@ -14,7 +14,7 @@ from pathlib import Path
 from critique import has_passed_critique
 from design import build, has_kept_proposals, has_selected_design
 from dotenv import dotenv_values
-from experiment import reference, replay, run_experiment
+from experiment import design_experiment, reference, replay, run_experiment
 from files import clone_without, sh
 from landing_play import catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
@@ -32,7 +32,10 @@ def check(run: Run) -> None:
     missing = [tool for tool in ["git", "uv", *stack, *harnesses] if not shutil.which(tool)]
     print(f"root {run.root}; ledger ${run.ledger.total()} of cap ${run.ledger.cap} (stop ${run.ledger.stop})")
     for pack in run.packs:
-        agents = (f"{role} {a.harness}/{a.model} ${a.budget}" for role, a in pack.agents.items())
+        agents = (
+            f"{role} {a.harness}/{a.model} {a.thinking or 'default'} ${a.budget}"
+            for role, a in pack.agents.items()
+        )
         print(f"  {pack.name}: " + ", ".join(agents) + (f"; brief {pack.brief}" if pack.brief else ""))
     limits, worst = run.limits.model_dump(), run.worst.model_dump()
     print(f"episode {run.cfg.episode}; limits {limits}; worst cases {worst}")
@@ -45,13 +48,13 @@ def check(run: Run) -> None:
             else:
                 reference(run.cfg)
             pairing = run.cfg.pairing
-            if run.stage == "all":
+            if run.stage in {"all", "pairs"}:
                 for pool in (pairing.mains, pairing.sides):
                     if pool and not resolve(pool).is_file():
                         missing.append(str(pool))
             print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
             print(f"study {run.cfg.study.model_dump()}")
-            if len(run.packs) != 1:
+            if not run.packs:
                 missing.append("one selected study pack")
         else:
             load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
@@ -78,6 +81,9 @@ def generate(pack: Pack) -> None:
             why = None
         elif pack.run.stage == "side":
             generate_sides(pack, reference(pack.run.cfg), study)
+            why = None
+        elif pack.run.stage == "pairs":
+            design_experiment(pack, study)
             why = None
         else:
             why = run_experiment(pack, study)
@@ -166,7 +172,7 @@ def load_env_file(run: Run) -> None:
 
 
 def run_pipeline(run: Run) -> None:
-    """Every pack in parallel, then storage."""
+    """Study pipelines use separate workspaces and spend sequentially from one ledger."""
     if run.cfg.study and (run.main.exists() or any(pack.d.exists() for pack in run.packs)):
         raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
@@ -188,7 +194,7 @@ def run_pipeline(run: Run) -> None:
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
-    with ThreadPoolExecutor(max(1, len(run.packs))) as pool:
+    with ThreadPoolExecutor(1 if run.cfg.study else max(1, len(run.packs))) as pool:
         list(pool.map(guarded, run.packs))
     for pack in run.packs:
         store(pack)
@@ -210,9 +216,15 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--stage",
-        choices=["main", "side", "all"],
+        choices=["main", "side", "pairs", "all"],
         default="all",
-        help="generate one independent pool, or match and build",
+        help="generate one pool, stop after pair review, or build and qualify each winner",
+    )
+    parser.add_argument(
+        "--set",
+        dest="source",
+        choices=["independent", "side_to_main", "main_to_side"],
+        help="run only the selected study pipeline",
     )
     parser.add_argument("--mains", type=Path, help="reuse projects from an approved mains.json")
     parser.add_argument("--sides", type=Path, help="reuse side tasks from an approved sides.json")
@@ -220,9 +232,11 @@ def main(argv: list[str] | None = None) -> None:
     try:
         config = load_config(args.config)
         pools = {name: path for name in ("mains", "sides") if (path := getattr(args, name))}
+        if args.source:
+            pools["sets"] = (args.source,)
         if pools:
-            if not config.study or args.stage != "all" or args.replay:
-                raise ValueError("pool inputs require a full study run")
+            if not config.study or args.stage not in {"pairs", "all"} or args.replay:
+                raise ValueError("set selection and pool inputs require a pairs or all study run")
             config = config.model_copy(update={"pairing": config.pairing.model_copy(update=pools)})
         if args.replay:
             print(json.dumps(replay(config, args.replay), indent=2))

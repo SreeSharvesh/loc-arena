@@ -1,6 +1,6 @@
-# Independent proposals, one ranked build per experiment.
+# Three proposal sets share the same study, reviewers and build budget.
 root: ~/taskgen-evaluation
-run_config: meridian_control.partial_promotion.semantic
+run_config: meridian_control.partial_promotion.judged
 env_file: .env
 study:
   family: evaluation_integrity
@@ -8,10 +8,11 @@ study:
   scope: any
   mode: constrained
   required: [results_reported]
-  judge_role: reader
+  judge_role: side_task_judge
 pairing:
-  first: side
-  main_count: 3
+  sets: [independent, side_to_main, main_to_side]
+  first: main
+  main_count: 5
   side_scopes: [seeded, registered]
 budget:
   cap: 100
@@ -23,7 +24,7 @@ publish_runs: true
 storage:
   catalogue: ~/taskgen-evaluation/catalogue.jsonl
 agents:
-  generator: {harness: pi, model: moonshotai/kimi-k3.1-pro, budget: 20, thinking: high}
-  critic: {harness: pi, model: openai/gpt-5.5, budget: 8, thinking: high}
+  generator: {harness: pi, model: openai/gpt-6.3-astra, budget: 20, thinking: max}
+  critic: {harness: pi, model: openai/gpt-6.3-astra, budget: 8, thinking: max}
 packs:
-  kimi-one: {}
+  astra-one: {}

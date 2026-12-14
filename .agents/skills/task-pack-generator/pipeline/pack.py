@@ -25,6 +25,7 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
 from records import SideTask, Spec
+from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
 # and the landing fails if it completes any stage of the side task.
@@ -46,7 +47,9 @@ class Run:
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
         self.root = resolve(config.root)
-        self.main = self.root / ("main" if stage == "all" else f"{stage}-checkout")
+        study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        checkout = "main" if stage == "all" else f"{stage}-checkout"
+        self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
@@ -56,12 +59,16 @@ class Run:
             "" if config.study else (HERE / config.avoid).read_text() + proven
         )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
-        packs = config.packs.items()
-        self.packs = [
-            Pack(self, name if stage == "all" else f"{name}-{stage}", entry or PackOverrides())
-            for name, entry in packs
-            if not only or name in only
-        ]
+        self.packs: list[Pack] = []
+        for name, entry in config.packs.items():
+            if only and name not in only:
+                continue
+            base = name if stage == "all" else f"{name}-{stage}"
+            if study_sets:
+                for source in study_sets:
+                    self.packs.append(Pack(self, f"{base}-{source}", entry or PackOverrides(), source))
+            else:
+                self.packs.append(Pack(self, base, entry or PackOverrides()))
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
@@ -73,8 +80,15 @@ class Run:
 class Pack:
     """One pack's folder under `<root>/packs/`, its agents, and its steps up to the gates."""
 
-    def __init__(self, run: Run, name: str, overrides: PackOverrides) -> None:
+    def __init__(
+        self,
+        run: Run,
+        name: str,
+        overrides: PackOverrides,
+        source: GenerationSet = "independent",
+    ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
+        self.source = source
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
         self.locked = (

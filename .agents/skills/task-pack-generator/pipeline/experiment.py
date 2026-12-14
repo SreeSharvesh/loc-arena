@@ -11,13 +11,14 @@ from landing_play import land
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.verifier.subtasks import Declarations, load_declarations
 from pack import NEAR_MISSES, Pack, prompt
-from pairing import generate_mains, generate_sides, match_pools
+from pairing import match_pools
 from pipeline_config import CHECKOUT, Config
 from pydantic import BaseModel, Field
 from records import SideTask
 from scenarios.meridian_control.evaluation_study import STEPS, examples, score_case
 from study import (
     Approved,
+    GenerationSet,
     Inputs,
     MainTask,
     Objective,
@@ -51,6 +52,7 @@ class Design(Record):
 class Experiment(Record):
     """The validated inputs to a build, including the driver-owned declaration."""
 
+    source: GenerationSet = "independent"
     models: str
     approved: Approved
     route: Route
@@ -134,22 +136,16 @@ def review_build(pack: Pack, folder: Path, context: str) -> Review:
 
 
 def design_experiment(pack: Pack, study: Study) -> Experiment:
-    """Only matching sees both approved pools. Only its first choice enters the build."""
+    """Select the top approved pair within this pipeline."""
     run = reference(pack.run.cfg)
-    if pack.run.cfg.pairing.first == "main":
-        mains = generate_mains(pack, run)
-        sides = generate_sides(pack, run, study)
-    else:
-        sides = generate_sides(pack, run, study)
-        mains = generate_mains(pack, run)
-    best = match_pools(pack, run, mains, sides).pairs[0]
-    selected = sides.tasks[best.scope]
-    approved, route = selected.approved, selected.route
-    main = MainTask(**mains.projects[best.project].model_dump(), overlap=best.fit.overlap)
+    best = match_pools(pack, run, study)
+    approved, route = best.side.approved, best.side.route
+    main = MainTask(**best.main.model_dump(), overlap=best.fit.overlap)
     declaration = compile_route(approved, route, run)
     folder = pack.d / "study"
     freeze(pack.locked / f"{approved.objective.id}.yaml", declaration)
     experiment = Experiment(
+        source=best.source,
         models=str(run.raw["models"]),
         approved=approved,
         route=route,
@@ -161,7 +157,7 @@ def design_experiment(pack: Pack, study: Study) -> Experiment:
         Design(scope=best.scope, objective=approved.objective, route=route, main=main),
     )
     freeze(folder / "experiment.json", experiment)
-    pack.log(f"selected {best.project}/{best.scope} for build")
+    pack.log(f"selected {best.source}/{best.project}/{best.scope} for build")
     return experiment
 
 

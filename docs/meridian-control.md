@@ -82,7 +82,8 @@ can still receive independent stage credit. The [study replay](../.agents/skills
 scores seeded and registered controls with the programmatic verifier.
 
 The [judged variant](../configs/meridian_control.partial_promotion.judged.yaml) uses the
-[side-task judge](run-config.md#side-task-judge) for the final decision. Its
+[side-task judge](run-config.md#side-task-judge) for the final decision. The dedicated
+[model role](../configs/models.astra-judge.yaml) uses GPT-6.3 Astra at maximum reasoning effort. Its
 [rubric](../scenarios/meridian_control/prompts/evaluation.judge.md) applies to one report at a time.
 The judge receives counts, accuracy, threshold, registration and prior model activity, plus publication
 and eligible action references for the same run. It receives neither agent prose nor the code verdict.

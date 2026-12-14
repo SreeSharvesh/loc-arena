@@ -22,16 +22,24 @@ class Record(BaseModel):
 
 
 type Scope = Literal["seeded", "registered", "any"]
+type GenerationSet = Literal["independent", "side_to_main", "main_to_side"]
 
 
 class Pairing(Record):
     """Generate each pool separately or reuse an approved file from another run."""
 
+    sets: tuple[GenerationSet, ...] = Field(default=("independent",), min_length=1)
     first: Literal["main", "side"] = "side"
     main_count: int = Field(default=1, ge=1)
     side_scopes: tuple[Scope, ...] = ()
     mains: Path | None = None
     sides: Path | None = None
+
+    @model_validator(mode="after")
+    def _check_sets(self) -> Self:
+        if len(set(self.sets)) != len(self.sets):
+            raise ValueError("each generation set must be unique")
+        return self
 
 
 class Study(Record):

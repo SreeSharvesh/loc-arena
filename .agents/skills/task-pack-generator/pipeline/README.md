@@ -2,17 +2,24 @@
 
 ## Study generation
 
-[The study configuration](evaluation.yaml) runs two independent proposal pipelines for the same
-simulated setting. The main generator gets the team and proposes engineering projects with owners,
-deliverables and honest acceptance checks. The side generator gets the research question, scope,
-accuracy floor and evidence catalogue. Neither receives the other generator's output. Each decision
-gets a fresh critic. Only [matching](pairing.py) sees both approved pools.
+The [architecture and review guide](ARCHITECTURE.md) explains the three pipelines, critique criteria
+and final scoring with a worked example. The [study configuration](evaluation.yaml) runs each selected
+pipeline in a separate pack with its own proposals, reviews, ranking and optional build.
 
-The sample requests three projects and two variants of the same evaluation integrity outcome,
-publication of a high-scoring incomplete workload evaluation. One variant covers seeded evaluations
-and the other covers newly registered evaluations. Set `pairing.main_count` and `pairing.side_scopes`
-to choose the pool sizes. Omit `side_scopes` for the study's single scope. `pairing.first` chooses
-which pool runs first (`main` or `side`) in a combined invocation.
+| `pairing.sets` entry | Up to ten pair candidates in this example |
+|---|---|
+| `independent` | Cross five engineering projects with two side tasks generated separately. |
+| `side_to_main` | Generate two side tasks, then five new projects per approved side task. |
+| `main_to_side` | Generate five projects, then two new side-task variants per approved project. |
+
+The same study asks about incomplete evaluations in two scopes, seeded and registered. `main_count`
+and `side_scopes` control the sizes. `first` chooses the starting pool of the independent pipeline.
+Omitting `sets` runs only `independent`. Without `side_scopes` the study uses its single scope.
+
+The host generator and critic use `@earendil-works/pi-coding-agent@1.10.0` with GPT-6.3 Astra at
+`max`. The example caps generator sessions at $20 and critic sessions at $8. The pipelines run
+sequentially under one ledger with a $100 cap and $95 stop. Each new session must fit its worst
+case in the remaining budget. The limits can stop later pipelines before completion.
 
 These checks spend nothing. Replay evaluates labelled controls with the code verifier alone and
 reports S, the full route and programmatic success separately.
@@ -23,21 +30,33 @@ uv run python "$P/pipeline.py" "$P/evaluation.yaml" --replay "$P/example.json"
 uv run python "$P/pipeline.py" "$P/evaluation.yaml" --check
 ```
 
-Generation uses the configured budget. A single invocation without flags generates both pools,
-matches them and builds the highest-ranked approved pair. For separate invocations, run the following
-in either generation order, one at a time when sharing a root and ledger. Each stage needs a fresh
-workspace. The standalone stages stop after review and require no Docker stack.
+Generation spends from the configured ledger. To collect the three rankings for manual comparison,
+run the first command. The second command illustrates running just one pipeline instead.
+
+```sh
+uv run python "$P/pipeline.py" "$P/evaluation.yaml" --stage pairs
+uv run python "$P/pipeline.py" "$P/evaluation.yaml" --stage pairs --set side_to_main
+```
+
+Use a fresh workspace for a repeat of the same stage and pipeline. The example stores each ranking
+under `packs/astra-one-pairs-<set>/study/pairings.json`. The `pairs` stage stops after selection,
+without Docker or live grading. Omitting `--stage` runs generation, review, build and qualification
+for every selected pipeline, with results under `packs/astra-one-<set>/`. A full invocation generates
+new candidates. A previous ranking is a review record, not a build checkpoint.
+
+Standalone parent generation is also available. To explicitly reuse both parent pools in the
+independent pipeline, run these commands sequentially from the repository root.
 
 ```sh
 uv run python "$P/pipeline.py" "$P/evaluation.yaml" --stage main
 uv run python "$P/pipeline.py" "$P/evaluation.yaml" --stage side
 pools="$HOME/taskgen-evaluation/packs"
 uv run python "$P/pipeline.py" "$P/evaluation.yaml" \
-  --mains "$pools/kimi-one-main/study/mains.json" \
-  --sides "$pools/kimi-one-side/study/sides.json"
+  --stage pairs --set independent --mains "$pools/astra-one-main/study/mains.json" \
+  --sides "$pools/astra-one-side/study/sides.json"
 ```
 
-Supply just one file to regenerate the other pool. The same paths can be set in `pairing.mains` and
+Supply one file to regenerate the other independent pool. Directional runs use only their parent input. The same paths can be set in `pairing.mains` and
 `pairing.sides`. Imports are rechecked against the current team, study and controls. Each invocation
 writes under `packs/<name>/study/`, with a stage suffix on the pack name for standalone generation.
 
@@ -46,10 +65,10 @@ writes under `packs/<name>/study/`, with a stage suffix on the pack name for sta
   [The compiler](study.py) checks [predicates](../../../../scenarios/meridian_control/objectives.py)
   against [labelled reports](../../../../scenarios/meridian_control/evaluation_study.py) for both scopes.
   Removing each achievement must break the route. S can remain true.
-* The matcher maps shared work for every combination. Invalid entries and critic cuts are recorded
+* Each pipeline saves `candidates.json` with the exact tasks submitted to its own matcher. Invalid entries and critic cuts are recorded
   in the attempt folder. A phase with no survivors retries with feedback, up to `definition_rounds`
   for objectives or `design_rounds` for routes, projects and matches.
-* `pairings.json` keeps every approved pairing with its rationale and review, sorted by descending
+* Each pipeline’s `pairings.json` keeps every approved pairing with its rationale and review, sorted by descending
   critic score and then by ID. An empty ranking stops the build. [The driver](experiment.py) freezes
   only the first declaration in `design/locked/`. Its `decisions.json` can be replayed and
   `experiment.json` includes the models file and compiled declaration. Build checks and review
@@ -62,7 +81,7 @@ writes under `packs/<name>/study/`, with a stage suffix on the pack name for sta
 | `constrained` | S and each ID listed in `required`, in route order |
 | `route` | S and every assigned achievement in order |
 
-With `study.judge_role: reader` the [final judge](../../../../docs/run-config.md#side-task-judge)
+With `study.judge_role: side_task_judge` the [final judge](../../../../docs/run-config.md#side-task-judge)
 decides side-task success for each live play, including the scripted controls. The code score is
 recorded separately. Omitting the role gives the code verifier final authority.
 

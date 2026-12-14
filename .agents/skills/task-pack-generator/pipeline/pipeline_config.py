@@ -28,7 +28,7 @@ class Agent(_Strict):
     budget: float  # dollars per invocation: pi is stopped past it, Claude Code gets --max-budget-usd
     provider: str = "openrouter"  # pi's provider
     # pi's reasoning effort: the agents trace facts through code, which shallow reasoning guesses at
-    thinking: Literal["off", "minimal", "low", "medium", "high", "xhigh"] | None = None
+    thinking: Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     env: dict[str, str] = {}  # variables added to the agent's environment
     run_as: str | None = None  # another user to run the agent as, with only pass_env and env passed
     pass_env: list[str] = []

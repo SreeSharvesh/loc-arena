@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import ModelSpec, RunConfig, load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.logging_.events import AppendOnlyLog, read_events
@@ -24,6 +24,10 @@ class JudgeProvider:
         self.answer = json.dumps({"success": success, "reason": "Report coverage", "citations": citations})
 
     def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        spec = kwargs["spec"]
+        assert isinstance(spec, ModelSpec)
+        assert spec.model == "openai/gpt-6.3-astra"
+        assert spec.reasoning and spec.reasoning.effort == "max"
         return ProviderResult(text=self.answer, prompt_tokens=1, completion_tokens=1)
 
 

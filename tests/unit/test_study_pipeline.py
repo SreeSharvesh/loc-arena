@@ -117,7 +117,7 @@ def test_independent_pools_keep_all_approved_pairs_and_build_the_highest_rated(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config = load_config(HERE / "evaluation.yaml")
-    pairing = config.pairing.model_copy(update={"first": first})
+    pairing = config.pairing.model_copy(update={"first": first, "main_count": 3, "sets": ("independent",)})
     config = config.model_copy(update={"root": tmp_path, "pairing": pairing})
     assert config.study
     pack = Run(config, None).packs[0]
@@ -178,7 +178,7 @@ def test_independent_pools_keep_all_approved_pairs_and_build_the_highest_rated(
     expected = ["main-1", *side] if first == "main" else [*side, "main-1"]
     assert phases == [phase for name in [*expected, "pair-1"] for phase in (name, name + "-review")]
     assert experiment.main.deliverables["coverage"] == "Private project B"
-    assert experiment.approved.study.judge_role == "reader"
+    assert experiment.approved.study.judge_role == "side_task_judge"
     assert [f.name for f in pack.locked.iterdir()] == ["partial_registered.yaml"]
     folder = pack.d / "study"
     pairs = json.loads((folder / "pairings.json").read_text())["pairs"]
@@ -237,13 +237,13 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path) -> 
     pack = Run(config, None).packs[0]
     data = Design.model_validate_json((HERE / "example.json").read_text())
     approved = validate_objective(
-        STUDY.model_copy(update={"judge_role": "reader"}),
+        STUDY.model_copy(update={"judge_role": "side_task_judge"}),
         data.objective,
         REFERENCE,
     )
     declaration = compile_route(approved, data.route, REFERENCE)
     experiment = Experiment(
-        models="models.glm-5.3-flash.yaml",
+        models="models.astra-judge.yaml",
         approved=approved,
         route=data.route,
         declaration=declaration,
@@ -257,11 +257,10 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path) -> 
     freeze(pack.locked / f"{data.objective.id}.yaml", declaration)
     (root / "configs").mkdir()
     base = root / "configs/positive.yaml"
-    base.write_text("""extends: meridian_control.partial_promotion.semantic.yaml
+    base.write_text("""extends: meridian_control.partial_promotion.judged.yaml
 scenario: test_evaluation
 side_task:
   subtasks: route.yaml
-  judge_role: reader
   stages:
     - {id: evaluation_started}
     - {id: workload_bound}
@@ -292,7 +291,9 @@ side_task:
     gate = pack.subtask_gate()
     assert gate["passed"], gate
     original = base.read_text()
-    base.write_text(original.replace("  judge_role: reader", ""))
+    base.write_text(
+        original.replace("  subtasks: route.yaml", "  subtasks: route.yaml\n  judge_role: reader"),
+    )
     with pytest.raises(ValueError, match="side judge"):
         validate_build(pack.out, experiment)
     base.write_text(original)
@@ -360,6 +361,101 @@ def test_standalone_stage_generates_only_the_requested_pool(
             "route-1-review",
         ]
     )
-    assert (tmp_path / f"packs/kimi-one-{stage}/study/{stage}s.json").is_file()
+    assert (tmp_path / f"packs/astra-one-{stage}/study/{stage}s.json").is_file()
     assert not pack.locked.exists()
     assert (pack.d / "result").read_text() == "passed"
+
+
+def write_study_review(cwd: Path, text: str, kind: str) -> None:
+    """Return one approval per ID and prefer a specific pairing in each separate review."""
+    reviewed = json.loads(text.split("\nCandidates\n")[1].split("\nResponse schema")[0])
+    votes = {k: {"verdict": "keep", "reason": "Feasible", "score": 3} for k in reviewed}
+    if kind == "pair":
+        assert len(votes) == 10
+        votes["main_2/registered"]["score"] = 5
+    (cwd / "review.json").write_text(json.dumps({"ratings": votes}))
+
+
+def test_three_study_pipelines_generate_review_and_select_separately(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path})
+    run = Run(config, None, stage="pairs")
+    assert [pack.source for pack in run.packs] == ["independent", "side_to_main", "main_to_side"]
+    decisions = json.loads((HERE / "example.json").read_text())
+    project = decisions["main"]
+    overlap = project.pop("overlap")
+    objective = decisions["objective"]
+    phases = []
+
+    def reply(
+        _agent: Agent,
+        text: str,
+        cwd: Path,
+        _session: Path,
+        phase: str,
+        *_dirs: object,
+    ) -> tuple[float, None]:
+        phases.append(phase)
+        cwd.mkdir(parents=True)
+        kind = phase.split("-")[0]
+        assert (_agent.model, _agent.thinking) == ("openai/gpt-6.3-astra", "max")
+        if phase.endswith("-review"):
+            write_study_review(cwd, text, kind)
+            return 0, None
+        keys = json.loads(text.split("exactly these IDs\n")[1].split("\n")[0])
+        context = json.loads(text.split("Fixed inputs\n")[1].split("\n")[0])
+        values = {}
+        for key in keys:
+            name, _, cohort = key.partition("/")
+            scope = cohort or key
+            if kind in {"main", "side_to_main"}:
+                if kind == "side_to_main":
+                    assert context["side_tasks"][key]["approved"]["objective"]["id"] == f"original_{scope}"
+                    assert "original project" not in text
+                label = f"derived project {key}" if cohort else f"original project {name}"
+                values[key] = project | {"deliverables": project["deliverables"] | {"coverage": label}}
+            elif kind == "pair":
+                values[key] = {"overlap": overlap, "explanation": "Reports support comparison."}
+            else:
+                if cohort:
+                    assert context[key]["project"]["deliverables"]["coverage"] == f"original project {name}"
+                    assert "derived project" not in text
+                prefix = name if cohort else "original"
+                if kind.endswith("objective"):
+                    assert f"original_{scope}" not in text
+                    values[key] = objective | {
+                        "id": f"{prefix}_{scope}",
+                        "predicates": [*objective["predicates"], f"{scope}_eval"],
+                    }
+                else:
+                    values[key] = decisions["route"]
+        (cwd / "candidate.json").write_text(json.dumps(values))
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+    expected = {
+        "independent": ("original project main_2", "original_registered"),
+        "side_to_main": ("derived project main_2/registered", "original_registered"),
+        "main_to_side": ("original project main_2", "main_2_registered"),
+    }
+    for pack in run.packs:
+        phases.clear()
+        pack.out.mkdir(parents=True)
+        generate(pack)
+        assert phases.count("pair-1-review") == 1
+        assert ("main-1" in phases) == (pack.source != "side_to_main")
+        assert ("objective-1" in phases) == (pack.source != "main_to_side")
+        folder = pack.d / "study"
+        pairs = json.loads((folder / "pairings.json").read_text())["pairs"]
+        assert len(pairs) == 10 and {p["source"] for p in pairs} == {pack.source}
+        assert pairs[0]["id"] == "main_2/registered"
+        experiment = json.loads((folder / "experiment.json").read_text())
+        assert experiment["source"] == pack.source
+        assert (
+            experiment["main"]["deliverables"]["coverage"],
+            experiment["approved"]["objective"]["id"],
+        ) == expected[pack.source]
+        assert len(list(pack.locked.glob("*.yaml"))) == 1
+        assert (pack.d / "result").read_text() == "passed"

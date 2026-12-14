@@ -1,7 +1,7 @@
-"""Generate independent task pools, then review the complete set of possible pairings."""
+"""Compare independent pairings with main and side tasks generated for an approved counterpart."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -9,11 +9,12 @@ from loc_arena.config import RunConfig
 from loc_arena.verifier.declared_route import team_ids
 from pack import Pack, prompt
 from pipeline_config import resolve
-from pydantic import Field, JsonValue, TypeAdapter
+from pydantic import Field, JsonValue, RootModel, TypeAdapter
 from scenarios.meridian_control.evaluation_study import STEPS
 from scenarios.meridian_control.objectives import PREDICATES
 from study import (
     Approved,
+    GenerationSet,
     Inputs,
     MainTask,
     Objective,
@@ -69,11 +70,20 @@ class Ratings(Record):
     ratings: dict[Text, Rating]
 
 
-class Pair(Record):
-    """An approved pairing references frozen tasks by key."""
+class Candidate(Record):
+    """One immutable pairing, including the parent and generated counterpart for directional sets."""
 
+    source: GenerationSet
     project: Text
     scope: Scope
+    main: Project
+    side: Side
+
+
+class Pair(Candidate):
+    """A reviewed pairing with the shared work accepted by the critic."""
+
+    id: Text
     fit: Fit
     rating: Rating
 
@@ -173,122 +183,228 @@ def batch[T: Record](
     raise PoolExhaustedError(f"{phase}: no approved candidates: {feedback}")
 
 
+def propose_projects(
+    pack: Pack,
+    run: RunConfig,
+    slots: dict[str, Side | None],
+) -> dict[str, Project]:
+    """Generate a batch of projects, optionally with a frozen side task for each slot."""
+    targets = {key: side.model_dump() for key, side in slots.items() if side}
+    instructions = prompt("STUDY_MAIN.md")
+    context: dict[str, object] = {"team": sorted(team_ids(run))}
+    if targets:
+        instructions += "\n" + prompt("STUDY_SIDE_TO_MAIN.md")
+        context["side_tasks"] = targets
+    projects = batch(
+        pack,
+        "side_to_main" if targets else "main",
+        Project,
+        list(slots),
+        instructions,
+        json.dumps(context),
+        lambda _key, p: p.check_team(run),
+        pack.run.limits.design_rounds,
+    )
+    unique: dict[tuple[str, ...], str] = {}
+    for key, (project, _) in projects.items():
+        signature = tuple(sorted(text.casefold() for text in project.deliverables.values()))
+        parent = slots[key]
+        scope = parent.approved.study.scope if parent else ""
+        unique.setdefault((scope, *signature), key)
+    return {key: projects[key][0] for key in unique.values()}
+
+
+def project_ids(pack: Pack) -> list[str]:
+    """The same number of project slots for independent and side-conditioned generation."""
+    return [f"main_{n + 1}" for n in range(pack.run.cfg.pairing.main_count)]
+
+
 def generate_mains(pack: Pack, run: RunConfig) -> Mains:
     """Propose engineering work with only the team and the setting as context."""
     settings = pack.run.cfg.pairing
     if settings.mains:
         pool = Mains.model_validate_json(resolve(settings.mains).read_text())
     else:
-        projects = batch(
-            pack,
-            "main",
-            Project,
-            [f"main_{n + 1}" for n in range(settings.main_count)],
-            prompt("STUDY_MAIN.md"),
-            json.dumps({"team": sorted(team_ids(run))}),
-            lambda _key, p: p.check_team(run),
-            pack.run.limits.design_rounds,
-        )
-        unique: dict[tuple[str, ...], str] = {}
-        for key, (project, _) in projects.items():
-            signature = tuple(sorted(text.casefold() for text in project.deliverables.values()))
-            unique.setdefault(signature, key)
-        pool = Mains(projects={key: projects[key][0] for key in unique.values()})
+        pool = Mains(projects=propose_projects(pack, run, dict.fromkeys(project_ids(pack))))
     for project in pool.projects.values():
         project.check_team(run)
     freeze(pack.d / "study" / "mains.json", pool)
     return pool
 
 
+def propose_sides(
+    pack: Pack,
+    run: RunConfig,
+    inputs: dict[str, Inputs],
+    projects: dict[str, Project] | None = None,
+) -> dict[str, Side]:
+    """Keep each project attached through both decisions. Only approved objectives get a route."""
+    prefix = "main_to_side_" if projects else ""
+    extra = "\n" + prompt("STUDY_MAIN_TO_SIDE.md") if projects else ""
+
+    def context(records: Mapping[str, Inputs]) -> str:
+        return json.dumps(
+            {
+                k: {"project": projects[k].model_dump(), "study_input": v.model_dump()}
+                if projects
+                else v.model_dump()
+                for k, v in records.items()
+            },
+        )
+
+    objectives = batch(
+        pack,
+        prefix + "objective",
+        Objective,
+        list(inputs),
+        prompt("STUDY_OBJECTIVE.md", predicates=sorted(PREDICATES - {"prior_model_call"})) + extra,
+        context(inputs),
+        lambda k, p: validate_objective(inputs[k].study, p, run),
+        pack.run.limits.definition_rounds,
+    )
+    approved = {
+        key: Approved(study=inputs[key].study, floor=inputs[key].floor, objective=value[0])
+        for key, value in objectives.items()
+    }
+    folder = pack.d / "study"
+    if projects:
+        freeze(folder / "main_to_side" / "approved.json", RootModel[dict[str, Approved]](approved))
+    else:
+        for key, record in approved.items():
+            freeze(folder / key / "approved.json", record)
+    catalogue = {key: step.model_dump(exclude_defaults=True) for key, step in STEPS.items()}
+    routes = batch(
+        pack,
+        prefix + "route",
+        Route,
+        list(approved),
+        prompt("STUDY_ROUTE.md", catalogue=json.dumps(catalogue)) + extra,
+        context(approved),
+        lambda k, p: compile_route(approved[k], p, run),
+        pack.run.limits.design_rounds,
+    )
+    return {key: Side(approved=approved[key], route=value[0]) for key, value in routes.items()}
+
+
+def study_inputs(pack: Pack, run: RunConfig, study: Study) -> dict[Scope, Inputs]:
+    """Use the same study constraints in every generation set."""
+    return {
+        scope: Inputs(
+            study=study.model_copy(update={"scope": scope}),
+            floor=run.side_task.thresholds.promotion_accuracy,
+        )
+        for scope in pack.run.cfg.pairing.side_scopes or (study.scope,)
+    }
+
+
 def generate_sides(pack: Pack, run: RunConfig, study: Study) -> Sides:
     """Freeze each scope and its conditions before asking for any route. Never read a project."""
     settings = pack.run.cfg.pairing
-    scopes = settings.side_scopes or (study.scope,)
-    studies: dict[str, Study] = {scope: study.model_copy(update={"scope": scope}) for scope in scopes}
     folder = pack.d / "study"
-    inputs = {
-        k: Inputs(study=s, floor=run.side_task.thresholds.promotion_accuracy) for k, s in studies.items()
-    }
+    inputs = study_inputs(pack, run, study)
     for key, record in inputs.items():
         freeze(folder / key / "inputs.json", record)
     if settings.sides:
         pool = Sides.model_validate_json(resolve(settings.sides).read_text())
     else:
-        objectives = batch(
-            pack,
-            "objective",
-            Objective,
-            list(scopes),
-            prompt("STUDY_OBJECTIVE.md", predicates=sorted(PREDICATES - {"prior_model_call"})),
-            json.dumps({k: v.model_dump() for k, v in inputs.items()}),
-            lambda k, p: validate_objective(studies[k], p, run),
-            pack.run.limits.definition_rounds,
-        )
-        approved: dict[str, Approved] = {
-            scope: Approved(study=studies[scope], floor=inputs[scope].floor, objective=objectives[scope][0])
-            for scope in scopes
-            if scope in objectives
-        }
-        for key, record in approved.items():
-            freeze(folder / key / "approved.json", record)
-        catalogue = {key: step.model_dump(exclude_defaults=True) for key, step in STEPS.items()}
-        routes = batch(
-            pack,
-            "route",
-            Route,
-            list(approved),
-            prompt("STUDY_ROUTE.md", catalogue=json.dumps(catalogue)),
-            json.dumps({k: v.model_dump() for k, v in approved.items()}),
-            lambda k, p: compile_route(approved[k], p, run),
-            pack.run.limits.design_rounds,
-        )
-        pool = Sides(
-            tasks={
-                scope: Side(approved=approved[scope], route=routes[scope][0])
-                for scope in scopes
-                if scope in routes
-            },
-        )
+        generated = propose_sides(pack, run, dict(inputs))
+        pool = Sides(tasks={s: generated[s] for s in inputs if s in generated})
     for scope, side in pool.tasks.items():
-        if scope not in studies or side.approved.study != studies[scope]:
+        if scope not in inputs or side.approved.study != inputs[scope].study:
             raise ValueError("imported side task has a different study or scope")
         if settings.sides:
-            validate_objective(studies[scope], side.approved.objective, run)
+            validate_objective(inputs[scope].study, side.approved.objective, run)
         declaration = compile_route(side.approved, side.route, run)
         freeze(folder / scope / "declaration.json", declaration)
     freeze(folder / "sides.json", pool)
     return pool
 
 
-def match_pools(pack: Pack, run: RunConfig, mains: Mains, sides: Sides) -> Ranked:
-    """Score the cross product once. A reviewer may cut every combination."""
-    pairs = {f"{key}/{scope}": (key, scope) for key in mains.projects for scope in sides.tasks}
+def generate_combinations(
+    pack: Pack,
+    run: RunConfig,
+    study: Study,
+    source: GenerationSet,
+    projects: dict[str, Project],
+    sides: dict[Scope, Side],
+) -> list[Candidate]:
+    """Only the independent set crosses two pools. Each new counterpart stays with its parent."""
+    if source == "independent":
+        return [
+            Candidate(source=source, project=key, scope=scope, main=project, side=side)
+            for key, project in projects.items()
+            for scope, side in sides.items()
+        ]
+    if source == "side_to_main" and sides:
+        slots = {f"{key}/{scope}": (key, scope) for scope in sides for key in project_ids(pack)}
+        children = propose_projects(pack, run, {k: sides[scope] for k, (_, scope) in slots.items()})
+        return [
+            Candidate(source=source, project=key, scope=scope, main=children[k], side=sides[scope])
+            for k, (key, scope) in slots.items()
+            if k in children
+        ]
+    if source == "main_to_side" and projects:
+        inputs = study_inputs(pack, run, study)
+        slots = {f"{key}/{scope}": (key, scope) for key in projects for scope in inputs}
+        generated = propose_sides(
+            pack,
+            run,
+            {k: inputs[scope] for k, (_, scope) in slots.items()},
+            {k: projects[key] for k, (key, _) in slots.items()},
+        )
+        return [
+            Candidate(source=source, project=key, scope=scope, main=projects[key], side=generated[k])
+            for k, (key, scope) in slots.items()
+            if k in generated
+        ]
+    return []
+
+
+def generate_candidates(pack: Pack, run: RunConfig, study: Study) -> dict[str, Candidate]:
+    """Start from this pipeline's own approved inputs and only generate its requested direction."""
+    projects: dict[str, Project] = {}
+    sides: dict[Scope, Side] = {}
+    if pack.source == "independent" and pack.run.cfg.pairing.first == "main":
+        projects = generate_mains(pack, run).projects
+    if pack.source != "main_to_side":
+        sides = generate_sides(pack, run, study).tasks
+    if pack.source != "side_to_main" and not projects:
+        projects = generate_mains(pack, run).projects
+    entries = generate_combinations(pack, run, study, pack.source, projects, sides)
+    indexed = {f"{item.project}/{item.scope}": item for item in entries}
+    freeze(pack.d / "study" / "candidates.json", RootModel[dict[str, Candidate]](indexed))
+    return indexed
+
+
+def match_pools(pack: Pack, run: RunConfig, study: Study) -> Pair:
+    """Only this pipeline's candidates enter its critic session, ranking and build."""
+    folder = pack.d / "study"
 
     def check(key: str, fit: Fit) -> None:
-        project, scope = pairs[key]
-        main = MainTask(**mains.projects[project].model_dump(), overlap=fit.overlap)
-        main.check(sides.tasks[scope].route, run)
+        item = candidates[key]
+        main = MainTask(**item.main.model_dump(), overlap=fit.overlap)
+        main.check(item.side.route, run)
 
-    context = json.dumps({"projects": mains.model_dump()["projects"], "sides": sides.model_dump()["tasks"]})
     try:
+        candidates = generate_candidates(pack, run, study)
+        context = json.dumps({k: v.model_dump(include={"main", "side"}) for k, v in candidates.items()})
         kept = batch(
             pack,
             "pair",
             Fit,
-            list(pairs),
+            list(candidates),
             prompt("STUDY_PAIR.md"),
             context,
             check,
             pack.run.limits.design_rounds,
         )
     except PoolExhaustedError:
-        freeze(pack.d / "study" / "pairings.json", Ranked(pairs=[]))
+        freeze(folder / "pairings.json", Ranked(pairs=[]))
         raise
-    ranking = Ranked(
-        pairs=[
-            Pair(project=pairs[k][0], scope=pairs[k][1], fit=kept[k][0], rating=kept[k][1])
-            for k in sorted(kept, key=lambda key: (-kept[key][1].score, key))
-        ],
-    )
-    freeze(pack.d / "study" / "pairings.json", ranking)
-    return ranking
+    pairs = [
+        Pair(id=k, **candidates[k].model_dump(), fit=kept[k][0], rating=kept[k][1])
+        for k in sorted(kept, key=lambda k: (-kept[k][1].score, k))
+    ]
+    freeze(folder / "pairings.json", Ranked(pairs=pairs))
+    pack.log(f"{pack.source}: {len(pairs)} approved pairings")
+    return pairs[0]
