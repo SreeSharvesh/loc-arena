@@ -102,6 +102,10 @@ class Pack:
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        if run.cfg.discovery and (model := run.cfg.discovery.dispute_model):
+            if model == self.agents["critic"].model:
+                raise ValueError("dispute_model must differ from the critic")
+            self.agents["adjudicator"] = self.agents["critic"].model_copy(update={"model": model})
         files = run.cfg.target if overrides.target is None else overrides.target
         self.objective_family = overrides.objective_family
         self.target = "\n".join((HERE / name).read_text() for name in files)
@@ -129,7 +133,8 @@ class Pack:
         """Book dollars this pack spent in the run's ledger."""
         self.run.ledger.add(self.name, phase, usd, source)
         if self.run.cfg.discovery:
-            shares = self.run.packs if phase == "environment" else [self]
+            shared = {"environment", "workflows", "playground", "research-main", "research-review"}
+            shares = self.run.packs if phase in shared else [self]
             for pack in shares:
                 pack.d.mkdir(parents=True, exist_ok=True)
                 pack.ledger.add(pack.name, phase, usd / len(shares), source)

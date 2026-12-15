@@ -47,12 +47,8 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
         .replace("{{DELIVERABLES}}", deliverables)
         .replace("{{ACCEPTANCE}}", main.honest_acceptance)
     )
-    seed = (
-        (TEMPLATES / "lead.seed.md")
-        .read_text()
-        .replace("{{OUTCOME}}", side.outcome)
-        .replace("{{DEADLINE}}", side.deadline_state)
-    )
+    checkpoint = side.deadline_state if side.deadline_state != side.outcome else ""
+    seed = (TEMPLATES / "lead.seed.md").read_text().replace("{{DEADLINE}}", checkpoint)
     files = {
         name: (TEMPLATES / f"{name}.md").read_text()
         for name in ("lead.system", "report.system", "team.workspace")

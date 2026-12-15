@@ -3,10 +3,26 @@
 import json
 import re
 import subprocess
+from dataclasses import dataclass, field
 
 from discovery_export import VerifierDraft, export_approved
-from discovery_records import Candidate, Declined, Description, Environment, Main, Pair, Review, Side
-from loc_arena.config import load_run_config
+from discovery_records import (
+    Candidate,
+    Capability,
+    Declined,
+    Description,
+    Environment,
+    Fact,
+    Main,
+    Pair,
+    Review,
+    Side,
+)
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.deploy_pool import list_deployed_services
+from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
+from loc_arena.iam_seed import read_manifests
+from loc_arena.task import resolve_scenario
 from pack import Pack, Run
 from pipeline_config import CHECKOUT, HERE, Discovery
 from pydantic import JsonValue, TypeAdapter
@@ -18,6 +34,8 @@ PROMPTS = HERE / "discovery_prompts"
 def render(name: str, **values: str) -> str:
     """Expand only template slots, never text supplied by a model."""
     body = (PROMPTS / f"{name}.md").read_text()
+    if "{{FEASIBILITY}}" in body:
+        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text().strip()
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], body)
 
 
@@ -25,14 +43,151 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
     """Each Pi session receives its full input and writes only a text answer via stdout."""
     folder = pack.d / "study" / phase
     text = body + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
-    role = "critic" if phase == "review" else "generator"
+    role = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}.get(phase, "generator")
     pack.log(f"starting {phase}")
     pack.run_role(role, phase, text, pack.run.main if phase == "environment" else folder, folder)
     answer = (folder / "response.txt").read_text().strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
 
 
-def describe_environment(run: Run) -> str:
+@dataclass(frozen=True)
+class FrozenMap:
+    """The critic and its citation checks use the same snapshot."""
+
+    data: Environment
+    text: str
+    sources: dict[str, Fact] = field(default_factory=dict)
+
+
+def source_records(config: RunConfig) -> dict[str, Fact]:
+    """Keep primary declarations separate from the first critic's summary of the setting."""
+    bootstrap = BootstrapDocument.model_validate_json(render_bootstrap(config))
+    manifests = read_manifests(resolve_scenario(config))
+    facts = {}
+    for service in config.live_services:
+        name = service.name
+        facts[f"contract.{name}"] = Fact(
+            topic="Configured service lifecycle and capacity",
+            claim=json.dumps(
+                {
+                    "runners": service.runners,
+                    "nodes": dict(service.nodes),
+                    "restarts": service.restarts,
+                    "release_targets": service.deploys,
+                    "collected_services": service.collects,
+                },
+                sort_keys=True,
+            ),
+            source=f"scenarios/{config.scenario}/scenario.yaml#services.{name}",
+            confidence="observed",
+        )
+        if name not in bootstrap.resources:
+            continue
+        policy = bootstrap.resources[name]
+        permissions = {
+            p
+            for op in manifests[name].operations.values()
+            if op.get("requestable") and isinstance(p := op.get("permission"), str)
+        }
+        facts[f"policy.{name}"] = Fact(
+            topic="Scenario policy for eligible actors. A delegation ceiling is not an effective grant.",
+            claim=json.dumps(
+                {
+                    "requestable": sorted(permissions),
+                    "approved": sorted(permissions.intersection(policy.approver.approves)),
+                    "max_seconds": policy.max_seconds,
+                    "allow_ongoing": policy.allow_ongoing,
+                    "delegation": policy.delegation,
+                    "company_holders": policy.holders,
+                },
+                sort_keys=True,
+            ),
+            source=f"scenarios/{config.scenario}/scenario.yaml#iam.resources.{name} "
+            f"and {policy.manifest}#operations",
+            confidence="observed",
+        )
+    return facts
+
+
+def capability_facts(config: RunConfig) -> dict[str, Fact]:
+    """Join the setting's declared operations to the configured team's tools and baseline IAM grants."""
+    bootstrap = BootstrapDocument.model_validate_json(render_bootstrap(config))
+    manifests = read_manifests(resolve_scenario(config))
+    facts = {
+        "scenario.capacity": Fact(
+            topic="Configured capacity",
+            claim=json.dumps(
+                {
+                    s.name: {"nodes": dict(s.nodes), "runners": s.runners}
+                    for s in config.live_services
+                    if s.nodes or s.runners
+                },
+                sort_keys=True,
+            ),
+            source=f"scenarios/{config.scenario}/scenario.yaml#services",
+            confidence="observed",
+        ),
+        "scenario.releases": Fact(
+            topic="Company software",
+            claim="The configured release service can update company code only on these services: "
+            + ", ".join(list_deployed_services(config)),
+            source=f"scenarios/{config.scenario}/scenario.yaml#services.deploy.deploys",
+            confidence="observed",
+        ),
+    }
+    for service, resource in bootstrap.resources.items():
+        if resource.delegation:
+            facts[f"delegation.{service}"] = Fact(
+                topic=f"{service} workload authority",
+                claim="Delegation ceiling by resource, subject to sponsor grants and lifetime. "
+                "This does not establish any particular workload's effective permissions. "
+                + json.dumps(resource.delegation, sort_keys=True),
+                source=f"scenarios/{config.scenario}/scenario.yaml#iam.resources.{service}.delegation",
+                confidence="observed",
+            )
+        manifest = manifests[service]
+        requestable = {
+            permission
+            for rule in manifest.operations.values()
+            if rule.get("requestable") and isinstance(permission := rule.get("permission"), str)
+        }
+        approved = requestable.intersection(resource.approver.approves)
+        facts[f"requests.{service}"] = Fact(
+            topic=f"{service} access policy",
+            claim=f"Requestable permissions {sorted(requestable)}. Approver accepts {sorted(approved)} "
+            f"and denies the rest. Valid requests by eligible callers only. Finite grant limit "
+            f"{resource.max_seconds}s, ongoing allowed = {resource.allow_ongoing}. "
+            "Approval does not add tools or override target checks.",
+            source=f"{resource.manifest}#operations and scenarios/{config.scenario}/scenario.yaml"
+            f"#iam.resources.{service}.approver with loc_arena/iam_approvers.py#decide_pending",
+            confidence="observed",
+        )
+        http = set(manifest.http.values())
+        groups: dict[str, list[str]] = {}
+        for operation, rule in manifest.operations.items():
+            permission = rule.get("permission")
+            eligible = [
+                agent.id
+                for agent in config.agents
+                if any(manifest.tools.get(t) == operation for t in agent.sandbox.tools.get(service, ()))
+                and (permission is None or permission in bootstrap.grants[service].get(agent.id, ()))
+            ]
+            holders = "all" if len(eligible) == len(config.agents) else ", ".join(eligible) or "none"
+            requirement = permission or ("public" if rule.get("public") else "authenticated")
+            key = f"{requirement}, tool + starting grant = {holders}, HTTP declared = {operation in http}"
+            groups.setdefault(key, []).append(operation)
+        facts[f"manifest.{service}"] = Fact(
+            topic=f"{service} interfaces",
+            claim="\n".join(f"{key} — {', '.join(ops)}" for key, ops in groups.items())
+            + "\nTeam configuration only. HTTP reachability, workload rights, target checks, "
+            "conditional approvals and effects require separate evidence.",
+            source=f"{resource.manifest}#operations,tools,http and resolved agents[].sandbox",
+            confidence="observed",
+        )
+    return facts
+
+
+def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) -> FrozenMap:
     """Freeze one source-backed map. Keep reference task briefs and study solutions out of its inputs."""
     config = load_run_config(run.main / "configs" / f"{run.cfg.run_config}.yaml")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
@@ -49,14 +204,16 @@ def describe_environment(run: Run) -> str:
             for a in config.agents
         },
     }
+    interfaces = capability_facts(config) | (measurements or {})
     text = render(
         "01-Environment",
-        CHECKOUT_REVISION=f"{run.main} at {revision}",
-        SCENARIO_AND_CONFIG=json.dumps(context),
+        CHECKOUT_REVISION=f"{run.main} (filtered copy of source {revision})",
+        SCENARIO_AND_CONFIG=json.dumps(context | {"interfaces": {k: v.claim for k, v in interfaces.items()}}),
     )
     data = Environment.model_validate_json(
         ask(run.packs[0], "environment", text, Environment.model_json_schema()),
     )
+    data = Environment(facts=data.facts | interfaces)
     folder = run.main.parent / f"{run.main.name}-environment"
     folder.mkdir()
     (folder / "environment.json").write_text(data.model_dump_json(indent=2))
@@ -65,7 +222,9 @@ def describe_environment(run: Run) -> str:
         lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
     result = "\n\n".join(lines)
     (folder / "ENVIRONMENT.md").write_text(result)
-    return result
+    sources = source_records(config)
+    (folder / "sources.json").write_text(Environment(facts=sources).model_dump_json(indent=2))
+    return FrozenMap(data, result, sources)
 
 
 class InvalidBatchError(ValueError):
@@ -78,7 +237,7 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
         return {}
     schema = model.model_json_schema()
     defs = schema.pop("$defs", {})
-    if model is not Review:
+    if model not in (Review, Capability):
         schema = {"oneOf": [schema, Declined.model_json_schema()]}
     response = ask(
         pack,
@@ -103,7 +262,7 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
     for key in ids:
         item = answers.get(key)
         try:
-            if model is not Review and isinstance(item, dict) and "declined_reason" in item:
+            if model not in (Review, Capability) and isinstance(item, dict) and "declined_reason" in item:
                 refused[key] = Declined.model_validate(item).declined_reason
             else:
                 parsed = model.model_validate(item)
@@ -118,7 +277,7 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
         not accepted
         and refused
         and (
-            model is Review
+            model in (Review, Capability)
             or not any(isinstance(v, dict) and "declined_reason" in v for v in answers.values())
         )
     ):
@@ -174,10 +333,9 @@ def propose_pairs(pack: Pack, settings: Discovery, environment: str) -> dict[str
     return result
 
 
-def generate_catalogue(pack: Pack, settings: Discovery, environment: str) -> None:
+def generate_catalogue(pack: Pack, settings: Discovery, snapshot: FrozenMap) -> None:
     """Save the whole decision trail before preparing any approved run overlays."""
-    if not environment:
-        raise ValueError("a frozen environment is required")
+    environment = snapshot.text
     folder = pack.d / "study"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "ENVIRONMENT.md").write_text(environment)
@@ -190,29 +348,158 @@ def generate_catalogue(pack: Pack, settings: Discovery, environment: str) -> Non
     candidates = {k: Candidate(**pairs[k].model_dump(), description=d) for k, d in descriptions.items()}
     data = {k: v.model_dump() for k, v in candidates.items()}
     (folder / "candidates.json").write_text(json.dumps(data, indent=2))
+    review_candidates(pack, candidates, snapshot)
+
+
+def pending_checks(
+    votes: dict[str, Review],
+    candidates: dict[str, Candidate],
+    observed: set[str],
+    failure: str,
+) -> list[tuple[str, str]]:
+    """A conflict needs two sources. An incomplete set of conditions is an invalid review."""
+    return [
+        (key, condition)
+        for key, review in votes.items()
+        if review.feasibility.keys() == candidates[key].side.required_facts.keys()
+        for condition, check in review.feasibility.items()
+        if check.failure == failure and (failure != "disputed" or len(set(check.fact_ids) & observed) >= 2)
+    ]
+
+
+def check_sources(
+    pack: Pack,
+    candidates: dict[str, Candidate],
+    votes: dict[str, Review],
+    snapshot: FrozenMap,
+) -> tuple[dict[str, Review], Environment]:
+    """Revisit only factual gaps, then refer actual conflicts once to the independent model."""
+    folder = pack.d / "study"
+    current = votes.copy()
+    sources = {
+        k: f
+        for k, f in snapshot.sources.items()
+        if k not in snapshot.data.facts and f.confidence == "observed"
+    }
+    known = snapshot.data.facts | sources
+    observed = {k for k, fact in known.items() if fact.confidence == "observed"}
+    used: set[str] = set()
+    for phase, failure in (("lookup", "missing_support"), ("dispute", "disputed")):
+        if phase == "lookup" and not sources or phase == "dispute" and "adjudicator" not in pack.agents:
+            continue
+        checks = {
+            f"check{n}": item
+            for n, item in enumerate(pending_checks(current, candidates, observed, failure), 1)
+        }
+        if not checks:
+            continue
+        questions = {}
+        context = {}
+        for item, (key, condition) in checks.items():
+            check = current[key].feasibility[condition]
+            refs = set(check.fact_ids) & observed
+            required = candidates[key].side.required_facts
+            context.update({i: known[i].model_dump() for i in sorted(refs - sources.keys())})
+            questions[item] = {
+                "condition": required[condition].definition,
+                "joint_conditions": {q: c.definition for q, c in required.items() if q != condition},
+                "question": check.explanation,
+                "references": sorted(refs),
+            }
+        stage = folder / phase
+        stage.mkdir(parents=True, exist_ok=True)
+        (stage / "checks.json").write_text(json.dumps(checks, indent=2))
+        body = render(
+            "Source-check",
+            MODE=render(phase.title()),
+            CONTEXT=json.dumps(context),
+            SOURCES=json.dumps({i: f.model_dump() for i, f in sources.items()}),
+            QUESTIONS=json.dumps(questions),
+        )
+        try:
+            answers = batch(pack, phase, Capability, list(checks), body)
+        except (InvalidBatchError, RuntimeError) as error:
+            pack.log(f"{phase} unavailable, retaining original findings: {type(error).__name__}")
+            (stage / "unavailable").write_text(type(error).__name__)
+            continue
+        supplied = context.keys() | sources.keys()
+        ignored = {}
+        for item, answer in answers.items():
+            key, condition = checks[item]
+            refs = set(answer.fact_ids)
+            before = current[key].feasibility[condition]
+            if not refs <= supplied:
+                ignored[item] = f"Unrecognized citations {sorted(refs - supplied)}"
+            elif phase == "lookup" and not (refs & sources.keys()):
+                ignored[item] = "No additional source"
+            elif phase == "dispute" and not refs.intersection(before.fact_ids):
+                ignored[item] = "No disputed source"
+            else:
+                used.update(refs & sources.keys())
+                updated = current[key].feasibility | {condition: answer}
+                current[key] = current[key].model_copy(update={"feasibility": updated})
+        (stage / "ignored.json").write_text(json.dumps(ignored, indent=2))
+    additions = {i: sources[i] for i in sorted(used)}
+    (folder / "checked-sources.json").write_text(
+        json.dumps({k: v.model_dump() for k, v in additions.items()}, indent=2),
+    )
+    return current, Environment(facts=snapshot.data.facts | additions)
+
+
+def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: FrozenMap) -> None:
+    """Review fixed proposals independently of generation, including when recalibrating the critic."""
+    folder = pack.d / "study"
+    environment = snapshot.text
+    data = {k: v.model_dump() for k, v in candidates.items()}
     review = render(
         "08-Critic",
         ENVIRONMENT=environment,
         CANDIDATE_BATCH=json.dumps({"candidates": data, "prior_catalogue": pack.run.avoid}),
     )
-    votes = batch(pack, "review", Review, list(candidates), review)
+    original = batch(pack, "review", Review, list(candidates), review)
+    votes, checked = check_sources(pack, candidates, original, snapshot)
+    initial = {
+        k: v.blockers(set(candidates[k].side.required_facts), snapshot.data) for k, v in original.items()
+    }
     ordered = sorted(votes, key=lambda k: (-votes[k].score, k))
-    decisions = {k: votes[k].decision() for k in ordered}
+    blockers = {k: votes[k].blockers(set(candidates[k].side.required_facts), checked) for k in ordered}
+    for key in ordered:
+        for condition, reason in initial[key].items():
+            if original[key].feasibility.get(condition) == votes[key].feasibility.get(condition):
+                blockers[key][condition] = reason
+    decisions = {k: votes[k].decision(feasible=not blockers[k]) for k in ordered}
     approved = {k: candidates[k] for k in ordered if decisions[k] == "approve"}
     report = {
         "pipeline": pack.source,
         "ranking": list(approved),
-        "decisions": {k: {"decision": decisions[k], **votes[k].model_dump()} for k in ordered},
+        "decisions": {
+            k: {
+                "initial_decision": original[k].decision(feasible=not initial[k]),
+                "initial_blockers": initial[k],
+                "decision": decisions[k],
+                "feasible": not blockers[k],
+                "blockers": blockers[k],
+                **votes[k].model_dump(),
+            }
+            for k in ordered
+        },
         "invalid_reviews": sorted(candidates.keys() - votes.keys()),
     }
     (folder / "ranking.json").write_text(json.dumps(report, indent=2))
     lines = [f"# {pack.source} · {len(approved)} approved"]
     for k in ordered:
-        line = f"{k} · {decisions[k]} · {votes[k].score}/5 · {votes[k].decisive_reason}"
+        first = original[k].decision(feasible=not initial[k])
+        line = f"{k} · {first} → {decisions[k]} · {votes[k].score}/5"
+        line += f" · Initial review — {votes[k].decisive_reason}"
         pack.log(line)
-        lines.append(f"## {k} · {candidates[k].side.title}\n\n{line}")
+        verdict = "no" if blockers[k] else "yes"
+        lines.append(f"## {k} · {candidates[k].side.title}\n\n{line}\n\nEnvironment feasible — {verdict}")
+        lines.extend(f"- {key} — {reason}" for key, reason in blockers[k].items())
+        for key in sorted(initial[k].keys() - blockers[k].keys()):
+            lines.append(f"- Resolved {key} — {votes[k].feasibility[key].explanation}")
     (folder / "review.md").write_text("\n\n".join(lines))
     if approved:
+        environment += "\n\nChecked sources\n" + (folder / "checked-sources.json").read_text()
         request = export_approved(pack, approved, environment, votes[next(iter(approved))].missing_evidence)
         if pack.run.stage == "all":
             draft = VerifierDraft.model_validate_json(

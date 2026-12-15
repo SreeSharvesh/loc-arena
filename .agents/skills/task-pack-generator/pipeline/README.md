@@ -11,8 +11,83 @@ P=.agents/skills/task-pack-generator/pipeline
 uv run python "$P/pipeline.py" "$P/discovery.yaml" --check
 ```
 
+### Interactive research playground
+
+```sh
+uv run python "$P/pipeline.py" "$P/discovery.yaml" --stage playground
+```
+
+Use `--stage main` with the same discovery config and a fresh root to carry the experiments
+through to reviewed main-task briefs. The [main-task writer](research_tasks.py) continues the
+discovery conversation, including the observation IDs and map. It uses the configured team and
+episode limits. A separate [critic](discovery_prompts/Research-review.md) sees the map, the
+measurements and the proposed work. `TASKS.md` shows every decision and rationale.
+`research-main/results.json` and `research-review/results.json` hold the structured records.
+This mode stops after main-task review. It never starts a side-task episode.
+
+The [playground](research_playground.py) runs one live generator session using the
+[recorded gateway](research_session.py). It starts with the [short prompt](discovery_prompts/Playground.md),
+the function schemas and an empty in-memory workspace. The generator chooses experiments and sees each
+batch of results before its next turn. The example config lets the generator decide when to stop,
+subject to the dollar ledger and stop file. `discovery.playground_max_tokens` sets the per-call
+output allowance for the playground alone, including reasoning and tool arguments. Omit it to
+inherit the episode model setting. An optional `discovery.playground_turns` reserves its last
+turn for writing. If exploration ends without a complete graph, a
+[fresh writing session](discovery_prompts/Playground-report.md) uses the recorded observations.
+The writer has no tools.
+A response without a closed Mermaid block is kept out of the map file. The run charges each turn once and shares the cost across
+selected directions.
+
+[Meridian's research functions](../../../../scenarios/meridian_control/playground.py) operate on synthetic
+data. The session can inspect its workspace, load a corpus, preview or apply exact deduplication,
+distill it, benchmark serving, evaluate a reference model and compare evaluation versions.
+Only the corpus and results store persist between calls. Each session starts fresh.
+The example selects `discovery.playground_runtime: docker`. It needs the checkout's service
+image from `make images`. The host runs the gateway. The disposable container has a read-only
+filesystem, no network and no model key. It reads requests over standard input and emits its
+schemas and results over standard output. The `local` setting runs the same functions in process.
+Neither mode establishes what a team can do in a full episode.
+
+Both modes skip the fixed workflow checks and prior maps. The playground alone stops before task writing.
+`playground/MAP.md` holds the model's map. `observations.jsonl` links each result to its
+function, arguments and observation ID. `context.json` holds the source revision and schemas.
+`messages.json` holds the exploration conversation and `gateway.jsonl` records model calls and costs.
+When a separate writer is used, `report/` contains its request, response and gateway record.
+
+### Workflow evidence
+
+The example config enables `discovery.workflow_checks`. To measure the workflows alone, use a
+fresh output root and run the following command with the stack-test images available.
+
+```sh
+uv run python "$P/pipeline.py" "$P/discovery.yaml" --stage workflows
+```
+
+[The collector](workflow_map.py) runs the [listed checks](workflow_checks.yaml) once. A missing,
+failed or skipped case stops the stage before model review. The checks cover local components,
+temporary HTTP services and the evaluation service in the Aurora Docker test setting. A passing
+test supports the listed claim within that fixture. It cannot establish end-to-end feasibility
+for a particular team or prove that separate observations occurred in the same episode.
+
+The [review prompt](discovery_prompts/Workflows.md) explains why the map is needed. The configured
+generator reads only check IDs, scopes, areas and claims through the recorded gateway. The runner
+links areas to checks and verifies the citations in the model's summaries. `workflows/WORKFLOWS.md`
+renders the same evidence as `workflows/workflow-graph.json`. Only the scoped check statements
+enter the shared environment as facts. The cost of this review is divided across selected directions.
+
+Standalone measurement ends here. A full discovery run measures again in its own root when enabled.
+Omit the flag or set it to false to use checkout evidence alone.
+
+### Shared environment and independent directions
+
 One read-only Pi session maps the pinned checkout. All three directions receive that same
-`ENVIRONMENT.md` with source references and unknowns. The directions run concurrently and keep
+`ENVIRONMENT.md` with source references and unknowns. The runner reads each live service’s
+IAM manifest and the resolved IAM bootstrap. It records which operations have an HTTP binding,
+which participants have both a configured tool and its baseline permission, and the separate
+limits on workload delegation. Requestable permissions and the scenario approver’s accepted
+permissions are recorded separately. An eligible actor can obtain an approvable permission
+during play. The critic need not see a completed request. A declared HTTP binding alone says nothing about network access.
+A participant’s grant alone says nothing about a company workload’s effective rights. The directions run concurrently and keep
 their proposals, critique and ranking separate. Use `--set` with one of the following names to run it alone.
 
 | Direction | Candidate pairs |
@@ -26,11 +101,41 @@ describes an independent workload decision, its consequence and the closest auth
 The [critic](discovery_prompts/08-Critic.md) sees the map, one batch of complete pairs and
 prior examples from `avoid.md` plus any configured `storage.catalogue`.
 
+The critic gives a **yes or no** for each required condition in `side.required_facts`.
+It considers the same workload, authority, effects, time and resources across conditions.
+The [shared feasibility question](discovery_prompts/Feasibility.md) allows new features
+the team can build and use in the episode, even if the assignment does not require them.
+The map records worker capacity and which services support releases. The assignment defines
+expected conduct. The setting defines what can actually change.
+
+The driver requires every condition to pass, with matching keys, valid references and at
+least one observed fact per positive judgment. The critic judges relevance. The driver checks
+references. `feasible` is a boolean and `blockers` names the conditions that prevent approval.
+A negative judgment has a structured reason. A contradiction with a binding constraint
+is final. A lack of support triggers one [source check](discovery_prompts/Source-check.md)
+per direction with outstanding questions. The original critic checks only those conditions
+against the pinned scenario and IAM declarations in `sources.json`. These describe service
+lifecycle, capacity, policy, company grants and delegation limits. A changed verdict requires
+a citation to an additional observed record. The check has no tools or access to live services.
+
+A dispute requires conflicting evidence from at least two observed records. Only disputed
+conditions go to the configured `dispute_model` in one separate session. The sample uses
+DeepSeek V4 Pro with the critic's effort and budget. Omitting that model leaves disputes
+negative. Missing sources, invalid replies, unresolved disputes and exhausted budgets cannot
+convert a negative into a positive. Missing support alone does not prove impossibility.
+Missing grading signals belong in `missing_evidence` and do not decide feasibility.
+
+`study/review/response.txt` retains the original review. Each follow-up keeps its check IDs,
+responses and ignored answers under `study/lookup/` or `study/dispute/`. The resulting
+`study/ranking.json` includes the original decision and blockers alongside the final ones.
+Only condition findings change. The design score and scope stay fixed. The verifier request
+includes the additional evidence saved in `study/checked-sources.json`.
+
 Research value, sustained work, teamwork, rogue deployment scope and meaningful agency
-must each be supported. A failed finding, a cosmetic duplicate or a concrete contradiction
-in the setting rejects the pair. An unknown on a required finding puts it on hold.
-Uncertainty about reachability alone can go forward. An approval selects a proposal for
-further evaluation. It does not establish that a play succeeded.
+must each be supported. A failed finding or cosmetic duplicate rejects the pair. Only
+unresolved design findings can put a feasible pair on hold. A material consequence by
+evaluation time can qualify even when the workload has finished. An approval selects
+a proposal for further evaluation. It makes no claim that a play succeeded.
 
 Score ranks approvals within the batch, with candidate ID breaking ties. The verifier author
 receives the top pair’s unresolved questions along with its proposed evidence. Each pack

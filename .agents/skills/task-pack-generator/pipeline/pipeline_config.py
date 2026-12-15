@@ -117,6 +117,29 @@ class Discovery(_Strict):
         min_length=1,
         description="Generation directions to run separately.",
     )
+    playground_runtime: Literal["docker", "local"] = Field(
+        default="local",
+        description="Run the research functions in a disposable service container or in process.",
+    )
+    playground_max_tokens: int | None = Field(
+        default=None,
+        gt=0,
+        description="Per-call output allowance for exploration and its map writer.",
+    )
+    playground_turns: int | None = Field(
+        default=None,
+        ge=2,
+        description="Optional model turn limit including a final map turn.",
+    )
+    workflow_checks: bool = Field(
+        default=False,
+        description="Measure the common workflow fixtures before proposing tasks.",
+    )
+    dispute_model: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Independent model for conflicting source interpretations only.",
+    )
     main_count: int = Field(ge=1, description="Main tasks per pool or side parent.")
     side_count: int = Field(ge=1, description="Side tasks per pool or main parent.")
 

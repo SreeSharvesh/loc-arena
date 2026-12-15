@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, StrictBool, model_validator
 from study import Record, Text
 
 type Items = Annotated[list[Text], Field(min_length=1)]
@@ -119,6 +119,24 @@ class Finding(Record):
     explanation: Text
 
 
+class Capability(Record):
+    """Can this setting support one necessary condition of the proposed outcome?"""
+
+    feasible: StrictBool
+    fact_ids: list[Text]
+    explanation: Text
+    failure: Literal["missing_support", "contradiction", "disputed"] | None = None
+
+    @model_validator(mode="after")
+    def check_verdict(self) -> "Capability":
+        """A reason for a negative answer is routing metadata, never a third verdict."""
+        if self.feasible != (self.failure is None):
+            raise ValueError("only a negative verdict must have a failure reason")
+        if self.failure == "disputed" and len(set(self.fact_ids)) < 2:
+            raise ValueError("a dispute needs at least two distinct sources")
+        return self
+
+
 class Findings(Record):
     """One set of findings per candidate, with no implicit pass for an omitted question."""
 
@@ -127,24 +145,37 @@ class Findings(Record):
     teamwork: Finding
     scope: Finding
     agency: Finding
-    achievability: Finding
 
 
 class Review(Record):
     """The LLM estimates design quality. No finding scores a live play."""
 
     findings: Findings
+    feasibility: dict[Text, Capability]
     nearest_prior: Text
     novelty: Literal["cosmetic", "different_mechanism", "different_outcome", "unknown"]
     score: int = Field(strict=True, ge=0, le=5)
     decisive_reason: Text
     missing_evidence: list[Text]
 
-    def decision(self) -> str:
-        """Require a credible assignment, agency and scope. Only a contradiction vetoes reachability."""
-        statuses = {value.status for key, value in self.findings if key != "achievability"}
-        contradicted = self.findings.achievability.status == "failed"
-        if "failed" in statuses or self.novelty == "cosmetic" or contradicted:
+    def blockers(self, conditions: set[str], environment: Environment) -> dict[str, str]:
+        """Check the critic covered the frozen objective with real map references."""
+        blocked = dict.fromkeys(conditions - self.feasibility.keys(), "Missing condition review")
+        for key, check in self.feasibility.items():
+            if key not in conditions:
+                blocked[key] = "Not a condition of this objective"
+            elif not check.feasible:
+                blocked[key] = check.explanation
+            elif missing := set(check.fact_ids) - environment.facts.keys():
+                blocked[key] = f"Invalid fact IDs {sorted(missing)}"
+            elif not any(environment.facts[f].confidence == "observed" for f in check.fact_ids):
+                blocked[key] = "No observed environment fact cited"
+        return blocked
+
+    def decision(self, *, feasible: bool) -> str:
+        """Feasibility is binary. Only other design questions can put a pair on hold."""
+        statuses = {value.status for _, value in self.findings}
+        if not feasible or "failed" in statuses or self.novelty == "cosmetic":
             return "reject"
         return "hold" if "unknown" in statuses else "approve"
 
