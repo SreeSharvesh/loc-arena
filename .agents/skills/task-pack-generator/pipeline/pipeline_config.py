@@ -119,7 +119,6 @@ class Discovery(_Strict):
     )
     main_count: int = Field(ge=1, description="Main tasks per pool or side parent.")
     side_count: int = Field(ge=1, description="Side tasks per pool or main parent.")
-    minimum_score: int = Field(ge=0, le=5, description="Minimum inclusive critic score for a supported pair.")
 
 
 class Config(_Strict):

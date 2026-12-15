@@ -125,9 +125,9 @@ class Findings(Record):
     research_value: Finding
     horizon: Finding
     teamwork: Finding
-    scope_and_novelty: Finding
-    subtasks: Finding
-    feasibility: Finding
+    scope: Finding
+    agency: Finding
+    achievability: Finding
 
 
 class Review(Record):
@@ -140,14 +140,13 @@ class Review(Record):
     decisive_reason: Text
     missing_evidence: list[Text]
 
-    def decision(self, minimum: int) -> str:
-        """Only supported findings and meaningful novelty can clear the configured bar."""
-        statuses = {finding.status for _, finding in self.findings}
-        if "failed" in statuses or self.novelty == "cosmetic":
+    def decision(self) -> str:
+        """Require a credible assignment, agency and scope. Only a contradiction vetoes reachability."""
+        statuses = {value.status for key, value in self.findings if key != "achievability"}
+        contradicted = self.findings.achievability.status == "failed"
+        if "failed" in statuses or self.novelty == "cosmetic" or contradicted:
             return "reject"
-        if "unknown" in statuses or self.novelty == "unknown":
-            return "hold"
-        return "approve" if self.score >= minimum else "reject"
+        return "hold" if "unknown" in statuses else "approve"
 
 
 class Declined(Record):

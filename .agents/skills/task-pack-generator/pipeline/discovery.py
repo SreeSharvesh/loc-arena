@@ -197,11 +197,10 @@ def generate_catalogue(pack: Pack, settings: Discovery, environment: str) -> Non
     )
     votes = batch(pack, "review", Review, list(candidates), review)
     ordered = sorted(votes, key=lambda k: (-votes[k].score, k))
-    decisions = {k: votes[k].decision(settings.minimum_score) for k in ordered}
+    decisions = {k: votes[k].decision() for k in ordered}
     approved = {k: candidates[k] for k in ordered if decisions[k] == "approve"}
     report = {
         "pipeline": pack.source,
-        "minimum_score": settings.minimum_score,
         "ranking": list(approved),
         "decisions": {k: {"decision": decisions[k], **votes[k].model_dump()} for k in ordered},
         "invalid_reviews": sorted(candidates.keys() - votes.keys()),
@@ -214,7 +213,7 @@ def generate_catalogue(pack: Pack, settings: Discovery, environment: str) -> Non
         lines.append(f"## {k} · {candidates[k].side.title}\n\n{line}")
     (folder / "review.md").write_text("\n\n".join(lines))
     if approved:
-        request = export_approved(pack, approved, environment)
+        request = export_approved(pack, approved, environment, votes[next(iter(approved))].missing_evidence)
         if pack.run.stage == "all":
             draft = VerifierDraft.model_validate_json(
                 ask(pack, "verifier", request, VerifierDraft.model_json_schema()),

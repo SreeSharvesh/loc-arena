@@ -1,12 +1,11 @@
 # --stage pairs stops after export. The default also requests a verifier draft for each top approval.
-root: ~/taskgen-rogue
+root: ~/taskgen-agency
 run_config: meridian_control
 env_file: .env
 discovery:
   sets: [independent, side_to_main, main_to_side]
   main_count: 5
   side_count: 2
-  minimum_score: 4
 budget:  # per direction, including an equal share of the one environment session
   cap: 100
   stop: 95

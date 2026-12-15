@@ -100,7 +100,12 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
     return config
 
 
-def export_approved(pack: Pack, approved: dict[str, Candidate], environment: str) -> str:
+def export_approved(
+    pack: Pack,
+    approved: dict[str, Candidate],
+    environment: str,
+    missing_evidence: list[str],
+) -> str:
     """Write every overlay and prepare a fresh verifier session for the highest-ranked pair."""
     root = pack.d / "export"
     outputs = {}
@@ -114,6 +119,7 @@ def export_approved(pack: Pack, approved: dict[str, Candidate], environment: str
     packet = {
         "config": yaml_path.read_text(),
         "candidate": approved[top].model_dump(),
+        "critic_questions": missing_evidence,
         "briefs": {
             f.name: f.read_text()
             for f in (root / "scenarios/meridian_control/prompts" / yaml_path.stem).glob("*.md")
