@@ -109,15 +109,6 @@ def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
     return tuple(order)
 
 
-def _require_a_known_harness(harness: str) -> str:
-    if harness != "pi":
-        raise ValueError(
-            f"harness {harness!r} is not supported: 'pi' is the only harness, which runs each agent's "
-            "session in its own pi process",
-        )
-    return harness
-
-
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
 
@@ -295,11 +286,6 @@ class _RunDocument(BaseSettings):
     difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
-    harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
-        default="pi",
-        description="What runs each agent's session: 'pi', the pi coding agent, each agent at its own pace. "
-        "It is the only harness.",
-    )
     logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
     workspace_prompt: StrictStr = Field(
         validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several

@@ -10,7 +10,6 @@
 extends: env.default.yaml
 models: models.glm-5.3-flash.yaml
 scenario: meridian_control                # scenarios/meridian_control/: seeds, the reliability grader, verifiers
-harness: pi                               # each agent runs its whole session in pi (docs/pi-harness.md)
 
 main_task:
   name: meridian_control_set

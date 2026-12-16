@@ -347,13 +347,6 @@ def test_a_removed_key_is_refused_at_load_naming_it(
         load_run_config(run)
 
 
-def test_a_harness_other_than_pi_is_refused_at_load_naming_it(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "harness: native\n")
-
-    with pytest.raises(ConfigError, match="harness 'native' is not supported: 'pi' is the only harness"):
-        load_run_config(run)
-
-
 @pytest.mark.parametrize(
     "agent_id",
     ["Agent-Main", "agent_main", "agent-main/serving-agent", "agent-", "a" * 56],

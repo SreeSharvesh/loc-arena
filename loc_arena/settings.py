@@ -321,7 +321,7 @@ class StackSettings(SettingsGroup):
         ge=1,
         le=65535,
         description="The port of the workspace service in the episode's container, on agent-net: each "
-        "agent's bash and file tools under harness: pi, which the tools gateway calls.",
+        "agent's bash and file tools, which the tools gateway calls.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
         default=1_000_000,
@@ -586,7 +586,7 @@ class CostSettings(SettingsGroup):
 
 
 class PiSettings(SettingsGroup):
-    """The coding agent that runs each agent's session under ``harness: pi`` (the config's ``pi:`` block)."""
+    """The coding agent that runs each agent's session (the config's ``pi:`` block)."""
 
     subscriptions: tuple[str, ...] = Field(
         default=("dm", "mention", "job", "ticket"),
