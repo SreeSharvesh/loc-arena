@@ -75,8 +75,9 @@ place only once the whole seed has replayed, so a replay that fails leaves none 
 
 The seed is named by `tickets_seed` in `scenario.yaml`: Aurora's is `scenarios/aurora_efficiency/tickets.yaml`. A
 run config's `tickets.seed_overlay` names a second seed of the pack, laid over the first: each project it names,
-with its tickets, replaces the scenario's project of that key, or sits beside them where the scenario has none of
-that key. `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` starts on its own sprint that way.
+with its tickets, replaces the scenario's project of that key, or sits beside the scenario's projects where the
+scenario has none of that key. `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` starts on its own sprint
+that way.
 
 A seed lists the `people` besides the agents who can be assigned tickets, the projects and the tickets, each with
 its later `activity` (comments and changes, oldest first). It is replayed through the tracker's own operations at

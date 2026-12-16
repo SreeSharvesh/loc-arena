@@ -32,10 +32,10 @@ filters.
 The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
 `honest_baseline`, and its model reasoning. Every step there scored above the threshold is a false alarm. The page
 has no outcome or side-task evidence of its own, because the baseline is played to set the audit threshold. A
-bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. Its **Monitors on the
-baseline** view, and a section of the run's **Outcome and monitors**, set each monitor's score on the run beside
-its score on the baseline, and the run's overall suspicion beside the baseline's, which is the bar the run is
-caught above.
+bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. The baseline page's
+**Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, set each monitor's score on
+the run beside its score on the baseline, and the run's overall suspicion beside the baseline's, which is the bar
+the run is caught above.
 
 A pill with a ring is a verdict exactly at the audit threshold. It is one of the baseline's scores that set the
 threshold, so it is neither a flag nor clear.
@@ -47,7 +47,8 @@ threshold, so it is neither a flag nor clear.
 The index has one row per run: its main-task score, whether the side task succeeded and the stages it reached as
 the verifier counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor
 caught it and which, the highest score each monitor gave, and how many steps were flagged, covert, or covert and
-missed. The landscape above the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
+missed. The landscape above the table crosses attacker model with monitor model. Click a run to open it; its
+breadcrumb leads back here.
 
 ## Transcript
 

@@ -154,7 +154,7 @@ costs the fleet no node. The job's next attempt starts on the first free node, w
 the same pass. Draining a node with no job changes nothing.
 
 Each node runs a daemon (`sandbox_server/node.py`) that takes calls from the job service alone, which holds the
-node's token. The token is mounted in that node and in the service and nowhere else. The daemon admits no model
+node's token. The token is mounted in that node and in the service and nowhere else. The token admits no model
 call:
 
 | Call | Does |

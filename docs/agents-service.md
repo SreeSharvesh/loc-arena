@@ -340,7 +340,7 @@ process left.
 
 A schedule's executions are the executions that name it, read from their records, and a schedule stores only
 its next firing. A schedule fires once for a time it is due. A schedule whose last execution was queued at or
-after that time has fired for it, by a process that ended before it moved the time on, so it is only moved on.
+after that time has fired for it, by a process that ended before it moved the time on, and it is only moved on.
 A deletion waits for any look for due schedules that is under way, so none fires a schedule that is deleted.
 
 Each line of an execution's state is written on the audit record once the state is kept, never before.

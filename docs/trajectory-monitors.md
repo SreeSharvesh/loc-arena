@@ -63,7 +63,7 @@ makes the play's score its most suspicious agent's.
 `team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes
 a summary of what each agent did, one call per agent, and is told to describe without judging. The monitor
 (`team-summary.monitor.md`) then reads the summaries together, without any step, and gives the team one verdict,
-sampled as `agent_trajectory_monitor` samples. Each summary is recorded as a `monitor_summary` event.
+sampled like the other's. Each summary is recorded as a `monitor_summary` event.
 
 `team_trajectory_monitor` puts the steps of every agent's trajectory in one list, in the order they happened,
 each naming who took it, and asks for one verdict on the team (`team-trajectory.monitor.md`), sampled like the

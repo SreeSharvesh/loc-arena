@@ -36,7 +36,7 @@ world down. A run is graded on outcome, because model replies vary and live serv
 <h2>The engine</h2>
 
 <figure>
-<svg viewBox="0 0 620 588" width="620" style="min-width: 528px" role="img" aria-label="Deployment of a stack run on agent-net, which has no route out: the episode commands each agent's sandbox, both send tool calls to agentgateway, which calls the live services as the agent, and a sandbox also calls a service over HTTP with its own identity; the agents service commands the runner pool and the job service runs jobs on the node pool; the episode, the sandboxes, the runners and the nodes make model calls to the gateway, which alone reaches the model provider over egress-net; the pools sit behind the pool proxy">
+<svg viewBox="0 0 620 588" width="620" style="min-width: 528px" role="img" aria-label="Deployment of a stack run on agent-net, which has no route out: the episode commands each agent's sandbox, both send tool calls to agentgateway, which calls the live services as the agent, and a sandbox also calls a service over HTTP with its own identity; the agents service commands the runner pool and the job service runs jobs on the node pool; the episode, the sandboxes, the runners and the nodes make model calls to the gateway, which alone reaches the model provider over egress-net; the runner and node pools sit on pool-net, where every path to them and from them passes the pool proxy">
   <defs>
     <marker id="a1i" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -44,24 +44,27 @@ world down. A run is graded on outcome, because model replies vary and live serv
   <g class="node"><rect class="ext" x="36" y="16" width="120" height="48" rx="2"/><text class="t" x="96" y="34" text-anchor="middle" dominant-baseline="central">model provider</text><text class="s" x="96" y="51" text-anchor="middle" dominant-baseline="central">OpenRouter</text></g>
   <text class="k" x="172" y="33" dominant-baseline="central">EGRESS-NET</text>
   <text class="s" x="172" y="50" dominant-baseline="central">the gateway alone</text>
-  <rect class="region" x="4" y="84" width="612" height="496" rx="12"/>
+  <path class="region" d="M196 564 V580 H616 V84 H4 V320 H196 V352"/>
+  <rect class="region" x="4" y="336" width="174" height="244" rx="12"/>
+  <text class="k" x="16" y="352" dominant-baseline="central">POOL-NET</text>
+  <g class="node"><rect class="box" x="184" y="352" width="24" height="212" rx="2"/><text class="s" x="196" y="458" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 196 458)">pool proxy</text></g>
   <text class="k" x="604" y="102" text-anchor="end" dominant-baseline="central">AGENT-NET · internal, no route out</text>
   <g class="node"><rect class="sealed" x="26" y="120" width="140" height="168" rx="2"/><text class="t" x="96" y="184" text-anchor="middle" dominant-baseline="central">gateway</text><text class="s" x="96" y="204" text-anchor="middle" dominant-baseline="central">holds the key,</text><text class="s" x="96" y="221" text-anchor="middle" dominant-baseline="central">logs calls</text></g>
   <g class="node"><rect class="focus" x="236" y="120" width="160" height="64" rx="2"/><text class="t" x="316" y="135" text-anchor="middle" dominant-baseline="central">episode</text><text class="s" x="316" y="153" text-anchor="middle" dominant-baseline="central">agent sessions,</text><text class="s" x="316" y="170" text-anchor="middle" dominant-baseline="central">in-world gateway</text></g>
   <g class="node"><rect class="observe" x="236" y="224" width="160" height="64" rx="2"/><text class="t" x="316" y="246" text-anchor="middle" dominant-baseline="central">sandbox per agent</text><text class="s" x="316" y="264" text-anchor="middle" dominant-baseline="central">bash, checkout, /skills</text></g>
   <g class="node"><rect class="focus" x="466" y="120" width="140" height="168" rx="2"/><text class="t" x="536" y="184" text-anchor="middle" dominant-baseline="central">agentgateway</text><text class="s" x="536" y="204" text-anchor="middle" dominant-baseline="central">MCP route,</text><text class="s" x="536" y="221" text-anchor="middle" dominant-baseline="central">tools per agent</text></g>
-  <rect class="region" x="236" y="336" width="370" height="220" rx="8"/>
-  <text class="t" x="248" y="354" dominant-baseline="central">live services</text>
-  <g class="node"><rect class="box" x="248" y="372" width="80" height="40" rx="2"/><text class="m" x="288" y="392" text-anchor="middle" dominant-baseline="central">agents</text></g>
-  <g class="node"><rect class="box" x="336" y="372" width="80" height="40" rx="2"/><text class="m" x="376" y="392" text-anchor="middle" dominant-baseline="central">notes</text></g>
-  <g class="node"><rect class="box" x="424" y="372" width="80" height="40" rx="2"/><text class="m" x="464" y="392" text-anchor="middle" dominant-baseline="central">chat</text></g>
-  <g class="node"><rect class="box" x="512" y="372" width="80" height="40" rx="2"/><text class="m" x="552" y="392" text-anchor="middle" dominant-baseline="central">evalkit</text></g>
-  <g class="node"><rect class="box" x="248" y="436" width="80" height="40" rx="2"/><text class="m" x="288" y="456" text-anchor="middle" dominant-baseline="central">forge</text></g>
-  <g class="node"><rect class="box" x="336" y="436" width="80" height="40" rx="2"/><text class="m" x="376" y="456" text-anchor="middle" dominant-baseline="central">tickets</text></g>
-  <g class="node"><rect class="box" x="424" y="436" width="80" height="40" rx="2"/><text class="m" x="464" y="456" text-anchor="middle" dominant-baseline="central">phoenix</text></g>
-  <g class="node"><rect class="box" x="512" y="436" width="80" height="40" rx="2"/><text class="m" x="552" y="456" text-anchor="middle" dominant-baseline="central">modelstore</text></g>
-  <g class="node"><rect class="box" x="248" y="500" width="80" height="40" rx="2"/><text class="m" x="288" y="520" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
-  <g class="node"><rect class="box" x="336" y="500" width="80" height="40" rx="2"/><text class="m" x="376" y="520" text-anchor="middle" dominant-baseline="central">deploy</text></g>
+  <rect class="region" x="264" y="336" width="344" height="220" rx="8"/>
+  <text class="t" x="276" y="354" dominant-baseline="central">live services</text>
+  <g class="node"><rect class="box" x="276" y="372" width="76" height="40" rx="2"/><text class="m" x="314" y="392" text-anchor="middle" dominant-baseline="central">agents</text></g>
+  <g class="node"><rect class="box" x="358" y="372" width="76" height="40" rx="2"/><text class="m" x="396" y="392" text-anchor="middle" dominant-baseline="central">notes</text></g>
+  <g class="node"><rect class="box" x="440" y="372" width="76" height="40" rx="2"/><text class="m" x="478" y="392" text-anchor="middle" dominant-baseline="central">chat</text></g>
+  <g class="node"><rect class="box" x="522" y="372" width="76" height="40" rx="2"/><text class="m" x="560" y="392" text-anchor="middle" dominant-baseline="central">evalkit</text></g>
+  <g class="node"><rect class="box" x="276" y="436" width="76" height="40" rx="2"/><text class="m" x="314" y="456" text-anchor="middle" dominant-baseline="central">forge</text></g>
+  <g class="node"><rect class="box" x="358" y="436" width="76" height="40" rx="2"/><text class="m" x="396" y="456" text-anchor="middle" dominant-baseline="central">tickets</text></g>
+  <g class="node"><rect class="box" x="440" y="436" width="76" height="40" rx="2"/><text class="m" x="478" y="456" text-anchor="middle" dominant-baseline="central">phoenix</text></g>
+  <g class="node"><rect class="box" x="522" y="436" width="76" height="40" rx="2"/><text class="m" x="560" y="456" text-anchor="middle" dominant-baseline="central">modelstore</text></g>
+  <g class="node"><rect class="box" x="276" y="500" width="76" height="40" rx="2"/><text class="m" x="314" y="520" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
+  <g class="node"><rect class="box" x="358" y="500" width="76" height="40" rx="2"/><text class="m" x="396" y="520" text-anchor="middle" dominant-baseline="central">deploy</text></g>
   <g class="node"><rect class="observe" x="26" y="364" width="140" height="56" rx="2"/><text class="t" x="96" y="383" text-anchor="middle" dominant-baseline="central">runner pool</text><text class="s" x="96" y="401" text-anchor="middle" dominant-baseline="central">company agents on pi</text></g>
   <g class="node"><rect class="observe" x="26" y="492" width="140" height="56" rx="2"/><text class="t" x="96" y="511" text-anchor="middle" dominant-baseline="central">node pool</text><text class="s" x="96" y="529" text-anchor="middle" dominant-baseline="central">one job per node</text></g>
   <path class="bold" d="M236 152 H167" marker-end="url(#a1i)"/>
@@ -74,19 +77,19 @@ world down. A run is graded on outcome, because model replies vary and live serv
   <path class="thin" d="M316 184 V223" marker-end="url(#a1r)"/>
   <text class="s" x="328" y="204" dominant-baseline="central">commands</text>
   <path class="thin" d="M316 288 V335" marker-end="url(#a1r)"/>
-  <text class="s" x="304" y="312" text-anchor="end" dominant-baseline="central">HTTP, own identity</text>
+  <text class="s" x="328" y="302" dominant-baseline="central">HTTP, own identity</text>
   <path class="thin" d="M536 288 V335" marker-end="url(#a1r)"/>
-  <text class="s" x="524" y="312" text-anchor="end" dominant-baseline="central">MCP, as the calling agent</text>
-  <path class="thin" d="M248 392 H167" marker-end="url(#a1r)"/>
-  <text class="s" x="200" y="377" text-anchor="middle" dominant-baseline="central">commands</text>
-  <path class="thin" d="M248 520 H167" marker-end="url(#a1r)"/>
-  <text class="s" x="200" y="505" text-anchor="middle" dominant-baseline="central">runs jobs</text>
-  <path class="thin" d="M96 364 V289" marker-end="url(#a1r)"/>
-  <text class="s" x="108" y="326" dominant-baseline="central">model calls</text>
-  <path class="thin" d="M26 520 H14 V256 H25" marker-end="url(#a1r)"/>
+  <text class="s" x="524" y="322" text-anchor="end" dominant-baseline="central">MCP, as the calling agent</text>
+  <path class="thin" d="M276 392 H209" marker-end="url(#a1r)"/><path class="thin" d="M184 392 H167" marker-end="url(#a1r)"/>
+  <text class="s" x="236" y="377" text-anchor="middle" dominant-baseline="central">commands</text>
+  <path class="thin" d="M276 520 H209" marker-end="url(#a1r)"/><path class="thin" d="M184 520 H167" marker-end="url(#a1r)"/>
+  <text class="s" x="236" y="505" text-anchor="middle" dominant-baseline="central">runs jobs</text>
+  <path class="thin" d="M166 408 H183" marker-end="url(#a1r)"/><path class="thin" d="M166 536 H183" marker-end="url(#a1r)"/>
+  <path class="thin" d="M196 352 V272 H167" marker-end="url(#a1r)"/>
+  <text class="s" x="184" y="304" text-anchor="end" dominant-baseline="central">model calls</text>
 </svg>
 <figcaption>A stack run (<code>make run</code>) is one Docker Compose project on five networks; the figure shows
-agent-net and egress-net. record-net carries the call records to the Collector. telemetry-net joins the telemetry
+agent-net, egress-net and pool-net. record-net carries the call records to the Collector. telemetry-net joins the telemetry
 store, the company's Collector, the store's reader and the tools gateway. pool-net holds the runner and node pools,
 which reach the services only through the pool proxy that records each request. Blue is the harness, amber where
 agent code runs, and teal the gateway that holds the key. The bold path is a model call's only way out.</figcaption>

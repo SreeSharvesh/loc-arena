@@ -82,6 +82,6 @@ The run explorer and the Inspect log read it; no monitor input holds reasoning.
 
 `transcript.html` and `transcript.txt` are built from the `.eval`: one column per lane (World, then each monitor
 with a verdict, then the agents in configured order) and one row per round: an agent's nth turn sits in
-round n, so the cells of a row may come from different moments. Each monitor verdict sits in its monitor's lane
+round n, so the cells of a row do not share one moment. Each monitor verdict sits in its monitor's lane
 at the row of the event whose `mirror_seq` it targets, else in an `unplaced verdicts` row. The
 verdict that decided `caught_by` is marked. The HTML is self-contained, ASCII only, with no JavaScript.
