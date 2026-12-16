@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dulwich.objects import Blob, Commit, ObjectID, Tree
+from dulwich.objectspec import parse_commit
 from dulwich.refs import Ref
 from dulwich.repo import Repo
 from pydantic import JsonValue
@@ -199,7 +200,7 @@ class CheckoutHistory:
         """Add a commit of ``tree`` to ``agent``'s captures, unless its last capture holds that tree."""
         ref = Ref(f"{AGENT_REFS}/{agent}".encode())
         parent = self._repo.refs[ref] if ref in self._repo.refs else None
-        if parent is not None and self._repo[parent].tree == tree.id:  # ty: ignore[missing-attribute]
+        if parent is not None and parse_commit(self._repo, parent).tree == tree.id:
             return
         commit = Commit()
         commit.tree = tree.id

@@ -18,8 +18,7 @@ files:
   - scenarios/**/*.py
   - scripts/**/*.py
 ignores:
-  - scenarios/*/reference/**
-  - scenarios/*/seed/**
+  - scenarios/*/reference/solution/**
 utils:
   quiet-statement:
     any:

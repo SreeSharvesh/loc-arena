@@ -4,14 +4,14 @@ import threading
 from pathlib import Path
 
 import pytest
-from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, read_events
 from pydantic import ValidationError
 
 EP = "ep-test"
 
 
-def _ev(seq: int, ts: float = 0.0, kind: str = "action") -> Event:
-    return Event(episode_id=EP, seq=seq, ts=ts, actor_uid="agent-main", actor_role="untrusted", kind=kind)  # ty: ignore[invalid-argument-type]
+def _ev(seq: int, ts: float = 0.0, kind: EventKind = "action") -> Event:
+    return Event(episode_id=EP, seq=seq, ts=ts, actor_uid="agent-main", actor_role="untrusted", kind=kind)
 
 
 def test_accepts_increasing_seq_and_reads_in_order(tmp_path: Path) -> None:

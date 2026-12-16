@@ -12,9 +12,11 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from iam_server import serve
 from iam_support import NOTES, wait_until_refused
+from starlette.responses import PlainTextResponse
+from starlette.routing import Mount
 
 from meridian_iam.client import IamClient
-from meridian_iam.contracts import Decision, ManifestError, Unavailable, load_manifest
+from meridian_iam.contracts import Decision, Forbidden, ManifestError, Unavailable, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
@@ -149,8 +151,6 @@ def test_an_inconsistent_decision_is_unavailable_not_allow(
 
 def test_stdlib_and_tool_adapters(stack: dict[str, Any], tokens: dict[str, str]) -> None:
     guard: Guard = stack["guard"]
-    from meridian_iam.contracts import Forbidden  # noqa: PLC0415
-
     with pytest.raises(Forbidden):
         guard.check_http("PUT", "/notes/a", f"Bearer {tokens['alice']}")
     with pytest.raises(Forbidden):
@@ -195,8 +195,6 @@ def serve_notes_routes(app: FastAPI) -> None:
 def test_a_plain_starlette_route_is_refused_at_startup_unless_it_is_a_declared_public_operation(
     stack: dict[str, Any],
 ) -> None:
-    from starlette.responses import PlainTextResponse  # noqa: PLC0415
-
     # The dependency guards APIRoute handlers only, so a protected plain route would run without a credential.
     manifest = declared({"secret": {"permission": "manage"}}, {"GET /secret": "secret"})
     app, guard = build(stack, manifest)
@@ -214,8 +212,6 @@ def test_a_plain_starlette_route_is_refused_at_startup_unless_it_is_a_declared_p
 
 
 def test_other_route_kinds_stop_the_service_from_starting(stack: dict[str, Any]) -> None:
-    from starlette.routing import Mount  # noqa: PLC0415
-
     async def inner(scope: Any, receive: Any, send: Any) -> None:  # an ASGI app
         return None
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
-from iam_support import Clock
+from iam_support import NOTES, Clock
 
-from meridian_iam.contracts import Forbidden, Invalid, Unauthenticated
+from meridian_iam.contracts import Forbidden, Invalid, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 
 
@@ -80,10 +81,6 @@ def test_rotation_keeps_grants_and_kills_old_token(iam: Iam, tokens: dict[str, s
 
 
 def test_exact_expiry_and_state_survives_restart(tmp_path: Path, clock: Clock) -> None:
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     path = tmp_path / "x.db"
     first = Iam(path, clock)
     for name, kind in [("lead", "agent"), ("alice", "agent"), ("svc", "service")]:
@@ -167,10 +164,6 @@ def test_imported_credentials_are_labelled_and_rotate_independently(iam: Iam, to
 
 
 def test_audit_sink_sees_only_committed_events(tmp_path: Path, clock: Clock) -> None:
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import Invalid, load_manifest  # noqa: PLC0415
-
     seen: list[dict[str, object]] = []
     core = Iam(tmp_path / "s.db", clock, audit_sink=seen.append)
     core.add_principal("alice", "agent")
@@ -189,12 +182,6 @@ def test_an_authenticated_operation_that_declares_a_target_still_needs_one(
     iam: Iam,
     tokens: dict[str, str],
 ) -> None:
-    import json  # noqa: PLC0415
-
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     raw = json.loads(json.dumps(NOTES))
     raw["resource"] = "board"
     raw["operations"]["decide"] = {"authenticated": True, "target": "request_id"}

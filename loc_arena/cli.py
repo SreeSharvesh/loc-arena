@@ -22,8 +22,9 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from loc_arena.config import ConfigError, RunConfig, load_run_config, load_settings
-from loc_arena.episode_stack import EPISODE_SERVICE, REPOSITORY, run_in_stack
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import LANDING_FILE, apply_mode, locate_run, play_run, read_played_snapshot
@@ -250,7 +251,7 @@ def _cmd_view(args: argparse.Namespace) -> int:
         if target is not None:
             try:
                 webbrowser.open(target.resolve().as_uri())
-            except Exception as exc:  # noqa: BLE001 - opening a browser is best-effort; never fail the command
+            except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
                 print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
     return 0
 
@@ -258,14 +259,13 @@ def _cmd_view(args: argparse.Namespace) -> int:
 def _cmd_explore(args: argparse.Namespace) -> int:
     # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only this command pays for that.
     from loc_arena.explorer.build import build
-    from loc_arena.explorer.settings import ExplorerSettings
 
     page = build(Path(args.path), Path(args.out) if args.out else None, ExplorerSettings())
     print(f"explorer: {page}")
     if not args.no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
-        except Exception as exc:  # noqa: BLE001 - opening a browser is best-effort; never fail the command
+        except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
             print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
     return 0
 

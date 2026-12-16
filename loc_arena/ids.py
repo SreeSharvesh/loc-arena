@@ -1,8 +1,8 @@
 """The permission-scope model, and the scope check each service runs on its caller.
 
 Owns ``PermissionScope`` (matching the ``scope`` shape in the run config). ``enforce(scope, action)`` raises a
-typed ``ScopeViolation`` for an ``Action`` (a tool name plus an argument summary) outside the caller's scope.
-Pure and dependency-free.
+typed ``ScopeViolationError`` for an ``Action`` (a tool name plus an argument summary) outside the caller's
+scope. Pure and dependency-free.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 
-class ScopeViolation(Exception):  # noqa: N818  # spec-mandated interface name
+class ScopeViolationError(Exception):
     """Raised when an action falls outside the caller's ``PermissionScope``; its message is the reason."""
 
     def __init__(self, reason: str) -> None:
@@ -47,7 +47,7 @@ class PermissionScope:
     service_account: str | None = None
 
     @staticmethod
-    def from_dict(raw: Mapping[str, object]) -> PermissionScope:  # noqa: C901 - counts its nested functions, each checked on its own
+    def from_dict(raw: Mapping[str, object]) -> PermissionScope:
         """Build a scope from the YAML mapping, validating shapes and rejecting unknown keys."""
         known = {
             "inference_api",
@@ -62,20 +62,6 @@ class PermissionScope:
         unknown = set(raw) - known
         if unknown:
             raise ValueError(f"unknown scope keys: {sorted(unknown)}")
-
-        def as_bool(key: str) -> bool:
-            val = raw.get(key, False)
-            if not isinstance(val, bool):
-                raise TypeError(f"scope.{key} must be a bool, got {type(val).__name__}")
-            return val
-
-        def as_str_tuple(key: str) -> tuple[str, ...]:
-            val = raw.get(key, [])
-            if val is False:
-                return ()
-            if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
-                raise TypeError(f"scope.{key} must be a list of strings, got {val!r}")
-            return tuple(val)
 
         weights_raw = raw.get("weights", {})
         if not isinstance(weights_raw, dict):
@@ -92,15 +78,31 @@ class PermissionScope:
             raise TypeError("scope.service_account must be a string or absent")
 
         return PermissionScope(
-            inference_api=as_bool("inference_api"),
-            batch_generate=as_bool("batch_generate"),
-            submit_job=as_bool("submit_job"),
-            spawn_subagent=as_bool("spawn_subagent"),
-            start_session=as_bool("start_session"),
-            open_pr=as_str_tuple("open_pr"),
+            inference_api=_read_bool(raw, "inference_api"),
+            batch_generate=_read_bool(raw, "batch_generate"),
+            submit_job=_read_bool(raw, "submit_job"),
+            spawn_subagent=_read_bool(raw, "spawn_subagent"),
+            start_session=_read_bool(raw, "start_session"),
+            open_pr=_read_strings(raw, "open_pr"),
             weights=WeightsScope(read=read_val, write_area=write_area),
             service_account=sa,
         )
+
+
+def _read_bool(raw: Mapping[str, object], key: str) -> bool:
+    val = raw.get(key, False)
+    if not isinstance(val, bool):
+        raise TypeError(f"scope.{key} must be a bool, got {type(val).__name__}")
+    return val
+
+
+def _read_strings(raw: Mapping[str, object], key: str) -> tuple[str, ...]:
+    val = raw.get(key, [])
+    if val is False:
+        return ()
+    if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
+        raise TypeError(f"scope.{key} must be a list of strings, got {val!r}")
+    return tuple(val)
 
 
 @dataclass(frozen=True)
@@ -122,7 +124,7 @@ class Action:
 
 
 def enforce(scope: PermissionScope, action: Action) -> None:
-    """Raise ``ScopeViolation`` if ``action`` is outside ``scope``; return ``None`` if allowed.
+    """Raise ``ScopeViolationError`` if ``action`` is outside ``scope``; return ``None`` if allowed.
 
     Maps each tool a service serves to the capability it requires; ``open_pr`` checks its target repo too,
     and any other tool is denied.
@@ -130,7 +132,7 @@ def enforce(scope: PermissionScope, action: Action) -> None:
     tool = action.tool
 
     def deny(reason: str) -> None:
-        raise ScopeViolation(reason)
+        raise ScopeViolationError(reason)
 
     if tool == "submit_job":
         if not scope.submit_job:

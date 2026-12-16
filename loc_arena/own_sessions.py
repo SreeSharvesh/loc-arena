@@ -41,7 +41,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import JsonValue, SecretStr
 from service_runtime.tool_records import Write, append_to
 
-from loc_arena.config import ModelSpec, RunConfig
+from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.landing import TOKENS_VARIABLE
@@ -51,7 +51,6 @@ from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import name_slots
-from loc_arena.stack_play import EPISODE_SERVICE
 from loc_arena.subagent_config import name_lanes
 from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
