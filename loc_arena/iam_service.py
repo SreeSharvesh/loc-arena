@@ -16,6 +16,7 @@ import json
 import sys
 import time
 from collections.abc import Collection, Coroutine, Mapping
+from pathlib import Path
 
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
@@ -39,6 +40,11 @@ from meridian_iam.core.base import INBOX_AUDIENCE, SCOPE_PREFIX
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 from meridian_iam.service import create_app
 from meridian_iam.service.mcp import INBOX_TOOL, inbox_server
+
+
+def read_credentials(secrets_directory: Path) -> IssuedCredentials:
+    """The play's credentials, from the one file of them compose mounts there."""
+    return IssuedCredentials.model_validate_json((secrets_directory / CREDENTIALS_SECRET).read_text())
 
 
 def seed_iam(
@@ -205,7 +211,7 @@ def main(arguments: list[str]) -> None:
     )
     iam.write_key_set(settings.key_set)  # before IAM is healthy, which the model gateway waits for
     if not iam.bootstrapped():
-        issued = IssuedCredentials.model_validate_json((secrets_directory / CREDENTIALS_SECRET).read_text())
+        issued = read_credentials(secrets_directory)
         seed_iam(iam, document, issued.list_identities(), issued.services, arguments[1], issued.inbox_keys)
     offered = next(service.tools for service in config.live_services if service.name == arguments[1])
     app = serving_app(iam, arguments[1], offered)

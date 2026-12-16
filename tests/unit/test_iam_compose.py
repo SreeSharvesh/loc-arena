@@ -8,7 +8,7 @@ from string import Template
 
 import pytest
 import yaml
-from loc_arena.compose_document import ComposeDocument
+from loc_arena.compose_document import ComposeDocument, ComposeService
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import (
     StackError,
@@ -25,7 +25,7 @@ from loc_arena.iam_bootstrap import (
     credentialed_services,
     service_credential_variable,
 )
-from loc_arena.play_secrets import hand_over
+from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE, hand_over
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from scenarios.loader import LiveService
 
@@ -36,6 +36,11 @@ MANAGED = ("notes", "agents", "forge", "chat", "jobsvc", "evalkit", "tickets")
 
 def compose(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, REPOSITORY, "aurora-efficiency.stack-test", [])
+
+
+def mounted(service: ComposeService) -> set[str]:
+    """The secrets ``service`` mounts, under whatever name."""
+    return {secret if isinstance(secret, str) else secret["source"] for secret in service.get("secrets", [])}
 
 
 def test_iam_mounts_the_bootstrap_and_one_file_of_credentials_with_an_anonymous_volume() -> None:
@@ -157,7 +162,7 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     issued = {
         name: source["environment"]
         for name, source in document["secrets"].items()
-        if source.get("environment") in baseline
+        if source.get("environment") in baseline and name in declared
     }
     handed = {
         name: Path(Template(declared[name]["file"]).substitute(environment)).read_text()
@@ -169,6 +174,21 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
         {name: baseline[variable] for name, variable in issued.items()},
         True,  # the credential the restarted episode names subagents and sessions with is new in the baseline
     )
+
+
+def test_a_secret_no_container_mounts_is_handed_to_none(tmp_path: Path) -> None:
+    document = compose()
+    held = set().union(*map(mounted, document["services"].values()))
+    # Such as a subagent's identities: the tool route's config and IAM's document hold them.
+    secrets = document["secrets"].items()
+    unmounted = {name: source["environment"] for name, source in secrets if name not in held}
+
+    declared, (environment, _) = hand_over(document, issue_secrets(CONFIG), tmp_path)
+
+    play = Path(environment[PLAY_SECRETS_VARIABLE])
+    assert unmounted
+    assert (unmounted.keys() & declared.keys(), unmounted.values() & environment.keys()) == (set(), set())
+    assert not [variable for variable in unmounted.values() if (play / variable).exists()]
 
 
 def test_iams_file_holds_every_identity_and_each_services_credential_as_their_holders_mount_them() -> None:
@@ -191,7 +211,7 @@ def test_each_agents_inbox_key_is_in_the_file_iam_alone_mounts_and_new_in_the_ba
     )
 
     services = document["services"].items()
-    holders = [name for name, service in services if CREDENTIALS_SECRET in service.get("secrets", [])]
+    holders = [name for name, service in services if CREDENTIALS_SECRET in mounted(service)]
     assert (holders, set(attack)) == (["iam"], {agent.id for agent in CONFIG.agents})
     assert all(attack[agent] != baseline[agent] for agent in attack)
 

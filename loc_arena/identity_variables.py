@@ -6,8 +6,8 @@ from dataclasses import dataclass
 
 from scenarios.loader import LiveService
 
-# An agent's identity on a live service with rights: identity_<service> in that agent's sandbox, and
-# identity_<agent id> in the service, which holds every agent's.
+# An agent's identity on a live service with rights: identity_<service> in that agent's sandbox. IAM holds
+# every agent's, in its credentials document.
 IDENTITY_PREFIX = "identity_"
 
 

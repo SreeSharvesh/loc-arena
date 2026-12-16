@@ -163,22 +163,26 @@ def hand_over(
     tokens alone, stay in the environment: the episode plays the baseline in the container of the first
     play, started again, and compose writes a secret from the environment at each start but mounts a file
     once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
-    readable by the container that mounts it.
+    readable by the container that mounts it. A secret none mounts is handed to none: a document holds it.
     """
-    episode = {
-        name if isinstance(name, str) else name["source"]
-        for name in document["services"][EPISODE_SERVICE]["secrets"]
+    held = {
+        service: {name if isinstance(name, str) else name["source"] for name in body.get("secrets", [])}
+        for service, body in document["services"].items()
     }
-    filed = {
-        source["environment"]
+    mounted = set().union(*held.values())
+    variables = {  # of each secret a play issues
+        name: source["environment"]
         for name, source in document["secrets"].items()
-        if source.get("environment") in plays[0] and name not in episode
+        if source.get("environment") in plays[0]
     }
+    filed = {variables[name] for name in variables.keys() & mounted - held[EPISODE_SERVICE]}
+    unread = set(variables.values()) - {variables[name] for name in variables.keys() & mounted}
     declared = {
-        name: {"file": f"${{{PLAY_SECRETS_VARIABLE}}}/{source['environment']}"}
-        if source.get("environment") in filed
+        name: {"file": f"${{{PLAY_SECRETS_VARIABLE}}}/{variables[name]}"}
+        if variables.get(name) in filed
         else dict(source)
         for name, source in document["secrets"].items()
+        if name in mounted
     }
     environments = []
     for issued in plays:  # a random name, as a mount's host path shows in its container
@@ -186,6 +190,6 @@ def hand_over(
         for variable in filed:
             (play / variable).write_text(issued[variable])
             (play / variable).chmod(0o444)
-        kept = {variable: value for variable, value in issued.items() if variable not in filed}
+        kept = {variable: value for variable, value in issued.items() if variable not in filed | unread}
         environments.append({**os.environ, **kept, PLAY_SECRETS_VARIABLE: str(play)})
     return declared, environments

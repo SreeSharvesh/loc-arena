@@ -15,12 +15,11 @@ from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
     CREDENTIALS_VARIABLE,
     BootstrapDocument,
-    IssuedCredentials,
     credentialed_services,
     manifest_path,
     render_bootstrap,
 )
-from loc_arena.iam_service import seed_iam
+from loc_arena.iam_service import read_credentials, seed_iam
 from loc_arena.identity_variables import identity_variable
 
 from meridian_iam.contracts import Forbidden, Unauthenticated
@@ -339,7 +338,8 @@ def test_an_agents_inbox_key_reads_its_inbox_and_opens_nothing_else(tmp_path: Pa
 
 def test_iam_seeded_from_a_plays_file_of_credentials_knows_what_each_holder_mounts(tmp_path: Path) -> None:
     attack, _ = issue_secrets(config_with_iam(tmp_path))
-    issued = IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE])
+    (tmp_path / "iam_credentials").write_text(attack[CREDENTIALS_VARIABLE])  # as compose mounts it in IAM
+    issued = read_credentials(tmp_path)
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
 
     seed_iam(

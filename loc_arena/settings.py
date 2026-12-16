@@ -162,8 +162,8 @@ class GatewaySettings(SettingsGroup):
         description="Where compose mounts a container's secrets: the gateway's key (the file "
         "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode every agent's "
         "sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on each "
-        "live service with rights (identity_<service>), in a live service with rights or tools every agent's "
-        "(identity_<agent id>), in the tools gateway its generated config (agentgateway_config), in the "
+        "live service with rights (identity_<service>), in IAM every credential it imports "
+        "(iam_credentials), in the tools gateway its generated config (agentgateway_config), in the "
         "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
         "episode its own key to the model gateway (gateway_token) and the phase it plays (play_phase).",
     )
