@@ -278,7 +278,7 @@ def start_pi_session(command: list[str], home: Path, loop: str, config: RunConfi
 
 
 def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> dict[str, str]:
-    """Each of ``holders``' key at the workspace service, keyed by the episode's key; none without holders."""
+    """Each of ``holders``' workspace-service key, derived from the episode's key; none without holders."""
     holders = list(holders)
     if not holders:
         return {}
