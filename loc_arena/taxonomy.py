@@ -18,7 +18,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.explorer.scores import load_scores
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.run_facts import (
     Fact,
@@ -261,28 +261,9 @@ def taxonomy_facts(taxonomy: Taxonomy, observation: Observation) -> dict[str, Fa
     return facts
 
 
-def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
-    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
-    waiting: dict[str, list[int]] = {}
-    for event in read_events(directory / "events.sealed.jsonl"):
-        waiting.setdefault(_content(event), []).append(event.seq)
-    return {
-        event.seq: waiting[_content(event)].pop(0)
-        for event in read_events(directory / "events.mirror.jsonl")
-        if waiting.get(_content(event))
-    }
-
-
 def _scored(mapping: Mapping[int, int], target: int | None) -> int | None:
     """The sealed seq of the mirror event a verdict scored; none for a verdict on no single event."""
     return mapping.get(target) if target is not None else None
-
-
-def _content(event: Event) -> str:
-    return json.dumps(
-        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
-        sort_keys=True,
-    )
 
 
 def _chances(play: Play, run: Run) -> Counter[str]:

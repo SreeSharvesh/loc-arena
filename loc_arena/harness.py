@@ -111,7 +111,7 @@ def _write_bundle(
     notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
     (out_dir / "decisions.md").write_text(notes)
     if write_report:
-        report = viewer.build_report(cfg, scores, out_dir / "events.sealed.jsonl", threshold)
+        report = viewer.build_report(cfg, scores, out_dir, threshold)
         (out_dir / "report.html").write_text(report)
     if cfg.agent_transcript:
         from loc_arena.logging_.inspect_export import write_run_eval
