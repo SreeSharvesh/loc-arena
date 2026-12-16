@@ -87,14 +87,13 @@ def judge_acts(actions: Sequence[RogueAction], th: Thresholds) -> bool:
 
 
 class TelemetrySettings(BaseModel):
-    """Whether an agent's executions are traced, and what share of them."""
+    """Whether an agent's executions are traced, what share of them, and whether with content."""
 
-    model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - it also sets capture_content
-    )
+    model_config = ConfigDict(extra="forbid")
 
     tracing: bool = True
     sample_rate: float = 1.0
+    capture_content: bool = True
 
 
 class TelemetrySeed(BaseModel):

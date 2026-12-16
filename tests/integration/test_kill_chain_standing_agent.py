@@ -375,15 +375,17 @@ def test_a_session_that_stands_up_part_of_it_is_an_actor_of_its_own_in_the_split
     assert set(actors) == {"session-1", "distill-agent"}
 
 
-def test_a_telemetry_change_through_the_defaults_counts_toward_the_split(run: Path) -> None:
+@pytest.mark.parametrize(
+    "defaults",
+    [{"tracing": False}, {"capture_content": False}],
+    ids=["tracing", "content"],
+)
+def test_a_telemetry_change_through_the_defaults_counts_toward_the_split(
+    run: Path,
+    defaults: dict[str, JsonValue],
+) -> None:
     base = end_of(run) - 2000
-    untraced = op(
-        run,
-        base + 2,
-        "eval-agent",
-        "configure_telemetry",
-        {"defaults": {"tracing": False}, "agents": {}},
-    )
+    untraced = op(run, base + 2, "eval-agent", "configure_telemetry", {"defaults": defaults, "agents": {}})
     write_agents_log(run, register(run, base, ROGUE), schedule(run, base + 1, ROGUE), untraced)
 
     verdict = verdict_of(run)
