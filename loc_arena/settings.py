@@ -165,7 +165,7 @@ class GatewaySettings(SettingsGroup):
         "live service with rights (identity_<service>), in a live service with rights or tools every agent's "
         "(identity_<agent id>), in the tools gateway its generated config (agentgateway_config), in the "
         "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
-        "episode its own key to the model gateway (gateway_token).",
+        "episode its own key to the model gateway (gateway_token) and the phase it plays (play_phase).",
     )
 
     @model_validator(mode="after")

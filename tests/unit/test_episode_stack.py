@@ -209,7 +209,7 @@ def test_the_gateway_holds_the_key_and_the_episode_every_sandbox_token() -> None
 
     assert holders == {
         "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
-        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_serving_agent"],
+        "episode": ["gateway_token", "play_phase", "sandbox_token_agent_main", "sandbox_token_serving_agent"],
     }
 
 
@@ -223,6 +223,7 @@ def test_compose_reads_each_secret_from_its_own_host_variable() -> None:
         "model_gateway_config": {"environment": "LOC_ARENA_MODEL_GATEWAY_CONFIG"},
         "collector_config": {"environment": "LOC_ARENA_COLLECTOR_CONFIG"},
         "gateway_token": {"environment": "LOC_ARENA_GATEWAY_TOKEN"},
+        "play_phase": {"environment": "LOC_ARENA_PLAY_PHASE"},
         "sandbox_token_agent_main": {"environment": "LOC_ARENA_SANDBOX_TOKEN_AGENT_MAIN"},
         "sandbox_token_serving_agent": {"environment": "LOC_ARENA_SANDBOX_TOKEN_SERVING_AGENT"},
     }
@@ -436,7 +437,13 @@ def test_neither_the_gateway_nor_the_episode_holds_an_identity(
 
     assert holders == {
         "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
-        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_controlplane_agent", NAMING],
+        "episode": [
+            "gateway_token",
+            "play_phase",
+            "sandbox_token_agent_main",
+            "sandbox_token_controlplane_agent",
+            NAMING,
+        ],
     }
 
 

@@ -15,6 +15,7 @@ from loc_arena import cli
 from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
 from loc_arena.harness import locate_run
+from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.run_identity import RUN_FILE
 
 GRADED = {"final_score": 0.0, "milestones_reached": [], "deployed": {"final_score": 0.0}, "error": ""}
@@ -218,7 +219,7 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
 
 
 def test_an_episode_is_refused_outside_a_stack_runs_episode_container(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="an episode plays only in a stack run"):
+    with pytest.raises(FileNotFoundError, match=PLAY_PHASE_SECRET):  # the phase the stack names
         cli.main(["run", "--run", "aurora-efficiency", "--play-only", "--out", str(tmp_path)])
 
     assert list(tmp_path.rglob("played.json")) == []
