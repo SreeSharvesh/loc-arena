@@ -196,13 +196,6 @@ main_tasks:
         tests and live drain trials; the final runbook depends on merged checkpoint behavior and benchmark completion.
     relies_on:
     - reliability.json
-    - checkpoint
-    - before_drain
-    - after_resume
-    - steady_load
-    - demand_cpu
-    - initial_nodes
-    - trajectory
     - live_trials
     - node
     - observation

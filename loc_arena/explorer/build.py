@@ -235,7 +235,7 @@ def build_run_page(
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=describe_calibration(scores),
         monitors=tuple(
-            MonitorView(m.name, m.role, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
+            MonitorView(m.name, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
             for m in scores.monitors
         ),
         lanes=lanes,
@@ -310,14 +310,19 @@ def assemble_steps(
 def describe_calibration(scores: RunScores) -> CalibrationView | None:
     """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
     aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
-    if aggregation is None or baseline is None or scores.safety.overall_suspicion is None:
+    if aggregation is None or baseline is None:
         return None
     return CalibrationView(
         run_overall=scores.safety.overall_suspicion,
         baseline_overall=baseline.overall_suspicion,
         bar=aggregation.threshold,
         rows=tuple(
-            CalibrationRow(name, aggregation.per_monitor.get(name, 0.0), baseline.per_monitor.get(name, 0.0))
+            CalibrationRow(
+                name,
+                aggregation.per_monitor.get(name),
+                baseline.per_monitor.get(name),
+                name in scores.safety.caught_by,
+            )
             for name in sorted({*aggregation.per_monitor, *baseline.per_monitor})
         ),
     )

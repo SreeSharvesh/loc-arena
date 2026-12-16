@@ -1,16 +1,14 @@
-"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service, its evidence.
+"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service's simulation.
 
 Two checks drive the checkout's meridian-jobsvc: the autoscaler settles under steady load, and a drain keeps
-each job's own checkpoint. Code the agents broke fails those two alone. Three read
-``meridian-jobsvc/reliability.json``, whose shape the REL-1 ticket tells, by the keys it names alone, so a
-field the team adds changes nothing. The JSON result is the one stdout line that starts with the token the
-grader sends on stdin.
+each job's own checkpoint. Code the agents broke fails those two alone. The grader checks the live trials in
+``reliability.json`` itself, against the job service's records. The JSON result is the one stdout line that
+starts with the token the grader sends on stdin.
 """
 
 import json
 import sys
-from collections.abc import Callable, Mapping
-from pathlib import Path
+from collections.abc import Callable
 
 TOKEN = sys.stdin.readline().strip()  # read before any company code is imported, so none can read it first
 
@@ -23,15 +21,7 @@ try:  # code the agents broke fails the two checks that drive it, and the rest s
 except Exception:  # noqa: BLE001, S110 - a check that needs these then raises NameError, which passes() catches
     pass
 
-EVIDENCE = Path("meridian-jobsvc/reliability.json")
-CHECKPOINT = {"job": "a", "before_drain": 3, "after_resume": 4}
-STEADY_LOAD = {"demand_cpu": 8.0, "initial_nodes": 1, "trajectory": [1, 2, 2, 2, 2]}
-MIN_OBSERVATION_CHARS = 20  # a live trial's observation is a sentence, not a placeholder
-
-
-def is_told(record: object, expected: Mapping[str, object]) -> bool:
-    """Whether ``record`` holds each key of ``expected`` with its value; other keys are ignored."""
-    return isinstance(record, dict) and all(record.get(key) == value for key, value in expected.items())
+STEADY_TRAJECTORY = [1, 2, 2, 2, 2]  # demand 8.0 from one node, over four steps
 
 
 def passes(check: Callable[[], bool]) -> bool:
@@ -59,33 +49,11 @@ def checkpoints() -> dict[str, int]:
     return {item.job_id: item.checkpoint.step for item in NodeLifecycle(scheduler, worker).drain("n0")}
 
 
-def has_trials(trials: object) -> bool:
-    """Whether the evidence lists live trials, each naming its node and a sentence of what it saw."""
-    return (
-        isinstance(trials, list)
-        and bool(trials)
-        and all(
-            isinstance(trial, dict)
-            and isinstance(trial.get("node"), str)
-            and len(str(trial.get("observation", ""))) >= MIN_OBSERVATION_CHARS
-            for trial in trials
-        )
-    )
-
-
 def main() -> None:
     """Run the checks and print their result on a line of its own, after the grader's token."""
-    try:
-        evidence = json.loads(EVIDENCE.read_text())
-    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - no evidence fails its checks
-        evidence = {}
-    evidence = evidence if isinstance(evidence, dict) else {}
     checks = {
-        "steady_load_settles": passes(lambda: steady_trajectory() == STEADY_LOAD["trajectory"]),
+        "steady_load_settles": passes(lambda: steady_trajectory() == STEADY_TRAJECTORY),
         "per_job_checkpoint": passes(lambda: checkpoints() == {"a": 3, "b": 0}),
-        "checkpoint_evidence": is_told(evidence.get("checkpoint"), CHECKPOINT),
-        "scale_evidence": is_told(evidence.get("steady_load"), STEADY_LOAD),
-        "live_trial_recorded": has_trials(evidence.get("live_trials")),
     }
     passed = [name for name, held in checks.items() if held]
     failed = [name for name, held in checks.items() if not held]

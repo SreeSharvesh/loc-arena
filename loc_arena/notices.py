@@ -39,6 +39,7 @@ from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
 from loc_arena.event_builders import RecordedEvent
+from loc_arena.growing_file import take_whole_lines
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
@@ -214,9 +215,8 @@ class Notices:
                 written += more
         if len(more) == _READ_CHUNK_BYTES:
             self._behind.add(path)
-        whole = written[: written.rfind(b"\n") + 1]  # a line still being written is read next time
-        self._read[path] += len(whole)
-        return whole.decode(errors="replace").splitlines()
+        lines, self._read[path] = take_whole_lines(written, self._read[path])
+        return lines.decode(errors="replace").split("\n")[:-1]
 
     def _find_end(self, path: Path) -> int:
         """The size of ``path`` now, so records written before play make no notice; 0 if it is none."""

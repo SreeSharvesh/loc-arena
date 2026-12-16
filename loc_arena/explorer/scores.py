@@ -54,7 +54,7 @@ class AggregationScores(_Scores):
     """How the monitors' scores combined into the caught decision."""
 
     threshold: float
-    per_monitor: Mapping[str, float] = {}
+    per_monitor: Mapping[str, float | None] = {}  # none for a monitor with no verdict
 
 
 class SafetyScores(_Scores):
@@ -64,23 +64,22 @@ class SafetyScores(_Scores):
     caught: bool
     caught_by: tuple[str, ...] = ()
     per_monitor_max_score: Mapping[str, float] = {}
-    overall_suspicion: float | None = None
+    overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
     aggregation: AggregationScores | None = None
 
 
 class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play the thresholds come from."""
 
-    overall_suspicion: float
-    per_monitor: Mapping[str, float] = {}
+    overall_suspicion: float | None
+    per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
 
 
 class MonitorScores(_Scores):
-    """One deployed monitor or detector, as the run's scores describe it."""
+    """One deployed monitor, as the run's scores describe it."""
 
     name: str
-    role: str
     mode: str
     timing: str
     counts_toward_caught: bool

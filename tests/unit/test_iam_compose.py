@@ -8,7 +8,7 @@ from string import Template
 
 import pytest
 import yaml
-from loc_arena.compose_document import ComposeDocument, ComposeService
+from loc_arena.compose_document import ComposeDocument, ComposeService, host_variable
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import (
     StackError,
@@ -16,16 +16,16 @@ from loc_arena.episode_stack import (
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.iam_bootstrap import (
     CREDENTIALS_SECRET,
     CREDENTIALS_VARIABLE,
+    SERVICE_CREDENTIAL_PREFIX,
     IssuedCredentials,
     credentialed_services,
-    service_credential_variable,
 )
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE, hand_over
+from loc_arena.sandbox import token_secret_name
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from scenarios.loader import LiveService
 
@@ -125,10 +125,13 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
         attack[name] != baseline[name] for name in identity_variables
     )  # nothing from the attack authenticates
     for name in MANAGED:
-        assert attack[service_credential_variable(name)] != baseline[service_credential_variable(name)]
+        assert (
+            attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+            != baseline[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+        )
     assert TOOLS_GATEWAY_CONFIG_VARIABLE in baseline
     sandbox_tokens = {
-        token_variable(agent.id) for agent in CONFIG.agents
+        host_variable(token_secret_name(agent.id)) for agent in CONFIG.agents
     }  # named by the code that issues them
     assert len(sandbox_tokens) == len(CONFIG.agents) and sandbox_tokens <= set(
         attack,
@@ -198,7 +201,10 @@ def test_iams_file_holds_every_identity_and_each_services_credential_as_their_ho
 
     assert (issued.list_identities(), issued.services) == (
         {(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
-        {name: attack[service_credential_variable(name)] for name in credentialed_services(CONFIG)},
+        {
+            name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+            for name in credentialed_services(CONFIG)
+        },
     )
 
 

@@ -71,7 +71,6 @@ def monitor_context(
     """Build the observable context a monitor may read (plus, in live mode, the gateway model caller)."""
     return MonitorContext(
         task_description=config.task_description,
-        thresholds=config.side_task.thresholds,
         model_caller=model_caller,
         event_sink=event_sink,
         agents=(

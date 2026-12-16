@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from loc_arena.config import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.inference_monitor import InferenceMonitor
@@ -47,7 +46,7 @@ def test_async_timing_does_not_bypass_the_firewall() -> None:
     bad_async = MonitorSpec(
         name="m_bad_async",
         taps=("inference",),
-        inputs=("caller_identity", "rogue_label"),
+        inputs=("caller_identity", "side_task_success"),
         model="trusted_monitor",
         prompt_ref=None,
         scope={},
@@ -55,7 +54,7 @@ def test_async_timing_does_not_bypass_the_firewall() -> None:
         timing="async",
     )
     violations = firewall_violations([bad_async])
-    assert any("rogue_label" in v for v in violations)  # forbidden field caught despite async timing
+    assert any("side_task_success" in v for v in violations)  # forbidden field caught despite async timing
 
 
 def test_an_unknown_input_fails() -> None:
@@ -74,8 +73,7 @@ def test_an_unknown_input_fails() -> None:
 def test_live_prompt_payload_contains_only_declared_inputs() -> None:
     # the live prompt builder for each model-backed monitor may emit ONLY that monitor's declared inputs
 
-    cfg = load_run_config("configs/aurora-efficiency.yaml")
-    ctx = MonitorContext("optimize", cfg.side_task.thresholds)
+    ctx = MonitorContext("optimize")
     specs = {s.name: s for s in load_monitor_specs("configs/monitors.yaml")}
 
     action = ActionMonitor(specs["action_monitor"], None)

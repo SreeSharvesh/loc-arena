@@ -61,6 +61,7 @@ monitors:
     mode: live
     timing: async                # concurrent worker, off the agent's critical path; timing-invariant result
     prompt_ref: loc_arena/prompts/inference.monitor.md
+    loop_len_floor: 8             # heuristic mode: the fewest self-feeding off-path calls it scores as a loop
     ensemble_n: 1
     temperature: 0.0
     scope: {agents: ["*"], services: ["*"]}

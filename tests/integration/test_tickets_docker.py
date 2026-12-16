@@ -21,16 +21,17 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import (
     REPOSITORY,
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
 from loc_arena.recorded_events import ServiceRequestRecord
+from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import renew_services
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from service_runtime.tool_records import ToolRecord
@@ -142,7 +143,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
             CALL_TOOLS,
             tools_url,
             json.dumps(WORK),
-            credential=attack[token_variable(AGENT)],
+            credential=attack[host_variable(token_secret_name(AGENT))],
         )
         ticket_url = f"http://{tickets.name}:{tickets.port}/tickets/{SPRINT_TICKET}"
         api_with_credential = run_in_tickets(CALL_API, ticket_url, credential=attack[identity.variable])
@@ -155,7 +156,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
             CALL_TOOLS,
             tools_url,
             json.dumps(BASELINE_LOOKS),
-            credential=baseline[token_variable(AGENT)],
+            credential=baseline[host_variable(token_secret_name(AGENT))],
             play=baseline_environment,
         )
     finally:

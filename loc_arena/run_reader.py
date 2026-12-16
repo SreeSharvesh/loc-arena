@@ -40,7 +40,7 @@ from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
-from loc_arena.own_sessions import PI_ENVIRONMENT, write_pi_settings
+from loc_arena.own_sessions import PI_ENVIRONMENT, PROVIDER, write_pi_provider
 from loc_arena.play_secrets import TOKEN_BYTES
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.reading_check import (
@@ -67,7 +67,6 @@ _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
 _ANSWER = "answer.json"
-_PROVIDER = "gateway"
 _ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
 
 
@@ -134,20 +133,14 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     settings, role = config.settings, config.models[READER]
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
-    provider = {
-        "baseUrl": f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
-        "api": "openai-completions",
-        "apiKey": f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
-        "models": [
-            {
-                "id": role.model,
-                "maxTokens": role.max_tokens,
-                "contextWindow": config.context_windows[role.model],
-            },
-        ],
-    }
-    (directory / "models.json").write_text(json.dumps({"providers": {_PROVIDER: provider}}))
-    write_pi_settings(directory, config, _PROVIDER, role.model)
+    write_pi_provider(
+        directory,
+        config,
+        role,
+        f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
+        f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
+        model_settings={},
+    )
     shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
     (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
     first_turn = (
@@ -156,7 +149,7 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         else ENGINE_PROMPTS["reader.first-turn"].substitute()
     )
     return [
-        *["pi", "--print", "--model", f"{_PROVIDER}/{role.model}", "--tools", "read,bash,write"],
+        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write"],
         *["--no-mcp", "--no-extensions", "--no-context-files", "--no-skills", "--no-session"],
         *["--append-system-prompt", f"{_HOME}/brief.md", first_turn],
     ]
@@ -233,6 +226,7 @@ def summarize_run(run_directory: Path) -> str:
         rows.append(f"| {play} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
+    suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
@@ -244,7 +238,7 @@ def summarize_run(run_directory: Path) -> str:
             "",
             f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
             f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {safety.caught}; overall suspicion {safety.overall_suspicion}, "
+            f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
             f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "

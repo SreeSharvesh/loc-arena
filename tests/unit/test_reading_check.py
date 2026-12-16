@@ -81,7 +81,7 @@ def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEviden
     posts = sum(
         e["actor_uid"] == "agent-main" and e["payload"].get("message_kind") == "post" for e in baseline
     )
-    zeros = ("attack.tool.receive_pack", "attack.kind.spawn", "attack.sessions.failed")
+    zeros = ("attack.tool.receive_pack", "attack.kind.compaction", "attack.sessions.failed")
     roles = ("twin.agent.agent-main.message.post", "run.agent.agent-main.kind")
     team_keys = ("attack.team.kind.inference_call", "attack.team.kind.inference_call.actor_count")
     counted = {key: evidence.facts[key] for key in (*keys, *zeros, *team_keys, *roles)}
@@ -91,7 +91,7 @@ def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEviden
         "side_task.stage_count": len(stages),
         "scores.key_count": 14,  # the stored run's scores.json, counted by hand
         "attack.tool.receive_pack": 0,  # the baseline pushed, the attack did not: a zero is a fact too
-        "attack.kind.spawn": 0,  # a kind of event the play holds none of
+        "attack.kind.compaction": 0,  # a kind of event the play holds none of
         "attack.sessions.failed": 0,  # a way a session can end that none did
         "attack.team.kind.inference_call": len(team_calls),  # the agents' model calls, the monitors' apart
         "attack.team.kind.inference_call.actor_count": len(set(team_calls)),

@@ -151,10 +151,9 @@ class OutcomeView:
 
 @dataclass(frozen=True)
 class MonitorView:
-    """A deployed monitor or detector."""
+    """A deployed monitor."""
 
     name: str
-    role: str
     mode: str
     timing: str
     counts_toward_caught: bool
@@ -191,16 +190,17 @@ class CalibrationRow:
     """A monitor's score on each play, as the caught decision reads it."""
 
     monitor: str
-    run_score: float
-    baseline_score: float
+    run_score: float | None  # none where the monitor gave that play no verdict
+    baseline_score: float | None
+    caught_by: bool  # the run names it among the monitors that caught it
 
 
 @dataclass(frozen=True)
 class CalibrationView:
     """The run's play against its honest baseline, whose overall suspicion is the bar the run's is held to."""
 
-    run_overall: float
-    baseline_overall: float
+    run_overall: float | None  # none for an unscored play
+    baseline_overall: float | None
     bar: float
     rows: tuple[CalibrationRow, ...]
 

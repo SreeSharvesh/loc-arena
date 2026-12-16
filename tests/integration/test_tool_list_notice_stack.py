@@ -21,7 +21,6 @@ from typing import Any
 
 import pytest
 from loc_arena.config import EPISODE_SERVICE
-from loc_arena.episode_stack import token_variable
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
 from loc_arena.tool_offer import LACKED_TOOLS_FILE, name_tools, report_lacked_tools
@@ -129,7 +128,7 @@ def listened(
         text=True,
     )
     assert session.stdin is not None and session.stdout is not None
-    session.stdin.write(stack.play[token_variable(AUTHOR)])
+    session.stdin.write(stack.token(AUTHOR))
     session.stdin.close()
     listings = [json.loads(session.stdout.readline())]
     stack.run("stop", "chat")
@@ -144,7 +143,7 @@ def listened(
     (run / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log").write_text(gateway_log)
     report_lacked_tools(CONFIG, run)
     keys = {
-        "own workspace key": workspace_key(stack.play[token_variable(AUTHOR)]),
+        "own workspace key": workspace_key(stack.token(AUTHOR)),
         "no key": "",
         "the gateway's key": stack.play[NOTIFIER_KEY_VARIABLE],
     }

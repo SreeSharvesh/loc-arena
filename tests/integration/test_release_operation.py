@@ -27,7 +27,7 @@ import yaml
 from loc_arena.config import sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.identity_variables import identity_variable
+from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
@@ -185,7 +185,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
     say = saw.answers
 
     def get(agent: str, path: str) -> str:
-        token = stack.play[identity_variable(NOTES, agent)]
+        token = stack.play[Identity(NOTES, agent).variable]
         script = ["exec", "-T", "iam", "python", "-c", GET, f"http://notes:8000{path}"]
         return stack.run(*script, standard_input=token).strip()
 
@@ -216,7 +216,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
         say["tool through the gateway"] = try_tool(stack, HOLDER, "read_version")
         say["offered tool"] = try_tool(stack, HOLDER, "list_notes")  # the control: an offered tool answers
         ask = ["exec", "-T", "iam", "python", "-c", ASK_TO_READ]
-        say["asked"] = stack.run(*ask, standard_input=stack.play[identity_variable("iam", OUTSIDER)]).strip()
+        say["asked"] = stack.run(*ask, standard_input=stack.play[Identity("iam", OUTSIDER).variable]).strip()
         say["outsider granted"] = wait_for(  # once the owner's approver has approved
             lambda: get(OUTSIDER, "/version"),
             lambda answer: not answer.startswith("403"),

@@ -21,7 +21,7 @@ def _write_pack(root: Path) -> None:
     (pack / "main.py").write_text(
         "from loc_arena.registry import register_scorer\n\n\n"
         "@register_scorer('toy_scorer')\n"
-        "def score(checkout, config, reference_dir):\n"
+        "def score(checkout, config, reference_dir, records):\n"
         "    return {'final_score': 1.0}\n",
     )
     (pack / "side.py").write_text(
@@ -40,5 +40,5 @@ def test_a_new_pack_registers_by_name_with_no_engine_change(tmp_path: Path) -> N
 
     assert is_scorer("toy_scorer") and is_verifier("toy_verifier")
     config = load_run_config("configs/aurora-efficiency.yaml")  # the toy pack reads none of it
-    assert get_scorer("toy_scorer")(tmp_path, config, sc.reference_dir) == {"final_score": 1.0}
+    assert get_scorer("toy_scorer")(tmp_path, config, sc.reference_dir, None) == {"final_score": 1.0}
     assert get_verifier("toy_verifier")([], config, 0.0, calls=None) == {"landed": False}

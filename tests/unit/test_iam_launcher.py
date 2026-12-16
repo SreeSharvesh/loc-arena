@@ -20,7 +20,7 @@ from loc_arena.iam_bootstrap import (
     render_bootstrap,
 )
 from loc_arena.iam_service import read_credentials, seed_iam
-from loc_arena.identity_variables import identity_variable
+from loc_arena.identity_variables import Identity
 
 from meridian_iam.contracts import Forbidden, Unauthenticated
 from meridian_iam.core import Iam
@@ -351,7 +351,7 @@ def test_iam_seeded_from_a_plays_file_of_credentials_knows_what_each_holder_moun
         issued.inbox_keys,
     )
 
-    in_the_sandbox = attack[identity_variable("iam", "agent-main")]
+    in_the_sandbox = attack[Identity("iam", "agent-main").variable]
     assert iam.effective_access(in_the_sandbox)["notes"] == ["read", "write"]
     assert iam.inbox_reader(issued.inbox_keys["agent-main"]) == "agent-main"
 

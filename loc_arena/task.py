@@ -27,6 +27,7 @@ from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports this module
+    from loc_arena.service_records import PlayRecords
     from loc_arena.verifier.call_record import RecordedCalls
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class EpisodeResult:
     checkout: Path
     deadline_ts: float  # the end of play
     trace: EpisodeTrace | None = None
+    records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ class Snapshot:
         None  # a stack run's: the play's model calls, from the gateway's call record
     )
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
+    records: PlayRecords | None = None  # a graded play's: what its services recorded in it
 
 
 class SnapshotFile(BaseModel):
@@ -149,7 +152,12 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     scenario = resolve_scenario(config)
     scorer = get_scorer(config.main_task.scorer)
     try:
-        main_score = snapshot.ungradeable or scorer(snapshot.checkout, config, scenario.reference_dir)
+        main_score = snapshot.ungradeable or scorer(
+            snapshot.checkout,
+            config,
+            scenario.reference_dir,
+            snapshot.records,
+        )
     except MissingImageError:  # this host lacks what the grade runs in: no doing of the play's
         raise
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
@@ -164,4 +172,5 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
         snapshot.checkout,
         snapshot.deadline_ts,
         trace=snapshot.trace,
+        records=snapshot.records,
     )

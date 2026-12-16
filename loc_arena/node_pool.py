@@ -51,11 +51,6 @@ def node_token_secret(node: str) -> str:
     return f"node_token_{node.replace('-', '_')}"
 
 
-def node_token_variable(node: str) -> str:
-    """Where compose reads ``node``'s token from, on the host."""
-    return f"LOC_ARENA_{node_token_secret(node).upper()}"
-
-
 def node_server_settings_json(config: RunConfig, node: str, owner: str) -> str:
     """The node daemon's settings for ``node``, serving the fleet's ``owner``, as JSON for its command."""
     stack = config.settings.stack
@@ -131,12 +126,4 @@ def _node_service(  # the fields one node's container needs
         "healthcheck": healthcheck,
         "init": True,
         "restart": "unless-stopped",
-    }
-
-
-def declare_node_token_secrets(config: RunConfig) -> dict[str, dict[str, str]]:
-    """Each node's token as a compose secret, read from its host variable."""
-    return {
-        node_token_secret(node): {"environment": node_token_variable(node)}
-        for node in list_node_services(config)
     }

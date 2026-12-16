@@ -102,7 +102,8 @@ request for more. The service keeps no identity and no rights of its own.
   caller, its operation, its arguments and, for `start_run`, the run it started (`outcome`), and **each tool
   call** one line of its tool-call record (`service_runtime/tool_records.py`), with its result. After play,
   `loc_arena/recorded_events.py` reads each line as what it names: a refused call or request becomes a blocked
-  `action`, a change an `action`, and an answered read nothing.
+  `action`, a change an `action`, and an answered read nothing. The model-selection scorer reads the runs
+  started and reported in the play from these lines.
 - **Its log.** Each request its registry refuses and each it fails on is a record of its log, in the trace
   of the request ([the telemetry](telemetry-service.md#what-reports)).
 

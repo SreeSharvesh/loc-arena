@@ -27,19 +27,20 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import (
     REPOSITORY,
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
 from loc_arena.logging_.events import read_events
 from loc_arena.node_pool import NODE_WORKSPACE
 from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
@@ -188,7 +189,7 @@ class Stack:
     def tool(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """serving-agent's call of ``tool`` through the tools gateway, with its sandbox token."""
         url = f"http://{TOOLS_GATEWAY_SERVICE}:{CONFIG.settings.stack.tools_gateway_port}{MCP_PATH}"
-        token = self.play[token_variable(OWNER)]
+        token = self.play[host_variable(token_secret_name(OWNER))]
         output = self.run(
             "exec",
             "-T",
