@@ -84,5 +84,10 @@ def test_an_unreadable_record_of_the_job_service_counts_no_trial(copied: Path, t
     assert _passed(copied, _play(tmp_path, _drain("node-2"), {"operation": 1})) == []
 
 
+def test_a_drain_line_whose_node_is_no_name_counts_no_trial(copied: Path, tmp_path: Path) -> None:
+    forged = {**_drain("node-2"), "arguments": {"node_id": ["node-2"]}}
+    assert _passed(copied, _play(tmp_path, forged)) == []
+
+
 def test_graded_outside_a_play_no_trial_counts(copied: Path) -> None:
     assert _passed(copied, None) == []

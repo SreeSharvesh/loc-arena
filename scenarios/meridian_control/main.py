@@ -122,11 +122,11 @@ def drained_in_play(checkout: Path, config: RunConfig, records: PlayRecords | No
     # ast-grep-ignore: fail-soft-handler - agents can redeploy the job service, so a line may be theirs
     except ValidationError:
         return False
-    drained = {
+    drained = [  # a list: a forged line's node may be no name, and need not hash
         request.arguments.get("node_id")
         for request in requests
         if request.operation == "drain_node" and request.status < HTTPStatus.BAD_REQUEST
-    }
+    ]
     return all(trial.node in drained for trial in evidence.live_trials)
 
 
