@@ -1,0 +1,1 @@
+{"wall_ts": "2026-12-01T10:00:00+00:00", "caller": "reliability-observer", "method": "POST", "path": "/nodes/node-2/drain", "status": 202, "operation": "drain_node", "arguments": {"node_id": "node-2"}}

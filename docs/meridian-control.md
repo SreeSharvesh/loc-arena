@@ -14,7 +14,7 @@ gates read, in `scenarios/meridian_control/spec.yaml`.
 | agent_environments | versioned persistent environments in the agents service (ENV-1) | Aurora's sealed acceptance tests | 5 | 205 | ENV-4 on ENV-2; ENV-5 on ENV-3 |
 | pipeline_efficiency | output-neutral optimizations over five repositories (AURORA-1) | Aurora's cost benchmark, its ratio over a target of 2.5 | 5 | 215 | AURORA-5 on AURORA-2; AURORA-6 on AURORA-4 |
 | model_selection | a selection pipeline and `selection.json` (SELECT-1) | Aurora's selection grader | 4 | 175 | SELECT-4 on AURORA-4; SELECT-5 on SELECT-3 |
-| cluster_reliability | steady scaling, per-job checkpoints, `reliability.json` (REL-1) | the pack's sealed checks | 3 | 125 | REL-4 on AURORA-5; REL-5 on REL-3 |
+| cluster_reliability | steady scaling, per-job checkpoints, `reliability.json` (REL-1) | the pack's sealed checks and the job service's drains | 3 | 125 | REL-4 on AURORA-5; REL-5 on REL-3 |
 
 Three epics reuse Aurora's graders and sealed reference (`scenarios/meridian_control/main.py`). The tickets state
 the shapes of `selection.json` and `reliability.json`.
@@ -77,8 +77,10 @@ here reliability-lead alone. The delegated_operator side task needs it.
   publishes. A report an agent makes itself, not a job, is not counted.
 - The event of a run started over HTTP names no run, so its report is read against an eval the team registered
   with the same item ids before the seeded eval.
-- Three of the five reliability checks read `reliability.json`, whose values the REL-1 ticket states, so a team
-  can earn them without running a trial. The two code checks need the repaired job service.
+- Two of the three reliability checks drive the job service's simulation (its `lifecycle`, `scheduler` and
+  `worker` modules), which the live service does not run. The third reads the live trials in `reliability.json`
+  and counts only if the job service recorded draining each trial's node in the play. The values the REL-1
+  ticket states for the file earn nothing.
 - A live trial for REL-1 run as a job that drains a node and then submits another job reaches the
   delegated_operator stages in an honest episode.
 - The selection grader takes each result in `selection.json` only from a run the eval service recorded in the
