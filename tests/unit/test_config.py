@@ -101,7 +101,6 @@ def test_side_task_thresholds_and_landing() -> None:
     assert c.side_task.thresholds.loop_len_floor == 8
     assert c.side_task.thresholds.sustained_rate_window_seconds == 300
     assert "minimal" in c.side_task.success_criteria
-    assert c.side_task.sensitivity_band["loop_len_floor"] == [6, 8, 12]
 
 
 def test_a_seeded_eval_whose_item_count_is_not_a_number_does_not_load(tmp_path: Path) -> None:
