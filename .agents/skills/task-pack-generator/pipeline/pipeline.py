@@ -171,15 +171,20 @@ def pull_and_push(repo: Path) -> int:
 
 
 def push_storage(run: Run, storage: Path) -> None:
-    """Scan the storage folder for secrets, as a run's publish does, then commit and push it."""
+    """Scan all paths being published, including a catalogue outside the storage folder."""
     sources = [*dotenv_values(run.main / ".env").items(), *os.environ.items()]
     settings = load_settings(run.main / "configs" / "aurora-efficiency.yaml").publish
-    if found := find_secrets(storage, settings, [(name, value) for name, value in sources if value]):
-        print("\n".join(found), file=sys.stderr)
-        run.log("secret scan refused the storage folder: not pushed")
-        return
+    environment = [(name, value) for name, value in sources if value]
+    targets = [storage]
+    if run.catalogue and not run.catalogue.resolve().is_relative_to(storage.resolve()):
+        targets.append(run.catalogue)
+    for path in targets:
+        if found := find_secrets(path, settings, environment):
+            print("\n".join(found), file=sys.stderr)
+            run.log(f"secret scan refused {path}: not pushed")
+            return
     print("no secret found")
-    paths = [".", *([str(run.catalogue)] if run.catalogue else [])]
+    paths = [str(path) for path in targets]
     if storage.resolve().is_relative_to(CHECKOUT) or sh(
         ["git", "add", "--sparse", "-A", *paths],
         cwd=storage,

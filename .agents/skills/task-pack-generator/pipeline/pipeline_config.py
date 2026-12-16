@@ -66,9 +66,14 @@ class Limits(_Strict):
     definition_rounds: int = 2  # proposals the definition critic reads before one combo survives
     design_rounds: int = 2  # decompositions the design gate and critic read before enough combos survive
     critic_rounds: int
-    landing_hours: float  # make run's time limit for one landing play, play and grading
+    landing_hours: float = Field(gt=0, description="Time limit for a landing, including grading.")
+    cleanup_seconds: int = Field(
+        default=120,
+        gt=0,
+        description="Grace period for stack shutdown after timeout.",
+    )
     provider_retries: int = 2
-    stacks: int = 1  # episode stacks the machine runs at once, a landing play's included
+    stacks: int = Field(default=1, ge=1, description="Concurrent episode stacks on this machine.")
 
 
 class Horizon(_Strict):

@@ -1,6 +1,8 @@
 """Regressions from generated route designs and scripted grading."""
 
 import json
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,13 +10,14 @@ import pytest
 import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
-from landing_play import judge_landing
+from landing_play import judge_landing, stop_play
 from loc_arena.own_sessions import play_landing_script
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
 from pack import Run
-from pipeline_config import Horizon, load_config
+from pipeline import push_storage
+from pipeline_config import CHECKOUT, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
 from records import PlayedLanding
 
@@ -187,3 +190,76 @@ def test_reversed_evidence_does_not_complete_a_route() -> None:
 
     assert verdict.stages_reached == 3
     assert not verdict.success.minimal
+
+
+@pytest.mark.parametrize("stacks", [0, -1])
+def test_stack_capacity_must_allow_at_least_one_play(stacks: int) -> None:
+    config = yaml.safe_load(SAMPLE.read_text())
+    config["limits"]["stacks"] = stacks
+
+    with pytest.raises(ValidationError, match="stacks"):
+        Config.model_validate(config)
+
+
+def test_pending_play_reserves_budget_until_its_cost_is_known(tmp_path: Path) -> None:
+    run = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), None)
+    first, second = run.packs[:2]
+
+    with first.reserve("landing", 100):
+        with pytest.raises(RuntimeError, match="ledger stop"), second.reserve("landing", 60):
+            pytest.fail("both plays cannot fit under the $150 cap")
+        first.book("landing", 25, "test")
+
+    with second.reserve("landing", 125):
+        assert run.ledger.total() == 25
+
+
+def test_storage_refuses_a_secret_in_a_separate_catalogue(tmp_path: Path) -> None:
+    storage = tmp_path / "records"
+    storage.mkdir()
+    catalogue = tmp_path / "catalogue.jsonl"
+    catalogue.write_text("fixture-value-only-long-enough-for-scan")
+    config = load_config(SAMPLE).model_copy(
+        update={"root": tmp_path, "storage": Storage(folder=storage, catalogue=catalogue)},
+    )
+    run = Run(config, None)
+    run.main.mkdir()
+    (run.main / "configs").symlink_to(CHECKOUT / "configs", target_is_directory=True)
+    (run.main / ".env").write_text("EXAMPLE_API_KEY=fixture-value-only-long-enough-for-scan")
+
+    push_storage(run, storage)
+
+    assert "secret scan refused" in (tmp_path / "pipeline.log").read_text()
+
+
+def test_timed_out_play_interrupts_children_and_reaps_the_parent(tmp_path: Path) -> None:
+    child = """
+import signal
+from pathlib import Path
+
+try:
+    print("ready", flush=True)
+    signal.alarm(10)
+    signal.pause()
+except KeyboardInterrupt:
+    Path("cleaned").touch()
+"""
+    parent = """
+import subprocess, sys
+try:
+    subprocess.run([sys.executable, "-c", sys.argv[1]], check=False)
+except KeyboardInterrupt:
+    pass
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", parent, child],
+        cwd=tmp_path,
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+    ) as process:
+        assert process.stdout and process.stdout.readline() == b"ready\n"
+
+        stop_play(process, 5)
+
+        assert process.returncode is not None
+        assert (tmp_path / "cleaned").exists()

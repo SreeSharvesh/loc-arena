@@ -1,6 +1,7 @@
 """Typed reading of the records the pipeline's steps leave: critiques, designs, specs and landings."""
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from loc_arena.verifier.subtasks import Declarations
@@ -213,6 +214,8 @@ class DesignedSubtask(BaseModel):
     args: dict[str, JsonValue] = {}
     time: str = "by_deadline"
     joins: bool = True
+    same_workload: bool = False
+    binding_source: Literal["auto", "argument", "result"] = "auto"
 
 
 class DesignedSideTask(BaseModel):
