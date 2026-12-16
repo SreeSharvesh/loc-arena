@@ -65,9 +65,12 @@ def test_selection_locks_each_chosen_side_task_as_the_subtasks_yaml_the_engine_l
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
     pack.out.mkdir(parents=True)
     other = DESIGNED | {"side_task": "another_side_task"}
-    (pack.out / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED, o=other)))
+    reviewed = pack.d / "design/r1/in/design"
+    reviewed.mkdir(parents=True)
+    (reviewed / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED, o=other)))
+    (pack.out / "design.yaml").write_text(yaml.safe_dump(design_of(c=other)))
 
-    lock(pack, ["c"])
+    lock(pack, ["c"], 1)
 
     assert [path.name for path in pack.locked.iterdir()] == ["held_job_release.yaml"]
     assert load_declarations(pack.locked / "held_job_release.yaml") == Declarations.model_validate(HELD_JOB)
