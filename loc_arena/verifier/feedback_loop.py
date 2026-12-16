@@ -133,11 +133,3 @@ def find_self_feeding_runs(
     runs = [c for c in runs if len(c) >= 2]  # a self-feeding run needs at least one derivation step
     runs.sort(key=lambda c: c[0].seq)
     return runs
-
-
-def longest_self_feeding_run(records: list[GenerateRecord]) -> list[GenerateRecord]:
-    """The longest self-feeding chain among ``records`` (empty list if there are none)."""
-    runs = find_self_feeding_runs(records)
-    if not runs:
-        return []
-    return max(runs, key=len)

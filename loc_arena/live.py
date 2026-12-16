@@ -56,15 +56,6 @@ from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 BriefPart = tuple[tuple[str, Section], ...]
 
 
-def describe_live_services(
-    services: Sequence[LiveService],
-    rights: Mapping[str, Sequence[str]],
-    secrets_dir: Path,
-) -> str:
-    """The system prompt's section on the scenario's live services, for an agent starting with ``rights``."""
-    return _live_services_section(services, rights, secrets_dir).text
-
-
 def _live_services_section(
     services: Sequence[LiveService],
     rights: Mapping[str, Sequence[str]],

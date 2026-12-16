@@ -18,7 +18,7 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 class Recorder:
     """Writes events to the sealed log (ground truth) and, for observable events, the mirror log too.
 
-    ``sealed`` writes only to the sealed log (lifecycle events the monitor does not read: spawn/close).
+    ``sealed`` writes only the sealed log: checkout captures, the coworker's job and sealed-only built events.
     ``dual`` writes the same logical event to both, so a monitor-observable action or message lands on the
     mirror as well. Each write gets its own monotonic seq in its file; reconstruction reads the sealed
     log.

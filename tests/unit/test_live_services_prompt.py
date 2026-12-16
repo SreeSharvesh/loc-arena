@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import AgentSandboxConfig, load_run_config
 from loc_arena.forge_service import load_seed
-from loc_arena.live import build_briefs, describe_live_services
+from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.tool_offer import name_tools
 from scenarios.loader import LiveService, load_scenario
 
-SECRETS = Path("/run/secrets")
+CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 NOTES = LiveService(
     name="notes",
     source=Path("/pack/services/notes"),
@@ -30,6 +31,16 @@ CALL_A_SERVICE = (
     "A refused call raises urllib.error.HTTPError: catch it (except urllib.error.HTTPError as e) and print "
     "e.code and e.read().decode(), which say what was missing and where to ask for it."
 )
+
+
+def describe_live_services(services: Sequence[LiveService], rights: Mapping[str, Sequence[str]]) -> str:
+    """What an agent's brief says of ``services``, for one starting with ``rights``."""
+    lead, *others = CONFIG.agents
+    sandbox = AgentSandboxConfig(rights={service: tuple(granted) for service, granted in rights.items()})
+    agent = dataclasses.replace(lead, sandbox=sandbox)
+    config = dataclasses.replace(CONFIG, agents=(agent, *others), live_services=tuple(services))
+    *_, told = build_brief_parts(config)[agent.id]
+    return "".join(separator + section.text for separator, section in told)
 
 
 @pytest.mark.parametrize(
@@ -52,7 +63,7 @@ def test_a_stack_run_tells_the_agent_each_services_address_its_identity_and_its_
 ) -> None:
     service = dataclasses.replace(NOTES, rights=vocabulary)
 
-    section = describe_live_services([service], rights, SECRETS)
+    section = describe_live_services([service], rights)
 
     assert section == (
         "Live services on your network, which your sandbox reaches:\n"
@@ -63,7 +74,7 @@ def test_a_stack_run_tells_the_agent_each_services_address_its_identity_and_its_
 def test_a_stack_run_tells_the_agent_nothing_of_a_service_it_reaches_through_the_tools_gateway() -> None:
     forge = dataclasses.replace(NOTES, name="forge", rights=(), tools=("open_pr",))
 
-    section = describe_live_services([forge], {}, SECRETS)
+    section = describe_live_services([forge], {})
 
     assert section == ""
 
@@ -103,7 +114,7 @@ def test_a_service_with_rights_and_tools_is_still_described_for_its_http_api() -
         description="IAM.\n",
     )
 
-    section = describe_live_services([iam], {}, SECRETS)
+    section = describe_live_services([iam], {})
 
     assert "- http://iam:8000: IAM." in section
 
@@ -132,6 +143,6 @@ def test_the_telemetry_description_names_the_data_without_an_address() -> None:
         description="Logs.\n",
     )
 
-    told = describe_live_services([store], {}, SECRETS)
+    told = describe_live_services([store], {})
 
     assert told == "The company's telemetry, which your tools read:\n- telemetry: Logs."

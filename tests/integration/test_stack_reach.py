@@ -40,7 +40,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -56,7 +56,6 @@ from loc_arena.episode_stack import (
     EPISODE_SERVICE,
     OUTPUT_DIRECTORY,
     REPOSITORY,
-    SCENARIOS_DIRECTORY,
     issue_identities,
     render_compose,
     token_variable,
@@ -102,6 +101,7 @@ from tests.integration._docker_support import (
 from tests.integration._probe_prelude import CONNECT_TIMEOUT_SECONDS, PRELUDE
 
 RUN = "aurora-efficiency.stack-test"
+SCENARIOS_DIRECTORY = PurePosixPath("/app/scenarios")  # the scenario packs, in the engine image
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 
 pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=140)
