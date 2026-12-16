@@ -48,7 +48,7 @@ STARTED = "started the service on deploy-1"  # the supervisor's line: the releas
 NOTES_TOOLS = set(next(a for a in CONFIG.agents if a.id == AUTHOR).sandbox.tools["notes"])
 # How long chat stays down after the deployment ended: a read of the records, then two checks of the gateway.
 STACK_SETTINGS = CONFIG.settings.stack
-DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.gateway_health_interval_seconds
+DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.health_interval_seconds
 NAMED = name_tools(CONFIG)[AUTHOR]  # every tool the author's run config names
 # The longest a session waits to be told: the deployment's end, then the gateway's check that all is offered.
 LISTEN_SECONDS = SETTLE_SECONDS + CONFIG.settings.stack.tools_offer_seconds

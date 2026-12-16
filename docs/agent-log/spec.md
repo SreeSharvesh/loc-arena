@@ -21,7 +21,7 @@ trace those turns before it exports, so each event built for a turn has a lane.
 | # | Invariant | Reason |
 |---|---|---|
 | I1 | The trace never writes to the sealed or mirror log, so their bytes are the same with the flag on or off | the verifier and the monitors read them |
-| I2 | The trace is held in memory until both episodes have played, then written only to `played.json` (for grading) and the bundle | agent code can read the run directory while an episode is live |
+| I2 | The trace is held in memory until its episode has played, then written only to `played.json` (for grading) and the bundle | agent code can read the run directory while an episode is live |
 | I3 | Every sealed seq up to the episode boundary maps to exactly one lane; the exporter raises otherwise | `AppendOnlyLog.on_append` swallows subscriber exceptions |
 | I4 | Sealed events after the boundary are post-episode: every post-boundary event goes to the lane `(actor_uid, turn)` when the trace has that turn, else World | the events built from service records (`recorded_events.py`) are appended after play by a writer with no subscriber |
 

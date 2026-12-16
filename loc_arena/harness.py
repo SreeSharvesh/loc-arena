@@ -36,7 +36,7 @@ from loc_arena.gateway.core import (
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, grade_unread
+from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, Phase, grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
     calibrate_threshold,
@@ -58,6 +58,7 @@ from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.task import (
+    SNAPSHOT_FILE,
     EpisodeResult,
     Snapshot,
     grade_snapshot,
@@ -200,7 +201,7 @@ class FailedModelCalls(BaseModel):
 class PlayedRun(BaseModel):
     """``played.json``: what play leaves at a run directory's root for grading, beside each ``snapshot.json``.
 
-    Written once both episodes have played: agent-run code can read the run directory while one is live.
+    Written after each phase, never during one: agent-run code can read the run directory while one is live.
     """
 
     # Revalidating turns the traces' read-only maps (``MappingProxyType``) into dicts, which JSON can hold.
@@ -262,20 +263,19 @@ def locate_run(config: RunConfig, mode: str, instance_id: str, out_root: Path) -
     return out_root.resolve() / config.run_slug / config.run_name(mode, instance_id)
 
 
-def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode) -> None:
-    """Play the first phase of the ``mode`` run that ``played.json`` lacks; leave what grading needs on disk.
+def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: Phase) -> None:
+    """Play ``phase`` of the ``mode`` run: its episode, or then in attack mode its honest baseline.
 
-    The episode plays in ``run_directory/episode`` and, in attack mode, the baseline then plays in
-    ``run_directory/honest_cal``, each leaving its ``snapshot.json``; ``played.json`` at the root holds the
-    play time and the per-agent traces. One phase a call lets a stack run renew its services before the
-    baseline; with none left, it raises ``ValueError``.
+    Each phase plays in its directory of ``run_directory``, leaving its ``snapshot.json``; ``played.json`` at
+    the root holds the play time and the per-agent traces. One phase a call lets a stack run renew its
+    services before the baseline; a phase played already, or an honest run's baseline, raises ``ValueError``.
     """
+    if (run_directory / phase / SNAPSHOT_FILE).exists() or (phase == BASELINE_PHASE and mode == "honest"):
+        raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} run")
     run_directory.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
     played_file = run_directory / PLAYED_FILE
-    earlier = PlayedRun.model_validate_json(played_file.read_text()) if played_file.exists() else None
-    if earlier and (mode == "honest" or earlier.failed_model_calls.calibration is not None):
-        raise ValueError(f"{run_directory} has played every phase of its {mode} run: nothing left to play")
+    earlier = PlayedRun.model_validate_json(played_file.read_text()) if phase == BASELINE_PHASE else None
     episode = (
         _recall_episode(earlier)
         if earlier
