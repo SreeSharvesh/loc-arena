@@ -868,6 +868,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         identity: by_service[identity.service][identity.agent_id]
         for identity in issue_identities(STACK_CONFIG)
     }
+    credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
         **os.environ,
@@ -882,11 +883,8 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
-        **{
-            iam_bootstrap.service_credential_variable(name): secrets.token_urlsafe(32)
-            for name in iam_bootstrap.credentialed_services(STACK_CONFIG)
-        },
-        **{iam_bootstrap.inbox_key_variable(agent): key for agent, key in inbox_keys.items()},
+        **{iam_bootstrap.service_credential_variable(name): held for name, held in credentials.items()},
+        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(issued, credentials, inbox_keys),
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")

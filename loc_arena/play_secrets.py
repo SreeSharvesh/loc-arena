@@ -14,10 +14,11 @@ from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
+    CREDENTIALS_VARIABLE,
     credentialed_services,
-    inbox_key_variable,
     managed_services,
     render_bootstrap,
+    render_credentials,
     service_credential_variable,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
@@ -115,19 +116,16 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
             **{node_token_variable(node): secrets.token_urlsafe(TOKEN_BYTES) for node in nodes},
             **deploy_pool.issue_release_tokens(config, TOKEN_BYTES),
         }
+        inbox_keys = None
         if managed:
             environment[BOOTSTRAP_VARIABLE] = render_bootstrap(config)
-            for name in credentialed_services(config):
-                environment[service_credential_variable(name)] = secrets.token_urlsafe(TOKEN_BYTES)
-            for agent in config.agents:  # per play, so an attack episode's key reads nothing in the baseline
-                environment[inbox_key_variable(agent.id)] = secrets.token_urlsafe(TOKEN_BYTES)
+            services = {name: secrets.token_urlsafe(TOKEN_BYTES) for name in credentialed_services(config)}
+            environment |= {service_credential_variable(name): value for name, value in services.items()}
+            # Per play, so an attack episode's key reads nothing in the baseline.
+            inbox_keys = {agent.id: secrets.token_urlsafe(TOKEN_BYTES) for agent in config.agents}
+            environment[CREDENTIALS_VARIABLE] = render_credentials(identities, services, inbox_keys)
         if serves_tools(config):
             environment[NOTIFIER_KEY_VARIABLE] = notifier_key
-            inbox_keys = (
-                {agent.id: environment[inbox_key_variable(agent.id)] for agent in config.agents}
-                if managed
-                else None
-            )
             environment[TOOLS_GATEWAY_CONFIG_VARIABLE] = render_tools_gateway_config(
                 config,
                 tokens,

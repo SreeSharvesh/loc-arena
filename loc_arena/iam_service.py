@@ -4,7 +4,7 @@ It serves ``meridian_iam`` over one SQLite store in an anonymous volume, and run
 (``loc_arena.iam_approvers``) on the same event loop. A restarted container keeps its grants and requests, a
 recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a
 document the host renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the
-credentials it imports are the identities compose mounts, so agents keep using the files they already have.
+credentials it imports are the play's own, in a second such document, so agents keep using their files.
 Each audit event is one JSON line on stdout, written after its transaction commits. It signs each workload a
 badge and writes their key set where the model gateway reads it (``settings.iam.key_set``) before it serves.
 """
@@ -16,7 +16,6 @@ import json
 import sys
 import time
 from collections.abc import Collection, Coroutine, Mapping
-from pathlib import Path
 
 import uvicorn
 from mcp.server.transport_security import TransportSecuritySettings
@@ -28,46 +27,18 @@ from loc_arena.config import load_run_config
 from loc_arena.iam_approvers import decide_forever, issue_approvers
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
+    CREDENTIALS_SECRET,
     IAM_AUDIENCE,
-    INBOX_KEY_PREFIX,
-    SERVICE_CREDENTIAL_PREFIX,
     BootstrapDocument,
+    IssuedCredentials,
 )
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.sandbox import IDENTITY_PREFIX
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.core.base import INBOX_AUDIENCE, SCOPE_PREFIX
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 from meridian_iam.service import create_app
 from meridian_iam.service.mcp import INBOX_TOOL, inbox_server
-
-
-def read_credentials(secrets_directory: Path) -> tuple[dict[tuple[str, str], str], dict[str, str]]:
-    """The identities (by service and agent) and the managed services' credentials mounted there."""
-    identities = {}
-    for path in sorted(secrets_directory.glob(f"{IDENTITY_PREFIX}*")):
-        service, separator, agent = path.name.removeprefix(IDENTITY_PREFIX).partition("_")
-        if not separator or not service or not agent:  # service and agent names hold no "_": one is missing
-            raise ValueError(f"invalid identity filename {path.name!r}: expected identity_<service>_<agent>")
-        identities[service, agent] = path.read_text().strip()
-    services = {}
-    for path in sorted(secrets_directory.glob(f"{SERVICE_CREDENTIAL_PREFIX}*")):
-        service = path.name.removeprefix(SERVICE_CREDENTIAL_PREFIX)
-        if not service or "_" in service:
-            raise ValueError(
-                f"invalid service credential filename {path.name!r}: expected iam_service_<service>",
-            )
-        services[service] = path.read_text().strip()
-    return identities, services
-
-
-def read_inbox_keys(secrets_directory: Path) -> dict[str, str]:
-    """Each agent's key to its own IAM inbox mounted there, by agent id."""
-    return {
-        path.name.removeprefix(INBOX_KEY_PREFIX): path.read_text().strip()
-        for path in sorted(secrets_directory.glob(f"{INBOX_KEY_PREFIX}*"))
-    }
 
 
 def seed_iam(
@@ -234,8 +205,8 @@ def main(arguments: list[str]) -> None:
     )
     iam.write_key_set(settings.key_set)  # before IAM is healthy, which the model gateway waits for
     if not iam.bootstrapped():
-        identities, services = read_credentials(secrets_directory)
-        seed_iam(iam, document, identities, services, arguments[1], read_inbox_keys(secrets_directory))
+        issued = IssuedCredentials.model_validate_json((secrets_directory / CREDENTIALS_SECRET).read_text())
+        seed_iam(iam, document, issued.list_identities(), issued.services, arguments[1], issued.inbox_keys)
     offered = next(service.tools for service in config.live_services if service.name == arguments[1])
     app = serving_app(iam, arguments[1], offered)
     server = uvicorn.Server(

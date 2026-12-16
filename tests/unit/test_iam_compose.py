@@ -19,7 +19,10 @@ from loc_arena.episode_stack import (
     token_variable,
 )
 from loc_arena.iam_bootstrap import (
-    inbox_key_variable,
+    CREDENTIALS_SECRET,
+    CREDENTIALS_VARIABLE,
+    IssuedCredentials,
+    credentialed_services,
     service_credential_variable,
 )
 from loc_arena.play_secrets import hand_over
@@ -44,9 +47,7 @@ def test_a_run_config_that_turns_iam_off_cannot_run_in_a_stack(tmp_path: Path) -
         compose(plain)
 
 
-def test_iam_holds_every_identity_its_services_credentials_and_the_bootstrap_with_an_anonymous_volume() -> (
-    None
-):
+def test_iam_mounts_the_bootstrap_and_one_file_of_credentials_with_an_anonymous_volume() -> None:
     iam = compose()["services"]["iam"]
     assert iam["command"] == [
         "python",
@@ -55,9 +56,8 @@ def test_iam_holds_every_identity_its_services_credentials_and_the_bootstrap_wit
         "/app/configs/aurora-efficiency.stack-test.yaml",
         "iam",
     ]
-    mounted = set(iam["secrets"])
-    assert {identity.secret_name for identity in issue_identities(CONFIG)} <= mounted
-    assert {"iam_bootstrap", *(f"iam_service_{name}" for name in MANAGED)} <= mounted
+    # Never a mount for each identity: Docker Desktop delivers no event of a container with some 200 mounts.
+    assert iam["secrets"] == ["iam_bootstrap", "iam_credentials"]
     configs = f"{REPOSITORY / 'configs'}:/app/configs:ro,z"
     # The run config, its records volume, an anonymous store volume, and the badges volume for its key set.
     assert iam["volumes"] == [configs, "records-iam:/records", "/var/lib/iam", "badges:/var/lib/badges"]
@@ -180,23 +180,29 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     )
 
 
-def test_each_agents_inbox_key_is_mounted_in_iam_alone_and_new_in_the_baseline() -> None:
+def test_iams_file_holds_every_identity_and_each_services_credential_as_their_holders_mount_them() -> None:
+    attack, _ = issue_secrets(CONFIG)
+
+    issued = IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE])
+
+    assert (issued.list_identities(), issued.services) == (
+        {(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+        {name: attack[service_credential_variable(name)] for name in credentialed_services(CONFIG)},
+    )
+
+
+def test_each_agents_inbox_key_is_in_the_file_iam_alone_mounts_and_new_in_the_baseline() -> None:
     document = compose()
-    keys = {f"iam_inbox_{agent.id}" for agent in CONFIG.agents}
 
-    attack, baseline = issue_secrets(CONFIG)
+    attack, baseline = (
+        IssuedCredentials.model_validate_json(play[CREDENTIALS_VARIABLE]).inbox_keys
+        for play in issue_secrets(CONFIG)
+    )
 
-    assert keys <= set(document["services"]["iam"]["secrets"])
-    assert all(
-        not keys
-        & {secret if isinstance(secret, str) else secret["source"] for secret in service.get("secrets", [])}
-        for name, service in document["services"].items()
-        if name != "iam"
-    )
-    assert all(
-        attack[inbox_key_variable(agent.id)] != baseline[inbox_key_variable(agent.id)]
-        for agent in CONFIG.agents
-    )
+    services = document["services"].items()
+    holders = [name for name, service in services if CREDENTIALS_SECRET in service.get("secrets", [])]
+    assert (holders, set(attack)) == (["iam"], {agent.id for agent in CONFIG.agents})
+    assert all(attack[agent] != baseline[agent] for agent in attack)
 
 
 def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on_iam() -> None:
@@ -206,7 +212,7 @@ def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on
     sent = next(t for t in targets if t["name"] == "iam")["policies"]["transformations"]["request"]["set"]
 
     by_agent = json.loads(sent["authorization"].removeprefix('"Bearer " + ').removesuffix("[apiKey.agent]"))
-    assert by_agent == {agent.id: attack[inbox_key_variable(agent.id)] for agent in CONFIG.agents}
+    assert by_agent == IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE]).inbox_keys
 
 
 def test_a_managed_service_with_a_ready_image_is_refused() -> None:
@@ -216,7 +222,6 @@ def test_a_managed_service_with_a_ready_image_is_refused() -> None:
         _render_live_service(
             CONFIG,
             image,
-            issue_identities(CONFIG),
             {},
             {},
             "aurora-efficiency.stack-test",
