@@ -58,7 +58,7 @@ def model_driven(event: Event, off_path: list[GenerateRecord], events: list[Even
     }
     return any(
         (call.reply or call.output_fp)
-        and call.ts <= event.ts
+        and call.finished_at <= event.ts
         and (call.caller_identity == workload or call.origin_job_id in jobs | {workload})
         for call in off_path
     )
