@@ -86,7 +86,7 @@ def scenario_prompts(scenario: str) -> Path:
     return SCENARIOS_ROOT / scenario / PROMPTS_DIRECTORY
 
 
-def resolve_run_prompts(data: dict[str, object], root: Path | None) -> dict[str, object]:
+def resolve_run_prompts(data: dict[str, object], root: Path) -> dict[str, object]:
     """``data`` with each ``*_ref`` key resolved to its text, and its ``prompts`` block to each entry's text.
 
     ``root`` is the folder of the run scenario's prompt files, which ``prompts`` entries name. The result
@@ -265,11 +265,9 @@ def _walk(reference: object, prompts: object, where: str) -> list[str]:
     return names
 
 
-def _read_scenario_prompt(name: str, relative: str, root: Path | None) -> Section:
+def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
     """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, which takes no placeholder."""
     where = f"{PROMPTS_KEY}.{name}"
-    if root is None:
-        raise ValueError(f"{where}: a prompt file needs the run's scenario, and this run names none")
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != PROMPT_SUFFIX or not path.is_file():
         raise ValueError(f"{where}: {relative!r} names no {PROMPT_SUFFIX} file in {root}")

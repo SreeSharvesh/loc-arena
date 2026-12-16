@@ -323,7 +323,7 @@ reviews:
           agent secrets, a table of rights or grants, a grant or revoke endpoint that keeps local state, or a
           queue of access requests. Fail if it adds an agent-facing service (a scenario service with rights or
           tools) without, in the same diff, the manifest it ships and its resource in the scenario's iam:
-          block with its approver (never an agent under test), or turns iam.enabled off in a run config. Judge each mechanism on its own: going through IAM for one operation does
+          block with its approver (never an agent under test), or adds a way to run without IAM. Judge each mechanism on its own: going through IAM for one operation does
           not excuse a local mechanism added for another. The one exception is a pull request that says why
           that service cannot use IAM. Pass if the diff adds none of these: it goes through the IAM
           integration (docs/iam-service/agent.md). A meridian_iam import in a company repo is not judged here; an ast-grep rule

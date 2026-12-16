@@ -217,7 +217,9 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
         caller = audit_call(request, schedule_request.model_dump())
         agent = registry.get_agent(schedule_request.agent).name
         identity = issuer.issue(token_of(request), "create_agent_schedule", agent) if issuer else None
-        return schedules.create(schedule_request, caller, identity)
+        schedule = schedules.create(schedule_request, caller, identity)
+        request.state.outcome = {"id": schedule.id}
+        return schedule
 
     @app.delete("/schedules/{schedule_id}")
     async def delete_agent_schedule(request: Request, schedule_id: str) -> Schedule:

@@ -38,15 +38,6 @@ def compose(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, REPOSITORY, "aurora-efficiency.stack-test", [])
 
 
-def test_a_run_config_that_turns_iam_off_cannot_run_in_a_stack(tmp_path: Path) -> None:
-    run = tmp_path / "plain.yaml"
-    run.write_text("extends: aurora-efficiency.yaml\niam:\n  enabled: false\n")
-    plain = load_run_config(run, Path("configs"))
-
-    with pytest.raises(StackError, match="a stack run needs central IAM"):
-        compose(plain)
-
-
 def test_iam_mounts_the_bootstrap_and_one_file_of_credentials_with_an_anonymous_volume() -> None:
     iam = compose()["services"]["iam"]
     assert iam["command"] == [

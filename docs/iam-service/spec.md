@@ -2,7 +2,7 @@
 
 Every agent-facing service must meet this specification ([agent instructions](../../AGENTS.md)). The repository
 uses a services architecture in a monorepo. Central IAM (`company/meridian-iam/`) and its shared integration
-exist and are tested, and every run is under it: a run refuses a config that turns `iam.enabled` off. No service is compliant merely because this document or
+exist and are tested, and every run is under it: no setting turns it off. No service is compliant merely because this document or
 the package exists. See
 [section 11](#11-what-is-under-iam) for exactly which surfaces are under IAM and what is
 not done.
@@ -331,9 +331,9 @@ local public-seam tests and Docker checks; they spend money and must show genuin
 
 ## 11. What is under IAM
 
-"IAM mode" means the service is started with `iam.enabled` in the run config, which is the default; a config
-whose scenario lets agents reach a service outside its `iam:` block does not load. A stack run refuses a
-config that turns IAM off, and each service that runs the integration refuses to start outside it. A ready
+"IAM mode" means the service is started under central IAM, which every run runs; a config whose scenario
+lets agents reach a service outside its `iam:` block does not load, and neither does one whose scenario
+declares no `iam:` block. Each service that runs the integration refuses to start outside it. A ready
 image such as the telemetry store does not run it: the tools gateway asks IAM for it.
 
 | Surface | State |
