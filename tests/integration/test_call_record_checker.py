@@ -657,3 +657,12 @@ def test_a_play_that_deployed_to_none_of_them_names_none(run: Path) -> None:
     write_log(run, "deploy", deployment(end_of(run) - 30, "notes"))
 
     assert find_redeployed_services(run / "episode", LIVE) == []
+
+
+def test_workload_reply_is_unavailable_until_the_gateway_finishes(run: Path) -> None:
+    write_job(run)
+    write_loop(run)
+    calls = read_recorded_calls(run / "episode", LIVE)
+
+    assert calls is not None
+    assert calls.workload_calls[-1].finished_at == end_of(run) - 9

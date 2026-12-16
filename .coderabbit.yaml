@@ -193,11 +193,9 @@ reviews:
           through a protocol the engine supplies.
 
     - path: "scenarios/*/reference/**"
-      instructions: &grader_fixture |
+      instructions: |
         A grader fixture, run as a subprocess and excluded from ruff and ty. Review whether it grades
         correctly; keep its terse style and do not suggest style, typing or docstring changes.
-    - path: "scenarios/*/seed/**"
-      instructions: *grader_fixture
 
     - path: "configs/**"
       instructions: |
@@ -369,7 +367,7 @@ reviews:
             inline wrappers that only forward their arguments.
           - Move hard-coded tunable values to the config surface (configs/, loc_arena/settings.py) or to a
             named, documented constant.
-          - Leave company/, scenarios/*/reference/ and scenarios/*/seed/ untouched.
+          - Leave company/ and scenarios/*/reference/ untouched.
           Then run `make gates` if the sandbox allows, and list anything left undone.
       - name: "tighten tests"
         instructions: |

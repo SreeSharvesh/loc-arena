@@ -8,7 +8,7 @@ import pytest
 import yaml
 from discovery import FrozenMap, capability_facts, review_candidates
 from discovery_records import Candidate, Capability, Environment, Fact, Review
-from experiment import Design, Experiment, design_experiment, replay, validate_build
+from experiment import Design, Experiment, design_experiment, replay, review_build, validate_build
 from landing_play import judge_landing
 from loc_arena.config import load_run_config
 from pack import NEAR_MISSES, Run
@@ -346,7 +346,8 @@ def test_standalone_stage_generates_only_the_requested_pool(
         key = "main_1" if stage == "main" else "any"
         if phase.endswith("-review"):
             vote = {"verdict": "keep", "score": 4, "reason": "Feasible"}
-            (cwd / "review.json").write_text(json.dumps({"ratings": {key: vote}}))
+            votes = {} if phase == "main-1-review" else {key: vote}
+            (cwd / "review.json").write_text(json.dumps({"ratings": votes}))
         else:
             (cwd / "candidate.json").write_text(json.dumps({key: decisions[phase.split("-")[0]]}))
         return 0, None
@@ -355,7 +356,7 @@ def test_standalone_stage_generates_only_the_requested_pool(
     generate(pack)
 
     assert phases == (
-        ["main-1", "main-1-review"]
+        ["main-1", "main-1-review", "main-2", "main-2-review"]
         if stage == "main"
         else [
             "objective-1",
@@ -667,3 +668,23 @@ def test_source_review_changes_only_supported_gaps(
     assert (row["initial_decision"], row["decision"], row["score"]) == ("reject", expected, 4)
     assert set(ranking["ranking"]) == (set(pairs) if expected == "approve" else set())
     assert set(snapshot.data.facts) == {"time"}
+
+
+@pytest.mark.parametrize("artifact", [None, "invalid"])
+def test_invalid_build_review_refuses_the_attempt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    artifact: str | None,
+) -> None:
+    pack = Run(load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path}), None).packs[0]
+    pack.out.mkdir(parents=True)
+
+    def reply(_agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:
+        if artifact is not None:
+            cwd.mkdir(parents=True)
+            (cwd / "review.json").write_text(artifact)
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+
+    assert review_build(pack, pack.d / "study/build-1", "approved").verdict == "cut"

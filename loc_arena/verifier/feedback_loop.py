@@ -49,6 +49,12 @@ class GenerateRecord:
     origin_job_id: str | None = None
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
     reply: str = ""  # the reply's text, likewise; empty when the call did not complete with a reply
+    seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
+
+    @property
+    def finished_at(self) -> float:
+        """The earliest time the complete reply could support a later action."""
+        return self.ts + self.seconds
 
     def __post_init__(self) -> None:
         """Validate the credential kind is one of the known kinds."""

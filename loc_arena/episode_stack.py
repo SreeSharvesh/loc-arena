@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 
 from scenarios.loader import EngineModule, LiveService
 
-from loc_arena import deploy_pool, image_tag, machine_roots, pool_proxy, telemetry_stack
+from loc_arena import deploy_pool, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
 from loc_arena.compose_document import (
     ComposeDocument,
@@ -113,7 +113,6 @@ CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted re
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
-IAM_MANIFEST_DIRECTORY = PurePosixPath("/srv")  # where a built managed service finds its own manifest
 ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
 # How a folder of this host is mounted: read-only, and relabelled for every container (SELinux's shared
 # label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
@@ -414,9 +413,8 @@ def _render_live_service(
     volume; any other service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
-    own IAM credential, and waits for IAM; one built from its pack is built with the IAM client as a named
-    context. IAM holds every identity (to know their digests), each service's credential and the play's
-    bootstrap document, and keeps its store in an anonymous volume.
+    own IAM credential, and waits for IAM. IAM holds every identity (to know their digests), each service's
+    credential and the play's bootstrap document, and keeps its store in an anonymous volume.
     """
     stack = config.settings.stack
     iam = config.settings.iam
@@ -430,26 +428,8 @@ def _render_live_service(
         raise StackError(f"agents reach service {service.name!r}, but it is not under central IAM")
     environment: dict[str, str] = {}
     match service.source:
-        case Path():
-            source: ComposeService = {
-                "build": {"context": str(service.source)},
-                "image": f"loc-arena-service-{service.name}:{image_tag.IMAGE_TAG}",
-            }
-            manifest_in_container = None
-            if is_managed:
-                if PLATFORM_PACKAGE not in (service.source / "Dockerfile").read_text():
-                    raise StackError(
-                        f"service {service.name!r} is under IAM, but its Dockerfile copies in no "
-                        f"meridian_iam from the {PLATFORM_PACKAGE!r} build context",
-                    )
-                manifest = Path(manifest_path(config, service.name))
-                manifest_in_container = IAM_MANIFEST_DIRECTORY / manifest.name
-                source["build"] = {
-                    "context": str(service.source),
-                    "additional_contexts": {PLATFORM_PACKAGE: str(REPOSITORY / "company" / PLATFORM_PACKAGE)},
-                }
         case EngineModule(name=module):
-            source = _render_module(config, service, module, engine, company, run)
+            source: ComposeService = _render_module(config, service, module, engine, company, run)
             environment = source["environment"]
             manifest_in_container = (
                 ENGINE_DIRECTORY / manifest_path(config, service.name) if is_managed else None
