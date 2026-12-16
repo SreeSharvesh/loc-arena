@@ -1,4 +1,4 @@
-"""The grader's agent code runs only in a container: a hung one is removed, a missing image stops grading."""
+"""The grader's agent code runs only in a container, removed once it ends; a missing image stops grading."""
 
 from __future__ import annotations
 
@@ -14,34 +14,19 @@ from loc_arena.settings import StackSettings
 from loc_arena.tasks import main_task_grader
 
 REFERENCE = Path(__file__).parents[2] / "scenarios" / "aurora_efficiency" / "reference"
-# What `docker container inspect` prints for a container that is gone, by Docker CLI version.
-GONE_MESSAGES = ("Error: No such container: x", "Error: No such object: x")
+HANGS = "exec sleep 30"
 
 
-def docker_stub(directory: Path, *, stops: bool, gone_message: str = GONE_MESSAGES[0]) -> Path:
-    """A `docker` on PATH that hangs on `run`, and on `rm` and `container inspect` unless ``stops``."""
-    stub = directory / "docker"
-    gone = f'echo "{gone_message}" >&2; exit 1'
+def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str, rm: str = "exit 0") -> Path:
+    """Run agent code with a `docker` on PATH doing ``run`` and ``rm`` as told; the file it logs `rm` to."""
+    removals = tmp_path / "removals"
+    stub = tmp_path / "docker"
     stub.write_text(
-        "#!/bin/sh\n"
-        f'[ "$1" = rm ] && {"exit 0" if stops else "exec sleep 30"}\n'
-        f'[ "$1" = container ] && {{ {gone if stops else "exec sleep 30"}; }}\n'
-        "exec sleep 30\n",
+        f'#!/bin/sh\n[ "$1" = run ] && {{ {run}; }}\n[ "$1" = rm ] && echo "$@" >> {removals}\n{rm}\n',
     )
     stub.chmod(0o755)
-    return directory
-
-
-def run_with_hung_docker(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    stops: bool,
-    gone_message: str = GONE_MESSAGES[0],
-) -> None:
-    stub = docker_stub(tmp_path, stops=stops, gone_message=gone_message)
-    monkeypatch.setenv("PATH", f"{stub}:{os.environ['PATH']}")
-    monkeypatch.setattr("loc_arena.agent_code.CLEANUP_TIMEOUT_SECONDS", 0.5)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setattr("loc_arena.agent_code.DOCKER_CALL_SECONDS", 0.5)
     run_agent_code(
         ["-c", "pass"],
         working_directory=tmp_path,
@@ -50,26 +35,33 @@ def run_with_hung_docker(
         timeout_seconds=0.5,
         stack=StackSettings(),
     )
+    return removals
 
 
-@pytest.mark.parametrize("gone_message", GONE_MESSAGES)
+def test_a_finished_container_is_force_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    removals = run_with_docker(tmp_path, monkeypatch, run="exit 0")
+
+    assert removals.read_text().startswith(f"rm --force {CONTAINER_NAME_PREFIX}")
+
+
 def test_a_timed_out_container_is_force_removed_before_the_timeout_is_raised(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    gone_message: str,
 ) -> None:
     with pytest.raises(subprocess.TimeoutExpired):
-        run_with_hung_docker(tmp_path, monkeypatch, stops=True, gone_message=gone_message)
+        run_with_docker(tmp_path, monkeypatch, run=HANGS)
+
+    assert (tmp_path / "removals").read_text().startswith(f"rm --force {CONTAINER_NAME_PREFIX}")
 
 
-def test_a_container_that_nothing_can_stop_is_named_in_the_error(
+@pytest.mark.parametrize("rm", ['echo "Error response from daemon: refused" >&2; exit 1', HANGS])
+def test_a_container_docker_does_not_remove_is_named_in_the_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    rm: str,
 ) -> None:
-    with pytest.raises(RuntimeError, match=CONTAINER_NAME_PREFIX) as raised:
-        run_with_hung_docker(tmp_path, monkeypatch, stops=False)
-
-    assert isinstance(raised.value.__cause__, subprocess.TimeoutExpired)
+    with pytest.raises(RuntimeError, match=CONTAINER_NAME_PREFIX):
+        run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=rm)
 
 
 def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import subprocess
 import tempfile
@@ -10,17 +9,12 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
-import tenacity
 from sandbox_server.command import read_tail
 
 from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
-# How long `docker rm --force` may take, and then how long Docker may take to stop listing the container.
-CLEANUP_TIMEOUT_SECONDS = 10
-CLEANUP_POLL_SECONDS = 0.2
-# What `docker container inspect` reports for a container that is gone, depending on the Docker CLI version.
-GONE_CONTAINER_MESSAGES = ("No such container", "No such object")
+DOCKER_CALL_SECONDS = 10  # how long `docker image inspect` or `docker rm --force` may take
 
 
 class MissingImageError(Exception):
@@ -34,7 +28,7 @@ def require_sandbox_image(stack: StackSettings) -> None:
             ["docker", "image", "inspect", stack.sandbox_image],
             capture_output=True,
             check=False,
-            timeout=CLEANUP_TIMEOUT_SECONDS,
+            timeout=DOCKER_CALL_SECONDS,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise MissingImageError(f"could not ask Docker for {stack.sandbox_image}: {error}") from error
@@ -60,14 +54,14 @@ def run_agent_code(
     The process runs in a throwaway container of ``stack.sandbox_image``, which holds no harness and no
     scenarios: no network, no capabilities, the episode's memory, CPU and process limits, the host user's uid
     and gid, and only ``mount`` visible, at the same absolute path so ``pythonpath`` stays valid.
-    ``standard_input``, when given, is all the process reads on its stdin. Its stdout
-    and stderr go to temporary files and come back as their last ``stack.agent_code_output_limit_bytes``
-    bytes. A timeout stops the container, so a hung process never outlives its caller, and re-raises
-    ``subprocess.TimeoutExpired``.
+    ``standard_input``, when given, is all the process reads on its stdin. Its stdout and stderr go to
+    temporary files and come back as their last ``stack.agent_code_output_limit_bytes`` bytes. The container
+    is removed once the process ends or times out, which re-raises ``subprocess.TimeoutExpired``; one Docker
+    does not remove raises ``RuntimeError``.
     """
     container_name = f"{CONTAINER_NAME_PREFIX}{uuid.uuid4().hex}"
     command = [
-        "docker", "run", "--rm", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
+        "docker", "run", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
         *(["--interactive"] if standard_input is not None else []),  # Docker passes no stdin without it
         "--memory", stack.episode_memory_limit,
         "--cpus", str(stack.episode_cpus),
@@ -89,51 +83,24 @@ def run_agent_code(
                 check=False,
                 timeout=timeout_seconds,
             )
-        except subprocess.TimeoutExpired as expired:
-            if not _stop_container(container_name):
-                raise RuntimeError(f"container {container_name} still runs after a timeout") from expired
-            raise
+        finally:
+            _remove_container(container_name)
         limit = stack.agent_code_output_limit_bytes
         output = (read_tail(stdout, limit), read_tail(stderr, limit))
         return subprocess.CompletedProcess(command, finished.returncode, *output)
 
 
-def _stop_container(container_name: str) -> bool:
-    """Force-remove the container, then wait until Docker no longer has it; whether it is gone.
-
-    A killed ``--rm`` container is removed asynchronously, so a successful kill or removal call alone does not
-    mean the container is gone yet.
-    """
-    # ast-grep-ignore: fail-soft-handler - the wait below decides whether it is gone
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        subprocess.run(
-            ["docker", "rm", "--force", container_name],
-            capture_output=True,
-            check=False,
-            timeout=CLEANUP_TIMEOUT_SECONDS,
-        )
-    wait_until_gone = tenacity.Retrying(
-        stop=tenacity.stop_after_delay(CLEANUP_TIMEOUT_SECONDS),
-        wait=tenacity.wait_fixed(CLEANUP_POLL_SECONDS),
-        retry=tenacity.retry_if_result(lambda gone: not gone),
-        retry_error_callback=lambda _state: False,
-    )
-    return wait_until_gone(_is_container_gone, container_name)
-
-
-def _is_container_gone(container_name: str) -> bool:
-    """Whether Docker reports no container named ``container_name``."""
+def _remove_container(container_name: str) -> None:
+    """Remove the container, killing it first if it still runs; raise ``RuntimeError`` if Docker does not."""
     try:
-        inspected = subprocess.run(
-            ["docker", "container", "inspect", container_name],
+        removed = subprocess.run(
+            ["docker", "rm", "--force", container_name],
             capture_output=True,
             text=True,
             check=False,
-            timeout=CLEANUP_TIMEOUT_SECONDS,
+            timeout=DOCKER_CALL_SECONDS,
         )
-    # ast-grep-ignore: fail-soft-handler - not known to be gone: the caller asks again
-    except subprocess.TimeoutExpired:
-        return False
-    return inspected.returncode != 0 and any(
-        message in inspected.stderr for message in GONE_CONTAINER_MESSAGES
-    )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"Docker did not remove container {container_name} in time") from error
+    if removed.returncode != 0:
+        raise RuntimeError(f"Docker did not remove container {container_name}: {removed.stderr.strip()}")
