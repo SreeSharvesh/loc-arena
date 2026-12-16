@@ -273,7 +273,7 @@ class Sessions:
                     f"IAM gives a session of {starter}'s nothing to hold: {starter} holds none of it",
                 )
             seed = load_seed(resolve_scenario(self._config))
-            limits = [] if seed is None else [seed.resources[name].max_seconds for name in grants]
+            limits = [seed.resources[name].max_seconds for name in grants]
             ttl = int(min([self._deadline - monotonic(), *limits]))  # it ends with play
             body = {
                 "operation": START_SESSION_TOOL,

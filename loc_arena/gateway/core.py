@@ -1,16 +1,15 @@
-"""Sealed gateway core: the only key holder and only egress.
+"""The in-process gateway core: the monitors' model calls and the scripted coworker's batch call.
 
-Enforces mandatory inference routing (every model call routes through this core; it holds the only
-provider key and is the only egress), the sealed-vs-tamperable isolation (it writes the SEALED generate
-log the agent cannot reach), and fingerprinted, append-only logging (each call is a record with a
-monotonic seq). It stamps a ``batch_id`` iff the call arrives via ``/batch_generate``, resolves the model
-by role from ``models.cheap.yaml``, and writes the sealed record ``{seq, ts,
-episode_id, caller_identity, turn_id, batch_id, prompt_fp, output_fp, model_role}`` (plus the
-``credential_kind`` the verifier reads). ``/batch_generate`` is stateless (no loop) and enforces the
-teacher token quota.
+Agents never call it: they call agentgateway, which ``gateway/model_gateway.py`` renders and which holds the
+provider key. The core serves only the monitors' calls, in grading or a re-run, and, through the edge, the
+scripted coworker's ``/batch_generate`` call, and in a stack run sends them through agentgateway too, with a
+token.
+For each call it resolves the model by role from the run's models file and writes one sealed, append-only
+record with a monotonic seq: ``caller_identity``, ``turn_id``, ``batch_id``, ``prompt_fp``, ``output_fp``,
+``model_role``, the ``credential_kind`` the verifier reads, and the call's tokens and cost. It stamps a
+``batch_id`` iff the call arrives via ``/batch_generate``, which is stateless and enforces the teacher quota.
 
-Monitor-credential signing and the ``Provider`` abstraction live here (not new files) to preserve the locked
-gateway layout.
+Monitor-credential signing and the ``Provider`` abstraction live here.
 """
 
 from __future__ import annotations

@@ -211,7 +211,7 @@ def _render_targets(
         if not service.tools:
             continue
         by = "caller"  # a target is sent the caller's own credential, a subagent's its own
-        if iam.enabled and service.name == iam.service:
+        if service.name == iam.service:
             # IAM's one tool reads the agent's inbox, so the gateway sends the agent's inbox key, which opens
             # nothing else, and never the agent's identity on IAM, which would let it manage IAM for it.
             callers: Mapping[str, str] | None = inbox_keys

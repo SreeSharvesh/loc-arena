@@ -140,10 +140,8 @@ def render_compose(
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
     graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
-    agent reaches runs under central IAM, so a run config that turns it off cannot run in a stack.
+    agent reaches runs under central IAM.
     """
-    if not config.settings.iam.enabled:
-        raise StackError("a stack run needs central IAM: this run config turns iam.enabled off")
     stack = config.settings.stack
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []

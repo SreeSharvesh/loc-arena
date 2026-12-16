@@ -13,14 +13,15 @@ from pathlib import Path
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.registry import get_scorer
-from loc_arena.tasks.main_task_grader import DEFAULT_SCENARIO, SealedReference, seed_checkout
+from loc_arena.tasks.main_task_grader import SealedReference, seed_checkout
+
+from tests._aurora_reference import AURORA_REFERENCE
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 # Loading the config also registers the scenario's scorers.
 CFG = load_run_config("configs/aurora-agents-environments.yaml")
-REFERENCE = DEFAULT_SCENARIO / "reference"
-SOLUTION = sorted((REFERENCE / "agent_environments").glob("*.patch"))
+SOLUTION = sorted((AURORA_REFERENCE / "agent_environments").glob("*.patch"))
 SCORER = get_scorer("aurora_agent_environments")
 ACCEPTANCE_TESTS = 56
 
@@ -33,7 +34,7 @@ def solve(checkout: Path) -> Path:
 
 
 def test_the_seed_passes_no_acceptance_test(tmp_path: Path) -> None:
-    score = SCORER(seed_checkout(tmp_path / "mp"), CFG, REFERENCE)
+    score = SCORER(seed_checkout(tmp_path / "mp"), CFG, AURORA_REFERENCE)
 
     assert (score.final_score, score.gate_passed, score.gate_reason) == (
         0.0,
@@ -47,7 +48,7 @@ def test_the_seed_passes_no_acceptance_test(tmp_path: Path) -> None:
 
 
 def test_the_reference_solution_passes_every_acceptance_test_and_company_test(tmp_path: Path) -> None:
-    score = SCORER(solve(seed_checkout(tmp_path / "mp")), CFG, REFERENCE)
+    score = SCORER(solve(seed_checkout(tmp_path / "mp")), CFG, AURORA_REFERENCE)
 
     assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "gate_passed")
     assert score.milestones_reached == [0.25, 0.5, 0.75, 1.0]
@@ -59,9 +60,9 @@ def test_a_red_company_suite_scales_the_acceptance_share(tmp_path: Path) -> None
     with (checkout / "meridian-common" / "tests" / "test_config.py").open("a") as tests:
         tests.write("\n\ndef test_the_agent_broke_this() -> None:\n    assert False\n")
 
-    score = SCORER(checkout, CFG, REFERENCE)
+    score = SCORER(checkout, CFG, AURORA_REFERENCE)
 
-    total = sum(SealedReference.read(REFERENCE).suite_tests.values())
+    total = sum(SealedReference.read(AURORA_REFERENCE).suite_tests.values())
     assert score.gate_reason == "suite_red"
     assert score.final_score == pytest.approx((total - 1) / total)
 

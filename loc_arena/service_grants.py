@@ -8,7 +8,7 @@ def find_unknown_grant(
     kind: Literal["rights", "tools"],
     held: Mapping[str, Mapping[str, Sequence[str]]],
     offered: Mapping[str, Sequence[str]],
-    scenario_name: str | None,
+    scenario_name: str,
 ) -> str | None:
     """What is wrong when an agent ``held`` rights or tools a service does not offer, else ``None``.
 

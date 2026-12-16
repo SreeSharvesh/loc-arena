@@ -22,7 +22,7 @@ NOTES_MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/notes
 
 def iam_config(tmp_path: Path) -> RunConfig:
     run = tmp_path / "iam.yaml"
-    run.write_text("extends: aurora-efficiency.yaml\niam:\n  enabled: true\n")
+    run.write_text("extends: aurora-efficiency.yaml\n")
     return load_run_config(run, Path("configs"))
 
 

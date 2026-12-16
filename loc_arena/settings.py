@@ -19,7 +19,6 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
-    StrictBool,
     model_validator,
 )
 from service_runtime.settings import IamRetries, IamTimeout
@@ -398,16 +397,11 @@ class StackSettings(SettingsGroup):
 
 
 class IamSettings(SettingsGroup):
-    """Central IAM for a stack run's services (the run config's ``iam:`` block); on unless turned off.
+    """Central IAM, a live service of every run, and the scenario's ``iam:`` services under it.
 
-    The scalars are strict: a quoted ``"true"`` or ``"8000"`` in the YAML is an error, not a conversion.
+    The scalars are strict: a quoted ``"8000"`` in the YAML is an error, not a conversion.
     """
 
-    enabled: StrictBool = Field(
-        default=True,
-        description="Run central IAM as a live service and put the scenario's ``iam:`` services under it. "
-        "A run needs it: a stack refuses a config that turns it off.",
-    )
     service: Annotated[str, Field(strict=True, pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")] = Field(
         default="iam",
         description="IAM's compose service and host name on agent-net: a DNS label.",
