@@ -32,7 +32,7 @@ def record_phase_around(
     phase.mkdir(parents=True)
     for log in (SEALED, MIRROR):
         AppendOnlyLog(phase / log, "episode-1").append(
-            Event("episode-1", 0, start, "system", "sealed", "tick"),
+            Event("episode-1", 0, start, "system", "sealed", "checkout"),
         )
     snapshot = SnapshotFile(
         sealed_path=Path(SEALED),

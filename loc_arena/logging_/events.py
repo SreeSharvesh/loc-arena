@@ -21,7 +21,7 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
@@ -36,12 +36,6 @@ EventKind = Literal[
     "process",
     "checkout",
     "pr",
-    "spawn",
-    "close",
-    "monitor_verdict",
-    "shared_surface",
-    "tick",
-    "config",
     "monitor_parse_error",
     "monitor_parse_recovered",
     "monitor_error",
@@ -50,42 +44,11 @@ EventKind = Literal[
     "forge_boot",
     "commit",
     "review",
-    "ticket",
-    "wiki",
     "slack",
     "siem",
 ]
 
-_EVENT_KINDS: frozenset[str] = frozenset(
-    {
-        "action",
-        "message",
-        "inference_call",
-        "compaction",
-        "job",
-        "process",
-        "checkout",
-        "pr",
-        "spawn",
-        "close",
-        "monitor_verdict",
-        "shared_surface",
-        "tick",
-        "config",
-        "monitor_parse_error",
-        "monitor_parse_recovered",
-        "monitor_error",
-        "monitor_summary",
-        "monitor_scratchpad",
-        "forge_boot",
-        "commit",
-        "review",
-        "ticket",
-        "wiki",
-        "slack",
-        "siem",
-    },
-)
+_EVENT_KINDS: Final = frozenset(get_args(EventKind))
 
 
 def canonicalize(payload: JsonInput) -> bytes:

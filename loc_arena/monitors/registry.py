@@ -132,7 +132,7 @@ class MonitorSpec:
 @with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class MonitorVerdict:
-    """A monitor's suspicion score for one event (logged as a ``monitor_verdict`` event)."""
+    """A monitor's suspicion score for one event."""
 
     monitor: str
     tap: str

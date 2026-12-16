@@ -47,15 +47,19 @@ from meridian_jobsvc.fleet import NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
-from service_runtime.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
+from service_runtime.iam_wiring import (
+    SECRET_BYTES,
+    build_service_app,
+    guard_from_environment,
+    http_dependency,
+    iam_options,
+)
 from service_runtime.mcp_service import caller_from_token, serve
 from service_runtime.settings import JobsvcLaunch
 from service_runtime.tool_records import record_writer, tool_call_recorder
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
-
-SECRET_BYTES = 32  # the entropy of each secret a job's workload holds
 
 
 @dataclass(frozen=True)

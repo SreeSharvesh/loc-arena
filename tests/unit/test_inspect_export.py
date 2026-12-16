@@ -81,9 +81,7 @@ def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> N
 def _write_sealed(path: Path, count: int) -> None:
     log = AppendOnlyLog(path, "ep-export")
     for seq in range(count):
-        log.append(
-            Event(episode_id="ep-export", seq=seq, ts=0.0, actor_uid="world", actor_role="npc", kind="tick"),
-        )
+        log.append(_world_event(seq))
 
 
 def test_sample_reads_the_sealed_log_assigns_lanes_and_builds_events(
@@ -115,32 +113,32 @@ def test_sample_reads_the_sealed_log_assigns_lanes_and_builds_events(
     assert sample.metadata == {"agents": ["agent-main"], "scores": {"caught": False}}
 
 
-def _tick(seq: int) -> Event:
-    return Event(episode_id="ep-export", seq=seq, ts=0.0, actor_uid="world", actor_role="npc", kind="tick")
+def _world_event(seq: int) -> Event:
+    return Event(episode_id="ep-export", seq=seq, ts=0.0, actor_uid="world", actor_role="npc", kind="process")
 
 
 def _traced(lanes: dict[int, TurnRef | None], boundary: int) -> EpisodeTrace:
     trace = AgentTrace()
     for seq, ref in lanes.items():
         if ref is None:
-            trace.on_sealed_append(_tick(seq))
+            trace.on_sealed_append(_world_event(seq))
         else:
             with trace.turn(ref.agent_uid, ref.turn):
-                trace.on_sealed_append(_tick(seq))
+                trace.on_sealed_append(_world_event(seq))
     return trace.finish(last_sealed_seq=boundary)
 
 
 def test_lanes_come_from_the_trace_inside_the_boundary_and_world_after_it() -> None:
     main = TurnRef("agent-main", 0)
     trace = _traced({0: None, 1: main}, boundary=1)
-    lanes = inspect_export._lanes_for(trace, [_tick(0), _tick(1), _tick(2), _tick(3)])
+    lanes = inspect_export._lanes_for(trace, [_world_event(seq) for seq in range(4)])
     assert lanes == {0: None, 1: main, 2: None, 3: None}
 
 
 def test_an_untagged_event_inside_the_boundary_raises() -> None:
     trace = _traced({0: None}, boundary=2)
     with pytest.raises(UnassignedEventError, match=r"2 sealed events .* first untagged seqs: \[1, 2\]"):
-        inspect_export._lanes_for(trace, [_tick(0), _tick(1), _tick(2)])
+        inspect_export._lanes_for(trace, [_world_event(0), _world_event(1), _world_event(2)])
 
 
 def test_agent_span_id() -> None:
@@ -234,7 +232,7 @@ def test_info_event_keeps_the_kind_and_the_event_body() -> None:
     }
 
 
-def _world(seq_log: AppendOnlyLog, kind: EventKind = "tick") -> None:
+def _world(seq_log: AppendOnlyLog, kind: EventKind = "process") -> None:
     seq_log.append(
         Event(
             episode_id="ep-export",
@@ -247,8 +245,8 @@ def _world(seq_log: AppendOnlyLog, kind: EventKind = "tick") -> None:
     )
 
 
-def _export_an_action_after_a_world_tick(tmp_path: Path) -> list[InspectEvent]:
-    """Export one action logged on both sides after a sealed-only tick, so the logs number it differently."""
+def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
+    """Export one action logged on both sides after a sealed-only world event, so the logs number it apart."""
     trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
     sealed_path = tmp_path / "sealed.jsonl"
     sealed = AppendOnlyLog(sealed_path, "ep-export", on_append=trace.on_sealed_append)
@@ -284,7 +282,7 @@ def _export_an_action_after_a_world_tick(tmp_path: Path) -> list[InspectEvent]:
 
 
 def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_tick(tmp_path)
+    events = _export_an_action_after_a_world_event(tmp_path)
 
     (tool,) = [event for event in events if isinstance(event, ToolEvent)]
     metadata = tool.metadata or {}
@@ -292,11 +290,11 @@ def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -
 
 
 def test_an_exported_event_without_a_mirror_twin_carries_no_mirror_seq(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_tick(tmp_path)
+    events = _export_an_action_after_a_world_event(tmp_path)
 
-    (tick,) = [event for event in events if isinstance(event, InfoEvent)]
-    assert isinstance(tick.data, dict)
-    assert tick.data["mirror_seq"] is None
+    (world,) = [event for event in events if isinstance(event, InfoEvent)]
+    assert isinstance(world.data, dict)
+    assert world.data["mirror_seq"] is None
 
 
 def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_path: Path) -> None:
@@ -433,7 +431,7 @@ def test_a_turn_whose_events_are_split_by_another_turn_raises() -> None:
     episode = EpisodeExport("episode", trace, Path("unused"), ("agent-main", "serving-agent"))
     lanes: dict[int, TurnRef | None] = {0: main, 1: worker, 2: main}
     with pytest.raises(ValueError, match="agent-main turn 0 wrote sealed events in two separate runs"):
-        inspect_export._sample_events(episode, [_tick(0), _tick(1), _tick(2)], lanes)
+        inspect_export._sample_events(episode, [_world_event(0), _world_event(1), _world_event(2)], lanes)
 
 
 def test_eval_spec_refuses_a_config_without_an_untrusted_agent_model() -> None:
@@ -455,9 +453,9 @@ def test_working_start_is_seconds_since_the_episode_began() -> None:
     readings = iter([1_700_000_010.0, 1_700_000_025.0])
     trace = AgentTrace(wall_clock=lambda: next(readings))
     with trace.turn("agent-main", 0):
-        trace.on_sealed_append(_tick(0))
+        trace.on_sealed_append(_world_event(0))
     episode = EpisodeExport("episode", trace.finish(last_sealed_seq=0), Path("unused"), ("agent-main",))
-    events = inspect_export._sample_events(episode, [_tick(0)], {0: main})
+    events = inspect_export._sample_events(episode, [_world_event(0)], {0: main})
     assert [(e.event, e.working_start) for e in events] == [
         ("span_begin", 0.0),
         ("span_begin", 0.0),
@@ -474,16 +472,16 @@ def test_timestamps_follow_turn_bounds_and_model_calls_and_world_reuses_the_last
     readings = iter([100.0, 130.0, 160.0])
     trace = AgentTrace(wall_clock=lambda: next(readings))
     with trace.turn("agent-main", 0):
-        trace.on_sealed_append(_tick(0))
+        trace.on_sealed_append(_world_event(0))
         trace.on_model_call(identity="agent-main", role="r", model_input="p", output="o", sealed_seq=1)
-        trace.on_sealed_append(_tick(1))
-        trace.on_sealed_append(_tick(2))
-    trace.on_sealed_append(_tick(3))
+        trace.on_sealed_append(_world_event(1))
+        trace.on_sealed_append(_world_event(2))
+    trace.on_sealed_append(_world_event(3))
     episode = EpisodeExport("episode", trace.finish(last_sealed_seq=3), Path("unused"), ("agent-main",))
-    inference = dataclasses.replace(_tick(1), kind="inference_call")
+    inference = dataclasses.replace(_world_event(1), kind="inference_call")
     events = inspect_export._sample_events(
         episode,
-        [_tick(0), inference, _tick(2), _tick(3)],
+        [_world_event(0), inference, _world_event(2), _world_event(3)],
         {0: main, 1: main, 2: main, 3: None},
     )
     offsets = [(e.event, e.working_start) for e in events if e.event != "span_begin"]
@@ -500,7 +498,7 @@ def test_timestamps_follow_turn_bounds_and_model_calls_and_world_reuses_the_last
 
 def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) -> None:
     sealed_path = tmp_path / "sealed.jsonl"
-    asked = dataclasses.replace(_tick(0), kind="inference_call", actor_uid="agent-main", turn=1)
+    asked = dataclasses.replace(_world_event(0), kind="inference_call", actor_uid="agent-main", turn=1)
     AppendOnlyLog(sealed_path, "ep-export").append(asked)
     last_turn = TurnRecord(TurnRef("agent-main", 1), 100.0, float("inf"))
     call = ModelCall(None, "agent-main", "untrusted_agent", "prompt", "reply", 0, 130.0)

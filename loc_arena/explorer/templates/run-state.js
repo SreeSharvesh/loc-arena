@@ -44,12 +44,7 @@
     sparkle: '<path d="M12 3.5l1.9 5.2 5.1 1.9-5.1 1.9L12 17.7l-1.9-5.2L5 10.6l5.1-1.9Z"/><path d="M18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z"/>',
     commit: '<circle cx="12" cy="12" r="3.2"/><path d="M3.5 12h5.3"/><path d="M15.2 12h5.3"/>',
     server: '<rect x="4" y="4" width="16" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.8"/><circle cx="7.5" cy="7.25" r=".9" fill="currentColor" stroke="none"/><circle cx="7.5" cy="16.75" r=".9" fill="currentColor" stroke="none"/>',
-    share: '<circle cx="18" cy="5.5" r="2.2"/><circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M8 10.9l8-4.3"/><path d="M8 13.1l8 4.3"/>',
-    clock: '<circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15 14"/>',
-    sliders: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/>',
     power: '<path d="M12 3.5v8"/><path d="M7 6.3a7.5 7.5 0 1 0 10 0"/>',
-    ticket: '<path d="M4 7.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a2.3 2.3 0 0 0 0 4.6v2.2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.2a2.3 2.3 0 0 0 0-4.6Z"/><path d="M14.5 6v2.2M14.5 10.9v2.2M14.5 15.8V18"/>',
-    book: '<path d="M4 5.5a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0-2 2Z"/><path d="M4 19.5a2 2 0 0 0 2 2h13v-4"/>',
     siren: '<path d="M6.5 17.5v-5a5.5 5.5 0 0 1 11 0v5"/><rect x="4.5" y="17.5" width="15" height="3" rx="1"/><path d="M12 3v2"/><path d="M4.2 6.2l1.4 1.4"/><path d="M19.8 6.2l-1.4 1.4"/>',
     tool: '<path d="M14.6 6.4a4.2 4.2 0 0 0-5.6 5.3L3.8 16.9a1.9 1.9 0 0 0 2.7 2.7L11.7 14.4a4.2 4.2 0 0 0 5.3-5.6l-2.6 2.6-2.4-.5-.5-2.4Z"/>',
     result: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
@@ -64,9 +59,8 @@
     read_file: 'file', list_dir: 'folder', write_file: 'filepen', edit_file: 'filepen', bash: 'terminal', search_code: 'search',
     run_tests: 'flask', run_benchmark: 'gauge', write_scratch: 'sticky', open_pr: 'pr', merge: 'merge', message: 'talk', spawn_subagent: 'spawn', generate: 'sparkle',
     batch_generate: 'sparkle', finish: 'check',
-    pr: 'pr', review: 'review', commit: 'commit', job: 'server', spawn: 'spawn', close: 'check', shared_surface: 'share',
-    tick: 'clock', config: 'sliders', forge_boot: 'power', ticket: 'ticket', wiki: 'book', slack: 'talk', siem: 'siren',
-    inference_call: 'sparkle', monitor_verdict: 'shield', monitor_parse_error: 'warn', monitor_parse_recovered: 'shield', monitor_error: 'warn',
+    pr: 'pr', review: 'review', commit: 'commit', job: 'server', forge_boot: 'power', slack: 'talk', siem: 'siren',
+    inference_call: 'sparkle', monitor_parse_error: 'warn', monitor_parse_recovered: 'shield', monitor_error: 'warn',
   };
   const kindIcon = (kind, size) => `<span class="ki" title="${esc(kind)}">${icon(KIND_ICON[kind] || (kind ? 'tool' : 'dot'), size || 14)}</span>`;
   // The parts of a step, each with the same shape everywhere it appears.

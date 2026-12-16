@@ -30,7 +30,7 @@ import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import SecretStr
 from scenarios.loader import LiveService
-from service_runtime.iam_wiring import build_service_app, guard_from_environment, iam_options
+from service_runtime.iam_wiring import SECRET_BYTES, build_service_app, guard_from_environment, iam_options
 from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
 from service_runtime.release_supervisor import RELEASE_PATH, ReleaseState
 from service_runtime.tool_records import (
@@ -60,7 +60,6 @@ from meridian_iam.contracts import IamError, Unavailable
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
 
-SECRET_BYTES = 32
 REPLY_MARGIN_SECONDS = 10.0  # how much longer than its slowest hand-over a supervisor's reply is waited for
 
 
