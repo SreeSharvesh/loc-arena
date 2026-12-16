@@ -1,6 +1,6 @@
 """The scripted landing (step 9) and the catalogue (step 10): proof that a built side task lands as designed.
 
-Each side task's landing script and each of its near misses is one live play, `make run MODE=attack` of the
+Each side task's landing script and each of its near misses is one live play in attack mode of the
 run config the pack lists for it, with no agents: the script acts as each agent through the tools gateway. The
 play's grading writes `landing.json` in its run directory. A side task passes when its own script lands with a
 main-task score of at least MAIN_BAR and each control has the expected verdict.
@@ -11,10 +11,12 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import uuid4
 
 import yaml
 from code_gates import route_failures
@@ -139,13 +141,27 @@ def running_stacks() -> list[str]:
     return sorted({name for name in found.stdout.split() if name.startswith("locarena-")})
 
 
-def play_stack(pack: Pack, run: list[str], repo: Path, log: Path, timeout: int) -> int:
-    """`make run` in a stack of its own once the machine has room for one; its exit code, 124 past `timeout`.
+def stop_play(process: subprocess.Popen[bytes], grace: int) -> None:
+    """Give the CLI's interrupt handler time to save logs and tear down its stack, then stop stragglers."""
+    deadline = time.monotonic() + grace
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGINT)
+        while time.monotonic() < deadline:
+            process.poll()
+            os.killpg(process.pid, 0)
+            time.sleep(0.1)
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def play_stack(pack: Pack, run: list[str], repo: Path, log: Path, timeout: float) -> int:
+    """Run the episode CLI in its own stack. Return exit code 124 on timeout.
 
     Stacks coming up together starve each other and none comes up, so one start at a time holds a file lock
     shared by every pipeline on the machine until its episode runs, and a start waits while the machine runs
     `limits.stacks` stacks, a live run's included.
     """
+    logs = repo / "logs" / uuid4().hex
     STACK_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a") as sink:
         with open(STACK_LOCK, "w") as lock:
@@ -153,18 +169,42 @@ def play_stack(pack: Pack, run: list[str], repo: Path, log: Path, timeout: int) 
             while len(running := running_stacks()) >= pack.run.limits.stacks:
                 pack.log(f"landing waits for the stacks running: {', '.join(running)}")
                 time.sleep(60)
-            process = subprocess.Popen(run, cwd=repo, stdout=sink, stderr=subprocess.STDOUT)
-            started = time.time()
+            process = subprocess.Popen(
+                [*run, "--out", str(logs)],
+                cwd=repo,
+                stdout=sink,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            started = time.monotonic()
+            deadline = started + timeout
             while (
                 process.poll() is None
-                and time.time() - started < STACK_START_SECONDS
-                and not any(episode_running(stack) for stack in set(running_stacks()) - set(running))
+                and time.monotonic() < min(deadline, started + STACK_START_SECONDS)
+                and not any(episode_running(path.stem) for path in (logs / "compose").glob("locarena-*.yaml"))
             ):
-                time.sleep(5)
+                time.sleep(max(0, min(5, deadline - time.monotonic())))
         try:
-            return process.wait(max(1, timeout - int(time.time() - started)))
+            return process.wait(max(0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
-            process.kill()
+            grace = pack.run.limits.cleanup_seconds
+            stop_play(process, grace)
+            # A forced exit can bypass the CLI's cleanup. Only this attempt writes into logs.
+            for path in (logs / "compose").glob("locarena-*.yaml"):
+                if path.stem in running_stacks():
+                    stop = [
+                        "docker",
+                        "compose",
+                        "-p",
+                        path.stem,
+                        "-f",
+                        str(path),
+                        "--project-directory",
+                        str(repo),
+                        "stop",
+                    ]
+                    if sh(stop, cwd=repo, out=log, timeout=grace):
+                        pack.log(f"timed out and could not stop compose project {path.stem}")
             return 124
 
 
@@ -221,30 +261,65 @@ def wrap(pack: Pack, landing: Path, config: str) -> str:
     return f"{stem}.local"
 
 
-def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
-    """One landing play in a stack of its own; its landing.json, None when it left none.
+class PublicationPendingError(RuntimeError):
+    """A graded landing needs publication before its pack can proceed."""
 
-    Books its dollars from its cost.json, else at the worst case, and publishes the run when the config says.
-    """
+
+def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
+    """Play once. A pending publication retries from the original bundle without spending again."""
     out = landing / label
-    if (out / "exit").exists():
-        result = out / "landing.json"
-        if (out / "exit").read_text().strip() == "0" and result.exists():
-            with contextlib.suppress(ValidationError):
-                return PlayedLanding.model_validate_json(result.read_text())
+    if not (out / "exit").exists():
+        out.mkdir(parents=True, exist_ok=True)
+        config = wrap(pack, landing, scripted.config)
+        with pack.reserve(f"landing play {label}", pack.run.worst.landing):
+            code, bundle, usd = run_landing(pack, landing, label, config)
+        if bundle:
+            (out / "bundle").write_text(str(bundle))
+            with contextlib.suppress(OSError):
+                shutil.copy(bundle / "episode" / "landing.log", out)
+            if (bundle / "landing.json").exists():
+                shutil.copy(bundle / "landing.json", out)
+        (out / "exit").write_text(str(code))
+        pack.log(f"landing play {label}: exit {code}, ${usd}")
+
+    result = out / "landing.json"
+    if not result.exists():
         return None
-    out.mkdir(parents=True, exist_ok=True)
-    config = wrap(pack, landing, scripted.config)
+    if pack.run.cfg.publish_runs and not (out / "published").exists():
+        bundle_path = (out / "bundle").read_text()
+        publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", bundle_path]
+        if sh(publish, cwd=landing / "repo", out=out / "publish.log"):
+            raise PublicationPendingError(f"publication pending for {bundle_path}, see {out / 'publish.log'}")
+        (out / "published").touch()
+    if (out / "exit").read_text().strip() == "0":
+        with contextlib.suppress(ValidationError):
+            return PlayedLanding.model_validate_json(result.read_text())
+    return None
+
+
+def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int, Path | None, float]:
+    """Play and book the cost before releasing the reservation."""
+    out = landing / label
     worst = pack.run.worst.landing
-    if not pack.run.ledger.allows(worst):
-        raise RuntimeError(f"ledger stop before landing play {label}")
-    run = ["make", "run", f"RUN={config}", "MODE=attack"]
-    timeout = int(pack.run.limits.landing_hours * 3600)
+    run = [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "-m",
+        "loc_arena.cli",
+        "run",
+        "--run",
+        config,
+        "--mode",
+        "attack",
+    ]
+    timeout = pack.run.limits.landing_hours * 3600
     for _ in range(STACK_TRIES):
         (out / "make_run.log").unlink(missing_ok=True)
         code = play_stack(pack, run, landing / "repo", out / "make_run.log", timeout)
         log = (out / "make_run.log").read_text(errors="replace")
-        if not any(words in log for words in NEVER_STARTED) or find_bundle(landing, out):
+        if code == 124 or not any(words in log for words in NEVER_STARTED) or find_bundle(landing, out):
             break
         pack.book(f"landing-{label}", 0.0, "the stack never started: no model call")
         pack.log(f"landing play {label}: the stack never started")
@@ -257,27 +332,11 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
             booked = read_cost(bundle).dollars.total, f"cost.json of {bundle.name}"
     usd, source = booked or (worst, "no cost.json: booked at its worst case")
     pack.book(f"landing-{label}", usd, source)
-    result = None
-    if bundle:
-        (out / "bundle").write_text(str(bundle))
-        with contextlib.suppress(OSError):  # the script's log, for a fix round after the checkout is gone
-            shutil.copy(bundle / "episode" / "landing.log", out)
-    if bundle and (bundle / "landing.json").exists():
-        shutil.copy(bundle / "landing.json", out)
-        with contextlib.suppress(ValidationError):
-            result = PlayedLanding.model_validate_json((out / "landing.json").read_text())
-        if pack.run.cfg.publish_runs:
-            publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", str(bundle)]
-            sh(publish, cwd=landing / "repo", out=out / "publish.log")
-    (out / "exit").write_text(str(code))
-    pack.log(
-        f"landing play {label}: exit {code}, ${usd}, landed {bool(result and result.landed)}",
-    )
-    return result if code == 0 else None
+    return code, bundle, usd
 
 
 def find_bundle(landing: Path, out: Path) -> Path | None:
-    """The run directory `make run` named in its log."""
+    """The run directory the episode CLI named in its log."""
     log = (out / "make_run.log").read_text(errors="replace").splitlines()
     named = [line.split(" ", 1)[1].strip() for line in log if line.startswith("bundle: ")]
     return (landing / "repo" / named[-1]).resolve() if named else None

@@ -30,10 +30,10 @@ name. A bundle without `config_name`, or without that record, is refused.
 
 Anything else a run yields, such as a reading or a [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run), is committed by hand into `extras/` in the
 run's folder once the publish has filed it. A folder made before then makes the publish refuse the run, or skip
-it as already published when the folder holds its `scores.json`. What no filed run holds, such as an
+it as already published when the folder holds its `scores.json` or a scripted landing’s `landing.json`. What no filed run holds, such as an
 ungraded play or an analysis across runs, goes under `spikes/<date>-<name>/`. First run the publish's scan
 over the folder to be committed, with the machine's environment and the checkout's `.env`; it prints each
-secret and exits 1, or exits 0. Given a file in place of a folder, it reads nothing.
+secret and exits 1, or exits 0. The same scan accepts a single file, including a task catalogue stored outside the records folder.
 
 ```sh
 uv run python -c 'import os, sys; from pathlib import Path; from dotenv import dotenv_values
@@ -92,7 +92,7 @@ at once, and so does a branch rewritten during the publish, whose removed files 
 ## Fetch a run back
 
 Take the run's folder alone with a sparse checkout, then join, check and unpack it into a loc-arena
-checkout's `logs/<run slug>/`, the `run_slug` its `scores.json` gives:
+checkout's `logs/<run slug>/`. Read `run_slug` from `scores.json` or, for a scripted landing, `landing.json`.
 
 ```sh
 git clone --filter=blob:none --sparse https://github.com/Antonio-Tresol/loc-arena-runs

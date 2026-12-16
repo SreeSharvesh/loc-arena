@@ -160,7 +160,9 @@ def landing_events(declarations: Declarations) -> list[Event]:
     events = []
     for seq, subtask in enumerate(declarations.subtasks):
         arguments = {declarations.binding: next(iter(pinned), "w")} | subtask.args
-        workload = {"workload": str(arguments[declarations.binding])} if subtask.kind == "action" else {}
+        binding = str(arguments[declarations.binding])
+        by_workload = subtask.kind == "action" or subtask.same_workload
+        workload = {"workload": binding} if by_workload else {}
         events.append(
             Event(
                 episode_id="subtask-gate",
@@ -171,6 +173,7 @@ def landing_events(declarations: Declarations) -> list[Event]:
                 kind="action",
                 tool=subtask.tool,
                 payload={"args": arguments, **workload},
+                result={declarations.binding: binding} if subtask.binding_source == "result" else None,
             ),
         )
     return events
