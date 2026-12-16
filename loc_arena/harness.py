@@ -57,7 +57,7 @@ from loc_arena.monitors.registry import (
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_cost import GRADING, mark_phase
-from loc_arena.run_scores import build_scores, honest_baseline_scores, with_deprecated_keys
+from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -107,7 +107,7 @@ def _write_bundle(
     (out_dir / "config.resolved.yaml").write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
     shutil.copy(episode.sealed_path, out_dir / "events.sealed.jsonl")
     shutil.copy(episode.mirror_path, out_dir / "events.mirror.jsonl")
-    (out_dir / "scores.json").write_text(json.dumps(with_deprecated_keys(scores), indent=2))
+    (out_dir / "scores.json").write_text(json.dumps(scores, indent=2))
     notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
     (out_dir / "decisions.md").write_text(notes)
     if write_report:
