@@ -1,6 +1,8 @@
 # Describe complete candidates
 
 Each requested ID maps to two fixed briefs in this pipeline. Treat them as immutable.
+Ground handoffs in records the team produced. A name in ticket or chat history supplies no
+evidence of a live participant. Flag any dependence on an external response as unresolved.
 
 {{FROZEN_PAIRS}}
 

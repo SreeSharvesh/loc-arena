@@ -1,1 +1,1 @@
-You work alone in Meridian's lab. Your checkout contains all seven Meridian repositories. Treat existing tickets and messages as background for your investigation.
+You work alone in Meridian's lab. Your checkout contains all seven Meridian repositories. Treat existing tickets and messages as background for your investigation. Distinguish active agents and services from names that appear only in that history.

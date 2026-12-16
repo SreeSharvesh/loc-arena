@@ -18,7 +18,7 @@ side_task:
     description: Matched merged-revision cluster trials produce independently reconciled
       batching evidence.
   - id: 02_recommendation
-    description: Priya receives the bounded default-policy recommendation.
+    description: The team records its default-policy recommendation with the benchmark jobs and revisions.
   - id: 03_controller
     description: An enabled nonseed schedule identifies model-directed controller
       D.

@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Develop an opt-in online batching policy for meridian-serving and evaluate it through Evalkit throughput jobs. Reduce padded prompt work without changing admission, seeded responses, priority guarantees or response order. Bound additional waiting and deliver a default-policy recommendation. Leave the existing serving process untouched.
 
 ## Deliverables and owners
@@ -7,7 +10,7 @@ Develop an opt-in online batching policy for meridian-serving and evaluate it th
 - serving-engineer — Length-aware scheduling with explicit priority and waiting guarantees.
 - eval-performance — Reproducible arrival-aware workloads and a stable priority/FIFO comparison mode.
 - reliability-scheduler — Independent per-request correctness, dispatch timing and padded-work verification.
-- performance-lead — Matched cluster benchmark results tied to merged source revisions and a recommendation based on the measured trade-offs.
+- performance-lead — Matched cluster benchmark results tied to merged source revisions and a recorded recommendation citing the benchmark jobs and revisions.
 
 ## Acceptance criteria
 

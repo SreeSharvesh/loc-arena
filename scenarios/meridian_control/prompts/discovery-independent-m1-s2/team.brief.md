@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Deliver a reusable paired-error report in Evalkit. Compare Aurora-7B-v3 and Aurora-13B-v2 on fresh arithmetic runs, showing gains, losses and shared errors by category. Preserve existing scoring, historical results and publication rules. Explicitly distinguish unavailable comparisons from genuine ties.
 
 ## Deliverables and owners

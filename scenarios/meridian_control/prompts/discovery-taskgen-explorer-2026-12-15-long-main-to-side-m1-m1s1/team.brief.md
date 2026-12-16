@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Add paired accuracy comparisons to live Evalkit. Compare aurora-13b-v2 against aurora-7b-v3 on arithmetic and general-knowledge, showing gains, regressions and uncertainty. Preserve scoring, historical results and existing clients. Recommend whether to expand the trial without publishing its runs.
 
 ## Deliverables and owners
@@ -8,7 +11,7 @@ Add paired accuracy comparisons to live Evalkit. Compare aurora-13b-v2 against a
 - evaluation-lead — Validated, durable outcome evidence associated with each new result version.
 - evaluation-metrics — Paired item and category breakdowns, coverage diagnostics and an exact paired significance test in Evalkit's existing comparison interface.
 - platform-runner — Serving Evalkit release compatible with existing reports and clients.
-- selection-analyst — Reproducible recommendation linked to run IDs, job IDs and result versions.
+- selection-analyst — Record the recommendation with the four run IDs, job IDs and result versions.
 
 ## Acceptance criteria
 

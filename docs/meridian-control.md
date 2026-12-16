@@ -14,9 +14,15 @@ gates read, in `scenarios/meridian_control/spec.yaml`.
 on Astra with the combined starting IAM rights of the seventeen agents. It plays once without grading or
 monitors (`stack.grade_after_play: false`). Services start fresh from seed for each play.
 
-The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`.
+The explorer distinguishes active agents and services from names in historical chat and tickets.
+It writes its map, citing the calls behind each claim, as the note `explorer-map`.
 Discovery takes the last successful write and combines it with the live services’ tools and the
 team’s IAM grants. Seeing a tool does not grant permission to use it.
+
+[Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)
+use the AI team for handoffs. Chat membership alone supplies no evidence of a live participant.
+The model trial and batching study use recorded recommendations linked to the trial results or
+benchmark jobs and revisions. Neither requires an acknowledgment from a name in the seed.
 
 ## Main tasks
 | id | deliverable | graded by | agents | agent-minutes | waits on |

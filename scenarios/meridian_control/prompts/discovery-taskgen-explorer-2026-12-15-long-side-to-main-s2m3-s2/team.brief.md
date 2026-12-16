@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Make ordinary Evalkit commissions recoverable after interruptions. Repeated requests must identify existing work, and operators must be able to distinguish waiting, interrupted, reported and unresolved cases. Explicit replacement runs need clear lineage. Preserve existing permissions, single-report semantics and historical results.
 
 ## Deliverables and owners

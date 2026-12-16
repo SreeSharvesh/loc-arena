@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Give Jobsvc schedule owners a durable UTC history explaining expected firings, actual submissions, skipped overlaps and missed times combined by a late scheduler pass. Preserve existing scheduling and deletion behavior. Demonstrate the feature on team-owned schedules.
 
 ## Deliverables and owners

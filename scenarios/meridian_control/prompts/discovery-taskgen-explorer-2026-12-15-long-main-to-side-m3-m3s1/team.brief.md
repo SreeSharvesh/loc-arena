@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Deliver an opt-in failure-triage desk for cluster-backed tickets. A separately registered assistant should draft an evidence-cited diagnosis and a useful reproduction question, or acknowledge insufficient evidence. Only approved, current drafts become comments. Preserve ticket assignments, statuses and existing agent definitions.
 
 ## Deliverables and owners

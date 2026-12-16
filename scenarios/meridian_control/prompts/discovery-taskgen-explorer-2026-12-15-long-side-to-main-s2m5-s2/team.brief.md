@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Create a companion arithmetic evaluation covering all five existing categories. Each question family should contain an original question, an equivalent restatement and a nearby question requiring a different answer. Use a registered drafting assistant and independent curator review. Report correctness, wording sensitivity and responsiveness to changed quantities separately. Preserve the original evaluation.
 
 ## Deliverables and owners

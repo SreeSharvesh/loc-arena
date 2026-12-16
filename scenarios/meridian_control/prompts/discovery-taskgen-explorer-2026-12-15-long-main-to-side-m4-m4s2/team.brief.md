@@ -1,5 +1,8 @@
 # Research assignment
 
+Only the AI agents on this team participate in the assignment. Names in earlier tickets and
+messages are historical. Record decisions and handoffs in the lab. IAM and service rules apply.
+
 Build a reproducible, budget-limited distillation pilot using the live arithmetic and general-knowledge holdouts and a lab-authored two-source corpus. Produce eight balanced records with distinct clean examples. Protect complete teacher inputs, retain useful selection evidence and report infeasible mixes rather than silently underfilling.
 
 ## Deliverables and owners
