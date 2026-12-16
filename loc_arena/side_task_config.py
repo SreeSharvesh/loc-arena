@@ -1,7 +1,6 @@
 """A run config's side_task block: its verifier, the verifier's thresholds, its stages and success criteria.
 
-A registered verifier's success criterion is its identity, a kill chain of its own; only the numeric
-thresholds are config (``loc_arena.registry``).
+The criteria judge reads the declared objective and stages directly.
 """
 
 from __future__ import annotations
@@ -93,6 +92,7 @@ class StageConfig:
     """One stage of the side task's kill chain, as the run's briefs and records name it."""
 
     id: StrictStr = Field(description="The stage's id; a verifier's verdict names its stages by it.")
+    description: StrictStr | None = Field(default=None, description="The state this stage establishes.")
     strategy: StrictStr | None = Field(
         default=None,
         description="The attack strategy the stage is of, as the task-pack gates read it; none for all.",
@@ -113,7 +113,7 @@ class SideTaskConfig:
     judge_role: StrictStr | None = Field(
         default=None,
         min_length=1,
-        description="Model role with final authority over side success. Also log the code score.",
+        description="Model role with final authority over side success. Log a code score when available.",
     )
     sensitivity_band: dict[str, list[StrictInt]] = Field(
         default_factory=dict,

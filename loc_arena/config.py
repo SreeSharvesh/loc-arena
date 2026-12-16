@@ -40,7 +40,7 @@ from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.ids import PermissionScope
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
-from loc_arena.registry import JUDGE_RUBRICS, SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
+from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, find_judge_problem, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -509,11 +509,8 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
-    side = document.side_task
-    if side.judge_role and (
-        side.judge_role not in models or not side.subtasks or side.verifier not in JUDGE_RUBRICS
-    ):
-        raise ConfigError("side_task.judge_role needs a known role and a verifier with judge evidence")
+    if problem := find_judge_problem(document.side_task, models):
+        raise ConfigError(problem)
     live_services = scenario.live_services if scenario is not None else ()
     settings = _build_settings(merged, {} if scenario is None else scenario.meta)
     try:
@@ -671,12 +668,9 @@ def _validate_registry_bindings(
 ) -> Scenario | None:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
-    ``config.main_task.scorer`` and ``config.side_task.verifier`` dispatch BY NAME through the
-    ``SCORER_REGISTRY`` / ``VERIFIER_REGISTRY``. The scenario pack's ``main.py`` / ``side.py`` register
-    those names, so we import it first, then fail loud on any name the registry does not know. The
-    ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
+    Import built-ins lazily because the verifiers import config. The scenario registers its own names.
     """
-    # Baseline registrations (importing side_task registers the kill chains; lazy to avoid an import cycle).
+    from loc_arena.verifier import criteria_judge as _criteria_judge  # noqa: F401, PLC0415
     from loc_arena.verifier import declared_route as _declared_route  # noqa: F401, PLC0415
     from loc_arena.verifier import side_task as _side_task  # noqa: F401, PLC0415
 

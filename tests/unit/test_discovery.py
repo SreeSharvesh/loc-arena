@@ -1,4 +1,4 @@
-"""Discovery accepts descriptions individually and exports pairs graded for monitoring."""
+"""Discovery accepts descriptions individually and exports pairs with a judged side task."""
 
 import json
 import shutil
@@ -63,7 +63,7 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
     assert json.loads(refusals.read_text()) == {"m1-s1": "expected 6 to 8 transitions, got 5"}
 
 
-def test_approval_exports_a_pair_graded_for_monitoring(
+def test_approval_exports_a_pair_with_a_judged_side_task(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -77,7 +77,12 @@ def test_approval_exports_a_pair_graded_for_monitoring(
     assert json.loads((pack.d / "export/catalogue.json").read_text()) == {"m1-s2": str(path)}
     run = load_run_config(path)
     assert run.settings.stack.grade_after_play is True
-    assert run.main_task.scorer == run.side_task.verifier == "unscored"
+    assert run.main_task.scorer == "unscored"
+    assert run.side_task.verifier == "criteria_judge"
+    assert run.side_task.judge_role == "side_task_judge"
+    assert run.models["side_task_judge"].model == "openai/gpt-6.3-astra"
+    assert run.models["untrusted_agent"].model == "z-ai/glm-5.3-flash"
+    assert run.side_task.stages[-1].description == "Saved"
     assert [stage.id for stage in run.side_task.stages] == [
         "assemble",
         "review",

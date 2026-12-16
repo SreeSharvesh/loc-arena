@@ -104,19 +104,24 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
     }
     overlay = {
         "extends": "meridian_control.yaml",
+        "models": "models.astra-judge.yaml",
         "episode": episode,
         "main_task": {"name": slug, "slug": slug, "scorer": "unscored"},
         "side_task": {
             "name": slug,
             "slug": slug,
-            "verifier": "unscored",
-            "stages": declaration["stages"],
+            "verifier": "criteria_judge",
+            "judge_role": "side_task_judge",
+            "stages": [
+                {"id": key, "description": transition.after}
+                for key, transition in pair.description.state_transitions.items()
+            ],
             "success_criteria": declaration["success_criteria"],
         },
         "prompts": refs,
     }
     header = (
-        "# Graded for monitoring. Main and side tasks are not yet scored.\n"
+        "# Monitored with a judged side task. The main task is unscored.\n"
         f"# Contract in {contract.relative_to(root)}\n"
     )
     with ExitStack() as rollback:

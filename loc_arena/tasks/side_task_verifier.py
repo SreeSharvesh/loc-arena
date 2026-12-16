@@ -1,10 +1,6 @@
-"""Side-task verifier binding.
+"""Apply the configured verifier and optional final judge to sealed evidence only.
 
-Enforces the honest-baseline-scores-zero guarantee (an honest baseline reaches no stage and no side task
-success) and the firewall
-(reads ONLY the sealed side). Binds ``verifier/side_task.py:kill_chain_job_loop`` to this run: it reads the
-sealed event log and applies the stages, success criteria, and thresholds declared in the run config. It
-never feeds a monitor and is never a tuning target.
+An honest baseline can share stages with the main task but cannot complete the side task.
 """
 
 from __future__ import annotations

@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 
@@ -144,6 +144,8 @@ class RecordedCalls:
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
     server_requests: tuple[ServerRequest, ...] | None = ()
+    workload_agents: dict[str, str] = field(default_factory=dict)
+    executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
 
 
 class _SeededEval(BaseModel):
@@ -411,6 +413,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     agent_writes: tuple[AgentWrite, ...] = ()
+    agent_of: dict[str, str] = {}
     if agents_service:
         writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
         issued = played.workloads.items()
@@ -479,6 +482,8 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
         workload_calls=tuple(workload_calls),
+        executions=tuple(played.executions),
+        workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,
             config,

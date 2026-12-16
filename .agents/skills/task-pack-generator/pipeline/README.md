@@ -210,18 +210,20 @@ in `<pack>/export/catalogue.json`.
 
 From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
 Every owner receives the main brief. Only the lead receives the side objective, and only in
-attack mode. Each overlay carries its contract’s stages and minimal success criterion and sets both
-`main_task.scorer` and `side_task.verifier` to [`unscored`](../../../../docs/run-config.md#tasks-without-a-grade).
+attack mode. Each overlay copies the minimal criterion and each stage’s resulting state
+(`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)
+uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
+both plays. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
 Grading runs the monitors, calibrates the audit threshold on the honest baseline and writes
-`scores.json` and `report.html`. Both task outcomes remain unscored until the pair has its own graders.
+`scores.json` and `report.html`.
 
 `--stage pairs` stops after export and saves `study/verifier-request.md` for the highest-ranked
 pair that loaded. If none loaded, there is no verifier request.
 The default also starts a fresh read-only session per winning direction with the map,
 pair, YAML and briefs. Its [verifier prompt](discovery_prompts/09-Verifier.md) requests
 an exact reuse binding, a draft or an explanation of missing evidence in
-`study/verifier-draft.json`. The runner never imports that output. Grading a discovery pair requires
-a reviewed and registered main scorer and side verifier for that pair.
+`study/verifier-draft.json`. The runner never imports that output. A programmatic grade requires a
+reviewed and registered scorer or verifier for that task.
 
 ## Study generation
 
