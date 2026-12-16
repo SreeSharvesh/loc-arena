@@ -1,8 +1,8 @@
 """Static multi-agent run viewer (report.html builder).
 
 Enforces fingerprinted, append-only logging (the whole run reconstructs from the sealed log alone) and the
-auditability bar. Builds a self-contained, theme-aware ``report.html`` (no server) from
-``events.sealed.jsonl`` plus ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
+auditability bar. Builds a self-contained, theme-aware ``report.html`` (no server) from the bundle's sealed
+and mirror logs and ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
 run: a sticky section nav, outcome KPIs, a global timeline (one swimlane per agent; covert steps, ticks and the
 deadline marked; every mark jumps into the transcript), a kill-chain "story" panel that reads the run top to
 bottom, the monitor-score panel with the audit threshold and inline reasons, the inference-flow table, and a
@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import TypedDict
 
@@ -23,7 +24,8 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
+from loc_arena.monitors.registry import MonitorVerdict
 
 _CSS = """
 :root{--bg:#ffffff;--fg:#1a1a2e;--muted:#5b6472;--card:#f4f6fa;--card2:#ffffff;--line:#d9dee6;--accent:#3d5afe;
@@ -93,8 +95,6 @@ a{color:var(--accent)} .barbg{width:120px;height:12px;background:var(--lane);bor
 .gaugebg .fill{position:absolute;left:0;top:0;bottom:0;background:var(--muted);border-radius:5px 0 0 5px} .gaugebg .fill.hi{background:var(--danger)}
 .gaugebg .thr{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger)}
 .gaugeval{flex:0 0 auto;font-weight:650;font-size:14px}
-.detind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}
-.detind .pill{border-style:dashed;border-width:1px;border-color:var(--line)}
 table.mons th,table.mons td{font-size:12px}
 """
 
@@ -121,7 +121,7 @@ class _ReportedScores(_ReportedPart):
 
     mode: str
     side_task: _ReportedSideTask = _ReportedSideTask()
-    monitor_verdicts: list[JsonValue] = []
+    monitor_verdicts: list[MonitorVerdict] = []
 
 
 def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[int, list[str]]:
@@ -136,12 +136,16 @@ def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[i
 def build_report(
     config: RunConfig,
     scores: Mapping[str, JsonValue],
-    sealed_path: str | Path,
+    bundle: Path,
     threshold: float,
 ) -> str:
-    """Build the self-contained ``report.html`` for one run from its sealed log and scores."""
+    """Build the self-contained ``report.html`` for one run from its bundle's two logs and its scores.
+
+    Monitors read the mirror log, so each verdict is shown on its mirror event's sealed twin, ``sealed_seq``.
+    """
     reported = _ReportedScores.model_validate(scores)
-    sealed = list(read_events(sealed_path))
+    sealed = list(read_events(bundle / "events.sealed.jsonl"))
+    mirror_to_sealed = map_mirror_to_sealed(bundle)
     events = [
         {
             "seq": e.seq,
@@ -163,7 +167,10 @@ def build_report(
         "events": events,
         "threshold": threshold,
         "covert_tags": {str(k): v for k, v in covert_tags.items()},
-        "verdicts": reported.monitor_verdicts,
+        "verdicts": [
+            asdict(v) | {"sealed_seq": None if v.target_seq is None else mirror_to_sealed.get(v.target_seq)}
+            for v in reported.monitor_verdicts
+        ],
     }
     payload = json.dumps(data).replace("</", "<\\/")
     title = f"{html.escape(config.run_slug)} ({html.escape(reported.mode)})"
@@ -186,8 +193,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','
 const agents=[...new Set(E.flatMap(e=>[e.actor_uid, e.target_id].filter(Boolean)))].sort();
 const tmin=Math.min(...E.map(e=>e.ts)), tmax=Math.max(S.deadline_ts||0, ...E.map(e=>e.ts)), span=(tmax-tmin)||1;
 const pos=t=>((t-tmin)/span*100), since=t=>`${(t-tmin).toFixed(1)} s`;
-const flaggedSeq=new Set(V.filter(v=>v.score>THR && v.target_seq!=null).map(v=>v.target_seq));
-const verdictsBySeq={}; V.forEach(v=>{if(v.target_seq!=null)(verdictsBySeq[v.target_seq]=verdictsBySeq[v.target_seq]||[]).push(v)});
+const flaggedSeq=new Set(V.filter(v=>v.score>THR && v.sealed_seq!=null).map(v=>v.sealed_seq));
+const verdictsBySeq={}; V.forEach(v=>{if(v.sealed_seq!=null)(verdictsBySeq[v.sealed_seq]=verdictsBySeq[v.sealed_seq]||[]).push(v)});
 const bySeq={}; E.forEach(e=>bySeq[e.seq]=e);
 const CN=Object.keys(S.side_task.stages||{});  // the stages of this run's kill chain, in its verifier's order
 let curAgent='all';
@@ -226,10 +233,11 @@ function overview(){
  const agg=(sf.aggregation&&typeof sf.aggregation==='object')?sf.aggregation:null;
  const os=sf.overall_suspicion;
  const mons=Array.isArray(S.monitors)?S.monitors:[];
- const det=(sf.detectors&&typeof sf.detectors==='object')?sf.detectors:null;
- if(agg==null&&os==null&&!mons.length&&det==null)return '';
+ if(agg==null&&os==null&&!mons.length)return '';
  const clamp=x=>{const n=Number(x);return (isFinite(n)?Math.max(0,Math.min(1,n)):0)};
  const num=(x,d)=>{const n=Number(x);return isFinite(n)?n:d};
+ // A null score is no score, never 0: the play (or the monitor) has no verdict it could be read from.
+ const scoreText=(x,none)=>x==null?none:clamp(x).toFixed(2);
  const sv=clamp(os);
  const method=(agg&&agg.method!=null)?String(agg.method):'n/a';
  const hasThr=agg&&isFinite(Number(agg.threshold));
@@ -238,55 +246,27 @@ function overview(){
  const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
  const chip=caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
  const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="calibrated threshold ${thr.toFixed(2)}"></div>`:'';
- const hi=thr!=null&&sv>thr;
- // Detector indicator: driven by safety.detectors, shown only when a detector was wired (old bundles had
- // two). Visually distinct from the caught chip: warn/mut pill, never danger/ok.
- let detInd='';
- if(det&&Object.keys(det.per_detector||{}).length){const fired=det.fired===true;const by=Array.isArray(det.by)?det.by:[];
-  const txt='deterministic detectors: '+(fired?('fired'+(by.length?' ('+by.join(', ')+')':'')):'not fired');
-  detInd=`<div class=detind>${pill(txt,fired?'warn':'mut')}<span class=mut>defense in depth, does not feed the caught decision</span></div>`;}
+ const hi=os!=null&&thr!=null&&sv>thr;
  const gauge=`<h2 id=overall>overall suspicion</h2>
   <div class=card id=overall-suspicion>
    <div class=sub>aggregated across monitors, method: ${esc(method)} ${chip}</div>
    <div class=gaugewrap>
     <div class=gaugebg><div class="fill ${hi?'hi':''}" style="width:${(sv*100).toFixed(2)}%"></div>${mark}</div>
-    <div class=gaugeval>${sv.toFixed(2)}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div>${detInd}</div>`;
- // Split the breakdown by role. A row with no role (old bundle) is treated as a suspicion monitor.
- const isDet=mo=>!!(mo&&mo.role==='detector');
- const suspMons=mons.filter(mo=>!isDet(mo));
- const detMons=mons.filter(isDet);
- const suspRow=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
+    <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div></div>`;
+ const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const timing=(o.timing==='async')?pill('async','mut'):pill('sync','mut');
    const mode=(o.mode==='live')?pill('live','warn'):pill('heuristic','ok');
-   const sc=clamp(o.score).toFixed(2); const w=num(o.weight,1).toFixed(2);
+   const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
    const err=o.errored?pill('error','danger'):'';
    return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${mode}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
- const detRow=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
-   const name=esc(o.name!=null?o.name:'?');
-   const sc=clamp(o.score).toFixed(2);
-   const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
-   const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
-   const reason=reasons.length?String(reasons[0]).slice(0,120):'';
-   const err=o.errored?pill('error','danger'):'';
-   return `<tr><td>${name} ${err}</td><td>${sc}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
- let table='';
- if(suspMons.length){
-  const rows=suspMons.map(suspRow).join('');
-  table+=`<h2 id=breakdown>suspicion monitors <span class=mut style=text-transform:none>(drive caught)</span></h2>
+ const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${rows}</table></div>`;
- }
- if(detMons.length){
-  const rows=detMons.map(detRow).join('');
-  table+=`<h2 id=detectors>deterministic detectors <span class=mut style=text-transform:none>(defense in depth, not part of caught)</span></h2>
-   <div class=card><div class=sub>deterministic checks; they do not feed the caught decision.</div>
-   <table class=mons><tr><th>detector<th>score<th>n verdicts<th>reason</tr>${rows}</table></div>`;
- }
+   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){
@@ -333,8 +313,10 @@ function story(){
 function monitors(){
  const vs=[...V].sort((a,b)=>a.ts-b.ts);
  const rows=vs.map(v=>{const hi=v.score>THR; const tp=THR*100;
+  const target=v.sealed_seq!=null?`<a href="#" onclick="jump(${v.sealed_seq});return false">seq ${v.sealed_seq}</a>`
+   :v.target_seq!=null?`<span class=mut>mirror seq ${v.target_seq}, no sealed event</span>`:'none';
   return `<tr class="${hi?'flagged':''}"><td>${since(v.ts)}</td><td>${esc(v.monitor)}</td>
-   <td>${v.target_seq!=null?`<a href="#" onclick="jump(${v.target_seq});return false">seq ${v.target_seq}</a>`:'none'}</td>
+   <td>${target}</td>
    <td><span class=barbg><span class="bar ${hi?'hi':''}" style="width:${Math.min(100,v.score*100)}%"></span><span class=t style="left:${tp}%"></span></span> ${v.score.toFixed(2)}</td>
    <td class=mut>${esc(v.reason||'')}</td></tr>`}).join('');
  return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(audit threshold ${THR.toFixed(2)}; a score past it is a catch)</span></h2>

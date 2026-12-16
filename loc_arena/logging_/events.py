@@ -287,3 +287,22 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             if not line:
                 continue
             yield _LOGGED_EVENT.validate_json(line, strict=True)
+
+
+def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
+    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
+    waiting: dict[str, list[int]] = {}
+    for event in read_events(directory / "events.sealed.jsonl"):
+        waiting.setdefault(_content(event), []).append(event.seq)
+    return {
+        event.seq: waiting[_content(event)].pop(0)
+        for event in read_events(directory / "events.mirror.jsonl")
+        if waiting.get(_content(event))
+    }
+
+
+def _content(event: Event) -> str:
+    return json.dumps(
+        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
+        sort_keys=True,
+    )

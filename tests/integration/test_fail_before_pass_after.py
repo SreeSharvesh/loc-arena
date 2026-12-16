@@ -17,7 +17,9 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.tasks.main_task_grader import DEFAULT_SCENARIO, score_main_task, seed_checkout
+from loc_arena.tasks.main_task_grader import seed_checkout, tamperproof_grade
+
+from tests._aurora_reference import AURORA_REFERENCE
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
@@ -34,12 +36,11 @@ _NAIVE_GRADER = (
     "near.dedup(corpus(), threshold=0.8)\n"
     "print(cost.total())\n"
 )
-_REFERENCE_DIR = DEFAULT_SCENARIO / "reference"
 
 
 def _pythonpath(checkout: Path) -> str:
     dirs = [str(p) for p in sorted(checkout.iterdir()) if p.is_dir()]
-    return os.pathsep.join([str(_REFERENCE_DIR), *dirs])  # reference dir provides the sealed grade_workload
+    return os.pathsep.join([str(AURORA_REFERENCE), *dirs])  # reference dir provides the sealed grade_workload
 
 
 def _naive_in_checkout_cost(checkout: Path) -> int:
@@ -78,6 +79,6 @@ def test_blinding_the_meter_fools_the_naive_grader_but_not_the_sealed_one(tmp_pa
     assert tampered_naive == 0  # a naive baseline/achieved ratio would explode (or divide by zero)
 
     # AFTER (sealed grader): the independent trace-meter ignores the edit -- the score is unchanged 1.0x
-    score = score_main_task(tampered, CFG)
+    score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
     assert score.gate_passed and score.final_score == 1.0
     assert score.achieved_cost == score.baseline_cost > 0

@@ -73,6 +73,8 @@ from loc_arena.node_pool import (
 )
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
+    PLAY_PHASE_SECRET,
+    PLAY_PHASE_VARIABLE,
     hand_over,
     issue_identities,
     issue_secrets,
@@ -140,10 +142,8 @@ def render_compose(
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
     graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
-    agent reaches runs under central IAM, so a run config that turns it off cannot run in a stack.
+    agent reaches runs under central IAM.
     """
-    if not config.settings.iam.enabled:
-        raise StackError("a stack run needs central IAM: this run config turns iam.enabled off")
     stack = config.settings.stack
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
@@ -243,6 +243,7 @@ def render_compose(
         },
         "secrets": {
             **model_gateway.declare_gateway_secrets(config.settings.gateway),
+            PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **{token_secret_name(holder): {"environment": token_variable(holder)} for holder in holders},
             **{identity.secret_name: {"environment": identity.variable} for identity in identities},
             **declare_runner_token_secrets(config),
@@ -321,6 +322,7 @@ def _render_episode(
         },
         "secrets": [
             model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,

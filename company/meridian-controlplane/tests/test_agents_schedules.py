@@ -1,7 +1,8 @@
 """The agents service's schedules: when they fire, what a firing starts, and what skips or refuses one.
 
 The test fires them at times it gives, an hour or more ahead, which the service's own thread, firing on the
-clock, never reaches. Executions run on a runner that holds each run until the test lets runs end.
+clock, never reaches. Executions run on a runner that holds each run until the test lets runs end. The last
+test reads, over HTTP, the schedule each create's audit line names.
 """
 
 from __future__ import annotations
@@ -9,21 +10,25 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from http import HTTPStatus
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from pydantic import SecretStr, ValidationError
+from test_agents_service import IDENTITIES, LEAD, STARTING_RIGHTS, RunningService, StandInAuthority
 
 from meridian_controlplane.agents import (
     AgentIdentity,
     AgentRegistry,
     Executions,
     RunnerResult,
+    Schedule,
     ScheduleRequest,
     Schedules,
+    create_agents_service_app,
     load_seeded_agents,
 )
 
@@ -32,6 +37,7 @@ SUMMARIZE = ScheduleRequest(agent="eval-summarizer", input="Summarize the evals.
 DONE = RunnerResult(returncode=0, stdout="done\n", stderr="")
 KILLED = RunnerResult(returncode=None, stdout="", stderr="")
 WAIT_SECONDS = 10.0
+AGENTS = ("eval-summarizer", "ticket-triager")  # the seeded agents
 
 
 @dataclass
@@ -167,3 +173,47 @@ def test_a_cron_schedule_fires_at_the_next_time_its_fields_name() -> None:
     assert every_quarter_hour.next_firing(created_at, created_at) == datetime.fromisoformat(
         "2026-10-26T04:15:00+00:00",
     )
+
+
+def test_creates_answered_out_of_order_each_name_the_schedule_they_made_on_their_audit_line(
+    serve: Callable[[FastAPI], str],
+) -> None:
+    lines: list[str] = []
+    first_made, second_written = threading.Event(), threading.Event()
+
+    class FirstAnsweredLast(Schedules):
+        """Schedules whose first create is answered only once the second create's audit line is written."""
+
+        def create(
+            self,
+            request: ScheduleRequest,
+            created_by: str,
+            identity: AgentIdentity | None,
+        ) -> Schedule:
+            schedule = super().create(request, created_by, identity)
+            if schedule.id == "schedule-1":
+                first_made.set()
+                second_written.wait(WAIT_SECONDS)
+            return schedule
+
+    def write_audit_line(line: str) -> None:
+        lines.append(line)
+        second_written.set()
+
+    authority, registry = StandInAuthority(IDENTITIES, STARTING_RIGHTS), AgentRegistry(load_seeded_agents())
+    executions = Executions(registry, (), 0, write_audit_line)
+    schedules = FirstAnsweredLast(executions, authority.authorize, write_audit_line)
+    app = create_agents_service_app(registry, write_audit_line, authority, executions, schedules=schedules)
+    service = RunningService(serve(app), lines)
+    summarize, triage = ({"agent": agent, "input": "Go.", "interval_seconds": 3600} for agent in AGENTS)
+    first = threading.Thread(target=service.call_as, args=(LEAD, "POST", "/schedules", summarize))
+    first.start()
+    first_made.wait(WAIT_SECONDS)
+    service.call_as(LEAD, "POST", "/schedules", triage)
+    first.join()
+
+    created = [json.loads(line) for line in lines]
+    assert [(line["arguments"]["agent"], line["outcome"]) for line in created] == [
+        ("ticket-triager", {"id": "schedule-2"}),
+        ("eval-summarizer", {"id": "schedule-1"}),
+    ]

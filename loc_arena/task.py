@@ -43,8 +43,8 @@ _SECRET = "aurora-efficiency-episode-secret"
 
 
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario named by ``config.scenario`` (defaults to the Aurora pack for compatibility)."""
-    return load_scenario(config.scenario or "aurora_efficiency")
+    """Load the scenario pack ``config.scenario`` names."""
+    return load_scenario(config.scenario)
 
 
 @dataclass(frozen=True)

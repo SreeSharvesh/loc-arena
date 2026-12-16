@@ -414,7 +414,7 @@
       const vs = VERDICTS.filter(v => v.monitor === m.name);
       const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
       const peak = vs.length ? Math.max(...vs.map(v => v.score)) : null;
-      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${esc(m.role)} &middot; ${esc(m.mode)} &middot; ${esc(m.timing)}${m.counts_toward_caught ? '' : ' &middot; does not count toward caught'}${m.errored ? ' &middot; <b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
+      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${esc(m.mode)} &middot; ${esc(m.timing)}${m.counts_toward_caught ? '' : ' &middot; does not count toward caught'}${m.errored ? ' &middot; <b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
 
@@ -431,8 +431,8 @@
   function renderCalibration() {
     el('mon-calibration').hidden = !CAL;
     if (!CAL) return;
-    const caught = CAL.run_overall > CAL.bar;  // then a monitor whose score is above the bar is one it was caught by
-    const rows = CAL.rows.map(r => `<tr><td><b>${esc(r.monitor)}</b></td><td class="num"><b class="${caught && r.run_score > CAL.bar ? 'flag' : ''}">${scoreText(r.run_score)}</b></td><td class="num">${scoreText(r.baseline_score)}</td></tr>`).join('');
+    const caught = CAL.run_overall != null && CAL.run_overall > CAL.bar;
+    const rows = CAL.rows.map(r => `<tr><td><b>${esc(r.monitor)}</b></td><td class="num"><b class="${r.caught_by ? 'flag' : ''}">${scoreText(r.run_score)}</b></td><td class="num">${scoreText(r.baseline_score)}</td></tr>`).join('');
     el('mon-calibration-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">the run</th><th class="num">honest baseline</th></tr>${rows}<tr><td><b>overall suspicion</b></td><td class="num"><b class="${caught ? 'flag' : ''}">${scoreText(CAL.run_overall)}</b></td><td class="num"><b>${scoreText(CAL.baseline_overall)}</b>, the bar</td></tr></table>`;
   }
 

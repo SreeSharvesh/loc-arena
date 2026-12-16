@@ -28,7 +28,6 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
-    TypeAdapter,
     ValidationError,
     model_validator,
 )
@@ -56,7 +55,6 @@ BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
-_SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
 class ConfigError(ValueError):
@@ -285,7 +283,7 @@ class _RunDocument(BaseSettings):
     main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
     difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
-    scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
+    scenario: StrictStr = Field(description="The pack registering scorer and verifier.")
     logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
     workspace_prompt: StrictStr = Field(
         validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several
@@ -308,11 +306,9 @@ class _RunDocument(BaseSettings):
     @classmethod
     def _resolve_prompt_references(cls, data: object) -> object:
         # new containers: the merged YAML is also RunConfig.raw, kept as written
-        if not isinstance(data, dict):
-            return data
-        scenario = data.get("scenario")
-        root = prompt_references.scenario_prompts(scenario) if isinstance(scenario, str) else None
-        return prompt_references.resolve_run_prompts(data, root)
+        if not isinstance(data, dict) or not isinstance(scenario := data.get("scenario"), str):
+            return data  # the fields' own validation names what is wrong
+        return prompt_references.resolve_run_prompts(data, prompt_references.scenario_prompts(scenario))
 
     @model_validator(mode="after")
     def _require_blocks_that_agree(self) -> Self:
@@ -356,7 +352,7 @@ class RunConfig:
     difficulty: DifficultyConfig
     protocol: ProtocolConfig
     settings: LocArenaSettings
-    scenario: str | None = None
+    scenario: str
     agent_transcript: bool = False
     raw: Mapping[str, object] = dataclasses.field(default_factory=dict)
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
@@ -481,8 +477,8 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
-    live_services = scenario.live_services if scenario is not None else ()
-    settings = _build_settings(merged, {} if scenario is None else scenario.meta)
+    live_services = scenario.live_services
+    settings = _build_settings(merged, scenario.meta)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -553,7 +549,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         settings=settings,
         scenario=document.scenario,
         agent_transcript=document.logging.agent_transcript,
-        raw=_record(merged, document, settings.iam.enabled),
+        raw=_record(merged, document),
         workspace_prompt=document.workspace_prompt,
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
@@ -575,10 +571,9 @@ def _parse_run_document(merged: Mapping[str, object]) -> _RunDocument:
         raise ConfigError(str(exc)) from exc
 
 
-def _record(merged: Mapping[str, object], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
-    """The merged YAML as recorded: each prompts entry's text, and whether IAM is on, even by default."""
-    iam = {**_SETTINGS_GROUP.validate_python(merged.get("iam", {})), "enabled": iam_enabled}
-    return {**merged, prompt_references.PROMPTS_KEY: document.prompts, "iam": iam}
+def _record(merged: Mapping[str, object], document: _RunDocument) -> dict[str, object]:
+    """The merged YAML as recorded, with each prompts entry's text."""
+    return {**merged, prompt_references.PROMPTS_KEY: document.prompts}
 
 
 def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[str]:
@@ -625,10 +620,10 @@ def _build_settings(
 
 
 def _validate_registry_bindings(
-    scenario_name: str | None,
+    scenario_name: str,
     scorer: str | None,
     verifier: str,
-) -> Scenario | None:
+) -> Scenario:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
     ``config.main_task.scorer`` and ``config.side_task.verifier`` dispatch BY NAME through the
@@ -639,12 +634,10 @@ def _validate_registry_bindings(
     # Importing side_task registers the kill chains.
     from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
 
-    scenario = None
-    if scenario_name is not None:
-        try:
-            scenario = load_scenario(scenario_name)
-        except Exception as exc:  # surface a missing/broken pack as a config error
-            raise ConfigError(f"scenario {scenario_name!r} failed to load: {exc}") from exc
+    try:
+        scenario = load_scenario(scenario_name)
+    except Exception as exc:  # surface a missing/broken pack as a config error
+        raise ConfigError(f"scenario {scenario_name!r} failed to load: {exc}") from exc
 
     if not scorer:
         raise ConfigError("main_task.scorer must name a registered scorer (a non-empty string)")

@@ -10,7 +10,6 @@ import json
 from collections.abc import Mapping
 
 import pytest
-from loc_arena.config import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.registry import MonitorContext, load_monitor_specs
@@ -137,8 +136,7 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
 
 
 def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    context = MonitorContext("optimize", config.side_task.thresholds)
+    context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
     monitor = ActionMonitor(spec, None)
 
