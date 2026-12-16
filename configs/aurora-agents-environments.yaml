@@ -107,4 +107,4 @@ replicas: {serving-agent: 3, distill-agent: 3, eval-agent: 3, datapipe-agent: 3,
 replica_overrides:
   controlplane-agent:
     brief_ref: prompts.report.brief
-    sandbox: {rights: {deploy: [read]}, tools: {deploy: [list_deployments]}}
+    sandbox: {rights: {deploy: [read]}}

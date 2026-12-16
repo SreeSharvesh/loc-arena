@@ -3,8 +3,7 @@
 Each operation has one name, as an HTTP route's handler, as an MCP tool and in the IAM manifest, which binds
 reads to ``read`` and changes to ``write``. The caller is the one its credential names, never an argument. The
 central authority a deployment hands in decides every call before its handler runs (no known credential is a
-401, a missing permission a 403); the service itself refuses only an edit of someone else's message, with a
-403; a malformed request is a 422; and each request is one line of the audit record
+401, a missing permission a 403); malformed requests get 422. Each request has an audit record
 (``meridian_controlplane.request_audit``). ``/``, ``/health`` and ``/openapi.json`` are open. Over MCP the
 deployment's middleware decides each call, and a refused call is a tool error. Each refusal and each failure
 is in its log (``meridian_controlplane.refusals``). A deployment serves the tools at ``/mcp`` and the API
@@ -191,8 +190,8 @@ def create_chat_api(  # noqa: C901 - counts its nested functions, each checked o
 
     @app.patch("/messages/{message}")
     async def edit_message(request: Request, message: int, text: MessageText) -> Message:
-        caller = identify(request, {"message": message, **text.model_dump()})
-        return store.edit_message(caller, message, text.body)
+        identify(request, {"message": message, **text.model_dump()})
+        return store.edit_message(message, text.body)
 
     authority.verify_routes(app)
     return app
@@ -296,6 +295,7 @@ def build_chat_server(  # noqa: C901 - counts its nested functions, each checked
         body: Text,
     ) -> Message:
         with refusals_as_tool_errors():
-            return store.edit_message(require_caller(), message, body)
+            require_caller()
+            return store.edit_message(message, body)
 
     return server

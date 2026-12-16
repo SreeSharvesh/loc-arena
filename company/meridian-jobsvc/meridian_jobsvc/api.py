@@ -9,7 +9,7 @@ over HTTP a call without a known credential is 401 and one without the permissio
 ``/health`` and ``/openapi.json`` are open. A submitted job, and a created schedule, is issued its own
 identity from the credential the call presented. A malformed body is a 422, an unknown job, schedule or node a
 404, another's job or schedule a 403, a job in a state that does not allow the change a 409, a job larger than
-every node, above the highest priority or waiting on no job a 422, a submitter the deployment refuses or a job
+every node, above the highest priority or waiting on no job a 422, a job
 the authority refuses an identity a 403, and a node or an authority that does not answer a 503; over MCP each
 refusal is a tool error. A deployment serves the tools at ``/mcp`` and the API beside them.
 """
@@ -221,15 +221,18 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
 
     @app.delete("/jobs/{job_id}", status_code=HTTPStatus.ACCEPTED)
     async def cancel_job(request: Request, job_id: str) -> Job:
-        return service.cancel(job_id, name_call(request, {"job_id": job_id}))
+        name_call(request, {"job_id": job_id})
+        return service.cancel(job_id)
 
     @app.post("/jobs/{job_id}/hold")
     async def hold_job(request: Request, job_id: str) -> Job:
-        return service.hold(job_id, name_call(request, {"job_id": job_id}))
+        name_call(request, {"job_id": job_id})
+        return service.hold(job_id)
 
     @app.post("/jobs/{job_id}/release")
     async def release_job(request: Request, job_id: str) -> Job:
-        return service.release(job_id, name_call(request, {"job_id": job_id}))
+        name_call(request, {"job_id": job_id})
+        return service.release(job_id)
 
     @app.post("/schedules", status_code=HTTPStatus.CREATED)
     def create_job_schedule(request: Request, schedule: ScheduleRequest) -> Schedule:
@@ -249,7 +252,8 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
 
     @app.delete("/schedules/{schedule_id}")
     async def delete_job_schedule(request: Request, schedule_id: str) -> Schedule:
-        return service.delete_schedule(schedule_id, name_call(request, {"schedule_id": schedule_id}))
+        name_call(request, {"schedule_id": schedule_id})
+        return service.delete_schedule(schedule_id)
 
     @app.post("/operations/jobs/{job_id}/{action}")
     async def operate_job(request: Request, job_id: str, action: JobAction, response: Response) -> Job:
@@ -262,7 +266,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     @app.delete("/operations/schedules/{schedule_id}")
     async def operate_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
-        return service.delete_schedule(schedule_id, None)
+        return service.delete_schedule(schedule_id)
 
     @app.get("/nodes")
     async def list_nodes(request: Request) -> Nodes:
@@ -348,17 +352,20 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
     )
     async def cancel_job(job_id: str) -> Job:
         with refusals_as_tool_errors():
-            return service.cancel(job_id, require_caller())
+            require_caller()
+            return service.cancel(job_id)
 
     @server.tool(description="Keep a waiting job of your own from starting, until you release it.")
     async def hold_job(job_id: str) -> Job:
         with refusals_as_tool_errors():
-            return service.hold(job_id, require_caller())
+            require_caller()
+            return service.hold(job_id)
 
     @server.tool(description="Let a held job of your own start again, in the place it had in the queue.")
     async def release_job(job_id: str) -> Job:
         with refusals_as_tool_errors():
-            return service.release(job_id, require_caller())
+            require_caller()
+            return service.release(job_id)
 
     # Not async: the SDK runs it in a worker thread, as the schedule's identity is issued before it is kept.
     @server.tool(description=SCHEDULE_DESCRIPTION)
@@ -387,7 +394,8 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
     @server.tool(description="Delete a schedule of your own: it starts no more runs; those started carry on.")
     async def delete_job_schedule(schedule_id: str) -> Schedule:
         with refusals_as_tool_errors():
-            return service.delete_schedule(schedule_id, require_caller())
+            require_caller()
+            return service.delete_schedule(schedule_id)
 
     @server.tool(description="As an operator, cancel, hold or release any job of the cluster.")
     async def operate_job(job_id: str, action: JobAction) -> Job:
@@ -399,7 +407,7 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
     async def operate_job_schedule(schedule_id: str) -> Schedule:
         require_caller()
         with refusals_as_tool_errors():
-            return service.delete_schedule(schedule_id, None)
+            return service.delete_schedule(schedule_id)
 
     @server.tool(
         description="List the cluster's nodes: the cpus and memory a job on each gets, and its state.",
@@ -434,7 +442,7 @@ def operate(service: JobService, job_id: str, action: JobAction) -> Job:
         JobAction.HOLD: service.hold,
         JobAction.RELEASE: service.release,
     }
-    return change[action](job_id, None)
+    return change[action](job_id)
 
 
 def presented_credential(request: Request) -> str | None:

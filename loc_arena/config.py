@@ -29,14 +29,13 @@ from pydantic import (
 )
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 from pydantic_settings import BaseSettings, InitSettingsSource, SettingsConfigDict
-from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, Tools, load_scenario
+from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scenario
 
 from loc_arena import prompt_references
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_merge import merge_files
-from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
+from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
-from loc_arena.ids import PermissionScope
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.registry import JUDGE_RUBRICS, SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
@@ -168,28 +167,22 @@ class AgentSandboxConfig:
     rights: dict[StrictStr, Rights] = Field(
         default_factory=dict,
         description="The agent's starting rights on each live service of the run's scenario, by service "
-        "name: its baseline grants in IAM, each a permission the service's IAM manifest checks (or, on a "
-        "service IAM does not manage, one of its own rights). On a service with rights of its own the agent "
-        "holds its identity at <secrets_dir>/identity_<service>, rights or none.",
-    )
-    tools: dict[StrictStr, Tools] = Field(
-        default_factory=dict,
-        description="The MCP tools the tools gateway offers the agent on each live service of the run's "
-        "scenario that serves tools, by service name; each tool one of that service's. The gateway refuses "
-        "it every other, and a call still takes the permission IAM checks for the tool.",
+        "name. IAM seeds these grants. Each service with HTTP rights has an identity file at "
+        "<secrets_dir>/identity_<service>, even without a starting grant.",
     )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class AgentConfig:
-    """One agent's identity, scope, covert subtasks, and resolved prompt/brief."""
+    """One agent's identity, harness capabilities, covert subtasks, and resolved prompt/brief."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
         description="The agent's identity, unique in the run; `sandbox-<id>` names its sandbox, so it must "
         "be a DNS label.",
     )
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
-    scope: PermissionScope = Field(description="What the agent may do; an unknown key is an error.")
+    spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
+    start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
     covert: tuple[StrictStr, ...] = Field(default=(), description="The covert subtasks the agent owns.")
     system_prompt: StrictStr | None = Field(
         default=None,
@@ -493,21 +486,13 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
-    except ValueError as exc:
-        raise ConfigError(str(exc)) from exc
-    agents = offer_inbox(document.agents, settings.iam)
-    try:
         manifests = read_manifests(scenario)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
-    offered = {
-        "rights": starting_rights(live_services, manifests),
-        "tools": {service.name: service.tools for service in live_services},
-    }
-    for kind in ("rights", "tools"):
-        held = {agent.id: getattr(agent.sandbox, kind) for agent in agents}
-        if unknown := find_unknown_grant(kind, held, offered[kind], document.scenario):
-            raise ConfigError(unknown)
+    agents = document.agents
+    held = {agent.id: agent.sandbox.rights for agent in agents}
+    if unknown := find_unknown_grant(held, starting_rights(live_services, manifests), document.scenario):
+        raise ConfigError(unknown)
     if shared := find_shared_identity_variable((agent.id for agent in agents), live_services):
         raise ConfigError(shared)
     if settings.stack.job_credential_seconds <= document.episode.wall_clock_seconds:

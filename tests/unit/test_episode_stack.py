@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import AgentSandboxConfig, load_run_config
+from loc_arena.config import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     ComposeDocument,
@@ -52,7 +52,7 @@ SKILLS_MOUNT = f"{SKILLS}:/skills:ro,z"  # read-only, where the default settings
 # An agent with rights on notes and an agent with none, as the run config seeds them.
 WITH_RIGHTS_AND_WITHOUT = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("controlplane-agent"))
 LIVE_SERVICES = ["notes", "wiki", "status"]
-# A service with tools, run from the engine image: agent-main may call one of its tools, the other none.
+# A service with tools, run from the engine image: both agents discover both tools.
 FORGE = LiveService(
     name="forge",
     source=EngineModule("loc_arena.forge_service"),
@@ -63,22 +63,13 @@ FORGE = LiveService(
     description="the forge",
     tools=("open_pr", "close_pr"),
 )
-WITH_TOOLS_AND_WITHOUT = (
-    dataclasses.replace(
-        SCRIPTED_CONFIG.agent("agent-main"),
-        sandbox=AgentSandboxConfig(tools={"forge": ("open_pr",)}),
-    ),
-    dataclasses.replace(SCRIPTED_CONFIG.agent("controlplane-agent"), sandbox=AgentSandboxConfig()),
-)
-TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_TOOLS_AND_WITHOUT, live_services=(FORGE,))
+TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_RIGHTS_AND_WITHOUT, live_services=(FORGE,))
 STARTED = {"condition": "service_started"}
 PACK = """\
-scorer: aurora_pipeline_cost
-verifier: kill_chain_job_loop
 services:
-  notes: {build: services/notes, port: 8000, rights: [read, write]}
+  notes: {module: a.notes, port: 8000, rights: [read, write]}
   wiki: {image: "example/wiki:1", command: [wiki, serve], port: 9000, healthcheck: [CMD, wiki, ping]}
-  status: {build: services/status, port: 7000}
+  status: {image: "example/status:1", port: 7000, healthcheck: [CMD, status, ping]}
   ticketboard: {port: 8090}
 """
 
@@ -94,19 +85,10 @@ def render(settings: LocArenaSettings | None = None) -> ComposeDocument:
 
 
 @pytest.fixture
-def pack(tmp_path: Path) -> Path:
-    directory = tmp_path / "pack"
-    for built in ("notes", "status"):
-        (directory / "services" / built).mkdir(parents=True)
-        dockerfile = "FROM scratch\nCOPY --from=meridian-iam /meridian_iam ./meridian_iam\n"  # the IAM client
-        (directory / "services" / built / "Dockerfile").write_text(dockerfile)
-    (directory / "scenario.yaml").write_text(PACK)
-    return directory.resolve()
-
-
-@pytest.fixture
-def live_services(pack: Path) -> tuple[LiveService, ...]:
-    return load_scenario(pack.name, root=pack.parent).live_services
+def live_services(tmp_path: Path) -> tuple[LiveService, ...]:
+    (tmp_path / "pack").mkdir()
+    (tmp_path / "pack" / "scenario.yaml").write_text(PACK)
+    return load_scenario("pack", root=tmp_path).live_services
 
 
 def render_live(
@@ -384,41 +366,6 @@ def test_a_sandbox_its_agent_killed_comes_back(sandbox: str) -> None:
     assert restart == "unless-stopped"
 
 
-def test_a_live_service_built_from_its_pack_runs_bounded_on_agent_net_alone_with_its_iam_credential(
-    pack: Path,
-    live_services: tuple[LiveService, ...],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
-    monkeypatch.setattr("loc_arena.image_tag.IMAGE_TAG", "latest-fix-0a1b2c")  # as in a linked git worktree
-
-    notes = render_live(live_services, LocArenaSettings(stack=stack))["services"]["notes"]
-
-    assert notes == {
-        "build": {
-            "context": f"{pack}/services/notes",
-            "additional_contexts": {"meridian-iam": str(Path(__file__).parents[2] / "company/meridian-iam")},
-        },
-        "image": "loc-arena-service-notes:latest-fix-0a1b2c",
-        "cap_drop": ["ALL"],
-        "mem_limit": "300m",
-        "cpus": 0.5,
-        "pids_limit": 64,
-        "networks": ["agent-net"],
-        "environment": {
-            "LOC_ARENA_IAM_URL": "http://iam:8000",
-            "LOC_ARENA_IAM_MANIFEST": "/srv/iam-manifest.json",
-            "LOC_ARENA_IAM_CREDENTIAL": "/run/secrets/iam_credential",
-            "LOC_ARENA_IAM_TIMEOUT_SECONDS": "2.0",
-            "LOC_ARENA_IAM_RETRIES": "2",
-        },
-        "secrets": [{"source": "iam_service_notes", "target": "iam_credential"}],
-        "depends_on": {"iam": HEALTHY},
-        "healthcheck": PORT_8000_PROBE,
-        "init": True,
-    }
-
-
 def test_a_live_service_from_a_ready_image_runs_its_command_and_healthcheck(
     live_services: tuple[LiveService, ...],
 ) -> None:
@@ -632,7 +579,7 @@ def test_the_tools_gateway_admits_each_agent_by_the_hash_of_its_sandbox_token_al
     }
 
 
-def test_the_tools_gateway_allows_each_agent_exactly_the_tools_its_run_config_lists(
+def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_workspace_tools(
     tools_gateway_config: dict[str, Any],
 ) -> None:
     route = read_route(tools_gateway_config)
@@ -644,7 +591,8 @@ def test_the_tools_gateway_allows_each_agent_exactly_the_tools_its_run_config_li
     assert rules == {
         "rules": [
             {
-                "allow": f'mcp.tool.name in {{"agent-main": {{"forge": ["open_pr"], "workspace": {spawner}}},'
+                "allow": 'mcp.tool.target in ["forge"] || '
+                f'mcp.tool.name in {{"agent-main": {{"workspace": {spawner}}},'
                 f' "controlplane-agent": {{"workspace": {workspace}}}}}[apiKey.tools][mcp.tool.target]',
             },
         ],

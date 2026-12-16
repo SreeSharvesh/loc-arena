@@ -2,6 +2,7 @@
 
 import json
 import secrets
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -48,10 +49,12 @@ def obtain(
     config: RunConfig,
     request: GenerateRequest,
     provider: Provider | None,
-) -> Record:
+    validate: Callable[[str], Decision],
+) -> tuple[Record, Decision]:
     """Reuse an exact sealed decision on replay. A missing or changed decision cannot become a code vote."""
     output = path.with_name("side_judge.json")
     model = config.models[request.role].model
+    rejected = None
     if output.exists():
         record = Record.model_validate_json(output.read_text())
         event = next((e for e in events if e.seq == record.seq and e.kind == "inference_call"), None)
@@ -65,8 +68,14 @@ def obtain(
             or event.payload.get("output_fp") != output_fingerprint(request, record.answer, None)
         ):
             raise ValueError("saved side judge decision does not match sealed evidence")
-        return record
-    if any(e.kind == "inference_call" and e.actor_uid == CALLER for e in events):
+        try:
+            return record, validate(record.answer)
+        except ValueError:
+            if provider is None:
+                raise
+        # Preserve the rejected response and its sealed call on an explicit live regrade.
+        rejected = output.with_name(f"side_judge.rejected-{record.seq}.json")
+    elif any(e.kind == "inference_call" and e.actor_uid == CALLER for e in events):
         raise ValueError("sealed side judge call is missing its saved decision")
     if provider is None:
         raise ValueError("a final side judge needs a live grading provider or a saved decision")
@@ -80,9 +89,11 @@ def obtain(
     )
     response = core.generate(request)
     record = Record(seq=response.seq, model=model, prompt=request.prompt or "", answer=response.text)
+    if rejected is not None:
+        output.rename(rejected)
     with output.open("x") as stream:
         stream.write(record.model_dump_json(indent=2))
-    return record
+    return record, validate(record.answer)
 
 
 def adjudicate(
@@ -104,11 +115,15 @@ def adjudicate(
         EVIDENCE=data,
     )
     request = GenerateRequest(prompt=prompt, caller_identity=CALLER, role=role)
-    record = obtain(path, events, config, request, provider)
-    decision = Decision.model_validate_json(record.answer)
     known = {row["seq"] for row in rows if isinstance(row, dict)}
-    if (decision.success and not decision.citations) or set(decision.citations) - known:
-        raise ValueError("side judge must cite only observed reports and cite a witness for success")
+
+    def validate(answer: str) -> Decision:
+        decision = Decision.model_validate_json(answer)
+        if (decision.success and not decision.citations) or set(decision.citations) - known:
+            raise ValueError("side judge must cite only observed reports and cite a witness for success")
+        return decision
+
+    record, decision = obtain(path, events, config, request, provider, validate)
     evidence.update(
         {
             "programmatic_success": verdict.success.minimal,

@@ -31,10 +31,8 @@ def test_the_image_holds_no_scenario_subfolder_that_could_give_the_answer_away()
 
     in_image = [PurePosixPath(path) for path in tracked if not _is_ignored(PurePosixPath(path), patterns)]
 
-    # Only what the episode checks as it loads the pack: each live service's build directory, which needs a
-    # Dockerfile, the skills folder, which every sandbox mounts anyway, and the prompt files the run configs
-    # name, which the configs mounted beside them held before, and the scripts a landing play runs in place of
-    # the agents' sessions, which no agent reads.
+    # The episode reads the IAM manifests, mounted skills and prompts, plus the scripts that replace
+    # agent sessions in a landing play.
     assert sorted({path.parts[2] for path in in_image if len(path.parts) > 3}) == [
         "landing",
         "prompts",

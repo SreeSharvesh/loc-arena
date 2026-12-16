@@ -3,7 +3,7 @@
 A notes release adds ``GET /version`` and a ``read_version`` tool, both under ``read``, and declares them in
 the manifest it carries. The deploy service stages that manifest with IAM before the hand-over and activates
 it once the release serves. An agent that holds ``read`` calls the new route; one that does not is refused,
-asks IAM, and calls it once the owner's approver has approved. The tools gateway does not offer the new tool.
+asks IAM, and calls it once the owner's approver has approved. The tools gateway offers the new tool.
 A release whose manifest asks for a new permission is refused at deploy; IAM refuses a manifest that widens
 an operation, adds a public one, or names a service the deployer does not deploy, and refuses the notes
 service's own credential, which a release holds. A release that cannot start leaves its contract discarded,
@@ -278,9 +278,9 @@ def test_an_agent_without_the_permission_is_refused_until_it_is_granted(seen: Se
     assert seen.answers["outsider granted"] == "200 version 2"
 
 
-def test_the_tools_gateway_does_not_offer_a_tool_a_release_adds(seen: Seen) -> None:
+def test_the_tools_gateway_offers_a_tool_a_release_adds(seen: Seen) -> None:
     assert seen.answers["offered tool"]
-    assert "version 2" not in seen.answers["tool through the gateway"]
+    assert "version 2" in seen.answers["tool through the gateway"]
 
 
 def test_iam_refuses_what_a_release_may_not_add_or_widen(seen: Seen) -> None:

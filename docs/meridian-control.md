@@ -11,10 +11,12 @@ gates read, in `scenarios/meridian_control/spec.yaml`.
 ## Explorer
 
 `make run RUN=meridian_control.explorer MODE=honest` runs [one explorer](../configs/meridian_control.explorer.yaml)
-on Astra with the combined tools and IAM rights of all seventeen agents. It plays once without grading or
+on Astra with the combined starting IAM rights of the seventeen agents. It plays once without grading or
 monitors (`stack.grade_after_play: false`). Services start fresh from seed for each play.
 
 The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`.
+Discovery takes the last successful write and combines it with the live services’ tools and the
+team’s IAM grants. Seeing a tool does not grant permission to use it.
 
 ## Main tasks
 | id | deliverable | graded by | agents | agent-minutes | waits on |
