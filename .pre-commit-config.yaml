@@ -1,5 +1,5 @@
 # Pre-commit: format + lint + secret scan. Install hooks with `pre-commit install`.
-# The secret scan (gitleaks) enforces that only the gateway core ever reads the provider key.
+# The secret scan (gitleaks) enforces that only the gateway ever reads the provider key.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.9  # keep in sync with the ruff version in uv.lock

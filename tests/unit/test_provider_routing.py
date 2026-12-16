@@ -16,7 +16,8 @@ from loc_arena.config import (
     load_run_config,
 )
 from loc_arena.gateway import core
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, Message, OpenRouterProvider
+from loc_arena.gateway.core import Message, OpenRouterProvider
+from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog
 
 MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
@@ -142,21 +143,18 @@ def test_roles_with_same_model_id_send_distinct_settings(
 ) -> None:
     bodies = _capture_post(monkeypatch)
     provider = OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    core = GatewayCore(
-        config,
-        "ep-1",
-        AppendOnlyLog(tmp_path / "sealed.jsonl", "ep-1"),
+    caller, _ = build_monitor_caller(
+        AppendOnlyLog(tmp_path / "monitor_events.jsonl", "ep-1"),
+        load_run_config("configs/aurora-efficiency.yaml"),
         provider,
-        turn_secret="secret",
+        roles={"agent": "untrusted_agent", "teacher": "teacher"},
+        failures_before_fallback=1,
+        prompts=tmp_path / "monitor_prompts.jsonl",
     )
-    requests = (
-        GenerateRequest(prompt="agent call", caller_identity="agent", role="untrusted_agent"),
-        GenerateRequest(prompt="teacher call", caller_identity="teacher", role="teacher"),
-    )
+    assert caller is not None
 
-    for request in requests:
-        core.generate(request)
+    for monitor in ("agent", "teacher"):
+        caller(monitor, f"{monitor} call", 0.0)
 
     assert [body.get("reasoning") for body in bodies] == [None, {"effort": "none"}]
 

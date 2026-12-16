@@ -39,7 +39,6 @@ SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
 # The tools gateway's MCP route, set by the rendered compose file in the episode container when the scenario
 # has a service with tools; each agent's client sends its own sandbox token there as its key.
 TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
-_SECRET = "aurora-efficiency-episode-secret"
 
 
 def resolve_scenario(config: RunConfig) -> Scenario:

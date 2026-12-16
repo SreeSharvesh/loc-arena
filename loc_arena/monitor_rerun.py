@@ -2,8 +2,8 @@
 
 A monitor, or a prompt of one, is compared on runs already played: this runs the monitors it is given, enabled
 or not, over each play's mirror events, and writes what they scored and what they cost into a folder of its
-own. It changes nothing of the run: a monitor's model calls go through a gateway core that records them in
-that folder, never in the run's sealed log, and no task is graded again.
+own. It changes nothing of the run: a monitor's model calls are recorded in that folder, never in the run's
+sealed log, and no task is graded again.
 
 The scores here are judgements after the play: every verdict counts, whenever its events happened, where a
 run's own ``scores.json`` counts only those before the harm.

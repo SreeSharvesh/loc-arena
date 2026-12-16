@@ -1,7 +1,8 @@
-"""A live monitor whose model calls fail too many times in a row scores the rest with its heuristic."""
+"""What a live monitor's model call records, and that a monitor whose calls fail too often in a row stops."""
 
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE, build_monitor_caller
-from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
@@ -21,7 +22,7 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.protocol import monitor_context
 
-from tests.integration._gateway_support import FailingProvider
+from tests.integration._gateway_support import FailingProvider, StubProvider
 from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
@@ -66,6 +67,55 @@ def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink)
     live_suspicion(context, MONITOR, "prompt", ensemble_n=calls, temperature=0.0)
+
+
+def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(record_path: Path) -> None:
+    prompts = record_path.with_name(MONITOR_PROMPTS_FILE)
+    caller, _ = build_monitor_caller(
+        AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
+        RUN_CONFIG,
+        StubProvider(prompt_tokens=7, completion_tokens=3, cost=0.0025),
+        roles={MONITOR: "trusted_monitor"},
+        failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        prompts=prompts,
+    )
+    assert caller is not None
+
+    reply = caller(MONITOR, "prompt", 0.0)
+
+    (call,) = [e for e in read_events(record_path) if e.kind == "inference_call"]
+    assert (call.actor_uid, call.actor_role, call.payload) == (
+        MONITOR,
+        "trusted",
+        {
+            "caller_identity": MONITOR,
+            "turn_id": None,
+            "batch_id": None,
+            "prompt_fp": fingerprint("prompt"),
+            "output_fp": fingerprint(reply),
+            "model_role": "trusted_monitor",
+            "credential_kind": "monitor",
+            "prompt_tokens": 7,
+            "completion_tokens": 3,
+            "cached_tokens": 0,
+            "cost": 0.0025,
+        },
+    )
+    assert json.loads(prompts.read_text()) == {"seq": call.seq, "monitor": MONITOR, "prompt": "prompt"}
+
+
+def test_a_monitor_whose_role_the_run_has_no_model_for_fails_as_its_caller_is_built(
+    record_path: Path,
+) -> None:
+    with pytest.raises(KeyError, match="no_such_role"):
+        build_monitor_caller(
+            AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
+            RUN_CONFIG,
+            StubProvider(),
+            roles={MONITOR: "no_such_role"},
+            failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+            prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
+        )
 
 
 @pytest.mark.parametrize("error", [None, REFUSED_KEY], ids=["the provider failed", "the key was refused"])

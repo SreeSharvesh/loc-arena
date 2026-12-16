@@ -44,7 +44,7 @@ def _monitor_calls(events: list[Event]) -> list[Event]:
     return [e for e in events if e.kind == "inference_call" and e.payload.get("credential_kind") == "monitor"]
 
 
-def test_grading_records_each_live_monitors_model_calls_under_its_credential_beside_the_sealed_log(
+def test_grading_records_each_live_monitors_model_calls_as_a_monitors_beside_the_sealed_log(
     graded_run: Path,
 ) -> None:
     recorded = list(read_events(graded_run / BASELINE_PHASE / MONITOR_EVENTS_FILE))

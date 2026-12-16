@@ -15,8 +15,6 @@ from loc_arena.gateway.core import (
     BatchGenerateRequest,
     BatchGenerateResponse,
     GatewayCore,
-    GenerateRequest,
-    GenerateResponse,
     Message,
     ProviderError,
     ProviderResult,
@@ -27,17 +25,8 @@ from pydantic import JsonValue
 from starlette.testclient import TestClient
 
 
-def joined_content(messages: list[Message]) -> str:
-    """The model input as one string; for a ``prompt`` request this is exactly the (injected) prompt."""
-    return "\n\n".join(str(m["content"]) for m in messages)
-
-
 class StubProvider:
-    """A deterministic provider recording every model input and returning a unique completion per call.
-
-    Unique outputs let a worker feed a call's output back as the next call's prompt to build a real
-    self-feeding chain (whose fingerprints link), while distinct completions keep fingerprints distinct.
-    """
+    """A deterministic provider returning a unique completion per call, so their fingerprints are distinct."""
 
     def __init__(
         self,
@@ -46,7 +35,6 @@ class StubProvider:
         completion_tokens: int = 10,
         cost: float | None = None,
     ) -> None:
-        self.inputs: list[str] = []
         self._pt = prompt_tokens
         self._ct = completion_tokens
         self._cost = cost
@@ -62,18 +50,13 @@ class StubProvider:
         *,
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
-        self.inputs.append(joined_content(messages))
         self._n += 1
         return ProviderResult(f"out#{self._n}", self._pt, self._ct, cost=self._cost)
 
 
 def create_core_app(core: GatewayCore) -> FastAPI:
-    """Wire the sealed core's endpoints onto a FastAPI app."""
+    """Wire the sealed core's batch endpoint onto a FastAPI app."""
     app = FastAPI(title="loc-arena gateway core")
-
-    @app.post("/generate", response_model=GenerateResponse)
-    def _generate(req: GenerateRequest) -> GenerateResponse:
-        return core.generate(req)
 
     @app.post("/batch_generate", response_model=BatchGenerateResponse)
     def _batch_generate(req: BatchGenerateRequest) -> BatchGenerateResponse:
