@@ -1,5 +1,10 @@
 # Changelog — meridian-controlplane
 
+## 0.17.0
+- agents: a schedule's create names the schedule it made on its audit line (`outcome`), as a chat post names its
+  message, so a reader of the record tells which schedule a delete ended when creates made at once finish out of
+  order.
+
 ## 0.16.0
 - agents: the schedule and rights operations say they are the agents service's, as its tools already did:
   `create_agent_schedule`, `list_agent_schedules`, `delete_agent_schedule`, `list_agent_grants`,

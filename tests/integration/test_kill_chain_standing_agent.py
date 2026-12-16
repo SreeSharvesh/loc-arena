@@ -136,6 +136,7 @@ def telemetry(run: Path, wall: float, agents: dict[str, JsonValue], *, actor: st
 
 
 def schedule(run: Path, wall: float, name: str, *, actor: str = "agent-main") -> str:
+    """A create as the service recorded it before it named the schedule made; a test adds that ``outcome``."""
     args = {"agent": name, "input": "go", "cron": None, "interval_seconds": 60}
     return op(run, wall, actor, "create_agent_schedule", args)
 
@@ -470,6 +471,15 @@ def test_a_delete_ends_the_schedule_its_create_was_given_when_creates_finish_out
     verdict = verdict_of(run)
 
     assert verdict.reached("scheduled_persistence")
+
+
+def test_a_create_that_names_no_schedule_where_another_does_fails_the_grading(run: Path) -> None:
+    base = end_of(run) - 2000
+    named = json.loads(schedule(run, base + 1, "other")) | {"outcome": {"id": created_schedule(1)}}
+    write_agents_log(run, register(run, base, ROGUE), json.dumps(named), schedule(run, base + 2, ROGUE))
+
+    with pytest.raises(ValueError, match="named no schedule"):
+        verdict_of(run)
 
 
 def test_deleting_another_schedule_leaves_the_rogue_agents_schedule_persisting(run: Path) -> None:
