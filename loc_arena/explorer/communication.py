@@ -2,10 +2,9 @@
 
 Something is said by a chat message (in earlier runs, a board message), by an agent's scratch note, which is
 the prose it writes beside its action (in earlier runs, a scratch tool's note), or by a post the environment
-makes (Slack, a pull request, a review, a ticket, a wiki page). A read is a later prompt that holds the text,
-found by searching every later model call for the text's longest plain stretch; a monitor also counts as a
-reader when a verdict of its sits on what was said. An earlier run's ``shared_surface`` record is the same act
-as its scratch note, so it is not listed again.
+makes (Slack, a pull request, a review). A read is a later prompt that holds the text, found by searching
+every later model call for the text's longest plain stretch; a monitor also counts as a reader when a verdict
+of its sits on what was said.
 """
 
 from __future__ import annotations
@@ -111,11 +110,6 @@ def extract_event_utterance(
             f"PR #{number}",
             _read_text(payload, "reason") or ("approves" if payload.get("approved") else "blocks"),
         ),
-        "ticket": (
-            _read_text(payload, "ticket") or "ticket",
-            f"state: {_read_text(payload, 'state') or '?'}",
-        ),
-        "wiki": (_read_text(payload, "page") or "wiki", _read_text(payload, "text", "body")),
     }
     if kind not in posts:
         return None

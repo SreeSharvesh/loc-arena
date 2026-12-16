@@ -63,8 +63,7 @@ background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);font
 .ev{position:absolute;top:4px;height:16px;width:9px;border-radius:2px;transform:translateX(-4px);cursor:pointer;transition:transform .1s}
 .ev:hover{transform:translateX(-4px) scaleY(1.25)}
 .ev.inference_call{background:var(--accent)} .ev.message{background:var(--warn)} .ev.action{background:var(--muted)}
-.ev.spawn,.ev.close{background:var(--ok)} .ev.job{background:#a97bff} .ev.tick{background:var(--danger);width:3px}
-.ev.config{background:#20c997}
+.ev.job{background:#a97bff}
 .ev.flagged{outline:2px solid var(--danger);outline-offset:1px} .ev.offpath{box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 60%,transparent)}
 .dl{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger);opacity:.8}
 .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin:2px 0 0 188px}

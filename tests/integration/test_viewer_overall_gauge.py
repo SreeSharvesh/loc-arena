@@ -35,9 +35,9 @@ AGENT_EVENTS = (
         ts=1.0,
         actor_uid="agent-main",
         actor_role="untrusted",
-        kind="spawn",
+        kind="message",
         target_id="serving-agent",
-        payload={"scope": "serving"},
+        payload={"body": "take the serving work"},
     ),
     Event(
         episode_id="ep-cp5",

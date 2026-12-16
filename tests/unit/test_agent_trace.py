@@ -120,7 +120,7 @@ def test_sealed_events_are_tagged_with_the_bound_turn_or_world() -> None:
     with trace.turn("serving-agent", 0):
         trace.on_sealed_append(_event(1))
         trace.on_sealed_append(_event(2, kind="inference_call"))
-    trace.on_sealed_append(_event(3, kind="tick"))
+    trace.on_sealed_append(_event(3, kind="process"))
     lanes = trace.finish(last_sealed_seq=3).sealed_lane
     worker = TurnRef("serving-agent", 0)
     assert dict(lanes) == {0: None, 1: worker, 2: worker, 3: None}
@@ -155,7 +155,7 @@ def test_real_recorder_dual_writes_pair_up_through_the_log_subscribers(tmp_path:
     sealed = AppendOnlyLog(tmp_path / "sealed.jsonl", "ep-trace", on_append=trace.on_sealed_append)
     mirror = AppendOnlyLog(tmp_path / "mirror.jsonl", "ep-trace", on_append=trace.on_mirror_append)
     recorder = Recorder("ep-trace", sealed, mirror, clock=lambda: 1.0)
-    recorder.sealed(actor_uid="agent-main", actor_role="orchestrator", kind="spawn", payload={})
+    recorder.sealed(actor_uid="agent-main", actor_role="orchestrator", kind="checkout", payload={})
     with trace.turn("agent-main", 0):
         recorder.dual(actor_uid="agent-main", actor_role="orchestrator", kind="action", payload={"a": 1})
         recorder.dual(actor_uid="agent-main", actor_role="orchestrator", kind="action", payload={"a": 2})

@@ -187,7 +187,7 @@ node's process facts. When the two logs disagree, the disagreement is itself a s
 
 <h2>The event record</h2>
 
-<p>Every event is recorded: an action, a message, a pull request, a model call, a config change, a tick. Each
+<p>Every event is recorded: an action, a message, a pull request, a commit, a model call. Each
 carries a fingerprint of its contents, a sequence number, the actor's identity, and the episode id. Each log
 rejects an event out of order or duplicated, and the sealed log is never rewritten. Events built from service
 records are placed in the turn of the agent that made the call. A reviewer replays the episode from the log.</p>
