@@ -23,18 +23,15 @@ class Healthcheck(TypedDict):
 def render_healthcheck(test: Sequence[str], stack: StackSettings) -> Healthcheck:
     """A healthcheck running ``test``: often until the container answers, seldom once it has.
 
-    Docker probes at the start interval only inside the start period, so the period holds the container's
-    start and its retries: it has as long to answer as when every probe came at one interval. A probe enters
-    the container, which costs the machine far more than the probe's own work, so a settled container is
-    probed at ``gateway_health_settled_seconds``.
+    A probe enters the container, which costs the machine far more than the probe's own work, so a settled
+    container is probed every ``health_settled_seconds``.
     """
-    often = stack.gateway_health_interval_seconds
     return {
         "test": list(test),
-        "interval": f"{stack.gateway_health_settled_seconds}s",
-        "retries": stack.gateway_health_settled_retries,
-        "start_period": f"{stack.gateway_health_start_seconds + stack.gateway_health_retries * often}s",
-        "start_interval": f"{often}s",
+        "interval": f"{stack.health_settled_seconds}s",
+        "retries": stack.health_settled_retries,
+        "start_period": f"{stack.health_start_seconds}s",
+        "start_interval": f"{stack.health_interval_seconds}s",
     }
 
 
@@ -44,15 +41,6 @@ class ComposeBuild(TypedDict):
     context: str
     target: str
     secrets: NotRequired[list[str]]
-
-
-class ServiceBuild(TypedDict, total=False):
-    """A live service's compose build: the directory of its Dockerfile, built whole."""
-
-    context: str
-    dockerfile: str
-    additional_contexts: dict[str, str]
-    secrets: list[str]
 
 
 class ServiceSecret(TypedDict):
@@ -71,7 +59,7 @@ class NetworkAttachment(TypedDict, total=False):
 class ComposeService(TypedDict, total=False):
     """The compose keys a rendered service uses."""
 
-    build: ComposeBuild | ServiceBuild
+    build: ComposeBuild
     image: str
     pull_policy: str
     entrypoint: list[str]

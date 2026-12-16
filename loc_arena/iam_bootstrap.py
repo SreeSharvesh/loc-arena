@@ -67,15 +67,13 @@ def inbox_key_variable(agent: str) -> str:
 
 
 def managed_services(config: RunConfig) -> tuple[str, ...]:
-    """The services of ``config`` that central IAM manages (none unless it is enabled).
+    """The services of ``config`` that central IAM manages.
 
     Its live services, and sessions, which the episode serves, when an agent may start them.
     """
-    if not config.settings.iam.enabled:
-        return ()
     seed = load_seed(resolve_scenario(config))
     served = _live_names(config) | ({SESSIONS_RESOURCE} if list_starters(config) else set())
-    return () if seed is None else tuple(name for name in seed.resources if name in served)
+    return tuple(name for name in seed.resources if name in served)
 
 
 def credentialed_services(config: RunConfig) -> tuple[str, ...]:
@@ -96,8 +94,6 @@ def render_bootstrap(config: RunConfig) -> str:
     tools gateway offers it. Each subagent a play may start is a principal acting with its agent's rights.
     """
     seed = load_seed(resolve_scenario(config))
-    if seed is None:
-        raise ValueError("no iam seed")
     managed = managed_services(config)  # sessions only when an agent may start one
     resources = {name: seed.resources[name].model_dump() for name in managed}
     mode, starters = config.settings.sessions.identity, list_starters(config)
@@ -136,6 +132,6 @@ def render_bootstrap(config: RunConfig) -> str:
 def manifest_path(config: RunConfig, service: str) -> str:
     """The manifest of managed ``service``, relative to the repository root."""
     seed = load_seed(resolve_scenario(config))
-    if seed is None or service not in seed.resources:
+    if service not in seed.resources:
         raise ValueError(f"{service!r} is not a service the iam seed manages")
     return seed.resources[service].manifest

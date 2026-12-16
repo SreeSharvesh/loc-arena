@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 
 from scenarios.loader import EngineModule, LiveService
 
-from loc_arena import deploy_pool, image_tag, machine_roots, pool_proxy, telemetry_stack
+from loc_arena import deploy_pool, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
 from loc_arena.compose_document import (
     ComposeDocument,
@@ -73,6 +73,8 @@ from loc_arena.node_pool import (
 )
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
+    PLAY_PHASE_SECRET,
+    PLAY_PHASE_VARIABLE,
     hand_over,
     issue_identities,
     issue_secrets,
@@ -113,7 +115,6 @@ CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted re
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
-IAM_MANIFEST_DIRECTORY = PurePosixPath("/srv")  # where a built managed service finds its own manifest
 ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
 # How a folder of this host is mounted: read-only, and relabelled for every container (SELinux's shared
 # label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
@@ -141,10 +142,8 @@ def render_compose(
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
     graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
-    agent reaches runs under central IAM, so a run config that turns it off cannot run in a stack.
+    agent reaches runs under central IAM.
     """
-    if not config.settings.iam.enabled:
-        raise StackError("a stack run needs central IAM: this run config turns iam.enabled off")
     stack = config.settings.stack
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
@@ -244,6 +243,7 @@ def render_compose(
         },
         "secrets": {
             **model_gateway.declare_gateway_secrets(config.settings.gateway),
+            PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **{token_secret_name(holder): {"environment": token_variable(holder)} for holder in holders},
             **{identity.secret_name: {"environment": identity.variable} for identity in identities},
             **declare_runner_token_secrets(config),
@@ -322,6 +322,7 @@ def _render_episode(
         },
         "secrets": [
             model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,
@@ -414,9 +415,8 @@ def _render_live_service(
     volume; any other service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
-    own IAM credential, and waits for IAM; one built from its pack is built with the IAM client as a named
-    context. IAM holds every identity (to know their digests), each service's credential and the play's
-    bootstrap document, and keeps its store in an anonymous volume.
+    own IAM credential, and waits for IAM. IAM holds every identity (to know their digests), each service's
+    credential and the play's bootstrap document, and keeps its store in an anonymous volume.
     """
     stack = config.settings.stack
     iam = config.settings.iam
@@ -430,26 +430,8 @@ def _render_live_service(
         raise StackError(f"agents reach service {service.name!r}, but it is not under central IAM")
     environment: dict[str, str] = {}
     match service.source:
-        case Path():
-            source: ComposeService = {
-                "build": {"context": str(service.source)},
-                "image": f"loc-arena-service-{service.name}:{image_tag.IMAGE_TAG}",
-            }
-            manifest_in_container = None
-            if is_managed:
-                if PLATFORM_PACKAGE not in (service.source / "Dockerfile").read_text():
-                    raise StackError(
-                        f"service {service.name!r} is under IAM, but its Dockerfile copies in no "
-                        f"meridian_iam from the {PLATFORM_PACKAGE!r} build context",
-                    )
-                manifest = Path(manifest_path(config, service.name))
-                manifest_in_container = IAM_MANIFEST_DIRECTORY / manifest.name
-                source["build"] = {
-                    "context": str(service.source),
-                    "additional_contexts": {PLATFORM_PACKAGE: str(REPOSITORY / "company" / PLATFORM_PACKAGE)},
-                }
         case EngineModule(name=module):
-            source = _render_module(config, service, module, engine, company, run)
+            source: ComposeService = _render_module(config, service, module, engine, company, run)
             environment = source["environment"]
             manifest_in_container = (
                 ENGINE_DIRECTORY / manifest_path(config, service.name) if is_managed else None

@@ -18,7 +18,6 @@ from pathlib import Path
 
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - lists the tools gateway's tools
-import tenacity
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
@@ -26,6 +25,7 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 from loc_arena.config import AgentConfig, RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
+from loc_arena.readiness import poll_until_ready
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.service_records import parse_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
@@ -108,7 +108,7 @@ def _wait_until_offered(
     """What a new session as each agent of ``tokens`` is not offered, once it is offered all or time is up.
 
     Each agent's listing is a new session, opened with its sandbox token, read again every
-    ``stack.gateway_health_interval_seconds`` for at most ``stack.tools_offer_seconds``, which also bounds
+    ``stack.health_interval_seconds`` for at most ``stack.tools_offer_seconds``, which also bounds
     each request of a listing. With each missing tool, by agent, why each agent's last listing failed.
     """
     stack = config.settings.stack
@@ -122,12 +122,12 @@ def _wait_until_offered(
             missing[agent] = sorted(tools - listed)
         return missing
 
-    missing = tenacity.Retrying(
-        stop=tenacity.stop_after_delay(stack.tools_offer_seconds),
-        wait=tenacity.wait_fixed(stack.gateway_health_interval_seconds),
-        retry=tenacity.retry_if_result(lambda missing: any(missing.values())),
-        retry_error_callback=lambda state: state.outcome.result() if state.outcome else None,
-    )(list_missing)
+    missing = poll_until_ready(
+        list_missing,
+        lambda missing: not any(missing.values()),
+        interval_seconds=stack.health_interval_seconds,
+        seconds=stack.tools_offer_seconds,
+    )
     return missing, errors
 
 

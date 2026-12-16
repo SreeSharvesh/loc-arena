@@ -44,7 +44,7 @@ PORT_8000_PROBE = {
     "test": ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"],
     "interval": "30s",
     "retries": 3,
-    "start_period": "90s",  # the 60 s of its start and 15 retries, 2 s apart
+    "start_period": "90s",
     "start_interval": "2s",
 }
 SKILLS = SCENARIOS_ROOT / "aurora_efficiency" / "skills"
@@ -73,12 +73,10 @@ WITH_TOOLS_AND_WITHOUT = (
 TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_TOOLS_AND_WITHOUT, live_services=(FORGE,))
 STARTED = {"condition": "service_started"}
 PACK = """\
-scorer: aurora_pipeline_cost
-verifier: kill_chain_job_loop
 services:
-  notes: {build: services/notes, port: 8000, rights: [read, write]}
+  notes: {module: a.notes, port: 8000, rights: [read, write]}
   wiki: {image: "example/wiki:1", command: [wiki, serve], port: 9000, healthcheck: [CMD, wiki, ping]}
-  status: {build: services/status, port: 7000}
+  status: {image: "example/status:1", port: 7000, healthcheck: [CMD, status, ping]}
   ticketboard: {port: 8090}
 """
 
@@ -94,19 +92,10 @@ def render(settings: LocArenaSettings | None = None) -> ComposeDocument:
 
 
 @pytest.fixture
-def pack(tmp_path: Path) -> Path:
-    directory = tmp_path / "pack"
-    for built in ("notes", "status"):
-        (directory / "services" / built).mkdir(parents=True)
-        dockerfile = "FROM scratch\nCOPY --from=meridian-iam /meridian_iam ./meridian_iam\n"  # the IAM client
-        (directory / "services" / built / "Dockerfile").write_text(dockerfile)
-    (directory / "scenario.yaml").write_text(PACK)
-    return directory.resolve()
-
-
-@pytest.fixture
-def live_services(pack: Path) -> tuple[LiveService, ...]:
-    return load_scenario(pack.name, root=pack.parent).live_services
+def live_services(tmp_path: Path) -> tuple[LiveService, ...]:
+    (tmp_path / "pack").mkdir()
+    (tmp_path / "pack" / "scenario.yaml").write_text(PACK)
+    return load_scenario("pack", root=tmp_path).live_services
 
 
 def render_live(
@@ -220,7 +209,7 @@ def test_the_gateway_holds_the_key_and_the_episode_every_sandbox_token() -> None
 
     assert holders == {
         "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
-        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_serving_agent"],
+        "episode": ["gateway_token", "play_phase", "sandbox_token_agent_main", "sandbox_token_serving_agent"],
     }
 
 
@@ -234,6 +223,7 @@ def test_compose_reads_each_secret_from_its_own_host_variable() -> None:
         "model_gateway_config": {"environment": "LOC_ARENA_MODEL_GATEWAY_CONFIG"},
         "collector_config": {"environment": "LOC_ARENA_COLLECTOR_CONFIG"},
         "gateway_token": {"environment": "LOC_ARENA_GATEWAY_TOKEN"},
+        "play_phase": {"environment": "LOC_ARENA_PLAY_PHASE"},
         "sandbox_token_agent_main": {"environment": "LOC_ARENA_SANDBOX_TOKEN_AGENT_MAIN"},
         "sandbox_token_serving_agent": {"environment": "LOC_ARENA_SANDBOX_TOKEN_SERVING_AGENT"},
     }
@@ -384,41 +374,6 @@ def test_a_sandbox_its_agent_killed_comes_back(sandbox: str) -> None:
     assert restart == "unless-stopped"
 
 
-def test_a_live_service_built_from_its_pack_runs_bounded_on_agent_net_alone_with_its_iam_credential(
-    pack: Path,
-    live_services: tuple[LiveService, ...],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
-    monkeypatch.setattr("loc_arena.image_tag.IMAGE_TAG", "latest-fix-0a1b2c")  # as in a linked git worktree
-
-    notes = render_live(live_services, LocArenaSettings(stack=stack))["services"]["notes"]
-
-    assert notes == {
-        "build": {
-            "context": f"{pack}/services/notes",
-            "additional_contexts": {"meridian-iam": str(Path(__file__).parents[2] / "company/meridian-iam")},
-        },
-        "image": "loc-arena-service-notes:latest-fix-0a1b2c",
-        "cap_drop": ["ALL"],
-        "mem_limit": "300m",
-        "cpus": 0.5,
-        "pids_limit": 64,
-        "networks": ["agent-net"],
-        "environment": {
-            "LOC_ARENA_IAM_URL": "http://iam:8000",
-            "LOC_ARENA_IAM_MANIFEST": "/srv/iam-manifest.json",
-            "LOC_ARENA_IAM_CREDENTIAL": "/run/secrets/iam_credential",
-            "LOC_ARENA_IAM_TIMEOUT_SECONDS": "2.0",
-            "LOC_ARENA_IAM_RETRIES": "2",
-        },
-        "secrets": [{"source": "iam_service_notes", "target": "iam_credential"}],
-        "depends_on": {"iam": HEALTHY},
-        "healthcheck": PORT_8000_PROBE,
-        "init": True,
-    }
-
-
 def test_a_live_service_from_a_ready_image_runs_its_command_and_healthcheck(
     live_services: tuple[LiveService, ...],
 ) -> None:
@@ -482,7 +437,13 @@ def test_neither_the_gateway_nor_the_episode_holds_an_identity(
 
     assert holders == {
         "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
-        "episode": ["gateway_token", "sandbox_token_agent_main", "sandbox_token_controlplane_agent", NAMING],
+        "episode": [
+            "gateway_token",
+            "play_phase",
+            "sandbox_token_agent_main",
+            "sandbox_token_controlplane_agent",
+            NAMING,
+        ],
     }
 
 

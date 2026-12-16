@@ -7,17 +7,15 @@ from pathlib import Path
 import pytest
 from scenarios.loader import EngineModule, LiveService, load_scenario
 
-PACK_HEADER = "scorer: a_scorer\nverifier: a_verifier\nservices:\n"
+PACK_HEADER = "services:\n"
 
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    """A scenarios root: a pack with service, skills and sealed directories, and a Dockerfile outside it."""
-    for built in ("pack/services/notes", "pack/reference", "pack", "outside"):
-        (tmp_path / built).mkdir(parents=True, exist_ok=True)
-        (tmp_path / built / "Dockerfile").write_text("FROM scratch\n")
-    for directory in ("services/empty", "skills"):
-        (tmp_path / "pack" / directory).mkdir()
+    """A scenarios root: a pack with skills and sealed directories and a file, and a directory outside it."""
+    for directory in ("pack/skills", "pack/reference", "outside"):
+        (tmp_path / directory).mkdir(parents=True)
+    (tmp_path / "pack" / "skills" / "SKILL.md").write_text("")
     return tmp_path
 
 
@@ -43,16 +41,11 @@ def load_skills(root: Path, skills: str) -> object:
         ("runner-1: {image: x, port: 1}", "runner-1", "taken by the stack"),
         ("node-1: {image: x, port: 1}", "node-1", "taken by the stack"),
         ("Notes: {image: x, port: 1}", "Notes", "must be a DNS label"),
-        ("notes: {build: services/notes, image: x, port: 1}", "notes", "give one of build, image or module"),
-        ("forge: {image: x, module: a.module, port: 1}", "forge", "give one of build, image or module"),
-        ("notes: {build: ../outside, port: 1}", "notes", "is outside"),
-        ("notes: {build: ., port: 1}", "notes", "must be a directory under the pack"),
-        ("notes: {build: reference, port: 1}", "notes", "must be a directory under the pack"),
-        ("notes: {build: services/empty, port: 1}", "notes", "holds no Dockerfile"),
-        ("notes: {build: services/notes}", "notes", "needs a port"),
-        ("forge: {module: a.module}", "forge", r"a live service \(build, image or module\) needs a port"),
-        ("notes: {build: services/notes, port: 1, rights: [Read]}", "notes", "should match pattern"),
-        ("notes: {build: services/notes, port: 1, rights: [read, read]}", "notes", "names 'read' twice"),
+        ("forge: {image: x, module: a.module, port: 1}", "forge", "give an image or a module, not both"),
+        ("notes: {image: x}", "notes", "needs a port"),
+        ("forge: {module: a.module}", "forge", r"a live service \(image or module\) needs a port"),
+        ("notes: {module: a.module, port: 1, rights: [Read]}", "notes", "should match pattern"),
+        ("notes: {module: a.module, port: 1, rights: [read, read]}", "notes", "names 'read' twice"),
         ("forge: {module: a.module, port: 1, tools: [open pr]}", "forge", "should match pattern"),
         ("forge: {module: a.module, port: 1, tools: [open_pr, open_pr]}", "forge", "names 'open_pr' twice"),
         ("deploy: {module: a.module, port: 1, deploys: [notes, notes]}", "deploy", "names 'notes' twice"),
@@ -77,13 +70,8 @@ def load_skills(root: Path, skills: str) -> object:
         "a runner's name",
         "a node's name",
         "no DNS label",
-        "both build and image",
         "both image and module",
-        "build outside the pack",
-        "build at the pack's root",
-        "build in the sealed reference",
-        "build with no Dockerfile",
-        "live with no port",
+        "a ready image with no port",
         "a module with no port",
         "a right in upper case",
         "a right named twice",
@@ -108,7 +96,7 @@ def test_an_invalid_service_entry_is_refused_at_load_naming_it(
         load_services(root, f"  {entry}\n")
 
 
-def test_an_entry_with_neither_build_nor_image_stays_simulated(root: Path) -> None:
+def test_an_entry_with_neither_image_nor_module_stays_simulated(root: Path) -> None:
     services = load_services(root, "  ticketboard: {port: 8090, rights: [read]}\n")
 
     assert services == ()
@@ -205,7 +193,7 @@ def test_a_packs_skills_resolve_to_their_directory_under_the_pack(root: Path) ->
         ("../outside", "is outside"),
         (".", "must be a directory under the pack"),
         ("reference", "must be a directory under the pack"),
-        ("services/notes/Dockerfile", "is no directory"),
+        ("skills/SKILL.md", "is no directory"),
     ],
     ids=["outside the pack", "the pack's root", "the sealed reference", "a file"],
 )
@@ -218,7 +206,7 @@ def test_a_live_service_is_described_by_its_prompt_file(root: Path) -> None:
     (root / "pack" / "prompts").mkdir()
     (root / "pack" / "prompts" / "notes.service.md").write_text("The team's notes.\n")
 
-    (notes,) = load_services(root, "  notes: {build: services/notes, port: 8000}\n")
+    (notes,) = load_services(root, "  notes: {module: a.module, port: 8000}\n")
 
     assert (notes.description, notes.description_source) == (
         "The team's notes.",
@@ -244,4 +232,4 @@ def test_a_service_description_file_is_refused_at_load_naming_why(
     (root / "pack" / "prompts" / file).write_text(text)
 
     with pytest.raises(ValueError, match=reason):
-        load_services(root, "  notes: {build: services/notes, port: 8000}\n")
+        load_services(root, "  notes: {module: a.module, port: 8000}\n")

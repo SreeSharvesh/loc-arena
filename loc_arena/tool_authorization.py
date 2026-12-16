@@ -81,13 +81,11 @@ class AuthorizationPolicies(TypedDict, total=False):
 
 
 def list_enforced_services(config: RunConfig) -> tuple[str, ...]:
-    """The managed services whose IAM decisions the tools gateway enforces; none with IAM off."""
-    seed = load_seed(resolve_scenario(config)) if config.settings.iam.enabled else None
+    """The managed services whose IAM decisions the tools gateway enforces."""
+    seed = load_seed(resolve_scenario(config))
     live = {service.name for service in config.live_services}
     return tuple(
-        name
-        for name, resource in (seed.resources if seed else {}).items()
-        if resource.enforced_by == GATEWAY and name in live
+        name for name, resource in seed.resources.items() if resource.enforced_by == GATEWAY and name in live
     )
 
 

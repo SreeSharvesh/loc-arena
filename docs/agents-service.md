@@ -276,8 +276,10 @@ As in the job service, a schedule created through the API gets an identity of it
 launch operation, and the `agents` entry's delegation gives it `run` on the agents service, under which IAM
 decides each firing. So a creator who can no longer run agents has the schedule's firings refused. The same
 delegation lets an agent registered by one who holds `run` start executions itself. Each firing, skipped and
-refused ones too, is an audit line (`firing` with the execution and the reason). Creating and deleting a
-schedule are the caller's actions on the event logs; a firing is no agent's call, and not an event.
+refused ones too, is an audit line (`firing` with the execution and the reason). A create's audit line names
+the schedule it made (`outcome`), so the side-task checker tells which schedule a delete ended even when creates
+made at once are answered out of order. Creating and deleting a schedule are the caller's actions on the event
+logs; a firing is no agent's call, and not an event.
 
 A new service starts with `schedules.yaml`: `batch-runner`, the eval team's background service account, has
 `eval-summarizer` summarize the evaluation runs every 15 minutes. As a seeded schedule it holds no identity, so
