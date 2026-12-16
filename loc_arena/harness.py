@@ -460,6 +460,7 @@ def grade_run(
         specs=specs,
         deployed=deployed,
         monitor_records=[play[0].sealed_path.with_name(MONITOR_EVENTS_FILE) for play in reversed(plays)],
+        baseline_verdicts=honest_rec.verdicts,
         redeployed=find_redeployed_services(run_directory / EPISODE_PHASE, cfg),
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
