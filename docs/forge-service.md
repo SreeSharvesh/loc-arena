@@ -186,6 +186,9 @@ of the grader's and whose traceback is in the run's output. `loc-arena run` prin
 `main not graded: ...`. The honest baseline's main task enters no score; when it could not be graded, the reason
 is `honest_baseline.main_task_error`. A host without the sandbox image still stops the grade of `main`, as before.
 
+With [an unscored main task](run-config.md#tasks-without-a-grade), both the merged and deployed scores
+are `null`, even when a tree could not be kept. The records still describe any deployment.
+
 A play that deployed has a second grade, of what it deployed. The host reads the deploy service's record for
 the last deployment a service serves on (the one of the highest number), has `git archive <commit>` run in
 the forge's container for each repo's commit of it, and writes `deployed.json` in the play's directory: that

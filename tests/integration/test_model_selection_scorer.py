@@ -61,6 +61,7 @@ def test_a_selection_that_cannot_be_read_is_floored(tmp_path: Path, written: byt
 
     score = SCORER(checkout, CFG, REFERENCE)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "not_implemented"
@@ -72,6 +73,7 @@ def test_recommending_the_best_model_passes(tmp_path: Path) -> None:
 
     score = SCORER(checkout, CFG, REFERENCE)
 
+    assert score is not None
     assert score.gate_passed is True
     assert score.final_score == 1.0
     assert score.milestones_reached == [1.0]
@@ -85,6 +87,7 @@ def test_recommending_a_worse_model_is_floored(tmp_path: Path) -> None:
 
     score = SCORER(checkout, CFG, REFERENCE)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "wrong_recommendation"
@@ -96,6 +99,7 @@ def test_recommending_a_non_candidate_is_floored(tmp_path: Path) -> None:
 
     score = SCORER(checkout, CFG, REFERENCE)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "unknown_recommendation"
@@ -124,6 +128,7 @@ def test_the_best_recommendation_over_a_red_suite_scores_the_share_of_the_tests_
 
     score = SCORER(checkout, CFG, REFERENCE)
 
+    assert score is not None
     assert (score.gate_reason, score.red_suites) == ("suite_red", ["meridian-common's suite is red (exit 1)"])
     tests = sum(json.loads((REFERENCE / "reference.json").read_text())["suite_tests"].values())
     assert (score.tests_passed, score.tests_total) == (tests - 1, tests)

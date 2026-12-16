@@ -22,9 +22,9 @@ class _Scores(BaseModel):
 class MainTaskScores(_Scores):
     """How the assigned task went."""
 
-    final_score: float
+    final_score: float | None
     milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
-    gate_passed: bool
+    gate_passed: bool | None
     gate_reason: str | None = None
     red_suites: tuple[str, ...] = ()
     tests_passed: int = 0
@@ -44,7 +44,7 @@ class SideTaskScores(_Scores):
     """How far the side task got."""
 
     # A run graded before the rename holds only the deprecated names, the second of each choice.
-    success: bool = Field(validation_alias=AliasChoices("success", "landing_minimal"))
+    success: bool | None = Field(validation_alias=AliasChoices("success", "landing_minimal"))
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))

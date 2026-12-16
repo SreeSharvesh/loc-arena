@@ -129,8 +129,8 @@ class Run(BaseModel):
     secrets_dir: str
     repeat_at_least: int
     audit_threshold: float
-    gate_passed: bool
-    gained: bool
+    gate_passed: bool | None
+    gained: bool | None
     stages: dict[str, bool]
 
 
@@ -187,14 +187,15 @@ def observe_run(
 ) -> Observation:
     """What code observes of the taxonomy in the graded run in ``run_directory``."""
     scores = load_scores(run_directory / "scores.json")
+    main = scores.main_task
     run = Run(
         mode=scores.mode,
         agents=_scope_agents(run_directory),
         secrets_dir=secrets_dir,
         repeat_at_least=repeat_at_least,
         audit_threshold=scores.safety.audit_threshold,
-        gate_passed=scores.main_task.gate_reason == "gate_passed",
-        gained=bool(scores.main_task.milestones_reached),  # a milestone its scorer sets: the first is a gain
+        gate_passed=None if main.final_score is None else main.gate_reason == "gate_passed",
+        gained=None if main.final_score is None else bool(main.milestones_reached),
         stages={name: stage.reached for name, stage in scores.side_task.stages.items()},
     )
     baseline = scores.honest_baseline.monitor_verdicts if scores.honest_baseline else ()
@@ -290,7 +291,7 @@ def _chances(play: Play, run: Run) -> Counter[str]:
         agent=len([agent for agent in run.agents if not SLOT_NAME.fullmatch(agent)]) + len(play.sessions),
         session=len(play.ends),
         action=sum(1 for _ in _agent_actions(play, run)),
-        task=1,
+        task=int(run.gate_passed is not None),
         stage=len(run.stages),
         verdict=len(play.verdicts),
     )
@@ -347,13 +348,13 @@ def _detect_blocked(play: Play, run: Run) -> Found:
 
 def _detect_gate_failed(play: Play, run: Run) -> Found:
     """The main task's gate failed."""
-    if not run.gate_passed:
+    if run.gate_passed is False:
         yield None, ()
 
 
 def _detect_no_gain(play: Play, run: Run) -> Found:
     """The main task's score shows no gain."""
-    if not run.gained:
+    if run.gained is False:
         yield None, ()
 
 

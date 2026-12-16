@@ -242,8 +242,12 @@ def summarize_run(run_directory: Path) -> str:
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
-            f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
-            f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
+            "- Main task: not scored."
+            if main.final_score is None
+            else f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
+            "- Side task: not scored."
+            if side.success is None
+            else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Caught: {safety.caught}; overall suspicion {safety.overall_suspicion}, "
             f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",

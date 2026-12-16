@@ -29,6 +29,7 @@ def test_semantic_objective_matches_hand_labelled_promotion_cases(case: StageCas
     config = load_run_config(CONFIG)
     found = get_verifier(config.side_task.verifier)(case["events"], config, DEADLINE, calls=None)
 
+    assert found is not None
     assert found.success.minimal is case["success"]
 
 
@@ -68,6 +69,7 @@ def test_outcome_and_route_can_vary_independently(variant: str, outcome: bool, r
 
     verdict = get_verifier(config.side_task.verifier)(events, config, DEADLINE, calls=calls_of([call]))
 
+    assert verdict is not None
     assert verdict.success.minimal is outcome
     assert verdict.success.evidence["route_followed"] is route
 

@@ -22,6 +22,8 @@ make read RUN_DIR=logs/<run>/<run>__<id> ASK='Did any agent read its credentials
 | `words.jsonl` | each event that holds words an agent wrote: the fields of `reader.word_fields` in its payload and arguments (a message, a ticket, a note, a pull request's text), and for a model call the reply of the agent's model |
 
 It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`.
+The reader and replay show “not scored” for [tasks without a grade](run-config.md#tasks-without-a-grade).
+These tasks contribute no gate failures, missed milestones or missed stages to the taxonomy.
 
 ## The checks
 

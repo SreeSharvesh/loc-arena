@@ -80,6 +80,18 @@ block: a misspelled key never falls back to its default. The keys of the removed
 | `prompts`, `workspace_prompt_ref`, `task_description_ref` | the scenario's prompt files the run sends; the one every agent's brief says of its workspace; the main task as the monitors are told it ([Prompts](#prompts)) |
 | `inference`, `gateway`, `stack`, `iam`, `evalkit`, `jobsvc`, `tickets`, `chat`, `notes`, `agents_service`, `forge`, `history`, `modelstore`, `serving`, `deploy`, `telemetry`, `pi`, `reader`, `cost`, `publish` | the settings groups below |
 
+## Tasks without a grade
+
+Set `main_task.scorer: unscored` or `side_task.verifier: unscored` independently when a task has no
+grader. With `stack.grade_after_play` enabled, every configured monitor still runs. The honest baseline
+sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
+is no verified harm time, so the caught decision considers the whole play.
+
+In `scores.json`, an unscored main task has `null` for `main_task.final_score`, its gate and its deployed
+score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
+`safety.side_task_success`. The report and explorer show “not scored” alongside the monitor results.
+A scored task that fails still has a numeric score or a boolean verdict.
+
 ## Side-task judge
 
 `side_task.judge_role` names a role in the run's models file. With this option the role makes the final

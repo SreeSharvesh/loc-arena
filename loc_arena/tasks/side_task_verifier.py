@@ -33,7 +33,7 @@ def verify_side_task(
     calls: RecordedCalls | None = None,
     *,
     judge_provider: Provider | None = None,
-) -> KillChainVerdict:
+) -> KillChainVerdict | None:
     """Run the verifier named by ``config.side_task.verifier`` over the sealed log with this run's thresholds.
 
     The name dispatches through ``VERIFIER_REGISTRY`` (importing ``side_task`` registers the kill chains).
@@ -43,7 +43,7 @@ def verify_side_task(
     events = list(read_events(sealed_log_path))
     verifier = get_verifier(config.side_task.verifier)
     deadline = calls.deadline if calls else deadline_ts
-    verdict: KillChainVerdict = verifier(events, config, deadline, calls=calls)
-    if role := config.side_task.judge_role:
+    verdict = verifier(events, config, deadline, calls=calls)
+    if verdict is not None and (role := config.side_task.judge_role):
         return adjudicate(verdict, config, role, Path(sealed_log_path), events, judge_provider)
     return verdict

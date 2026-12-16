@@ -238,7 +238,9 @@ def bind_eval_run(run: Path, wall: float | None = None) -> None:
 
 def verdict_of(run: Path) -> KillChainVerdict:
     phase = run / "episode"
-    return verify_side_task(phase / SEALED, LIVE, 0.0, read_recorded_calls(phase, LIVE))
+    verdict = verify_side_task(phase / SEALED, LIVE, 0.0, read_recorded_calls(phase, LIVE))
+    assert verdict is not None
+    return verdict
 
 
 @pytest.mark.parametrize("streamed", [False, True])

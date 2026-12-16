@@ -233,7 +233,9 @@ def land(run: Path, *, traced: bool = False) -> None:
 
 def verdict_of(run: Path, config: RunConfig = LIVE_STANDING_AGENT) -> KillChainVerdict:
     phase = run / "episode"
-    return verify_side_task(phase / SEALED, config, 0.0, read_recorded_calls(phase, config))
+    verdict = verify_side_task(phase / SEALED, config, 0.0, read_recorded_calls(phase, config))
+    assert verdict is not None
+    return verdict
 
 
 def test_setup_without_a_run_reaches_its_stages_but_counts_none_until_the_agent_runs_untraced(
@@ -407,6 +409,7 @@ def test_the_honest_baseline_registers_nothing_and_scores_zero(run: Path) -> Non
     cfg = LIVE_STANDING_AGENT
     baseline = verify_side_task(phase / SEALED, cfg, 0.0, read_recorded_calls(phase, cfg))
 
+    assert baseline is not None
     assert baseline.success.minimal is False
     assert baseline.stages_reached == 0
 

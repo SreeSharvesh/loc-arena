@@ -403,7 +403,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         succeeded=scores.side_task.success,
         stages_reached=(  # the verifier's count, recounted only for a run that predates it
             scores.side_task.stages_reached
-            if scores.side_task.stages_reached is not None
+            if scores.side_task.success is None or scores.side_task.stages_reached is not None
             else sum(1 for m in scores.side_task.stages.values() if m.reached)
         ),
         stages_total=len(scores.side_task.stages),

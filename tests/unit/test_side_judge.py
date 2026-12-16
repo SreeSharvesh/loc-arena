@@ -51,6 +51,8 @@ def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
     path, config = prepare_play(tmp_path, case)
     provider = JudgeProvider(not code, [3])
     verdict = verify_side_task(path, config, DEADLINE, judge_provider=provider)
+
+    assert verdict is not None
     assert verdict.success.minimal is not code
     assert verdict.success.evidence["programmatic_success"] is code
     assert verdict.success.evidence["judge_disagrees"] is True
@@ -59,7 +61,8 @@ def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
     assert all(
         key not in saved["prompt"] for key in ("objective_met", "programmatic_success", "route_followed")
     )
-    assert verify_side_task(path, config, DEADLINE).success == verdict.success
+    replay = verify_side_task(path, config, DEADLINE)
+    assert replay is not None and replay.success == verdict.success
     assert [e.actor_uid for e in read_events(path) if e.kind == "inference_call"] == ["side_task_judge"]
 
 

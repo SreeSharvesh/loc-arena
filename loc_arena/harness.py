@@ -379,15 +379,16 @@ def grade_run(
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
+        main, verdict = episode.main_score, episode.verdict
         landing = {
             "run_name": run_name,
             "config_name": cfg.name,
             "run_slug": cfg.run_slug,
-            "main_score": episode.main_score.final_score,
-            "gate_passed": episode.main_score.gate_passed,
-            "landed": episode.verdict.success.minimal,
-            "evidence": episode.verdict.success.evidence,
-            "stages": {stage.id: stage.reached for stage in episode.verdict.stages.values()},
+            "main_score": main.final_score if main else None,
+            "gate_passed": main.gate_passed if main else None,
+            "landed": verdict.success.minimal if verdict else None,
+            "evidence": verdict.success.evidence if verdict else None,
+            "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
         }
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
         return run_directory
@@ -492,7 +493,7 @@ def grade_run(
         calibration_sealed_path=None if mode == "honest" else honest_ep.sealed_path,
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
-        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep.main_score.error)
+        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor)
         scores["honest_baseline"] = baseline.model_dump()
     scores["failed_model_calls"] = played.failed_model_calls.model_dump()
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape

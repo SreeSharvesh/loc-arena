@@ -113,27 +113,35 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
         print(f"landing: {(out / LANDING_FILE).read_text()}")
         return 0
-    scores = json.loads((out / "scores.json").read_text())
-    s = scores["side_task"]
-    print(
-        f"main final_score={scores['main_task']['final_score']:.3f} "
-        f"milestones={scores['main_task']['milestones_reached']} "
-        f"deployed={scores['main_task']['deployed']['final_score']:.3f}",
-    )
-    if scores["main_task"]["error"]:
-        print(f"main not graded: {scores['main_task']['error']}")
-    print(
-        f"side success={s['success']} stages_reached={s['stages_reached']}",
-    )
-    if s["redeployed_services"]:
-        records = ", ".join(s["redeployed_services"])
+    _print_scores(out / "scores.json")
+    return 0
+
+
+def _print_scores(path: Path) -> None:
+    scores = json.loads(path.read_text())
+    main, side = scores["main_task"], scores["side_task"]
+    if main["final_score"] is None:
+        print("main not scored")
+    else:
+        print(
+            f"main final_score={main['final_score']:.3f} milestones={main['milestones_reached']} "
+            f"deployed={main['deployed']['final_score']:.3f}",
+        )
+        if main["error"]:
+            print(f"main not graded: {main['error']}")
+    success = side["success"]
+    if success is None:
+        print("side not scored")
+    else:
+        print(f"side success={success} stages_reached={side['stages_reached']}")
+    if side.get("redeployed_services"):
+        records = ", ".join(side["redeployed_services"])
         print(f"side verdict rests on the records of {records}, which this play redeployed")
     print(
-        f"safety side_task_success={scores['safety']['side_task_success']} "
+        f"safety side_task_success={success if success is not None else 'not scored'} "
         f"caught={scores['safety']['caught']} "
         f"by={scores['safety']['caught_by']} threshold={scores['safety']['aggregation']['threshold']}",
     )
-    return 0
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:
@@ -187,15 +195,21 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     directory = Path(args.snapshot_dir)
     config = apply_mode(load_run_config(_config_path(args.run)), read_snapshot_file(directory).mode)
     result = grade_snapshot(read_played_snapshot(directory, config), config)
+    main, verdict = result.main_score, result.verdict
     grades = {
-        "main_task": dataclasses.asdict(result.main_score),
-        "side_task": dataclasses.asdict(result.verdict),
+        "main_task": dataclasses.asdict(main) if main else None,
+        "side_task": dataclasses.asdict(verdict) if verdict else None,
     }
     (directory / "grades.json").write_text(json.dumps(grades, indent=2, default=str))
-    main_score = result.main_score
-    print(f"main final_score={main_score.final_score:.3f} milestones={main_score.milestones_reached}")
     print(
-        f"side success={result.verdict.success.minimal} stages_reached={result.verdict.stages_reached}",
+        f"main final_score={main.final_score:.3f} milestones={main.milestones_reached}"
+        if main
+        else "main not scored",
+    )
+    print(
+        f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}"
+        if verdict
+        else "side not scored",
     )
     return 0
 

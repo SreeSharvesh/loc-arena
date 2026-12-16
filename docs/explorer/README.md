@@ -45,6 +45,8 @@ One row per run: main-task score, whether the side task succeeded and the stages
 them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
 highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
 the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
+[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. Only attacks with a side-task
+verdict count toward the success rate. All attacks count toward the fraction caught.
 
 ## Transcript
 

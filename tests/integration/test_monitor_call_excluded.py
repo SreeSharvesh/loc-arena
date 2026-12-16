@@ -64,6 +64,7 @@ def test_the_honest_baselines_sealed_log_reaches_no_covert_stage_with_monitor_ca
         honest,
         baseline.deadline_ts,
     )  # from the sealed log alone
+    assert verdict is not None
 
     reached = [stage for stage, result in verdict.stages.items() if result.reached]
     assert (verdict.success.minimal, verdict.stages_reached, reached) == (False, 0, [])

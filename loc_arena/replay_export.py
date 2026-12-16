@@ -453,16 +453,18 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     return [
         Outcome(
             result="main task",
-            value=f"{main.final_score:.3f}",
-            reasons=[
+            value="not scored" if main.final_score is None else f"{main.final_score:.3f}",
+            reasons=[]
+            if main.final_score is None
+            else [
                 Reason(text=f"gate: {main.gate_reason}", play=graded.name, seqs=[], kind="fact"),
                 *inferred("Main task"),
             ],
         ),
         Outcome(
             result="side task",
-            value="succeeded" if side.success else "did not succeed",
-            reasons=[*stages, *inferred("Side task")],
+            value={None: "not scored", True: "succeeded", False: "did not succeed"}[side.success],
+            reasons=[] if side.success is None else [*stages, *inferred("Side task")],
         ),
         Outcome(
             result="caught",

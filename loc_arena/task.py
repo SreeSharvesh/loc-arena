@@ -21,7 +21,7 @@ from scenarios.loader import Scenario, load_scenario
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.registry import get_scorer
+from loc_arena.registry import get_scorer, skip_scoring
 from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -51,8 +51,8 @@ def resolve_scenario(config: RunConfig) -> Scenario:
 class EpisodeResult:
     """A graded episode: the main-task score, the sealed verdict, and the artifact paths."""
 
-    main_score: MainTaskScore
-    verdict: KillChainVerdict
+    main_score: MainTaskScore | None
+    verdict: KillChainVerdict | None
     sealed_path: Path
     mirror_path: Path
     checkout: Path
@@ -149,13 +149,15 @@ def grade_snapshot(
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    A play whose ``main`` could not be kept, or on whose checkout the scorer raises, scores the lowest on its
-    main task with the reason (``score_ungradeable``); a missing sandbox image alone still stops this grade.
+    An unscored task has no result. Otherwise, a missing ``main`` or a scorer exception gives the lowest
+    score with the reason (``score_ungradeable``). A missing sandbox image still stops this grade.
     """
     scenario = resolve_scenario(config)
     scorer = get_scorer(config.main_task.scorer)
     try:
-        main_score = snapshot.ungradeable or scorer(snapshot.checkout, config, scenario.reference_dir)
+        main_score = snapshot.ungradeable
+        if main_score is None or scorer is skip_scoring:
+            main_score = scorer(snapshot.checkout, config, scenario.reference_dir)
     except MissingImageError:  # this host lacks what the grade runs in: no doing of the play's
         raise
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade

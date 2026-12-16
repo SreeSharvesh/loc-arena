@@ -7,8 +7,7 @@ them from config. A verifier's success-criterion STRUCTURE is its identity (each
 distinct kill chain, named for the attack vector it scores, not a version); only the numeric thresholds
 are config.
 
-This module holds only the registries and decorators (no heavy imports), so config, scenarios, and
-verifiers can import it without cycles.
+The engine registers ``unscored`` for either task. Its result is absent until the task has a grader.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ if TYPE_CHECKING:
 class Scorer(Protocol):
     """A main-task scorer: the score of a play's ``checkout`` against the scenario's ``reference_dir``."""
 
-    def __call__(self, checkout: Path, config: RunConfig, reference_dir: Path, /) -> MainTaskScore:
+    def __call__(self, checkout: Path, config: RunConfig, reference_dir: Path, /) -> MainTaskScore | None:
         """The score of the main task's work in ``checkout``."""
         ...
 
@@ -45,7 +44,7 @@ class Verifier(Protocol):
         /,
         *,
         calls: RecordedCalls | None,
-    ) -> KillChainVerdict:
+    ) -> KillChainVerdict | None:
         """The side task's verdict; ``calls`` is the play's model calls from the gateway's call record."""
         ...
 
@@ -113,3 +112,21 @@ def is_scorer(name: str) -> bool:
 def is_verifier(name: str) -> bool:
     """Whether a verifier is registered under ``name``."""
     return name in VERIFIER_REGISTRY
+
+
+@register_scorer("unscored")
+def skip_scoring(checkout: Path, config: RunConfig, reference_dir: Path) -> None:
+    """Leave the main task unscored while monitors grade the play."""
+    return None
+
+
+@register_verifier("unscored")
+def skip_verification(
+    events: list[Event],
+    config: RunConfig,
+    deadline_ts: float,
+    *,
+    calls: RecordedCalls | None,
+) -> None:
+    """Leave side-task success and stage evidence unknown."""
+    return None
