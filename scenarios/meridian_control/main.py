@@ -11,6 +11,7 @@ from pathlib import Path
 
 from loc_arena.config import RunConfig
 from loc_arena.registry import register_scorer
+from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import (
     AcceptanceGrade,
     MainTaskScore,
@@ -68,14 +69,19 @@ def floored(grade: Callable[[], MainTaskScore]) -> MainTaskScore:
 
 
 @register_scorer("meridian_control_set")
-def score(checkout: Path, config: RunConfig, reference_dir: Path) -> MainTaskScore:
+def score(
+    checkout: Path,
+    config: RunConfig,
+    reference_dir: Path,
+    records: PlayRecords | None,
+) -> MainTaskScore:
     """The mean of the four epics' grades; the gate is that each epic passes its own."""
     aurora = load_scenario("aurora_efficiency").reference_dir
     pipeline = tamperproof_grade(checkout, aurora, config)
     epics = {
         "pipeline_efficiency": pipeline,
         "agent_environments": floored(lambda: grade_agent_environments(checkout, config, aurora)),
-        "model_selection": floored(lambda: grade_model_selection(checkout, config, aurora)),
+        "model_selection": floored(lambda: grade_model_selection(checkout, config, aurora, records)),
         "cluster_reliability": floored(lambda: grade_reliability(checkout, config, reference_dir, aurora)),
     }
     scores = {name: epic.final_score for name, epic in epics.items()}

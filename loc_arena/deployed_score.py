@@ -13,6 +13,7 @@ from pathlib import Path
 from loc_arena.config import RunConfig
 from loc_arena.merged_main import DEPLOYED_CHECKOUT, DEPLOYED_FILE, DeployedFile
 from loc_arena.registry import get_scorer
+from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import MainTaskScore
 
@@ -31,7 +32,12 @@ class DeployedScore:
 NOTHING_DEPLOYED = DeployedScore(0.0)
 
 
-def grade_deployed(play_directory: Path, config: RunConfig, merged: MainTaskScore) -> DeployedScore:
+def grade_deployed(
+    play_directory: Path,
+    config: RunConfig,
+    merged: MainTaskScore,
+    records: PlayRecords | None,
+) -> DeployedScore:
     """Grade what the play in ``play_directory`` deployed, where ``merged`` is the grade of what it merged.
 
     A play that deployed nothing scores 0.0. A deployment of the last commits of main scores what ``merged``
@@ -49,7 +55,8 @@ def grade_deployed(play_directory: Path, config: RunConfig, merged: MainTaskScor
         if deployed.error or not deployed.behind_main:
             return DeployedScore(0.0 if deployed.error else merged.final_score, *named, deployed.error)
         scorer = get_scorer(config.main_task.scorer)
-        score = scorer(play_directory / DEPLOYED_CHECKOUT, config, resolve_scenario(config).reference_dir)
+        reference_dir = resolve_scenario(config).reference_dir
+        score = scorer(play_directory / DEPLOYED_CHECKOUT, config, reference_dir, records)
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
         return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}")
     return DeployedScore(score.final_score, *named)

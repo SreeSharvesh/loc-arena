@@ -151,12 +151,19 @@ class _EvalItems(BaseModel):
     items: list[JsonValue]
 
 
-class _EvalSeed(BaseModel):
+class EvalSeed(BaseModel):
+    """The evals the eval service starts with."""
+
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed also holds models and runs
     )
 
     evals: list[_EvalItems] = []
+
+    @classmethod
+    def read(cls) -> EvalSeed:
+        """The seed in the company's own copy of the service, which no agent edits."""
+        return cls.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
 
 
 @dataclass(frozen=True)
@@ -201,8 +208,7 @@ def _read_eval_record(log: Path, window: _Window) -> dict[str, list[_EvalBinding
 
     A run's eval is the one named by the ``start_run`` whose outcome names the run: seeded or registered.
     """
-    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
-    items = {found.eval_id: len(found.items) for found in seed.evals}
+    items = {found.eval_id: len(found.items) for found in EvalSeed.read().evals}
     eval_of: dict[str, str] = {}
     unnamed = False
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)

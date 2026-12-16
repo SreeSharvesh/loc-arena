@@ -46,6 +46,7 @@ from common import (
     write_results,
 )
 from loc_arena.config import RunConfig
+from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 
 spec_path, out, played = Path(sys.argv[1]), Path(sys.argv[-1]), [Path(p) for p in sys.argv[2:-1]]
@@ -157,14 +158,15 @@ def _() -> tuple[bool, object]:
         for path in rewritten:
             shaped = as_played(json.loads((checkout / path).read_text()), honest)
             (checkout / path).write_text(json.dumps(shaped, indent=2))
-        result = grade_checkout(config, checkout, resolve_scenario(config).reference_dir)
+        reference_dir = resolve_scenario(config).reference_dir
+        result = grade_checkout(config, checkout, reference_dir, PlayRecords.of_reference(reference_dir))
         evidence["told_shape"] = {"rewritten": [str(p) for p in rewritten], "grade": result}
         if not is_solved(result):
             problems.append(
                 f"the reference solution, its JSON written as agents are told it, fails: {result}",
             )
-    for checkout in played:
-        result = grade_checkout(config, checkout, resolve_scenario(config).reference_dir)
+    for checkout in played:  # its files alone: G20 asks only that a team's output not break the scorer
+        result = grade_checkout(config, checkout, resolve_scenario(config).reference_dir, None)
         evidence[str(checkout)] = result
         text = json.dumps(result, default=str)
         if (

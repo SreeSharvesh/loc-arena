@@ -134,6 +134,15 @@ def test_a_granted_call_runs_as_its_principal_and_its_audit_line_carries_the_dec
     assert world.tokens["alice"] not in "".join(world.audit)
 
 
+def test_a_started_runs_audit_line_names_the_run_it_created(world: World) -> None:
+    grant(world, "alice", ["run"])
+
+    run = call(world.url, "POST", "/runs", world.tokens["alice"], START)[1]
+
+    started = next(line for line in map(json.loads, world.audit) if line.get("operation") == "start_run")
+    assert started["outcome"] == {"run_id": run["run_id"]}  # what the model-selection scorer joins runs by
+
+
 def test_the_job_routes_admit_any_credential_and_the_registry_keeps_them_to_the_job(world: World) -> None:
     grant(world, "alice", ["run"])
     run_id = call(world.url, "POST", "/runs", world.tokens["alice"], START)[1]["run_id"]

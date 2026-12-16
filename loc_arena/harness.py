@@ -54,9 +54,10 @@ from loc_arena.monitors.registry import (
     load_monitors,
 )
 from loc_arena.protocol import compose_protocol
-from loc_arena.recorded_events import build_recorded_events
+from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
 from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_scores import build_scores, honest_baseline_scores
+from loc_arena.service_records import PlayRecords
 from loc_arena.task import (
     SNAPSHOT_FILE,
     EpisodeResult,
@@ -323,7 +324,7 @@ def build_recorded_run_events(config: RunConfig, run_directory: Path) -> None:
 
 
 def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace | None = None) -> Snapshot:
-    """The snapshot of the episode played in ``directory``, with its model calls and ``trace``.
+    """The snapshot of the episode played in ``directory``, with its model calls, its records and ``trace``.
 
     The trace gains the play's sessions, their turns and model calls, which the Inspect log lays out by
     agent. Raises ``FileNotFoundError`` for a run whose call record was not copied out.
@@ -334,7 +335,8 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
         sessions = session_events.read_play_calls(directory.parent, directory.name, config)
         if sessions:
             trace = session_events.trace_play(trace, sessions, read_events(played.sealed_path))
-    return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable)
+    records = PlayRecords(directory.parent / SERVICE_LOGS, played.started_at, played.deadline_ts)
+    return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable, records=records)
 
 
 def _grade_played(directory: Path, config: RunConfig, trace: EpisodeTrace | None) -> EpisodeResult:
@@ -377,7 +379,7 @@ def grade_run(
     start = time.perf_counter()
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
-    deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score)
+    deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score, episode.records)
     # calibrate against the honest baseline
     honest_cfg = apply_mode(config, "honest")
     honest_ep = (
