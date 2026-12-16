@@ -270,31 +270,29 @@ class StackSettings(SettingsGroup):
     )
     service_cpus: PositiveFloat = Field(default=1.0, description="CPUs each live service may use.")
     service_pids_limit: PositiveInt = Field(default=256, description="Processes each live service may run.")
-    gateway_health_interval_seconds: PositiveInt = Field(
+    health_interval_seconds: PositiveInt = Field(
         default=2,
-        description="Seconds between health probes of the gateway, of each sandbox and of each live service "
-        "while it starts.",
+        description="Seconds between health probes of a container that has not answered one yet, in its "
+        "start period; and between the harness's own polls until something is ready: the model gateway's "
+        "port, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
     )
-    gateway_health_retries: PositiveInt = Field(
-        default=15,
-        description="Failed probes of the gateway, a sandbox or a live service, after its start, before "
-        "giving up on its start.",
-    )
-    gateway_health_start_seconds: PositiveInt = Field(
-        default=60,
-        description="Seconds a sandbox, a runner, a node or a live service may take to start, in which a "
-        "failed probe does not count: Phoenix alone takes 20 s, and a stack starting every container at once "
+    health_start_seconds: PositiveInt = Field(
+        default=90,
+        description="Seconds every container of a stack has to start, in which a failed health probe does "
+        "not count (compose's start_period); and the model gateway, which has no healthcheck, to accept "
+        "connections on its port. Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
     )
-    gateway_health_settled_seconds: PositiveInt = Field(
+    health_settled_seconds: PositiveInt = Field(
         default=30,
-        description="Seconds between health probes of a container that has answered one, or that did not in "
-        "its start and its retries. Each probe enters the container: probing a stack's 31 containers every "
-        "2 s kept one core of a 4-core machine busy.",
+        description="Seconds between health probes of a container once it has answered one or its start "
+        "period is over. Each probe enters the container: probing a stack's 31 containers every 2 s kept one "
+        "core of a 4-core machine busy.",
     )
-    gateway_health_settled_retries: PositiveInt = Field(
+    health_settled_retries: PositiveInt = Field(
         default=3,
-        description="Failed probes in a row, at the settled interval, before a container is unhealthy.",
+        description="Failed health probes in a row, health_settled_seconds apart, before a container is "
+        "unhealthy.",
     )
     episode_pids_limit: PositiveInt = Field(default=4096, description="Processes the episode may run.")
     tools_gateway_image: str = Field(

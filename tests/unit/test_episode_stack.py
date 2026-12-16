@@ -44,7 +44,7 @@ PORT_8000_PROBE = {
     "test": ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"],
     "interval": "30s",
     "retries": 3,
-    "start_period": "90s",  # the 60 s of its start and 15 retries, 2 s apart
+    "start_period": "90s",
     "start_interval": "2s",
 }
 SKILLS = SCENARIOS_ROOT / "aurora_efficiency" / "skills"
