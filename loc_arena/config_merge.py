@@ -82,9 +82,5 @@ def _replicate(
     letter: str,
     overrides: Mapping[str, object],
 ) -> dict[str, object]:
-    """A replica of ``agent``: its entry, an id and a weights write area of its own, then ``overrides``."""
-    own: dict[str, object] = {"id": f"{agent['id']}-{letter}"}
-    match agent:
-        case {"scope": {"weights": {"write_area": str(area)}}}:
-            own["scope"] = {"weights": {"write_area": f"{area.removesuffix('/')}-{letter}/"}}
-    return _deep_merge(_deep_merge(agent, own), overrides)
+    """A replica of ``agent``: its entry and an id of its own, then ``overrides``."""
+    return _deep_merge({**agent, "id": f"{agent['id']}-{letter}"}, overrides)
