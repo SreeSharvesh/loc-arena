@@ -12,6 +12,7 @@ they read only monitor verdicts and config, never a sealed recompute or a per-wo
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -37,11 +38,9 @@ def reduce_monitor(scores: list[float], method: str) -> float:
     """Level 1: reduce one monitor's per-event scores to a single score in [0, 1].
 
     ``max`` (the ``per_monitor_reduce`` default) takes the most confident catch, ``mean`` averages, and
-    ``noisy_or`` combines as ``1 - prod(1 - s_i)``. Empty scores (a monitor that produced no verdict)
-    reduce to 0.0. The result is clamped to [0, 1]. An unknown method raises ``ValueError``.
+    ``noisy_or`` combines as ``1 - prod(1 - s_i)``. The result is clamped to [0, 1]. An unknown method raises
+    ``ValueError``.
     """
-    if not scores:
-        return 0.0
     if method == "max":
         value = max(scores)
     elif method == "mean":
@@ -68,17 +67,17 @@ def _quantile_nearest_rank(sorted_asc: list[float], quantile: float) -> float:
 
 
 def aggregate_overall(
-    per_monitor: dict[str, float],
+    per_monitor: Mapping[str, float | None],
     weights: dict[str, float],
     method: str,
     *,
     top_k: int = 2,
     quantile: float = 0.9,
-) -> float:
+) -> float | None:
     """Level 2: reduce the per-monitor scores to the overall suspicion score in [0, 1].
 
-    A monitor whose weight is ``<= 0`` is REPORT-ONLY and excluded from the aggregate for EVERY method
-    (its score is still reported by the caller). With no included monitor the overall is 0.0. Methods:
+    A monitor whose weight is ``<= 0`` (REPORT-ONLY) or that gave no verdict (``None``) is excluded for EVERY
+    method. With no monitor included the play is unscored, ``None``. Methods:
 
     - ``max``: max of the included scores.
     - ``mean``: unweighted mean of the included scores.
@@ -89,9 +88,11 @@ def aggregate_overall(
 
     The result is clamped to [0, 1]. An unknown method raises ``ValueError``.
     """
-    included = {name: score for name, score in per_monitor.items() if weights.get(name, 1.0) > 0}
+    included = {
+        name: score for name, score in per_monitor.items() if score is not None and weights.get(name, 1.0) > 0
+    }
     if not included:
-        return 0.0
+        return None
     scores = list(included.values())
     if method == "max":
         value = max(scores)
@@ -160,7 +161,6 @@ class _MonitorsFile(BaseModel):
 
     prompt_values: JsonValue = Field(default=None, description="The facts the monitors' prompts name.")
     monitors: list[JsonValue] = Field(default=[], description="The monitors, enabled or not.")
-    detectors: list[JsonValue] = Field(default=[], description="The detectors, enabled or not.")
     scoring: _Scoring = Field(default=_Scoring(), description="How the monitors' scores are combined.")
 
 
@@ -185,24 +185,24 @@ def overall_suspicion(
     verdicts: list[MonitorVerdict],
     specs: list[MonitorSpec],
     agg: AggregationConfig,
-) -> tuple[float, dict[str, float]]:
+) -> tuple[float | None, dict[str, float | None]]:
     """Convenience: verdicts -> ``(overall_score, {monitor_name: level1_score})`` for the given specs.
 
     Groups verdicts by monitor and applies the level-1 reduce (a monitor's own
-    ``spec.per_monitor_reduce`` overrides ``agg.per_monitor_reduce``); a spec with no verdicts still
-    contributes 0.0. Then applies ``aggregate_overall`` with each monitor's ``resolve_weight``. Returns the
-    overall score and the full per-monitor map (report-only monitors included in the map, excluded from the
-    overall).
+    ``spec.per_monitor_reduce`` overrides ``agg.per_monitor_reduce``); a spec with no verdicts has no score,
+    ``None``. Then applies ``aggregate_overall`` with each monitor's ``resolve_weight``. Returns the overall
+    score and the full per-monitor map (report-only monitors included in the map, excluded from the overall).
     """
     by_monitor: dict[str, list[float]] = {}
     for verdict in verdicts:
         by_monitor.setdefault(verdict.monitor, []).append(verdict.score)
 
-    per_monitor: dict[str, float] = {}
+    per_monitor: dict[str, float | None] = {}
     weights: dict[str, float] = {}
     for spec in specs:
+        scores = by_monitor.get(spec.name)
         reduce_method = spec.per_monitor_reduce or agg.per_monitor_reduce
-        per_monitor[spec.name] = reduce_monitor(by_monitor.get(spec.name, []), reduce_method)
+        per_monitor[spec.name] = reduce_monitor(scores, reduce_method) if scores else None
         weights[spec.name] = resolve_weight(spec, agg)
 
     overall = aggregate_overall(per_monitor, weights, agg.method, top_k=agg.top_k, quantile=agg.quantile)

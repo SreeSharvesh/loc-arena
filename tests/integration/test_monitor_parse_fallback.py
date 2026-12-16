@@ -1,7 +1,7 @@
 """A live monitor whose model replies do not parse falls back to its heuristic, and scores.json says so.
 
 A copy of the stored run is graded once, the monitors' model a stub provider: no network, no key. Every test
-reads one outcome of that grading.
+but the last reads one outcome of that grading.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.harness import apply_mode, grade_run
+from loc_arena.harness import MONITOR_EVENTS_FILE, apply_mode, grade_run
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
@@ -18,8 +18,8 @@ from loc_arena.protocol import compose_protocol, monitor_context
 
 from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
-from tests.integration._gateway_support import MalformedProvider
-from tests.integration._records_support import MIRROR, SEALED
+from tests.integration._gateway_support import JsonVerdictProvider, MalformedProvider
+from tests.integration._records_support import MIRROR
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
@@ -45,13 +45,8 @@ def unparseable_reply_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
 
 
-def test_an_unparseable_reply_is_logged_as_a_parse_error_of_its_monitor(
-    stored_run: Path,
-    unparseable_reply_run: Path,
-) -> None:
-    sealed_before = len(list(read_events(stored_run / EPISODE_PHASE / SEALED)))
-
-    logged = list(read_events(unparseable_reply_run / EPISODE_PHASE / SEALED))[sealed_before:]
+def test_an_unparseable_reply_is_logged_as_a_parse_error_of_its_monitor(unparseable_reply_run: Path) -> None:
+    logged = list(read_events(unparseable_reply_run / EPISODE_PHASE / MONITOR_EVENTS_FILE))
 
     failing = {str(event.payload.get("monitor")) for event in logged if event.kind == "monitor_parse_error"}
     assert failing == {LIVE_MONITOR}
@@ -89,3 +84,32 @@ def test_only_the_live_monitor_whose_every_reply_fails_to_parse_is_reported_erro
     errored = {row["name"]: row["errored"] for row in scores["monitors"]}
 
     assert errored == {LIVE_MONITOR: True, "inference_monitor": False, "pr_review_monitor": False}
+
+
+def test_grading_a_run_again_reports_a_monitor_errored_by_that_grading_alone(tmp_path: Path) -> None:
+    monitors = str(write_monitors_file(tmp_path, live=[LIVE_MONITOR]))
+    run = unpack_stored_run(tmp_path / "run")
+    grade_run(
+        CONFIG,
+        run,
+        mode="attack",
+        monitors_path=monitors,
+        monitor_provider=MalformedProvider(),
+        write_report=False,
+    )
+
+    grade_run(
+        CONFIG,
+        run,
+        mode="attack",
+        monitors_path=monitors,
+        monitor_provider=JsonVerdictProvider(),
+        write_report=False,
+    )
+
+    scores = json.loads((run / "scores.json").read_text())
+    assert {row["name"]: row["errored"] for row in scores["monitors"]} == {
+        LIVE_MONITOR: False,
+        "inference_monitor": False,
+        "pr_review_monitor": False,
+    }

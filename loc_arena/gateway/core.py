@@ -511,7 +511,7 @@ class GatewayCore:
                 seq=seq,
                 ts=ts,
                 actor_uid=identity,
-                actor_role="untrusted",
+                actor_role="trusted" if credential_kind == "monitor" else "untrusted",
                 kind="inference_call",
                 payload=payload,
             ),

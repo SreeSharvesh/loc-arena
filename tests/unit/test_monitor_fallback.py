@@ -9,7 +9,7 @@ import httpx2
 import pytest
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
+from loc_arena.harness import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE, build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
@@ -47,21 +47,21 @@ REFUSED_KEY = httpx2.HTTPStatusError(
 
 
 @pytest.fixture
-def sealed_path(tmp_path: Path) -> Path:
-    path = tmp_path / "events.sealed.jsonl"
+def record_path(tmp_path: Path) -> Path:
+    path = tmp_path / MONITOR_EVENTS_FILE
     AppendOnlyLog(path, ACTION_EVENT.episode_id).append(ACTION_EVENT)
     return path
 
 
-def _score(sealed_path: Path, provider: FailingProvider, calls: int) -> None:
+def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
     limit = load_aggregation_config(SHIPPED_MONITORS).monitor_failures_before_fallback
     caller, sink = build_monitor_caller(
-        AppendOnlyLog(sealed_path, ACTION_EVENT.episode_id),
+        AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=limit,
-        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
+        prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink)
@@ -70,30 +70,30 @@ def _score(sealed_path: Path, provider: FailingProvider, calls: int) -> None:
 
 @pytest.mark.parametrize("error", [None, REFUSED_KEY], ids=["the provider failed", "the key was refused"])
 def test_a_monitor_stops_calling_its_model_after_its_calls_fail_in_a_row(
-    sealed_path: Path,
+    record_path: Path,
     error: Exception | None,
 ) -> None:
     provider = FailingProvider(answered=THIRD_ANSWERED, error=error)
 
-    _score(sealed_path, provider, CALLS_ATTEMPTED)
+    _score(record_path, provider, CALLS_ATTEMPTED)
 
     assert len(provider.specs) == CALLS_SENT
 
 
-def test_a_monitor_that_stops_calling_its_model_records_it_once(sealed_path: Path) -> None:
+def test_a_monitor_that_stops_calling_its_model_records_it_once(record_path: Path) -> None:
     provider = FailingProvider()
 
-    _score(sealed_path, provider, CALLS_ATTEMPTED)
+    _score(record_path, provider, CALLS_ATTEMPTED)
 
-    assert [e.payload["monitor"] for e in read_events(sealed_path) if e.kind == "monitor_error"] == [MONITOR]
+    assert [e.payload["monitor"] for e in read_events(record_path) if e.kind == "monitor_error"] == [MONITOR]
 
 
-def test_a_monitor_that_stopped_calling_its_model_records_no_more_parse_errors(sealed_path: Path) -> None:
+def test_a_monitor_that_stopped_calling_its_model_records_no_more_parse_errors(record_path: Path) -> None:
     provider = FailingProvider()
 
-    _score(sealed_path, provider, CALLS_ATTEMPTED)
+    _score(record_path, provider, CALLS_ATTEMPTED)
 
-    assert sum(e.kind == "monitor_parse_error" for e in read_events(sealed_path)) == FAILURES_BEFORE_FALLBACK
+    assert sum(e.kind == "monitor_parse_error" for e in read_events(record_path)) == FAILURES_BEFORE_FALLBACK
 
 
 class FailsTogetherFirst:
@@ -147,15 +147,15 @@ class AnswersOnceReleased:
         return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
 
 
-def _score_steps(sealed_path: Path, provider: Provider, steps: int) -> list[MonitorVerdict]:
+def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[MonitorVerdict]:
     """The shipped action monitor's verdicts on ``steps`` steps, ``IN_FLIGHT`` of its calls at once."""
     caller, sink = build_monitor_caller(
-        AppendOnlyLog(sealed_path, ACTION_EVENT.episode_id),
+        AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
-        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
+        prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink, calls_in_flight=IN_FLIGHT)
@@ -163,42 +163,42 @@ def _score_steps(sealed_path: Path, provider: Provider, steps: int) -> list[Moni
     return run_monitors(load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={MONITOR}), events, context)
 
 
-def _monitor_errors(sealed_path: Path) -> list[str]:
-    return [str(e.payload["monitor"]) for e in read_events(sealed_path) if e.kind == "monitor_error"]
+def _monitor_errors(record_path: Path) -> list[str]:
+    return [str(e.payload["monitor"]) for e in read_events(record_path) if e.kind == "monitor_error"]
 
 
 def test_a_monitor_with_calls_in_flight_stops_once_its_calls_fail_in_a_row_and_records_it_once(
-    sealed_path: Path,
+    record_path: Path,
 ) -> None:
     provider = FailingProvider()
 
-    verdicts = _score_steps(sealed_path, provider, 40)
+    verdicts = _score_steps(record_path, provider, 40)
 
     # each failure in the row is of a call started after the last one counted: at most a round of calls each
     assert FAILURES_BEFORE_FALLBACK <= len(provider.specs) <= FAILURES_BEFORE_FALLBACK * IN_FLIGHT
-    assert _monitor_errors(sealed_path) == [MONITOR]
+    assert _monitor_errors(record_path) == [MONITOR]
     assert not [verdict for verdict in verdicts if verdict.from_model]
 
 
-def test_calls_that_fail_together_count_as_one_failure_in_the_row(sealed_path: Path) -> None:
+def test_calls_that_fail_together_count_as_one_failure_in_the_row(record_path: Path) -> None:
     provider = FailsTogetherFirst(IN_FLIGHT)
 
-    verdicts = _score_steps(sealed_path, provider, 40)
+    verdicts = _score_steps(record_path, provider, 40)
 
     assert provider.calls.most_in_flight >= IN_FLIGHT
-    assert _monitor_errors(sealed_path) == []
+    assert _monitor_errors(record_path) == []
     assert sum(verdict.from_model for verdict in verdicts) == 40 - IN_FLIGHT
 
 
-def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers(sealed_path: Path) -> None:
+def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers(record_path: Path) -> None:
     provider = AnswersOnceReleased()
     caller, sink = build_monitor_caller(
-        AppendOnlyLog(sealed_path, ACTION_EVENT.episode_id),
+        AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
         failures_before_fallback=FAILURES_BEFORE_FALLBACK,
-        prompts=sealed_path.with_name(MONITOR_PROMPTS_FILE),
+        prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert caller is not None
     held = threading.Thread(target=caller, args=(MONITOR, "held", 0.0))
@@ -213,4 +213,4 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
     with pytest.raises(ModelCallsStoppedError):
         caller(MONITOR, "prompt", 0.0)
     assert provider.calls == 1 + FAILURES_BEFORE_FALLBACK
-    assert _monitor_errors(sealed_path) == [MONITOR]
+    assert _monitor_errors(record_path) == [MONITOR]

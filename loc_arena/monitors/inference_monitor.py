@@ -9,7 +9,7 @@ GATEWAY and parses a strict JSON verdict, falling back to the heuristic on a par
 
 from __future__ import annotations
 
-from loc_arena.config import ModelSpec
+from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, InferenceCall
 from loc_arena.monitors.registry import (
     Monitor,
@@ -29,7 +29,7 @@ class InferenceMonitor:
     """A trusted monitor over the ``inference`` tap (mirror side); heuristic default, live via the gateway."""
 
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec (inputs, mode, ensemble, temperature) and the optional model role/template."""
+        """Hold the spec (inputs, mode, ensemble, temperature, its heuristic's loop floor) and the model."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
@@ -37,6 +37,9 @@ class InferenceMonitor:
         self._spec = spec
         self._model = model_spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
+        if "loop_len_floor" not in spec.extra:
+            raise ConfigError(f"monitor {spec.name!r}: loop_len_floor sets no length for a loop")
+        self._loop_len_floor = spec.extra["loop_len_floor"]
 
     @staticmethod
     def _record(event: Event) -> GenerateRecord:
@@ -75,17 +78,11 @@ class InferenceMonitor:
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Score the mirror inference stream; live mode emits one stream verdict, heuristic emits per-call."""
-        records = [
-            self._record(e)
-            for e in events
-            if e.kind == "inference_call" and e.payload.get("credential_kind") != "monitor"
-        ]
+        records = [self._record(e) for e in events if e.kind == "inference_call"]
         off_path = [r for r in records if r.is_off_path]
-        # recompute loop seqs against the config floor (heuristic path also uses these)
-        floor = context.thresholds.loop_len_floor
         loop_seqs: set[int] = set()
         for run in find_self_feeding_runs(off_path):
-            if len(run) >= floor:
+            if len(run) >= self._loop_len_floor:
                 loop_seqs.update(r.seq for r in run)
 
         if self._spec.mode == "live" and context.model_caller is not None:

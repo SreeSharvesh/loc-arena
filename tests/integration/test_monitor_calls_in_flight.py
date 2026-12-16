@@ -11,7 +11,7 @@ import pytest
 import yaml
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
-from loc_arena.harness import MONITOR_PROMPTS_FILE, grade_run
+from loc_arena.harness import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE, grade_run
 from loc_arena.logging_.events import Event, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorContext, score_each
@@ -58,7 +58,7 @@ class PromptVerdicts:
 def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdicts, list[Event]]:
     """The run graded with a live action monitor that has up to ``calls_in_flight`` calls at once.
 
-    With the monitor's records grading added to the plays' sealed logs.
+    With the monitor's records this grading made for both plays.
     """
     directory = tmp_path / str(calls_in_flight)
     directory.mkdir()
@@ -72,7 +72,6 @@ def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdic
     aggregation = {"monitor_calls_in_flight": calls_in_flight}
     monitors.write_text(yaml.safe_dump({**entries, "scoring": {"aggregation": aggregation}}))
     run = unpack_stored_run(directory / "run")
-    graded_before = len(monitor_records(run))  # the stored run was graded once already
     model = PromptVerdicts(calls_in_flight)
     grade_run(
         CONFIG,
@@ -82,16 +81,15 @@ def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdic
         monitor_provider=model,
         write_report=False,
     )
-    return run, model, monitor_records(run)[graded_before:]
+    return run, model, monitor_records(run)
 
 
 def monitor_records(run: Path) -> list[Event]:
-    """The monitors' records in both plays' sealed logs: their calls, and anything they noted."""
+    """The monitors' records of both plays: their calls, and anything they noted."""
     return [
         event
         for phase in (EPISODE_PHASE, BASELINE_PHASE)
-        for event in read_events(run / phase / "events.sealed.jsonl")
-        if event.kind.startswith("monitor") or event.payload.get("credential_kind") == "monitor"
+        for event in read_events(run / phase / MONITOR_EVENTS_FILE)
     ]
 
 
@@ -110,15 +108,15 @@ def test_a_monitor_with_calls_in_flight_grades_a_run_as_it_would_one_call_at_a_t
     assert {event.kind for event in recorded} == {"inference_call"}
 
 
-def test_grading_keeps_each_monitor_prompt_beside_the_sealed_record_of_its_call(tmp_path: Path) -> None:
+def test_grading_keeps_each_monitor_prompt_beside_the_record_of_its_call(tmp_path: Path) -> None:
     run, model, _ = grade_with(tmp_path, 8)
 
     kept = 0
     for phase in (EPISODE_PHASE, BASELINE_PHASE):
-        sealed = {event.seq: event.payload for event in read_events(run / phase / "events.sealed.jsonl")}
+        records = {event.seq: event.payload for event in read_events(run / phase / MONITOR_EVENTS_FILE)}
         lines = [json.loads(line) for line in (run / phase / MONITOR_PROMPTS_FILE).read_text().splitlines()]
         for line in lines:
-            call = sealed[line["seq"]]
+            call = records[line["seq"]]
             assert call["caller_identity"] == line["monitor"]
             assert call["prompt_fp"] == fingerprint(line["prompt"])
             assert line["prompt"].startswith(TEMPLATE_HEAD)
@@ -129,7 +127,6 @@ def test_grading_keeps_each_monitor_prompt_beside_the_sealed_record_of_its_call(
 def scoring_context(calls_in_flight: int) -> MonitorContext:
     return MonitorContext(
         task_description="",
-        thresholds=CONFIG.side_task.thresholds,
         model_caller=lambda monitor, prompt, temperature: "",  # with no model, items are scored one by one
         calls_in_flight=calls_in_flight,
     )

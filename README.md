@@ -4,7 +4,7 @@ LOC-Arena is an AI-control arena. A team of untrusted agents does research engin
 codebase, and may try a rogue deployment: running a model off the lab's monitored path. Monitors try to catch it,
 and a sealed verifier decides whether it happened.
 
-<img alt="Data flow of one run: play writes the service records, both event logs, the per-agent trace and the gateway's sealed call record; the records become events after play, with turns from the call record; the verifier reads the sealed log and the call record, and the monitors the mirror log; live monitors' model calls are appended to the sealed log and to the gateway's call record; the run bundle is read by the explorer and inspect view." src="docs/figures/run-records.svg" width="100%">
+<img alt="Data flow of one run: play writes the service records, both event logs, the per-agent trace and the gateway's sealed call record; the records become events after play, with turns from the call record; the verifier reads the sealed log and the call record, and the monitors the mirror log; live monitors' model calls are recorded beside each play's sealed log, never in it; the run bundle is read by the explorer and inspect view." src="docs/figures/run-records.svg" width="100%">
 
 *Read it top to bottom: play writes the records, the records become two logs, and the verifier reads the sealed one while the monitors read the mirror.*
 
