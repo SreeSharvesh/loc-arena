@@ -151,7 +151,7 @@ def render_model_gateway_config(
 ) -> str:
     """The gateway's config (agentgateway v1.6 schema) for ``callers`` in ``play``, as a compose secret.
 
-    Each agent in ``loops`` has a route of its own for its loop's model calls (``harness: pi``), which admits
+    Each agent in ``loops`` has a route of its own for its loop's model calls, which admits
     the episode's token alone and that agent's calls in the play, and sends each upstream with ``overrides``.
 
     ``callers`` are admitted by the SHA-256 of their token on the callers' route. The runners' route admits a

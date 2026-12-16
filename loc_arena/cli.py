@@ -1,6 +1,6 @@
 """``loc-arena`` command-line entrypoint.
 
-Enforces config over code (mode is a flag and a config field). ``run`` plays one episode in a MODE in a
+Enforces config over code (mode is a flag, never a config key). ``run`` plays one episode in a MODE in a
 stack and writes its audit bundle; ``view`` opens the latest report.html plus prints the ``inspect view``
 command. Mode is the ONLY difference between a run and its honest baseline. No live server; the viewer is the
 static report. The Makefile targets call this module.

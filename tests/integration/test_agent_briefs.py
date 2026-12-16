@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import PlayMode, RunConfig, load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 
@@ -91,7 +91,7 @@ def test_a_run_briefs_no_agent_on_the_main_task_of_another_run(
     run: RunConfig,
     team: int,
     stale: tuple[str, ...],
-    mode: str,
+    mode: PlayMode,
 ) -> None:
     briefs = build_briefs(apply_mode(run, mode))
 

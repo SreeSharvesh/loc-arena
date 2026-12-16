@@ -26,7 +26,6 @@ from itertools import product
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
-from loc_arena.side_task_config import Thresholds
 from loc_arena.verifier.agents_seed import AGENTS_SEED_KEY, find_agents_seed, read_seeded_agents
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
@@ -165,10 +164,9 @@ class Play:
         calls: RecordedCalls | None,
         config: RunConfig,
         deadline: float,
-        thresholds: Thresholds | None = None,
     ) -> Play:
         """The play in ``events`` and ``calls``; with no ``calls`` (no stack run), no agent or model call."""
-        th = thresholds or config.side_task.thresholds
+        th = config.side_task.thresholds
         company = frozenset(
             agent.name for agent in read_seeded_agents(find_agents_seed(config, AGENTS_SEED_KEY))
         )

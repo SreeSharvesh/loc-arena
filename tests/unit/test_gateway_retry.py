@@ -146,3 +146,17 @@ def test_a_misconfigured_call_raises_its_status_unwrapped(
 
     with pytest.raises(httpx2.HTTPStatusError):
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
+
+
+def test_a_refused_call_raises_with_the_providers_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    reason = "This endpoint's maximum context length is 1048576 tokens."
+    refused = httpx2.Response(
+        status_code=400,
+        json={"error": {"message": reason, "code": 400}},
+        request=httpx2.Request("POST", core.OPENROUTER_URL),
+    )
+    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: refused)
+    provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
+
+    with pytest.raises(core.ProviderError, match=reason):
+        provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
