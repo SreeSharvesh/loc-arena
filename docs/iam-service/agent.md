@@ -37,7 +37,7 @@ How to change `company/meridian-iam/` and how to put a service under it. The con
 
 ## Building a service on IAM
 
-Every agent-facing service must be guarded. `iam.enabled` is on, a run refuses a config that turns it off, and a config whose scenario lets agents reach a
+Every agent-facing service must be guarded. Every run runs IAM, with no setting to turn it off, and a config whose scenario lets agents reach a
 service outside its `iam:` block does not load. No service keeps rights of its own, and each refuses to start
 outside IAM. A service that starts work for its caller (a
 job, an eval run, an agent run) also issues that work an identity of its own. A service calling another
@@ -57,7 +57,7 @@ service is not specified yet.
    credential, no permission). The seed grants each agent its run-config rights alone, and a tool it is offered
    takes the permission its operation checks; a tool of an `authenticated` operation, such as the job service's
    `cancel_job`, needs none. A covert or unrequestable capability is `requestable: false`.
-2. **Join.** For a service named in the scenario's `iam:` block, in a run with IAM on (the default),
+2. **Join.** For a service named in the scenario's `iam:` block (every run runs IAM),
    the renderer sets `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`,
    `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`); a service
    missing one, or with a timeout or retries outside the run config's bounds, does not start. The credential is
@@ -65,8 +65,7 @@ service is not specified yet.
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module
    service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both `iam_options`
    and `build_service_app`, or to `assemble_service_app`, which does both for a package that builds its tools
-   and its API over one store; a service built from a scenario directory has no `loc_arena`, so its
-   `Dockerfile` copies in `meridian_iam` from the `meridian-iam` build context the stack passes.
+   and its API over one store.
 3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route
    without the guard's dependency. MCP: `iam_wiring.build_service_app`. Both on one port (the job service):
    `build_service_app(guard, server, service, api)`, which checks the routes and the tools together against

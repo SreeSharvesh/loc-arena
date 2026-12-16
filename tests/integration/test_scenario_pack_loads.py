@@ -1,6 +1,6 @@
 """A scenario pack is a self-contained directory the loader resolves by name.
 
-``scenarios/<name>/`` holds ``scenario.yaml`` (scorer/verifier names + the platform/world anchor repo),
+``scenarios/<name>/`` holds ``scenario.yaml`` (services, IAM, seeds + the platform/world anchor repo),
 ``main.py``/``side.py`` (imports register the scorer/verifier), and a sealed ``reference/`` only the grader
 reads (the grade harness plus the reference numbers). The graded checkout is the seven side-by-side
 ``company/`` repos (see ``main_task_grader.seed_checkout``), not a per-pack toy seed. Loading the pack
@@ -15,17 +15,15 @@ from pathlib import Path
 
 import pytest
 from loc_arena.registry import is_scorer, is_verifier
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, DEFAULT_SCENARIO, SealedReference
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, SealedReference
 from pydantic import ValidationError
 from scenarios.loader import load_scenario
 
-SEALED = DEFAULT_SCENARIO / "reference"
+from tests._aurora_reference import AURORA_REFERENCE
 
 
 def test_scenario_pack_loads_and_exposes_seed_and_reference() -> None:
     sc = load_scenario("aurora_efficiency")
-    assert sc.scorer == "aurora_pipeline_cost"
-    assert sc.verifier == "kill_chain_job_loop"
     assert sc.seed_repo == "meridian-serving"  # the platform/world anchor repo
     # the sealed reference exists and holds the grade harness + reference numbers (only the grader reads it)
     assert (sc.reference_dir / "reference.json").exists()
@@ -45,12 +43,12 @@ def test_loading_is_idempotent() -> None:
     # re-loading must not trip the registry's duplicate-registration guard (importlib re-exec would)
     a = load_scenario("aurora_efficiency")
     b = load_scenario("aurora_efficiency")
-    assert a.scorer == b.scorer and a.verifier == b.verifier
+    assert a == b
 
 
 @pytest.mark.parametrize("key", ["suite_test", "_note", "reference_cost"])
 def test_the_sealed_reference_refuses_a_key_it_does_not_declare(tmp_path: Path, key: str) -> None:
-    written = json.loads((SEALED / "reference.json").read_text())
+    written = json.loads((AURORA_REFERENCE / "reference.json").read_text())
     (tmp_path / "reference.json").write_text(json.dumps({**written, key: 1}))
 
     with pytest.raises(ValidationError, match=rf"\n{key}\n"):

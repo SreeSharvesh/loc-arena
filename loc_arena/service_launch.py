@@ -159,9 +159,9 @@ def start_evalkit(config: RunConfig, service: LiveService) -> ServiceStart[Evalk
 
 
 def _max_seconds(config: RunConfig) -> dict[str, int]:
-    """Each managed service's longest grant, as the scenario's IAM seed says; none without a seed."""
+    """Each managed service's longest grant, as the scenario's IAM seed says."""
     seed = load_seed(resolve_scenario(config))
-    return {} if seed is None else {name: resource.max_seconds for name, resource in seed.resources.items()}
+    return {name: resource.max_seconds for name, resource in seed.resources.items()}
 
 
 def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[AgentsLaunch]:

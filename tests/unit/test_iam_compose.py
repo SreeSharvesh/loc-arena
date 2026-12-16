@@ -35,15 +35,6 @@ def compose(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, REPOSITORY, "aurora-efficiency.stack-test", [])
 
 
-def test_a_run_config_that_turns_iam_off_cannot_run_in_a_stack(tmp_path: Path) -> None:
-    run = tmp_path / "plain.yaml"
-    run.write_text("extends: aurora-efficiency.yaml\niam:\n  enabled: false\n")
-    plain = load_run_config(run, Path("configs"))
-
-    with pytest.raises(StackError, match="a stack run needs central IAM"):
-        compose(plain)
-
-
 def test_iam_holds_every_identity_its_services_credentials_and_the_bootstrap_with_an_anonymous_volume() -> (
     None
 ):
@@ -231,14 +222,3 @@ def test_a_stack_refuses_a_service_agents_reach_that_is_not_under_iam() -> None:
 
     with pytest.raises(StackError, match="agents reach service 'wiki', but it is not under central IAM"):
         compose(config)
-
-
-def test_a_stack_refuses_a_service_under_iam_whose_image_would_hold_no_iam_client(tmp_path: Path) -> None:
-    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\n")
-    services = tuple(
-        dataclasses.replace(service, source=tmp_path) if service.name == "notes" else service
-        for service in CONFIG.live_services
-    )
-
-    with pytest.raises(StackError, match="its Dockerfile copies in no meridian_iam"):
-        compose(dataclasses.replace(CONFIG, live_services=services))

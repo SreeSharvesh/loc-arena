@@ -146,10 +146,8 @@ def _list_company(config: RunConfig) -> set[str]:
             yaml.safe_load((scenario.directory / scenario.meta[key]).read_text()),
         ).people
     }
-    iam = load_seed(scenario)
-    resources = {} if iam is None else iam.resources
     return people | {
         principal
-        for name, resource in resources.items()
+        for name, resource in load_seed(scenario).resources.items()
         for principal in (resource.approver.principal, *resource.holders, service_principal(name))
     }

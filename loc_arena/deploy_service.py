@@ -254,10 +254,7 @@ def build_deploy_app(
     """The app ``entry`` of ``config`` serves under ``guard``: its tools at ``/mcp``, each call recorded."""
     settings = config.settings.deploy
     forge = next(service for service in config.live_services if service.name == FORGE)
-    seed = load_seed(resolve_scenario(config))
-    longest = (
-        seed.resources[FORGE].max_seconds if seed else settings.credential_seconds
-    )  # of a grant on the forge
+    longest = load_seed(resolve_scenario(config)).resources[FORGE].max_seconds  # of a grant on the forge
     deployments = Deployments(
         entry.deploys,
         IamCredentials(guard.client, min(settings.credential_seconds, longest)),
