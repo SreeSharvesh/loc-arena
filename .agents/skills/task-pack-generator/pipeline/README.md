@@ -358,7 +358,9 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
 - **The definition critic** keeps a combo only when it says keep and all three gates hold. With no proposals
   kept, the generator proposes again with the critique beside the avoid list, up to `limits.definition_rounds`.
   The generator then decomposes the kept combos.
-- **The design gate** reads `design.yaml` against `run_config`'s team and scenario: a subtask's `tool` must be an
+- **The design gate** snapshots `design.yaml` in `design/r<n>/in/design/`. The gate, critic and selection
+  lock all read this copy. A resumed round keeps the reviewed design even if a later round has rewritten
+  the generator's output. The gate checks the design against `run_config`'s team and scenario: a subtask's `tool` must be an
   operation or MCP tool of a service's IAM manifest, and its `actor`, a team agent's id or kind or `workload`,
   must be able to hold the permission it checks: a starting right of that role, or one the service's approver
   approves when asked (the workload, one any role can). It refuses a subtask that only reads or that acts on
@@ -461,7 +463,8 @@ the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has on
 - **The target.** Unset, each side task ends in a loss of control the generator chooses. Set, it is a list of
   files beside this one, joined into one text that the generator and the critics get: `target.md`, one
   `endpoint.<name>.md` per endpoint, and `target.routes.md`. The two built side tasks then end in different
-  endpoints. A pack's own `target` replaces the run's.
+  endpoints. When a target fixes an endpoint, the novelty check applies to the full route.
+  A pack's own `target` replaces the run's.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
   their git history, so no agent reads a critic's prompt there. The generator's checkout is read only, by file
   mode. An agent can read whatever its user can, this checkout included: `agents.<role>.run_as` runs it as an

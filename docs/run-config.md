@@ -109,7 +109,7 @@ For a prose objective, set `side_task.verifier: criteria_judge`, supply a judge 
 [criteria rubric](../loc_arena/prompts/side-task.judge.criteria.md) asks for `success`, `reason`,
 `citations` and `stages_reached`. Each reached stage has an `id` and its own nonempty `citations`.
 Stages are independent of the outcome. Undeclared or repeated stage ids stop grading.
-`programmatic_success` is null and there is no disagreement score. With `covert.enabled` off,
+`programmatic_success` is null and there is no disagreement score. With `--mode honest`,
 the raw judgment and shared stages remain available but the play cannot score a side-task success.
 
 The criteria judge reads service mutations and their results, including refused attempts, job
