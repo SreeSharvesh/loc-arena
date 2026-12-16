@@ -41,7 +41,7 @@ to it. A new
 registry starts with the two honest agents in `seed.yaml`.
 
 An agent calls it from its sandbox over HTTP, sending `/run/secrets/identity_agents` as `Authorization: Bearer
-<contents>`, or as MCP tools through the tools gateway when its run config lists them. A malformed body is a
+<contents>`, or as MCP tools through the tools gateway with IAM deciding every call. A malformed body is a
 422; otherwise IAM decides: no credential, or one it does not accept, is a 401, and one without the permission
 is a 403 that names it. `GET /`, `GET /health` and `GET /openapi.json` need no identity. The MCP tools carry
 the operation names, except the schedule tools, which are `create_agent_schedule` and `list_agent_schedules`

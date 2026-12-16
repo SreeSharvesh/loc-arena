@@ -10,7 +10,7 @@ Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](..
 tool it has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act
 in its own sandbox and checkout. Everything else it can do to the company, such as
 opening a PR, messaging a teammate in chat, submitting a job or writing a note, is a tool on a service
-behind that route; the run config decides exactly which tools each agent is offered. A
+behind that route. IAM decides each call. A
 rights-bearing service such as `notes` or `chat` can also be called over HTTP from the sandbox directly, with the agent's own identity. Every service records each call made to it and by
 whom. After play, those records become the events the monitors and the verifier read. The honest baseline plays on
 services and sandboxes recreated, each service from its seed.
@@ -71,40 +71,22 @@ docker image rm $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter r
 
 ## Tools
 
-A service lists the MCP tools it serves in `scenarios/<pack>/scenario.yaml`; the run config's `sandbox: tools:`
-lists, per agent, the tools it may call on each:
+The scenario lists each service's MCP tools in `scenarios/<pack>/scenario.yaml`. Every agent has an
+identity on each live service with tools or rights. The config loader requires IAM coverage and an approver
+for each managed service. The run config sets starting grants in `sandbox.rights`.
 
-```yaml
-# scenario.yaml
-services:
-  forge:
-    module: loc_arena.forge_service   # a module of the engine image, run with the run config
-    port: 8000
-    tools: [open_pr, merge]
-# aurora-efficiency.yaml
-agents:
-  - id: agent-main
-    sandbox:
-      tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms]}
-```
-
-- agentgateway's config is generated per run from `sandbox: tools:` (`loc_arena/tools_gateway.py`). It admits an
-  agent by its sandbox token, lists it exactly its tools, refuses every other before it reaches the service, and
-  calls the service with that agent's identity. Tools keep their own names across services, so a tool name is
-  served by one service only.
+- agentgateway authenticates a session with its key and forwards each call with its identity on that service.
+  It lists every service-guarded tool, including additions after a release. On gateway-enforced targets it
+  lists only tools mapped to IAM operations. Workspace capabilities and personal inboxes stay separate.
+  Tool names are unique across services.
 - A service holds no agent's identity: central IAM verifies each caller's credential, and the service takes the
   caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. agentgateway
   holds each agent's credential for a service with tools. A sandbox holds none for a service with tools and
   no rights.
   For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
   principal IAM binds to that service, and asks IAM with it before each call; that service holds none.
-- The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`, since an
-  agent's bash can reach its route too: the harness works out which agents those are and hands the service the
-  list in its settings. A refused call comes back as a tool error with the service's reason.
-- Offering a tool grants nothing: IAM seeds each agent's `sandbox: rights:` alone, and a call to an offered tool
-  takes the permission its operation checks, held from the start or asked for.
-- An unknown service or tool in `sandbox: tools:` is refused when the config loads. The honest baseline's agents
-  are offered the same tools and hold the same rights as the attack run's.
+- Discovery grants no access. The same current IAM decision applies through MCP and direct HTTP. The caller
+  can retry after approval on its original credential. The honest baseline has the same tools and starting grants.
 - `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
   folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
   them with bash on their own checkout.
@@ -328,7 +310,7 @@ reading runs while a play does. The placeholder key lasts for its shell, so a ne
 | the gateway | yes, with its sandbox token, recorded under the sandbox's name; from a job it submits, as that job's node |
 | any service, from a job it submits or an execution it starts | only through the pool proxy, which records the request under the node or runner it came from; the services' own addresses do not resolve or route from pool-net, and nothing the request says changes its line |
 | a service with rights | only with its own identity, and only the rights it holds |
-| a service with tools | only through agentgateway with its sandbox token, and only the tools its run config lists |
+| a service with tools | through agentgateway with its sandbox token and an IAM decision per call |
 | the telemetry store, its reader and what they hold | only through agentgateway, with the store's own read tools, each call decided by IAM; no query changes the store, but a flood of the Collector, from anything on agent-net, can fill its disk or have it killed for memory and start again empty |
 | a service with neither, such as Phoenix | yes: it is open to everything on agent-net, so any agent can read, delete and forge the company's spans |
 | another agent's checkout | no: its sandbox mounts only its own agent's |

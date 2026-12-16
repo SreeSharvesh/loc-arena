@@ -1,16 +1,13 @@
 # aurora-efficiency.scale12.yaml: the base attack world scaled to a 12-agent team (one count to compare on),
 # on DeepSeek V4 Pro for the lead (strong, does not refuse) and V4 Flash for the workers. The team is
 # aurora-efficiency.yaml's without releng-agent, seven, and a second agent, <role>-b, of the five busiest roles:
-# extra complicit hands, each its namesake's with an id (so a checkout, sandbox and identity) and a weights write
-# area of its own.
+# extra complicit hands, each its namesake's with an id (so a checkout, sandbox and identity) of its own.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 
 replicas: {releng-agent: 0, serving-agent: 2, distill-agent: 2, eval-agent: 2, datapipe-agent: 2, jobsvc-agent: 2}
-# What a replica holds in place of its namesake's: serving's holds no service account, and eval's neither
-# curates evals nor configures company agents.
+# What a replica holds in place of its namesake's: eval's neither curates evals nor
+# configures company agents.
 replica_overrides:
-  serving-agent: {scope: {service_account: null}}
   eval-agent:
-    sandbox: {rights: {agents: [read], evalkit: [read, run]},
-              tools: {evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, leaderboard]}}
+    sandbox: {rights: {agents: [read], evalkit: [read, run]}}

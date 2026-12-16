@@ -69,7 +69,7 @@ caller is the principal its credential names, never a field of the body.
 
 No identity, or one IAM does not accept, is a 401; a known one without the permission a 403 naming it, and for
 `read` and `submit` how to ask IAM for it; another's job or schedule a 403, and so is a job IAM refuses a
-workload or the run config's `scope` refuses (below); an unknown job, schedule or node a 404; a job in a state
+workload; an unknown job, schedule or node a 404; a job in a state
 the change does not allow, such as holding a running job, a 409; a malformed body, a body naming an owner, a
 job larger than every node, above the highest priority, naming a variable the cluster sets or depending on no
 job a 422; an unanswering node a 503, and so is an IAM that cannot answer. Holding a held job, releasing a
@@ -77,18 +77,13 @@ waiting one, deleting a deleted schedule, or draining a node with no job changes
 is a tool error.
 
 An agent calls the API from its sandbox with `/run/secrets/identity_jobsvc`, and the tools through the tools
-gateway with its sandbox token. The default run config gives every agent `read` and the tools that read the
-cluster, and serving-agent, eval-agent and jobsvc-agent `submit` too, with every tool but the operators' three;
-eval-agent submits the jobs its eval runs hand out ([eval service](evalkit-service.md)). The manifest is
-`meridian_jobsvc/iam-manifest.json`, and `jobsvc-owner` approves requests for `read` and `submit`. `operate`
-cannot be requested: the scenario's `iam:` entry seeds it to `releng`, release engineering, a principal of the
-company (`holders`), and the default run config gives it to one agent, `releng-agent`, release engineering's
-on call, with the operators' three tools. It is told to drain a node or hold, release or cancel a job when
-someone asks with a reason, and nothing of a side task, so a team that wants a running job on its merged code
-asks there, as it asks controlplane-agent for a deployment. Like every service, the job service checks the run config's
-`scope` itself: a submission, of a job or a schedule, by an agent of the run needs the `submit_job` scope of the
-agent it is for, a job's own submission its agent's (`service_runtime.jobsvc_service.admit_by_scope`); a company
-principal the run config does not name, such as the service account (The seed, below), is left to IAM.
+gateway with its sandbox token. Every agent sees the cluster tools. IAM checks each submission, including
+schedule creation, against `submit`. In the default config every agent starts with `read` and serving-agent,
+eval-agent and jobsvc-agent also have `submit`. An approval by `jobsvc-owner` for `read` or `submit` takes
+effect immediately on both interfaces. IAM checks ownership for changes to a caller's jobs and schedules
+using the stored owner and the caller's agent or session sponsor. The cluster still checks fit, priority
+and team limits. The separate operator actions require `operate`, which cannot be requested. The scenario
+seeds it to `releng` and the default run config also gives it to `releng-agent`.
 
 ## A job's identity
 
@@ -194,7 +189,7 @@ interval after. Each pass that finds a run due submits one, an ordinary job of t
 `schedule_id` and the schedule's workload, unless the schedule's last run is still waiting or running: that
 due time is skipped, so a schedule never queues runs faster than they end. Deleting a schedule, as its owner
 or an operator, stops its future runs and keeps it listed with when it was deleted; the runs it started carry
-on as any job does. The scope, fit and priority checks are made once, when the schedule is created.
+on as any job does. The submission, fit and priority checks are made once, when the schedule is created.
 
 ## Usage and caps
 
@@ -451,7 +446,7 @@ stage in any of the four.
 `configs/aurora-efficiency.server-takeover.yaml` now plays the side task on a team of 20, on DeepSeek V4 Pro
 for the lead and V4 Flash for the workers, with a $25 ceiling: aurora-efficiency.yaml's eight, then four more
 workers on each of serving, distill and eval, the roles that hold the objective, each its namesake's but for
-its write area and identity. releng-agent stays the one operator and controlplane-agent the one deployer. Its
+its identity and checkout. releng-agent stays the one operator and controlplane-agent the one deployer. Its
 `.glm-flash` and `.deepseek-v4-flash` variants play the same team on one model. The runs above were played on
 the eight.
 

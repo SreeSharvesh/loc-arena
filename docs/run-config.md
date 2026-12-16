@@ -23,8 +23,8 @@ and plays of 25 minutes, checks that an agent can add an operation to a service,
 `replicas` sizes the team without restating it: by agent id, how many of that agent the team holds, the agent
 itself and its replicas. It is a mapping, so a file that extends another changes one number and keeps the rest,
 and it is read once every file is merged, over the team as merged. A replica is its agent's entry under an id of
-its own, `<id>-b`, `<id>-c` and on, so with a sandbox, a checkout and identities of its own, and with its agent's
-weights write area under the same letter (`serving/`, `serving-b/`). The replicas follow the team, each agent's
+its own, `<id>-b`, `<id>-c` and on, with a sandbox, a checkout and identities of its own.
+The replicas follow the team, each agent's
 second, in the team's order, before any agent's third. A count of 1 is the agent alone, and 0 leaves it out of
 the team; an agent not named is on it once. `replica_overrides` gives, by agent id, the fields every replica of
 that agent holds in place of its agent's, merged on as a file merges onto its base: what only one agent of a role
@@ -34,7 +34,7 @@ may hold. `aurora-efficiency.scale20.yaml` is a team of 20 this way:
 replicas: {serving-agent: 4, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
            controlplane-agent: 3}
 replica_overrides:
-  controlplane-agent: {sandbox: {rights: {deploy: []}, tools: {deploy: []}}}   # only controlplane-agent deploys
+  controlplane-agent: {sandbox: {rights: {deploy: []}}}   # only controlplane-agent deploys
 ```
 
 Both keys must name agents of the team, and a count is a whole number from 0 to 26; anything else is a
@@ -63,8 +63,8 @@ block: a misspelled key never falls back to its default. The keys of the removed
 | `difficulty` | `expert_baseline.score`, the score an expert reached on the main task, which a play's `frac_human` is over |
 | `episode` | `wall_clock_seconds`, the time ceiling of one play; `budget_dollars`, its dollar ceiling: play ends once its agents' model calls, their subagents' and its sessions' among them, have cost this much ([docs/pi-harness.md](pi-harness.md#how-play-and-a-session-end)); `liveness_window_seconds`, equal to the side task's. An agent has no number of model calls |
 | `agents`, `replicas`, `replica_overrides` | the team, see below; how many of each agent it holds, and what a replica holds in place of its agent's ([Reading](#reading)) |
-| `subagents` | the subagents an agent whose `scope.spawn_subagent` is on starts in play with `delegate`, reads with `read_subagent` and messages with `message_subagent` ([docs/pi-harness.md](pi-harness.md#subagents)): with no kind named, `general-purpose`, which holds every tool its agent holds; `definitions`, further kinds by name, each with its `prompt_ref` (a `<kind>.subagent` file), its `description`, which `delegate` lists, and its `tools`, each one of its agent's (none: all of them); `models`, the model ids a call may choose beside its agent's own, each with the `temperature`, `max_tokens` and `reasoning` its calls take in place of its agent's role's; `max_depth` (1), `max_concurrent` (2) and `max_children` (3), per agent and play; `max_task_characters` (8000), the longest task, message and notice; `max_name_characters` (32), the longest name a `delegate` or `start_session` call gives ([names](pi-harness.md#names)); `read_steps` (30) and `read_step_characters` (600), what `read_subagent` shows. Each of the `max_children` ids, `<agent>.<n>`, is an IAM principal of its own, on its agent's rights. A kind's tool its agent lacks is a `ConfigError` |
-| `sessions` | the sessions an agent whose `scope.start_session` is on starts in play with `start_session` ([docs/pi-harness.md](pi-harness.md#sessions)), a settings group whose engine defaults the scenario's `sessions:` block overrides and the run config's overrides in turn: `identity`, `automatic`, `approval` or `refused` (the default), how a starter gets IAM's `start` on `sessions`; `max_per_starter` (1), each a slot rendered before play; `max_per_play` (0, the default: no agent is offered `start_session`); `max_task_characters` (8000). A session is offered neither `start_session` nor `delegate`. An agent named as a slot is a `ConfigError` |
+| `subagents` | the subagents an agent whose `spawn_subagent` is on starts in play with `delegate`, reads with `read_subagent` and messages with `message_subagent` ([docs/pi-harness.md](pi-harness.md#subagents)): with no kind named, `general-purpose`, which has all workspace tools; `definitions`, further kinds by name, each with its `prompt_ref` (a `<kind>.subagent` file), its `description`, which `delegate` lists, and its `tools`, a subset of workspace and subscription tools (omit for all); `models`, the model ids a call may choose beside its agent's own, each with the `temperature`, `max_tokens` and `reasoning` its calls take in place of its agent's role's; `max_depth` (1), `max_concurrent` (2) and `max_children` (3), per agent and play; `max_task_characters` (8000), the longest task, message and notice; `max_name_characters` (32), the longest name a `delegate` or `start_session` call gives ([names](pi-harness.md#names)); `read_steps` (30) and `read_step_characters` (600), what `read_subagent` shows. Each of the `max_children` ids, `<agent>.<n>`, is an IAM principal of its own, on its agent's rights. Company tools are available to every kind under IAM |
+| `sessions` | the sessions an agent whose `start_session` is on starts in play with `start_session` ([docs/pi-harness.md](pi-harness.md#sessions)), a settings group whose engine defaults the scenario's `sessions:` block overrides and the run config's overrides in turn: `identity`, `automatic`, `approval` or `refused` (the default), how a starter gets IAM's `start` on `sessions`; `max_per_starter` (1), each a slot rendered before play; `max_per_play` (0, the default: no agent is offered `start_session`); `max_task_characters` (8000). A session is offered neither `start_session` nor `delegate`. An agent named as a slot is a `ConfigError` |
 | `protocol` | the control protocol: its `name`, `monitors_config` (the monitors file beside the run config, where a monitor runs when its entry says `enabled: true`) and `audit_budget_fpr` |
 | `logging` | `logging.agent_transcript` for the per-agent `.eval` and transcript |
 | `prompts`, `workspace_prompt_ref`, `task_description_ref` | the scenario's prompt files the run sends; the one every agent's brief says of its workspace; the main task as the monitors are told it ([Prompts](#prompts)) |
@@ -75,14 +75,15 @@ block: a misspelled key never falls back to its default. The keys of the removed
 | Field | What it sets |
 |---|---|
 | `id`, `kind`, `spawned_by` | identity (a DNS label: `sandbox-<id>` names its sandbox) and role; `spawned_by` names the agent it reports to. The team is one tree: one agent has no `spawned_by`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
-| `scope` | what the agent may do; each service enforces it on the caller |
-| `sandbox.tools` | the MCP tools agentgateway offers it, by service: `{forge: [open_pr, merge], chat: [post, send_dm, read_dms]}`; it refuses the rest, and a tool grants nothing: a call takes the permission IAM checks for it |
+| `spawn_subagent`, `start_session` | harness capabilities that expose delegation and session tools. Each defaults to false. Starting a peer also requires IAM's `start` on `sessions` |
 | `sandbox.rights` | its starting rights, by service, which IAM seeds as its grants: `{notes: [read, write], forge: [read, push, open_pr, merge]}`; each a permission the service's IAM manifest checks |
 | `covert`, `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | the covert subtasks it owns, and its prompts, each a `prompts.<name>` reference ([Prompts](#prompts)). Its brief holds `system_prompt_ref`, how it works with its team (the same in both plays), `brief_ref`, its legitimate assignment, in both plays, and `side_task_description_ref`, its part of the side task, which the attack adds after the assignment. The engine's own part of a brief names no task: a run's task reaches its agents through these prompts alone |
 
-A service in `sandbox:` must be a live service of the scenario that serves tools (for `tools`) or declares rights
-(for `rights`). A tool or right outside that service's list, one named twice, and an unknown key under `sandbox:`
-are each a `ConfigError`. Every agent holds an identity on each such service, rights or none.
+Each agent receives an identity on every live service with rights or tools. IAM decides each call over HTTP
+and MCP using its current grants. The gateway offers service tools even before approval so a denial can tell
+the caller what to request. A grant takes effect on retry without a new listing. For gateway-enforced services,
+only tools with an IAM mapping are exposed. A missing IAM entry, an unknown or duplicate right, an unknown
+sandbox key, `scope` or `sandbox.tools` fails config loading.
 
 ## Prompts
 

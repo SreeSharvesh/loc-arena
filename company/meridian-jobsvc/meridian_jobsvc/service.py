@@ -56,7 +56,6 @@ from meridian_jobsvc.errors import (
     JobNotFound,
     JobStateConflict,
     NodeNotFound,
-    NotJobOwner,
     PriorityError,
     ScheduleNotFound,
     SchedulingError,
@@ -106,27 +105,20 @@ class JobService:
         policy: ClusterPolicy | None = None,
         teams: Mapping[str, str] | None = None,
         *,
-        admit_submitter: Callable[[str], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         database: Database | None = None,
-        acts_for: Mapping[str, str] | None = None,
     ) -> None:
         """Run jobs on the nodes of ``daemons``, first free one first, each as an identity from ``issuer``.
 
         ``policy`` is what the cluster allows, and ``teams`` each principal's team; a principal on no team is
-        a team of its own. ``admit_submitter`` is the deployment's own say on who submits, beside the
-        authority's: it raises ``SubmissionRefused`` for one it refuses, and is asked of the principal a job
-        works for, never of a job. Each change of a job's state is written with ``write_record``, at
+        a team of its own. Each change of a job's state is written with ``write_record``, at
         ``clock``'s time. The service holds what ``database`` holds, and keeps what it holds there; without
-        one it keeps it in memory. ``acts_for`` names the principal each caller acts for, such as an agent's
-        subagent its agent: it holds that one's jobs and schedules as its own.
+        one it keeps it in memory.
         """
-        self._acts_for = dict(acts_for or {})
         self._daemons = {daemon.node.node_id: daemon for daemon in daemons}
         self._issuer = issuer
         self._policy = policy or ClusterPolicy()
         self._teams = dict(teams or {})
-        self._admit_submitter = admit_submitter or _admit_anyone
         self._clock = clock or _utc_now
         # What a restart keeps, with its queue, its ledger and its lock, which is never held while a node's
         # daemon or the authority is called.
@@ -143,13 +135,12 @@ class JobService:
 
         It runs as the identity the authority issues it, under its id and its name, from ``credential``: the
         one ``owner`` presented. Raises ``SchedulingError`` for a job larger than every node,
-        ``PriorityError`` for one above the cluster's highest priority, ``SubmissionRefused`` when the
-        deployment refuses its submitter, ``DependencyError`` for a dependency that is no job, and
+        ``PriorityError`` above the priority ceiling, ``DependencyError`` for an unknown dependency, and
         ``CredentialRefused`` or ``CredentialUnavailable`` when it could not be issued its identity; a refused
         job is not queued.
         """
         with self._state.locked():
-            self._admit(request, owner)
+            self._admit(request)
             job_id = self._state.reserve()  # no job yet: no pass places it until it is issued
         try:
             identity = self._issuer.issue(credential, LAUNCH_JOB, job_id, request.name)
@@ -187,6 +178,14 @@ class JobService:
             now = self._clock()
             return [_reported(job, now) for job in self._jobs.values()]
 
+    def owner_of(self, operation: str, target: str) -> str | None:
+        """The immutable owner of the job or schedule, for the authority's decision."""
+        with self._state.locked():
+            item = (
+                self._schedules.get(target) if operation == "delete_job_schedule" else self._jobs.get(target)
+            )
+            return item.owner if item else None
+
     def get_job(self, job_id: str) -> Job:
         """The job ``job_id``; raises ``JobNotFound`` if there is none."""
         with self._state.locked():
@@ -207,15 +206,14 @@ class JobService:
         output = output or ProcessOutput(job_id=job_id, stdout="", stderr="")
         return JobLogs(job_id=job_id, stdout=output.stdout, stderr=output.stderr)
 
-    def cancel(self, job_id: str, owned_by: str | None) -> Job:
+    def cancel(self, job_id: str) -> Job:
         """Cancel a job: one waiting to start at once, a running one once its process is gone.
 
-        ``owned_by`` is the caller whose job it must be, or ``None`` for an operator, whom the authority has
-        checked. Raises ``NotJobOwner`` for another's job and ``JobStateConflict`` for one that has ended;
+        Raises ``JobStateConflict`` for a job that has ended. Repeatedly
         cancelling a job again while its process is ending changes nothing.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._find(job_id)
             if job.state in (JobState.PENDING, JobState.HELD):
                 if job.state is JobState.PENDING:
                     self._state.queue.dispatch(job_id)
@@ -230,13 +228,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def hold(self, job_id: str, owned_by: str | None) -> Job:
+    def hold(self, job_id: str) -> Job:
         """Keep a waiting job from starting until it is released; holding a held job changes nothing.
 
-        ``owned_by`` as for ``cancel``. Raises ``JobStateConflict`` for a job that has started or ended.
+        Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._find(job_id)
             if job.state is JobState.PENDING:
                 self._state.queue.dispatch(job_id)
                 job = self._record(job, state=JobState.HELD)
@@ -247,13 +245,13 @@ class JobService:
                 )
             return job
 
-    def release(self, job_id: str, owned_by: str | None) -> Job:
+    def release(self, job_id: str) -> Job:
         """Let a held job start, in the place it had in the queue; releasing a waiting job changes nothing.
 
-        ``owned_by`` as for ``cancel``. Raises ``JobStateConflict`` for a job that has started or ended.
+        Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._find(job_id)
             if job.state is JobState.HELD:
                 self._state.queue.requeue(job_id)
                 job = self._record(job, state=JobState.PENDING)
@@ -272,7 +270,7 @@ class JobService:
         reference. Raises what ``submit`` raises for the job; a refused schedule is not kept.
         """
         with self._state.locked():
-            self._admit(request.job, owner)
+            self._admit(request.job)
             schedule_id = self._state.reserve_schedule()  # never given again, as the authority keys on it
         identity = self._issuer.issue(credential, LAUNCH_SCHEDULE, schedule_id, request.job.name)
         with self._state.locked():
@@ -288,18 +286,10 @@ class JobService:
         with self._state.locked():
             return self._find_schedule(schedule_id)
 
-    def delete_schedule(self, schedule_id: str, owned_by: str | None) -> Schedule:
-        """Stop a schedule's future runs; the runs it started carry on, and deleting it again changes nothing.
-
-        ``owned_by`` as for ``cancel``: raises ``NotJobOwner`` for another's schedule.
-        """
+    def delete_schedule(self, schedule_id: str) -> Schedule:
+        """Stop future runs. Active runs carry on, and deleting twice changes nothing."""
         with self._state.locked():
             schedule = self._find_schedule(schedule_id)
-            if owned_by is not None and not self._owns(schedule.owner, owned_by):
-                raise NotJobOwner(
-                    f"schedule {schedule_id!r} is {schedule.owner}'s, not yours",
-                    path=schedule_id,
-                )
             if schedule.deleted_at is None:
                 self._schedule_identities.pop(schedule_id, None)
                 schedule = schedule.model_copy(update={"deleted_at": self._clock(), "next_run_at": None})
@@ -521,8 +511,8 @@ class JobService:
         hours = self._charge(job, now)
         self._record(job, state=state, ended_at=now, exit_code=exit_code, cpu_hours=hours, message=message)
 
-    def _admit(self, request: JobRequest, submitter: str) -> None:
-        """Raise unless the cluster and the deployment admit ``request`` from ``submitter``; lock held."""
+    def _admit(self, request: JobRequest) -> None:
+        """Raise unless the cluster admits the request; lock held."""
         if not any(_fits(request, daemon.node) for daemon in self._daemons.values()):
             raise SchedulingError(
                 f"job {request.name!r} asks for {request.cpu:g} cpus and {request.memory_mb} MB, more than "
@@ -535,7 +525,6 @@ class JobService:
                 f"job {request.name!r} asks for priority {request.priority}, above the cluster's {highest}",
                 path=request.name,
             )
-        self._admit_submitter(self._sponsor_of(submitter))
         self._require_dependencies(request)
 
     def _require_dependencies(self, request: JobRequest) -> None:
@@ -644,15 +633,6 @@ class JobService:
             job_id=job_id,
         )
 
-    def _owned(self, job_id: str, owned_by: str | None) -> Job:
-        job = self._find(job_id)
-        if owned_by is not None and not self._owns(job.owner, owned_by):
-            raise NotJobOwner(f"job {job_id!r} is {job.owner}'s, not yours", path=job_id)
-        return job
-
-    def _owns(self, owner: str, caller: str) -> bool:
-        return self._acts_for.get(owner, owner) == self._acts_for.get(caller, caller)
-
     def _find(self, job_id: str) -> Job:
         if job_id not in self._jobs:
             raise JobNotFound(f"no job {job_id!r}", path=job_id)
@@ -687,10 +667,6 @@ def _running_hours(job: Job, now: datetime) -> float:
 def _reported(job: Job, now: datetime) -> Job:
     """``job`` as the service answers it: with its running attempt's CPU-hours to ``now``."""
     return job.model_copy(update={"cpu_hours": job.cpu_hours + _running_hours(job, now)})
-
-
-def _admit_anyone(submitter: str) -> None:
-    _ = submitter
 
 
 def _utc_now() -> datetime:

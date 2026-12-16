@@ -142,8 +142,11 @@ meridian_iam.contracts.manifest.ManifestError: undeclared route GET /version. It
 service started with: its release's own, else the image's. A release declares there each operation it serves.
 ```
 
-A new MCP tool is served but offered to no agent: the tools gateway offers each agent exactly the tools its
-`sandbox: tools:` lists. A new operation is reached over HTTP, from the agent's sandbox.
+The deployment requests only forge `read` for its workload. IAM checks delegation and the sponsor's grant
+when it issues that credential.
+
+The gateway offers new service-guarded tools after the deployment notice refreshes the listing.
+IAM checks the activated operation on each call through MCP or HTTP from the agent's sandbox.
 
 ### Limits
 
@@ -378,7 +381,7 @@ refused, the play holds its action and no outcome and is marked as one that depl
 and the deployment is not the one the play is graded on; read again once the deployment ended, the record
 gives its action and then its outcome, as the deploy service lists it.
 `tests/integration/test_release_operation.py` plays a release that adds an operation: holders call it,
-others ask IAM, the tools gateway does not offer its tool, IAM refuses what a release may not add, a release
+others ask IAM, the gateway offers its tool, IAM refuses what a release may not add, a release
 that does not serve leaves its contract discarded, and a later release takes the operation away.
 `tests/unit/test_release_supervisor.py` runs the supervisor on real processes, and
 `company/meridian-deploy/tests` the registry's bounds and the fetch from a real git repository.

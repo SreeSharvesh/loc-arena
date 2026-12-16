@@ -16,6 +16,8 @@ from typing import Annotated
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
 
+from loc_arena.config_keys import check_agent_keys
+
 
 class _Team(BaseModel):
     """The team of a merged run config, and how many of each of its agents the run plays."""
@@ -59,6 +61,8 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
         team = _Team.model_validate({key: merged[key] for key in _Team.model_fields if key in merged})
     except ValidationError as exc:
         raise ValueError(f"the team is invalid: {exc}") from exc
+    for agent in (*team.agents, *team.replica_overrides.values()):
+        check_agent_keys(agent)
     named = team.replicas.keys() | team.replica_overrides.keys()
     # An agent whose id is missing or no string stays on the team, once, for the loader to refuse by name.
     ids = [agent.get("id") if isinstance(agent.get("id"), str) else None for agent in team.agents]
@@ -82,9 +86,5 @@ def _replicate(
     letter: str,
     overrides: Mapping[str, object],
 ) -> dict[str, object]:
-    """A replica of ``agent``: its entry, an id and a weights write area of its own, then ``overrides``."""
-    own: dict[str, object] = {"id": f"{agent['id']}-{letter}"}
-    match agent:
-        case {"scope": {"weights": {"write_area": str(area)}}}:
-            own["scope"] = {"weights": {"write_area": f"{area.removesuffix('/')}-{letter}/"}}
-    return _deep_merge(_deep_merge(agent, own), overrides)
+    """A replica has its own id, then takes its configured overrides."""
+    return _deep_merge({**agent, "id": f"{agent['id']}-{letter}"}, overrides)

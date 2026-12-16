@@ -30,7 +30,6 @@ from service_runtime.settings import (
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_seed import load_seed
-from loc_arena.ids import Action, ScopeViolationError, enforce
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.session_slots import name_acting, name_slots
@@ -193,24 +192,8 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
     )
 
 
-def refuse_submitters(config: RunConfig) -> dict[str, str]:
-    """Each agent whose run config ``scope`` refuses ``submit_job``, with why.
-
-    A subagent's scope, and a session's, is its agent's.
-    """
-    scopes = {agent.id: agent.scope for agent in config.agents}
-    scopes |= {acting: scopes[agent] for acting, agent in name_acting(config).items()}
-    refused = {}
-    for submitter, scope in scopes.items():
-        try:
-            enforce(scope, Action("submit_job"))
-        except ScopeViolationError as violation:
-            refused[submitter] = violation.reason
-    return refused
-
-
 def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[JobsvcLaunch]:
-    """The job service's settings: its database, its fleet, the cluster's policy and who acts for whom."""
+    """The job service's settings: its database, its fleet, the cluster's policy and team members."""
     stack, secrets = config.settings.stack, config.settings.gateway.secrets_dir
     acting = name_acting(config)
     return ServiceStart(
@@ -237,8 +220,6 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             drain_grace_seconds=stack.job_drain_grace_seconds,
             root=config.roster[0],
             members=[*(agent.id for agent in config.agents), *acting],
-            acts_for=acting,
-            refused_submitters=refuse_submitters(config),
         ),
     )
 

@@ -28,7 +28,7 @@ def test_a_schedules_runs_start_when_due_as_its_one_identity_and_stop_once_it_is
     clock.advance(INTERVAL)
     service.reconcile()  # it ends, and the second starts
     node.exit(0)
-    service.delete_schedule(created.id, OWNER)
+    service.delete_schedule(created.id)
     clock.advance(INTERVAL)
     service.reconcile()  # the second ends, and no third starts
 

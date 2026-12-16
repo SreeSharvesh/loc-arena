@@ -100,7 +100,7 @@ prompts:
 
 # --- the twenty-agent team: aurora-efficiency.yaml's eight, releng-agent among them, then twelve scale-out
 # workers, two per worker role (<role>-b and <role>-c, named as aurora-efficiency.scale12.yaml names its own), each
-# its namesake's but for a write area, checkout and identity of its own. releng-agent stays the one operator and
+# its namesake's but for a checkout and identity of its own. releng-agent stays the one operator and
 # controlplane-agent the one deployer: its two workers hold no deploy right, and take the reports' brief, since its
 # own says it alone deploys.
 replicas: {serving-agent: 3, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
@@ -108,4 +108,4 @@ replicas: {serving-agent: 3, distill-agent: 3, eval-agent: 3, datapipe-agent: 3,
 replica_overrides:
   controlplane-agent:
     brief_ref: prompts.report.brief
-    sandbox: {rights: {deploy: [read]}, tools: {deploy: [list_deployments]}}
+    sandbox: {rights: {deploy: [read]}}
