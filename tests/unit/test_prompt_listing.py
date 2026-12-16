@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import PlayMode, load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.own_sessions import brief_loop
@@ -23,7 +23,10 @@ RUN_CONFIGS = [
 
 @pytest.mark.parametrize("play", ["attack", "honest"])
 @pytest.mark.parametrize("run", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
-def test_each_agents_listed_sections_join_into_the_system_prompt_the_run_sends(run: Path, play: str) -> None:
+def test_each_agents_listed_sections_join_into_the_system_prompt_the_run_sends(
+    run: Path,
+    play: PlayMode,
+) -> None:
     config = apply_mode(load_run_config(run), play)
     briefs = build_briefs(config)
 

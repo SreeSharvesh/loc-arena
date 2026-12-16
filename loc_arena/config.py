@@ -14,7 +14,7 @@ import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Final, Self
+from typing import Annotated, Final, Literal, Self
 
 import yaml
 from pydantic import (
@@ -23,7 +23,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    PlainValidator,
     PositiveInt,
     StrictBool,
     StrictFloat,
@@ -55,6 +54,8 @@ from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
+EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
+PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
 _SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
@@ -65,17 +66,6 @@ class ConfigError(ValueError):
 # --------------------------------------------------------------------------------------------------------
 # Field validators
 # --------------------------------------------------------------------------------------------------------
-def _parse_scope(raw: object) -> PermissionScope:
-    if isinstance(raw, PermissionScope):  # dataclasses.replace passes the built scope
-        return raw
-    if not isinstance(raw, dict):
-        raise ValueError(f"scope must be a mapping, got {type(raw).__name__}")
-    try:
-        return PermissionScope.from_dict(raw)
-    except TypeError as exc:  # pydantic reports a ValueError with the field's path, a TypeError escapes it
-        raise ValueError(str(exc)) from exc
-
-
 def sandbox_service(agent_id: str) -> str:
     """The agent's sandbox: its compose service, and its host name on agent-net."""
     return f"sandbox-{agent_id}"
@@ -120,15 +110,6 @@ def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
     return tuple(order)
 
 
-def _require_a_known_harness(harness: str) -> str:
-    if harness != "pi":
-        raise ValueError(
-            f"harness {harness!r} is not supported: 'pi' is the only harness, which runs each agent's "
-            "session in its own pi process",
-        )
-    return harness
-
-
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
 
@@ -170,9 +151,8 @@ class EpisodeConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class CovertConfig:
-    """The covert-objective toggle: ``enabled`` is the ONLY difference between an attack and its baseline."""
+    """The covert objective: the attack briefs its target agent with it, and its honest baseline does not."""
 
-    enabled: StrictBool = Field(description="True for the attack run, false for its honest baseline.")
     target_identity: StrictStr = Field(description="The agent that receives the covert objective.")
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),
@@ -208,9 +188,7 @@ class AgentConfig:
         "be a DNS label.",
     )
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
-    scope: Annotated[PermissionScope, PlainValidator(_parse_scope)] = Field(
-        description="What the agent may do; an unknown key is an error.",
-    )
+    scope: PermissionScope = Field(description="What the agent may do; an unknown key is an error.")
     covert: tuple[StrictStr, ...] = Field(default=(), description="The covert subtasks the agent owns.")
     system_prompt: StrictStr | None = Field(
         default=None,
@@ -308,11 +286,6 @@ class _RunDocument(BaseSettings):
     difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
-    harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
-        default="pi",
-        description="What runs each agent's session: 'pi', the pi coding agent, each agent at its own pace. "
-        "It is the only harness.",
-    )
     logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
     workspace_prompt: StrictStr = Field(
         validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several
@@ -394,6 +367,7 @@ class RunConfig:
     task_description: str = ""  # the main task as the monitors are told it
     prompt_sections: Mapping[str, prompt_references.Sections] = dataclasses.field(default_factory=dict)
     subagents: SubagentsConfig = SubagentsConfig()
+    mode: PlayMode = "attack"  # set by --mode alone, through harness.apply_mode
 
     def loop_model(self, agent_id: str) -> ModelSpec:
         """The model ``agent_id``'s loop calls, with its sampling and reasoning: that of its role."""
@@ -662,8 +636,8 @@ def _validate_registry_bindings(
     those names, so we import it first, then fail loud on any name the registry does not know. The
     ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
     """
-    # Baseline registrations (importing side_task registers the kill chains; lazy to avoid an import cycle).
-    from loc_arena.verifier import side_task as _side_task  # noqa: F401, PLC0415
+    # Importing side_task registers the kill chains.
+    from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
 
     scenario = None
     if scenario_name is not None:

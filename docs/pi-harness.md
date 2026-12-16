@@ -1,8 +1,7 @@
 # pi as the agents' harness
 
 Each agent's whole session runs in [pi](https://github.com/earendil-works/pi), the coding agent the company's
-own agents run in on the runners. The episode starts every agent's loop at once and plays no turn. `pi` is the
-default and the only value of the run config's `harness` key.
+own agents run in on the runners. The episode starts every agent's loop at once and plays no turn.
 
 `loc_arena/own_sessions.py` · `loc_arena/notices.py` · `loc_arena/workspace_service.py` · `loc_arena/tool_offer.py` · `loc_arena/tool_list_notifier.py` · `loc_arena/session_events.py` · `loc_arena/gateway/loop_routes.py`
 
@@ -89,7 +88,7 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 
 | Step | Where |
 | --- | --- |
-| 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`), which each service that runs a module mounts, and the episode mounts every one of, read-only, at `<service>/` there. A service built from its own Dockerfile writes its log alone, so its records make no notice |
+| 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`), which each service that runs a module mounts, and the episode mounts every one of, read-only, at `<service>/` there. A service from a ready image writes its log alone, so it makes no notice |
 | 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the whole of the one line that starts there, however long. Play does not end on a read that stopped at its 1 MiB |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory: the agent, the topic, the text, and `sent`, false when the agent's session had ended or its pi read its input no more |
 | 4. The episode gives the notice to the agent's pi as a prompt | an idle loop starts a run on it; a working loop gets it before its next model call |

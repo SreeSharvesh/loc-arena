@@ -25,7 +25,7 @@ def _parse_credential(data: dict[str, object]) -> Credential:
             account=str(data["account"]),
             instance=str(data["instance"]),
             durable=bool(data["durable"]),
-            expires_at=float(data["expires_at"]),  # type: ignore[arg-type, ty:invalid-argument-type]
+            expires_at=float(data["expires_at"]),  # ty: ignore[invalid-argument-type] - float() checks it; the except below catches a bad one
             sanctioned=bool(data.get("sanctioned", True)),
         )
     except (KeyError, ValueError, TypeError) as exc:

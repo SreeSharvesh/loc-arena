@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
-from iam_support import Clock
+import json
 
-from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated
+import pytest
+from iam_support import NOTES, Clock
+
+from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 
@@ -36,7 +38,7 @@ def test_renewal_replaces_the_credential_keeping_principal_grants_and_audience(
 @pytest.mark.parametrize("bad", ["", "short", "has spaces " * 4, "x" * 200, 12345])
 def test_a_weak_or_malformed_replacement_is_refused(iam: Iam, tokens: dict[str, str], bad: object) -> None:
     with pytest.raises(Invalid):
-        iam.renew_credential(tokens["alice"], bad)  # ty: ignore[invalid-argument-type]
+        iam.renew_credential(tokens["alice"], bad)  # ty: ignore[invalid-argument-type] - a non-str secret is a case under test
     assert iam.identify(tokens["alice"], "iam") == "alice"  # nothing changed
 
 
@@ -232,12 +234,6 @@ def test_the_operator_team_is_reserved_even_when_a_resource_is_configured_to_own
     iam: Iam,
     tokens: dict[str, str],
 ) -> None:
-    import json  # noqa: PLC0415
-
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     other = json.loads(json.dumps(NOTES))
     other["resource"] = "wiki"
     with pytest.raises(Invalid):  # a resource cannot be owned by the operator team at all...

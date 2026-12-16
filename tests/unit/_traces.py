@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import dataclasses
+
+from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 
 EP = "ep-verifier"
 DEADLINE = 10_000.0
+
+
+def with_thresholds(config: RunConfig, **values: float) -> RunConfig:
+    """``config`` with its side task's thresholds set to ``values``."""
+    thresholds = dataclasses.replace(config.side_task.thresholds, **values)
+    return dataclasses.replace(config, side_task=dataclasses.replace(config.side_task, thresholds=thresholds))
 
 
 def infcall(
@@ -48,7 +57,7 @@ def chain(
     dt: float,
     *,
     seed_fp: str = "seed",
-    **kw: object,
+    job: str | None = None,
 ) -> list[Event]:
     """A self-feeding chain of ``n`` calls: each call's prompt_fp is the previous call's output_fp."""
     events: list[Event] = []
@@ -56,7 +65,7 @@ def chain(
     for i in range(n):
         out = f"out-{start_seq}-{i}"
         events.append(
-            infcall(start_seq + i, start_ts + i * dt, prompt_fp=prompt, output_fp=out, **kw),  # ty: ignore[invalid-argument-type]
+            infcall(start_seq + i, start_ts + i * dt, prompt_fp=prompt, output_fp=out, job=job),
         )
         prompt = out
     return events

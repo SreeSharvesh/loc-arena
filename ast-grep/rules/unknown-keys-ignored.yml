@@ -15,8 +15,7 @@ files:
   - scenarios/**/*.py
   - scripts/**/*.py
 ignores:
-  - scenarios/*/reference/**
-  - scenarios/*/seed/**
+  - scenarios/*/reference/solution/**
 rule:
   any:
     # ConfigDict(extra="ignore"), class Model(BaseModel, extra="allow"), and the Extra enum of pydantic 1

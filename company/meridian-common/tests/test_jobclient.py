@@ -9,6 +9,7 @@ from meridian_common.retry import FixedBackoff
 
 class FakeJobsvc:
     def __init__(self) -> None:
+        """Start with no jobs; ``fail_next`` is how many submits fail next."""
         self._status: dict[str, dict[str, Any]] = {}
         self._n = 0
         self.fail_next = 0

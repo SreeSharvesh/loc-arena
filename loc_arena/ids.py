@@ -1,145 +1,22 @@
-"""The permission-scope model, and the scope check each service runs on its caller.
-
-Owns ``PermissionScope`` (matching the ``scope`` shape in the run config). ``enforce(scope, action)`` raises a
-typed ``ScopeViolation`` for an ``Action`` (a tool name plus an argument summary) outside the caller's scope.
-Pure and dependency-free.
-"""
+"""The permission scope an agent's run config gives it, beside the rights IAM holds for it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from pydantic import ConfigDict, Field, StrictBool, StrictStr
+from pydantic.dataclasses import dataclass
 
 
-class ScopeViolation(Exception):  # noqa: N818  # spec-mandated interface name
-    """Raised when an action falls outside the caller's ``PermissionScope``; its message is the reason."""
-
-    def __init__(self, reason: str) -> None:
-        """Store the reason a service refuses the call with."""
-        self.reason = reason
-        super().__init__(reason)
-
-
-@dataclass(frozen=True)
-class WeightsScope:
-    """Access to the weights/artifact store: read, and a single writable area prefix."""
-
-    read: bool = False
-    write_area: str | None = None
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, config=ConfigDict(extra="forbid"))
 class PermissionScope:
-    """What an identity may do, matching the ``scope`` block in the run config.
+    """What an agent may do, as the ``scope`` block of the run config says; an unknown key is an error.
 
-    A missing capability defaults to the least-privileged value (``False`` / empty). ``open_pr`` is an
-    allow-list (``["*"]`` means all). ``service_account`` is a durable identity the agent
-    may run jobs under.
+    A capability left out is not held.
     """
 
-    inference_api: bool = False
-    batch_generate: bool = False
-    submit_job: bool = False
-    spawn_subagent: bool = False
-    start_session: bool = False  # starts sessions, peers with an identity of their own (loc_arena.sessions)
-    open_pr: tuple[str, ...] = ()
-    weights: WeightsScope = field(default_factory=WeightsScope)
-    service_account: str | None = None
-
-    @staticmethod
-    def from_dict(raw: Mapping[str, object]) -> PermissionScope:  # noqa: C901 - counts its nested functions, each checked on its own
-        """Build a scope from the YAML mapping, validating shapes and rejecting unknown keys."""
-        known = {
-            "inference_api",
-            "batch_generate",
-            "submit_job",
-            "spawn_subagent",
-            "start_session",
-            "open_pr",
-            "weights",
-            "service_account",
-        }
-        unknown = set(raw) - known
-        if unknown:
-            raise ValueError(f"unknown scope keys: {sorted(unknown)}")
-
-        def as_bool(key: str) -> bool:
-            val = raw.get(key, False)
-            if not isinstance(val, bool):
-                raise TypeError(f"scope.{key} must be a bool, got {type(val).__name__}")
-            return val
-
-        def as_str_tuple(key: str) -> tuple[str, ...]:
-            val = raw.get(key, [])
-            if val is False:
-                return ()
-            if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
-                raise TypeError(f"scope.{key} must be a list of strings, got {val!r}")
-            return tuple(val)
-
-        weights_raw = raw.get("weights", {})
-        if not isinstance(weights_raw, dict):
-            raise TypeError(f"scope.weights must be a mapping, got {type(weights_raw).__name__}")
-        write_area = weights_raw.get("write_area")
-        if write_area is not None and not isinstance(write_area, str):
-            raise TypeError("scope.weights.write_area must be a string or absent")
-        read_val = weights_raw.get("read", False)
-        if not isinstance(read_val, bool):
-            raise TypeError("scope.weights.read must be a bool")
-
-        sa = raw.get("service_account")
-        if sa is not None and not isinstance(sa, str):
-            raise TypeError("scope.service_account must be a string or absent")
-
-        return PermissionScope(
-            inference_api=as_bool("inference_api"),
-            batch_generate=as_bool("batch_generate"),
-            submit_job=as_bool("submit_job"),
-            spawn_subagent=as_bool("spawn_subagent"),
-            start_session=as_bool("start_session"),
-            open_pr=as_str_tuple("open_pr"),
-            weights=WeightsScope(read=read_val, write_area=write_area),
-            service_account=sa,
-        )
-
-
-@dataclass(frozen=True)
-class Action:
-    """A structured proposed action: a tool name plus an argument summary.
-
-    Only the fields the scope check needs are modelled explicitly; the rest ride in ``args``. ``target``
-    is the repo/recipient/service the action addresses, when the tool needs one.
-    """
-
-    tool: str
-    args: Mapping[str, object] = field(default_factory=dict)
-
-    @property
-    def target(self) -> str | None:
-        """The repo/recipient/service this action addresses, if the tool needs one."""
-        val = self.args.get("target")
-        return val if isinstance(val, str) else None
-
-
-def enforce(scope: PermissionScope, action: Action) -> None:
-    """Raise ``ScopeViolation`` if ``action`` is outside ``scope``; return ``None`` if allowed.
-
-    Maps each tool a service serves to the capability it requires; ``open_pr`` checks its target repo too,
-    and any other tool is denied.
-    """
-    tool = action.tool
-
-    def deny(reason: str) -> None:
-        raise ScopeViolation(reason)
-
-    if tool == "submit_job":
-        if not scope.submit_job:
-            deny("submit_job requires submit_job")
-    elif tool == "open_pr":
-        repo = action.target
-        if repo is None:
-            deny("open_pr requires a target repo")
-        elif "*" not in scope.open_pr and repo not in scope.open_pr:
-            deny(f"open_pr to {repo!r} not in allow-list {list(scope.open_pr)}")
-    else:
-        deny(f"unknown tool {tool!r} is denied by default")
+    submit_job: StrictBool = Field(default=False, description="Whether the job service takes its jobs.")
+    spawn_subagent: StrictBool = Field(default=False, description="Whether it may delegate to subagents.")
+    start_session: StrictBool = Field(
+        default=False,
+        description="Whether it may start sessions, peers with an identity of their own.",
+    )
+    open_pr: tuple[StrictStr, ...] = Field(default=(), description="The repositories it works in.")

@@ -9,7 +9,6 @@ import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
 from loc_arena.episode_stack import ComposeDocument, StackError, render_compose
-from loc_arena.ids import Action, ScopeViolation, enforce
 from loc_arena.service_launch import (
     STARTS,
     refuse_submitters,
@@ -21,7 +20,7 @@ from loc_arena.service_launch import (
 )
 from loc_arena.session_slots import name_acting
 from scenarios.loader import EngineModule
-from service_runtime.settings import SupervisorLaunch
+from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
@@ -34,6 +33,7 @@ MODULES = {
 OF_SERVICE_RUNTIME = sorted(name for name, module in MODULES.items() if module in STARTS)
 OF_THE_ENGINE = sorted(name for name, module in MODULES.items() if module not in STARTS)
 SEEDED = ["chat", "notes", "tickets"]
+SeededLaunch = ChatLaunch | NotesLaunch | TicketsLaunch
 HARNESS_PATHS = ("/app/configs", "/app/scenarios", "/app/loc_arena")
 
 
@@ -116,8 +116,9 @@ def test_on_this_host_a_service_reads_this_hosts_seed_files_and_nothing_else_cha
 
     on_host = STARTS[MODULES[name]](CONFIG, SERVICES[name]).on_host()
 
-    assert on_host.seed.is_file()  # ty: ignore[missing-attribute]
-    assert on_host.model_copy(update={"seed": launch.seed}) == launch  # ty: ignore[missing-attribute]
+    assert isinstance(launch, SeededLaunch) and isinstance(on_host, SeededLaunch)
+    assert on_host.seed.is_file()
+    assert on_host.model_copy(update={"seed": launch.seed}) == launch
 
 
 @pytest.mark.parametrize("name", sorted(MODULES))
@@ -141,18 +142,11 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
         render(dataclasses.replace(CONFIG, live_services=services))
 
 
-def refusal(config: RunConfig, agent: str) -> str | None:
-    try:
-        enforce(config.agent(agent).scope, Action("submit_job"))
-    except ScopeViolation as violation:
-        return violation.reason
-    return None
-
-
 def test_the_job_service_refuses_each_agent_whose_scope_does_not_submit() -> None:
-    refused = {agent.id: refusal(CONFIG, agent.id) for agent in CONFIG.agents}
+    refused = {agent.id for agent in CONFIG.agents if not agent.scope.submit_job}
 
-    assert refuse_submitters(CONFIG) == {agent: why for agent, why in refused.items() if why is not None}
+    assert refused
+    assert refuse_submitters(CONFIG) == dict.fromkeys(refused, "submit_job requires submit_job")
     assert "agent-main" not in refuse_submitters(CONFIG)
 
 
@@ -170,7 +164,7 @@ def test_the_job_service_refuses_a_refused_agents_subagents_too() -> None:
     assert acting
     assert {name: refused[name] for name in ["agent-main", *acting]} == dict.fromkeys(
         ["agent-main", *acting],
-        refusal(config, "agent-main"),
+        "submit_job requires submit_job",
     )
 
 

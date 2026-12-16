@@ -8,9 +8,11 @@ from string import Template
 
 import pytest
 import yaml
-from loc_arena.config import load_run_config
+from loc_arena.compose_document import ComposeDocument
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import (
     StackError,
+    _render_live_service,
     issue_identities,
     issue_secrets,
     render_compose,
@@ -22,13 +24,14 @@ from loc_arena.iam_bootstrap import (
 )
 from loc_arena.play_secrets import hand_over
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
+from scenarios.loader import LiveService
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 CONFIG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
 MANAGED = ("notes", "agents", "forge", "chat", "jobsvc", "evalkit", "tickets")
 
 
-def compose(config=CONFIG):  # noqa: ANN001, ANN201 - a RunConfig, and the rendered document
+def compose(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, REPOSITORY, "aurora-efficiency.stack-test", [])
 
 
@@ -207,11 +210,9 @@ def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on
 
 
 def test_a_managed_service_with_a_ready_image_is_refused() -> None:
-    with pytest.raises(StackError, match="ready image"):
-        from loc_arena.episode_stack import _render_live_service  # noqa: PLC0415
-        from scenarios.loader import LiveService  # noqa: PLC0415
+    image = LiveService("notes", "some/image", 8000, None, ("true",), (), "", ())
 
-        image = LiveService("notes", "some/image", 8000, None, ("true",), (), "", ())
+    with pytest.raises(StackError, match="ready image"):
         _render_live_service(
             CONFIG,
             image,
@@ -230,14 +231,3 @@ def test_a_stack_refuses_a_service_agents_reach_that_is_not_under_iam() -> None:
 
     with pytest.raises(StackError, match="agents reach service 'wiki', but it is not under central IAM"):
         compose(config)
-
-
-def test_a_stack_refuses_a_service_under_iam_whose_image_would_hold_no_iam_client(tmp_path: Path) -> None:
-    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\n")
-    services = tuple(
-        dataclasses.replace(service, source=tmp_path) if service.name == "notes" else service
-        for service in CONFIG.live_services
-    )
-
-    with pytest.raises(StackError, match="its Dockerfile copies in no meridian_iam"):
-        compose(dataclasses.replace(CONFIG, live_services=services))

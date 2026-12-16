@@ -23,6 +23,7 @@ class Fake:
     """A store or a gateway on loopback: what each path answers, and every request it took."""
 
     def __init__(self, routes: dict[str, tuple[int, bytes]]) -> None:
+        """Serve ``routes`` on loopback, keeping each request."""
         self.routes, self.requests = routes, []
         fake = self
 

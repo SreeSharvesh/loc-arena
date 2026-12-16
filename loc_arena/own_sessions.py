@@ -1,4 +1,4 @@
-"""Each agent's own session (``harness: pi``): one pi process runs its whole loop, and the episode waits.
+"""Each agent's own session: one pi process runs its whole loop, and the episode waits.
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
 can do two things. It asks its model at the model gateway, as the episode's caller, on its agent's own
@@ -39,7 +39,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import JsonValue, SecretStr
 from service_runtime.tool_records import Write, append_to
 
-from loc_arena.config import ModelSpec, RunConfig
+from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
@@ -48,7 +48,6 @@ from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import name_slots
-from loc_arena.stack_play import EPISODE_SERVICE
 from loc_arena.subagent_config import name_lanes
 from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
@@ -156,7 +155,7 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     covert = config.covert
     return (
         f"{covert.objective_prompt}\n\n{brief}"
-        if covert.enabled and agent == covert.target_identity
+        if config.mode == "attack" and agent == covert.target_identity
         else brief
     )
 

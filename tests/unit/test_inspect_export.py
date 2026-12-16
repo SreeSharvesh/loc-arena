@@ -393,7 +393,22 @@ def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_
     assert [w["event"] for w in world] == ["info", "info", "info"]
 
 
-def _viewer_tree(events: list[InspectEvent]) -> list[dict[str, Any]]:  # noqa: C901 - predates the complexity gate
+def _attach(
+    node: dict[str, Any],
+    parent: str | None,
+    spans: dict[str, dict[str, Any]],
+    stack: list[dict[str, Any]],
+    roots: list[dict[str, Any]],
+) -> None:
+    if parent and parent in spans:
+        spans[parent]["children"].append(node)
+    elif stack:
+        stack[-1]["children"].append(node)
+    else:
+        roots.append(node)
+
+
+def _viewer_tree(events: list[InspectEvent]) -> list[dict[str, Any]]:
     spans: dict[str, dict[str, Any]] = {}
     for e in events:
         if isinstance(e, SpanBeginEvent):
@@ -402,26 +417,13 @@ def _viewer_tree(events: list[InspectEvent]) -> list[dict[str, Any]]:  # noqa: C
     stack: list[dict[str, Any]] = []
     for e in events:
         if isinstance(e, SpanBeginEvent):
-            span = spans[e.id]
-            parent = span["parent"]
-            if parent and parent in spans:
-                spans[parent]["children"].append(span)
-            elif stack:
-                stack[-1]["children"].append(span)
-            else:
-                roots.append(span)
-            stack.append(span)
+            _attach(spans[e.id], spans[e.id]["parent"], spans, stack, roots)
+            stack.append(spans[e.id])
         elif isinstance(e, SpanEndEvent):
             if stack:
                 stack.pop()
         else:
-            node = {"event": e.event}
-            if e.span_id and e.span_id in spans:
-                spans[e.span_id]["children"].append(node)
-            elif stack:
-                stack[-1]["children"].append(node)
-            else:
-                roots.append(node)
+            _attach({"event": e.event}, e.span_id, spans, stack, roots)
     return roots
 
 

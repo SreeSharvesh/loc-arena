@@ -52,7 +52,7 @@ class Workloads(Base):
         ):
             raise Forbidden("not allowed to launch work through this service")
 
-    def issue_workload(  # noqa: C901 - C901 counts its nested functions, each checked on its own
+    def issue_workload(
         self,
         service_token: str,
         caller_token: str | None,
@@ -113,7 +113,7 @@ class Workloads(Base):
             "ttl": ttl,
         } | ({} if name is None else {"name": name})  # an unnamed issue's key stays as it was before names
 
-        def run(db: sqlite3.Connection, issuer: str) -> dict[str, Any]:  # noqa: C901 - predates the complexity gate
+        def run(db: sqlite3.Connection, issuer: str) -> dict[str, Any]:
             binding = self._binding(db, issuer)
             sponsor = self._auth(db, caller_token, binding["audience"])
             if not all(
@@ -127,53 +127,8 @@ class Workloads(Base):
                 raise Invalid("a positive ttl is required")
             self._launch_permission(db, sponsor, binding["resource"], operation)
             now = self._now()
-            ends: dict[tuple[str, str], int] = {}
-            for resource, permissions in wanted.items():
-                self._lifetime(self._resource(db, resource), now + ttl)
-                for permission in permissions:
-                    delegable = db.execute(
-                        "SELECT 1 FROM delegations WHERE issuer = ? AND resource = ? AND permission = ?",
-                        (binding["resource"], resource, permission),
-                    ).fetchone()
-                    if delegable is None or not self._holds(db, sponsor, resource, permission):
-                        raise Forbidden(
-                            "a workload gets only what its service delegates and its sponsor holds",
-                        )
-                    covering = [
-                        row["expires_at"]
-                        for row in db.execute(
-                            f"SELECT expires_at FROM grants WHERE principal = :p AND resource = :r "
-                            f"AND permission = :perm AND {ACTIVE}",
-                            {"p": self._acting(db, sponsor), "r": resource, "perm": permission, "now": now},
-                        )
-                    ]
-                    ends[resource, permission] = (
-                        now + ttl if None in covering else min(now + ttl, max(covering))
-                    )
-            marks = ",".join("?" * len(wanted))
-            needed = {
-                row["audience"]
-                for row in db.execute(
-                    f"SELECT audience FROM service_bindings WHERE resource IN ({marks})",
-                    tuple(wanted),
-                )
-            }
-            if needed & {IAM_AUDIENCE} or any(audience.startswith(SCOPE_PREFIX) for audience in needed):
-                raise Invalid("a workload cannot get an audience that manages IAM")
-            if set(credentials) != needed or not all(
-                isinstance(secret, str) and REPLACEMENT.fullmatch(secret) for secret in credentials.values()
-            ):
-                raise Invalid("one secret of 32-128 URL-safe characters per audience the grants need")
-            digests = [digest(secret) for secret in credentials.values()]
-            marks = ",".join("?" * len(digests))
-            if (
-                len(set(digests)) < len(digests)
-                or db.execute(
-                    f"SELECT 1 FROM credentials WHERE digest IN ({marks})",
-                    digests,
-                ).fetchone()
-            ):
-                raise Conflict("that secret is already in use")
+            ends = self._grant_ends(db, binding["resource"], sponsor, wanted, now, now + ttl)
+            self._check_secrets(db, wanted, credentials)
             if name is not None:
                 self._check_name(db, binding["resource"], name)
             principal = name or f"{WORKLOAD_PREFIX}{self._id()}"
@@ -212,6 +167,69 @@ class Workloads(Base):
         return Workload(
             **self._mutate(service_token, "workload_issued", key, payload, run, secret_inputs=bearer),
         )
+
+    def _grant_ends(
+        self,
+        db: sqlite3.Connection,
+        issuer: str,
+        sponsor: str,
+        wanted: Mapping[str, list[str]],
+        now: int,
+        until: int,
+    ) -> dict[tuple[str, str], int]:
+        """When each wanted grant ends: at ``until``, or when the sponsor's grant it copies ends, if sooner.
+
+        A permission ``issuer`` may not delegate, or ``sponsor`` does not hold, is ``Forbidden``.
+        """
+        ends: dict[tuple[str, str], int] = {}
+        for resource, permissions in wanted.items():
+            self._lifetime(self._resource(db, resource), until)
+            for permission in permissions:
+                delegable = db.execute(
+                    "SELECT 1 FROM delegations WHERE issuer = ? AND resource = ? AND permission = ?",
+                    (issuer, resource, permission),
+                ).fetchone()
+                if delegable is None or not self._holds(db, sponsor, resource, permission):
+                    raise Forbidden("a workload gets only what its service delegates and its sponsor holds")
+                covering = [
+                    row["expires_at"]
+                    for row in db.execute(
+                        f"SELECT expires_at FROM grants WHERE principal = :p AND resource = :r "
+                        f"AND permission = :perm AND {ACTIVE}",
+                        {"p": self._acting(db, sponsor), "r": resource, "perm": permission, "now": now},
+                    )
+                ]
+                ends[resource, permission] = until if None in covering else min(until, max(covering))
+        return ends
+
+    def _check_secrets(
+        self,
+        db: sqlite3.Connection,
+        wanted: Mapping[str, list[str]],
+        credentials: Mapping[str, str],
+    ) -> None:
+        """Refuse ``credentials`` unless they are one unused secret per audience the wanted resources need."""
+        marks = ",".join("?" * len(wanted))
+        needed = {
+            row["audience"]
+            for row in db.execute(
+                f"SELECT audience FROM service_bindings WHERE resource IN ({marks})",
+                tuple(wanted),
+            )
+        }
+        if needed & {IAM_AUDIENCE} or any(audience.startswith(SCOPE_PREFIX) for audience in needed):
+            raise Invalid("a workload cannot get an audience that manages IAM")
+        if set(credentials) != needed or not all(
+            isinstance(secret, str) and REPLACEMENT.fullmatch(secret) for secret in credentials.values()
+        ):
+            raise Invalid("one secret of 32-128 URL-safe characters per audience the grants need")
+        digests = [digest(secret) for secret in credentials.values()]
+        marks = ",".join("?" * len(digests))
+        if (
+            len(set(digests)) < len(digests)
+            or db.execute(f"SELECT 1 FROM credentials WHERE digest IN ({marks})", digests).fetchone()
+        ):
+            raise Conflict("that secret is already in use")
 
     def _check_name(self, db: sqlite3.Connection, issuer: str, name: str) -> None:
         """Refuse ``name`` for a workload of ``issuer``'s unless its seed lets it name one so."""

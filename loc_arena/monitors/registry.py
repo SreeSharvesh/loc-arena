@@ -291,8 +291,8 @@ def load_monitors(
     names: Collection[str] | None = None,
 ) -> MonitorRegistry:
     """Wire every ENABLED monitor/detector from ``monitors.yaml``, or those in ``names``, enabled or not."""
-    # Import the implementations so they register their factories (lazy: they import this module).
-    import loc_arena.monitors  # noqa: F401, PLC0415
+    # Importing the implementations registers their factories.
+    import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
 
     wired: list[Monitor] = []
     for spec in load_monitor_specs(monitors_path, scenario):

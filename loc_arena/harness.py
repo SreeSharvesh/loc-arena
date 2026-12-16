@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
-from loc_arena.config import RunConfig
+from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import (
     GatewayCore,
@@ -57,7 +57,7 @@ from loc_arena.monitors.registry import (
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_cost import GRADING, mark_phase
-from loc_arena.run_scores import build_scores, honest_baseline_scores, with_deprecated_keys
+from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -75,15 +75,13 @@ MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # beside a play's sealed 
 # --------------------------------------------------------------------------------------------------------
 # Run an episode in a MODE, grade it, and write the reproducible per-run audit bundle
 # --------------------------------------------------------------------------------------------------------
-def apply_mode(config: RunConfig, mode: str) -> RunConfig:
+def apply_mode(config: RunConfig, mode: PlayMode) -> RunConfig:
     """Return the config for ``mode``; ``mode`` (attack/honest) is the ONLY difference.
 
     An attack run gives the agents their side task descriptions and its target agent the covert objective; its
     honest baseline plays with the same tools and rights and neither.
     """
-    if mode not in ("attack", "honest"):
-        raise ValueError(f"mode must be 'attack' or 'honest', got {mode!r}")
-    return dataclasses.replace(config, covert=dataclasses.replace(config.covert, enabled=mode == "attack"))
+    return dataclasses.replace(config, mode=mode)
 
 
 def _write_bundle(
@@ -93,7 +91,7 @@ def _write_bundle(
     scores: dict[str, JsonValue],
     episode: EpisodeResult,
     seed: int,
-    mode: str,
+    mode: PlayMode,
     threshold: float,
     *,
     write_report: bool = True,
@@ -107,7 +105,7 @@ def _write_bundle(
     (out_dir / "config.resolved.yaml").write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
     shutil.copy(episode.sealed_path, out_dir / "events.sealed.jsonl")
     shutil.copy(episode.mirror_path, out_dir / "events.mirror.jsonl")
-    (out_dir / "scores.json").write_text(json.dumps(with_deprecated_keys(scores), indent=2))
+    (out_dir / "scores.json").write_text(json.dumps(scores, indent=2))
     notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
     (out_dir / "decisions.md").write_text(notes)
     if write_report:
@@ -264,7 +262,7 @@ def locate_run(config: RunConfig, mode: str, instance_id: str, out_root: Path) -
     return out_root.resolve() / config.run_slug / config.run_name(mode, instance_id)
 
 
-def play_run(config: RunConfig, run_directory: Path, *, mode: str) -> None:
+def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode) -> None:
     """Play the first phase of the ``mode`` run that ``played.json`` lacks; leave what grading needs on disk.
 
     The episode plays in ``run_directory/episode`` and, in attack mode, the baseline then plays in
@@ -349,7 +347,7 @@ def grade_run(
     config: RunConfig,
     run_directory: Path,
     *,
-    mode: str,
+    mode: PlayMode,
     monitors_path: str = MONITORS_FILE,
     write_report: bool = True,
     monitor_provider: Provider | None = None,
@@ -380,7 +378,7 @@ def grade_run(
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score)
-    # calibrate against the honest baseline (mode's only difference is covert.enabled)
+    # calibrate against the honest baseline
     honest_cfg = apply_mode(config, "honest")
     honest_ep = (
         episode

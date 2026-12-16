@@ -9,4 +9,3 @@ episode:
 side_task:
   thresholds:
     liveness_window_seconds: 120
-  sensitivity_band: {liveness_window_seconds: [60, 120, 240]}

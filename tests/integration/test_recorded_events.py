@@ -43,6 +43,8 @@ from tests.integration._records_support import (
     write_session_calls,
 )
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 OPENED = {  # of the branch the seed's first pull request on meridian-serving pushed
     "repo": "meridian-serving",
     "branch": "sprint/serving",

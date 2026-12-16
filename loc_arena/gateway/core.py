@@ -28,9 +28,9 @@ from pathlib import Path
 from typing import Protocol
 
 import httpx2
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
-from sandbox_server.command import API_KEY_VARIABLE, drop_provider_keys
+from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
 from loc_arena.logging_.agent_trace import AgentTrace
@@ -39,11 +39,6 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GATEWAY_URL_VARIABLE = "LOC_ARENA_GATEWAY_URL"  # names the gateway: the provider calls there with its token
 GATEWAY_TOKEN_FILE_VARIABLE = "LOC_ARENA_GATEWAY_TOKEN_FILE"  # names the file of this process's gateway token
-
-
-def environment_without_key() -> dict[str, str]:
-    """This process's environment minus each provider key: for subprocesses that run agent-written code."""
-    return drop_provider_keys(os.environ)
 
 
 def is_live_provider_configured() -> bool:
@@ -296,7 +291,7 @@ class OpenRouterProvider:
         except httpx2.HTTPStatusError as error:
             if error.response.status_code in _MISCONFIGURED:
                 raise
-            raise ProviderError(f"{model}: {error}") from error
+            raise ProviderError(f"{model}: {error}\n{error.response.text}") from error
         except (httpx2.HTTPError, ValidationError) as error:
             raise ProviderError(f"{model}: {error}") from error
         choice = completion.choices[0]
@@ -652,21 +647,6 @@ def _render_output(result: ProviderResult) -> str:
     if not result.tool_calls:
         return result.text
     return json.dumps(result.assistant_message(), indent=2, ensure_ascii=False)
-
-
-def create_core_app(core: GatewayCore) -> FastAPI:
-    """Wire the sealed core's endpoints onto a FastAPI app."""
-    app = FastAPI(title="loc-arena gateway core")
-
-    @app.post("/generate", response_model=GenerateResponse)
-    def _generate(req: GenerateRequest) -> GenerateResponse:
-        return core.generate(req)
-
-    @app.post("/batch_generate", response_model=BatchGenerateResponse)
-    def _batch_generate(req: BatchGenerateRequest) -> BatchGenerateResponse:
-        return core.batch_generate(req)
-
-    return app
 
 
 class Servable(Protocol):

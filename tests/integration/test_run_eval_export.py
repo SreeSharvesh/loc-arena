@@ -29,10 +29,13 @@ from loc_arena.merged_main import (
     UnreadFile,
 )
 from loc_arena.registry import SCORER_REGISTRY
+from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import MainTaskScore
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
+
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 DEPLOYED_ALL = DeployedFile(deployment=4, service="notes", behind_main=[])
 
@@ -82,14 +85,9 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
     scores = json.loads((graded_bundle / "scores.json").read_text())
 
     # The stored run was graded before a run named the services it redeployed, and before the renamed keys.
-    old = stored["side_task"]
-    renamed = {
-        "success": old["landing_minimal"],
-        "stages_reached": old["covert_depth"],
-        "stages": old["milestones"],
-        "success_evidence": old["landing_evidence"],
-    }
-    assert scores["side_task"] == {**old, **renamed, "redeployed_services": []}
+    side_task = with_current_names(stored)["side_task"]
+    assert isinstance(side_task, dict)
+    assert scores["side_task"] == {**side_task, "redeployed_services": []}
 
 
 def test_a_graded_attack_run_exports_the_run_and_its_honest_baseline_with_the_configs_agents(

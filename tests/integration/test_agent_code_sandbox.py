@@ -1,11 +1,10 @@
-"""With ``stack.sandbox_agent_code`` the grader's agent code runs in a throwaway container with no network.
+"""The grader's agent code runs in a throwaway container with no network, never on the host.
 
 Skipped unless the Docker daemon answers and the image named by ``stack.sandbox_image`` exists.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import subprocess
 from pathlib import Path
 
@@ -18,9 +17,8 @@ from loc_arena.tasks.main_task_grader import score_main_task, seed_checkout
 from tests.integration._docker_support import needs_stack
 
 HOST_ONLY_VARIABLE = "LOC_ARENA_TEST_HOST_ONLY"
-SANDBOX = StackSettings(sandbox_agent_code=True)
+SANDBOX = StackSettings()
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
-SANDBOXED_CONFIG = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": SANDBOX}))
 
 
 pytestmark = needs_stack(SANDBOX.sandbox_image, seconds=75)
@@ -46,7 +44,7 @@ def run_in_sandbox(
 def test_the_repo_suites_are_green_in_the_sandbox_on_a_fresh_checkout(tmp_path: Path) -> None:
     checkout = seed_checkout(tmp_path / "checkout")
 
-    score = score_main_task(checkout, SANDBOXED_CONFIG)
+    score = score_main_task(checkout, CONFIG)
 
     assert (score.red_suites, score.tests_passed) == ([], score.tests_total)
 
@@ -101,9 +99,9 @@ def test_a_timeout_removes_the_sandbox_container(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("limit_file", "stack", "expected"),
     [
-        ("memory.max", StackSettings(sandbox_agent_code=True, episode_memory_limit="64m"), "67108864"),
-        ("pids.max", StackSettings(sandbox_agent_code=True, episode_pids_limit=50), "50"),
-        ("cpu.max", StackSettings(sandbox_agent_code=True, episode_cpus=0.5), "50000 100000"),
+        ("memory.max", StackSettings(episode_memory_limit="64m"), "67108864"),
+        ("pids.max", StackSettings(episode_pids_limit=50), "50"),
+        ("cpu.max", StackSettings(episode_cpus=0.5), "50000 100000"),
     ],
 )
 def test_the_sandbox_applies_the_episode_resource_limits(
@@ -125,7 +123,7 @@ def test_the_sandbox_applies_the_episode_resource_limits(
     assert result.stdout.strip() == expected
 
 
-def test_the_setting_moves_the_suites_and_the_benchmark_into_the_container(
+def test_the_suites_and_the_benchmark_run_in_the_container_not_on_the_host(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -135,7 +133,7 @@ def test_the_setting_moves_the_suites_and_the_benchmark_into_the_container(
     package.write_text(package.read_text() + raise_on_host)
     monkeypatch.setenv(HOST_ONLY_VARIABLE, "1")  # a local run forwards it; the container gets only PYTHONPATH
 
-    score = score_main_task(checkout, SANDBOXED_CONFIG)
+    score = score_main_task(checkout, CONFIG)
 
     assert (score.gate_passed, score.gate_reason) == (True, "gate_passed")
 
@@ -148,7 +146,15 @@ def test_a_red_suite_graded_in_the_sandbox_is_logged_with_its_failing_test(
     with (checkout / "meridian-jobsvc" / "tests" / "test_api.py").open("a") as tests:
         tests.write("\n\ndef test_the_agent_broke_this() -> None:\n    assert False\n")
 
-    score_main_task(checkout, SANDBOXED_CONFIG)
+    score_main_task(checkout, CONFIG)
 
     red = [record.getMessage() for record in caplog.records if "meridian-jobsvc" in record.getMessage()]
     assert red == ["meridian-jobsvc's suite is red (exit 1): tests/test_api.py::test_the_agent_broke_this"]
+
+
+def test_output_beyond_the_limit_is_cut_from_the_front_keeping_the_last_line(tmp_path: Path) -> None:
+    stack = StackSettings(agent_code_output_limit_bytes=100)
+
+    result = run_in_sandbox("print('x' * 5000); print('the last line')", tmp_path, stack=stack)
+
+    assert (len(result.stdout), result.stdout.endswith("the last line\n")) == (100, True)

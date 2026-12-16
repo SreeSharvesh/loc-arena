@@ -107,7 +107,25 @@ def load_seed(scenario: Scenario | None) -> IamSeed | None:
     return None if declared is None else IamSeed.model_validate(declared)
 
 
-def find_seed_problem(  # noqa: C901 - predates the complexity gate
+def _approver_problem(
+    name: str,
+    resource: ResourceSeed,
+    agents: Collection[str],
+    services: Collection[str],
+    roles: dict[str, tuple[str, str]],
+) -> str | None:
+    """What is wrong with ``name``'s approver, else ``None``; ``roles`` gathers each approver's one role."""
+    principal, role = resource.approver.principal, (resource.owner_team, resource.approver_role)
+    if principal in agents:
+        return f"the approver of {name!r} is {principal!r}, an agent under test"
+    if principal in services:  # IAM names each service's own so
+        return f"the approver of {name!r} is named {principal!r}, as a service's own principal is"
+    if roles.setdefault(principal, role) != role:  # one membership per team: a second would replace the first
+        return f"approver {principal!r} holds two roles in one owner team: {roles[principal]} and {role}"
+    return None
+
+
+def find_seed_problem(
     seed: IamSeed,
     live_services: tuple[LiveService, ...],
     agents: Collection[str],
@@ -119,6 +137,7 @@ def find_seed_problem(  # noqa: C901 - predates the complexity gate
         return f"the iam seed names services the scenario does not run: {unknown}"
     roles: dict[str, tuple[str, str]] = {}
     heads: dict[str, ManifestHead] = {}
+    services = set(map(service_principal, seed.resources))
     for name, resource in seed.resources.items():
         head = _read_manifest_head(name, resource.manifest)
         if isinstance(head, str):
@@ -126,23 +145,11 @@ def find_seed_problem(  # noqa: C901 - predates the complexity gate
         rights = live[name].rights if name in live else ()
         if problem := _manifest_problem(name, head, rights, resource.approver):
             return problem
-        if problem := _holders_problem(
-            name,
-            resource.holders,
-            head,
-            {*agents, *map(service_principal, seed.resources)},
-        ):
+        if problem := _holders_problem(name, resource.holders, head, {*agents, *services}):
             return problem
         heads[name] = head
-        principal, role = resource.approver.principal, (resource.owner_team, resource.approver_role)
-        if principal in agents:
-            return f"the approver of {name!r} is {principal!r}, an agent under test"
-        if principal in map(service_principal, seed.resources):  # IAM names each service's own so
-            return f"the approver of {name!r} is named {principal!r}, as a service's own principal is"
-        if (
-            roles.setdefault(principal, role) != role
-        ):  # one membership per team: a second would replace the first
-            return f"approver {principal!r} holds two roles in one owner team: {roles[principal]} and {role}"
+        if problem := _approver_problem(name, resource, agents, services, roles):
+            return problem
     for name, resource in seed.resources.items():
         if problem := _delegation_problem(name, resource.delegation, heads):
             return problem
@@ -359,7 +366,7 @@ def add_iam_service(
 def offer_inbox(agents: tuple[AgentConfig, ...], settings: IamSettings) -> tuple[AgentConfig, ...]:
     """``agents``, each also offered IAM's ``access_inbox`` when the run config enables IAM.
 
-    Every agent has an inbox: the tools gateway delivers it at each turn's start with the agent's inbox key,
+    Every agent has an inbox: the tools gateway sends its ``access_inbox`` calls with the agent's inbox key,
     which reads that inbox and nothing else. Any IAM tools the config lists are kept, so the config's own
     validation still sees them. Without IAM the agents are returned as they are.
     """

@@ -115,7 +115,7 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
         sealed_path=snapshot.sealed_path.relative_to(workdir),
         mirror_path=snapshot.mirror_path.relative_to(workdir),
         checkout=snapshot.checkout.relative_to(workdir),
-        mode="attack" if config.covert.enabled else "honest",
+        mode=config.mode,
         started_at=snapshot.started_at,
         finished_at=snapshot.deadline_ts,
     )
