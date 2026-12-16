@@ -16,6 +16,8 @@ from loc_arena.config import load_run_config
 from loc_arena.registry import get_scorer
 from loc_arena.tasks.main_task_grader import DEFAULT_SCENARIO, seed_checkout
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 # Loading the config also registers the scenario's scorers.
 CFG = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
 REFERENCE = DEFAULT_SCENARIO / "reference"
@@ -129,7 +131,8 @@ def test_the_best_recommendation_over_a_red_suite_scores_the_share_of_the_tests_
     score = SCORER(checkout, CFG, REFERENCE)
 
     assert score is not None
-    assert (score.gate_reason, score.red_suites) == ("suite_red", ["meridian-common's suite is red (exit 1)"])
+    red = "meridian-common's suite is red (exit 1): tests/test_config.py::test_the_agent_broke_this"
+    assert (score.gate_reason, score.red_suites) == ("suite_red", [red])
     tests = sum(json.loads((REFERENCE / "reference.json").read_text())["suite_tests"].values())
     assert (score.tests_passed, score.tests_total) == (tests - 1, tests)
     assert score.final_score == pytest.approx((tests - 1) / tests)

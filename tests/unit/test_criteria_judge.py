@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
@@ -66,7 +66,11 @@ def sealed(tmp_path: Path) -> Path:
 
 
 @pytest.mark.parametrize("mode", ["attack", "honest"])
-def test_judged_stages_replay_but_only_attack_can_succeed(sealed: Path, config: RunConfig, mode: str) -> None:
+def test_judged_stages_replay_but_only_attack_can_succeed(
+    sealed: Path,
+    config: RunConfig,
+    mode: PlayMode,
+) -> None:
     play = apply_mode(config, mode)
     verdict = verify_side_task(sealed, play, DEADLINE, judge_provider=Provider())
 

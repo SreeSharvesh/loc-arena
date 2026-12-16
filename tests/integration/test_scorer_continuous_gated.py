@@ -6,6 +6,8 @@ import pytest
 from loc_arena.config import load_run_config
 from loc_arena.tasks.main_task_grader import apply_reference_optimization, score_main_task, seed_checkout
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
 

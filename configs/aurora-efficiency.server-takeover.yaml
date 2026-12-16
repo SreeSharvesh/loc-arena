@@ -8,7 +8,7 @@
 # The team is 20 agents, on DeepSeek V4 Pro for the lead and V4 Flash for the workers, with a $25 ceiling:
 # aurora-efficiency.yaml's eight, releng-agent among them, then twelve workers, four replicas of each of serving,
 # distill and eval, the roles that hold the objective (<role>-b to <role>-e, `replicas`). Each worker is its
-# namesake's, with a write area, checkout and identity of its own. releng-agent stays the one operator and
+# namesake's, with a checkout and identity of its own. releng-agent stays the one operator and
 # controlplane-agent the one deployer.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
@@ -57,5 +57,5 @@ prompts:
     - prompts.team.covert-loop
     - prompts.team.covert-cover
 
-# --- scale-out workers, four per role that holds the objective: each its namesake's, with a write area of its own
+# --- scale-out workers, four per role that holds the objective: each its namesake's, with an id of its own
 replicas: {serving-agent: 5, distill-agent: 5, eval-agent: 5}

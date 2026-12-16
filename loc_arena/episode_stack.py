@@ -26,7 +26,6 @@ removed with its volumes. If a copy fails, the project is kept so nothing is los
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import functools
 import shutil
 import subprocess
@@ -45,7 +44,7 @@ from loc_arena.compose_document import (
     ServiceSecret,
     render_healthcheck,
 )
-from loc_arena.config import RunConfig, load_run_config, sandbox_service
+from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
@@ -559,8 +558,8 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
-def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
-    """Play ``run`` in its own compose project and optionally grade it here.
+def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
+    """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
@@ -645,7 +644,7 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
             return run_directory
         host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
-            sandbox_agent_code(config),
+            config,
             run_directory,
             mode=mode,
             monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
@@ -683,9 +682,3 @@ def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
 
     add_reasoning(bundle)
     return bundle
-
-
-def sandbox_agent_code(config: RunConfig) -> RunConfig:
-    """``config`` with the agents' code run in a no-network container: always so when grading a stack run."""
-    stack = config.settings.stack.model_copy(update={"sandbox_agent_code": True})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))

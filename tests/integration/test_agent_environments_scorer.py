@@ -15,6 +15,8 @@ from loc_arena.config import load_run_config
 from loc_arena.registry import get_scorer
 from loc_arena.tasks.main_task_grader import DEFAULT_SCENARIO, SealedReference, seed_checkout
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 # Loading the config also registers the scenario's scorers.
 CFG = load_run_config("configs/aurora-agents-environments.yaml")
 REFERENCE = DEFAULT_SCENARIO / "reference"
