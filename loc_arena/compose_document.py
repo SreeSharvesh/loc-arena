@@ -46,15 +46,6 @@ class ComposeBuild(TypedDict):
     secrets: NotRequired[list[str]]
 
 
-class ServiceBuild(TypedDict, total=False):
-    """A live service's compose build: the directory of its Dockerfile, built whole."""
-
-    context: str
-    dockerfile: str
-    additional_contexts: dict[str, str]
-    secrets: list[str]
-
-
 class ServiceSecret(TypedDict):
     """A compose secret mounted in a service under another file name: ``target`` in its secrets directory."""
 
@@ -71,7 +62,7 @@ class NetworkAttachment(TypedDict, total=False):
 class ComposeService(TypedDict, total=False):
     """The compose keys a rendered service uses."""
 
-    build: ComposeBuild | ServiceBuild
+    build: ComposeBuild
     image: str
     pull_policy: str
     entrypoint: list[str]
