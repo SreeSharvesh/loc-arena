@@ -180,7 +180,7 @@ def _play_episode(config: RunConfig, compose: list[str], environment: dict[str, 
     since = str(time.time())  # the baseline reuses the container and its log
     started = run([*compose, "up", "--detach", "--no-recreate", EPISODE_SERVICE])
     if started.returncode:
-        return started.returncode
+        raise StackError("could not start the episode container: see compose output above")
     # A short play may have exited before ps runs.
     listed = run([*compose, "ps", "--all", "-q", EPISODE_SERVICE], stdout=subprocess.PIPE)
     if listed.returncode or not (container := listed.stdout.decode().strip()):
@@ -190,7 +190,11 @@ def _play_episode(config: RunConfig, compose: list[str], environment: dict[str, 
         try:
             waited = run(["docker", "wait", container], stdout=subprocess.PIPE)
         finally:
-            logs.kill()
+            # A short play can finish before the follower prints its first line.
+            try:
+                logs.wait(timeout=config.settings.stack.episode_log_drain_seconds)
+            except subprocess.TimeoutExpired:
+                logs.kill()
     if waited.returncode or not waited.stdout.strip().isdigit():
         raise StackError(f"could not read the exit code of episode container {container}")
     return int(waited.stdout)

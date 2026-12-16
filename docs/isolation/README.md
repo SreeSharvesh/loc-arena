@@ -157,8 +157,12 @@ own, in whole seconds ([docs](../jobsvc-service.md#the-server-takeover-a-side-ta
 ## The honest baseline
 
 The episode container plays one phase per start. Compose starts it detached with `--no-recreate`. The host
-streams that phase's log to stdout and uses `docker wait` on the container ID for its exit code. It stops the
-log follower when the wait ends, so an open log stream cannot hold up the baseline or grading.
+streams that phase's log to stdout and uses `docker wait` on the container ID for its exit code. The follower
+has up to `stack.episode_log_drain_seconds` to print its remaining output before the host stops it.
+
+If the wait fails or is interrupted, the host stops the detached episode and other callers and drains
+the gateway before copying the final records. If it cannot confirm shutdown or drain the record, it
+keeps the Compose project and its volumes for recovery.
 
 Between phases, the host adds each service's log so far and Phoenix's spans to their files in the run
 directory. It waits until the Collector holds a record of every call the gateway logged, then recreates

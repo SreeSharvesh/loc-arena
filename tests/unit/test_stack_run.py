@@ -11,7 +11,7 @@ import socket
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import ANY, patch
+from unittest.mock import ANY
 
 import pytest
 from loc_arena import episode_stack
@@ -24,7 +24,7 @@ from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
-from tests.unit._stack_support import NOTES_LOG, START, FakeDocker, start_as
+from tests.unit._stack_support import NOTES_LOG, FakeDocker, start_as
 
 COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
 PLAY = ["up", "--detach", "--no-recreate", "episode"]
@@ -63,15 +63,11 @@ def read_copied_log(logs: Path, service: str) -> bytes:
 
 
 def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
-    monkeypatch: pytest.MonkeyPatch,
+    docker: FakeDocker,
     tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
-    docker = FakeDocker()
-    monkeypatch.setattr(subprocess, "run", docker)
-    monkeypatch.setattr(subprocess, "Popen", start_as(docker))
-
-    with patch.object(START, "kill", autospec=True, side_effect=START.kill) as kill:
-        exit_code, _ = play_phases(SCRIPTED_CONFIG, COMPOSE, "honest", tmp_path, {}, {})
+    exit_code, _ = play_phases(SCRIPTED_CONFIG, COMPOSE, "honest", tmp_path, {}, {})
 
     assert exit_code == 1
     play = docker.calls.index([*COMPOSE, *PLAY])
@@ -80,7 +76,21 @@ def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
         ["docker", "logs", "--follow", "--since", ANY, "container-id"],
         ["docker", "wait", "container-id"],
     ]
-    kill.assert_called_once()
+    assert "episode diagnostic" in capfd.readouterr().out
+
+
+def test_wait_failure_stops_writers_before_copying(docker: FakeDocker, tmp_path: Path) -> None:
+    docker.failing = "wait"
+
+    with pytest.raises(StackError, match="could not read the exit code"):
+        run_aurora_in_stack(tmp_path)
+
+    commands = docker.compose_commands
+    stopped = commands.index(["stop", "episode", "notes"])
+    assert stopped < next(
+        i for i, cmd in enumerate(commands) if cmd[0] == "cp" and cmd[1].startswith("episode:")
+    )
+    assert stopped < commands.index(["logs", "--no-color", "--no-log-prefix", "notes"])
 
 
 def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_in_its_plays_folder_alone(
@@ -127,8 +137,13 @@ def test_a_stack_run_copies_each_live_services_log_out_before_it_removes_the_pro
 
 @pytest.mark.parametrize(
     ("failing", "mode", "plays_passing"),
-    [("notes", "honest", 0), ("python3.13", "honest", 0), ("python3.13", "attack", 1)],
-    ids=["a-live-services-log", "phoenixs-spans-at-the-end-of-play", "phoenixs-spans-before-the-baseline"],
+    [("stop", "honest", 0), ("notes", "honest", 0), ("python3.13", "honest", 0), ("python3.13", "attack", 1)],
+    ids=[
+        "writers-still-running",
+        "a-live-services-log",
+        "phoenixs-spans-at-the-end-of-play",
+        "phoenixs-spans-before-the-baseline",
+    ],
 )
 def test_a_record_that_cannot_be_copied_out_keeps_the_project(
     docker: FakeDocker,

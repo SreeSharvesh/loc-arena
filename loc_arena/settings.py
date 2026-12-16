@@ -207,6 +207,10 @@ class StackSettings(SettingsGroup):
     )
     episode_memory_limit: str = Field(default="4g", description="Memory limit of the episode container.")
     episode_cpus: PositiveFloat = Field(default=2.0, description="CPUs the episode container may use.")
+    episode_log_drain_seconds: PositiveFloat = Field(
+        default=2.0,
+        description="How long to let the episode log follower finish printing after Docker reports exit.",
+    )
     runner_image: str = Field(
         default_factory=lambda: f"loc-arena-runner:{image_tag.IMAGE_TAG}",
         description="The image of each runner, where the company's agents run with pi: the Dockerfile's "

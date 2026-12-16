@@ -70,9 +70,9 @@ class FakeDocker:
             self.secrets = {path.name: path.read_text() for path in Path(folder).glob("*")} or self.secrets
         if command[:2] == ["docker", "wait"]:
             status = b"0\n" if self.plays <= self.plays_passing else b"1\n"
-            return subprocess.CompletedProcess(command, 0, status)
+            return subprocess.CompletedProcess(command, int(self.failing == "wait"), status)
         if command[:2] == ["docker", "logs"]:
-            return subprocess.CompletedProcess(command, 0, b"")
+            return subprocess.CompletedProcess(command, 0, b"episode diagnostic\n")
         verb = command[COMPOSE_PREFIX_LENGTH]
         if verb == "logs" and stdout is not None:
             stdout.write(NOTES_LOG)
@@ -87,6 +87,8 @@ class FakeDocker:
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created
         printed = NOTES_LOG if verb == "logs" and stdout is None else published
+        if verb == "config" and "--services" in command:
+            printed = "episode\nnotes\ngateway\n"
         archiving = verb == "exec" and "archive" in command  # the forge's git archive of a repo's main
         printed = MAIN_ARCHIVE if archiving else printed
         printed = printed.decode() if text and isinstance(printed, bytes) else printed
