@@ -51,6 +51,7 @@ from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS,
 from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.json_types import JsonInput
 from loc_arena.machine_roots import find_provider_roots
+from loc_arena.readiness import poll_until_ready
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
 
@@ -610,27 +611,36 @@ def copy_call_log(
 
 
 def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> bool:
-    """Start the gateway; whether it accepts connections on its published port within the probes' bounds."""
+    """Start the gateway; whether it accepts connections on its published port within its start allowance.
+
+    agentgateway has no healthcheck, so ``up --wait`` returns once it runs, and its port is polled here.
+    """
     stack = settings.stack
     if run([*compose, "up", "--detach", "--wait", MODEL_GATEWAY_SERVICE]).returncode != 0:
         return False
-    for _ in range(stack.gateway_health_retries):
+
+    def accepts_connections() -> bool:
         published = run(
             [*compose, "port", MODEL_GATEWAY_SERVICE, str(settings.gateway.port)],
             capture_output=True,
             text=True,
         )
         host, _, port = published.stdout.strip().rpartition(":")
-        if published.returncode == 0 and port.isdigit():
-            try:
-                socket.create_connection((host, int(port)), timeout=2).close()
-            # ast-grep-ignore: fail-soft-handler - not listening yet: the next probe tries again
-            except OSError:
-                pass
-            else:
-                return True
-        time.sleep(stack.gateway_health_interval_seconds)
-    return False
+        if published.returncode != 0 or not port.isdigit():
+            return False
+        try:
+            socket.create_connection((host, int(port)), timeout=2).close()
+        # ast-grep-ignore: fail-soft-handler - not listening yet: the next probe tries again
+        except OSError:
+            return False
+        return True
+
+    return poll_until_ready(
+        accepts_connections,
+        bool,
+        interval_seconds=stack.health_interval_seconds,
+        seconds=stack.health_start_seconds,
+    )
 
 
 def build_monitor_provider(config: RunConfig, compose: list[str], token: str) -> OpenRouterProvider:
