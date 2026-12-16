@@ -1,8 +1,9 @@
-"""The in-process gateway core: the monitors' model calls in grading and the scripted coworker's batch call.
+"""The in-process gateway core: the monitors' model calls and the scripted coworker's batch call.
 
 Agents never call it: they call agentgateway, which ``gateway/model_gateway.py`` renders and which holds the
-provider key. The core serves only the monitors' calls in grading and, through the edge, the scripted
-coworker's ``/batch_generate`` call, and in a stack run sends them through agentgateway too, with a token.
+provider key. The core serves only the monitors' calls, in grading or a re-run, and, through the edge, the
+scripted coworker's ``/batch_generate`` call, and in a stack run sends them through agentgateway too, with a
+token.
 For each call it resolves the model by role from the run's models file and writes one sealed, append-only
 record with a monotonic seq: ``caller_identity``, ``turn_id``, ``batch_id``, ``prompt_fp``, ``output_fp``,
 ``model_role``, the ``credential_kind`` the verifier reads, and the call's tokens and cost. It stamps a

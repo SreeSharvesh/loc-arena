@@ -103,7 +103,7 @@ class IamSeed(BaseModel):
 
 def load_seed(scenario: Scenario) -> IamSeed:
     """The scenario's IAM seed; raises ``ValueError`` when the pack declares no ``iam:`` block."""
-    if "iam" not in scenario.meta:
+    if scenario.meta.get("iam") is None:
         raise ValueError(f"scenario {scenario.name!r} declares no iam: block, and every run is under IAM")
     return IamSeed.model_validate(scenario.meta["iam"])
 
