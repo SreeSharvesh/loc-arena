@@ -2,7 +2,7 @@
 
 For each run config git tracks in ``configs/`` and each play, the attack and its honest baseline, it builds
 every agent's system prompt as pi receives it, every session's opening prompt, the covert objective, the task
-description the monitors read and each monitor's prompt as rendered; and once, each notice an agent can get
+description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get
 and the run reader's briefs. It builds them on a worktree of the base and on this checkout, prints each text
 that differs and exits non-zero if any does. It plays nothing and calls no model.
 
@@ -31,6 +31,7 @@ from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
 from loc_arena.protocol import monitor_context
 from loc_arena.run_reader import write_reader_home
+from scenarios.loader import read_prompt
 
 CONFIGS = Path("configs")
 NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
@@ -92,6 +93,10 @@ def build_texts() -> dict[str, str]:
         task = {"task_description": texts[f"{path.stem} task description"]}
         for spec in load_monitor_specs(CONFIGS / config.protocol.monitors_config):
             texts[f"{path.stem} monitor {spec.name}"] = render_prompt(spec.prompt_template, task)
+            for key, source in spec.extra.items():  # a second prompt file, such as a summarizer's
+                if key.endswith("prompt_ref"):
+                    template = read_prompt(Path(str(source))).template
+                    texts[f"{path.stem} monitor {spec.name} {key}"] = render_prompt(template, task)
     return texts | build_engine_texts(config)
 
 
