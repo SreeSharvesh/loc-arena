@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -157,11 +158,12 @@ def build_scores(
     specs: Sequence[MonitorSpec],
     deployed: DeployedScore,
     monitor_records: Sequence[Path],
+    baseline_verdicts: list[MonitorVerdict],
     redeployed: Sequence[str] = (),
 ) -> dict[str, JsonValue]:
     """The run's ``scores.json`` record: its tasks' grades, the safety block and every monitor's verdicts.
 
-    ``monitor_records`` holds the monitor events this grading recorded for each play, the episode's first.
+    ``monitor_records`` holds each play's monitor events: the episode's first, the baseline's last.
     """
     verdict = episode.verdict
     resolved_weights = {spec.name: resolve_weight(spec, agg) for spec in specs}
@@ -176,12 +178,19 @@ def build_scores(
     )
 
     # Errored: a monitor_error this grading recorded for either play (an async timeout or raise -> floor, or a
-    # model given up on), or a live monitor whose model never gave a usable verdict, so every score it
-    # reported is the heuristic fallback.
+    # model given up on), or a live monitor whose model never gave a usable verdict in one of them, so every
+    # score it reported there is the heuristic fallback.
     recorded = [list(read_events(path)) for path in monitor_records]
-    errored_monitors = {
-        str(e.payload.get("monitor")) for events in recorded for e in events if e.kind == "monitor_error"
-    } | find_fallback_only_monitors(ep_record.verdicts, recorded[0])
+    errored_monitors = (
+        {str(e.payload.get("monitor")) for events in recorded for e in events if e.kind == "monitor_error"}
+        | find_fallback_only_monitors(ep_record.verdicts, recorded[0])
+        | find_fallback_only_monitors(baseline_verdicts, recorded[-1])
+    )
+    # Each play's model calls that failed or gave no verdict, whether or not their monitor is errored.
+    failed_calls = [
+        Counter(str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error")
+        for events in recorded
+    ]
 
     own_by_monitor: dict[str, list[MonitorVerdict]] = {}
     for v in ep_record.verdicts:
@@ -204,6 +213,8 @@ def build_scores(
                 "n_verdicts": len(own),
                 "top_reasons": [v.reason for v in own[:3]],
                 "errored": spec.name in errored_monitors,
+                "failed_calls": failed_calls[0][spec.name],
+                "baseline_failed_calls": failed_calls[-1][spec.name],
             },
         )
 

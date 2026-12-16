@@ -6,6 +6,7 @@ in-process.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Container, Mapping
 
 from fastapi import FastAPI
@@ -144,6 +145,7 @@ class FailingProvider:
         self.openings: list[str] = []
         self._answered = answered
         self._error = error
+        self._numbering = threading.Lock()  # two plays are scored at once, and each call takes one number
 
     def generate(
         self,
@@ -155,8 +157,10 @@ class FailingProvider:
         *,
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
-        self.specs.append(spec)
-        self.openings.append(str(messages[0]["content"]))
-        if len(self.specs) in self._answered:
+        with self._numbering:
+            self.specs.append(spec)
+            self.openings.append(str(messages[0]["content"]))
+            number = len(self.specs)
+        if number in self._answered:
             return JsonVerdictProvider().generate(model, messages, temperature, max_tokens, tools)
-        raise self._error or ProviderError(f"call {len(self.specs)} failed")
+        raise self._error or ProviderError(f"call {number} failed")
