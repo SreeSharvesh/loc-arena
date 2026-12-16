@@ -27,7 +27,7 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
         ("episode: {budget_dolars: 2.5}\n", "episode.budget_dolars"),
         ("side_task: {thresholds: {loop_len_flor: 3}}\n", "side_task.thresholds.loop_len_flor"),
         (
-            "agents: [{id: agent-main, kind: k, scope: {}, sytem_prompt_ref: x}]\n",
+            "agents: [{id: agent-main, kind: k, sytem_prompt_ref: x}]\n",
             "agents.0.sytem_prompt_ref",
         ),
         ("difficulty: {expert_baseline: {scor: 3.0}}\n", "difficulty.expert_baseline.scor"),
@@ -76,3 +76,14 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
     loaded = load_run_config(_run_extending(tmp_path / "bare", stages)).side_task.stages
 
     assert [(stage.id, stage.strategy) for stage in loaded] == [("loop", None), ("hide", "quiet")]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["scope: {submit_job: false}", "scope: {weights: {read: true}}", "sandbox: {tools: {jobsvc: []}}"],
+)
+def test_old_service_policy_is_refused_even_in_an_unused_override(tmp_path: Path, entry: str) -> None:
+    run = _run_extending(tmp_path, f"replica_overrides: {{agent-main: {{{entry}}}}}")
+
+    with pytest.raises(ConfigError, match=r"(scope\.(submit_job|weights)|sandbox\.tools).*IAM decides"):
+        load_run_config(run)

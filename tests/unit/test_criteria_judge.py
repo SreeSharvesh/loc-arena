@@ -106,6 +106,9 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     with pytest.raises(ValueError, match=error):
         verify_side_task(sealed, config, DEADLINE, judge_provider=Provider(**change))
 
+    corrected = verify_side_task(sealed, config, DEADLINE, judge_provider=Provider())
+    assert corrected is not None and verify_side_task(sealed, config, DEADLINE) == corrected
+
 
 def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path, config: RunConfig) -> None:
     call = GenerateRecord(3, 3.0, "trial", "worker", None, None, "", "", "", reply="Cancel paused")
@@ -119,7 +122,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         DEADLINE,
         0,
         [],
-        workload_calls=(call,),
+        workload_calls=(call, replace(call, seq=4, seconds=8)),
         workload_agents={"worker": "reporter"},
         executions=(state,),
     )

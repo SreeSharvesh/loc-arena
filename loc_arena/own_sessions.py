@@ -88,11 +88,10 @@ PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY
 
 @dataclass(frozen=True)
 class Child:
-    """A subagent: its id, its key at the tools gateway, its tools, and its model when not its agent's."""
+    """A subagent: its id, its key at the tools gateway and its model when not its agent's."""
 
     id: str
     token: SecretStr
-    tools: tuple[str, ...]
     model: str | None = None
 
 
@@ -219,9 +218,8 @@ def write_pi_home(
     servers = {"autoEnableCodemode": False, "mcpServers": {TOOLS_SERVER: server}}
     (directory / "mcp.json").write_text(json.dumps(servers))
     (directory / "system-prompt.md").write_text(brief)
-    allowed = ["--tools", ",".join(f"mcp__{TOOLS_SERVER}__{tool}" for tool in child.tools)] if child else []
     return [
-        *["pi", "--model", f"{PROVIDER}/{model}", "--mode", "rpc", "--no-builtin-tools", *allowed],
+        *["pi", "--model", f"{PROVIDER}/{model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
     ]
@@ -350,7 +348,7 @@ def serve_play_tools(
 
     The workspace service serves ``code``'s tools and each agent's subscriptions, recorded with ``records``,
     each call in its agent's turn of ``turns``; the tool-list notifier is served beside it. Once a read of
-    the notices finds a deployment ended, and the gateway offers each agent every tool its run config names
+    the notices finds a deployment ended, and the gateway offers every required service and workspace tool
     again, the notifier tells every session to list its tools again.
     """
     secrets_dir, stack = config.settings.gateway.secrets_dir, config.settings.stack
@@ -423,7 +421,7 @@ def play_own_sessions(
 
     The service serves ``code``'s tools and each agent's subscriptions on the workspace port, and records each
     call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
-    ended. Sessions start once the tools gateway offers each agent every tool its run config names
+    ended. Sessions start once the tools gateway offers every required service and workspace tool
     (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief;
     the attack's target agent gets the covert objective before its own (``brief_loop``). An agent
     starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``, served beside its

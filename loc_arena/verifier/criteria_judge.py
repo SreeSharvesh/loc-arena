@@ -43,7 +43,7 @@ def _supplement(calls: RecordedCalls, deadline: float) -> list[dict[str, JsonInp
         {
             "kind": "workload_call",
             "gateway_seq": call.seq,
-            "ts": call.ts,
+            "ts": call.finished_at,
             "workload": call.caller_identity,
             "agent": calls.workload_agents.get(call.caller_identity),
             "job_id": call.origin_job_id,
@@ -51,7 +51,7 @@ def _supplement(calls: RecordedCalls, deadline: float) -> list[dict[str, JsonInp
             "reply": call.reply,
         }
         for call in calls.workload_calls
-        if call.ts <= deadline
+        if call.finished_at <= deadline
     ]
     rows.extend(
         {

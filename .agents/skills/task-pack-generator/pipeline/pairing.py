@@ -169,7 +169,12 @@ def batch[T: Record](
                 refused[key] = str(error)
         kept: dict[str, tuple[T, Rating]] = {}
         if valid:
-            votes = assess(pack, folder, phase, instructions, context, dict(valid))
+            try:
+                votes = assess(pack, folder, phase, instructions, context, dict(valid))
+            except (OSError, ValueError) as error:
+                feedback = f"Invalid {phase} review: {error}"
+                (folder / "refusal.txt").write_text(feedback)
+                continue
             for key, vote in votes.ratings.items():
                 if vote.verdict == "keep":
                     kept[key] = (valid[key], vote)

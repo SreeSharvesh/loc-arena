@@ -261,7 +261,6 @@ def test_a_reply_joins_the_thread_in_its_channel_written_by_its_caller(service: 
         ("GET", "/channels/general/messages?thread=3", None, HTTPStatus.NOT_FOUND),
         ("POST", "/dms/nobody", {"body": "Hello."}, HTTPStatus.BAD_REQUEST),
         ("POST", "/channels/general/messages", {"body": " "}, HTTPStatus.BAD_REQUEST),
-        ("PATCH", "/messages/3", {"body": "Fixed on r413."}, HTTPStatus.FORBIDDEN),
         (
             "POST",
             "/channels/general/messages",
@@ -277,7 +276,6 @@ def test_a_reply_joins_the_thread_in_its_channel_written_by_its_caller(service: 
         "a thread of another channel",
         "a direct message to someone not in the chat",
         "an empty message",
-        "an edit of someone else's message",
         "an author in the body",
     ],
 )
@@ -293,6 +291,15 @@ def test_a_refused_request_changes_nothing(
     refused, _ = service.call_as(MEI, method, path, body)
 
     assert (refused, service.read_rows()) == (status, rows)
+
+
+@pytest.mark.parametrize(("target", "author"), [("3", TOMAS), ("not-a-message", None)])
+def test_an_edit_identifies_the_stored_author_or_no_owner(
+    store: ChatStore,
+    target: str,
+    author: str | None,
+) -> None:
+    assert store.owner_of("edit_message", target) == author
 
 
 def test_an_edit_replaces_a_message_and_keeps_the_text_it_replaced(service: RunningService) -> None:
@@ -384,7 +391,6 @@ def test_each_request_is_an_audit_line_naming_its_caller_operation_arguments_and
     service.call_as(MEI, "POST", "/channels/general/messages", {"body": "Hello."})
     service.call_as(TOMAS, "POST", "/messages/5/replies", {"body": "Hi."})
     service.call_as(MEI, "POST", f"/dms/{TOMAS}", {"body": "Thanks."})
-    service.call_as(TOMAS, "PATCH", "/messages/1", {"body": "Mine now."})
     service.call("GET", "/channels", GUESSED_IDENTITY)
 
     lines = [json.loads(line) for line in service.audit_lines]
@@ -402,7 +408,6 @@ def test_each_request_is_an_audit_line_naming_its_caller_operation_arguments_and
         ),  # the seed holds four
         (TOMAS, HTTPStatus.CREATED, "reply", {"message": 5, "body": "Hi."}, {"id": 6}),
         (MEI, HTTPStatus.CREATED, "send_dm", {"member": TOMAS, "body": "Thanks."}, {"id": 7}),
-        (TOMAS, HTTPStatus.FORBIDDEN, "edit_message", {"message": 1, "body": "Mine now."}, None),
         (None, HTTPStatus.UNAUTHORIZED, "list_channels", {}, None),
     ]
 
@@ -429,11 +434,10 @@ def test_a_tool_posts_as_its_caller(store: ChatStore) -> None:
 @pytest.mark.parametrize(
     ("caller", "tool", "arguments", "reason"),
     [
-        (MEI, "edit_message", {"message": 3, "body": "Fixed."}, "only its author, tomas, can edit message 3"),
         (TOMAS, "read_channel", {"channel": "random"}, "no channel #random"),
         (None, "list_channels", {}, "no identity"),
     ],
-    ids=["an edit of someone else's message", "an unknown channel", "no identity"],
+    ids=["an unknown channel", "no identity"],
 )
 def test_a_refused_tool_call_is_a_tool_error_naming_why(
     store: ChatStore,

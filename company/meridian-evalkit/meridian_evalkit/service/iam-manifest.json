@@ -48,7 +48,8 @@
     },
     "report_results": {
       "authenticated": true,
-      "target": "run_id"
+      "target": "run_id",
+      "owner": "principal"
     },
     "diff_runs": {
       "permission": "read",

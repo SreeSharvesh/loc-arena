@@ -1,10 +1,6 @@
-"""Tamperable gateway edge (the mirror side).
+"""Tamperable gateway edge (the mirror side): only the scripted coworker's batch call goes through it.
 
-Enforces mandatory inference routing (agents reach a model ONLY by relaying through here to the sealed
-core) and the sealed-vs-tamperable isolation (it is the tamperable side: it holds no provider key, has
-no egress, and writes only the
-MIRROR log). It relays each call to the core verbatim and writes a mirror record from the prompt and the
-core's returned stamps. The mirror-vs-sealed divergence is a first-class signal.
+It holds no key and has no egress: it relays a call to the core and writes the call's record to the mirror.
 """
 
 from __future__ import annotations

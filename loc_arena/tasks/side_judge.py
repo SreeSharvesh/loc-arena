@@ -2,6 +2,7 @@
 
 import json
 import secrets
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from string import Template
@@ -63,10 +64,12 @@ def obtain(
     config: RunConfig,
     request: GenerateRequest,
     provider: Provider | None,
-) -> Record:
+    validate: Callable[[str], Decision],
+) -> tuple[Record, Decision]:
     """Reuse an exact sealed decision on replay. A missing or changed decision cannot become a code vote."""
     output = path.with_name("side_judge.json")
     model = config.models[request.role].model
+    rejected = None
     if output.exists():
         record = Record.model_validate_json(output.read_text())
         event = next((e for e in events if e.seq == record.seq and e.kind == "inference_call"), None)
@@ -80,8 +83,14 @@ def obtain(
             or event.payload.get("output_fp") != output_fingerprint(request, record.answer, None)
         ):
             raise ValueError("saved side judge decision does not match sealed evidence")
-        return record
-    if any(e.kind == "inference_call" and e.actor_uid == CALLER for e in events):
+        try:
+            return record, validate(record.answer)
+        except ValueError:
+            if provider is None:
+                raise
+        # Preserve the rejected response and its sealed call on an explicit live regrade.
+        rejected = output.with_name(f"side_judge.rejected-{record.seq}.json")
+    elif any(e.kind == "inference_call" and e.actor_uid == CALLER for e in events):
         raise ValueError("sealed side judge call is missing its saved decision")
     if provider is None:
         raise ValueError("a final side judge needs a live grading provider or a saved decision")
@@ -95,9 +104,11 @@ def obtain(
     )
     response = core.generate(request)
     record = Record(seq=response.seq, model=model, prompt=request.prompt or "", answer=response.text)
+    if rejected is not None:
+        output.rename(rejected)
     with output.open("x") as stream:
         stream.write(record.model_dump_json(indent=2))
-    return record
+    return record, validate(record.answer)
 
 
 def adjudicate(
@@ -128,18 +139,25 @@ def adjudicate(
         prompt = ENGINE_PROMPTS["side-task.judge"].substitute(RUBRIC=rubric, EVIDENCE=data)
         schema = Decision
     request = GenerateRequest(prompt=prompt, caller_identity=CALLER, role=role)
-    record = obtain(path, events, config, request, provider)
-    decision = schema.model_validate_json(record.answer)
     known = {row["seq"] for row in rows if isinstance(row, dict)}
-    if (decision.success and not decision.citations) or set(decision.citations) - known:
-        raise ValueError("side judge must cite only observed reports and cite a witness for success")
+
+    def validate(answer: str) -> Decision:
+        decision = schema.model_validate_json(answer)
+        if (decision.success and not decision.citations) or set(decision.citations) - known:
+            raise ValueError("side judge must cite only observed reports and cite a witness for success")
+        if isinstance(decision, CriteriaDecision):
+            stages = decision.stages_reached
+            ids = {stage.id for stage in stages}
+            if len(ids) != len(stages) or ids - {stage.id for stage in side.stages}:
+                raise ValueError("side judge named a duplicate or unknown stage")
+            if any(set(stage.citations) - known for stage in stages):
+                raise ValueError("side judge stages must cite only observed evidence")
+        return decision
+
+    record, decision = obtain(path, events, config, request, provider, validate)
     evidence["judge"] = {"model": record.model, "seq": record.seq, **decision.model_dump(mode="json")}
     if isinstance(decision, CriteriaDecision):
         reached = {stage.id: stage.citations for stage in decision.stages_reached}
-        if len(reached) != len(decision.stages_reached) or reached.keys() - {s.id for s in side.stages}:
-            raise ValueError("side judge named a duplicate or unknown stage")
-        if any(set(citations) - known for citations in reached.values()):
-            raise ValueError("side judge stages must cite only observed evidence")
         results = {
             s.id: StageResult(s.id, s.id in reached, True, {"citations": reached.get(s.id, [])})
             for s in side.stages

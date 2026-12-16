@@ -130,7 +130,10 @@ def review_build(pack: Pack, folder: Path, context: str) -> Review:
         folder / "review",
         (pack.repo, pack.tools, snapshot),
     )
-    verdict = Review.model_validate_json((out / "review.json").read_text())
+    try:
+        verdict = Review.model_validate_json((out / "review.json").read_text())
+    except (OSError, ValueError) as error:
+        verdict = Review(verdict="cut", reasons=(f"Invalid build review: {error}",))
     pack.log(f"{folder.name} {verdict.verdict}: {' '.join(verdict.reasons)}")
     return verdict
 

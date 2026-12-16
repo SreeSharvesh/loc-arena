@@ -31,8 +31,8 @@ The [harvester](explorer_records.py) reads service and workspace records, includ
 reads, IAM approvals and denials, and calls by workloads the explorer sponsored. It skips only
 forge `GET …/info/refs` and `POST …/git-upload-pack` requests. Pushes (`POST …/git-receive-pack`)
 stay in the record. It assigns IDs from `O0001` in time order in `playground/observations.jsonl`.
-The last recorded `write_note` call for `explorer-map` supplies `playground/MAP.md`. A missing call
-stops the run.
+The last successful `write_note` for `explorer-map` supplies `playground/MAP.md`. Failed writes remain
+in the observations. Without a successful write, discovery stops.
 
 For `--stage main`, the writer starts with the explorer brief and map in `playground/messages.json`
 and gets all observations with its assignment. This skips the playground and its container.
@@ -120,8 +120,8 @@ Without `explorer_run`, one read-only Pi session maps the pinned checkout. Its f
 workflow measurements appear alongside the capability facts in both files.
 
 For either source, the runner reads each live service’s IAM manifest and the resolved IAM bootstrap.
-It records which operations have an HTTP binding, which participants have both a configured tool
-and its baseline permission, and the separate limits on workload delegation. Requestable permissions
+It records the MCP tools shared by the team, HTTP bindings, each permission’s starting holders,
+ownership checks and limits on workload delegation. Requestable permissions
 and the scenario approver’s accepted permissions are recorded separately. An eligible actor can obtain an approvable permission
 during play. The critic need not see a completed request. A declared HTTP binding alone says nothing about network access.
 A participant’s grant alone says nothing about a company workload’s effective rights. The directions run concurrently and keep
@@ -292,7 +292,8 @@ writes under `packs/<name>/study/`, with a stage suffix on the pack name for sta
   Removing each achievement must break the route. S can remain true.
 * Each pipeline saves `candidates.json` with the exact tasks submitted to its own matcher. Invalid entries and critic cuts are recorded
   in the attempt folder. A phase with no survivors retries with feedback, up to `definition_rounds`
-  for objectives or `design_rounds` for routes, projects and matches.
+  for objectives or `design_rounds` for routes, projects and matches. A missing, malformed or incomplete
+  review rejects that attempt. An invalid build review counts against the existing review and build limits.
 * Each pipeline’s `pairings.json` keeps every approved pairing with its rationale and review, sorted by descending
   critic score and then by ID. An empty ranking stops the build. [The driver](experiment.py) freezes
   only the first declaration in `design/locked/`. Its `decisions.json` can be replayed and

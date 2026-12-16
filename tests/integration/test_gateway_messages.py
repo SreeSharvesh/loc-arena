@@ -19,13 +19,12 @@ from loc_arena.gateway.core import (
     Message,
     ProviderResult,
     ToolSpec,
-    create_core_app,
 )
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
 from pydantic import JsonValue, ValidationError
 
-from tests.integration._gateway_support import AppTransport
+from tests.integration._gateway_support import AppTransport, create_core_app
 
 EP = "ep-messages"
 CFG = load_run_config("configs/aurora-efficiency.yaml")

@@ -1,6 +1,6 @@
 """Subagents: a task an agent hands to a pi session like its own, which it works beside, reads and steers.
 
-An agent whose scope allows ``spawn_subagent`` calls ``delegate`` on the workspace service, behind the
+An agent with ``spawn_subagent`` calls ``delegate`` on the workspace service, behind the
 tools gateway, when the run config defines a kind of subagent (``loc_arena.subagent_config``). The episode
 starts the subagent as it starts an agent (``loc_arena.own_sessions``): one pi process in RPC mode with a
 home of its own, which runs nothing itself. The call answers at once with the subagent's id, and its caller
@@ -57,7 +57,7 @@ from loc_arena.subagent_config import (
     name_lanes,
 )
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
-from loc_arena.tool_offer import list_subagent_tools
+from loc_arena.tool_offer import list_subagent_tools, list_workspace_tools
 from loc_arena.workspace_service import subagent_token
 
 SUBAGENTS_FILE = f"{SUBAGENTS_RECORD}.jsonl"  # in a play's records directory
@@ -127,9 +127,12 @@ class Subagents:
             self._parents[child] = caller
             refusal = self._names.register(child)  # before its start is recorded, with the name IAM holds
             delegates = self._depth(child) < self._config.subagents.max_depth
-            tools = list_subagent_tools(self._config, agent, [kind], delegates=delegates)
+            tools = list_subagent_tools(self._config, kind, delegates=delegates)
+            access = kind
             if caller in self._tools:  # a subagent's own subagent holds no tool its caller lacks
                 tools = tuple(tool for tool in tools if tool in self._tools[caller])
+                workspace = list_workspace_tools(self._config, kind, delegates=delegates)
+                access = "nested:" + ",".join(tool for tool in workspace if tool in tools)
             self._tools[child], self._models[child] = tools, model
             started: dict[str, JsonValue] = {
                 **self._label(child),
@@ -145,12 +148,8 @@ class Subagents:
                 episode_key = (
                     (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
                 )
-                token = subagent_token(
-                    episode_key,
-                    child,
-                    kind,
-                )  # the gateway allows it its kind's tools alone
-                session = self._launch(Child(child, SecretStr(token), tools, model), caller, kind)
+                token = subagent_token(episode_key, child, access)
+                session = self._launch(Child(child, SecretStr(token), model), caller, kind)
             except (
                 OSError,
                 KeyError,
