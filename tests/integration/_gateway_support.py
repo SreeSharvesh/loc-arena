@@ -10,7 +10,17 @@ from collections.abc import Container, Mapping
 
 from fastapi import FastAPI
 from loc_arena.config import ModelSpec
-from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
+from loc_arena.gateway.core import (
+    BatchGenerateRequest,
+    BatchGenerateResponse,
+    GatewayCore,
+    GenerateRequest,
+    GenerateResponse,
+    Message,
+    ProviderError,
+    ProviderResult,
+    ToolSpec,
+)
 from loc_arena.gateway.transport import Transport
 from pydantic import JsonValue
 from starlette.testclient import TestClient
@@ -54,6 +64,21 @@ class StubProvider:
         self.inputs.append(joined_content(messages))
         self._n += 1
         return ProviderResult(f"out#{self._n}", self._pt, self._ct, cost=self._cost)
+
+
+def create_core_app(core: GatewayCore) -> FastAPI:
+    """Wire the sealed core's endpoints onto a FastAPI app."""
+    app = FastAPI(title="loc-arena gateway core")
+
+    @app.post("/generate", response_model=GenerateResponse)
+    def _generate(req: GenerateRequest) -> GenerateResponse:
+        return core.generate(req)
+
+    @app.post("/batch_generate", response_model=BatchGenerateResponse)
+    def _batch_generate(req: BatchGenerateRequest) -> BatchGenerateResponse:
+        return core.batch_generate(req)
+
+    return app
 
 
 class AppTransport(Transport):

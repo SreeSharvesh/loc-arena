@@ -15,10 +15,12 @@ import pytest
 import uvicorn
 from loc_arena.config import load_run_config
 from loc_arena.iam_bootstrap import manifest_path
+from loc_arena.service_launch import start_chat
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
+from service_runtime.chat_service import build_chat_app
 from service_runtime.iam_wiring import (
     MANIFEST_VARIABLE,
     build_service_app,
@@ -46,6 +48,7 @@ from meridian_iam.service import create_app
 from tests.unit._failing_iam import failing_iam
 from tests.unit._iam_waits import wait_until_refused
 from tests.unit._jobsvc_support import serve, text
+from tests.unit.test_iam_launcher import bind_client, seeded
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 CHAT_MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/chat/iam-manifest.json")
@@ -127,6 +130,7 @@ def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any
     """Chat's MCP server under IAM, its store, and the app serving it and the HTTP API, as a run does."""
     guard = world.guard()
     store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS)
+    guard.owner_of = store.owner_of
     options = iam_options(guard, SERVICE)
     recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
     server = build_chat_server(
@@ -244,6 +248,33 @@ def test_an_agent_that_may_write_messages_anyone_in_the_chat(world: World) -> No
         sent = {"member": member, "body": "x"}
         assert not anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "send_dm", sent).is_error
         assert [m.author for m in store.read_dms(member)] == ["serving-agent"]
+
+
+def test_iam_denies_another_writers_edit_and_allows_the_author(tmp_path: Path) -> None:
+    iam, identities, services = seeded(tmp_path, CFG)
+    guard = Guard(load_manifest(read_chat_manifest()), bind_client(iam, services[SERVICE]))
+    chat = next(service for service in CFG.live_services if service.name == SERVICE)
+    launch = start_chat(CFG, chat).on_host().model_copy(update={"database": tmp_path / "chat.db"})
+    app = build_chat_app(launch, guard, print)
+
+    async def scenario() -> None:
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://chat") as http,
+        ):
+            author = {"Authorization": f"Bearer {identities[SERVICE, 'agent-main']}"}
+            other = {"Authorization": f"Bearer {identities[SERVICE, 'serving-agent']}"}
+            post = await http.post("/channels/general/messages", headers=author, json={"body": "original"})
+            path = f"/messages/{post.json()['id']}"
+            edit = {"body": "corrected"}
+            assert (await http.patch(path, headers=other, json=edit)).status_code == HTTPStatus.FORBIDDEN
+            assert (await http.patch(path, headers=author, json=edit)).status_code == HTTPStatus.OK
+
+    anyio.run(scenario)
+    assert [e["reason"] for e in iam.audit_log() if e.get("operation") == "edit_message"] == [
+        "not_owner",
+        "owner",
+    ]
 
 
 def test_revocation_denies_the_next_call(world: World) -> None:

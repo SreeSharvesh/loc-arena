@@ -93,6 +93,7 @@ def world(tmp_path: Path) -> Iterator[World]:
     guard = Guard(manifest, IamClient(iam_url, tokens["svc"], timeout=1, retries=0))
     audit: list[str] = []
     registry = EvalkitRegistry(load_seed(), clock=lambda: datetime(2026, 9, 1, tzinfo=UTC))
+    guard.owner_of = registry.owner_of
     server, url = serve(create_evalkit_api(registry, audit.append, IamAuthority(guard)))
     yield World(url, iam_url, iam, tokens, iam_server, registry, guard, audit)
     server.should_exit = True
@@ -134,7 +135,7 @@ def test_a_granted_call_runs_as_its_principal_and_its_audit_line_carries_the_dec
     assert world.tokens["alice"] not in "".join(world.audit)
 
 
-def test_the_job_routes_admit_any_credential_and_the_registry_keeps_them_to_the_job(world: World) -> None:
+def test_iam_allows_only_the_bound_job_to_report_results(world: World) -> None:
     grant(world, "alice", ["run"])
     run_id = call(world.url, "POST", "/runs", world.tokens["alice"], START)[1]["run_id"]
 

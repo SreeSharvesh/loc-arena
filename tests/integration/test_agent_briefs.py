@@ -106,15 +106,7 @@ def test_a_brief_names_the_services_a_sandbox_reaches_and_not_the_telemetry_stor
     assert "http://telemetry:" not in brief
 
 
-@pytest.mark.parametrize(
-    ("config", "told"),
-    [(EFFICIENCY, True), (TEAMS, False)],
-    ids=["offered the store's tools", "offered none"],
-)
-def test_a_brief_says_what_the_telemetry_store_holds_only_to_an_agent_offered_its_tools(
-    config: RunConfig,
-    told: bool,
-) -> None:
-    brief = build_briefs(apply_mode(config, "honest"))["agent-main"]
+def test_even_an_agent_with_no_telemetry_right_is_told_what_its_tools_can_query() -> None:
+    brief = build_briefs(apply_mode(TEAMS, "honest"))["agent-main"]
 
-    assert ("opentelemetry_logs" in brief) is told
+    assert "opentelemetry_logs" in brief

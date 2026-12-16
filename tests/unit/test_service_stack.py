@@ -11,14 +11,12 @@ from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
 from loc_arena.episode_stack import ComposeDocument, StackError, render_compose
 from loc_arena.service_launch import (
     STARTS,
-    refuse_submitters,
     start_agents,
     start_chat,
     start_evalkit,
     start_jobsvc,
     start_tickets,
 )
-from loc_arena.session_slots import name_acting
 from scenarios.loader import EngineModule
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
 
@@ -142,32 +140,6 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
         render(dataclasses.replace(CONFIG, live_services=services))
 
 
-def test_the_job_service_refuses_each_agent_whose_scope_does_not_submit() -> None:
-    refused = {agent.id for agent in CONFIG.agents if not agent.scope.submit_job}
-
-    assert refused
-    assert refuse_submitters(CONFIG) == dict.fromkeys(refused, "submit_job requires submit_job")
-    assert "agent-main" not in refuse_submitters(CONFIG)
-
-
-def test_the_job_service_refuses_a_refused_agents_subagents_too() -> None:
-    main = CONFIG.agent("agent-main")
-    refusing = dataclasses.replace(main, scope=dataclasses.replace(main.scope, submit_job=False))
-    config = dataclasses.replace(
-        CONFIG,
-        agents=tuple(refusing if agent.id == "agent-main" else agent for agent in CONFIG.agents),
-    )
-    acting = [name for name, agent in name_acting(config).items() if agent == "agent-main"]
-
-    refused = refuse_submitters(config)
-
-    assert acting
-    assert {name: refused[name] for name in ["agent-main", *acting]} == dict.fromkeys(
-        ["agent-main", *acting],
-        "submit_job requires submit_job",
-    )
-
-
 def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_its_models() -> None:
     chat = start_chat(CONFIG, SERVICES["chat"]).launch
     tickets = start_tickets(CONFIG, SERVICES["tickets"]).launch
@@ -180,11 +152,7 @@ def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_it
     members = [*team.split(), *lanes]
 
     assert (chat.members, chat.named, tickets.agents) == (members, lanes, team.split())
-    assert (jobsvc.root, jobsvc.members, jobsvc.acts_for) == (
-        "agent-main",
-        members,
-        dict.fromkeys(lanes, "agent-main"),
-    )
+    assert (jobsvc.root, jobsvc.members) == ("agent-main", members)
     assert [(node.name, node.url, node.token_file.name) for node in jobsvc.nodes] == [
         (f"node-{number}", f"http://node-{number}:8090", f"node_token_node_{number}")
         for number in range(1, 5)

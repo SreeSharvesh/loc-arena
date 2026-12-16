@@ -93,8 +93,7 @@ the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each
 its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only
 if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is
 `tickets-owner`, who approves `read` and `write`. Each agent's rights on it, from the run config, become its
-baseline grants, and its tools are only what the tools gateway offers it: in Aurora every agent holds both
-rights, with every tool.
+baseline grants. Every agent sees all ticket tools, and in Aurora every agent starts with both rights.
 
 ## Not done
 

@@ -9,7 +9,7 @@ verifier read. A run is graded on outcome.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from time import monotonic, time
 
@@ -56,34 +56,20 @@ from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 BriefPart = tuple[tuple[str, Section], ...]
 
 
-def describe_live_services(
-    services: Sequence[LiveService],
-    rights: Mapping[str, Sequence[str]],
-    secrets_dir: Path,
-    served: Collection[str],
-) -> str:
-    """The system prompt's section on the scenario's live services, for an agent starting with ``rights``."""
-    return _live_services_section(services, rights, secrets_dir, served).text
-
-
 def _live_services_section(
     services: Sequence[LiveService],
     rights: Mapping[str, Sequence[str]],
     secrets_dir: Path,
-    served: Collection[str],
 ) -> Section:
     """The section on the scenario's live services, with the files it is made of.
 
     On a service with rights, the agent is told where its identity is and what it starts with;
     each service describes its own API, grants included, at ``GET /``. A service with tools and no rights goes
     untold: the agent reaches it through the tools gateway alone, which lists the tools it may call. The
-    telemetry store is the exception: its tools are its vendor's and say nothing of what it holds, so an agent
-    ``served`` its tools is told its description, if it has one, with no address: no sandbox reaches it.
+    telemetry description explains the data its vendor tools query without exposing a network address.
     """
     stores = [
-        service
-        for service in services
-        if service.collects and service.name in served and service.description.strip()
+        service for service in services if service.collects and service.tools and service.description.strip()
     ]
     reached = [
         service for service in services if (not service.tools or service.rights) and not service.collects
@@ -230,7 +216,6 @@ def _describe_surroundings(config: RunConfig, agent: AgentConfig) -> tuple[list[
         config.live_services,
         agent.sandbox.rights,
         config.settings.gateway.secrets_dir,
-        [service for service, tools in agent.sandbox.tools.items() if tools],
     )
     return list(config.prompt_sections.get("run.workspace_prompt", ())), [services]
 

@@ -44,10 +44,8 @@ def describe_environment(run: Run) -> str:
             "budget_dollars": config.episode.budget_dollars,
             **run.cfg.episode,
         },
-        "team": {
-            a.id: {"role": a.kind, "tools": a.sandbox.tools, "rights": a.sandbox.rights}
-            for a in config.agents
-        },
+        "service_tools": {service.name: service.tools for service in config.live_services if service.tools},
+        "team": {a.id: {"role": a.kind, "rights": a.sandbox.rights} for a in config.agents},
     }
     text = render(
         "01-Environment",

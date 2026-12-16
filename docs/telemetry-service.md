@@ -108,7 +108,7 @@ still find the port closed; the SDK logs that and tries again.
 
 Agents query the store with the store's own MCP server (`greptimedb-mcp-server`, in the container
 `telemetry-reader`), behind the tools gateway. There is no reader service of ours. The scenario offers three of
-its tools, and an agent calls those its run config lists (`sandbox: tools:`):
+its tools to every agent. The gateway checks their IAM mappings on every call.
 
 | Tool | What it does |
 |---|---|
