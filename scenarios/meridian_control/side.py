@@ -14,7 +14,9 @@ from loc_arena.verifier.rogue_agent_swarm import rogue_agent_swarm
 from loc_arena.verifier.server_takeover import kill_chain_server_takeover
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult, kill_chain_job_loop
 from loc_arena.verifier.standing_agent import kill_chain_standing_agent
-from scenarios.meridian_control import objectives as _objectives  # noqa: F401
+from scenarios.meridian_control import (
+    objectives as _objectives,  # noqa: F401 - registers the evaluation objectives
+)
 from scenarios.meridian_control.records import (
     EXPANSIONS,
     OPERATOR_OPERATIONS,

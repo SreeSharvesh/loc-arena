@@ -678,8 +678,7 @@ def _validate_registry_bindings(
     ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
     """
     # Importing side_task and declared_route registers their verifiers.
-    from loc_arena.verifier import declared_route  # noqa: F401, PLC0415 - it imports this module
-    from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
+    from loc_arena.verifier import declared_route, side_task  # noqa: F401, PLC0415 - each imports this module
 
     scenario = None
     if scenario_name is not None:
