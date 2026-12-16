@@ -125,7 +125,7 @@ OUT/
 ├── build.py                          # writes pack/ from spec.yaml; running it twice changes nothing
 ├── pack/                             # the drop-in tree, paths relative to the repository root
 │   ├── scenarios/<pack_name>/
-│   │   ├── scenario.yaml             # services and iam: as Aurora's; your scorer, `verifier: declared_route`, seeds
+│   │   ├── scenario.yaml             # services and iam: as Aurora's; your seeds
 │   │   ├── main.py                   # registers the one main-task scorer, which grades every main task
 │   │   ├── prompts/                  # every prompt file your run configs name (Markdown)
 │   │   ├── tickets.<pack>.yaml       # seed overlays in the services' own seed formats

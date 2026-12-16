@@ -5,19 +5,18 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 import pytest
 from loc_arena.config import AgentSandboxConfig, load_run_config
 from loc_arena.forge_service import load_seed
 from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.tool_offer import name_tools
-from scenarios.loader import LiveService, load_scenario
+from scenarios.loader import EngineModule, LiveService, load_scenario
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 NOTES = LiveService(
     name="notes",
-    source=Path("/pack/services/notes"),
+    source=EngineModule("service_runtime.notes_service"),
     port=8000,
     command=None,
     healthcheck=None,
