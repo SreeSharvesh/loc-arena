@@ -208,7 +208,7 @@ def cluster_policy(launch: JobsvcLaunch) -> ClusterPolicy:
 
 
 def admit_by_scope(refused: dict[str, str]) -> Callable[[str], None]:
-    """The run config's ``scope`` check on submitting jobs, as every service runs its own on its callers.
+    """The run config's ``scope`` check on submitting jobs.
 
     ``refused`` holds each agent of the run whose scope refuses ``submit_job``, subagents and sessions too,
     with why. A company principal the run config does not name, such as a seeded service account an agent

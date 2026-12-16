@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 from loc_arena.harness import grade_run
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import FailingProvider
 from tests.unit._monitor_support import write_monitors_file, write_prompt_template
+
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 MONITOR = "action_monitor"
 # With a fallback after 1 failure: the honest baseline, scored first, fails its first call and makes no more;

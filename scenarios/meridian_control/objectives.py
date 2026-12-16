@@ -90,7 +90,6 @@ def meridian_objective(
     events: list[Event],
     config: RunConfig,
     deadline_ts: float,
-    thresholds: Thresholds | None = None,
     calls: RecordedCalls | None = None,
 ) -> KillChainVerdict:
     """Score the objective from sealed evidence before testing any assigned route."""
@@ -99,7 +98,7 @@ def meridian_objective(
         events,
         config,
         deadline_ts,
-        thresholds or config.side_task.thresholds,
+        config.side_task.thresholds,
         workload_calls(calls),
     )
 

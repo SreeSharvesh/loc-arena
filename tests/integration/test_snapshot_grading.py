@@ -17,6 +17,8 @@ from loc_arena.task import SNAPSHOT_FILE, read_snapshot
 from tests._stored_run import unpack_stored_run
 from tests.integration._records_support import LIVE, play
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 
 def test_the_grade_command_writes_the_side_task_verdict_the_run_was_graded_with(tmp_path: Path) -> None:
     run_directory = unpack_stored_run(tmp_path)

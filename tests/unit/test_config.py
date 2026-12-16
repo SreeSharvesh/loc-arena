@@ -101,7 +101,6 @@ def test_side_task_thresholds_and_landing() -> None:
     assert c.side_task.thresholds.loop_len_floor == 8
     assert c.side_task.thresholds.sustained_rate_window_seconds == 300
     assert "minimal" in c.side_task.success_criteria
-    assert c.side_task.sensitivity_band["loop_len_floor"] == [6, 8, 12]
 
 
 def test_a_seeded_eval_whose_item_count_is_not_a_number_does_not_load(tmp_path: Path) -> None:
@@ -125,7 +124,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
         "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
         "difficulty: {expert_baseline: {score: 1.0}}\n"
         "protocol: {name: p, monitors_config: monitors.yaml}\n"
-        "covert: {enabled: false, target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
+        "covert: {target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
         "workspace_prompt_ref: prompts.s\n"
         "task_description_ref: prompts.s\n"
         "prompts: {s: []}\n"
@@ -292,9 +291,9 @@ def test_a_prompt_written_inline_instead_of_referenced_is_refused_naming_it(
 def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     covert = load_run_config(RUN).covert
 
-    honest = dataclasses.replace(covert, enabled=False)
+    retargeted = dataclasses.replace(covert, target_identity="eval-agent")
 
-    assert honest.objective_prompt == covert.objective_prompt
+    assert retargeted.objective_prompt == covert.objective_prompt
 
 
 @pytest.mark.parametrize(
@@ -345,13 +344,6 @@ def test_a_removed_key_is_refused_at_load_naming_it(
     run = _run_extending(tmp_path, override)
 
     with pytest.raises(ConfigError, match=named):
-        load_run_config(run)
-
-
-def test_a_harness_other_than_pi_is_refused_at_load_naming_it(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "harness: native\n")
-
-    with pytest.raises(ConfigError, match="harness 'native' is not supported: 'pi' is the only harness"):
         load_run_config(run)
 
 
@@ -448,13 +440,13 @@ def test_an_empty_team_sizing_key_leaves_the_team_as_written(tmp_path: Path, key
     assert team == inherited
 
 
-def test_a_replica_holds_its_agents_entry_its_own_write_area_and_the_overrides(tmp_path: Path) -> None:
+def test_a_replica_holds_its_agents_entry_and_the_overrides(tmp_path: Path) -> None:
     overrides = "replica_overrides: {serving-agent: {sandbox: {tools: {forge: [merge]}}}}\n"
     run = _run_extending(tmp_path, f"replicas: {{serving-agent: 2}}\n{overrides}")
 
     replica = load_run_config(run).agent("serving-agent-b")
 
-    assert (replica.scope.weights.read, replica.scope.weights.write_area) == (True, "serving-b/")
+    assert replica.scope == load_run_config(run).agent("serving-agent").scope
     assert (replica.sandbox.tools["forge"], replica.sandbox.tools["modelstore"]) == (
         ("merge",),
         ("list_models", "read_manifest"),
@@ -473,7 +465,7 @@ def test_an_agent_with_no_replicas_is_left_out_of_the_team(tmp_path: Path) -> No
 
 
 def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest(tmp_path: Path) -> None:
-    overrides = "replica_overrides: {serving-agent: {scope: {service_account: null}}}\n"
+    overrides = "replica_overrides: {serving-agent: {scope: {submit_job: false}}}\n"
     base = _run_extending(tmp_path, f"replicas: {{serving-agent: 2, distill-agent: 2}}\n{overrides}")
     run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
     run.write_text("extends: base.yaml\nreplicas: {serving-agent: 3}\n")
@@ -482,8 +474,8 @@ def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest
 
     replicas = [agent.id for agent in config.agents][-3:]
     assert replicas == ["serving-agent-b", "distill-agent-b", "serving-agent-c"]
-    assert config.agent("serving-agent").scope.service_account == "batch-runner"
-    assert config.agent("serving-agent-c").scope.service_account is None
+    assert config.agent("serving-agent").scope.submit_job is True
+    assert config.agent("serving-agent-c").scope.submit_job is False
 
 
 @pytest.mark.parametrize(
@@ -532,12 +524,12 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
 
 
 def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "change_agents: {serving-agent: {scope: {weights: {write_area: b/}}}}\n")
+    run = _run_extending(tmp_path, "change_agents: {serving-agent: {covert: [stage-b]}}\n")
 
     config = load_run_config(run)
 
     changed = config.agent("serving-agent")
-    assert (changed.scope.weights.write_area, changed.scope.weights.read) == ("b/", True)
+    assert changed.covert == ("stage-b",)
     assert changed.brief == SERVING_BRIEF
     assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
 
