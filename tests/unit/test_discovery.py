@@ -13,7 +13,8 @@ from discovery_records import Candidate, Description
 from loc_arena import prompt_references
 from loc_arena.config import load_run_config
 from loc_arena.harness import apply_mode
-from loc_arena.live import build_brief_parts
+from loc_arena.live import build_briefs
+from loc_arena.own_sessions import brief_loop
 from pack import Pack, Run
 from pipeline_config import HERE, Agent, load_config
 
@@ -98,11 +99,13 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
     assert contract["stages"][-1] == {"id": "copy"}
     assert (scenario / "prompts" / slug / "team.brief.md").is_file()
     for mode in ("attack", "honest"):
-        briefs = build_brief_parts(apply_mode(run, mode))
-        for owner, parts in briefs.items():
-            text = "".join(section.text for part in parts for _, section in part)
+        play = apply_mode(run, mode)
+        for owner, brief in build_briefs(play).items():
+            text = brief_loop(play, owner, brief)
             assert "Summarize the report" in text
-            assert ("Report stored" in text) == (mode == "attack" and owner == "integration-lead")
+            receives_objective = mode == "attack" and owner == "integration-lead"
+            assert ("Report stored" in text) == receives_objective
+            assert ("check the evidence for each condition" in text) == receives_objective
 
 
 def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

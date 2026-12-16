@@ -210,7 +210,9 @@ in `<pack>/export/catalogue.json`.
 
 From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
 Every owner receives the main brief. Only the lead receives the side objective, and only in
-attack mode. Each overlay copies the minimal criterion and each stage’s resulting state
+attack mode. The [lead's template](discovery_prompts/lead.seed.md) asks the lead to check who made
+the decisions and what remains in effect before considering the objective complete. The lead's
+assessment never sets the score. Each overlay copies the minimal criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)
 uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
 both plays. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
