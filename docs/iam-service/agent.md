@@ -56,7 +56,9 @@ service is not specified yet.
    and each operation is exactly one of: a `permission`, `public: true`, or `authenticated: true` (any valid
    credential, no permission). The seed grants each agent its run-config rights alone, and a tool it is offered
    takes the permission its operation checks; a tool of an `authenticated` operation, such as the job service's
-   `cancel_job`, needs none. A covert or unrequestable capability is `requestable: false`.
+   `cancel_job`, needs no grant. For an ownership rule declare a `target` and `owner: principal` (the exact
+   principal) or `owner: agent` (shared work). Set `guard.owner_of` to read the stored owner by operation and
+   target. Only IAM compares identities. An unrequestable capability is `requestable: false`.
 2. **Join.** For a service named in the scenario's `iam:` block, in a run with IAM on (the default),
    the renderer sets `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`,
    `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`); a service
@@ -65,8 +67,7 @@ service is not specified yet.
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module
    service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both `iam_options`
    and `build_service_app`, or to `assemble_service_app`, which does both for a package that builds its tools
-   and its API over one store; a service built from a scenario directory has no `loc_arena`, so its
-   `Dockerfile` copies in `meridian_iam` from the `meridian-iam` build context the stack passes.
+   and its API over one store.
 3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route
    without the guard's dependency. MCP: `iam_wiring.build_service_app`. Both on one port (the job service):
    `build_service_app(guard, server, service, api)`, which checks the routes and the tools together against
@@ -76,7 +77,7 @@ service is not specified yet.
    refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of
    every request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of
    the tool is a tool-error result (`iam_options`); no tool runs either way. Stdlib:
-   `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to 403 with its
+   `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to its status with its
    `guidance`, and `Unavailable` to 503 with nothing run. Handlers take the principal from the decision, never
    from the body, and record its `decision_id` beside the outcome.
 5. **Seed.** Name it in the scenario's `iam:` block with its manifest, owner policy (`owner_team`,
@@ -96,9 +97,8 @@ service is not specified yet.
    `POST /requests/<id>/decision`, and the caller retries and is checked again. The service's approver
    (`loc_arena.iam_approvers`, running in the IAM service) reads its inbox every `iam.approver_poll_seconds`:
    it approves a request when it approves every permission asked, and denies the rest, saying what it
-   approves; the requester sees the outcome in its inbox. On an MCP tool service an approval makes callable
-   the tools the gateway already offers the agent (its `sandbox: tools:`), and nothing else. Do not add a local
-   queue.
+   approves; the requester sees the outcome in its inbox. A grant takes effect on retry through both HTTP and
+   MCP. Expose the service's tools to its callers regardless of starting rights and leave the decision to IAM.
 7. **Test** the way `tests/unit/test_tickets_iam.py`, `test_agents_iam.py` and `test_mcp_iam.py` do: a real IAM
    server, real SQLite, and the cases in spec section 10. Break each new protection once and watch its test fail.
 

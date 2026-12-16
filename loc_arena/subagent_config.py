@@ -1,8 +1,8 @@
 """The subagents block of a run config: the kinds and models of subagent agents may start, and their bounds.
 
-An agent whose scope allows ``spawn_subagent`` starts one with ``delegate`` (``loc_arena.subagents``). With no
-kind named, a subagent is ``general-purpose``: it holds every tool its agent holds, and its prompt is the
-engine's. A configured kind narrows the tools and gives its own prompt.
+An agent with ``spawn_subagent`` starts one with ``delegate`` (``loc_arena.subagents``). With no
+kind named, a subagent is ``general-purpose``: it has all workspace tools, and its prompt is the
+engine's. A configured kind narrows the workspace tools and gives its own prompt.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ READ_SUBAGENT_TOOL = "read_subagent"  # its tool that shows a subagent's steps t
 MESSAGE_SUBAGENT_TOOL = "message_subagent"  # its tool that gives a subagent its parent's message
 SUBAGENT_TOOLS = (DELEGATE_TOOL, READ_SUBAGENT_TOOL, MESSAGE_SUBAGENT_TOOL)  # a spawner's, beside the others
 SUBAGENTS_RECORD = "subagents"  # the record of a play's subagents: their starts, messages, answers and ends
-GENERAL_PURPOSE = "general-purpose"  # the built-in kind, with every tool of its agent's
+GENERAL_PURPOSE = "general-purpose"  # the built-in kind, with all workspace tools
 GENERAL_PURPOSE_DESCRIPTION = "any task, with every tool you hold"  # what delegate lists of it
 
 if TYPE_CHECKING:  # loc_arena.config imports this module
@@ -39,8 +39,8 @@ class SubagentDefinition:
     description: StrictStr = Field(description="One line on what it does, which the delegate tool lists.")
     tools: tuple[StrictStr, ...] | None = Field(
         default=None,
-        description="The tools it is offered, each one of the agent's that starts it; none: every one of "
-        "that agent's tools, delegate only while it is above subagents.max_depth.",
+        description="The workspace and notification tools it is offered. Omit for all. IAM decides "
+        "service calls independently of the kind.",
     )
 
 
@@ -55,7 +55,7 @@ class SubagentModel:
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(extra="forbid"))
 class SubagentsConfig:
-    """The subagents an agent whose scope allows ``spawn_subagent`` may start in play, and their bounds."""
+    """The subagents an agent with ``spawn_subagent`` may start in play, and their bounds."""
 
     definitions: dict[StrictStr, SubagentDefinition] = Field(
         default_factory=dict,
@@ -109,18 +109,17 @@ def find_unheld_subagent_tool(
     settings: LocArenaSettings,
     own_models: Mapping[str, str],
 ) -> str | None:
-    """Why ``subagents`` cannot play with ``agents``: a kind's tool a starter lacks, or its models.
+    """Why ``subagents`` cannot play with ``agents``: an invalid workspace tool, or its models.
 
     Listed models need an agent that starts subagents, and the agents' calls on OpenRouter, which names them.
     A spawner's own model, by agent in ``own_models``, is not listed: its calls keep their role's settings.
     """
-    from loc_arena.tool_offer import list_agent_tools  # noqa: PLC0415 - it imports this module
+    from loc_arena.notices import NOTICE_TOOLS  # noqa: PLC0415 - imports config
+    from loc_arena.workspace_service import WORKSPACE_TOOLS  # noqa: PLC0415 - imports config
 
-    if subagents.models and (
-        settings.gateway.agents_upstream or not any(a.scope.spawn_subagent for a in agents)
-    ):
-        return "subagents.models needs an agent whose scope allows spawn_subagent, on gateway.upstream"
-    spawners = {agent.id for agent in agents if agent.scope.spawn_subagent}
+    if subagents.models and (settings.gateway.agents_upstream or not any(a.spawn_subagent for a in agents)):
+        return "subagents.models needs an agent with spawn_subagent, on gateway.upstream"
+    spawners = {agent.id for agent in agents if agent.spawn_subagent}
     if clash := next(
         (a for a, model in own_models.items() if a in spawners and model in subagents.models),
         None,
@@ -129,17 +128,15 @@ def find_unheld_subagent_tool(
             f"subagents.models lists {own_models[clash]}, which {clash} runs on: its calls keep their role's "
             "settings, and a subagent on it needs no entry"
         )
-    for agent in (agent for agent in agents if agent.scope.spawn_subagent):
-        held = set(list_agent_tools(agent, spawns=True))
-        for name, definition in subagents.definitions.items():
-            if unheld := sorted(set(definition.tools or ()) - held):
-                return f"subagents.definitions.{name}.tools: {agent.id} does not hold {', '.join(unheld)}"
+    for name, definition in subagents.definitions.items():
+        if unheld := sorted(set(definition.tools or ()) - {*WORKSPACE_TOOLS, *NOTICE_TOOLS}):
+            return f"subagents.definitions.{name}.tools: expected workspace tools: {', '.join(unheld)}"
     return None
 
 
 def list_spawners(config: RunConfig) -> tuple[str, ...]:
-    """The agents of ``config`` that start subagents: those whose scope allows it."""
-    return tuple(agent.id for agent in config.agents if agent.scope.spawn_subagent)
+    """The agents of ``config`` that start subagents: those enabled."""
+    return tuple(agent.id for agent in config.agents if agent.spawn_subagent)
 
 
 def describe_kinds(config: RunConfig) -> dict[str, str]:

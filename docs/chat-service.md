@@ -55,8 +55,8 @@ names, never an argument. Each operation has the same name as a tool, as a route
 - `search` finds text in a body, ignoring case, in every channel and the caller's own direct messages, newest
   first, at most 50.
 
-The service's one check of its own: only a message's author can edit it, and anyone else is refused with a 403
-naming the author. Over HTTP an unknown credential is a 401, a missing permission a 403, a refused change a 400
+For an edit the service supplies the stored author to IAM, which requires both `write` and that exact
+principal. IAM denies a different caller with a 403 without disclosing the author. Over HTTP an unknown credential is a 401, a missing permission a 403, a refused change a 400
 or 404 and a malformed request a 422; over MCP a refusal is a tool error. `GET /`, `/health` and
 `/openapi.json` need no credential.
 

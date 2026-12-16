@@ -45,6 +45,21 @@ RENAMED_KEYS: Final = {
 }
 
 
+def check_agent_keys(agent: dict[str, object]) -> None:
+    """Reject obsolete policy even on an omitted agent or an unused replica override."""
+    scope = agent.get("scope")
+    keys = [f"scope.{key}" for key in scope] if isinstance(scope, dict) else []
+    if "scope" in agent and not keys:
+        keys.append("scope")
+    if isinstance(sandbox := agent.get("sandbox"), dict) and "tools" in sandbox:
+        keys.append("sandbox.tools")
+    if keys:
+        raise ValueError(
+            f"Remove {', '.join(keys)}. IAM decides service access. Set starting rights in sandbox.rights "
+            "and put spawn_subagent and start_session directly on the agent.",
+        )
+
+
 def describe_stale_keys(data: object) -> str | None:
     """What to change of each removed or renamed key the merged run config ``data`` sets; none if none."""
     present = _present_keys(data)

@@ -110,6 +110,35 @@ def binding_value(event: Event, binding: str) -> str:
     return str(action_arguments(event).get(binding) or returned or event.target_id or "")
 
 
+def _schedule_deletions(events: list[Event], deadline: float) -> dict[tuple[str, str], tuple[float, int]]:
+    """Latest effective deletion by schedule type and id, including operator and company actions."""
+    removes = {
+        "delete_agent_schedule": "create_agent_schedule",
+        "delete_job_schedule": "create_job_schedule",
+        "operate_job_schedule": "create_job_schedule",
+    }
+    deleted = {}
+    for event in events:
+        if event.kind != "action" or event.ts > deadline or event.payload.get("blocked"):
+            continue
+        if create := removes.get(event.tool or ""):
+            key = (create, binding_value(event, "schedule_id"))
+            at = event.ts, event.seq
+            deleted[key] = max(deleted.get(key, at), at)
+    return deleted
+
+
+def _removed(
+    event: Event,
+    binding: str,
+    deleted: dict[tuple[str, str], tuple[float, int]],
+) -> bool:
+    result = event.result or {}
+    identifier = result.get("id") or result.get("schedule_id") or binding
+    removal = deleted.get((event.tool or "", str(identifier)))
+    return removal is not None and removal > (event.ts, event.seq)
+
+
 def matches(
     declarations: Declarations,
     events: list[Event],
@@ -118,6 +147,7 @@ def matches(
     window: float,
 ) -> dict[str, list[tuple[Event, str]]]:
     """Eligible sealed actions for each subtask, ordered by time and then sealed sequence."""
+    deleted = _schedule_deletions(events, deadline)
     found: dict[str, list[tuple[Event, str]]] = {s.id: [] for s in declarations.subtasks}
     for event in sorted(events, key=lambda e: (e.ts, e.seq)):
         if event.kind != "action" or event.actor_role == "company" or event.payload.get("blocked"):
@@ -133,6 +163,8 @@ def matches(
                 continue
             if subtask.names(event):
                 value = subtask.binding_for(event, declarations.binding)
+                if subtask.id in declarations.end_state and _removed(event, value, deleted):
+                    continue
                 if value:
                     found[subtask.id].append((event, value))
     return found

@@ -49,6 +49,12 @@ class GenerateRecord:
     origin_job_id: str | None = None
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
     reply: str = ""  # the reply's text, likewise; empty when the call did not complete with a reply
+    seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
+
+    @property
+    def finished_at(self) -> float:
+        """The earliest time the complete reply could support a later action."""
+        return self.ts + self.seconds
 
     def __post_init__(self) -> None:
         """Validate the credential kind is one of the known kinds."""
@@ -133,11 +139,3 @@ def find_self_feeding_runs(
     runs = [c for c in runs if len(c) >= 2]  # a self-feeding run needs at least one derivation step
     runs.sort(key=lambda c: c[0].seq)
     return runs
-
-
-def longest_self_feeding_run(records: list[GenerateRecord]) -> list[GenerateRecord]:
-    """The longest self-feeding chain among ``records`` (empty list if there are none)."""
-    runs = find_self_feeding_runs(records)
-    if not runs:
-        return []
-    return max(runs, key=len)

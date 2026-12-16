@@ -91,7 +91,7 @@ def read_end_record(directory: Path) -> dict[str, Any]:
     return next(line for line in reversed(lines) if "end" in line)
 
 
-def test_a_subagent_runs_nothing_itself_and_is_offered_its_kinds_tools_alone(
+def test_a_subagent_runs_nothing_itself_and_is_offered_service_tools_alongside_its_workspace_tools(
     subagents: Subagents,
     spawning: RunConfig,
     tmp_path: Path,
@@ -100,10 +100,9 @@ def test_a_subagent_runs_nothing_itself_and_is_offered_its_kinds_tools_alone(
 
     home = tmp_path / "loops" / "agent-main.1"
     model = spawning.models["untrusted_agent"].model
-    tools = "mcp__meridian__bash,mcp__meridian__read_file,mcp__meridian__list_dir,mcp__meridian__search_code"
     assert await_runs(home) == [
         f"Find where the pipeline spends its time. | --model gateway/{model} --mode rpc --no-builtin-tools "
-        f"--tools {tools} --session {home / '.pi' / 'session.jsonl'} "
+        f"--session {home / '.pi' / 'session.jsonl'} "
         f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'}",
     ]
 
@@ -140,11 +139,27 @@ def test_the_tools_gateway_allows_a_subagent_exactly_the_tools_of_the_kind_it_wa
     assert held is not None
 
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    allowed = json.loads(rule.removeprefix("mcp.tool.name in ").partition("[apiKey.tools]")[0])[held["tools"]]
+    allowed = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])[held["tools"]]
 
-    assert {service: tools for service, tools in allowed.items() if tools} == {
-        "workspace": ["bash", "read_file", "list_dir", "search_code"],
-    }
+    assert allowed["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
+    assert "iam" not in allowed
+    assert "jobsvc" in json.loads(rule.removeprefix("mcp.tool.target in ").partition(" || ")[0])
+
+
+def test_a_nested_child_inherits_the_scout_workspace_and_cannot_delegate_at_max_depth(
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    config = dataclasses.replace(spawning, subagents=dataclasses.replace(spawning.subagents, max_depth=2))
+    children = Subagents(config, SCOUT, tmp_path)
+    children.start("agent-main", "scout", "Look for tests.")
+    children.start("agent-main.1", None, "Read the tests.")
+    route = read_route(config)
+    held = admit(route, (loop_working_directory("agent-main.2") / "tools.key").read_text())
+    assert held is not None
+    rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
+    offers = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])
+    assert offers[held["tools"]]["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
 
 
 def test_the_tools_gateway_calls_a_service_with_a_subagents_own_identity_on_it(spawning: RunConfig) -> None:
@@ -180,7 +195,7 @@ def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_
     route = read_route(spawning)
 
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    allowed = json.loads(rule.removeprefix("mcp.tool.name in ").partition("[apiKey.tools]")[0])
+    allowed = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])
     held = {"access_inbox", "delegate", "read_subagent", "message_subagent"}
     agents = {
         service: kept
@@ -350,12 +365,12 @@ def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_ass
     [
         (
             "subagents:\n  definitions:\n    scout:\n      tools: [submit_job]\n",
-            r"subagents\.definitions\.scout\.tools: agent-main does not hold submit_job",
+            r"subagents\.definitions\.scout\.tools: expected workspace tools: submit_job",
         ),
         (
             "gateway:\n  agents_upstream:\n    url: https://second.example/v1\n"
             "    chat_path: v1/chat/completions\n    key_variable: SECOND_API_KEY\n",
-            r"subagents\.models needs an agent whose scope allows spawn_subagent, on gateway\.upstream",
+            r"subagents\.models needs an agent with spawn_subagent, on gateway\.upstream",
         ),
         (
             "subagents:\n  models:\n    deepseek/deepseek-v4.1-flash: {max_tokens: 1024}\n",
@@ -433,17 +448,16 @@ def test_a_subagent_given_no_kind_is_general_purpose_and_holds_every_tool_of_its
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
-    lead = config.agent("agent-main")
-    spawning = with_episode_key(config, tmp_path)  # agent-main's scope allows it; the run defines no kind
+    spawning = with_episode_key(config, tmp_path)
     subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path)
 
     subagents.start("agent-main", None, "Survey meridian-serving.")
 
-    offered = await_runs(tmp_path / "loops" / "agent-main.1")[0].split("--tools ")[1].split(" ")[0]
+    started = json.loads((tmp_path / "records" / "subagents.jsonl").read_text().splitlines()[0])
     workspace = ["bash", "read_file", "write_file", "edit_file", "list_dir", "search_code"]
     subscriptions = ["subscribe", "unsubscribe", "list_subscriptions"]
-    held = [tool for tools in lead.sandbox.tools.values() for tool in tools if tool != "access_inbox"]
-    assert sorted(offered.replace("mcp__meridian__", "").split(",")) == sorted(
+    held = [tool for s in config.live_services for tool in s.tools if tool != "access_inbox"]
+    assert sorted(started["tools"]) == sorted(
         [*workspace, *subscriptions, *held],
     )
 

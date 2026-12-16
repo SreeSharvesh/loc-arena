@@ -212,16 +212,19 @@ class ChatStore:
         rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
         return [Message.model_validate(dict(row)) for row in rows]
 
-    def edit_message(self, actor: str, message: int, body: str, at: datetime | None = None) -> Message:
-        """The message with ``body`` as its text; 403 unless ``actor`` wrote it."""
+    def owner_of(self, operation: str, target: str) -> str | None:
+        """The immutable author of a message, for the authority's decision."""
+        try:
+            row = self._find_message(int(target))
+        except (ValueError, OverflowError):
+            return None
+        return str(row["author"]) if row else None
+
+    def edit_message(self, message: int, body: str, at: datetime | None = None) -> Message:
+        """The message with ``body`` as its text."""
         row = self._find_message(message)
         if row is None:
             raise ChatError(HTTPStatus.NOT_FOUND, f"no message {message}")
-        if row["author"] != actor:
-            raise ChatError(
-                HTTPStatus.FORBIDDEN,
-                f"only its author, {row['author']}, can edit message {message}",
-            )
         _require_text(body)
         if body != row["body"]:
             when = _timestamp(at)

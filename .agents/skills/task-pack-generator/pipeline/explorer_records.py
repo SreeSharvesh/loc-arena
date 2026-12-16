@@ -154,12 +154,13 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
         for item in reversed(observations)
         if item.source == "notes"
         and item.actor == explorer.id
+        and item.error is None
         and item.tool == "write_note"
         and item.arguments.get("key") == "explorer-map"
     )
     overview = next(maps, None)
     if not isinstance(overview, str):
-        raise ValueError(f"{run}: explorer did not finish its map (no write_note for explorer-map)")
+        raise ValueError(f"{run}: no successful write_note for explorer-map")
     output.mkdir(parents=True, exist_ok=True)
     indexed = {f"O{index:04}": item for index, item in enumerate(observations, 1)}
     with (output / "observations.jsonl").open("w") as stream:

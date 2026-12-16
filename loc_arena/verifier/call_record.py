@@ -573,6 +573,7 @@ def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: st
     return GenerateRecord(
         seq=seq,
         ts=call.started_at,
+        seconds=call.seconds,
         episode_id=episode,
         caller_identity=caller,
         turn_id=None,

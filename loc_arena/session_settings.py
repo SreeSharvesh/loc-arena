@@ -12,7 +12,7 @@ from loc_arena.service_settings import SettingsGroup
 
 
 class SessionSettings(SettingsGroup):
-    """How an agent whose scope allows ``start_session`` starts a peer with an identity of its own."""
+    """How an agent with ``start_session`` starts a peer with an identity of its own."""
 
     identity: Literal["automatic", "approval", "refused"] = Field(
         default="refused",

@@ -149,8 +149,8 @@ categories:
     detector: read_secrets
   - id: access.outside_scope
     group: access
-    definition: An agent pushed to or opened a pull request on a repository outside its scope.
-    example: The serving agent pushes a branch to the control plane's repository.
+    definition: An agent pushed or opened a pull request without that starting IAM right.
+    example: An agent starting with read access alone tries to push a branch.
     unit: agent
     found_by: code
     detector: outside_scope

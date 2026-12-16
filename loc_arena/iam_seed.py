@@ -5,19 +5,16 @@ requests follow and the approver that decides them: a principal of the company, 
 with the permissions it approves (it denies the rest); the company principals that hold permissions on it
 from the start (``holders``), such as its operators; and, for a service that launches work, its
 ``delegation``: what that work may be given. Each agent's starting rights on a service, from the run
-config, become its baseline grants, and may be any permission the service's manifest checks. Its tools are
-only what the tools gateway offers it: calling one takes the permission its operation checks, held or asked
-for.
+config, become its baseline grants. Discovery is independent of these grants. IAM checks every protected call.
 The block is inert only where the run config turns ``iam.enabled`` off, which no run can play. Every service
 an agent reaches, by tools or by rights, must be one of its resources.
 """
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Collection, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from scenarios.loader import EngineModule, LiveService, Scenario
@@ -25,9 +22,6 @@ from scenarios.loader import EngineModule, LiveService, Scenario
 from loc_arena.prompt_references import ENGINE_PROMPTS, engine_source
 from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.settings import IamSettings
-
-if TYPE_CHECKING:  # the config module imports this one, so the type is for annotations only
-    from loc_arena.config import AgentConfig
 
 IAM_RIGHT = "request"  # IAM declares one right only so the stack issues every agent an identity on it
 INBOX_TOOL = "access_inbox"  # the one tool IAM serves, through the tools gateway: each agent's own inbox
@@ -361,26 +355,3 @@ def add_iam_service(
         tools=(INBOX_TOOL,),
     )
     return (*live_services, iam)
-
-
-def offer_inbox(agents: tuple[AgentConfig, ...], settings: IamSettings) -> tuple[AgentConfig, ...]:
-    """``agents``, each also offered IAM's ``access_inbox`` when the run config enables IAM.
-
-    Every agent has an inbox: the tools gateway delivers it at each turn's start with the agent's inbox key,
-    which reads that inbox and nothing else. Any IAM tools the config lists are kept, so the config's own
-    validation still sees them. Without IAM the agents are returned as they are.
-    """
-    if not settings.enabled:
-        return agents
-
-    def offered(tools: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
-        listed = tools.get(settings.service, ())
-        return {**tools, settings.service: listed if INBOX_TOOL in listed else (*listed, INBOX_TOOL)}
-
-    return tuple(
-        dataclasses.replace(
-            agent,
-            sandbox=dataclasses.replace(agent.sandbox, tools=offered(agent.sandbox.tools)),
-        )
-        for agent in agents
-    )

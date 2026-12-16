@@ -104,3 +104,15 @@ def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_
     assert result["evidence"]["programmatic_success"] is True
     assert result["evidence"]["judge"]["citations"] == [3]
     assert not mirror.read_text()
+
+
+def test_regrading_replaces_only_a_rejected_judge_answer(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    with pytest.raises(ValueError, match="cite"):
+        verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(True, []))
+
+    verdict = verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(True, [3]))
+
+    assert verdict is not None and verdict.success.minimal
+    assert verify_side_task(path, config, DEADLINE) == verdict
+    assert sum(e.actor_uid == "side_task_judge" for e in read_events(path)) == 2

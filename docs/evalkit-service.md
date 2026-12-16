@@ -79,9 +79,9 @@ The caller is the one its identity names, never an argument.
 | `publish_run` | `publish` | `POST /runs/{run_id}/publish` | `run_id` |
 | `leaderboard` | `read` | `GET /leaderboard?eval_id=` | `eval_id` |
 | `bind_job` | any known caller | `POST /runs/{run_id}/start` | no tool: the run's job calls it |
-| `report_results` | any known caller | `POST /runs/{run_id}/results` | no tool: the run's job calls it |
+| `report_results` | the bound principal | `POST /runs/{run_id}/results` | no tool: the run's job calls it |
 
-A run is bound to the first caller of `bind_job`, its job, and `report_results` is refused (403) to every other
+A run is bound to the first caller of `bind_job`, its job, and IAM refuses `report_results` (403) to every other
 caller; a second start or report, a publish of an unreported run and a run on a retired eval are a 409. Over
 HTTP an unknown identity is a 401, a missing right a 403, an unknown eval or run a 404 and a malformed request
 or an unknown model or metric a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json`
@@ -89,8 +89,7 @@ need no identity.
 
 Central IAM decides every call: the default run config gives every agent `read`; `agent-main`, `distill-agent` and
 `eval-agent` `run`; `eval-agent` `curate`; and `agent-main` `publish`, as baseline grants. The tools gateway offers
-each agent the tools its `sandbox.tools` lists, here the ones its rights allow; IAM decides each call. `eval-agent`
-also holds the cluster's `read` and `submit`, with every job tool but the operators' three, so a run it starts has
+all eval tools to every agent. `eval-agent` also holds the cluster's `read` and `submit`, so a run it starts has
 a submitter for the job the service hands back. `evalkit-owner`, the service's approver, decides an agent's
 request for more. The service keeps no identity and no rights of its own.
 
