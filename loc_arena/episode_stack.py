@@ -73,6 +73,8 @@ from loc_arena.node_pool import (
 )
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
+    PLAY_PHASE_SECRET,
+    PLAY_PHASE_VARIABLE,
     hand_over,
     issue_identities,
     issue_secrets,
@@ -240,6 +242,7 @@ def render_compose(
         },
         "secrets": {
             **model_gateway.declare_gateway_secrets(config.settings.gateway),
+            PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **{token_secret_name(holder): {"environment": token_variable(holder)} for holder in holders},
             **{identity.secret_name: {"environment": identity.variable} for identity in identities},
             **declare_runner_token_secrets(config),
@@ -315,6 +318,7 @@ def _render_episode(
         },
         "secrets": [
             model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,

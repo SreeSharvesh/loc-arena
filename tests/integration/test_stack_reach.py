@@ -56,9 +56,7 @@ from loc_arena.episode_stack import (
     EPISODE_SERVICE,
     OUTPUT_DIRECTORY,
     REPOSITORY,
-    issue_identities,
     render_compose,
-    token_variable,
 )
 from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
@@ -72,6 +70,7 @@ from loc_arena.harness import PLAYED_FILE, PlayedRun, apply_mode, build_recorded
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services, node_token_variable
 from loc_arena.notices import NOTICE_TOOLS
+from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, token_variable
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.runner_pool import list_runner_services, runner_token_secret, runner_token_variable
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
@@ -873,6 +872,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     environment = {
         **os.environ,
         API_KEY_VARIABLE: placeholder,
+        PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
         **{token_variable(agent): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
         **{runner_token_variable(name): secrets.token_urlsafe(32) for name in list_runner_services(CONFIG)},
@@ -1178,8 +1178,8 @@ def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(sta
     held = stack_run.episode_secrets
 
     tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
-    # Its own credential at IAM, which names subagents and sessions, is no agent's.
-    assert held == ["gateway_token", "iam_service_agent-runtime", *tokens, "tool_list_notifier_key"]
+    own = ["gateway_token", "iam_service_agent-runtime", "play_phase"]  # its IAM credential is no agent's
+    assert held == [*own, *tokens, "tool_list_notifier_key"]
 
 
 def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: StackRun) -> None:

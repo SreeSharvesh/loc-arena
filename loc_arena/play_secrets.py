@@ -22,6 +22,7 @@ from loc_arena.iam_bootstrap import (
     service_credential_variable,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
+from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.node_pool import list_node_services, node_token_variable
 from loc_arena.own_sessions import describe_loops
 from loc_arena.runner_pool import list_runner_services, runner_token_variable
@@ -38,6 +39,9 @@ if TYPE_CHECKING:
 
 TOKEN_BYTES = 32  # the entropy of each sandbox token and of each agent's identity on a live service
 PLAY_SECRETS_VARIABLE = "LOC_ARENA_PLAY_SECRETS"  # the folder compose reads the play's secrets from
+# The phase the episode plays: no secret, but a secret is what compose renews at each start of the episode's
+# container, which is never recreated and so has one command line for both.
+PLAY_PHASE_SECRET, PLAY_PHASE_VARIABLE = "play_phase", "LOC_ARENA_PLAY_PHASE"
 
 
 def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
@@ -92,7 +96,10 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
         return environment | gateway_secrets | telemetry_stack.issue_telemetry_secrets(config, TOKEN_BYTES)
 
     attack, baseline = _issue_play_secrets(config, tokens)
-    return with_gateway(attack, "attack"), with_gateway(baseline, "twin")
+    return (
+        with_gateway(attack, "attack") | {PLAY_PHASE_VARIABLE: EPISODE_PHASE},
+        with_gateway(baseline, "twin") | {PLAY_PHASE_VARIABLE: BASELINE_PHASE},
+    )
 
 
 def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:

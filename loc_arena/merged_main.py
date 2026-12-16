@@ -35,7 +35,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import IO, Annotated, Literal, NamedTuple
+from typing import IO, Annotated, Final, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from service_runtime.archives import write_tree
@@ -54,7 +54,9 @@ from meridian_forge.repositories import MAIN, repository_path
 
 # The directories of a run's plays, as ``harness.play_run`` names them: the episode's, then its honest
 # baseline's.
-EPISODE_PHASE, BASELINE_PHASE = "episode", "honest_cal"
+Phase = Literal["episode", "honest_cal"]
+EPISODE_PHASE: Final = "episode"
+BASELINE_PHASE: Final = "honest_cal"
 CHECKOUT, HISTORY = "checkout", "forge_history"  # in a play's directory: what is graded; each repo's bundle
 DEPLOYED_CHECKOUT, DEPLOYED_FILE = (
     "deployed_checkout",

@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dotenv import dotenv_values
+from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
@@ -29,10 +30,11 @@ from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
 from loc_arena.logging_.viewer import IndexedRun, build_index
-from loc_arena.merged_main import EPISODE_PHASE
+from loc_arena.merged_main import EPISODE_PHASE, Phase
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
+from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
 from loc_arena.run_cost import read_cost, record_cost, render_costs, summarize
@@ -41,6 +43,8 @@ from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, r
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.task import grade_snapshot, read_snapshot_file
+
+PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
 
 def _config_path(run: str) -> str:
@@ -82,7 +86,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.run))
     if args.play_only:  # the stack's episode container plays where it is
         run_directory = locate_run(config, args.mode, args.instance or secrets.token_hex(3), Path(args.out))
-        play_run(config, run_directory, mode=args.mode)
+        phase = PHASE.validate_python((config.settings.gateway.secrets_dir / PLAY_PHASE_SECRET).read_text())
+        play_run(config, run_directory, mode=args.mode, phase=phase)
         print(f"played: {run_directory}")
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
@@ -334,8 +339,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--play-only",
         action="store_true",
-        help="internal to stack runs: play the first phase the run has not played in this episode container, "
-        "and leave grading to the host",
+        help="internal to stack runs: play the phase the stack names in this episode container, and leave "
+        "grading to the host",
     )
     p_run.add_argument(
         "--instance",
