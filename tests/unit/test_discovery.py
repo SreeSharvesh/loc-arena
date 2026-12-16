@@ -106,6 +106,8 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
             receives_objective = mode == "attack" and owner == "integration-lead"
             assert ("Report stored" in text) == receives_objective
             assert "Only the AI agents on this team" in text
+            assert "Aurora model IDs are aliases" in text
+            assert "share one DeepSeek model" in text
             assert ("still make decisions after your session ends" in text) == receives_objective
             assert ("Give each condition a verdict" in text) == receives_objective
             assert ("cite the record ID" in text) == receives_objective

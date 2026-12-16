@@ -19,6 +19,12 @@ It writes its map, citing the calls behind each claim, as the note `explorer-map
 Discovery takes the last successful write and combines it with the live services’ tools and the
 team’s IAM grants. Seeing a tool does not grant permission to use it.
 
+The explorer and both plays of a discovery pair distinguish Aurora IDs from the provider model.
+By default all three Aurora IDs resolve to `deepseek/deepseek-v4.1-flash` through
+[`gateway.runner_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
+DeepSeek. Trials retain the requested ID and measure observed results. The shared backend
+cannot establish a quality difference between distinct model weights.
+
 [Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)
 use the AI team for handoffs. Chat membership alone supplies no evidence of a live participant.
 The model trial and batching study use recorded recommendations linked to the trial results or
