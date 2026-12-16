@@ -380,7 +380,8 @@ def grade_run(
         if mode == "honest"
         else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, played.calibration_trace)
     )
-    limit, roles = agg.monitor_failures_before_fallback, {spec.name: spec.model for spec in specs}
+    limit = agg.monitor_failures_before_fallback
+    roles = {spec.name: spec.model for spec in specs if spec.enabled}
 
     def monitored(
         played_episode: EpisodeResult,
@@ -521,14 +522,15 @@ def build_monitor_caller(
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
     counting, recording = threading.Lock(), threading.Lock()
+    # Resolved here, not in a call: a monitor swallows what its call raises, so an unknown role must fail now.
+    specs = {name: config.models[role] for name, role in roles.items() if role != "none"}
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:
             if monitor_name in stopped:
                 raise ModelCallsStoppedError
             started_after = counted[monitor_name]
-        role = roles[monitor_name]
-        spec = config.models[role]
+        spec = specs[monitor_name]
         started = time.time()
         try:
             result = provider.generate(
@@ -558,7 +560,7 @@ def build_monitor_caller(
             "batch_id": None,
             "prompt_fp": fingerprint(prompt),
             "output_fp": fingerprint(result.text),
-            "model_role": role,
+            "model_role": roles[monitor_name],
             "credential_kind": "monitor",
             "prompt_tokens": result.prompt_tokens,
             "completion_tokens": result.completion_tokens,

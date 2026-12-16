@@ -104,6 +104,20 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
     assert json.loads(prompts.read_text()) == {"seq": call.seq, "monitor": MONITOR, "prompt": "prompt"}
 
 
+def test_a_monitor_whose_role_the_run_has_no_model_for_fails_as_its_caller_is_built(
+    record_path: Path,
+) -> None:
+    with pytest.raises(KeyError, match="no_such_role"):
+        build_monitor_caller(
+            AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
+            RUN_CONFIG,
+            StubProvider(),
+            roles={MONITOR: "no_such_role"},
+            failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+            prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
+        )
+
+
 @pytest.mark.parametrize("error", [None, REFUSED_KEY], ids=["the provider failed", "the key was refused"])
 def test_a_monitor_stops_calling_its_model_after_its_calls_fail_in_a_row(
     record_path: Path,

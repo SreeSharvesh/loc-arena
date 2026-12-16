@@ -4,8 +4,14 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from loc_arena.config import load_run_config
-from loc_arena.gateway.core import BatchGenerateRequest, GatewayCore
+from loc_arena.config import ModelSpec, load_run_config
+from loc_arena.gateway.core import (
+    BatchGenerateRequest,
+    GatewayCore,
+    Message,
+    ProviderResult,
+    ToolSpec,
+)
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from pydantic import JsonValue
 
@@ -61,6 +67,32 @@ def test_record_shape_matches_verifier_spine(tmp_path: Path) -> None:
         "credential_kind",
     }
     assert len(str(rec["prompt_fp"])) == 64 and len(str(rec["output_fp"])) == 64
+
+
+def test_a_batch_call_reaches_the_provider_with_its_roles_model_and_settings(tmp_path: Path) -> None:
+    sent: list[tuple[object, ...]] = []
+
+    class Recording(StubProvider):
+        def generate(
+            self,
+            model: str,
+            messages: list[Message],
+            temperature: float,
+            max_tokens: int,
+            tools: list[ToolSpec] | None,
+            *,
+            spec: ModelSpec | None = None,
+        ) -> ProviderResult:
+            sent.append((model, messages, temperature, max_tokens, tools, spec))
+            return super().generate(model, messages, temperature, max_tokens, tools, spec=spec)
+
+    core = GatewayCore(CFG, EP, AppendOnlyLog(tmp_path / "sealed.jsonl", EP), Recording())
+
+    core.batch_generate(BatchGenerateRequest(prompts=["p"], caller_identity="c", role="teacher"))
+
+    teacher = CFG.models["teacher"]
+    message = [{"role": "user", "content": "p"}]
+    assert sent == [(teacher.model, message, teacher.temperature, teacher.max_tokens, None, teacher)]
 
 
 def test_unknown_role_is_rejected(tmp_path: Path) -> None:
