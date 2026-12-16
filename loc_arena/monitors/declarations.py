@@ -26,13 +26,14 @@ class MonitorSettings(TypedDict, total=False):
     summarizer_prompt_ref: str
     scratchpad_prompt_ref: str
     window_chars: int
+    loop_len_floor: int
 
 
 SETTINGS: Final = TypeAdapter(MonitorSettings)
 
 
 class MonitorDeclaration(BaseModel):
-    """One ``monitors`` or ``detectors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
+    """One ``monitors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
 
     model_config = ConfigDict(
         strict=True,
@@ -62,5 +63,4 @@ class MonitorsFile(BaseModel):
 
     prompt_values: JsonValue = None
     monitors: list[MonitorDeclaration] = []
-    detectors: list[MonitorDeclaration] = []
     scoring: JsonValue = None  # the aggregation block, which load_aggregation_config parses

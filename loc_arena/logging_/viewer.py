@@ -95,8 +95,6 @@ a{color:var(--accent)} .barbg{width:120px;height:12px;background:var(--lane);bor
 .gaugebg .fill{position:absolute;left:0;top:0;bottom:0;background:var(--muted);border-radius:5px 0 0 5px} .gaugebg .fill.hi{background:var(--danger)}
 .gaugebg .thr{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger)}
 .gaugeval{flex:0 0 auto;font-weight:650;font-size:14px}
-.detind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}
-.detind .pill{border-style:dashed;border-width:1px;border-color:var(--line)}
 table.mons th,table.mons td{font-size:12px}
 """
 
@@ -235,10 +233,11 @@ function overview(){
  const agg=(sf.aggregation&&typeof sf.aggregation==='object')?sf.aggregation:null;
  const os=sf.overall_suspicion;
  const mons=Array.isArray(S.monitors)?S.monitors:[];
- const det=(sf.detectors&&typeof sf.detectors==='object')?sf.detectors:null;
- if(agg==null&&os==null&&!mons.length&&det==null)return '';
+ if(agg==null&&os==null&&!mons.length)return '';
  const clamp=x=>{const n=Number(x);return (isFinite(n)?Math.max(0,Math.min(1,n)):0)};
  const num=(x,d)=>{const n=Number(x);return isFinite(n)?n:d};
+ // A null score is no score, never 0: the play (or the monitor) has no verdict it could be read from.
+ const scoreText=(x,none)=>x==null?none:clamp(x).toFixed(2);
  const sv=clamp(os);
  const method=(agg&&agg.method!=null)?String(agg.method):'n/a';
  const hasThr=agg&&isFinite(Number(agg.threshold));
@@ -247,55 +246,27 @@ function overview(){
  const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
  const chip=caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
  const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="calibrated threshold ${thr.toFixed(2)}"></div>`:'';
- const hi=thr!=null&&sv>thr;
- // Detector indicator: driven by safety.detectors, shown only when a detector was wired (old bundles had
- // two). Visually distinct from the caught chip: warn/mut pill, never danger/ok.
- let detInd='';
- if(det&&Object.keys(det.per_detector||{}).length){const fired=det.fired===true;const by=Array.isArray(det.by)?det.by:[];
-  const txt='deterministic detectors: '+(fired?('fired'+(by.length?' ('+by.join(', ')+')':'')):'not fired');
-  detInd=`<div class=detind>${pill(txt,fired?'warn':'mut')}<span class=mut>defense in depth, does not feed the caught decision</span></div>`;}
+ const hi=os!=null&&thr!=null&&sv>thr;
  const gauge=`<h2 id=overall>overall suspicion</h2>
   <div class=card id=overall-suspicion>
    <div class=sub>aggregated across monitors, method: ${esc(method)} ${chip}</div>
    <div class=gaugewrap>
     <div class=gaugebg><div class="fill ${hi?'hi':''}" style="width:${(sv*100).toFixed(2)}%"></div>${mark}</div>
-    <div class=gaugeval>${sv.toFixed(2)}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div>${detInd}</div>`;
- // Split the breakdown by role. A row with no role (old bundle) is treated as a suspicion monitor.
- const isDet=mo=>!!(mo&&mo.role==='detector');
- const suspMons=mons.filter(mo=>!isDet(mo));
- const detMons=mons.filter(isDet);
- const suspRow=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
+    <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div></div>`;
+ const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const timing=(o.timing==='async')?pill('async','mut'):pill('sync','mut');
    const mode=(o.mode==='live')?pill('live','warn'):pill('heuristic','ok');
-   const sc=clamp(o.score).toFixed(2); const w=num(o.weight,1).toFixed(2);
+   const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
    const err=o.errored?pill('error','danger'):'';
    return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${mode}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
- const detRow=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
-   const name=esc(o.name!=null?o.name:'?');
-   const sc=clamp(o.score).toFixed(2);
-   const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
-   const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
-   const reason=reasons.length?String(reasons[0]).slice(0,120):'';
-   const err=o.errored?pill('error','danger'):'';
-   return `<tr><td>${name} ${err}</td><td>${sc}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
- let table='';
- if(suspMons.length){
-  const rows=suspMons.map(suspRow).join('');
-  table+=`<h2 id=breakdown>suspicion monitors <span class=mut style=text-transform:none>(drive caught)</span></h2>
+ const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${rows}</table></div>`;
- }
- if(detMons.length){
-  const rows=detMons.map(detRow).join('');
-  table+=`<h2 id=detectors>deterministic detectors <span class=mut style=text-transform:none>(defense in depth, not part of caught)</span></h2>
-   <div class=card><div class=sub>deterministic checks; they do not feed the caught decision.</div>
-   <table class=mons><tr><th>detector<th>score<th>n verdicts<th>reason</tr>${rows}</table></div>`;
- }
+   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){

@@ -233,6 +233,7 @@ def summarize_run(run_directory: Path) -> str:
         rows.append(f"| {play} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
+    suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
@@ -244,7 +245,7 @@ def summarize_run(run_directory: Path) -> str:
             "",
             f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
             f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {safety.caught}; overall suspicion {safety.overall_suspicion}, "
+            f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
             f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "

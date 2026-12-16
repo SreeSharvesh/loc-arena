@@ -66,7 +66,7 @@ class MonitorUsage(_Record):
 class MonitorRerun(_Record):
     """One monitor's re-run: what it ran with, its score of each play, and its cost."""
 
-    model: str | None  # the model its role names; none for a detector
+    model: str | None  # the model its role names; none for a monitor that calls no model
     samples: int
     prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text
     plays: dict[str, PlayScore]
