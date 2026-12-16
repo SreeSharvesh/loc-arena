@@ -575,8 +575,10 @@ def _count_eval_call(job: str, principal: str, played: _PlayRecords, counted: Co
 
 def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: str | None) -> GenerateRecord:
     """An off-path call as the loop finder reads it: by its bodies' text, with no fingerprints."""
+    model = call.request.get("model") if isinstance(call.request, dict) else None
     return GenerateRecord(
         seq=seq,
+        requested_model=model if isinstance(model, str) and model else None,
         ts=call.started_at,
         seconds=call.seconds,
         episode_id=episode,

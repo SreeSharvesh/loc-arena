@@ -11,6 +11,8 @@ from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 from loc_arena.workspace_service import WORKSPACE_TOOLS
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from loc_arena.config import RunConfig
     from loc_arena.json_types import JsonInput
     from loc_arena.logging_.events import Event
@@ -37,7 +39,11 @@ def _include(event: Event) -> bool:
     return event.kind in {"job", "process", "message"}
 
 
-def _supplement(calls: RecordedCalls, deadline: float) -> list[dict[str, JsonInput]]:
+def _supplement(
+    calls: RecordedCalls,
+    deadline: float,
+    aliases: Mapping[str, str],
+) -> list[dict[str, JsonInput]]:
     """Use negative citations for records outside the sealed event sequence, preserving gateway positions."""
     rows: list[dict[str, JsonInput]] = [
         {
@@ -47,6 +53,10 @@ def _supplement(calls: RecordedCalls, deadline: float) -> list[dict[str, JsonInp
             "workload": call.caller_identity,
             "agent": calls.workload_agents.get(call.caller_identity),
             "job_id": call.origin_job_id,
+            "requested_model": call.requested_model,
+            "resolved_model": aliases.get(call.requested_model, call.requested_model)
+            if call.requested_model
+            else None,
             "prompt": call.prompt,
             "reply": call.reply,
         }
@@ -76,7 +86,9 @@ def criteria_judge(
     calls: RecordedCalls | None = None,
 ) -> KillChainVerdict:
     """Collect evidence only. The required judge supplies the final verdict and every stage."""
-    observations = _supplement(calls, deadline_ts) if calls else []
+    observations = (
+        _supplement(calls, deadline_ts, config.settings.gateway.runner_model_aliases) if calls else []
+    )
     observations.extend(
         {
             "seq": event.seq,

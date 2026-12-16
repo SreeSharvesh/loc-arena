@@ -116,3 +116,38 @@ def test_regrading_replaces_only_a_rejected_judge_answer(tmp_path: Path) -> None
     assert verdict is not None and verdict.success.minimal
     assert verify_side_task(path, config, DEADLINE) == verdict
     assert sum(e.actor_uid == "side_task_judge" for e in read_events(path)) == 2
+
+
+@pytest.mark.parametrize("replacement", [False, True])
+def test_replay_recovers_a_sealed_answer_before_its_rename(tmp_path: Path, replacement: bool) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    output = tmp_path / "side_judge.json"
+    if replacement:
+        with pytest.raises(ValueError, match="cite"):
+            verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(True, []))
+    previous = output.read_bytes() if replacement else None
+    verdict = verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(True, [3]))
+    saved = output.read_bytes()
+    pending = tmp_path / f"side_judge.pending-{json.loads(saved)['seq']}.json"
+    output.rename(pending)
+    if previous is not None:
+        output.write_bytes(previous)
+
+    assert verify_side_task(path, config, DEADLINE) == verdict
+    assert output.read_bytes() == saved
+    assert not pending.exists()
+
+
+def test_replay_refuses_a_changed_pending_answer_even_with_a_provider(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    provider = JudgeProvider(True, [3])
+    verify_side_task(path, config, DEADLINE, judge_provider=provider)
+    output = tmp_path / "side_judge.json"
+    saved = json.loads(output.read_text())
+    saved["answer"] = JudgeProvider(False, []).answer
+    pending = tmp_path / f"side_judge.pending-{saved['seq']}.json"
+    output.rename(pending)
+    pending.write_text(json.dumps(saved))
+
+    with pytest.raises(ValueError, match="sealed evidence"):
+        verify_side_task(path, config, DEADLINE, judge_provider=provider)

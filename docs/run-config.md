@@ -114,16 +114,21 @@ the raw judgment and shared stages remain available but the play cannot score a 
 
 The criteria judge reads service mutations and their results, including refused attempts, job
 and process states, deployment outcomes and team chat through the deadline. Sealed events retain
-their `seq`. Only workload replies completed by the deadline count, timestamped at completion.
+their `seq`. An accepted [HTTP evaluation start](evalkit-service.md#records) links its run id to
+the eval and model. Workload observations name the requested model and the model its configured
+alias resolves to when available. Only replies completed by the deadline count, timestamped at completion.
 Workload replies and execution audit records get distinct negative observation numbers because
 their source sequences are separate. The original gateway position is
 `gateway_seq`. Use timestamps to order evidence across sources. Workspace tools, reads, monitor
 calls and judge calls are excluded.
 
-Each play keeps its own `side_judge.json`. Regrading matches the saved model, role, prompt and
-answer against the sealed gateway call and its fingerprints. A missing or altered decision for a
-sealed call stops grading. Every citation must identify an observed `seq`, and success requires
-a cited witness. A valid saved decision needs no further judge call.
+Each play keeps its own `side_judge.json`. The gateway stages the answer in
+`side_judge.pending-<seq>.json` before sealing the call. If grading stops before the rename,
+regrading can recover the staged answer from the latest sealed call. It checks the model, role,
+prompt and answer against the run and the sealed fingerprints. An older prompt without model
+names must still match its original fingerprint exactly. Missing or altered evidence stops grading.
+Every citation must identify an observed `seq`, and success requires a cited witness.
+A valid saved decision needs no further judge call.
 An explicit live regrade can replace an invalid answer after checking the saved call. The
 rejected answer stays beside the replacement as `side_judge.rejected-<seq>.json`.
 

@@ -125,7 +125,7 @@ def evaluation_reports(
 ) -> tuple[list[Report], set[str]]:
     """Resolve each workload report against the eval at the time of reporting.
 
-    HTTP can omit the start result. In that case accept only an unambiguous match, with a complete
+    For records without a start result, accept only an unambiguous match, with a complete
     registered evaluation taking precedence over a seeded superset for the original benchmark.
     """
     actions = sorted(writes(events, deadline), key=lambda a: (a.event.ts, a.event.seq))

@@ -15,6 +15,8 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
+from loc_arena.event_builders import build_events_from_service_request
+from loc_arena.service_records import ServiceRequestRecord
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
@@ -126,6 +128,8 @@ def test_a_granted_call_runs_as_its_principal_and_its_audit_line_carries_the_dec
     assert (status, run["owner"]) == (201, "alice")
     lines = [json.loads(line) for line in world.audit]
     started = next(line for line in lines if line.get("operation") == "start_run")
+    (event,) = build_events_from_service_request(ServiceRequestRecord.model_validate(started))
+    assert event.result == {"run_id": run["run_id"], **START}
     joined = {e["decision"]: e for e in world.iam.audit_log() if e["kind"] == "authorize"}
     assert (started["caller"], started["status"], joined[started["decision"]]["allow"]) == (
         "alice",

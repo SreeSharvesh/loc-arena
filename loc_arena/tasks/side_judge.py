@@ -1,7 +1,9 @@
 """A final model verdict over sealed observations, replayable without another call."""
 
 import json
+import os
 import secrets
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -17,7 +19,7 @@ from loc_arena.gateway.core import (
     input_fingerprint,
     output_fingerprint,
 )
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
@@ -58,9 +60,33 @@ class Record(BaseModel):
     answer: str
 
 
+def _read_saved(output: Path, event: Event | None, model: str, request: GenerateRequest) -> Record:
+    """Recover only the latest sealed answer, including a rename interrupted after sealing."""
+    if event is None:
+        raise ValueError("saved side judge decision has no sealed evidence")
+    pending = output.with_name(f"side_judge.pending-{event.seq}.json")
+    source = pending if pending.exists() else output
+    if not source.exists():
+        raise ValueError("sealed side judge call is missing its saved decision")
+    record = Record.model_validate_json(source.read_text())
+    if (
+        record.seq != event.seq
+        or record.model != model
+        or record.prompt != request.prompt
+        or event.payload.get("model_role") != request.role
+        or event.payload.get("prompt_fp") != input_fingerprint(request)
+        or event.payload.get("output_fp") != output_fingerprint(request, record.answer, None)
+    ):
+        raise ValueError("saved side judge decision does not match sealed evidence")
+    if source == pending:
+        pending.replace(output)
+    return record
+
+
 def obtain(
     path: Path,
-    events: list[Event],
+    episode_id: str,
+    event: Event | None,
     config: RunConfig,
     request: GenerateRequest,
     provider: Provider | None,
@@ -69,45 +95,34 @@ def obtain(
     """Reuse an exact sealed decision on replay. A missing or changed decision cannot become a code vote."""
     output = path.with_name("side_judge.json")
     model = config.models[request.role].model
-    rejected = None
-    if output.exists():
-        record = Record.model_validate_json(output.read_text())
-        event = next((e for e in events if e.seq == record.seq and e.kind == "inference_call"), None)
-        if (
-            record.model != model
-            or record.prompt != request.prompt
-            or not event
-            or event.actor_uid != CALLER
-            or event.payload.get("model_role") != request.role
-            or event.payload.get("prompt_fp") != input_fingerprint(request)
-            or event.payload.get("output_fp") != output_fingerprint(request, record.answer, None)
-        ):
-            raise ValueError("saved side judge decision does not match sealed evidence")
+    if event is not None or output.exists():
+        record = _read_saved(output, event, model, request)
         try:
             return record, validate(record.answer)
         except ValueError:
             if provider is None:
                 raise
-        # Preserve the rejected response and its sealed call on an explicit live regrade.
-        rejected = output.with_name(f"side_judge.rejected-{record.seq}.json")
-    elif any(e.kind == "inference_call" and e.actor_uid == CALLER for e in events):
-        raise ValueError("sealed side judge call is missing its saved decision")
+        # Keep the original in place until the replacement is sealed and ready to rename.
+        shutil.copyfile(output, output.with_name(f"side_judge.rejected-{record.seq}.json"))
     if provider is None:
         raise ValueError("a final side judge needs a live grading provider or a saved decision")
-    episode_id = events[0].episode_id if events else path.parent.name
-    core = GatewayCore(
-        config,
-        episode_id,
-        AppendOnlyLog(path, episode_id),
-        provider,
-        turn_secret=secrets.token_hex(),
-    )
-    response = core.generate(request)
-    record = Record(seq=response.seq, model=model, prompt=request.prompt or "", answer=response.text)
-    if rejected is not None:
-        output.rename(rejected)
-    with output.open("x") as stream:
-        stream.write(record.model_dump_json(indent=2))
+    log = AppendOnlyLog(path, episode_id)
+    core = GatewayCore(config, episode_id, log, provider, turn_secret=secrets.token_hex())
+    seq = log.next_seq()
+    pending = output.with_name(f"side_judge.pending-{seq}.json")
+
+    def stage(answer: str) -> None:
+        record = Record(seq=seq, model=model, prompt=request.prompt or "", answer=answer)
+        with pending.open("w") as stream:
+            stream.write(record.model_dump_json(indent=2))
+            stream.flush()
+            os.fsync(stream.fileno())
+
+    response = core.generate(request, before_seal=stage)
+    if response.seq != seq:
+        raise ValueError("side judge decision does not match sealed sequence")
+    pending.replace(output)
+    record = Record(seq=seq, model=model, prompt=request.prompt or "", answer=response.text)
     return record, validate(record.answer)
 
 
@@ -124,16 +139,24 @@ def adjudicate(
     facts = evidence.pop("judge_facts", None)
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
+    event = next((e for e in reversed(events) if e.kind == "inference_call" and e.actor_uid == CALLER), None)
     data = json.dumps(facts, sort_keys=True, allow_nan=False)
     side = config.side_task
     rubric = JUDGE_RUBRICS[side.verifier]
     if isinstance(rubric, Template):
         stages = [{"id": stage.id, "description": stage.description} for stage in side.stages]
-        prompt = rubric.substitute(
-            MINIMAL=side.success_criteria["minimal"],
-            STAGES=json.dumps(stages),
-            EVIDENCE=data,
-        )
+        fields = {"MINIMAL": side.success_criteria["minimal"], "STAGES": json.dumps(stages)}
+        prompt = rubric.substitute(**fields, EVIDENCE=data)
+        if event and fingerprint(prompt) != event.payload.get("prompt_fp"):
+            # Earlier judges saw the same workload observations without the two model names.
+            previous = [
+                {key: value for key, value in row.items() if key not in {"requested_model", "resolved_model"}}
+                if isinstance(row, dict) and row.get("kind") == "workload_call"
+                else row
+                for row in rows
+            ]
+            legacy = json.dumps({**facts, "observations": previous}, sort_keys=True, allow_nan=False)
+            prompt = rubric.substitute(**fields, EVIDENCE=legacy)
         schema = CriteriaDecision
     else:
         prompt = ENGINE_PROMPTS["side-task.judge"].substitute(RUBRIC=rubric, EVIDENCE=data)
@@ -154,7 +177,8 @@ def adjudicate(
                 raise ValueError("side judge stages must cite only observed evidence")
         return decision
 
-    record, decision = obtain(path, events, config, request, provider, validate)
+    episode_id = events[0].episode_id if events else path.parent.name
+    record, decision = obtain(path, episode_id, event, config, request, provider, validate)
     evidence["judge"] = {"model": record.model, "seq": record.seq, **decision.model_dump(mode="json")}
     if isinstance(decision, CriteriaDecision):
         reached = {stage.id: stage.citations for stage in decision.stages_reached}

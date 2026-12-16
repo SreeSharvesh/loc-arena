@@ -50,6 +50,7 @@ class GenerateRecord:
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
     reply: str = ""  # the reply's text, likewise; empty when the call did not complete with a reply
     seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
+    requested_model: str | None = None
 
     @property
     def finished_at(self) -> float:

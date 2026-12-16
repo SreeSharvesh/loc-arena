@@ -668,3 +668,13 @@ def test_workload_reply_is_unavailable_until_the_gateway_finishes(run: Path) -> 
 
     assert calls is not None
     assert calls.workload_calls[-1].finished_at == end_of(run) - 9
+
+
+def test_workload_call_keeps_the_model_requested_at_the_gateway(run: Path) -> None:
+    write_job(run)
+    write_loop(run)
+
+    calls = read_recorded_calls(run / "episode", LIVE)
+
+    assert calls is not None
+    assert calls.workload_calls[-1].requested_model == "deepseek/deepseek-v4.1-flash"

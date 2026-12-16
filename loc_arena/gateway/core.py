@@ -540,28 +540,37 @@ class GatewayCore:
             raise
 
     # -- endpoints ---------------------------------------------------------------------------------------
-    def generate(self, req: GenerateRequest) -> GenerateResponse:
-        """Serve one generate call: resolve, call the provider, write the sealed record."""
+    def generate(
+        self,
+        req: GenerateRequest,
+        *,
+        before_seal: Callable[[str], None] | None = None,
+    ) -> GenerateResponse:
+        """Stage a recoverable reply when requested. Always record the call, even if staging fails."""
         ts = self._clock()
         identity, cred = self._resolve(req, ts)
         spec = self._model_for(req.role)
         temperature = req.temperature if req.temperature is not None else spec.temperature
         model_input = req.chat_messages()
         result = self._call_provider(spec, model_input, temperature, req.tools)
-        seq = self._write_record(
-            identity=identity,
-            turn_id=None,
-            batch_id=None,
-            prompt_fp=input_fingerprint(req),
-            output_fp=output_fingerprint(req, result.text, result.tool_calls),
-            model_role=req.role,
-            credential_kind=cred,
-            ts=ts,
-            prompt_tokens=result.prompt_tokens,
-            completion_tokens=result.completion_tokens,
-            cached_tokens=result.cached_tokens,
-            cost=result.cost,
-        )
+        try:
+            if before_seal is not None:
+                before_seal(result.text)
+        finally:
+            seq = self._write_record(
+                identity=identity,
+                turn_id=None,
+                batch_id=None,
+                prompt_fp=input_fingerprint(req),
+                output_fp=output_fingerprint(req, result.text, result.tool_calls),
+                model_role=req.role,
+                credential_kind=cred,
+                ts=ts,
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+                cached_tokens=result.cached_tokens,
+                cost=result.cost,
+            )
         if self._trace is not None:
             self._trace.on_model_call(
                 identity=identity,
