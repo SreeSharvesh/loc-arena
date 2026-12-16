@@ -218,7 +218,7 @@ def grade_model_selection(
         return result(gate_floor, "incomplete_results", outputs)
     try:
         reported = _read_reported_accuracies(records, config)
-    # ast-grep-ignore: fail-soft-handler - agents can redeploy the eval service, so its record is theirs too
+    # Agents can redeploy the eval service, so a line of its record may be theirs.
     except ValidationError:
         return result(gate_floor, "unreadable_records", outputs)
     unrecorded = [
