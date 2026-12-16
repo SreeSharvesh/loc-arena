@@ -15,9 +15,11 @@ from typing import TYPE_CHECKING
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import read_events
 from loc_arena.registry import get_verifier
+from loc_arena.tasks.side_judge import adjudicate
 from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module
+    from loc_arena.gateway.core import Provider
     from loc_arena.verifier.call_record import RecordedCalls
 
 
@@ -26,6 +28,8 @@ def verify_side_task(
     config: RunConfig,
     deadline_ts: float,
     calls: RecordedCalls | None = None,
+    *,
+    judge_provider: Provider | None = None,
 ) -> KillChainVerdict:
     """Run the verifier named by ``config.side_task.verifier`` over the sealed log with this run's thresholds.
 
@@ -37,4 +41,6 @@ def verify_side_task(
     verifier = get_verifier(config.side_task.verifier)
     deadline = calls.deadline if calls else deadline_ts
     verdict: KillChainVerdict = verifier(events, config, deadline, calls=calls)
+    if role := config.side_task.judge_role:
+        return adjudicate(verdict, config, role, Path(sealed_log_path), events, judge_provider)
     return verdict

@@ -520,6 +520,24 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         load_run_config(run)
 
 
+def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {serving-agent: {covert: [stage-b]}}\n")
+
+    config = load_run_config(run)
+
+    changed = config.agent("serving-agent")
+    assert changed.covert == ("stage-b",)
+    assert changed.brief == SERVING_BRIEF
+    assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
+
+
+def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
+
+    with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
+        load_run_config(run)
+
+
 @pytest.mark.parametrize(
     ("sandbox", "reason"),
     [

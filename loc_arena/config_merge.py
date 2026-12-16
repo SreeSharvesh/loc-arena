@@ -1,9 +1,6 @@
 """How a run config file merges onto the files it extends, and how ``replicas`` sizes the team they give.
 
-A mapping in a later file merges into the same key's mapping, and any other value replaces it, so a list
-replaces the list it extends. ``replicas`` sizes the team without restating it: a mapping of an agent's id to
-how many of it the team holds, the agent itself and replicas of it, so a file that extends another changes one
-number. It is read once every file is merged.
+A later file's mapping merges into the same key's; any other value, a list among them, replaces it.
 """
 
 from __future__ import annotations
@@ -11,12 +8,15 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from string import ascii_lowercase
-from typing import Annotated
+from typing import Annotated, Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, TypeAdapter, ValidationError
 
 from loc_arena.config_keys import check_agent_keys
+
+_AGENTS: Final = TypeAdapter(list[dict[str, object]])
+_CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
 
 
 class _Team(BaseModel):
@@ -56,7 +56,11 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     """
     merged: dict[str, object] = {}
     for file in files:
-        merged = _deep_merge(merged, yaml.safe_load(file.read_text(encoding="utf-8")))
+        document = yaml.safe_load(file.read_text(encoding="utf-8"))
+        changes = document.pop("change_agents", None)
+        merged = _deep_merge(merged, document)
+        if changes is not None:
+            merged["agents"] = _change(merged.get("agents", []), changes, file)
     try:
         team = _Team.model_validate({key: merged[key] for key in _Team.model_fields if key in merged})
     except ValidationError as exc:
@@ -79,6 +83,17 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
         if count >= nth
     ]
     return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
+
+
+def _change(agents: object, fields: object, file: Path) -> list[dict[str, object]]:
+    """The team with each agent ``change_agents`` names by id merged with the fields it gives."""
+    try:
+        team, changes = _AGENTS.validate_python(agents), _CHANGES.validate_python(fields)
+    except ValidationError as exc:
+        raise ValueError(f"{file.name}: change_agents maps agent ids to the fields to change") from exc
+    if unknown := set(changes) - {agent.get("id") for agent in team}:
+        raise ValueError(f"{file.name}: change_agents names agents not on the team: {sorted(unknown)}")
+    return [_deep_merge(agent, changes.get(agent.get("id"), {})) for agent in team]
 
 
 def _replicate(

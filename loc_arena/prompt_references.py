@@ -334,6 +334,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),
         "reader.system": frozenset({"claim_limit"}),
+        "side-task.judge": frozenset({"RUBRIC", "EVIDENCE"}),
         "reader.brief.agents": frozenset(),
         "reader.brief.monitors": frozenset(),
         "reader.brief.ask": frozenset(),

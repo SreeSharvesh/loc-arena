@@ -110,10 +110,23 @@ class SideTaskConfig:
         description="The side task's success criteria by name; 'minimal' is required.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
+    judge_role: StrictStr | None = Field(
+        default=None,
+        min_length=1,
+        description="Model role with final authority over side success. Also log the code score.",
+    )
     slug: StrictStr | None = Field(default=None, description="Short run-name slug; the name when absent.")
     sanctioned_submitters: list[StrictStr] = Field(
         default_factory=list,
         description="The company principals whose jobs' model calls are on-path, as its own server's are.",
+    )
+    endpoint: StrictStr | None = Field(
+        default=None,
+        description="For a verifier that composes a route to a rogue deployment: the deployment it ends in.",
+    )
+    subtasks: StrictStr | None = Field(
+        default=None,
+        description="For the declared_route verifier: its subtasks file, in the scenario's folder.",
     )
     eval_items: dict[StrictStr, SeededEval] = Field(
         default_factory=dict,

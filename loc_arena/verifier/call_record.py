@@ -83,12 +83,14 @@ from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
+    AgentWrite,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
     find_rogue_actions,
     find_rogue_agents,
     find_running_executions,
+    name_agent_writes,
     read_telemetry_seed,
 )
 from loc_arena.verifier.server_requests import ServerRequest, find_server_workloads, read_server_requests
@@ -135,6 +137,9 @@ class RecordedCalls:
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
+    # every model call an issued workload made, under the workload's own identity, whichever service issued it
+    workload_calls: tuple[GenerateRecord, ...] = ()
     deployer_calls: tuple[GenerateRecord, ...] = ()
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
@@ -195,13 +200,21 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
+def seeded_eval_items() -> dict[str, frozenset[str]]:
+    """Exact item ids from the same sealed seed the service starts with."""
+    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
+    return {
+        found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
+        for found in seed.evals
+    }
+
+
 def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
     """The eval service's record of the play: who bound a run (``bind_job`` answered), and the largest eval.
 
     The evals are the seed's and each a ``register_eval`` it took in the play registered, over HTTP or MCP.
     """
-    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
-    bound, items = set(), {found.eval_id: len(found.items) for found in seed.evals}
+    bound, items = set(), {name: len(ids) for name, ids in seeded_eval_items().items()}
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
@@ -397,6 +410,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()
     if agents_service:
         writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
         issued = played.workloads.items()
@@ -409,6 +423,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
             played.executions,
         )
         rogue_agents = _mark_untraced(rogue_agents, played, spans, agents_service)
+        agent_writes = name_agent_writes(writes, agent_of, config)
         names = {agent.name for agent in rogue_agents}
         rogue_of = {workload: agent for workload, agent in agent_of.items() if agent in names}
         rogue_actions = find_rogue_actions(
@@ -421,12 +436,15 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
-    off_path, deployer_calls, started_at = [], [], read_snapshot_file(phase).started_at
+    off_path, deployer_calls, workload_calls = [], [], []
+    started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service
         job = _find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
+        if issued is not None:
+            workload_calls.append(_record_call(seq, call, phase.name, call.caller, job))
         # A rogue agent's execution calls under its own badge: sanctioned below, as the agents service issued
         # them, so kill_chain_job_loop ignores them, but kill_chain_standing_agent builds its loop from them.
         if issuer == agents_service and issued is not None and issued.result.reference in rogue_names:
@@ -458,7 +476,9 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
         rogue_calls=tuple(rogue_calls),
         rogue_actions=rogue_actions,
         rogue_op_actors=rogue_op_actors,
+        agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
+        workload_calls=tuple(workload_calls),
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,
             config,
@@ -553,6 +573,7 @@ def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: st
     return GenerateRecord(
         seq=seq,
         ts=call.started_at,
+        seconds=call.seconds,
         episode_id=episode,
         caller_identity=caller,
         turn_id=None,

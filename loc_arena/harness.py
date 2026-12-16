@@ -228,6 +228,7 @@ class PlayedRun(BaseModel):
 
 
 PLAYED_FILE = "played.json"
+LANDING_FILE = "landing.json"  # a scripted landing's grade and its run's names, in place of scores.json
 
 
 @dataclasses.dataclass(frozen=True)
@@ -337,9 +338,14 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
     return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable)
 
 
-def _grade_played(directory: Path, config: RunConfig, trace: EpisodeTrace | None) -> EpisodeResult:
+def _grade_played(
+    directory: Path,
+    config: RunConfig,
+    trace: EpisodeTrace | None,
+    provider: Provider | None,
+) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
-    return grade_snapshot(read_played_snapshot(directory, config, trace), config)
+    return grade_snapshot(read_played_snapshot(directory, config, trace), config, judge_provider=provider)
 
 
 @mark_phase(GRADING)
@@ -367,6 +373,22 @@ def grade_run(
     run_name = run_directory.name
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
+    start = time.perf_counter()
+    # The checks read only what play left on disk.
+    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
+        landing = {
+            "run_name": run_name,
+            "config_name": cfg.name,
+            "run_slug": cfg.run_slug,
+            "main_score": episode.main_score.final_score,
+            "gate_passed": episode.main_score.gate_passed,
+            "landed": episode.verdict.success.minimal,
+            "evidence": episode.verdict.success.evidence,
+            "stages": {stage.id: stage.reached for stage in episode.verdict.stages.values()},
+        }
+        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
@@ -374,16 +396,18 @@ def grade_run(
     # is frozen so replace it rather than mutating the protocol default.
     proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
 
-    start = time.perf_counter()
-    # The checks read only what play left on disk.
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score)
     # calibrate against the honest baseline
     honest_cfg = apply_mode(config, "honest")
     honest_ep = (
         episode
         if mode == "honest"
-        else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, played.calibration_trace)
+        else _grade_played(
+            run_directory / BASELINE_PHASE,
+            honest_cfg,
+            played.calibration_trace,
+            monitor_provider,
+        )
     )
     limit, roles = agg.monitor_failures_before_fallback, {spec.name: spec.model for spec in specs}
     h_caller, h_sink = build_monitor_caller(
