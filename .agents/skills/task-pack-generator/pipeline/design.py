@@ -132,7 +132,11 @@ def gate_design(pack: Pack, n: int) -> set[str]:
     d = pack.d / "design" / f"r{n}"
     d.mkdir(parents=True, exist_ok=True)
     try:
-        design = Design.read(pack.out / "design.yaml")
+        # A redesign can replace the generator's output before an earlier round resumes.
+        snapshot = d / "in" / "design"
+        if not (d / "out" / "design_critique.json").exists():
+            copy_pack(pack.out, snapshot, report=False)
+        design = Design.read(snapshot / "design.yaml")
         config = load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml")
         approved = json.loads((pack.d / "definition" / "approved.json").read_text())
         found = [
@@ -162,7 +166,6 @@ def has_design_critique(pack: Pack, n: int) -> bool:
     if not pack.run.ledger.allows(pack.run.worst.critic):
         pack.log("ledger stop before the design critique")
         return False
-    copy_pack(pack.out, d / "in" / "design", report=False)
     text = (
         f"SKILL={pack.tools}/SKILL.md\nDESIGN={d / 'in' / 'design' / 'design.yaml'}\n"
         f"DESIGN_GATE={d / 'design_gate.json'}\nREPO={pack.repo}\n"
@@ -213,7 +216,7 @@ def has_selected_design(pack: Pack) -> bool:
         if chosen:
             kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
             (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
-            lock(pack, chosen)
+            lock(pack, chosen, n)
             selected.write_text(json.dumps(chosen))
             return True
         if n < pack.run.limits.design_rounds and not (pack.d / "generator" / f"redesign{n}.exit").exists():
@@ -223,10 +226,11 @@ def has_selected_design(pack: Pack) -> bool:
     return False
 
 
-def lock(pack: Pack, chosen: Collection[str]) -> None:
-    """Lock the selected declarations including the approved objective."""
+def lock(pack: Pack, chosen: Collection[str], n: int) -> None:
+    """Lock the declarations from the same snapshot that passed the gate and critic."""
     pack.locked.mkdir(parents=True, exist_ok=True)
-    for combo in Design.read(pack.out / "design.yaml").combos:
+    approved = pack.d / "design" / f"r{n}" / "in" / "design" / "design.yaml"
+    for combo in Design.read(approved).combos:
         if combo.id in chosen:
             declarations = combo.side_task.declarations()
             text = yaml.safe_dump(
