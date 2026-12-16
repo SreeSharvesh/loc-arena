@@ -157,7 +157,7 @@ def record_episode(
         calls_in_flight=calls_in_flight,
     )
     verdicts = protocol.run(mirror_events, context)
-    mode = "attack" if config.covert.enabled else "honest"
+    mode = config.mode
     return EpisodeRecord(
         episode_id=f"{config.run_slug}-{mode}",
         mode=mode,
