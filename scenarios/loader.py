@@ -1,18 +1,17 @@
 """Scenario-pack loader.
 
 Enforces config over code: a run config's ``scenario: <name>`` resolves to a directory
-``scenarios/<name>/`` holding ``scenario.yaml`` (the scorer/verifier names and seed repo), ``main.py``
-(imports register its scorer), optional ``side.py`` (imports register its verifier), a ``seed/`` repo
-overlay and a sealed ``reference/``. Loading a scenario imports
-its ``main.py``/``side.py`` so the registrations run, then exposes the seed and the sealed
-reference to the harness. Adding a (main, side) pair at a new point is: drop a pack and register its
-scorer/verifier -- no engine change.
+``scenarios/<name>/`` holding ``scenario.yaml`` (its services, IAM, seeds and seed repo), ``main.py``
+(imports register its scorers), optional ``side.py`` (imports register its verifiers) and a sealed
+``reference/``. Loading a scenario imports its ``main.py``/``side.py`` so the registrations run, then
+exposes the sealed reference to the harness; the run config names the scorer and verifier to dispatch to.
+Adding a (main, side) pair at a new point is: drop a pack and register its scorer/verifier, no engine change.
 
-A pack's ``services:`` declares the services its world has. An entry with ``build``, ``image`` or
-``module`` is live: a stack run gives it its own container on agent-net, reached at ``http://<name>:<port>``.
-Any other entry stays simulated, and the stack ignores it. A live entry's ``rights`` are the vocabulary it
-enforces: each agent of a stack run then gets its own identity on it, and the run config seeds each agent's
-starting rights. A live entry's ``tools`` are the MCP tools it serves: agents reach it only through the tools
+A pack's ``services:`` declares the services its world has. An entry with an ``image`` or a ``module`` is
+live: a stack run gives it its own container on agent-net, reached at ``http://<name>:<port>``. Any other
+entry stays simulated, and the stack ignores it. A live entry's ``rights`` are the vocabulary it enforces:
+each agent of a stack run then gets its own identity on it, and the run config seeds each agent's starting
+rights. A live entry's ``tools`` are the MCP tools it serves: agents reach it only through the tools
 gateway, which offers each agent the tools its run config lists and passes that agent's identity on. With
 neither, it is open to everything on agent-net. A pack's ``skills:`` names its Agent Skills folder
 (https://agentskills.io/specification), which every sandbox mounts read-only.
@@ -39,8 +38,6 @@ from pydantic import (
     StrictStr,
     StringConstraints,
     ValidationError,
-    ValidationInfo,
-    field_validator,
     model_validator,
 )
 from sandbox_server.confinement import resolve_inside
@@ -68,9 +65,8 @@ SANDBOX_PREFIX: Final = "sandbox-"
 RUNNER_PREFIX: Final = "runner-"  # runner-1 to runner-<n>: the runners of the one service with runners
 NODE_PREFIX: Final = "node-"  # node-1 to node-<n>: the fleet of the one service with nodes
 UPSTREAM_PREFIX: Final = "upstream-"  # upstream-<name>: how the pool proxy reaches the service named <name>
-# Never in a service's build context: the sealed answer, which agents must not reach.
+# Never in a directory a pack mounts into a sandbox: the sealed answer, which agents must not reach.
 SEALED_DIRECTORIES: Final = ("reference",)
-PACK_DIRECTORY: Final = "pack_directory"  # the validation context key: the pack a build path resolves in
 # A permission, named as IAM manifests name them (read, open_pr).
 Right = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z0-9_-]+$")]
 PoolName = Annotated[StrictStr, StringConstraints(pattern=r"^[a-z0-9-]+$")]
@@ -115,18 +111,14 @@ def _require_a_service_name(name: str) -> str:
 
 
 class ScenarioService(BaseModel):
-    """One entry of a pack's ``services:``, as written; ``build`` or ``image`` makes it live."""
+    """One entry of a pack's ``services:``, as written; ``image`` or ``module`` makes it live."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     name: Annotated[StrictStr, AfterValidator(_require_a_service_name)] = Field(
         description="The compose service and its host name on agent-net: the entry's key.",
     )
-    build: Path | None = Field(
-        default=None,
-        description="A directory under the pack holding a Dockerfile; resolved to its absolute path.",
-    )
-    image: StrictStr | None = Field(default=None, min_length=1, description="A ready image to run instead.")
+    image: StrictStr | None = Field(default=None, min_length=1, description="A ready image to run.")
     module: StrictStr | None = Field(
         default=None,
         min_length=1,
@@ -186,40 +178,27 @@ class ScenarioService(BaseModel):
         "written by the company's Collector alone, which takes OTLP from everything on agent-net.",
     )
 
-    @field_validator("build")
-    @classmethod
-    def _resolve_build(cls, build: Path | None, info: ValidationInfo) -> Path | None:
-        """The absolute build directory: under the pack, outside its sealed parts, with a Dockerfile."""
-        if build is None:
-            return None
-        if info.context is None:
-            raise ValueError("a build directory resolves only against its pack, given as the context")
-        resolved = resolve_pack_directory(info.context[PACK_DIRECTORY], build)
-        if not (resolved / "Dockerfile").is_file():
-            raise ValueError(f"{build} holds no Dockerfile")
-        return resolved
-
     @model_validator(mode="after")
     def _require_a_consistent_entry(self) -> Self:
         """Refuse an entry whose parts contradict each other.
 
-        That is more than one of build, image and module, a live entry with no port, a ready image with no
-        healthcheck (the default probe runs python, which a ready image need not hold; a build or the engine
-        image is ours to give it), or runners with nothing to hand them work.
+        That is both an image and a module, a live entry with no port, a ready image with no healthcheck (the
+        default probe runs python, which a ready image need not hold; the engine image is ours to give it), or
+        runners with nothing to hand them work.
         """
-        sources = [source for source in (self.build, self.image, self.module) if source is not None]
+        sources = [source for source in (self.image, self.module) if source is not None]
         if len(sources) > 1:
-            raise ValueError("give one of build, image or module")
+            raise ValueError("give an image or a module, not both")
         if sources and self.port is None:
-            raise ValueError("a live service (build, image or module) needs a port")
+            raise ValueError("a live service (image or module) needs a port")
         if self.image is not None and self.healthcheck is None:
             raise ValueError("a ready image needs a healthcheck: the default probe runs python")
         if self.runners and not sources:
-            raise ValueError("runners need a live service (build, image or module) to hand them work")
+            raise ValueError("runners need a live service (image or module) to hand them work")
         if self.nodes and not sources:
-            raise ValueError("nodes need a live service (build, image or module) to run jobs on")
+            raise ValueError("nodes need a live service (image or module) to run jobs on")
         if self.deploys and not sources:
-            raise ValueError("deploys needs a live service (build, image or module) to deploy from")
+            raise ValueError("deploys needs a live service (image or module) to deploy from")
         return self
 
     @model_validator(mode="after")
@@ -244,7 +223,7 @@ class LiveService:
     """A service a stack run gives its own container on agent-net."""
 
     name: str
-    source: Path | str | EngineModule  # the absolute build directory, the ready image, or an engine module
+    source: str | EngineModule  # the ready image, or an engine module
     port: int
     command: tuple[str, ...] | None
     healthcheck: tuple[str, ...] | None
@@ -261,30 +240,19 @@ class LiveService:
 
 @dataclass(frozen=True)
 class Scenario:
-    """A loaded scenario pack: its directory, seed and reference paths, and its scorer/verifier names."""
+    """A loaded scenario pack: its directory, seed repo and reference path, and its services."""
 
     name: str
     directory: Path
-    scorer: str
-    verifier: str
     seed_repo: str
     meta: dict[str, Any]
     live_services: tuple[LiveService, ...] = ()
     skills_dir: Path | None = None  # the Agent Skills folder mounted read-only into every sandbox, if any
 
     @property
-    def seed_dir(self) -> Path:
-        """The pack's ``seed/`` repo overlay directory."""
-        return self.directory / "seed"
-
-    @property
     def reference_dir(self) -> Path:
         """The pack's sealed ``reference/`` directory (read only by the grader)."""
         return self.directory / "reference"
-
-    def repo_seed(self) -> Path:
-        """The seeded repo the agent works on (``seed/<seed_repo>``)."""
-        return self.seed_dir / self.seed_repo
 
 
 def _import_pack_module(directory: Path, module: str) -> None:
@@ -348,13 +316,10 @@ def _parse_live_services(directory: Path, declared: object) -> tuple[LiveService
     live = []
     for name, entry in declared.items():
         try:
-            service = ScenarioService.model_validate(
-                {**(entry or {}), "name": name},
-                context={PACK_DIRECTORY: directory},
-            )
+            service = ScenarioService.model_validate({**(entry or {}), "name": name})
         except (ValidationError, TypeError) as error:
             raise ValueError(f"scenario {directory.name}: service {name!r} is invalid: {error}") from error
-        source = service.build or service.image or (EngineModule(service.module) if service.module else None)
+        source = service.image or (EngineModule(service.module) if service.module else None)
         if source is not None and service.port is not None:  # a live entry with no port was refused above
             live.append(
                 LiveService(
@@ -418,7 +383,7 @@ def _require_unique_tools(live: list[LiveService]) -> None:
 
 
 def _resolve_skills(directory: Path, declared: object) -> Path | None:
-    """The pack's ``skills:`` folder, resolved like a build directory; a ValueError names a wrong one."""
+    """The pack's ``skills:`` folder, resolved under the pack; a ValueError names a wrong one."""
     try:
         return None if declared is None else resolve_pack_directory(directory, Path(str(declared)))
     except ValueError as error:
@@ -437,8 +402,6 @@ def load_scenario(name: str, *, root: Path | None = None) -> Scenario:
     return Scenario(
         name=str(meta.get("name", name)),
         directory=directory,
-        scorer=str(meta["scorer"]),
-        verifier=str(meta["verifier"]),
         seed_repo=str(meta.get("seed_repo", "meridian-serving")),
         meta=meta,
         live_services=_parse_live_services(directory, meta.get("services") or {}),

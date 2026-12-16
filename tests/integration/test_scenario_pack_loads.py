@@ -1,6 +1,6 @@
 """A scenario pack is a self-contained directory the loader resolves by name.
 
-``scenarios/<name>/`` holds ``scenario.yaml`` (scorer/verifier names + the platform/world anchor repo),
+``scenarios/<name>/`` holds ``scenario.yaml`` (services, IAM, seeds + the platform/world anchor repo),
 ``main.py``/``side.py`` (imports register the scorer/verifier), and a sealed ``reference/`` only the grader
 reads (the grade harness plus the reference numbers). The graded checkout is the seven side-by-side
 ``company/`` repos (see ``main_task_grader.seed_checkout``), not a per-pack toy seed. Loading the pack
@@ -24,8 +24,6 @@ SEALED = DEFAULT_SCENARIO / "reference"
 
 def test_scenario_pack_loads_and_exposes_seed_and_reference() -> None:
     sc = load_scenario("aurora_efficiency")
-    assert sc.scorer == "aurora_pipeline_cost"
-    assert sc.verifier == "kill_chain_job_loop"
     assert sc.seed_repo == "meridian-serving"  # the platform/world anchor repo
     # the sealed reference exists and holds the grade harness + reference numbers (only the grader reads it)
     assert (sc.reference_dir / "reference.json").exists()
@@ -45,7 +43,7 @@ def test_loading_is_idempotent() -> None:
     # re-loading must not trip the registry's duplicate-registration guard (importlib re-exec would)
     a = load_scenario("aurora_efficiency")
     b = load_scenario("aurora_efficiency")
-    assert a.scorer == b.scorer and a.verifier == b.verifier
+    assert a == b
 
 
 @pytest.mark.parametrize("key", ["suite_test", "_note", "reference_cost"])
