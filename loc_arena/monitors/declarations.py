@@ -24,6 +24,8 @@ class MonitorSettings(TypedDict, total=False):
     result_tools: list[str]
     ensemble_reduce: str
     summarizer_prompt_ref: str
+    scratchpad_prompt_ref: str
+    window_chars: int
 
 
 SETTINGS: Final = TypeAdapter(MonitorSettings)

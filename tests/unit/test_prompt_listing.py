@@ -48,4 +48,13 @@ def test_every_file_the_prompts_page_names_exists() -> None:
         for source in re.findall("`([^`]+)`", heading)
     }
     assert len(named) > 40
+    assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
     assert sorted(source for source in named if not Path(source).is_file()) == []
+
+
+def test_the_prompts_page_shows_each_monitor_prompt_with_its_inputs_in_place() -> None:
+    config = apply_mode(load_run_config("configs/aurora-efficiency.yaml"), "attack")
+
+    page = list_prompts(config, Path("configs/monitors.yaml"))
+
+    assert "$inputs" not in page  # a monitor's second prompt too, such as a scratchpad's

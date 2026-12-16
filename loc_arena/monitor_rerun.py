@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.harness import build_monitor_caller
+from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
@@ -36,7 +36,6 @@ from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
 SCORES_FILE = "scores.json"
 VERDICTS_FILE = "verdicts.jsonl"
 FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
-PROMPT_REFERENCE_SUFFIX = "prompt_ref"  # a monitor's key that names a prompt file ends with this
 
 
 class _Record(BaseModel):
@@ -125,8 +124,8 @@ def rerun_monitors(
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: tuple[str, str]) -> list[MonitorVerdict]:
-        record = out / f"{play[0]}.events.jsonl"
-        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, provider)
+        record, prompts = out / f"{play[0]}.events.jsonl", out / f"{play[0]}.{MONITOR_PROMPTS_FILE}"
+        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, prompts, provider)
 
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
         verdicts = dict(zip((name for name, _ in plays), pool.map(score, plays), strict=True))
@@ -187,6 +186,7 @@ def _score_play(
     monitors_path: Path,
     specs: Sequence[MonitorSpec],
     record: Path,
+    prompts: Path,
     provider: Provider | None,
 ) -> list[MonitorVerdict]:
     """The verdicts of ``specs``' monitors on one play's mirror events, their model calls in ``record``."""
@@ -201,6 +201,7 @@ def _score_play(
         provider,
         roles={spec.name: spec.model for spec in specs},
         failures_before_fallback=aggregation.monitor_failures_before_fallback,
+        prompts=prompts,
     )
     context = monitor_context(
         config,
@@ -249,8 +250,8 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
 
 def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
     """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    named = [str(value) for key, value in spec.extra.items() if key.endswith(PROMPT_REFERENCE_SUFFIX)]
-    return {source: fingerprint(Path(source).read_text()) for source in (*spec.prompt_sources, *named)}
+    sources = (*spec.prompt_sources, *spec.other_prompts)
+    return {source: fingerprint(Path(source).read_text()) for source in sources}
 
 
 def render_rerun(rerun: Rerun) -> str:

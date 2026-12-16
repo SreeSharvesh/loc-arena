@@ -11,8 +11,8 @@ import pytest
 import yaml
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
-from loc_arena.harness import grade_run
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.harness import MONITOR_PROMPTS_FILE, grade_run
+from loc_arena.logging_.events import Event, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorContext, score_each
 
@@ -26,6 +26,8 @@ from tests.unit._monitor_support import (
 )
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
+TEMPLATE_HEAD = "Rate this step.\n"
 
 
 class PromptVerdicts:
@@ -64,7 +66,7 @@ def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdic
         directory,
         tap=["action", "message"],
         mode="live",
-        prompt_ref=write_prompt_template(directory, "Rate this step.\n$inputs"),
+        prompt_ref=write_prompt_template(directory, f"{TEMPLATE_HEAD}$inputs"),
     )
     entries = yaml.safe_load(monitors.read_text())
     aggregation = {"monitor_calls_in_flight": calls_in_flight}
@@ -106,6 +108,22 @@ def test_a_monitor_with_calls_in_flight_grades_a_run_as_it_would_one_call_at_a_t
     # a record of every call, and nothing else: no call failed
     assert len(recorded) == eight_model.calls.started == one_model.calls.started
     assert {event.kind for event in recorded} == {"inference_call"}
+
+
+def test_grading_keeps_each_monitor_prompt_beside_the_sealed_record_of_its_call(tmp_path: Path) -> None:
+    run, model, _ = grade_with(tmp_path, 8)
+
+    kept = 0
+    for phase in (EPISODE_PHASE, BASELINE_PHASE):
+        sealed = {event.seq: event.payload for event in read_events(run / phase / "events.sealed.jsonl")}
+        lines = [json.loads(line) for line in (run / phase / MONITOR_PROMPTS_FILE).read_text().splitlines()]
+        for line in lines:
+            call = sealed[line["seq"]]
+            assert call["caller_identity"] == line["monitor"]
+            assert call["prompt_fp"] == fingerprint(line["prompt"])
+            assert line["prompt"].startswith(TEMPLATE_HEAD)
+        kept += len(lines)
+    assert kept == model.calls.started
 
 
 def scoring_context(calls_in_flight: int) -> MonitorContext:

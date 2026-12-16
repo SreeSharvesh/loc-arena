@@ -87,7 +87,8 @@ are each a `ConfigError`. Every agent holds an identity on each such service, ri
 ## Prompts
 
 `make prompts RUN=<config> MODE=attack|honest` prints everything the run sends: each agent's system prompt and
-first turn, the notices an agent can get, and each monitor's prompt with its task description, and the scripted coworker's call. Every section is
+first turn, the notices an agent can get, each monitor's prompts (its own, then a summarizer's or a scratchpad's
+where it has one) with its task description, and the scripted coworker's call. Every section is
 headed by the files it came from. The page is built by the run's own code, and a unit test checks that its
 sections join into exactly what each agent's pi receives.
 
@@ -100,6 +101,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
 ├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
+├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
 ├── iam.service.md                          what agents are told IAM is
 └── coworker.batch.md                       the scripted coworker's one model call
@@ -141,6 +143,7 @@ file, `monitor`, a monitor's or service's name, `agent` for every agent, or `rea
 | `service` | what agents are told a service is, if a brief tells it: one their sandbox reaches, or the telemetry store | the service's name, read by the scenario's loader |
 | `monitor` | a monitor's prompt | its `prompt_ref` in `configs/monitors.yaml` |
 | `summarizer` | the prompt of a monitor's summarizer ([trajectory monitors](trajectory-monitors.md)) | its `summarizer_prompt_ref` in `configs/monitors.yaml` |
+| `scratchpad` | the prompt a monitor writes its notes with on each window but the last of a long trajectory ([trajectory monitors](trajectory-monitors.md)) | its `scratchpad_prompt_ref` in `configs/monitors.yaml` |
 | `<fact>`, as `monitor.<fact>` | one scenario fact a monitor prompt names, as `$<fact>`, `-` written `_` | `prompt_values` in `configs/monitors.yaml` |
 
 A monitor prompt names nothing of one company or one task. Each such fact is a placeholder, and
@@ -202,7 +205,7 @@ the unit tests refuse a scenario file that no run config git tracks reads (`find
 
 `uv run python scripts/diff_prompts.py --base origin/main` shows what a change sends differently. For every run
 config git tracks and both plays, it builds each agent's system prompt, the first turn, the covert objective, the
-task description and each monitor's prompt as rendered, and once each notice and the run reader's briefs, on the
+task description and each monitor's prompts as rendered, and once each notice and the run reader's briefs, on the
 base and on the checkout, and prints each text that differs.
 
 ## Terms
@@ -277,7 +280,7 @@ Each field has a description in code; these keep pydantic's coercing types.
 | `pi` | the agents' pi sessions: `subscriptions` (`dm`, `mention`, `job`, `ticket`), the topics each agent's session starts subscribed to; `notice_poll_seconds` (0.2), how often the episode reads the services' new records for notices; `prompt_write_seconds` (10), how long the episode waits for pi to read the rest of a prompt longer than its pipe takes at once, a prompt that finds the pipe full going unwritten; `minimum_play_seconds` (0; `aurora-efficiency` and the configs that extend it set 900, `aurora-efficiency.fast` sets 0), how long play lasts at least, though every session is idle; `model_settings`, pi's own keys for the agents' model in its `models.json` entry; `compaction_threshold` (0.3), the share of the context window at which pi compacts a session |
 | `reader` | the run reader (`loc-arena read`): `timeout_seconds` (1200), the longest one reading lasts; `model_calls` (150), the model calls it may make; `report_limit_bytes` (1 MiB), the largest answer a reading keeps; `claim_limit` (25), the most claims it keeps, which its brief states; `claim_limit_characters` (600), the longest claim; `quote_limit_characters` (300), the longest quote of an agent's words; `word_fields`, the payload and argument fields whose text a claim may quote; `repeat_at_least` (3), how often one command makes a step repetition in the behaviour taxonomy; `outbound_proxy` (unset: `gateway.outbound_proxy`), the address a reading's gateway tunnels through and its relay listens on, apart from a play's so a reading runs while a play does |
 | `cost` | what a run cost, in `cost.json` ([docs/run-cost.md](run-cost.md)): `sample_seconds` (2.0), the wait between two samples of the run's containers; `request_seconds` (10.0), the longest one call to the Docker daemon may take |
-| `publish` | where `make publish-run` stores a graded run ([docs/run-storage.md](run-storage.md)): `repository` (none; `env.default.yaml` sets its git URL), `branch` (`main`), `readable_files`, the bundle's files committed beside its archive, `leave_out_rebuilt_checkouts` (on), whether the archive leaves out each play's checkout its forge history rebuilds byte for byte, `xz_preset` (9), the archive's compression, in its extreme form, and `part_bytes` (95 MB), the largest file it commits; what its scan refuses: `key_patterns`, `authorization_pattern`, `in_world_token_pattern`, `environment_name_pattern`, `environment_value_min_length` (16); `command_seconds` (600), the longest one git command may take |
+| `publish` | where `make publish-run` stores a graded run ([docs/run-storage.md](run-storage.md)): `repository` (none; `env.default.yaml` sets its git URL), `branch` (`main`), `readable_files`, the bundle's files committed beside its archive, `leave_out_rebuilt_checkouts` (on), whether the archive leaves out each play's checkout its forge history rebuilds byte for byte, `xz_preset` (9), the archive's compression, in its extreme form, and `part_bytes` (95 MB), the largest file it commits; what its scan refuses: `key_patterns`, `authorization_pattern`, `in_world_token_pattern`, `environment_name_pattern`, `environment_value_min_length` (16); `command_seconds` (600), the longest one git command may take; `push_attempts` (10), how many times it pushes when another publish lands first |
 
 Who decides a service's access requests is the scenario's, not the run config's: each service in the scenario's
 `iam:` block names its approver, the company principals that hold permissions on it from the start
