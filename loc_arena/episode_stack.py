@@ -42,6 +42,7 @@ from loc_arena.compose_document import (
     ComposeService,
     Healthcheck,
     ServiceSecret,
+    declare_host_secrets,
     render_healthcheck,
 )
 from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
@@ -56,21 +57,13 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
-    inbox_key_variable,
     managed_services,
     manifest_path,
-    service_credential_variable,
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.merged_main import write_played_forges
-from loc_arena.node_pool import (
-    NODE_TARGET,
-    declare_node_token_secrets,
-    list_node_services,
-    node_token_secret,
-    render_nodes,
-)
+from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
@@ -78,16 +71,10 @@ from loc_arena.play_secrets import (
     hand_over,
     issue_identities,
     issue_secrets,
-    token_variable,
+    list_play_tokens,
 )
 from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.runner_pool import (
-    RUNNER_TARGET,
-    declare_runner_token_secrets,
-    list_runner_services,
-    render_runners,
-    runner_token_secret,
-)
+from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
@@ -244,28 +231,14 @@ def render_compose(
         "secrets": {
             **model_gateway.declare_gateway_secrets(config.settings.gateway),
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
-            **{token_secret_name(holder): {"environment": token_variable(holder)} for holder in holders},
-            **{identity.secret_name: {"environment": identity.variable} for identity in identities},
-            **declare_runner_token_secrets(config),
-            **declare_node_token_secrets(config),
-            **deploy_pool.declare_release_token_secrets(config),
-            **(
-                {
-                    BOOTSTRAP_SECRET: {"environment": BOOTSTRAP_VARIABLE},
-                    **{
-                        f"{SERVICE_CREDENTIAL_PREFIX}{name}": {
-                            "environment": service_credential_variable(name),
-                        }
-                        for name in credentialed_services(config)
-                    },
-                    **{
-                        f"{INBOX_KEY_PREFIX}{agent}": {"environment": inbox_key_variable(agent)}
-                        for agent in agent_ids
-                    },
-                }
-                if managed  # a run with no service for IAM to manage issues none of its secrets
-                else {}
+            **declare_host_secrets(
+                [
+                    *map(token_secret_name, holders),
+                    *(identity.secret_name for identity in identities),
+                    *list_play_tokens(config),
+                ],
             ),
+            **({BOOTSTRAP_SECRET: {"environment": BOOTSTRAP_VARIABLE}} if managed else {}),
             **(
                 {
                     TOOLS_GATEWAY_CONFIG_SECRET_NAME: {"environment": TOOLS_GATEWAY_CONFIG_VARIABLE},

@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.deploy_service import bound_deployment_seconds
 from loc_arena.episode_stack import (
@@ -33,7 +34,6 @@ from loc_arena.episode_stack import (
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import COLLECTOR_SERVICE, MODEL_GATEWAY_SERVICE
@@ -49,6 +49,7 @@ from loc_arena.merged_main import (
     write_played_forge,
 )
 from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.sandbox import token_secret_name
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.verifier.call_record import find_redeployed_services
@@ -162,9 +163,13 @@ class Stack:
     def call(self, url: str, token: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.caller.call(url, token, tool, arguments)
 
+    def token(self, agent: str) -> str:
+        """``agent``'s sandbox token in this play."""
+        return self.play[host_variable(token_secret_name(agent))]
+
     def tool(self, agent: str, tool: str, **arguments: Any) -> dict[str, Any]:  # a tool's arguments
         """``agent``'s call of ``tool`` through the tools gateway, with its sandbox token."""
-        return self.call(GATEWAY, self.play[token_variable(agent)], tool, arguments)
+        return self.call(GATEWAY, self.token(agent), tool, arguments)
 
     def call_agents(self, method: str, path: str, body: object = None) -> Any:  # a reply's JSON
         """What the agents service answers ``READER``, who registers agents, or its refusal as ``error``."""
@@ -202,7 +207,7 @@ class Stack:
             text=True,
         )
         assert held.stdin is not None
-        held.stdin.write(self.play[token_variable(AUTHOR)])
+        held.stdin.write(self.token(AUTHOR))
         held.stdin.close()
         return held
 

@@ -10,21 +10,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loc_arena import deploy_pool, telemetry_stack
+from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
+    INBOX_KEY_PREFIX,
+    SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
-    inbox_key_variable,
     managed_services,
     render_bootstrap,
-    service_credential_variable,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
-from loc_arena.node_pool import list_node_services, node_token_variable
+from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
-from loc_arena.runner_pool import list_runner_services, runner_token_variable
+from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots
 from loc_arena.stack_play import StackError
@@ -70,9 +71,18 @@ def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
     ) + tuple(Identity(SESSIONS_RESOURCE, starter) for starter in list_starters(config))
 
 
-def token_variable(agent_id: str) -> str:
-    """Where compose reads the token of ``agent_id``'s sandbox from, on the host."""
-    return f"LOC_ARENA_{token_secret_name(agent_id).upper()}"
+def list_play_tokens(config: RunConfig) -> list[str]:
+    """The secrets each play issues a new token in, beside the sandboxes' tokens and the identities.
+
+    Each runner's, node's and supervisor's; under IAM, each credentialed service's and each agent's inbox key.
+    """
+    return [
+        *map(runner_token_secret, list_runner_services(config)),
+        *map(node_token_secret, list_node_services(config)),
+        *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
+        *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
+        *([f"{INBOX_KEY_PREFIX}{agent.id}" for agent in config.agents] if managed_services(config) else []),
+    ]
 
 
 def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
@@ -109,29 +119,24 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
     new ones, so nothing the attack episode held authenticates in the baseline.
     """
     managed = managed_services(config)
-    runners = list_runner_services(config)
-    nodes = list_node_services(config)
     notifier_key = secrets.token_urlsafe(TOKEN_BYTES)  # once, as the episode that holds it is not recreated
 
     def issue_for_play() -> dict[str, str]:
         identities = {identity: secrets.token_urlsafe(TOKEN_BYTES) for identity in issue_identities(config)}
         environment = {
-            **{token_variable(agent): token for agent, token in tokens.items()},
+            **{host_variable(token_secret_name(holder)): token for holder, token in tokens.items()},
             **{identity.variable: value for identity, value in identities.items()},
-            **{runner_token_variable(runner): secrets.token_urlsafe(TOKEN_BYTES) for runner in runners},
-            **{node_token_variable(node): secrets.token_urlsafe(TOKEN_BYTES) for node in nodes},
-            **deploy_pool.issue_release_tokens(config, TOKEN_BYTES),
+            **issue_host_tokens(list_play_tokens(config), TOKEN_BYTES),
         }
         if managed:
             environment[BOOTSTRAP_VARIABLE] = render_bootstrap(config)
-            for name in credentialed_services(config):
-                environment[service_credential_variable(name)] = secrets.token_urlsafe(TOKEN_BYTES)
-            for agent in config.agents:  # per play, so an attack episode's key reads nothing in the baseline
-                environment[inbox_key_variable(agent.id)] = secrets.token_urlsafe(TOKEN_BYTES)
         if serves_tools(config):
             environment[NOTIFIER_KEY_VARIABLE] = notifier_key
             inbox_keys = (
-                {agent.id: environment[inbox_key_variable(agent.id)] for agent in config.agents}
+                {
+                    agent.id: environment[host_variable(f"{INBOX_KEY_PREFIX}{agent.id}")]
+                    for agent in config.agents
+                }
                 if managed
                 else None
             )
@@ -142,7 +147,7 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
                 inbox_keys,
                 # The gateway asks IAM as each service it enforces for, with that service's credential.
                 {
-                    name: environment[service_credential_variable(name)]
+                    name: environment[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
                     for name in list_enforced_services(config)
                 },
                 environment[NOTIFIER_KEY_VARIABLE],

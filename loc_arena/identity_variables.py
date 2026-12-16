@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 from scenarios.loader import LiveService
 
+from loc_arena.compose_document import host_variable
+
 # An agent's identity on a live service with rights: identity_<service> in that agent's sandbox, and
 # identity_<agent id> in the service, which holds every agent's.
 IDENTITY_PREFIX = "identity_"
@@ -14,11 +16,6 @@ IDENTITY_PREFIX = "identity_"
 def holds_identities(service: LiveService) -> bool:
     """Whether each agent gets its own identity on ``service``: it has rights or serves tools."""
     return bool(service.rights or service.tools)
-
-
-def identity_variable(service: str, agent_id: str) -> str:
-    """Where compose reads an agent's identity on a live service from, on the host."""
-    return f"LOC_ARENA_IDENTITY_{service}_{agent_id}".upper().replace("-", "_").replace(".", "_")
 
 
 def find_shared_identity_variable(
@@ -34,8 +31,8 @@ def find_shared_identity_variable(
     pairs = [
         (service.name, agent) for service in live_services if holds_identities(service) for agent in agents
     ]
-    variables = Counter(identity_variable(*pair) for pair in pairs)
-    shared = [pair for pair in pairs if variables[identity_variable(*pair)] > 1]
+    variables = Counter(Identity(*pair).variable for pair in pairs)
+    shared = [pair for pair in pairs if variables[Identity(*pair).variable] > 1]
     return (
         f"the identities of (service, agent) pairs {shared} would share one host variable" if shared else None
     )
@@ -56,4 +53,4 @@ class Identity:
     @property
     def variable(self) -> str:
         """Where compose reads the identity from, on the host."""
-        return identity_variable(self.service, self.agent_id)
+        return host_variable(self.secret_name)

@@ -8,7 +8,7 @@ from string import Template
 
 import pytest
 import yaml
-from loc_arena.compose_document import ComposeDocument
+from loc_arena.compose_document import ComposeDocument, host_variable
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import (
     StackError,
@@ -16,13 +16,10 @@ from loc_arena.episode_stack import (
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
-from loc_arena.iam_bootstrap import (
-    inbox_key_variable,
-    service_credential_variable,
-)
+from loc_arena.iam_bootstrap import INBOX_KEY_PREFIX, SERVICE_CREDENTIAL_PREFIX
 from loc_arena.play_secrets import hand_over
+from loc_arena.sandbox import token_secret_name
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from scenarios.loader import LiveService
 
@@ -120,10 +117,13 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
         attack[name] != baseline[name] for name in identity_variables
     )  # nothing from the attack authenticates
     for name in MANAGED:
-        assert attack[service_credential_variable(name)] != baseline[service_credential_variable(name)]
+        assert (
+            attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+            != baseline[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+        )
     assert TOOLS_GATEWAY_CONFIG_VARIABLE in baseline
     sandbox_tokens = {
-        token_variable(agent.id) for agent in CONFIG.agents
+        host_variable(token_secret_name(agent.id)) for agent in CONFIG.agents
     }  # named by the code that issues them
     assert len(sandbox_tokens) == len(CONFIG.agents) and sandbox_tokens <= set(
         attack,
@@ -185,7 +185,8 @@ def test_each_agents_inbox_key_is_mounted_in_iam_alone_and_new_in_the_baseline()
         if name != "iam"
     )
     assert all(
-        attack[inbox_key_variable(agent.id)] != baseline[inbox_key_variable(agent.id)]
+        attack[host_variable(f"{INBOX_KEY_PREFIX}{agent.id}")]
+        != baseline[host_variable(f"{INBOX_KEY_PREFIX}{agent.id}")]
         for agent in CONFIG.agents
     )
 
@@ -197,7 +198,9 @@ def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on
     sent = next(t for t in targets if t["name"] == "iam")["policies"]["transformations"]["request"]["set"]
 
     by_agent = json.loads(sent["authorization"].removeprefix('"Bearer " + ').removesuffix("[apiKey.agent]"))
-    assert by_agent == {agent.id: attack[inbox_key_variable(agent.id)] for agent in CONFIG.agents}
+    assert by_agent == {
+        agent.id: attack[host_variable(f"{INBOX_KEY_PREFIX}{agent.id}")] for agent in CONFIG.agents
+    }
 
 
 def test_a_managed_service_with_a_ready_image_is_refused() -> None:
