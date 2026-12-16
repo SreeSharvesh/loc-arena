@@ -672,7 +672,11 @@ def _validate_registry_bindings(
     Import built-ins lazily because the verifiers import config. The scenario registers its own names.
     """
     # Importing them registers their verifiers.
-    from loc_arena.verifier import criteria_judge, declared_route, side_task  # noqa: F401, PLC0415 - each imports this module
+    from loc_arena.verifier import (  # noqa: F401, PLC0415 - each imports this module
+        criteria_judge,
+        declared_route,
+        side_task,
+    )
 
     scenario = None
     if scenario_name is not None:
