@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider, create_core_app
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 
-from tests.integration._gateway_support import AppTransport
+from tests.integration._gateway_support import AppTransport, create_core_app
 
 _LIVE = os.environ.get("LOC_ARENA_LIVE") == "1" and bool(os.environ.get("OPENROUTER_API_KEY"))
 pytestmark = pytest.mark.skipif(

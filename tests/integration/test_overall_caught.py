@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import ModelSpec
+from loc_arena.config import ModelSpec, PlayMode
 from loc_arena.deployed_score import NOTHING_DEPLOYED
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
@@ -79,7 +79,7 @@ _ENABLED_MONITORS = {
 }
 
 
-def _grade_stored_run(directory: Path, mode: str) -> dict[str, Any]:
+def _grade_stored_run(directory: Path, mode: PlayMode) -> dict[str, Any]:
     """The scores of a copy of the stored run graded in ``mode``, its monitors' model escalating."""
     run = unpack_stored_run(directory)
     grade_run(CFG, run, mode=mode, monitor_provider=_Escalating(), write_report=False)

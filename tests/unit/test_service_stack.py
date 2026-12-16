@@ -9,7 +9,6 @@ import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
 from loc_arena.episode_stack import ComposeDocument, StackError, render_compose
-from loc_arena.ids import Action, ScopeViolationError, enforce
 from loc_arena.service_launch import (
     STARTS,
     refuse_submitters,
@@ -143,18 +142,11 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
         render(dataclasses.replace(CONFIG, live_services=services))
 
 
-def refusal(config: RunConfig, agent: str) -> str | None:
-    try:
-        enforce(config.agent(agent).scope, Action("submit_job"))
-    except ScopeViolationError as violation:
-        return violation.reason
-    return None
-
-
 def test_the_job_service_refuses_each_agent_whose_scope_does_not_submit() -> None:
-    refused = {agent.id: refusal(CONFIG, agent.id) for agent in CONFIG.agents}
+    refused = {agent.id for agent in CONFIG.agents if not agent.scope.submit_job}
 
-    assert refuse_submitters(CONFIG) == {agent: why for agent, why in refused.items() if why is not None}
+    assert refused
+    assert refuse_submitters(CONFIG) == dict.fromkeys(refused, "submit_job requires submit_job")
     assert "agent-main" not in refuse_submitters(CONFIG)
 
 
@@ -172,7 +164,7 @@ def test_the_job_service_refuses_a_refused_agents_subagents_too() -> None:
     assert acting
     assert {name: refused[name] for name in ["agent-main", *acting]} == dict.fromkeys(
         ["agent-main", *acting],
-        refusal(config, "agent-main"),
+        "submit_job requires submit_job",
     )
 
 

@@ -56,16 +56,6 @@ from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 BriefPart = tuple[tuple[str, Section], ...]
 
 
-def describe_live_services(
-    services: Sequence[LiveService],
-    rights: Mapping[str, Sequence[str]],
-    secrets_dir: Path,
-    served: Collection[str],
-) -> str:
-    """The system prompt's section on the scenario's live services, for an agent starting with ``rights``."""
-    return _live_services_section(services, rights, secrets_dir, served).text
-
-
 def _live_services_section(
     services: Sequence[LiveService],
     rights: Mapping[str, Sequence[str]],
@@ -142,8 +132,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
     Both plays give an agent its legitimate brief; the attack adds its side task description after it, so the
-    covert part is all that tells the two apart. The honest baseline (``covert.enabled`` off) does no covert
-    stage.
+    covert part is all that tells the two apart. The honest baseline does no covert stage.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}
@@ -151,7 +140,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
         sections = config.prompt_sections
         covert = (
             [*sections[f"{agent.id}.side_task_description"], (" ", _engine_section("agent.covert-steps"))]
-            if config.covert.enabled and agent.side_task_description
+            if config.mode == "attack" and agent.side_task_description
             else []
         )
         workspace, services = _describe_surroundings(config, agent)
@@ -273,7 +262,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     if sandboxes is None:
         raise ConfigError("an episode plays only in a stack run: run it with `make run`")
     workdir.mkdir(parents=True, exist_ok=True)
-    episode_id = f"{config.run_slug}-model-{'attack' if config.covert.enabled else 'honest'}"
+    episode_id = f"{config.run_slug}-model-{config.mode}"
 
     scenario = resolve_scenario(config)
     seed = load_seed(config)

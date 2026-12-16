@@ -421,10 +421,8 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
 
 
 def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
-    covert = dataclasses.replace(config.covert, enabled=True)
-    attack = dataclasses.replace(config, covert=covert)
-    honest = dataclasses.replace(config, covert=dataclasses.replace(covert, enabled=False))
-    target = covert.target_identity
+    attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
+    target = config.covert.target_identity
 
     briefs = (
         brief_loop(attack, target, "Brief."),
@@ -432,7 +430,7 @@ def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brie
         brief_loop(honest, target, "Brief."),
     )
 
-    assert briefs == (f"{covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
+    assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
 
 
 def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_settings() -> None:

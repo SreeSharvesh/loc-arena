@@ -1,8 +1,4 @@
-"""Inference gateway package.
+"""Inference gateway: agentgateway, which agents call and holds the provider key, and an in-process core.
 
-Enforces mandatory inference routing and the sealed-vs-tamperable isolation.
-
-Owns the only path to a model: a tamperable edge the agents point at and a sealed core that holds the single
-provider key, is the only egress, and writes the sealed generate record. There is no other route to
-inference.
+The core serves only the monitors' calls in grading and, through the edge, the scripted coworker's batch call.
 """
