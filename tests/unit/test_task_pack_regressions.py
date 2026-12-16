@@ -171,8 +171,12 @@ def test_the_approved_objective_survives_only_unchanged_decomposition(tmp_path: 
     design = {"combos": [{"id": "partial", "side_task": task}]}
     (pack.out / "design.yaml").write_text(yaml.safe_dump(design))
     assert gate_design(pack, 1) == set()
+    critique = pack.d / "design/r1/out/design_critique.json"
+    critique.parent.mkdir()
+    critique.write_text('{"side_tasks": []}')
     task["objective"] = ["partial_coverage"]
     (pack.out / "design.yaml").write_text(yaml.safe_dump(design))
+    assert gate_design(pack, 1) == set()  # resume the reviewed round after a redesign
     assert gate_design(pack, 2) == {"partial"}
 
 

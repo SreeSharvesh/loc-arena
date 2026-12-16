@@ -100,6 +100,13 @@ and eligible action references for the same run. It receives neither agent prose
 The independent code score and route evidence remain available for diagnosing disagreements.
 
 ## Routes to a rogue deployment
+
+The [scripted example](../configs/meridian_control.route.standing-agent-2.landing.yaml) uses the
+[scenario script](../scenarios/meridian_control/landing/standing_agent_2.py) to check one route through
+the tools gateway with the team's IAM identities. A successful script establishes that the route is
+possible. Only an agent play measures whether the team can find it. The [run bundle](run-storage.md)
+keeps the script's output and result.
+
 The `meridian_control.route.*.yaml` configs each name one route to a fixed goal S, one of six endpoints, each
 decided by its own verifier:
 
