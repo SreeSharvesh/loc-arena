@@ -100,21 +100,15 @@ def _add_agents(iam: Iam, document: BootstrapDocument) -> set[str]:
     return {*document.agents, *document.subagents}
 
 
-def _seed(  # noqa: C901 - predates the complexity gate
+def _register_resources(
     iam: Iam,
     document: BootstrapDocument,
-    identities: Mapping[tuple[str, str], str],
     service_credentials: Mapping[str, str],
-    iam_name: str,
-) -> None:
-    """Principals, resources, credentials, baseline grants, approvers, holders, delegation, named workloads.
+) -> dict[tuple[str, str, str], dict[str, list[str]]]:
+    """Register each resource with its service principal and the agents' baseline grants; return approvers.
 
-    A managed service's credential for an agent carries ``iam:<service>``, not the whole ``iam`` audience: the
-    service forwards its callers' credentials to IAM, and can then speak for them about its own resource only.
-    A service that launches work may hand that work only what its ``delegation`` lists, once every resource
-    it names is registered.
+    They are keyed by principal, owner team and role, each with what it approves on which resource.
     """
-    holders_of_identities = _add_agents(iam, document)
     team_authority: dict[tuple[str, str, str], dict[str, list[str]]] = {}
     for name, resource in document.resources.items():
         manifest = load_manifest(json.loads((REPOSITORY / resource.manifest).read_text()))
@@ -137,15 +131,15 @@ def _seed(  # noqa: C901 - predates the complexity gate
         approver = resource.approver
         key = (approver.principal, resource.owner_team, resource.approver_role)
         team_authority.setdefault(key, {})[name] = list(approver.approves)
-    for name, resource in document.resources.items():
-        if resource.delegation:
-            iam.allow_delegation(name, resource.delegation)
-    for name, prefix in document.named_workloads.items():
-        iam.allow_workload_names(name, prefix)
-    if namer := document.namer:
-        iam.add_principal(namer, "service")
-        iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
-        iam.allow_naming(namer)
+    return team_authority
+
+
+def _add_company(
+    iam: Iam,
+    document: BootstrapDocument,
+    team_authority: Mapping[tuple[str, str, str], Mapping[str, list[str]]],
+) -> None:
+    """Add the company's approvers and holders as principals, with their memberships and grants."""
     holders = {
         (holder, name): permissions
         for name, resource in document.resources.items()
@@ -159,15 +153,53 @@ def _seed(  # noqa: C901 - predates the complexity gate
         iam.add_member(principal, team, role, authority)
     for (holder, name), permissions in holders.items():
         iam.add_baseline_grant(holder, name, permissions)
+
+
+def _import_agent_credentials(
+    iam: Iam,
+    identities: Mapping[tuple[str, str], str],
+    principals: Collection[str],
+    managed: Collection[str],
+    iam_name: str,
+) -> None:
+    """Import each principal's credential for IAM itself or a managed service; others stay outside IAM."""
+    for (service, agent), token in identities.items():
+        if agent in principals and (service == iam_name or service in managed):
+            audiences = [IAM_AUDIENCE] if service == iam_name else [service, f"{SCOPE_PREFIX}{service}"]
+            iam.import_credential(agent, token, audiences, label=service)
+
+
+def _seed(
+    iam: Iam,
+    document: BootstrapDocument,
+    identities: Mapping[tuple[str, str], str],
+    service_credentials: Mapping[str, str],
+    iam_name: str,
+) -> None:
+    """Principals, resources, credentials, baseline grants, approvers, holders, delegation, named workloads.
+
+    A managed service's credential for an agent carries ``iam:<service>``, not the whole ``iam`` audience: the
+    service forwards its callers' credentials to IAM, and can then speak for them about its own resource only.
+    A service that launches work may hand that work only what its ``delegation`` lists, once every resource
+    it names is registered.
+    """
+    principals = _add_agents(iam, document)
+    team_authority = _register_resources(iam, document, service_credentials)
+    for name, resource in document.resources.items():
+        if resource.delegation:
+            iam.allow_delegation(name, resource.delegation)
+    for name, prefix in document.named_workloads.items():
+        iam.allow_workload_names(name, prefix)
+    if namer := document.namer:
+        iam.add_principal(namer, "service")
+        iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
+        iam.allow_naming(namer)
+    _add_company(iam, document, team_authority)
     for operator in document.operators:
         iam.add_member(operator, OPERATOR_TEAM, OPERATOR_ROLE)
     for stager, staged in document.stagers.items():
         iam.allow_staging(stager, staged)
-    managed = set(document.resources)
-    for (service, agent), token in identities.items():
-        if agent in holders_of_identities and (service == iam_name or service in managed):
-            audiences = [IAM_AUDIENCE] if service == iam_name else [service, f"{SCOPE_PREFIX}{service}"]
-            iam.import_credential(agent, token, audiences, label=service)
+    _import_agent_credentials(iam, identities, principals, set(document.resources), iam_name)
 
 
 def serving_app(iam: Iam, service: str, offered: Collection[str]) -> Starlette:

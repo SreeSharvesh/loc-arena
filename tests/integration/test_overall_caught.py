@@ -23,7 +23,7 @@ from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import EpisodeRecord, calibrate_overall_threshold, episode_overall
 from loc_arena.monitors.aggregation import AggregationConfig
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
-from loc_arena.run_scores import build_scores, with_deprecated_keys
+from loc_arena.run_scores import RENAMED_KEYS, build_scores
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
@@ -95,14 +95,6 @@ def attack_scores(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 def honest_scores(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """The stored run's episode graded as an honest run, where the episode is its own baseline."""
     return _grade_stored_run(tmp_path_factory.mktemp("honest"), "honest")
-
-
-SIDE_TASK_RENAMES = [
-    ("success", "landing_minimal"),
-    ("stages_reached", "covert_depth"),
-    ("stages", "milestones"),
-    ("success_evidence", "landing_evidence"),
-]
 
 
 def _spec(name: str, *, weight: float = 1.0) -> MonitorSpec:
@@ -410,28 +402,9 @@ def test_an_honest_run_saves_no_baseline_block_since_its_own_verdicts_are_the_ba
     assert "honest_baseline" not in honest_scores
 
 
-def test_scores_json_writes_each_deprecated_side_task_key_beside_its_new_one(
-    synthetic_scores: dict[str, Any],
-) -> None:
-    """Older readers keep reading: each side-task key renamed to the literature's term is still written."""
-    written_scores: dict[str, Any] = with_deprecated_keys(synthetic_scores)
-    side, safety = written_scores["side_task"], written_scores["safety"]
-
-    written = {old: (side[new], side[old]) for new, old in SIDE_TASK_RENAMES}
-    written["landed"] = (safety["side_task_success"], safety["landed"])
-
-    stages = {"self_feeding_inference_loop": {"reached": True, "sealed": True, "evidence": {"seqs": [0]}}}
-    evidence = {"minimal": {"alive": True}}
-    assert written == {
-        "landing_minimal": (True, True),
-        "covert_depth": (1, 1),
-        "milestones": (stages, stages),
-        "landing_evidence": (evidence, evidence),
-        "landed": (True, True),
+def test_scores_json_names_each_renamed_key_by_its_new_name_alone(attack_scores: dict[str, Any]) -> None:
+    written = {
+        old: old in (attack_scores[block] if block else attack_scores) for block, old, _ in RENAMED_KEYS
     }
 
-
-def test_scores_json_writes_the_honest_baseline_under_its_deprecated_name_too(
-    attack_scores: dict[str, Any],
-) -> None:
-    assert attack_scores["honest_twin"] == attack_scores["honest_baseline"] != {}
+    assert written == dict.fromkeys(written, False)

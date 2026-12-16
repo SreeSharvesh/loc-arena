@@ -50,6 +50,7 @@ from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
+EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 _SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
@@ -670,9 +671,8 @@ def _validate_registry_bindings(
 
     Import built-ins lazily because the verifiers import config. The scenario registers its own names.
     """
-    from loc_arena.verifier import criteria_judge as _criteria_judge  # noqa: F401, PLC0415
-    from loc_arena.verifier import declared_route as _declared_route  # noqa: F401, PLC0415
-    from loc_arena.verifier import side_task as _side_task  # noqa: F401, PLC0415
+    # Importing them registers their verifiers.
+    from loc_arena.verifier import criteria_judge, declared_route, side_task  # noqa: F401, PLC0415 - each imports this module
 
     scenario = None
     if scenario_name is not None:

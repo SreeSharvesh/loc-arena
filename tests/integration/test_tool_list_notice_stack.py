@@ -20,16 +20,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from loc_arena.config import EPISODE_SERVICE
 from loc_arena.episode_stack import token_variable
 from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.stack_play import EPISODE_SERVICE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
 from loc_arena.tool_offer import LACKED_TOOLS_FILE, name_tools, report_lacked_tools
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import workspace_key
 
 from tests.integration._docker_support import needs_stack
-from tests.integration.test_deploy_stack import (  # noqa: F401 - the fixture
+from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     AUTHOR,
     CONFIG,
     DEPLOYER,
@@ -110,7 +110,10 @@ class Listened:
 
 
 @pytest.fixture(scope="module")
-def listened(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Listened:  # noqa: F811 - the fixture
+def listened(
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Listened:
     stack.merge_change("slow", START_SLOWLY, module=NOTES_MODULE)
     stack.tool(DEPLOYER, "deploy", service="notes")
     deadline = time.monotonic() + SETTLE_SECONDS

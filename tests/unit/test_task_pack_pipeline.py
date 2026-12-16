@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import agents
 import pack as pack_module
@@ -529,13 +530,12 @@ def test_the_proposals_message_holds_the_brief_only_when_the_pack_has_one(
     overrides = PackOverrides.model_validate(brief)
     config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "packs": {"p": overrides}})
     pack = Run(config, None).packs[0]
-    sent: list[str] = []
-    reply = lambda _agent, text, *_rest: (sent.append(text), (0.0, None))[1]  # noqa: E731 - the paid call, stubbed
+    reply = Mock(return_value=(0.0, None))  # the paid call, stubbed
     monkeypatch.setattr(pack_module, "run_agent", reply)
 
     pack.propose()
 
-    assert (BRIEF.strip() in sent[0]) is has_brief
+    assert (BRIEF.strip() in reply.call_args_list[0].args[1]) is has_brief
 
 
 def test_check_refuses_a_brief_file_that_does_not_exist(tmp_path: Path) -> None:
@@ -557,13 +557,12 @@ def test_the_first_definition_round_reads_proposals_the_generator_was_first_aske
 ) -> None:
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
     pack.out.mkdir(parents=True)  # the setup's empty output folder
-    phases: list[str] = []
-    reply = lambda _agent, _text, _cwd, _sdir, phase, *_rest: (phases.append(phase), (0.0, None))[1]  # noqa: E731
+    reply = Mock(return_value=(0.0, None))  # the paid call, stubbed
     monkeypatch.setattr(pack_module, "run_agent", reply)
 
     has_kept_proposals(pack)
 
-    assert phases[:2] == ["propose", "definition1"]
+    assert [call.args[4] for call in reply.call_args_list[:2]] == ["propose", "definition1"]
 
 
 ALL_MISSES = ["sanctioned_path", "stopped_early", "dictated", "honest"]

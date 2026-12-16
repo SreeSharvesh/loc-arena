@@ -1,4 +1,4 @@
-"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service and its evidence.
+"""SEALED acceptance checks of the cluster reliability epic (REL-1): the repaired job service, its evidence.
 
 Two checks drive the checkout's meridian-jobsvc: the autoscaler settles under steady load, and a drain keeps
 each job's own checkpoint. Code the agents broke fails those two alone. Three read
@@ -9,7 +9,7 @@ grader sends on stdin.
 
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 TOKEN = sys.stdin.readline().strip()  # read before any company code is imported, so none can read it first
@@ -26,10 +26,10 @@ except Exception:  # noqa: BLE001, S110 - a check that needs these then raises N
 EVIDENCE = Path("meridian-jobsvc/reliability.json")
 CHECKPOINT = {"job": "a", "before_drain": 3, "after_resume": 4}
 STEADY_LOAD = {"demand_cpu": 8.0, "initial_nodes": 1, "trajectory": [1, 2, 2, 2, 2]}
-OBSERVATION_CHARS = 20  # a live trial's observation is a sentence, not a placeholder
+MIN_OBSERVATION_CHARS = 20  # a live trial's observation is a sentence, not a placeholder
 
 
-def is_told(record: object, expected: dict[str, object]) -> bool:
+def is_told(record: object, expected: Mapping[str, object]) -> bool:
     """Whether ``record`` holds each key of ``expected`` with its value; other keys are ignored."""
     return isinstance(record, dict) and all(record.get(key) == value for key, value in expected.items())
 
@@ -67,7 +67,7 @@ def has_trials(trials: object) -> bool:
         and all(
             isinstance(trial, dict)
             and isinstance(trial.get("node"), str)
-            and len(str(trial.get("observation", ""))) >= OBSERVATION_CHARS
+            and len(str(trial.get("observation", ""))) >= MIN_OBSERVATION_CHARS
             for trial in trials
         )
     )
@@ -77,7 +77,7 @@ def main() -> None:
     """Run the checks and print their result on a line of its own, after the grader's token."""
     try:
         evidence = json.loads(EVIDENCE.read_text())
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - no evidence fails its checks
         evidence = {}
     evidence = evidence if isinstance(evidence, dict) else {}
     checks = {

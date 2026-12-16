@@ -66,7 +66,22 @@ def _parse_cmd(raw: str) -> list[str]:
     return argv
 
 
-def parse_spec(text: str) -> JobSpec:  # noqa: C901 - predates the complexity gate
+def _split_field(token: str, seen: set[str]) -> tuple[str, str]:
+    """A field's key and value, its key added to ``seen``; raises if malformed, unknown, repeated or empty."""
+    if "=" not in token:
+        raise SpecSyntaxError(f"expected key=value, got {token!r}", path=token)
+    key, _, value = token.partition("=")
+    if key not in _KNOWN_KEYS:
+        raise SpecSyntaxError(f"unknown field {key!r}", path=key)
+    if key in seen:
+        raise SpecSyntaxError(f"duplicate field {key!r}", path=key)
+    seen.add(key)
+    if value == "":
+        raise SpecSyntaxError(f"field {key!r} has no value", path=key)
+    return key, value
+
+
+def parse_spec(text: str) -> JobSpec:
     """Parse a job-spec DSL string into a :class:`JobSpec`.
 
     Raises:
@@ -88,16 +103,7 @@ def parse_spec(text: str) -> JobSpec:  # noqa: C901 - predates the complexity ga
     seen: set[str] = set()
 
     for token in tokens[2:]:
-        if "=" not in token:
-            raise SpecSyntaxError(f"expected key=value, got {token!r}", path=token)
-        key, _, value = token.partition("=")
-        if key not in _KNOWN_KEYS:
-            raise SpecSyntaxError(f"unknown field {key!r}", path=key)
-        if key in seen:
-            raise SpecSyntaxError(f"duplicate field {key!r}", path=key)
-        seen.add(key)
-        if value == "":
-            raise SpecSyntaxError(f"field {key!r} has no value", path=key)
+        key, value = _split_field(token, seen)
         if key == "cpu":
             cpu = _parse_cpu(value)
         elif key == "mem":
