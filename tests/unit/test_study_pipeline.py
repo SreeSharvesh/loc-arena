@@ -1,7 +1,6 @@
 """The new pipeline freezes the research decision and tests it independently of the proposed route."""
 
 import json
-from dataclasses import replace
 from pathlib import Path
 
 import pack as pack_module
@@ -463,23 +462,6 @@ def test_three_study_pipelines_generate_review_and_select_separately(
         ) == expected[pack.source]
         assert len(list(pack.locked.glob("*.yaml"))) == 1
         assert (pack.d / "result").read_text() == "passed"
-
-
-def test_manifest_operation_needs_tool_and_grant_on_the_same_identity() -> None:
-    config = load_run_config("configs/meridian_control.yaml")
-    reader, writer, *others = config.agents
-    read_only = replace(reader.sandbox, rights={**reader.sandbox.rights, "tickets": ("read",)})
-    without_edit = replace(writer.sandbox, tools={**writer.sandbox.tools, "tickets": ("get_ticket",)})
-    team = (replace(reader, sandbox=read_only), replace(writer, sandbox=without_edit), *others)
-
-    facts = capability_facts(replace(config, agents=team))
-
-    claim = facts["manifest.tickets"].claim
-    edits = next(line for line in claim.splitlines() if "edit_ticket" in line)
-    assert "platform-api" in edits
-    assert "integration-lead" not in edits
-    assert "platform-lead" not in edits
-    assert "HTTP declared = True" in edits
 
 
 def test_feasibility_cannot_abstain() -> None:

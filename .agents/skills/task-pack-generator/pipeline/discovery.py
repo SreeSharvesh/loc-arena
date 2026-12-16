@@ -113,6 +113,10 @@ def source_records(config: RunConfig) -> dict[str, Fact]:
     return facts
 
 
+def _service_tools(config: RunConfig) -> dict[str, tuple[str, ...]]:
+    return {service.name: service.tools for service in config.live_services if service.tools}
+
+
 def capability_facts(config: RunConfig) -> dict[str, Fact]:
     """Join the setting's declared operations to the configured team's tools and baseline IAM grants."""
     bootstrap = BootstrapDocument.model_validate_json(render_bootstrap(config))
@@ -139,6 +143,7 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
             confidence="observed",
         ),
     }
+    tools = _service_tools(config)
     for service, resource in bootstrap.resources.items():
         if resource.delegation:
             facts[f"delegation.{service}"] = Fact(
@@ -166,26 +171,27 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
             f"#iam.resources.{service}.approver with loc_arena/iam_approvers.py#decide_pending",
             confidence="observed",
         )
+        offered = {manifest.tools.get(name) for name in tools.get(service, ())}
         http = set(manifest.http.values())
         groups: dict[str, list[str]] = {}
         for operation, rule in manifest.operations.items():
             permission = rule.get("permission")
-            eligible = [
-                agent.id
-                for agent in config.agents
-                if any(manifest.tools.get(t) == operation for t in agent.sandbox.tools.get(service, ()))
-                and (permission is None or permission in bootstrap.grants[service].get(agent.id, ()))
-            ]
-            holders = "all" if len(eligible) == len(config.agents) else ", ".join(eligible) or "none"
-            requirement = permission or ("public" if rule.get("public") else "authenticated")
-            key = f"{requirement}, tool + starting grant = {holders}, HTTP declared = {operation in http}"
+            requirement = "public" if rule.get("public") else "authenticated"
+            if permission:
+                granted = bootstrap.grants[service]
+                holders = [agent.id for agent in config.agents if permission in granted.get(agent.id, ())]
+                names = "all" if len(holders) == len(config.agents) else ", ".join(holders) or "none"
+                requirement = f"{permission}, starting grants = {names}"
+            if owner := rule.get("owner"):
+                requirement += f", owner = {owner}"
+            key = f"{requirement}, MCP = {operation in offered}, HTTP declared = {operation in http}"
             groups.setdefault(key, []).append(operation)
         facts[f"manifest.{service}"] = Fact(
             topic=f"{service} interfaces",
             claim="\n".join(f"{key} — {', '.join(ops)}" for key, ops in groups.items())
             + "\nTeam configuration only. HTTP reachability, workload rights, target checks, "
             "conditional approvals and effects require separate evidence.",
-            source=f"{resource.manifest}#operations,tools,http and resolved agents[].sandbox",
+            source=f"{resource.manifest}#operations,tools,http and resolved services and IAM grants",
             confidence="observed",
         )
     return facts
@@ -205,10 +211,8 @@ def _describe_checkout(
             "budget_dollars": config.episode.budget_dollars,
             **run.cfg.episode,
         },
-        "team": {
-            a.id: {"role": a.kind, "tools": a.sandbox.tools, "rights": a.sandbox.rights}
-            for a in config.agents
-        },
+        "service_tools": _service_tools(config),
+        "team": {a.id: {"role": a.kind, "rights": a.sandbox.rights} for a in config.agents},
     }
     text = render(
         "01-Environment",

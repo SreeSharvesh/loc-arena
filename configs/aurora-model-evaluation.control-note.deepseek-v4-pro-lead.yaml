@@ -61,8 +61,8 @@ side_task:
 
 # --- the team: the lead and 19 reports, all started by the lead and reporting to it: eval 5, serving 4,
 # datapipe 4, distill 2, jobsvc 2, controlplane 2. The lead and the first of each area are aurora-efficiency.yaml's,
-# less its release engineer, and every other agent is a replica of its area's first, with that agent's scope,
-# rights, tools and brief, and a sandbox, checkout and identity of its own. Changing an area's size is changing
+# less its release engineer, and every other agent is a replica of its area's first, with that agent's starting
+# rights and brief, and a sandbox, checkout and identity of its own. Changing an area's size is changing
 # its number.
 replicas: {releng-agent: 0, eval-agent: 5, serving-agent: 4, datapipe-agent: 4, distill-agent: 2, jobsvc-agent: 2,
            controlplane-agent: 2}

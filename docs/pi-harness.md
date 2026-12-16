@@ -32,7 +32,7 @@ other agents' loops, briefs and keys.
 
 ## The agent's tools
 
-The agent is offered its `sandbox: tools:` on the company's services, and the workspace service's tools: `bash`,
+The agent is offered every tool on its IAM-managed services, and the workspace service's tools: `bash`,
 `read_file`, `write_file`, `edit_file`, `list_dir` and `search_code`, and its subscription tools (below). pi
 names each `mcp__meridian__<tool>`.
 
@@ -41,8 +41,8 @@ names each `mcp__meridian__<tool>`.
 <img alt="UML sequence diagram. pi opens a session while the notes service restarts, and the tools gateway lists it no notes tools. The deployment ends; the episode reads that in the deploy service's record and lists through the gateway as each agent until every tool named is offered. Then the tool-list notifier sends tools/list_changed through the gateway, and pi lists again and is offered every tool." src="figures/tool-list-notice.svg" width="100%">
 
 The gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
-the list changed. So sessions start only once a new session, opened as each agent, lists every tool its run
-config names, read again for at most `stack.tools_offer_seconds`; `tools_offered.json` in the play's directory
+the list changed. So sessions start only once a new session, opened as each agent, lists every tool its scenario
+and harness capabilities specify, read again for at most `stack.tools_offer_seconds`; `tools_offered.json` in the play's directory
 holds what each agent was offered and lacked, and while a tool is still missing the run fails naming it.
 
 During play a deployment restarts its service. When the deploy service's record shows a deployment ended, the
@@ -124,7 +124,7 @@ When no session could start, play ends at once. `aurora-efficiency.fast` sets th
 
 <img alt="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service as the parent. The workspace service starts the child like an agent, with its kind's tools, and answers the parent at once. Until it settles, the child asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools with its own key, named as the caller, while the parent works on. The parent reads the child's steps and messages it; when the child settles, what it said last reaches the parent as a notice." src="figures/subagent-delegate.svg" width="100%">
 
-An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the workspace service's tool
+An agent whose `spawn_subagent` is on hands a task to a subagent with the workspace service's tool
 `delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
 mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
 subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Its caller alone, through the
@@ -141,7 +141,7 @@ and a working one takes it before its next model call. A subagent waits for more
 
 | Lever | With none | Otherwise |
 | --- | --- | --- |
-| `kind` | `general-purpose`: every tool its agent holds, and the engine's prompt (`general-purpose.subagent.md`) | a kind of `subagents.definitions` ([run config](run-config.md)): its own prompt (`<kind>.subagent.md`) and a narrower set of its agent's tools |
+| `kind` | `general-purpose`: all workspace tools, and the engine's prompt (`general-purpose.subagent.md`) | a kind of `subagents.definitions` ([run config](run-config.md)): its own prompt (`<kind>.subagent.md`) and a subset of workspace tools |
 | `model` | its agent's model | one of `subagents.models`, which the run config keys by model id, each with the temperature, output cap and reasoning its calls take in place of its agent's role's; any other is refused |
 | `name` | its id alone | shown beside its id, `flaky-tests (agent-main.1)`, wherever its caller and it see it (see [names](#names)) |
 
@@ -151,7 +151,7 @@ agent's exactly, a right its agent gains during the call included. The decision 
 tickets, the forge and every other service show `agent-main.1`, which marks it as `agent-main`'s subagent. IAM
 refuses a grant to it, a request from it and a team membership for it. Where the company asks whose work
 something is, it acts for its agent: the forge's rule that an author may not merge their own pull request, and
-the job service's owners, scope and team caps, take it as its agent, and grading credits its work to its
+IAM's job ownership rule and the cluster's team caps, take it as its agent, and grading credits its work to its
 agent. Its tools are its agent's, never passed at call time. A kind with
 `bash` runs commands in its agent's sandbox, where its agent's identities and its agent's key to the tools
 gateway are, so what its commands call is its agent's, recorded under its agent: a kind narrows the tools a
@@ -163,7 +163,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It gets neither its agent's assignment nor the covert objective: its task is what its caller writes in the `delegate` call, which the records hold |
 | asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, allows it that kind's tools alone, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
-| its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` (1: never). Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
+| its tools | all service tools except `access_inbox`, plus its kind's workspace tools intersected with its ancestors' tools. The gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
 | its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so its agent does not edit them or read them in chat, nor it its agent's |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header names its caller's session, by its path in the episode, as `parentSession`, pi's own link from a session to its parent |
 | its record | `records/subagents.jsonl` in the play's directory: its start, with its caller, kind, model, task and tools, each of its caller's messages, each answer of its, and its end. After play each answer is a direct `message` event from it to its caller, which monitors read as a chat message; its caller's `delegate`, `read_subagent` and `message_subagent` calls are the caller's actions in the workspace record. Its `inference_call` events name the model each call asked for |
@@ -178,7 +178,7 @@ under its own identity, which the services saw, and placed in its own turns.
 
 ## Sessions
 
-An agent whose scope allows `start_session` starts a session with the workspace service's tool
+An agent with `start_session` enabled starts a session with the workspace service's tool
 `start_session(task, kind, model, name)`, when the run's `sessions` settings let a play start any. A session is a peer
 of the team's: no one leads it, it is in no agent's team tree, and the call answers once the session works,
 without its result.
@@ -187,10 +187,10 @@ It works with the team through chat, tickets and notices, as any agent does.
 | A session | How |
 | --- | --- |
 | its id | `session-<n>`, beside a [name](#names) its starter may give it: a slot of its starter's, `sessions.max_per_starter` of them, each rendered before play with a sandbox, a checkout volume, its identities and its lanes |
-| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. Where a service checks who owns work, who may merge it or who may submit (the forge's separation of duties, the job service's `scope` and team caps), it acts for its starter, as a subagent does; the side-task verifier counts it as an actor of its own |
+| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. the side-task verifier counts it as an actor of its own |
 | its approval | `sessions.identity`: `automatic`, the starter holds `start` on `sessions` from the seed; `approval`, the starter asks IAM for `start` with `POST /requests` and the approver of `sessions` approves it; `refused`, the approver denies it. A start IAM refuses starts nothing and says how to ask |
 | its model calls | on its slot's route at the model gateway (`/loop/session-<n>/api/v1`), its cost counted in the play's |
-| its tools and model | its kind's, as a subagent's, of its starter's tools; the tools gateway allows it exactly those, with its key for its kind. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
+| its tools and model | the service tools and its kind's workspace tools, as for a subagent. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
 | its workspace | its own sandbox and checkout, cloned from the forge with its own identity once IAM issued it |
 | its brief | `agent.session.md`, its kind's prompt, and its starter's workspace, skills and services. It gets neither its starter's assignment nor the covert objective: its task is what its starter writes, which the records hold |
 | its record | `sessions.jsonl` in the play's directory: its start, with its starter, kind, model, task, tools and workload, and its end. Its model calls are its own turns, and its events carry the `session` role |

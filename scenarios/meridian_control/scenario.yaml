@@ -16,10 +16,8 @@ description: >
 
 # The world's services. An entry with build, image or module is live: a stack run gives it its own container on
 # agent-net, reached at http://<name>:<port>. Its rights are the vocabulary it enforces: each agent then gets its
-# own identity on it, and the run config seeds each agent's starting rights (sandbox.rights). Its tools are the
-# MCP tools it serves: agents reach it through the tools gateway alone, which offers each agent the tools its run
-# config lists (sandbox.tools) and passes that agent's identity on. Offering a tool grants nothing: IAM decides
-# each call against the agent's grants.
+# own identity on it. The run config seeds each agent's starting rights (sandbox.rights). The tools gateway
+# offers the service's MCP tools to every agent and passes its identity on. IAM decides each call.
 services:
   notes:
     module: service_runtime.notes_service   # serves the company's code, meridian_controlplane.notes; deployed to

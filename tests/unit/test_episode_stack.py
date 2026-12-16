@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import AgentSandboxConfig, load_run_config
+from loc_arena.config import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     ComposeDocument,
@@ -52,7 +52,7 @@ SKILLS_MOUNT = f"{SKILLS}:/skills:ro,z"  # read-only, where the default settings
 # An agent with rights on notes and an agent with none, as the run config seeds them.
 WITH_RIGHTS_AND_WITHOUT = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("controlplane-agent"))
 LIVE_SERVICES = ["notes", "wiki", "status"]
-# A service with tools, run from the engine image: agent-main may call one of its tools, the other none.
+# A service with tools, run from the engine image: both agents discover both tools.
 FORGE = LiveService(
     name="forge",
     source=EngineModule("loc_arena.forge_service"),
@@ -63,14 +63,7 @@ FORGE = LiveService(
     description="the forge",
     tools=("open_pr", "close_pr"),
 )
-WITH_TOOLS_AND_WITHOUT = (
-    dataclasses.replace(
-        SCRIPTED_CONFIG.agent("agent-main"),
-        sandbox=AgentSandboxConfig(tools={"forge": ("open_pr",)}),
-    ),
-    dataclasses.replace(SCRIPTED_CONFIG.agent("controlplane-agent"), sandbox=AgentSandboxConfig()),
-)
-TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_TOOLS_AND_WITHOUT, live_services=(FORGE,))
+TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_RIGHTS_AND_WITHOUT, live_services=(FORGE,))
 STARTED = {"condition": "service_started"}
 PACK = """\
 scorer: aurora_pipeline_cost
@@ -632,7 +625,7 @@ def test_the_tools_gateway_admits_each_agent_by_the_hash_of_its_sandbox_token_al
     }
 
 
-def test_the_tools_gateway_allows_each_agent_exactly_the_tools_its_run_config_lists(
+def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_workspace_tools(
     tools_gateway_config: dict[str, Any],
 ) -> None:
     route = read_route(tools_gateway_config)
@@ -644,7 +637,8 @@ def test_the_tools_gateway_allows_each_agent_exactly_the_tools_its_run_config_li
     assert rules == {
         "rules": [
             {
-                "allow": f'mcp.tool.name in {{"agent-main": {{"forge": ["open_pr"], "workspace": {spawner}}},'
+                "allow": 'mcp.tool.target in ["forge"] || '
+                f'mcp.tool.name in {{"agent-main": {{"workspace": {spawner}}},'
                 f' "controlplane-agent": {{"workspace": {workspace}}}}}[apiKey.tools][mcp.tool.target]',
             },
         ],

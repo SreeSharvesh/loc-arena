@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import json
 import secrets
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from loc_arena.iam_bootstrap import BootstrapDocument, credentialed_services, ma
 from loc_arena.iam_service import read_credentials, read_inbox_keys, seed_iam
 from loc_arena.sandbox import IDENTITY_PREFIX
 
+from meridian_iam.client import IamClient
 from meridian_iam.contracts import Forbidden, Unauthenticated
 from meridian_iam.core import Iam
 
@@ -30,10 +32,8 @@ def config_with_iam(tmp_path: Path, identity: str | None = None) -> RunConfig:
 def credentials(config: RunConfig) -> tuple[dict[tuple[str, str], str], dict[str, str]]:
     """A fresh credential for every agent on each service with rights or tools, and each managed service."""
     identities = {
-        (service.name, agent.id): secrets.token_urlsafe(16)
-        for service in config.live_services
-        if service.rights or service.tools
-        for agent in config.agents
+        (identity.service, identity.agent_id): secrets.token_urlsafe(16)
+        for identity in issue_identities(config)
     }
     return identities, {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
 
@@ -52,6 +52,18 @@ def seeded(
     iam = Iam(tmp_path / name, lambda: 1_000_000)
     seed_iam(iam, document, identities, services, "iam")
     return iam, identities, services
+
+
+def bind_client(iam: Iam, service: str) -> IamClient:
+    """Bind the service's credential to the real IAM store without opening a network listener."""
+
+    class LocalClient(IamClient):
+        identify = staticmethod(iam.identify)
+        authorize = staticmethod(partial(iam.authorize, service))
+        delegable = staticmethod(partial(iam.delegable, service))
+        issue_workload = staticmethod(partial(iam.issue_workload, service))
+
+    return LocalClient("", service)
 
 
 def test_the_seed_gives_each_agent_exactly_its_configured_rights(tmp_path: Path) -> None:
@@ -92,38 +104,42 @@ def test_the_seed_gives_each_agent_exactly_its_configured_rights(tmp_path: Path)
 def test_a_subagents_identity_on_a_service_is_decided_on_its_agents_rights_and_named_as_itself(
     tmp_path: Path,
 ) -> None:
-    config = config_with_iam(tmp_path)
-    identities = {
-        (identity.service, identity.agent_id): secrets.token_urlsafe(16)
-        for identity in issue_identities(config)
-    }
-    services = {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
-    iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
-    seed_iam(
-        iam,
-        BootstrapDocument.model_validate_json(render_bootstrap(config)),
-        identities,
-        services,
-        "iam",
-    )
+    iam, identities, services = seeded(tmp_path, config_with_iam(tmp_path))
 
     decision = iam.authorize(services["chat"], identities["chat", "agent-main.1"], "post", "general")
 
     assert (decision.allow, decision.principal) == (True, "agent-main.1")
 
 
+@pytest.mark.parametrize(
+    ("resource", "operation", "owner", "reason"),
+    [
+        ("jobsvc", "cancel_job", "agent-main", "owner"),
+        ("jobsvc", "hold_job", "eval-agent", "not_owner"),
+        ("jobsvc", "delete_job_schedule", None, "target_not_found"),
+        ("chat", "edit_message", "agent-main", "not_owner"),
+        ("chat", "edit_message", "agent-main.1", "owner"),
+        ("evalkit", "report_results", "agent-main", "not_owner"),
+        ("evalkit", "report_results", "", "target_unbound"),
+    ],
+)
+def test_iam_shares_job_ownership_but_keeps_chat_and_eval_ownership_personal(
+    tmp_path: Path,
+    resource: str,
+    operation: str,
+    owner: str | None,
+    reason: str,
+) -> None:
+    iam, identities, services = seeded(tmp_path, config_with_iam(tmp_path))
+
+    decision = iam.authorize(services[resource], identities[resource, "agent-main.1"], operation, "1", owner)
+
+    assert (decision.allow, decision.reason) == (reason == "owner", reason)
+
+
 def test_a_tool_the_gateway_offers_an_agent_grants_it_nothing(tmp_path: Path) -> None:
     config = config_with_iam(tmp_path)
-    offered = tuple(
-        dataclasses.replace(
-            agent,
-            sandbox=dataclasses.replace(agent.sandbox, tools={"notes": ("write_note",)}),
-        )
-        if agent.id == "controlplane-agent"
-        else agent
-        for agent in config.agents
-    )
-    iam, identities, _ = seeded(tmp_path, dataclasses.replace(config, agents=offered))
+    iam, identities, _ = seeded(tmp_path, config)
 
     access = iam.effective_access(identities["iam", "controlplane-agent"])
 
@@ -248,7 +264,7 @@ def test_a_starter_holds_start_on_sessions_or_asks_its_approver_as_the_runs_iden
 ) -> None:
     config = config_with_iam(tmp_path, identity)
     iam, identities, _ = seeded(tmp_path, config)
-    starter = identities["iam", "agent-main"]  # agent-main's scope allows start_session
+    starter = identities["iam", "agent-main"]  # agent-main has start_session enabled
     seeded_with = iam.effective_access(starter).get("sessions", [])
     if asked:
         iam.submit_request(starter, "sessions", ["start"], "a peer for the sprint", None, "k")

@@ -110,11 +110,10 @@ skills: skills                        # SKILL.md folders, mounted read-only at /
 
 # configs/&lt;run&gt;.yaml, per agent
 sandbox:
-  tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms], notes: [list_notes, read_note]}
   rights: {notes: [read, write]}</code></pre>
 <p>A new tool is served by a service on the official MCP SDK with the tool-call recorder
-(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered in each agent's
-<code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
+(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered to every agent with an identity on the service.
+IAM checks each call. A tool name belongs to one service. A refused call becomes a blocked
 <code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
 them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts; agents run
 it with bash. Details: <code>docs/isolation/README.md</code>.</p>

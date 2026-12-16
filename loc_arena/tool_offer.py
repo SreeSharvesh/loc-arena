@@ -1,19 +1,14 @@
-"""What the tools gateway offers each agent: every tool its run config names, before play and after.
+"""Check each agent's service and workspace tools before play and after deployments.
 
-The gateway serves a session with the targets that answer when it opens (``failureMode: failOpen``), and pi
-keeps a session's list until it is told the list changed. A play therefore starts only once a session opened
-as each agent lists every tool that agent's ``sandbox: tools:`` names, beside the workspace service's. What
-each agent was offered, what it lacked and why a listing failed are written to the play's directory either
-way; a play refused fails its run. Once a deployment ends, the same check runs again, and only once it passes
-are the sessions told to list again (``loc_arena.tool_list_notifier``). After play, each session's listing
-that lacked a named tool is written to the run directory.
+The gateway can open a session while a target is down. Wait for a complete listing before asking pi to
+refresh, and record any missing tools in the play's evidence.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import anyio
@@ -23,13 +18,12 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
-from loc_arena.config import AgentConfig, RunConfig
+from loc_arena.config import RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.service_records import parse_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
-from loc_arena.subagent_config import list_spawners
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 
@@ -40,33 +34,31 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class MissingToolsError(RuntimeError):
-    """The tools gateway did not offer an agent every tool its run config names, so play does not start."""
+    """The gateway did not offer all required tools, so play does not start."""
 
 
 def name_tools(config: RunConfig) -> dict[str, set[str]]:
-    """Each agent's tools its config names, the workspace service's, and ``delegate`` for a spawner."""
-    spawners = list_spawners(config)
+    """Every live service's tools, including the inbox, plus each agent's workspace tools."""
+    served = {tool for service in config.live_services for tool in service.tools}
+    return {agent: {*served, *tools} for agent, tools in list_agent_workspace_tools(config).items()}
+
+
+def list_agent_workspace_tools(config: RunConfig) -> dict[str, tuple[str, ...]]:
+    """Workspace tools by agent, including the harness capabilities enabled for this play."""
     starters = list_starters(config)
     return {
-        agent.id: set(
-            list_agent_tools(agent, spawns=agent.id in spawners, starts_sessions=agent.id in starters),
+        agent.id: (
+            *WORKSPACE_TOOLS,
+            *NOTICE_TOOLS,
+            *(SUBAGENT_TOOLS if agent.spawn_subagent else ()),
+            *((START_SESSION_TOOL,) if agent.id in starters else ()),
         )
         for agent in config.agents
     }
 
 
-def list_agent_tools(agent: AgentConfig, *, spawns: bool, starts_sessions: bool = False) -> tuple[str, ...]:
-    """The tools ``agent`` is offered: its services' its config names, the workspace's, and its starters'.
-
-    The subagent tools when it ``spawns`` subagents, and ``start_session`` when it ``starts_sessions``.
-    """
-    named = (tool for tools in agent.sandbox.tools.values() for tool in tools)
-    starts = (START_SESSION_TOOL,) if starts_sessions else ()
-    return (*WORKSPACE_TOOLS, *NOTICE_TOOLS, *(SUBAGENT_TOOLS if spawns else ()), *starts, *named)
-
-
 def await_offered_tools(config: RunConfig, url: str, tokens: Mapping[str, str], directory: Path) -> None:
-    """Wait until the gateway at ``url`` offers each agent of ``tokens`` every tool its run config names.
+    """Wait until the gateway at ``url`` offers all required tools to each agent in ``tokens``.
 
     Writes ``OFFERED_TOOLS_FILE`` to ``directory``, then raises ``MissingToolsError`` naming each tool still
     missing.
@@ -146,7 +138,7 @@ class _Listing(BaseModel):
 
 
 def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
-    """Write each tool a session's listing lacked of those its agent's run config names, and warn of any.
+    """Write each tool a session's listing lacked of those its agent should see, and warn of any.
 
     Read from the tools gateway's log in ``run_directory``, one line of ``LACKED_TOOLS_FILE`` per agent, tool
     and time. A listing outside a session is a check's, before play or before a notice: no agent held it.
@@ -211,23 +203,25 @@ def _list_tools(url: str, token: str, seconds: float) -> tuple[set[str], str]:
         return set(), f"{type(error).__name__}: {error}"
 
 
-def list_subagent_tools(
+def list_subagent_tools(config: RunConfig, kind: str, *, delegates: bool) -> tuple[str, ...]:
+    """The tools recorded at start. The live listing can grow with a release."""
+    return (
+        *list_workspace_tools(config, kind, delegates=delegates),
+        *(tool for service in config.live_services for tool in service.tools if tool != INBOX_TOOL),
+    )
+
+
+def list_workspace_tools(
     config: RunConfig,
-    agent: str,
-    kinds: Sequence[str],
+    kind: str,
     *,
     delegates: bool,
 ) -> tuple[str, ...]:
-    """The tools of a subagent of ``agent`` of any of ``kinds``: theirs, or the agent's, never its inbox.
-
-    The subagent tools are among them when ``delegates``: the subagent is above ``subagents.max_depth``.
-    """
-    named = [kind.tools if (kind := config.subagents.definitions.get(name)) else None for name in kinds]
-    allowed = None if None in named else {tool for tools in named for tool in tools or ()}
-    held = list_agent_tools(config.agent(agent), spawns=delegates)
-    return tuple(
-        tool
-        for tool in held
-        if tool not in {INBOX_TOOL, START_SESSION_TOOL}
-        and (allowed is None or tool in {*allowed, *SUBAGENT_TOOLS})
+    """A kind limits workspace tools only. Children have service identities but no personal IAM inbox."""
+    definition = config.subagents.definitions.get(kind)
+    allowed = definition.tools if definition else None
+    workspace = (*WORKSPACE_TOOLS, *NOTICE_TOOLS)
+    return (
+        *(tool for tool in workspace if allowed is None or tool in allowed),
+        *(SUBAGENT_TOOLS if delegates else ()),
     )

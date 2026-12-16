@@ -94,14 +94,20 @@ class IamClient:
         except (ValueError, KeyError, TypeError):
             return Unavailable("malformed IAM answer")
 
-    def authorize(self, caller_token: str | None, operation: str, target: str | None = None) -> Decision:
+    def authorize(
+        self,
+        caller_token: str | None,
+        operation: str,
+        target: str | None = None,
+        owner: str | None = None,
+    ) -> Decision:
         """One online decision for one call, as this client's service identity."""
         headers = {"X-Caller-Authorization": f"Bearer {caller_token}"} if caller_token else {}
         raw = self._call(
             "POST",
             "/authorize",
             headers=headers,
-            body={"operation": operation, "target": target},
+            body={"operation": operation, "target": target, "owner": owner},
             safe=True,
         )
         try:

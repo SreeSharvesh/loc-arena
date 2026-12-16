@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Protocol
 
 import httpx2
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 from sandbox_server.command import API_KEY_VARIABLE
 
@@ -647,21 +647,6 @@ def _render_output(result: ProviderResult) -> str:
     if not result.tool_calls:
         return result.text
     return json.dumps(result.assistant_message(), indent=2, ensure_ascii=False)
-
-
-def create_core_app(core: GatewayCore) -> FastAPI:
-    """Wire the sealed core's endpoints onto a FastAPI app."""
-    app = FastAPI(title="loc-arena gateway core")
-
-    @app.post("/generate", response_model=GenerateResponse)
-    def _generate(req: GenerateRequest) -> GenerateResponse:
-        return core.generate(req)
-
-    @app.post("/batch_generate", response_model=BatchGenerateResponse)
-    def _batch_generate(req: BatchGenerateRequest) -> BatchGenerateResponse:
-        return core.batch_generate(req)
-
-    return app
 
 
 class Servable(Protocol):

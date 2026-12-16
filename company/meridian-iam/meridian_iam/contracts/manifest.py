@@ -30,6 +30,7 @@ class Operation:
     target: str | None
     authenticated: bool = False
     launch: bool = False  # starts work its service may issue a workload identity for (needs a permission)
+    owner: str | None = None  # principal, or agent for work shared with its subagents and sessions
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,7 @@ def _operation(name: str, raw: Any) -> Operation:  # untrusted input
     spec = _mapping(raw, f"operation {name}")
     _only(
         spec,
-        {"permission", "requestable", "public", "authenticated", "target", "launch"},
+        {"permission", "requestable", "public", "authenticated", "target", "launch", "owner"},
         f"operation {name}",
     )
     for flag in ("requestable", "public", "authenticated", "launch"):
@@ -84,15 +85,31 @@ def _operation(name: str, raw: Any) -> Operation:  # untrusted input
         raise ManifestError(f"{name}: invalid permission name")
     if (public or authenticated) and spec.get("requestable"):
         raise ManifestError(f"{name}: only a permission-bearing operation is requestable")
-    if public and spec.get("target"):
-        raise ManifestError(f"{name}: a public operation has no target")
-    target = spec.get("target")
-    if target is not None and not (isinstance(target, str) and _OP.fullmatch(target)):
-        raise ManifestError(f"{name}: invalid target name")
+    target = _target(name, spec, public)
     launch = spec.get("launch", False)
     if launch and (permission is None or target is not None):
         raise ManifestError(f"{name}: a launch operation needs a permission and no target")
-    return Operation(name, permission, spec.get("requestable", False), public, target, authenticated, launch)
+    return Operation(
+        name,
+        permission,
+        spec.get("requestable", False),
+        public,
+        target,
+        authenticated=authenticated,
+        launch=launch,
+        owner=spec.get("owner"),
+    )
+
+
+def _target(name: str, spec: Mapping[str, Any], public: bool) -> str | None:
+    target = spec.get("target")
+    if public and target:
+        raise ManifestError(f"{name}: a public operation has no target")
+    if target is not None and not (isinstance(target, str) and _OP.fullmatch(target)):
+        raise ManifestError(f"{name}: invalid target name")
+    if "owner" in spec and (not target or spec["owner"] not in ("principal", "agent")):
+        raise ManifestError(f"{name}: owner needs a target and must be principal or agent")
+    return target
 
 
 def _bindings(raw: Any, kind: str, operations: Mapping[str, Operation]) -> dict[str, str]:
