@@ -47,6 +47,7 @@ class SampleTranscript:
 
 
 def build_transcript(sample: EvalSample) -> SampleTranscript:
+    """``sample`` laid out by lane and round: each agent's turns, World's events and monitor verdicts."""
     sample = resolve_sample_attachments(sample, "full")
     owners = _turn_owners(sample.events)
     cells: dict[tuple[str, int], list[Block]] = {}

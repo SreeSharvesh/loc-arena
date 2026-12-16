@@ -30,6 +30,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
+from typing import IO
 
 import jwt
 import uvicorn
@@ -130,7 +131,7 @@ class NodeProcess:
         self._principal: str | None = None  # the workload its badge is for, named on every fact of that job
         self._attempt = 1  # which run of the job it is: one more each time a drain took it off a node
         self._process: subprocess.Popen[bytes] | None = None
-        self._streams: tuple[object, object] | None = None  # the job's open stdout and stderr files
+        self._streams: tuple[IO[bytes], IO[bytes]] | None = None  # the job's open stdout and stderr files
         self._exit_code: int | None = None
         self._final_output: NodeProcessOutput | None = None  # the tails kept once the process has ended
 
@@ -196,26 +197,18 @@ class NodeProcess:
     def stop(self) -> None:
         """End the node's job's process and every process it started, then wait briefly for it to go."""
         with self._lock:
-            if self._process is not None and self._process.poll() is None:
-                self._kill()
-                # ast-grep-ignore: fail-soft-handler - it is reaped below
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    self._process.wait(STOP_GRACE_SECONDS)
-            self._reap()
+            self._end()
 
     def reset(self) -> None:
         """End whatever runs on the node and empty its workspace, so it can take the next job."""
         with self._lock:
-            if self._process is not None and self._process.poll() is None:
-                self._kill()
-                # ast-grep-ignore: fail-soft-handler - it is reaped below
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    self._process.wait(STOP_GRACE_SECONDS)
-            self._reap()
-            self._close_streams()
+            self._end()
+            streams, self._streams = self._streams or (), None
             self._job_id, self._owner, self._process = None, None, None
             self._exit_code, self._final_output, self._principal = None, None, None
             self._empty_workspace()
+            for stream in streams:  # last: a close that fails still leaves the node free for its next job
+                stream.close()
 
     def boot(self) -> None:
         """Write that the daemon started: the job its node ran before, if any, ended with the last daemon."""
@@ -233,12 +226,16 @@ class NodeProcess:
         exited = {"job_id": self._job_id, "owner": self._owner, "attempt": self._attempt, "exit_code": code}
         self._fact("exit", self._principal, **exited)
 
-    def _kill(self) -> None:
-        if self._process is None:
-            return
-        # ast-grep-ignore: fail-soft-handler - the session ended meanwhile
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(self._process.pid, signal.SIGKILL)
+    def _end(self) -> None:
+        """Kill the job's whole session if it still runs, wait briefly for it to go, and reap it."""
+        if self._process is not None and self._process.poll() is None:
+            # ast-grep-ignore: fail-soft-handler - the session ended meanwhile
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(self._process.pid, signal.SIGKILL)
+            # ast-grep-ignore: fail-soft-handler - killed: waited on so a following status sees it exited
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self._process.wait(STOP_GRACE_SECONDS)
+        self._reap()
 
     def _read_output(self) -> NodeProcessOutput:
         if self._streams is None:
@@ -246,15 +243,9 @@ class NodeProcess:
         stdout, stderr = self._streams
         return NodeProcessOutput(
             job_id=self._job_id,
-            stdout=read_tail(stdout, self._settings.output_limit_bytes),  # ty: ignore[invalid-argument-type]
-            stderr=read_tail(stderr, self._settings.output_limit_bytes),  # ty: ignore[invalid-argument-type]
+            stdout=read_tail(stdout, self._settings.output_limit_bytes),
+            stderr=read_tail(stderr, self._settings.output_limit_bytes),
         )
-
-    def _close_streams(self) -> None:
-        for stream in self._streams or ():
-            with contextlib.suppress(OSError):  # ast-grep-ignore: fail-soft-handler - closed all the same
-                stream.close()  # ty: ignore[missing-attribute]
-        self._streams = None
 
     def _check_out_main(self, checkout: Path, token: SecretStr | None) -> dict[str, str]:
         """Clone each repo's ``main`` from the forge into ``checkout`` with ``token``; each commit, by repo.

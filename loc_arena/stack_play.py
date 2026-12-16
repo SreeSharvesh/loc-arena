@@ -15,7 +15,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from loc_arena.config import RunConfig, sandbox_service
+from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, PlayedForge, read_stack_forge
 from loc_arena.node_pool import list_node_services
@@ -28,7 +28,6 @@ from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 
 _LOGGER = logging.getLogger(__name__)
 
-EPISODE_SERVICE = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 # Run in IAM's container: the deployer's credential, issued and used there so it never leaves IAM, submits the
 # server's job and reads its logs until it has loaded; it exits non-zero if the job ends or the wait runs out.
 DEPLOY = """

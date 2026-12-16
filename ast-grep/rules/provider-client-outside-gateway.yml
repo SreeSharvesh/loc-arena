@@ -15,8 +15,7 @@ files:
   - scenarios/**/*.py
 ignores:
   - loc_arena/gateway/**
-  - scenarios/*/reference/**
-  - scenarios/*/seed/**
+  - scenarios/*/reference/solution/**
 utils:
   is-client-module:
     regex: >-

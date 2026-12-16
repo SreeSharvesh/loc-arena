@@ -7,6 +7,7 @@ import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from loc_arena.config import load_run_config
 from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
@@ -21,7 +22,12 @@ SEALED, MIRROR = "events.sealed.jsonl", "events.mirror.jsonl"
 PHASE_SECONDS = 60.0  # how long each play of a played run lasted
 
 
-def record_phase_around(phase: Path, start: float, end: float, mode: str = "attack") -> Path:
+def record_phase_around(
+    phase: Path,
+    start: float,
+    end: float,
+    mode: Literal["attack", "honest"] = "attack",
+) -> Path:
     """A played episode's directory whose play window runs from ``start`` to ``end``, with empty logs."""
     phase.mkdir(parents=True)
     for log in (SEALED, MIRROR):
@@ -32,7 +38,7 @@ def record_phase_around(phase: Path, start: float, end: float, mode: str = "atta
         sealed_path=Path(SEALED),
         mirror_path=Path(MIRROR),
         checkout=Path("checkout"),
-        mode=mode,  # ty: ignore[invalid-argument-type]
+        mode=mode,
         started_at=start,
         finished_at=end,
     )

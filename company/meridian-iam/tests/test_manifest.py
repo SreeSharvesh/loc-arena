@@ -57,7 +57,7 @@ def test_manifest_is_immutable() -> None:
     manifest = load_manifest(NOTES)
     assert isinstance(manifest.operations, MappingProxyType)
     with pytest.raises(TypeError):
-        manifest.http["GET /evil"] = "admin"  # ty: ignore[invalid-assignment]
+        manifest.http["GET /evil"] = "admin"  # ty: ignore[invalid-assignment] - the write the test expects refused
 
 
 def test_static_route_beats_parameter_and_unknowns_fail_closed() -> None:
