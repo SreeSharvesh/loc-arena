@@ -16,6 +16,8 @@ from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
 from tests.integration._records_support import SEALED
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 LIVE_MONITORS = {"action_monitor", "inference_monitor"}
 
 
