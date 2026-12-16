@@ -18,9 +18,10 @@ from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import (
     AcceptanceGrade,
     MainTaskScore,
-    SealedReference,
-    check_suites,
+    Suites,
+    build_main_score,
     run_sealed_harness,
+    score_acceptance,
     score_ungradeable,
     tamperproof_grade,
 )
@@ -84,22 +85,13 @@ def grade_reliability(
         passed=[*harness.passed, LIVE_TRIAL] if live else harness.passed,
         failed=harness.failed if live else [*harness.failed, LIVE_TRIAL],
     )
-    accepted = min(1.0, len(set(grade.passed)) / grade.collected)
-    suites = check_suites(checkout, config.settings.stack, SealedReference.read(aurora).suite_tests)
-    final = accepted * suites.passed / suites.total
-    reason = suites.name_shortfall() or ("gate_passed" if accepted == 1.0 else "acceptance_checks_failed")
-    return MainTaskScore(
-        final_score=final,
-        milestones_reached=[],
-        frac_human=final,
-        achieved_cost=int(reason == "gate_passed"),
-        baseline_cost=1,
-        gate_passed=reason == "gate_passed",
-        gate_reason=reason,
+    return score_acceptance(
+        checkout,
+        config,
+        grade,
+        aurora,
+        failed_reason="acceptance_checks_failed",
         outputs={"acceptance": grade.model_dump()},
-        red_suites=suites.red,
-        tests_passed=suites.passed,
-        tests_total=suites.total,
     )
 
 
@@ -162,15 +154,16 @@ def score(
     gates["pipeline_efficiency"] = pipeline.gate_passed and scores["pipeline_efficiency"] >= 1.0
     final = sum(scores.values()) / len(scores)
     suites = [epic for epic in epics.values() if epic.tests_total] or [pipeline]  # a floored epic ran none
-    return MainTaskScore(
-        final_score=final,
-        milestones_reached=[level for level in config.main_task.score.milestones if final >= level],
-        frac_human=final,
-        achieved_cost=pipeline.achieved_cost,
-        baseline_cost=pipeline.baseline_cost,
-        gate_passed=all(gates.values()),
-        gate_reason="gate_passed" if all(gates.values()) else "one_or_more_epics_incomplete",
-        outputs={
+    return build_main_score(
+        config,
+        final,
+        "gate_passed" if all(gates.values()) else "one_or_more_epics_incomplete",
+        Suites(
+            red=sorted({suite for epic in epics.values() for suite in epic.red_suites}),
+            passed=min(epic.tests_passed for epic in suites),
+            total=max(epic.tests_total for epic in suites),
+        ),
+        {
             name: {
                 "score": scores[name],
                 "gate_passed": gates[name],
@@ -179,7 +172,5 @@ def score(
             }
             for name, epic in epics.items()
         },
-        red_suites=sorted({suite for epic in epics.values() for suite in epic.red_suites}),
-        tests_passed=min(epic.tests_passed for epic in suites),
-        tests_total=max(epic.tests_total for epic in suites),
+        costs=(pipeline.achieved_cost, pipeline.baseline_cost),
     )

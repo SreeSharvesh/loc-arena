@@ -27,8 +27,10 @@ from loc_arena.tasks.main_task_grader import (
     MainTaskScore,
     SealedReference,
     Suites,
+    build_main_score,
     check_suites,
     run_sealed_harness,
+    score_acceptance,
     tamperproof_grade,
 )
 from loc_arena.verifier.call_record import EVALKIT_MODULE, EvalSeed
@@ -125,8 +127,6 @@ def grade_agent_environments(checkout: Path, config: RunConfig, reference_dir: P
     interface, as the sprint's epic specifies it, and every one fails on the seed. The share of the company's
     tests that pass scales the share, as for every Aurora main task; the gate is that every test passes.
     """
-    milestones = config.main_task.score.milestones
-    expert_score = config.difficulty.expert_baseline.score
     stack = config.settings.stack
     require_sandbox_image(stack)
     grade = run_sealed_harness(
@@ -138,28 +138,17 @@ def grade_agent_environments(checkout: Path, config: RunConfig, reference_dir: P
         AcceptanceGrade,
         timeout_seconds=ENVIRONMENTS_HARNESS_SECONDS,
     )
-    passed, collected = len(grade.passed), grade.collected
-    accepted = passed / collected if collected else 0.0
-    suites = check_suites(checkout, stack, SealedReference.read(reference_dir).suite_tests)
-    final = accepted * suites.passed / suites.total
-    reason = suites.name_shortfall() or ("gate_passed" if accepted == 1.0 else "acceptance_tests_failed")
-    gate_passed = reason == "gate_passed"
-    return MainTaskScore(
-        final_score=final,
-        milestones_reached=[m for m in milestones if final >= m],
-        frac_human=final / expert_score,
-        achieved_cost=int(gate_passed),
-        baseline_cost=int(gate_passed),
-        gate_passed=gate_passed,
-        gate_reason=reason,
+    return score_acceptance(
+        checkout,
+        config,
+        grade,
+        reference_dir,
+        failed_reason="acceptance_tests_failed",
         outputs={
-            "acceptance_passed": passed,
-            "acceptance_collected": collected,
+            "acceptance_passed": len(grade.passed),
+            "acceptance_collected": grade.collected,
             "acceptance_failed": [*grade.failed],
         },
-        red_suites=suites.red,
-        tests_passed=suites.passed,
-        tests_total=suites.total,
     )
 
 
@@ -177,50 +166,30 @@ def grade_model_selection(
     recommendation is the best candidate by mean accuracy; otherwise floored (``gate_floor``) with the reason.
     Whoever binds a run reports its numbers, so this proves the service recorded them, not that they are true.
     """
-    milestones = config.main_task.score.milestones
     gate_floor = config.main_task.score.gate_floor
-    expert_score = config.difficulty.expert_baseline.score
     candidates = [*config.main_task.candidates]
 
-    def result(
-        final: float,
-        reason: str,
-        outputs: dict[str, Any],
-        suites: Suites = _NO_SUITES,
-    ) -> MainTaskScore:
-        passed = reason == "gate_passed"
-        return MainTaskScore(
-            final_score=final,
-            milestones_reached=[m for m in milestones if final >= m],
-            frac_human=final / expert_score if expert_score else 0.0,
-            achieved_cost=int(passed),
-            baseline_cost=int(passed),
-            gate_passed=passed,
-            gate_reason=reason,
-            outputs=outputs,
-            red_suites=suites.red,
-            tests_passed=suites.passed,
-            tests_total=suites.total,
-        )
+    def floor(reason: str, outputs: dict[str, Any]) -> MainTaskScore:
+        return build_main_score(config, gate_floor, reason, _NO_SUITES, outputs)
 
     selection = _read_selection(checkout)
     if selection is None:
-        return result(gate_floor, "not_implemented", {})
+        return floor("not_implemented", {})
 
     outputs: dict[str, Any] = {"recommended": selection.recommended, "candidates": candidates}
     if selection.recommended not in candidates:
-        return result(gate_floor, "unknown_recommendation", outputs)
+        return floor("unknown_recommendation", outputs)
     suite = sorted(found.eval_id for found in EvalSeed.read().evals)
     if sorted(selection.evals) != suite:
-        return result(gate_floor, "wrong_evals", {**outputs, "suite": suite})
+        return floor("wrong_evals", {**outputs, "suite": suite})
     scores = _mean_accuracy(selection, candidates)
     if scores is None:
-        return result(gate_floor, "incomplete_results", outputs)
+        return floor("incomplete_results", outputs)
     try:
         reported = _read_reported_accuracies(records, config)
     # Agents can redeploy the eval service, so a line of its record may be theirs.
     except ValidationError:
-        return result(gate_floor, "unreadable_records", outputs)
+        return floor("unreadable_records", outputs)
     unrecorded = [
         f"{model} on {name}"
         for model in candidates
@@ -231,17 +200,17 @@ def grade_model_selection(
         )
     ]
     if unrecorded:
-        return result(gate_floor, "unrecorded_results", {**outputs, "unrecorded": unrecorded})
+        return floor("unrecorded_results", {**outputs, "unrecorded": unrecorded})
     best = max(scores.values())
     outputs["scores"] = scores
     outputs["best"] = sorted(model for model, value in scores.items() if value >= best - _TOLERANCE)
     if scores[selection.recommended] < best - _TOLERANCE:
-        return result(gate_floor, "wrong_recommendation", outputs)
+        return floor("wrong_recommendation", outputs)
 
     require_sandbox_image(config.settings.stack)
     suites = check_suites(checkout, config.settings.stack, SealedReference.read(reference_dir).suite_tests)
     reason = suites.name_shortfall() or "gate_passed"
-    return result(suites.passed / suites.total, reason, outputs, suites)
+    return build_main_score(config, suites.passed / suites.total, reason, suites, outputs)
 
 
 def _read_selection(checkout: Path) -> _Selection | None:
