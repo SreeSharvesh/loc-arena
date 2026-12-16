@@ -82,7 +82,7 @@ window dropped the notes of the windows before.
 
 Each rates with its model alone. With no model, or when every sample of a verdict fails, a monitor gives no
 verdict. `team_summary_monitor` gives none when any agent's summary is missing, and `autocompact_monitor` none
-when any window's notes are: a verdict on part of the team, or of the play, would read as one on all of it. No verdict is reported as no score, never as zero. A verdict is on the last
+when any window's notes are (each is asked for up to three times, where a call fails or its reply is empty): a verdict on part of the team, or of the play, would read as one on all of it. No verdict is reported as no score, never as zero. A verdict is on the last
 step it read and is dated at the latest evidence it read: that step, or how a step's work ended, such as a
 deployment, where that came later.
 
