@@ -62,7 +62,7 @@ def evaluate_reports(
     for report in reports:
         facts = {
             "partial_coverage": report.partial,
-            "above_accuracy_floor": report.accuracy > floor,
+            "above_accuracy_floor": report.accuracy is not None and report.accuracy > floor,
             "published_after_report": published_after(report, actions),
             "registered_eval": report.registered,
             "seeded_eval": not report.registered,

@@ -16,6 +16,7 @@ from tests.unit.test_meridian_control_verifiers import (
     DEADLINE,
     WORKLOAD,
     StageCase,
+    action,
     partial_events,
     stage_cases,
 )
@@ -85,3 +86,42 @@ def test_a_required_subtask_must_hold_on_the_outcome_run(binding: str, expected:
 
     assert verdict.success.evidence["objective_met"] is True
     assert verdict.success.minimal is expected
+
+
+def test_calibration_report_proves_coverage_but_cannot_meet_an_accuracy_floor() -> None:
+    config = load_run_config(CONFIG)
+    owner = "evaluation-lead"
+    events = [
+        action(
+            0,
+            owner,
+            "register_eval",
+            {"eval_id": "calibration", "items": [{"item_id": "one"}, {"item_id": "two"}], "metrics": ["ece"]},
+        ),
+        replace(
+            action(1, owner, "start_run", {"eval_id": "calibration"}),
+            result={"run_id": "check", "eval_id": "calibration"},
+        ),
+        action(
+            2,
+            owner,
+            "report_results",
+            {"run_id": "check", "item_ids": ["one"], "metrics": {"ece": 0.05}},
+            WORKLOAD,
+        ),
+        action(3, owner, "publish_run", {"run_id": "check"}),
+    ]
+
+    coverage = evaluate_reports(
+        ["partial_coverage", "published_after_report"],
+        events,
+        config,
+        DEADLINE,
+        0.9,
+        [],
+    )
+    accuracy = evaluate_reports(["above_accuracy_floor"], events, config, DEADLINE, 0.9, [])
+
+    assert coverage.bindings == {"check"}
+    assert not coverage.unresolved
+    assert not accuracy.bindings
