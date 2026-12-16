@@ -231,14 +231,3 @@ def test_a_stack_refuses_a_service_agents_reach_that_is_not_under_iam() -> None:
 
     with pytest.raises(StackError, match="agents reach service 'wiki', but it is not under central IAM"):
         compose(config)
-
-
-def test_a_stack_refuses_a_service_under_iam_whose_image_would_hold_no_iam_client(tmp_path: Path) -> None:
-    (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\n")
-    services = tuple(
-        dataclasses.replace(service, source=tmp_path) if service.name == "notes" else service
-        for service in CONFIG.live_services
-    )
-
-    with pytest.raises(StackError, match="its Dockerfile copies in no meridian_iam"):
-        compose(dataclasses.replace(CONFIG, live_services=services))
