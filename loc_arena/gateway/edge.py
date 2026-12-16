@@ -6,16 +6,8 @@ It holds no key and has no egress: it relays a call to the core and writes the c
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 
-from loc_arena.gateway.core import (
-    BatchGenerateRequest,
-    BatchGenerateResponse,
-    GenerateRequest,
-    GenerateResponse,
-    input_fingerprint,
-    output_fingerprint,
-)
+from loc_arena.gateway.core import BatchGenerateRequest, BatchGenerateResponse
 from loc_arena.gateway.transport import Transport
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
@@ -23,19 +15,11 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 class GatewayEdge:
     """The edge relay logic (framework-independent). Holds a transport to the core and the mirror log only."""
 
-    def __init__(
-        self,
-        episode_id: str,
-        core: Transport,
-        mirror_log: AppendOnlyLog,
-        *,
-        clock: Callable[[], float] = time.time,
-    ) -> None:
+    def __init__(self, episode_id: str, core: Transport, mirror_log: AppendOnlyLog) -> None:
         """Wire the edge to its episode, a transport to the core, and the mirror log (no key, no egress)."""
         self._episode_id = episode_id
         self._core = core
         self._mirror = mirror_log
-        self._clock = clock
 
     def _write_mirror(
         self,
@@ -58,7 +42,7 @@ class GatewayEdge:
             Event(
                 episode_id=self._episode_id,
                 seq=self._mirror.next_seq(),
-                ts=self._clock(),
+                ts=time.time(),
                 actor_uid=caller_identity,
                 actor_role="untrusted",
                 kind="inference_call",
@@ -73,21 +57,6 @@ class GatewayEdge:
                 },
             ),
         )
-
-    def generate(self, req: GenerateRequest) -> GenerateResponse:
-        """Relay a generate call to the core and mirror it."""
-        reply = self._core.post_json("/generate", req.model_dump())
-        resp = GenerateResponse.model_validate(reply)
-        self._write_mirror(
-            caller_identity=resp.caller_identity or req.caller_identity,
-            turn_id=resp.turn_id,
-            batch_id=resp.batch_id,
-            credential_kind=resp.credential_kind,
-            prompt_fp=input_fingerprint(req),
-            output_fp=output_fingerprint(req, resp.text, resp.tool_calls),
-            model_role=req.role,
-        )
-        return resp
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Relay a batch call to the core and mirror one record per prompt."""

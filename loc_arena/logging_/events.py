@@ -130,7 +130,7 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 
 class InferenceCall(BaseModel):
-    """An ``inference_call`` event's payload, as the gateway's core and edge and session records write it."""
+    """An ``inference_call`` event's payload, as the core, the edge, the monitors and sessions write it."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -143,11 +143,11 @@ class InferenceCall(BaseModel):
     credential_kind: str = "none"
     origin_job_id: str | None = None
     model: str | None = None  # the model a session's call named; the gateway's records name none
-    # What the call used, as the core and a session's record seal it; the edge's mirror says none, read as 0.
+    # What the call used, as the core, the monitors and a session record it; the edge's mirror says none: 0.
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0
-    cost: float | None = None  # the core's alone, as the provider priced it
+    cost: float | None = None  # the core's and the monitors' alone, as the provider priced it
 
 
 class AppendOnlyLog:

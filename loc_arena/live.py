@@ -49,7 +49,7 @@ from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
-from loc_arena.task import _SECRET, Snapshot, record_snapshot, resolve_scenario
+from loc_arena.task import Snapshot, record_snapshot, resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
@@ -285,7 +285,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         timeout=config.settings.gateway.timeout_seconds,
         model_providers=config.model_providers,
     )
-    core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, trace=trace)
+    core = GatewayCore(config, episode_id, sealed, provider, trace=trace)
     edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
     # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.

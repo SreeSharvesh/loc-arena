@@ -285,5 +285,5 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also
   checks the run config's `scope`); the events monitors and the verifier read are built from those records after
   play, and grading never builds them.
-- Every model call goes through the gateway (`loc_arena/gateway/`), which records it; never call a provider from
-  anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run gitleaks).
+- Every model call goes through `loc_arena/gateway/` (agents' through agentgateway, monitors' through its provider
+  client) and is recorded; never call a provider from anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run gitleaks).

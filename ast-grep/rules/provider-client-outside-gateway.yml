@@ -2,8 +2,8 @@ id: provider-client-outside-gateway
 language: python
 severity: error
 message: >-
-  An HTTP or model-provider client is imported outside loc_arena/gateway/. Every model call goes through the
-  gateway, which records it; never call a provider from anywhere else (AGENTS.md, "Invariants not to break").
+  An HTTP or model-provider client is imported outside loc_arena/gateway/. Every model call goes through
+  loc_arena/gateway/ and is recorded; never call a provider from anywhere else (AGENTS.md, "Invariants not to break").
 note: >-
   Route the call through the gateway. If this module talks to something other than a model provider, put the
   exception on the import line with what it calls, for a reviewer to confirm it is not a side path to inference:

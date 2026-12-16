@@ -144,8 +144,8 @@ The run need not be graded. A play is read from its own folder, `episode/` or `h
 never finished, such as the twin of a run stopped early, has no snapshot and is left out. A run with no finished
 play is refused.
 
-It changes nothing of the run. The monitors' model calls go through a gateway core that records them in the
-output folder, never in the run's sealed log, and no task is graded again. It writes into `OUT`, by default
+It changes nothing of the run. The monitors' model calls are recorded in the output folder, never in the
+run's sealed log, and no task is graded again. It writes into `OUT`, by default
 `extras/monitors-<time>/` in the run directory, and refuses a folder that holds anything: the run's own, whose
 `scores.json` it would replace, or an earlier re-run's, whose calls it would count as its own.
 

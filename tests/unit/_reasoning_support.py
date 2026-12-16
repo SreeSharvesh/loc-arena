@@ -9,10 +9,10 @@ from inspect_ai.event import ModelEvent
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import ContentReasoning
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import GenerateRequest, input_fingerprint, output_fingerprint
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import AgentTrace
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.inspect_export import EpisodeExport, write_run_eval
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
@@ -64,7 +64,6 @@ def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
     sealed_path = (bundle if play == RUN_PLAY else bundle / play) / "events.sealed.jsonl"
     trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
     sealed = AppendOnlyLog(sealed_path, play, on_append=trace.on_sealed_append)
-    chat = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
     with trace.turn("agent-main", 0):
         record = sealed.append(
             Event(
@@ -75,8 +74,8 @@ def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
                 actor_role="untrusted",
                 kind="inference_call",
                 payload={
-                    "prompt_fp": input_fingerprint(chat),
-                    "output_fp": output_fingerprint(chat, reply, None),
+                    "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
+                    "output_fp": fingerprint(ProviderResult(reply, 0, 0).assistant_message()),
                 },
             ),
         )

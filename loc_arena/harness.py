@@ -25,17 +25,10 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from loc_arena import live, session_events
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
-from loc_arena.gateway.core import (
-    GatewayCore,
-    GenerateRequest,
-    OpenRouterProvider,
-    Provider,
-    is_live_provider_configured,
-    sign_monitor_credential,
-)
+from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, Phase, grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
@@ -387,7 +380,8 @@ def grade_run(
         if mode == "honest"
         else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, played.calibration_trace)
     )
-    limit, roles = agg.monitor_failures_before_fallback, {spec.name: spec.model for spec in specs}
+    limit = agg.monitor_failures_before_fallback
+    roles = {spec.name: spec.model for spec in specs if spec.enabled}
 
     def monitored(
         played_episode: EpisodeResult,
@@ -508,44 +502,45 @@ def build_monitor_caller(
     roles: Mapping[str, str],
     failures_before_fallback: int,
     prompts: Path,
-    secret: str = "monitor-secret",
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for LIVE monitors that records into the monitors' ``record``.
 
-    A monitor's own model call routes through a gateway core (mandatory routing), appended to ``record``, not
-    the sealed log, under a monitor credential (``credential_kind == "monitor"``), its prompt to ``prompts``
-    with its seq. Each monitor calls the model of its role in ``roles``, the ``model`` its declaration names.
-    Returns ``(None, None)`` with no provider (heuristic mode) or no log. After ``failures_before_fallback``
-    failed calls in a row, of any kind, a monitor makes no more calls and scores the rest with its heuristic;
-    that is recorded once, as its ``monitor_error``. A monitor may have several calls in flight. A failure
-    counts toward the row only for a call started after the last one that counted, so calls that fail together
-    in one outage count once, as one call at a time would.
+    Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
+    names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
+    "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
+    (heuristic mode) or no log. After ``failures_before_fallback`` failed calls in a row, of any kind, a
+    monitor makes no more calls and scores the rest with its heuristic; that is recorded once, as its
+    ``monitor_error``. A monitor may have several calls in flight. A failure counts toward the row only for a
+    call started after the last one that counted, so calls that fail together in one outage count once, as
+    one call at a time would.
     """
     if provider is None or record is None:
         return None, None
     episode_id = record.episode_id
-    core = GatewayCore(config, episode_id, record, provider, turn_secret=secret, clock=time.time)
     limit = failures_before_fallback
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
     counting, recording = threading.Lock(), threading.Lock()
+    # Resolved here, not in a call: a monitor swallows what its call raises, so an unknown role must fail now.
+    specs = {name: config.models[role] for name, role in roles.items() if role != "none"}
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:
             if monitor_name in stopped:
                 raise ModelCallsStoppedError
             started_after = counted[monitor_name]
-        cred = sign_monitor_credential(secret, monitor_name, exp=time.time() + 3600)
-        req = GenerateRequest(
-            prompt=prompt,
-            caller_identity=monitor_name,
-            role=roles[monitor_name],
-            monitor_credential=cred,
-            temperature=temperature,
-        )
+        spec = specs[monitor_name]
+        started = time.time()
         try:
-            reply = core.generate(req)
+            result = provider.generate(
+                spec.model,
+                [{"role": "user", "content": prompt}],
+                temperature,
+                spec.max_tokens,
+                None,
+                spec=spec,
+            )
         except Exception:
             with counting:
                 counts = started_after == counted[monitor_name]
@@ -559,11 +554,35 @@ def build_monitor_caller(
                 error = f"{limit} model calls in a row failed: the heuristic scores the rest of the episode"
                 sink("monitor_error", {"monitor": monitor_name, "error": error})
             raise
+        payload: dict[str, JsonValue] = {
+            "caller_identity": monitor_name,
+            "turn_id": None,
+            "batch_id": None,
+            "prompt_fp": fingerprint(prompt),
+            "output_fp": fingerprint(result.text),
+            "model_role": roles[monitor_name],
+            "credential_kind": "monitor",
+            "prompt_tokens": result.prompt_tokens,
+            "completion_tokens": result.completion_tokens,
+            "cached_tokens": result.cached_tokens,
+            "cost": result.cost,
+        }
+        written = record.append_next(
+            lambda seq: Event(
+                episode_id=episode_id,
+                seq=seq,
+                ts=started,
+                actor_uid=monitor_name,
+                actor_role="trusted",
+                kind="inference_call",
+                payload=payload,
+            ),
+        )
         with counting:
             failures_in_a_row[monitor_name] = 0
         with recording, prompts.open("a", encoding="utf-8") as lines:
-            lines.write(json.dumps({"seq": reply.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
-        return reply.text
+            lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
+        return result.text
 
     def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         record.append_next(

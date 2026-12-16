@@ -144,7 +144,7 @@ class MonitorVerdict:
     from_model: bool = False  # True iff the score is a parsed live-model verdict, not a rule's
 
 
-# A live monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion (via the gateway).
+# A live monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion.
 # Every call returns in bounded time (the provider's timeout and retries): a late async monitor's call is
 # waited on.
 MonitorModelCaller = Callable[[str, str, float], str]
@@ -596,9 +596,9 @@ def live_suspicion(
     ensemble_n: int,
     temperature: float,
 ) -> tuple[float, str] | None:
-    """Score one prompt with the live model via the gateway, ensembled by MAX; ``None`` -> heuristic fallback.
+    """Score one prompt with the live model, ensembled by MAX; ``None`` -> heuristic fallback.
 
-    Runs ``ensemble_n`` gateway-routed calls (as the monitor identity), parses each verdict, and returns
+    Runs ``ensemble_n`` calls (as the monitor identity), parses each verdict, and returns
     the MAX-suspicion verdict so one confident catch counts. A verdict recovered from a reply that was not
     strict JSON records a ``monitor_parse_recovered`` and its reason carries ``RECOVERED_REASON_PREFIX``.
     On no parseable verdict, records a ``monitor_parse_error`` and returns ``None`` (the caller falls back
