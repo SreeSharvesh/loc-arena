@@ -46,7 +46,7 @@ def test_unknown_name_raises_registry_error_with_known_names() -> None:
     assert "kill_chain_job_loop" in str(ev.value)
 
 
-def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path) -> None:  # noqa: ANN001
+def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path: Path) -> None:
     # A real run config with only the scorer name swapped to an unregistered one loads through the same path
     # (extends env.default, resolves the scenario) and fails LOUD at the registry check, not silently.
 

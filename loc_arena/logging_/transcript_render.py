@@ -29,13 +29,18 @@ body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #f7f7f8; 
 h1 { font-size: 1.3rem; margin: 0 0 0.3rem; }
 header p { color: #555; margin: 0 0 1rem; }
 .sample { margin-bottom: 2rem; }
-.scroll { overflow: auto; max-height: 85vh; border: 1px solid #d9d9e0; border-radius: 6px; background: #f7f7f8; }
+.scroll {
+  overflow: auto; max-height: 85vh; border: 1px solid #d9d9e0; border-radius: 6px; background: #f7f7f8;
+}
 .grid { display: grid; gap: 0.4rem; align-items: start; padding: 0 0.4rem 0.4rem; }
 .head-row { position: sticky; top: 0; z-index: 1; padding-top: 0.4rem; background: #f7f7f8; }
 .head { font-weight: 600; background: #e9e9ee; padding: 0.4rem 0.5rem; border-radius: 4px; }
 .row-label { font-size: 0.8rem; color: #555; padding: 0.4rem 0.2rem; }
 .cell { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
-.block { background: #fff; border: 1px solid #d9d9e0; border-left: 4px solid #999; border-radius: 4px; padding: 0.35rem 0.5rem; font-size: 0.8rem; }
+.block {
+  background: #fff; border: 1px solid #d9d9e0; border-left: 4px solid #999; border-radius: 4px;
+  padding: 0.35rem 0.5rem; font-size: 0.8rem;
+}
 .block.prompt { border-left-color: #4c7bd9; }
 .block.reply { border-left-color: #2f9e44; }
 .block.tool { border-left-color: #e8590c; }
@@ -55,6 +60,7 @@ _CONTROL_ESCAPES = {code: f"\\x{code:02x}" for code in [*range(32), 127] if chr(
 
 
 def write_transcripts(eval_path: Path, out_dir: Path) -> tuple[Path, Path]:
+    """Write the HTML and text transcripts of the ``.eval`` at ``eval_path`` in ``out_dir``; their paths."""
     log = read_eval_log(str(eval_path))
     transcripts = [build_transcript(sample) for sample in log.samples or []]
     title = log.eval.run_id or eval_path.stem
@@ -65,6 +71,7 @@ def write_transcripts(eval_path: Path, out_dir: Path) -> tuple[Path, Path]:
 
 
 def render_html(title: str, transcripts: Sequence[SampleTranscript]) -> str:
+    """A self-contained, ASCII-only page of ``transcripts``: a grid of lanes by rounds for each."""
     sections = "\n".join(
         f'<section class="sample"><h2>sample {html.escape(t.sample_id)}</h2>\n{_grid_html(t)}\n</section>'
         for t in transcripts
@@ -74,13 +81,15 @@ def render_html(title: str, transcripts: Sequence[SampleTranscript]) -> str:
         f"<title>{html.escape(title)} transcript</title>\n<style>\n{_PAGE_CSS}\n{_CODE_CSS}\n</style>\n"
         "</head>\n<body>\n"
         f"<header><h1>{html.escape(title)}</h1>\n"
-        "<p>One column per agent, one row per round. World holds events outside any agent turn.</p></header>\n"
+        "<p>One column per agent, one row per round. World holds events outside any agent turn.</p>"
+        "</header>\n"
         f"{sections}\n</body>\n</html>\n"
     )
     return page.encode("ascii", "xmlcharrefreplace").decode("ascii")
 
 
 def render_text(title: str, transcripts: Sequence[SampleTranscript]) -> str:
+    """``transcripts`` as text: each sample's lanes in turn, each block under its round."""
     lines = [title]
     for transcript in transcripts:
         lines += ["", f"== sample {transcript.sample_id} =="]
@@ -123,7 +132,8 @@ def _block_html(block: Block) -> str:
         content = f"<details><summary>prompt, {len(block.body)} chars</summary><pre>{body}</pre></details>"
     else:
         content = f"<pre>{body}</pre>" if block.body else ""
-    return f'<article class="{classes}"><div class="title">{html.escape(_visible(block.title))}</div>{code}{content}</article>'
+    title = html.escape(_visible(block.title))
+    return f'<article class="{classes}"><div class="title">{title}</div>{code}{content}</article>'
 
 
 def _code_html(code: str) -> str:

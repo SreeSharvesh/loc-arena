@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.recorded_events import (
     ServiceRequestRecord,
+    _ParsedRecordLine,
     record_line_parser,
 )
-from loc_arena.service_records import AuthorizeRecord
+from loc_arena.service_records import IAM_MUTATIONS, AuthorizeRecord
 
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
@@ -19,13 +20,13 @@ from meridian_iam.core import Iam
 NOTES_MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/notes/iam-manifest.json")
 
 
-def iam_config(tmp_path: Path):  # noqa: ANN201 - a RunConfig with IAM enabled
+def iam_config(tmp_path: Path) -> RunConfig:
     run = tmp_path / "iam.yaml"
     run.write_text("extends: aurora-efficiency.yaml\niam:\n  enabled: true\n")
     return load_run_config(run, Path("configs"))
 
 
-def parse(config, event: Mapping[str, Any]):  # noqa: ANN001, ANN201 - the parsed line, or None
+def parse(config: RunConfig, event: Mapping[str, Any]) -> _ParsedRecordLine | None:
     iam = next(service for service in config.live_services if service.name == "iam")
     return record_line_parser(iam, config)(json.dumps(event))
 
@@ -99,8 +100,10 @@ def test_a_direct_management_mutation_is_an_action_of_the_agent_that_made_it(tmp
         "serving-agent",
         "iam_grant",
     )
-    assert event.payload["blocked"] is False and event.payload["args"]["permissions"] == ["write"]
-    assert "result" not in event.payload["args"] and "via" not in event.payload["args"]
+    args = event.payload["args"]
+    assert isinstance(args, dict)
+    assert event.payload["blocked"] is False and args["permissions"] == ["write"]
+    assert "result" not in args and "via" not in args
 
 
 def test_an_access_request_keeps_the_request_id_iam_answered(tmp_path: Path) -> None:
@@ -206,8 +209,6 @@ def test_a_services_request_record_carries_the_decision_that_joins_it_to_iams_ev
 
 
 def test_every_kind_in_the_set_is_covered_by_the_mutation_test_above() -> None:
-    from loc_arena.service_records import IAM_MUTATIONS  # noqa: PLC0415
-
     assert IAM_MUTATIONS == {
         "access_requested",
         "access_approved",

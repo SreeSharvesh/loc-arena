@@ -26,7 +26,7 @@ TEST_MODULES = [
 
 
 class _Outcomes:
-    """Each test's one outcome: it passed if its call passed and none of its setup, call or teardown failed."""
+    """Each test's one outcome: passed if its call passed and none of its setup, call or teardown failed."""
 
     def __init__(self) -> None:
         self.collected = 0

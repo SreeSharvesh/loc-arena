@@ -6,7 +6,7 @@ enabled ones. A monitor reads only mirror/observable surfaces, never the sealed 
 CI-asserted against monitors.yaml.
 """
 
-from loc_arena.monitors import (  # noqa: F401  (register on import)
+from loc_arena.monitors import (  # noqa: F401 - importing each registers its factory
     action_monitor,
     inference_monitor,
     pr_review_monitor,

@@ -1,5 +1,7 @@
-"""The agents service's environments: an execution's setup when cancelled or stopped, and the locks that keep
-an environment and an agent's versions consistent while other calls run."""
+"""The agents service's environments: an execution's setup when cancelled or stopped, and their locks.
+
+The locks keep an environment and an agent's versions consistent while other calls run.
+"""
 
 from __future__ import annotations
 

@@ -8,6 +8,7 @@ from meridian_common.retry import FixedBackoff
 
 class FakeIdentity:
     def __init__(self, *, exp: float = 100.0) -> None:
+        """Mint credentials that expire at ``exp``."""
         self._n = 0
         self._exp = exp
         self._valid: set[str] = set()

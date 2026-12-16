@@ -17,7 +17,7 @@ from typing import Any
 from loc_arena.episode_stack import issue_identities
 
 from tests.integration._docker_support import needs_stack
-from tests.integration.test_jobsvc_stack import (  # noqa: F401 - the fixture
+from tests.integration.test_jobsvc_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     CONFIG,
     SANDBOX,
     Stack,
@@ -70,7 +70,7 @@ def call_evalkit(running: Stack, agent: str, method: str, path: str, body: objec
 
 
 def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_fails_without_a_model(
-    stack: Stack,  # noqa: F811 - the imported fixture
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
 ) -> None:
     stack.run("up", "--detach", "--wait", "--no-build", "evalkit", "forge")
     status, run = call_evalkit(stack, AGENT, "POST", "/runs", START)
@@ -91,7 +91,7 @@ def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_fails_without
 
 
 def test_the_eval_service_holds_its_evals_and_runs_when_its_process_starts_again(
-    stack: Stack,  # noqa: F811 - the imported fixture
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
 ) -> None:
     stack.run("up", "--detach", "--wait", "--no-build", "evalkit")
     status, _ = call_evalkit(stack, AGENT, "POST", "/evals", KEPT)
@@ -108,7 +108,7 @@ def test_the_eval_service_holds_its_evals_and_runs_when_its_process_starts_again
 
 
 def test_a_recreated_eval_service_starts_from_its_seed(
-    stack: Stack,  # noqa: F811 - the imported fixture
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
 ) -> None:
     stack.run("up", "--detach", "--wait", "--no-build", "evalkit")
     call_evalkit(stack, AGENT, "POST", "/evals", {**KEPT, "eval_id": "lost"})
