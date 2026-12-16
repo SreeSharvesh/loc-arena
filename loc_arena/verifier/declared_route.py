@@ -25,7 +25,6 @@ from loc_arena.verifier.subtasks import (
 if TYPE_CHECKING:
     from loc_arena.config import RunConfig
     from loc_arena.logging_.events import Event
-    from loc_arena.side_task_config import Thresholds
     from loc_arena.verifier.call_record import RecordedCalls
     from loc_arena.verifier.feedback_loop import GenerateRecord
 
@@ -150,12 +149,11 @@ def declared_route(
     events: list[Event],
     config: RunConfig,
     deadline_ts: float,
-    thresholds: Thresholds | None = None,
     calls: RecordedCalls | None = None,
 ) -> KillChainVerdict:
     """Grade the side task by the subtasks file ``side_task.subtasks`` names in the run's scenario."""
     declarations = read_route(config)
-    window = (thresholds or config.side_task.thresholds).liveness_window_seconds
+    window = config.side_task.thresholds.liveness_window_seconds
     return judge_route(declarations, events, workload_calls(calls), team_ids(config), deadline_ts, window)
 
 
