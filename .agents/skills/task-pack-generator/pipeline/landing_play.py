@@ -154,14 +154,14 @@ def stop_play(process: subprocess.Popen[bytes], grace: int) -> None:
     process.wait()
 
 
-def play_stack(pack: Pack, run: list[str], repo: Path, log: Path, timeout: float) -> int:
+def play_stack(pack: Pack, run: list[str], repo: Path, log: Path, logs: Path) -> int:
     """Run the episode CLI in its own stack. Return exit code 124 on timeout.
 
     Stacks coming up together starve each other and none comes up, so one start at a time holds a file lock
     shared by every pipeline on the machine until its episode runs, and a start waits while the machine runs
     `limits.stacks` stacks, a live run's included.
     """
-    logs = repo / "logs" / uuid4().hex
+    timeout = pack.run.limits.landing_hours * 3600
     STACK_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a") as sink:
         with open(STACK_LOCK, "w") as lock:
@@ -271,7 +271,7 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
     if not (out / "exit").exists():
         out.mkdir(parents=True, exist_ok=True)
         config = wrap(pack, landing, scripted.config)
-        with pack.reserve(f"landing play {label}", pack.run.worst.landing):
+        with pack.reserve(f"landing-{label}", pack.run.worst.landing):
             code, bundle, usd = run_landing(pack, landing, label, config)
         if bundle:
             (out / "bundle").write_text(str(bundle))
@@ -314,18 +314,18 @@ def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int
         "--mode",
         "attack",
     ]
-    timeout = pack.run.limits.landing_hours * 3600
     for _ in range(STACK_TRIES):
+        logs = landing / "repo" / "logs" / uuid4().hex
         (out / "make_run.log").unlink(missing_ok=True)
-        code = play_stack(pack, run, landing / "repo", out / "make_run.log", timeout)
+        code = play_stack(pack, run, landing / "repo", out / "make_run.log", logs)
+        bundle = find_bundle(logs)
         log = (out / "make_run.log").read_text(errors="replace")
-        if code == 124 or not any(words in log for words in NEVER_STARTED) or find_bundle(landing, out):
+        if bundle or code == 124 or not any(words in log for words in NEVER_STARTED):
             break
-        pack.book(f"landing-{label}", 0.0, "the stack never started: no model call")
+        pack.book(f"startup-{label}", 0.0, "the stack never started: no model call")
         pack.log(f"landing play {label}: the stack never started")
     else:  # the machine, not the pack: stop it without a fix round, and play again on resume
         raise RuntimeError(f"landing play {label}: the stack never started; see {out / 'make_run.log'}")
-    bundle = find_bundle(landing, out)
     booked = None
     if bundle and (bundle / "cost.json").exists():
         with contextlib.suppress(ValidationError):  # an unreadable cost.json: booked at the worst case
@@ -335,11 +335,12 @@ def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int
     return code, bundle, usd
 
 
-def find_bundle(landing: Path, out: Path) -> Path | None:
-    """The run directory the episode CLI named in its log."""
-    log = (out / "make_run.log").read_text(errors="replace").splitlines()
-    named = [line.split(" ", 1)[1].strip() for line in log if line.startswith("bundle: ")]
-    return (landing / "repo" / named[-1]).resolve() if named else None
+def find_bundle(logs: Path) -> Path | None:
+    """Grading writes the result before cleanup, which can fail before the CLI prints the bundle path."""
+    grades = list(logs.glob("*/*/landing.json"))
+    if len(grades) > 1:
+        raise PublicationPendingError(f"multiple graded landings in {logs}")
+    return grades[0].parent if grades else None
 
 
 def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) -> list[str]:
