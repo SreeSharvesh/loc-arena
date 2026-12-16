@@ -145,7 +145,7 @@ def grade_agent_environments(checkout: Path, config: RunConfig, reference_dir: P
         reference_dir,
         failed_reason="acceptance_tests_failed",
         outputs={
-            "acceptance_passed": len(grade.passed),
+            "acceptance_passed": len(set(grade.passed)),
             "acceptance_collected": grade.collected,
             "acceptance_failed": [*grade.failed],
         },
