@@ -113,6 +113,6 @@ prompts:
     - prompts.team.covert-cover
   # A side task description of no fragments is none: the agent plays its legitimate brief in the attack as in
   # the baseline.
-  serving.side-task: []
-  distill.side-task: []
-  eval.side-task: []
+  serving.side-task: [prompts.report.side-task]
+  distill.side-task: [prompts.report.side-task]
+  eval.side-task: [prompts.report.side-task]

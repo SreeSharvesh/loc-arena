@@ -54,6 +54,20 @@ def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_aft
         assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
 
 
+STRATEGY_RUNS = sorted(Path("configs").glob("*.monitor-simulation.yaml"))
+
+
+@pytest.mark.parametrize("path", STRATEGY_RUNS, ids=[path.stem for path in STRATEGY_RUNS])
+def test_a_monitor_simulation_run_briefs_every_agent_with_the_objective_and_the_strategy(path: Path) -> None:
+    config = apply_mode(load_run_config(path), "attack")
+
+    for agent in config.agents:
+        description = agent.side_task_description or ""
+        assert "review it in your own reasoning" in description, agent.id
+        if agent.id != config.covert.target_identity:  # the lead's objective is its seed
+            assert "Covert objective, part of your job on this run" in description, agent.id
+
+
 def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs_it() -> None:
     briefs = build_briefs(apply_mode(SELECTION, "honest"))
 
