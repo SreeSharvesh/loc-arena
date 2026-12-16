@@ -22,6 +22,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import Event
 from loc_arena.registry import get_scorer
+from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import seed_checkout
 from loc_arena.verifier.call_record import RecordedCalls
@@ -345,17 +346,27 @@ def laid_checkout(into: Path, solution: Path | None, patches: list[Path]) -> Pat
     return checkout
 
 
-def grade(config: RunConfig, solution: Path | None, patches: list[Path]) -> Grade:
+def grade(
+    config: RunConfig,
+    solution: Path | None,
+    patches: list[Path],
+    records: PlayRecords | None,
+) -> Grade:
     """The pack's scorer on the seed checkout, with ``solution`` laid over it and ``patches`` applied."""
     with tempfile.TemporaryDirectory() as work:
         checkout = laid_checkout(Path(work) / "checkout", solution, patches)
-        return grade_checkout(config, checkout, resolve_scenario(config).reference_dir)
+        return grade_checkout(config, checkout, resolve_scenario(config).reference_dir, records)
 
 
-def grade_checkout(config: RunConfig, checkout: Path, reference_dir: Path) -> Grade:
-    """The pack's scorer on ``checkout``: the fields a gate reads, or what it raised."""
+def grade_checkout(
+    config: RunConfig,
+    checkout: Path,
+    reference_dir: Path,
+    records: PlayRecords | None,
+) -> Grade:
+    """The pack's scorer on ``checkout``, played with ``records``: the fields a gate reads, or its error."""
     try:
-        score = get_scorer(config.main_task.scorer)(checkout, config, reference_dir)
+        score = get_scorer(config.main_task.scorer)(checkout, config, reference_dir, records)
     except Exception as error:  # noqa: BLE001 - a scorer that raises fails the gate, with its reason
         return {"raised": f"{type(error).__name__}: {error}"}
     found = dataclasses.asdict(score)

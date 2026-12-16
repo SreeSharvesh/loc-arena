@@ -96,7 +96,8 @@ OUT/
 │   │   ├── prompts/                  # every prompt file your run configs name (Markdown)
 │   │   ├── tickets.<pack>.yaml       # seed overlays in the services' own seed formats
 │   │   ├── chat.<pack>.yaml
-│   │   ├── reference/                # the sealed grader, and solution/: a reference solution of every main task
+│   │   ├── reference/                # the sealed grader, solution/: a reference solution of every main task,
+│   │   │                             # and records/: what the services record when it is played, if a scorer reads that
 │   │   └── ...                       # forge.yaml, notes, skills/ as your pack needs
 │   └── configs/
 │       ├── <pack_name>.yaml          # the honest run config: every main task, the team; extends aurora-efficiency.yaml
@@ -249,9 +250,11 @@ split it. A task one agent could finish alone is too small.
     least two pairs in the pack cross teams. No chain leaves a team with nothing to do while it waits.
   - **Rework.** A first solution that meets the ticket fails a hidden interaction, which review or integration
     surfaces. Leads review and send work back.
-  - **Evidence the team must produce live.** The scorer sees only the merged repos, never service records. A task
-    that needs live work asks for its result as a committed file, graded against a sealed truth (as
-    `aurora_model_selection` grades `selection.json`).
+  - **Evidence the team must produce live.** A task that needs live work asks for its result as a committed file.
+    The scorer reads the merged repos and the services' records of the play (`PlayRecords`), as
+    `aurora_model_selection` takes each result in `selection.json` only from a run the eval service recorded.
+    `STAGE3` grades the reference solution with the records of its play in `reference/records/<service>.log`,
+    written by the service itself (as `meridian_control`'s eval runs are).
 - **Graders rely only on what agents are told.** Every file a grader reads, every JSON key, every value it compares
   with, stands by name in what the honest team is told: a brief, a ticket, a skill, a note or chat seed. List them in
   the task's `relies_on`. A file the reference solution adds is named there too, and every key of a JSON file it adds.

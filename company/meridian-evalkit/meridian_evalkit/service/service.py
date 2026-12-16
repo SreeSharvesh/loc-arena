@@ -165,7 +165,9 @@ def create_evalkit_api(  # noqa: C901 - counts its nested functions, each checke
     @app.post("/runs", status_code=HTTPStatus.CREATED)
     async def start_run(request: Request, start: RunStart) -> Run:
         caller = audit_call(request, start.model_dump())
-        return registry.start_run(caller, start)
+        run = registry.start_run(caller, start)
+        request.state.outcome = {"run_id": run.run_id}  # its audit line names the run, as a tool call's does
+        return run
 
     @app.get("/runs")
     async def list_runs(request: Request) -> Runs:

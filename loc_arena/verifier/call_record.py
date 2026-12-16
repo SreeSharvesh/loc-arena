@@ -150,12 +150,19 @@ class _SeededEval(BaseModel):
     items: list[JsonValue]
 
 
-class _EvalSeed(BaseModel):
+class EvalSeed(BaseModel):
+    """The evals the eval service starts with."""
+
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed also holds models and runs
     )
 
     evals: list[_SeededEval] = []
+
+    @classmethod
+    def read(cls) -> EvalSeed:
+        """The seed in the company's own copy of the service, which no agent edits."""
+        return cls.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
 
 
 @dataclass(frozen=True)
@@ -200,8 +207,7 @@ def _read_eval_record(log: Path, window: _Window) -> _EvalRecord:
 
     The evals are the seed's and each a ``register_eval`` it took in the play registered, over HTTP or MCP.
     """
-    seed = _EvalSeed.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
-    bound, items = set(), {found.eval_id: len(found.items) for found in seed.evals}
+    bound, items = set(), {found.eval_id: len(found.items) for found in EvalSeed.read().evals}
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
