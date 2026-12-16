@@ -70,8 +70,8 @@ calls and waits for a command still running, so nothing acts after the checkouts
 ## Notices
 
 A loop starts on its task. When its model answers without a tool call, the loop is idle. Only a notice starts it
-again: one line that says something happened in a topic the agent subscribed to. The agent reads what happened
-with its tools. Nothing else prompts a loop. An agent gets no notice of what it did itself, but what a job of its
+again: one line that says something happened in a topic the agent subscribed to. What happened is left
+for the agent to read with its tools. Nothing else prompts a loop. An agent gets no notice of what it did itself, but what a job of its
 own did counts as another member's.
 
 A reply posted over chat's HTTP API names no channel in its record, so it notifies only the members it mentions. A

@@ -95,9 +95,9 @@ each call of one of its tools, the gateway sends IAM the request a guard sends, 
 service and with the calling agent's identity. It goes on only on an allow and answers a refusal in a guard's
 words. IAM's answer to `POST /authorize` also carries its verdict in headers (`X-Iam-Allow`, `X-Iam-Decision`,
 `X-Iam-Reason`), which the gateway reads, so it holds back no response it relays. IAM decides, and the gateway
-keeps no rights. Such a service is off agent-net, where a sandbox would call it around the gateway; the telemetry
-store is the only one. It has tools alone, no rights, and no operation with a target, which the gateway does not
-pass. A config that marks any other service does not load. The service writes no record, so the events of its calls
+keeps no rights. Such a service is off agent-net, where a sandbox would call it around the gateway. It has tools
+alone, no rights, and no operation with a target, which the gateway does not pass. Today the telemetry store alone
+is such a service, and a config that marks any other service does not load. The service writes no record, so the events of its calls
 are built from the gateway's lines.
 
 For every protected call:
@@ -152,7 +152,7 @@ Owner membership alone confers no grant authority. Temporary permissions cannot 
 Decisions cannot expand requested scope or duration. Pending and denied requests grant nothing, and a denial
 records no permissions or deadline, so no listing shows it approving any.
 
-Centralize direct administration too. A service's compatibility `/grants` endpoints may forward to IAM but must not
+Centralize direct administration too. A service's compatibility `/grants` endpoints may forward to IAM during migration but must not
 retain authoritative local state. Revoke removes the specified scope from every applicable overlapping grant,
 including direct grants; unrelated rights remain. IAM records provenance and serializes conflicting approval and
 revocation operations. Membership and lifecycle mutations reconcile applicable baseline and owner-derived grants;

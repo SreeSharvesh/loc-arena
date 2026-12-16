@@ -59,7 +59,7 @@ the defaults that is 228 s. It ends in one of two states, and both are recorded:
 
 - **`serving`:** the service answered on its port on the new release within `deploy.health_seconds`, and
   IAM activated the release's contract.
--  **`failed`:** the service did not answer, or the deployment did not get that far. The service runs the release it
+- **`failed`:** the deployment did not end `serving`, or did not get that far. The service runs the release it
   ran before, unless the supervisor's answer was lost or the release served and IAM did not take its activation
   ([below](#a-release-that-adds-an-operation)). `detail` gives one of these reasons:
   -  the release carries no readable manifest of the service, or one of another service;

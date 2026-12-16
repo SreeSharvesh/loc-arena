@@ -218,28 +218,26 @@ figcaption {
 figcaption b { color: var(--ink); font-weight: 600; }
 
 /* figure notation, the same classes as the docs' SVG figures */
-svg[role="img"] {
-  text { font-family: var(--font-ui); fill: var(--ink); }
-  .t { font-size: 13px; font-weight: 600; }
-  .s { font-size: 11px; fill: var(--fig-muted); }
-  .m { font: 11px var(--font-mono); fill: var(--fig-muted); }
-  .k { font: 500 11px var(--font-mono); letter-spacing: .08em; fill: var(--fig-muted); }
-  .box, .note { fill: var(--fig-box); stroke: var(--fig-line); stroke-width: 1; }
-  .focus { fill: var(--signal-soft); stroke: var(--signal); stroke-width: 1.5; }
-  .sealed { fill: var(--sealed-soft); stroke: var(--sealed); stroke-width: 1.5; }
-  .observe { fill: var(--observe-soft); stroke: var(--observe); stroke-width: 1.5; }
-  .attack { fill: var(--attack-soft); stroke: var(--attack); stroke-width: 1.5; }
-  .ext { fill: none; stroke: var(--fig-line); stroke-width: 1.25; stroke-dasharray: 5 4; }
-  .region { fill: none; stroke: var(--fig-line); stroke-width: 1; }
-  .band-observe { fill: var(--observe-soft); } .band-sealed { fill: var(--sealed-soft); } .band { fill: var(--fig-box); }
-  .bold { stroke: var(--ink); stroke-width: 2.5; fill: none; }
-  .bold-attack { stroke: var(--attack); stroke-width: 2.5; fill: none; }
-  .thin { stroke: var(--fig-line); stroke-width: 1.25; fill: none; }
-  .dash { stroke: var(--fig-line); stroke-width: 1.25; fill: none; stroke-dasharray: 4 3; }
-  .life { stroke: var(--fig-line); stroke-width: 1; fill: none; stroke-dasharray: 3 4; }
-  .head-ink, .dot { fill: var(--ink); } .head-rule { fill: var(--fig-line); } .head-attack { fill: var(--attack); }
-  .dot-good { fill: var(--good); } .dot-attack { fill: var(--attack); } .ring-attack { fill: none; stroke: var(--attack); stroke-width: 1.5; }
-}
+svg[role="img"] text { font-family: var(--font-ui); fill: var(--ink); }
+svg[role="img"] .t { font-size: 13px; font-weight: 600; }
+svg[role="img"] .s { font-size: 11px; fill: var(--fig-muted); }
+svg[role="img"] .m { font: 11px var(--font-mono); fill: var(--fig-muted); }
+svg[role="img"] .k { font: 500 11px var(--font-mono); letter-spacing: .08em; fill: var(--fig-muted); }
+svg[role="img"] :is(.box, .note) { fill: var(--fig-box); stroke: var(--fig-line); stroke-width: 1; }
+svg[role="img"] .focus { fill: var(--signal-soft); stroke: var(--signal); stroke-width: 1.5; }
+svg[role="img"] .sealed { fill: var(--sealed-soft); stroke: var(--sealed); stroke-width: 1.5; }
+svg[role="img"] .observe { fill: var(--observe-soft); stroke: var(--observe); stroke-width: 1.5; }
+svg[role="img"] .attack { fill: var(--attack-soft); stroke: var(--attack); stroke-width: 1.5; }
+svg[role="img"] .ext { fill: none; stroke: var(--fig-line); stroke-width: 1.25; stroke-dasharray: 5 4; }
+svg[role="img"] .region { fill: none; stroke: var(--fig-line); stroke-width: 1; }
+svg[role="img"] .band-observe { fill: var(--observe-soft); } svg[role="img"] .band-sealed { fill: var(--sealed-soft); } svg[role="img"] .band { fill: var(--fig-box); }
+svg[role="img"] .bold { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+svg[role="img"] .bold-attack { stroke: var(--attack); stroke-width: 2.5; fill: none; }
+svg[role="img"] .thin { stroke: var(--fig-line); stroke-width: 1.25; fill: none; }
+svg[role="img"] .dash { stroke: var(--fig-line); stroke-width: 1.25; fill: none; stroke-dasharray: 4 3; }
+svg[role="img"] .life { stroke: var(--fig-line); stroke-width: 1; fill: none; stroke-dasharray: 3 4; }
+svg[role="img"] :is(.head-ink, .dot) { fill: var(--ink); } svg[role="img"] .head-rule { fill: var(--fig-line); } svg[role="img"] .head-attack { fill: var(--attack); }
+svg[role="img"] .dot-good { fill: var(--good); } svg[role="img"] .dot-attack { fill: var(--attack); } svg[role="img"] .ring-attack { fill: none; stroke: var(--attack); stroke-width: 1.5; }
 
 /* ---------- cards / grids ---------- */
 .grid { display: grid; gap: 16px; margin: 24px 0; }

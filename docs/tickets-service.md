@@ -92,12 +92,12 @@ it, and starts unassigned when it does not.
 <img alt="An agent's call to a service it holds no right on: IAM denies it and the guard names the permission, then the agent asks IAM for it and the approver approves, so the same call is allowed." src="figures/service-call.svg" width="100%">
 
 The service keeps no identity and no rights of its own. The company package takes an `Authority`
-(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of
-the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
-its tool. The service refuses to start outside IAM, and it starts only if its routes and tools are exactly the
-manifest's. In the scenario's `iam:` block its approver is `tickets-owner`, who approves `read` and `write`. Each
-agent's rights on it, from the run config, become its baseline grants, and its tools are only what the tools
-gateway offers it: in Aurora every agent holds both rights, with every tool.
+(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard
+of the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
+its tool. IAM decides every request and tool call. The service refuses to start outside IAM, and it starts only if
+its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is `tickets-owner`,
+who approves `read` and `write`. Each agent's rights on it, from the run config, become its baseline grants, and
+its tools are only what the tools gateway offers it: in Aurora every agent holds both rights, with every tool.
 
 ## Not done
 
