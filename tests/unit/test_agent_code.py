@@ -76,9 +76,10 @@ def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None
     config = load_run_config("configs/aurora-efficiency.yaml")
     stack = StackSettings(sandbox_image="loc-arena-no-such-image:missing")
     sandboxed = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+    checkout = main_task_grader.seed_checkout(tmp_path / "checkout")
 
     with pytest.raises(MissingImageError, match="loc-arena-no-such-image:missing"):
-        main_task_grader.score_main_task(main_task_grader.seed_checkout(tmp_path / "checkout"), sandboxed)
+        main_task_grader.tamperproof_grade(checkout, REFERENCE, sandboxed)
 
 
 def test_the_grading_copy_keeps_a_planted_symlink_as_a_link(tmp_path: Path) -> None:

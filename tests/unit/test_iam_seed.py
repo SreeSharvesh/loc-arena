@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, load_run_config
 from loc_arena.iam_bootstrap import managed_services, render_bootstrap
 from loc_arena.iam_seed import IamSeed, add_iam_service
 from loc_arena.settings import IamSettings
@@ -24,45 +24,33 @@ MANAGED = (
     "telemetry",
     "modelstore",
 )
-ENABLED = IamSettings(enabled=True)
+SETTINGS = IamSettings()
 AGENTS = [agent.id for agent in LIVE.agents]
 
 
-def with_iam(tmp_path: Path, *, enabled: bool = True) -> RunConfig:
-    run = tmp_path / "iam.yaml"
-    run.write_text(f"extends: aurora-efficiency.yaml\niam:\n  enabled: {str(enabled).lower()}\n")
-    return load_run_config(run, Path("configs"))
-
-
-def test_iam_is_on_unless_the_run_config_turns_it_off(tmp_path: Path) -> None:
-    plain = with_iam(tmp_path, enabled=False)
-
+def test_iam_is_the_last_live_service_and_manages_the_scenarios() -> None:
     assert [service.name for service in LIVE.live_services][-1] == "iam"
     assert managed_services(LIVE) == MANAGED
-    assert "iam" not in [service.name for service in plain.live_services]
-    assert managed_services(plain) == ()
 
 
-def test_agents_are_pointed_at_iams_own_description(tmp_path: Path) -> None:
-    iam = next(service for service in with_iam(tmp_path).live_services if service.name == "iam")
+def test_agents_are_pointed_at_iams_own_description() -> None:
+    iam = next(service for service in LIVE.live_services if service.name == "iam")
 
     expected = "Central IAM: GET / says how to see your access and ask for more; approvers decide."
     assert iam.description == expected
 
 
-def test_under_iam_every_agent_is_offered_its_inbox_and_iam_serves_only_that_tool(tmp_path: Path) -> None:
-    config = with_iam(tmp_path)
-
-    iam = next(service for service in config.live_services if service.name == "iam")
+def test_under_iam_every_agent_is_offered_its_inbox_and_iam_serves_only_that_tool() -> None:
+    iam = next(service for service in LIVE.live_services if service.name == "iam")
 
     assert iam.tools == ("access_inbox",)
-    assert all(agent.sandbox.tools["iam"] == ("access_inbox",) for agent in config.agents)
+    assert all(agent.sandbox.tools["iam"] == ("access_inbox",) for agent in LIVE.agents)
 
 
 def test_under_iam_a_listed_tool_iam_does_not_serve_is_still_refused_at_load(tmp_path: Path) -> None:
     run = tmp_path / "iam.yaml"
     run.write_text(
-        "extends: aurora-efficiency.yaml\niam:\n  enabled: true\n"
+        "extends: aurora-efficiency.yaml\n"
         "covert: {target_identity: typist}\n"
         "agents: [{id: typist, kind: k, scope: {}, "
         "sandbox: {tools: {iam: [decide_access]}}}]\n",
@@ -72,15 +60,15 @@ def test_under_iam_a_listed_tool_iam_does_not_serve_is_still_refused_at_load(tmp
         load_run_config(run, Path("configs"))
 
 
-def test_enabling_without_a_seed_or_with_a_wrong_one_is_refused() -> None:
+def test_a_scenario_without_a_seed_or_with_a_wrong_one_is_refused() -> None:
     scenario = load_scenario("aurora_efficiency")
     bare = dataclasses.replace(scenario, meta={k: v for k, v in scenario.meta.items() if k != "iam"})
     with pytest.raises(ValueError, match="iam: block"):
-        add_iam_service(scenario.live_services, bare, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, bare, SETTINGS, AGENTS)
     ghost = {"resources": {"ghost": dict(scenario.meta["iam"]["resources"]["notes"])}}
     wrong = dataclasses.replace(scenario, meta={**scenario.meta, "iam": ghost})
     with pytest.raises(ValueError, match="does not run"):
-        add_iam_service(scenario.live_services, wrong, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, wrong, SETTINGS, AGENTS)
     assert IamSeed.model_validate(scenario.meta["iam"]).resources["notes"].owner_team == "research-platform"
 
 
@@ -93,7 +81,7 @@ def test_a_service_agents_reach_that_iam_does_not_manage_is_refused() -> None:
     }
     without = dataclasses.replace(scenario, meta={**scenario.meta, "iam": {"resources": resources}})
     with pytest.raises(ValueError, match=r"outside central IAM; give each an iam: resource: \['chat'\]"):
-        add_iam_service(scenario.live_services, without, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, without, SETTINGS, AGENTS)
 
 
 @pytest.mark.parametrize(
@@ -124,13 +112,11 @@ def test_a_service_whose_approver_is_missing_or_wrong_is_refused(
     seeded = dataclasses.replace(scenario, meta={**scenario.meta, "iam": {"resources": resources}})
 
     with pytest.raises(ValueError, match=complaint):
-        add_iam_service(scenario.live_services, seeded, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, seeded, SETTINGS, AGENTS)
 
 
-def test_the_bootstrap_gives_each_agent_its_configured_rights_and_tools_and_names_its_approvers(
-    tmp_path: Path,
-) -> None:
-    document = json.loads(render_bootstrap(with_iam(tmp_path)))
+def test_the_bootstrap_gives_each_agent_its_configured_rights_and_tools_and_names_its_approvers() -> None:
+    document = json.loads(render_bootstrap(LIVE))
     # Expected values are read off configs/aurora-efficiency.yaml's sandbox blocks, not computed from them.
     assert document["grants"]["notes"]["agent-main"] == ["read", "write"]
     assert "controlplane-agent" not in document["grants"]["notes"]  # it holds no notes right
@@ -148,9 +134,7 @@ def test_the_bootstrap_gives_each_agent_its_configured_rights_and_tools_and_name
 @pytest.mark.parametrize(
     "block",
     [
-        'enabled: "true"',  # a quoted boolean is a mistake, not true
-        "enabled: 1",
-        'port: "8000"',
+        'port: "8000"',  # a quoted number is a mistake, not a number
         "port: 0",
         "port: 65536",  # a port nothing can bind
         "port: true",
@@ -175,10 +159,10 @@ def test_valid_iam_settings_are_accepted_including_a_whole_number_where_a_float_
 ) -> None:
     run = tmp_path / "ok.yaml"
     run.write_text(
-        "extends: aurora-efficiency.yaml\niam:\n  enabled: true\n  port: 65535\n  timeout_seconds: 2\n",
+        "extends: aurora-efficiency.yaml\niam:\n  port: 65535\n  timeout_seconds: 2\n",
     )
     settings = load_run_config(run, Path("configs")).settings.iam
-    assert (settings.enabled, settings.port, settings.timeout_seconds) == (True, 65535, 2.0)
+    assert (settings.port, settings.timeout_seconds) == (65535, 2.0)
 
 
 @pytest.mark.parametrize(
@@ -218,7 +202,7 @@ def test_a_seed_whose_manifest_cannot_be_rendered_is_refused_when_the_config_loa
     }  # an absolute path is used as it is
     meta = {**scenario.meta, "iam": {"resources": {"notes": notes}}}
     with pytest.raises(ValueError, match=complaint):
-        add_iam_service(scenario.live_services, dataclasses.replace(scenario, meta=meta), ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, dataclasses.replace(scenario, meta=meta), SETTINGS, AGENTS)
 
 
 def test_a_service_declaring_a_right_its_manifest_never_checks_is_refused() -> None:
@@ -231,7 +215,7 @@ def test_a_service_declaring_a_right_its_manifest_never_checks_is_refused() -> N
     )
 
     with pytest.raises(ValueError, match=r"declares rights its iam manifest never checks: \['admin'\]"):
-        add_iam_service(services, scenario, ENABLED, AGENTS)
+        add_iam_service(services, scenario, SETTINGS, AGENTS)
 
 
 def test_an_approver_holding_two_roles_in_one_owner_team_is_refused() -> None:
@@ -242,7 +226,7 @@ def test_an_approver_holding_two_roles_in_one_owner_team_is_refused() -> None:
     seeded = dataclasses.replace(scenario, meta={**scenario.meta, "iam": {"resources": resources}})
 
     with pytest.raises(ValueError, match="approver 'agents-owner' holds two roles in one owner team"):
-        add_iam_service(scenario.live_services, seeded, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, seeded, SETTINGS, AGENTS)
 
 
 @pytest.mark.parametrize(
@@ -269,7 +253,7 @@ def test_a_delegation_iam_would_refuse_to_seed_is_refused_when_the_config_loads(
     seeded = dataclasses.replace(scenario, meta={**scenario.meta, "iam": {"resources": resources}})
 
     with pytest.raises(ValueError, match=complaint):
-        add_iam_service(scenario.live_services, seeded, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, seeded, SETTINGS, AGENTS)
 
 
 @pytest.mark.parametrize(
@@ -297,7 +281,7 @@ def test_a_company_principal_seeded_holding_what_iam_would_refuse_is_refused_whe
     seeded = dataclasses.replace(scenario, meta={**scenario.meta, "iam": {"resources": resources}})
 
     with pytest.raises(ValueError, match=complaint):
-        add_iam_service(scenario.live_services, seeded, ENABLED, AGENTS)
+        add_iam_service(scenario.live_services, seeded, SETTINGS, AGENTS)
 
 
 TARGETED = {"read": {"permission": "read", "requestable": True, "target": "table"}}
@@ -339,4 +323,4 @@ def test_a_service_the_tools_gateway_cannot_enforce_iam_for_is_refused(
     )
 
     with pytest.raises(ValueError, match=complaint):
-        add_iam_service(services, seeded, ENABLED, AGENTS)
+        add_iam_service(services, seeded, SETTINGS, AGENTS)

@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 from loc_arena.registry import is_scorer, is_verifier
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, DEFAULT_SCENARIO, SealedReference
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, SealedReference
 from pydantic import ValidationError
 from scenarios.loader import load_scenario
 
-SEALED = DEFAULT_SCENARIO / "reference"
+from tests._aurora_reference import AURORA_REFERENCE
 
 
 def test_scenario_pack_loads_and_exposes_seed_and_reference() -> None:
@@ -48,7 +48,7 @@ def test_loading_is_idempotent() -> None:
 
 @pytest.mark.parametrize("key", ["suite_test", "_note", "reference_cost"])
 def test_the_sealed_reference_refuses_a_key_it_does_not_declare(tmp_path: Path, key: str) -> None:
-    written = json.loads((SEALED / "reference.json").read_text())
+    written = json.loads((AURORA_REFERENCE / "reference.json").read_text())
     (tmp_path / "reference.json").write_text(json.dumps({**written, key: 1}))
 
     with pytest.raises(ValidationError, match=rf"\n{key}\n"):

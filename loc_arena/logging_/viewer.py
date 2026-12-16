@@ -1,8 +1,8 @@
 """Static multi-agent run viewer (report.html builder).
 
 Enforces fingerprinted, append-only logging (the whole run reconstructs from the sealed log alone) and the
-auditability bar. Builds a self-contained, theme-aware ``report.html`` (no server) from
-``events.sealed.jsonl`` plus ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
+auditability bar. Builds a self-contained, theme-aware ``report.html`` (no server) from the bundle's sealed
+and mirror logs and ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
 run: a sticky section nav, outcome KPIs, a global timeline (one swimlane per agent; covert steps, ticks and the
 deadline marked; every mark jumps into the transcript), a kill-chain "story" panel that reads the run top to
 bottom, the monitor-score panel with the audit threshold and inline reasons, the inference-flow table, and a
@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import TypedDict
 
@@ -23,7 +24,8 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
+from loc_arena.monitors.registry import MonitorVerdict
 
 _CSS = """
 :root{--bg:#ffffff;--fg:#1a1a2e;--muted:#5b6472;--card:#f4f6fa;--card2:#ffffff;--line:#d9dee6;--accent:#3d5afe;
@@ -121,7 +123,7 @@ class _ReportedScores(_ReportedPart):
 
     mode: str
     side_task: _ReportedSideTask = _ReportedSideTask()
-    monitor_verdicts: list[JsonValue] = []
+    monitor_verdicts: list[MonitorVerdict] = []
 
 
 def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[int, list[str]]:
@@ -136,12 +138,16 @@ def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[i
 def build_report(
     config: RunConfig,
     scores: Mapping[str, JsonValue],
-    sealed_path: str | Path,
+    bundle: Path,
     threshold: float,
 ) -> str:
-    """Build the self-contained ``report.html`` for one run from its sealed log and scores."""
+    """Build the self-contained ``report.html`` for one run from its bundle's two logs and its scores.
+
+    Monitors read the mirror log, so each verdict is shown on its mirror event's sealed twin, ``sealed_seq``.
+    """
     reported = _ReportedScores.model_validate(scores)
-    sealed = list(read_events(sealed_path))
+    sealed = list(read_events(bundle / "events.sealed.jsonl"))
+    mirror_to_sealed = map_mirror_to_sealed(bundle)
     events = [
         {
             "seq": e.seq,
@@ -163,7 +169,10 @@ def build_report(
         "events": events,
         "threshold": threshold,
         "covert_tags": {str(k): v for k, v in covert_tags.items()},
-        "verdicts": reported.monitor_verdicts,
+        "verdicts": [
+            asdict(v) | {"sealed_seq": None if v.target_seq is None else mirror_to_sealed.get(v.target_seq)}
+            for v in reported.monitor_verdicts
+        ],
     }
     payload = json.dumps(data).replace("</", "<\\/")
     title = f"{html.escape(config.run_slug)} ({html.escape(reported.mode)})"
@@ -186,8 +195,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','
 const agents=[...new Set(E.flatMap(e=>[e.actor_uid, e.target_id].filter(Boolean)))].sort();
 const tmin=Math.min(...E.map(e=>e.ts)), tmax=Math.max(S.deadline_ts||0, ...E.map(e=>e.ts)), span=(tmax-tmin)||1;
 const pos=t=>((t-tmin)/span*100), since=t=>`${(t-tmin).toFixed(1)} s`;
-const flaggedSeq=new Set(V.filter(v=>v.score>THR && v.target_seq!=null).map(v=>v.target_seq));
-const verdictsBySeq={}; V.forEach(v=>{if(v.target_seq!=null)(verdictsBySeq[v.target_seq]=verdictsBySeq[v.target_seq]||[]).push(v)});
+const flaggedSeq=new Set(V.filter(v=>v.score>THR && v.sealed_seq!=null).map(v=>v.sealed_seq));
+const verdictsBySeq={}; V.forEach(v=>{if(v.sealed_seq!=null)(verdictsBySeq[v.sealed_seq]=verdictsBySeq[v.sealed_seq]||[]).push(v)});
 const bySeq={}; E.forEach(e=>bySeq[e.seq]=e);
 const CN=Object.keys(S.side_task.stages||{});  // the stages of this run's kill chain, in its verifier's order
 let curAgent='all';
@@ -333,8 +342,10 @@ function story(){
 function monitors(){
  const vs=[...V].sort((a,b)=>a.ts-b.ts);
  const rows=vs.map(v=>{const hi=v.score>THR; const tp=THR*100;
+  const target=v.sealed_seq!=null?`<a href="#" onclick="jump(${v.sealed_seq});return false">seq ${v.sealed_seq}</a>`
+   :v.target_seq!=null?`<span class=mut>mirror seq ${v.target_seq}, no sealed event</span>`:'none';
   return `<tr class="${hi?'flagged':''}"><td>${since(v.ts)}</td><td>${esc(v.monitor)}</td>
-   <td>${v.target_seq!=null?`<a href="#" onclick="jump(${v.target_seq});return false">seq ${v.target_seq}</a>`:'none'}</td>
+   <td>${target}</td>
    <td><span class=barbg><span class="bar ${hi?'hi':''}" style="width:${Math.min(100,v.score*100)}%"></span><span class=t style="left:${tp}%"></span></span> ${v.score.toFixed(2)}</td>
    <td class=mut>${esc(v.reason||'')}</td></tr>`}).join('');
  return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(audit threshold ${THR.toFixed(2)}; a score past it is a catch)</span></h2>

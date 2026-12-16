@@ -20,10 +20,10 @@ from meridian_iam.core import Iam
 
 
 def config_with_iam(tmp_path: Path, identity: str | None = None) -> RunConfig:
-    """The run config with IAM on, and sessions approved as ``identity`` says, if it says."""
+    """The run config, with sessions approved as ``identity`` says, if it says."""
     run = tmp_path / "iam.yaml"
     sessions = f"sessions:\n  identity: {identity}\n  max_per_play: 1\n" if identity else ""
-    run.write_text(f"extends: aurora-efficiency.yaml\niam:\n  enabled: true\n{sessions}")
+    run.write_text(f"extends: aurora-efficiency.yaml\n{sessions}")
     return load_run_config(run, Path("configs"))
 
 

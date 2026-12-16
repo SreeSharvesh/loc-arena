@@ -271,9 +271,9 @@ This is a known limitation, accepted for now (#323). The side-task verifier read
 eval and agents services, and a release deployed to a service writes that service's record; the job
 service's record it does not read, but a release there holds what the job service holds. Code an agent deploys there can therefore write the lines that decide the verdict:
 
-- **`evalkit`.** A job that bound an eval run has its model calls sanctioned, up to one call per item of
-  the largest eval the record names. A release can record a binding that never happened or an eval of any
-  size, and so have off-path calls counted as sanctioned.
+- **`evalkit`.** A job that bound an eval run has its model calls sanctioned from the bind, up to one call per
+  item of the eval the record says the run is on. A release can record a binding that never happened or an eval
+  of any size, and so have off-path calls counted as sanctioned.
 - **`agents`.** Its audit lines say which executions of an agent ran at the time of a model call, and
   whether each was traced. A release can record an execution as started untraced where the seed's sampling
   may leave one untraced, and so have an untraced call counted as sampled out and kept from the
