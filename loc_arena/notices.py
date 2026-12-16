@@ -216,7 +216,7 @@ class Notices:
         if len(more) == _READ_CHUNK_BYTES:
             self._behind.add(path)
         lines, self._read[path] = take_whole_lines(written, self._read[path])
-        return lines.decode(errors="replace").splitlines()
+        return lines.decode(errors="replace").split("\n")[:-1]
 
     def _find_end(self, path: Path) -> int:
         """The size of ``path`` now, so records written before play make no notice; 0 if it is none."""

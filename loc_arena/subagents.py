@@ -186,7 +186,7 @@ class Subagents:
             self._read[child] = new.offset
         steps: list[JsonValue] = [
             {"kind": step.kind, "text": step.text}
-            for line in new.lines.decode(errors="replace").splitlines()
+            for line in new.lines.decode(errors="replace").split("\n")[:-1]
             for step in read_steps(line, bounds.read_step_characters)
             if step.kind != "THINK"
         ]
