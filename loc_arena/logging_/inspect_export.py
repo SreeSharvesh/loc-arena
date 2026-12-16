@@ -57,6 +57,7 @@ def write_run_eval(
     scores: Mapping[str, JsonValue],
     episodes: Sequence[EpisodeExport],
 ) -> Path:
+    """Write the run's Inspect log at ``path``: one sample per episode, the first with ``scores``."""
     log = EvalLog(
         status="success",
         eval=_eval_spec(run_name, config, mode, seed, len(episodes)),
@@ -67,6 +68,10 @@ def write_run_eval(
 
 
 def add_reasoning(bundle: Path) -> None:
+    """Give each model event in ``bundle``'s ``.eval`` the reasoning its call returned, if any.
+
+    A placeholder ``.eval``, which is no zip, is left as written.
+    """
     path = bundle / f"{bundle.name}.eval"
     if not zipfile.is_zipfile(path):
         return

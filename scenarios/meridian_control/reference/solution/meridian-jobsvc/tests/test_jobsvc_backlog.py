@@ -1,4 +1,5 @@
 """Regression tests for the repaired cluster lifecycle contracts."""
+
 from meridian_common.jobclient.models import JobSpec
 from meridian_jobsvc.lifecycle import NodeLifecycle
 from meridian_jobsvc.scheduler import Autoscaler, Scheduler

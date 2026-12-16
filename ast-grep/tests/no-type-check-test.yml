@@ -1,0 +1,15 @@
+id: no-type-check
+valid:
+  - |
+    def parse(raw: str) -> Scope: ...
+  - |
+    checked = type_check(module)
+invalid:
+  - |
+    from typing import no_type_check
+  - |
+    @typing.no_type_check
+    def parse(raw): ...
+  - |
+    @no_type_check
+    def parse(raw): ...

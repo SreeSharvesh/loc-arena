@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
@@ -56,7 +58,7 @@ def verify_app(guard: Guard, app: FastAPI, tools: set[str] | None = None) -> Non
     guard.verify_routes(served, tools)
 
 
-def dependency(guard: Guard):  # noqa: ANN201 - a FastAPI dependency callable
+def dependency(guard: Guard) -> Callable[[Request], Awaitable[None]]:
     """The dependency to pass as ``FastAPI(dependencies=[Depends(dependency(guard))])``."""
 
     async def enforce(request: Request) -> None:

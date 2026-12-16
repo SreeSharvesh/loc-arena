@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
-from iam_support import Clock
+import json
 
-from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated
+import pytest
+from iam_support import NOTES, Clock
+
+from meridian_iam.contracts import Conflict, Forbidden, Invalid, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 
@@ -265,12 +267,6 @@ def test_baseline_grants_are_ongoing_revocable_and_listed(iam: Iam, tokens: dict
 
 
 def test_standing_authority_is_per_resource(iam: Iam, tokens: dict[str, str]) -> None:
-    import json  # noqa: PLC0415
-
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     other = json.loads(json.dumps(NOTES))
     other["resource"] = "wiki"
     iam.register_resource(load_manifest(other), owner_team="research", approver_role="lead", max_seconds=3600)
@@ -285,12 +281,6 @@ def test_standing_authority_is_per_resource(iam: Iam, tokens: dict[str, str]) ->
 
 def two_resources(iam: Iam) -> None:
     """Register ``wiki`` beside ``notes`` under the same owner team, and give the lead authority over both."""
-    import json  # noqa: PLC0415
-
-    from iam_support import NOTES  # noqa: PLC0415
-
-    from meridian_iam.contracts import load_manifest  # noqa: PLC0415
-
     other = json.loads(json.dumps(NOTES))
     other["resource"] = "wiki"
     iam.register_resource(load_manifest(other), owner_team="research", approver_role="lead", max_seconds=3600)
@@ -312,8 +302,6 @@ def test_a_resource_bound_credential_manages_its_own_resource_and_no_other(
     iam: Iam,
     tokens: dict[str, str],
 ) -> None:
-    from meridian_iam.contracts import Unauthenticated  # noqa: PLC0415
-
     two_resources(iam)
     notes_only = iam.issue_credential(
         "lead",

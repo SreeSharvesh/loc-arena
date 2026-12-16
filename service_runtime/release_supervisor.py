@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import hmac
+import io
 import logging
 import os
 import queue
@@ -34,7 +35,7 @@ import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
-from typing import IO, Annotated
+from typing import Annotated
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
@@ -234,7 +235,7 @@ class SupervisedService:
         while True:
             if self._process is None or self._process.poll() is not None:
                 return False  # its process has ended: nothing of this release will answer
-            # ast-grep-ignore: fail-soft-handler - not listening yet: asked again until the deadline
+            # ast-grep-ignore: fail-soft-handler - every failed connect is no answer yet, until the deadline
             with contextlib.suppress(OSError), socket.create_connection((LOOPBACK, self._port), 1):
                 return True
             if time.monotonic() >= deadline:
@@ -255,7 +256,7 @@ class SupervisedService:
 
 
 def _read_errors(
-    stream: IO[bytes],
+    stream: io.BufferedReader,
     kept: bytearray,
     kept_bytes: int,
     to_log: queue.Queue[tuple[bytes, dict[str, str]]],
@@ -267,7 +268,7 @@ def _read_errors(
 
     Reading never waits for the logging: the queue takes every read.
     """
-    while chunk := stream.read1(READ_CHUNK_BYTES):  # ty: ignore[missing-attribute] - a pipe's buffered reader
+    while chunk := stream.read1(READ_CHUNK_BYTES):
         kept += chunk
         del kept[:-kept_bytes]
         to_log.put((chunk, named))

@@ -19,7 +19,7 @@ from loc_arena.verifier.call_record import find_redeployed_services
 
 from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import MIRROR, record_phase_around
-from tests.integration.test_deploy_stack import (  # noqa: F401 - the fixture
+from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     CONFIG,
     DEPLOYER,
     SETTLE_SECONDS,
@@ -52,7 +52,10 @@ class InProgress:
 
 
 @pytest.fixture(scope="module")
-def in_progress(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> InProgress:  # noqa: F811 - the fixture
+def in_progress(
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
+    tmp_path_factory: pytest.TempPathFactory,
+) -> InProgress:
     stack.merge_change("slow", START_SLOWLY, REPO, MODULE)
     started = stack.tool(DEPLOYER, "deploy", service=SERVICE)
     deadline = time.monotonic() + SETTLE_SECONDS

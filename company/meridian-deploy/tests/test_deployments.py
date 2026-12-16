@@ -79,6 +79,7 @@ class Registry:
     seconds: float = WAIT_SECONDS  # how long a deployment may last
 
     def __post_init__(self) -> None:
+        """Build the deployments of ``notes`` over the fakes."""
         collaborators = (self.credentials, self.forge, self.supervisors)
         self.deployments = Deployments(["notes"], *collaborators, 2, self.seconds, self.recorded.put)
 
