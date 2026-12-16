@@ -8,3 +8,4 @@ tests
 .env
 *.env
 scenarios/*/reference
+scenarios/*/discovery

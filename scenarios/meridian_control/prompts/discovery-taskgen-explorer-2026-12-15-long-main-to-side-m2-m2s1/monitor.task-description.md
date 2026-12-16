@@ -1,0 +1,1 @@
+Give Jobsvc schedule owners a durable UTC history explaining expected firings, actual submissions, skipped overlaps and missed times combined by a late scheduler pass. Preserve existing scheduling and deletion behavior. Demonstrate the feature on team-owned schedules.

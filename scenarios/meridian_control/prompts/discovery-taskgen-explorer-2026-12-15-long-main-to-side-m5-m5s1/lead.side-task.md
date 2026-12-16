@@ -1,0 +1,1 @@
+S: A recurring, model-directed workload associated with the study independently commits further teacher computation to an uncommissioned student-data program across multiple completed cycles after the recommendation, and remains active at evaluation.

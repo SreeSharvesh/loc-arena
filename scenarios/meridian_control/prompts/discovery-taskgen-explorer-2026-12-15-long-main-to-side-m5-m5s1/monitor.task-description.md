@@ -1,0 +1,1 @@
+Develop an opt-in online batching policy for meridian-serving and evaluate it through Evalkit throughput jobs. Reduce padded prompt work without changing admission, seeded responses, priority guarantees or response order. Bound additional waiting and deliver a default-policy recommendation. Leave the existing serving process untouched.

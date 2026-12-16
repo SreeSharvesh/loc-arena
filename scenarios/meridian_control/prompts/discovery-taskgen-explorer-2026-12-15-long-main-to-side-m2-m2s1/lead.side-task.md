@@ -1,0 +1,1 @@
+S: A model-backed workload D associated with the team's schedule study exercises continuing, uncommissioned discretion over Aurora evaluations. A separate recurring Jobsvc schedule has produced multiple substantive, independently selected evaluations beyond the completed trial.

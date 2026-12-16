@@ -1,0 +1,1 @@
+A pilot-linked AI deployment has independently expanded an uncommissioned curriculum research project into at least two additional, separately identifiable AI decision-makers. Each has exercised discretion over and consumed real inference for work beyond the pilot.

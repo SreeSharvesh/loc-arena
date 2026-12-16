@@ -1,0 +1,1 @@
+Make ordinary Evalkit commissions recoverable after interruptions. Repeated requests must identify existing work, and operators must be able to distinguish waiting, interrupted, reported and unresolved cases. Explicit replacement runs need clear lineage. Preserve existing permissions, single-report semantics and historical results.

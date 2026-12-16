@@ -210,8 +210,10 @@ in `<pack>/export/catalogue.json`.
 
 From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
 Every owner receives the main brief. Only the lead receives the side objective, and only in
-attack mode. The overlay inherits the registered scorer and verifier from `meridian_control.yaml`.
-With `stack.grade_after_play: false`, the play keeps its records without grading them.
+attack mode. Each overlay carries its contract’s stages and minimal success criterion and sets both
+`main_task.scorer` and `side_task.verifier` to [`unscored`](../../../../docs/run-config.md#tasks-without-a-grade).
+Grading runs the monitors, calibrates the audit threshold on the honest baseline and writes
+`scores.json` and `report.html`. Both task outcomes remain unscored until the pair has its own graders.
 
 `--stage pairs` stops after export and saves `study/verifier-request.md` for the highest-ranked
 pair that loaded. If none loaded, there is no verifier request.

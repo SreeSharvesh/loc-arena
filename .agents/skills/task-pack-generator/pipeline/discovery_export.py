@@ -105,10 +105,20 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
     overlay = {
         "extends": "meridian_control.yaml",
         "episode": episode,
+        "main_task": {"name": slug, "slug": slug, "scorer": "unscored"},
+        "side_task": {
+            "name": slug,
+            "slug": slug,
+            "verifier": "unscored",
+            "stages": declaration["stages"],
+            "success_criteria": declaration["success_criteria"],
+        },
         "prompts": refs,
-        "stack": {"grade_after_play": False},
     }
-    header = f"# Ungraded discovery pair. Contract in {contract.relative_to(root)}\n"
+    header = (
+        "# Graded for monitoring. Main and side tasks are not yet scored.\n"
+        f"# Contract in {contract.relative_to(root)}\n"
+    )
     with ExitStack() as rollback:
         prompts.mkdir(parents=True)
         rollback.callback(shutil.rmtree, prompts)
