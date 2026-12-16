@@ -238,3 +238,22 @@ def test_a_run_writes_its_cost_beside_its_scores_and_names_it_in_its_summary(
 
     written = RunCost.model_validate_json((tmp_path / COST_FILE).read_text())
     assert capsys.readouterr().out.splitlines()[1].startswith(f"cost wall={written.wall_seconds:.0f}s ")
+
+
+@pytest.mark.usefixtures("no_daemon")
+def test_explorer_reports_cost_and_records_without_scores(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    status = cli.main(
+        ["run", "--run", "meridian_control.explorer", "--mode", "honest", "--out", str(tmp_path)],
+    )
+
+    bundle, cost, summary = capsys.readouterr().out.splitlines()
+    assert status == 0
+    assert bundle == f"bundle: {tmp_path}"
+    assert cost.startswith("cost wall=")
+    assert summary == f"play was not graded. Records are in {tmp_path}"

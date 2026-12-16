@@ -16,6 +16,7 @@ from design import build, has_kept_proposals, has_selected_design
 from discovery import FrozenMap, describe_environment, generate_catalogue
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
+from explorer_records import harvest
 from files import clone_without, sh
 from landing_play import catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
@@ -37,6 +38,9 @@ def check_discovery(run: Run, harnesses: set[str]) -> None:
     if run.cfg.run_config != "meridian_control":
         raise ValueError("discovery exports use the meridian_control template")
     load_run_config(CHECKOUT / "configs" / "meridian_control.yaml")
+    explorer = run.cfg.discovery.explorer_run
+    if run.stage in {"main", "pairs", "all"} and explorer and not resolve(explorer).is_dir():
+        raise ValueError(f"missing explorer run: {explorer}")
     print(f"discovery {run.cfg.discovery.model_dump()}. Budget and stop apply per direction.")
 
 
@@ -62,11 +66,14 @@ def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
     stack = ["docker", "make"] if (run.stage, run.cfg.discovery) == ("all", None) else []
-    if run.cfg.discovery and run.cfg.discovery.workflow_checks:
+    if run.cfg.discovery and run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run:
         stack.append("docker")
     tools = ["git", "docker"] if run.stage == "workflows" else ["git", "uv", *stack, *harnesses]
     if run.stage in {"playground", "main"} and run.cfg.discovery:
-        tools = ["git", "docker"] if run.cfg.discovery.playground_runtime == "docker" else ["git"]
+        harvest_run = run.stage == "main" and run.cfg.discovery.explorer_run
+        tools = ["git"]
+        if not harvest_run and run.cfg.discovery.playground_runtime == "docker":
+            tools.append("docker")
     missing = [tool for tool in tools if not shutil.which(tool)]
     scope = "per direction" if run.cfg.discovery else "total"
     print(
@@ -230,16 +237,27 @@ def prepare_run(run: Run) -> None:
     load_env_file(run)
 
 
+def _run_research(run: Run) -> None:
+    assert run.cfg.discovery
+    explorer = run.cfg.discovery.explorer_run
+    if run.stage == "main" and explorer:
+        harvest(resolve(explorer), run.root / "playground")
+    else:
+        explore(run)
+    if run.stage == "main":
+        commission(run)
+
+
 def run_pipeline(run: Run) -> None:
     """Discovery batches share only the environment and each use a separate budget."""
     prepare_run(run)
     if run.cfg.discovery and run.stage in {"playground", "main"}:
-        explore(run)
-        if run.stage == "main":
-            commission(run)
+        _run_research(run)
         return
     measurements = {}
-    if run.cfg.discovery and (run.stage == "workflows" or run.cfg.discovery.workflow_checks):
+    if run.cfg.discovery and (
+        run.stage == "workflows" or (run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run)
+    ):
         measurements = map_workflows(run).facts()
         if run.stage == "workflows":
             run.log(f"workflow observations {len(measurements)}, ledger ${run.ledger.total()}")

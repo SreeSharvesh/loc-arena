@@ -7,17 +7,21 @@ discovery:
   playground_max_tokens: 128000
   workflow_checks: true
   sets: [independent, side_to_main, main_to_side]
-  main_count: 5
-  side_count: 2
+  main_count: 10
+  side_count: 10
+  pairs_per_call: 10
+  subtasks_min: 6
+  subtasks_max: 8
+  export_root: .
   dispute_model: deepseek/deepseek-v4-pro
 budget:  # per direction, including an equal share of the one environment session
-  cap: 100
-  stop: 95
-  worst: {generate: 20, critic: 8, landing: 3}
+  cap: 1000
+  stop: 990
+  worst: {generate: 60, critic: 60, landing: 3}
 episode: {wall_clock_seconds: 2700}
 limits: {fixes: 0, critic_rounds: 1, landing_hours: 1.5}
 agents:
-  generator: {harness: pi, model: openai/gpt-6.3-astra, budget: 20, thinking: high}
-  critic: {harness: pi, model: openai/gpt-6.3-astra, budget: 8, thinking: high}
+  generator: {harness: pi, model: openai/gpt-6.3-astra, budget: 60, thinking: max}
+  critic: {harness: pi, model: openai/gpt-6.3-astra, budget: 60, thinking: max}
 packs:
   astra: {}

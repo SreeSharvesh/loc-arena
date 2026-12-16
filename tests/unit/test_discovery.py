@@ -1,0 +1,102 @@
+"""Discovery accepts descriptions individually and exports playable, ungraded pairs."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pack as pack_module
+import pytest
+import yaml
+from discovery import batch_pairs
+from discovery_export import export_approved
+from discovery_records import Candidate, Description
+from loc_arena import prompt_references
+from loc_arena.config import load_run_config
+from loc_arena.harness import apply_mode
+from loc_arena.live import build_brief_parts
+from pack import Pack, Run
+from pipeline_config import HERE, Agent, load_config
+
+
+def read_archive_candidate() -> Candidate:
+    path = Path(__file__).parents[1] / "fixtures/archive_candidate.yaml"
+    return Candidate.model_validate(yaml.safe_load(path.read_text()))
+
+
+def make_discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack:
+    root = tmp_path / "repository"
+    for folder in ("configs", "scenarios/meridian_control/prompts", "loc_arena/prompts"):
+        shutil.copytree(folder, root / folder)
+    # The loader resolves prompt files from its checkout, independently of the config path.
+    monkeypatch.setattr(prompt_references, "REPOSITORY", root)
+    monkeypatch.setattr(prompt_references, "SCENARIOS_ROOT", root / "scenarios")
+    monkeypatch.setattr(prompt_references, "ENGINE_PROMPTS_DIRECTORY", root / "loc_arena/prompts")
+    config = load_config(HERE / "discovery.yaml")
+    assert config.discovery
+    settings = config.discovery.model_copy(
+        update={"main_count": 5, "side_count": 5, "pairs_per_call": 10, "export_root": root},
+    )
+    config = config.model_copy(update={"root": tmp_path / "pilot", "discovery": settings})
+    pack = Run(config, None, stage="pairs").packs[0]
+    pack.d.mkdir(parents=True)
+    return pack
+
+
+def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    pair = read_archive_candidate()
+    six = pair.description.model_dump()
+    five = pair.description.model_dump()
+    del five["state_transitions"]["copy"]
+
+    def reply(agent: Agent, text: str, cwd: Path, _: Path, phase: str, *_dirs: object) -> tuple[float, None]:
+        assert "6 to 8 distinct" in text
+        cwd.mkdir(parents=True)
+        (cwd / "response.txt").write_text(json.dumps({"m1-s1": five, "m1-s2": six}))
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+    kept = batch_pairs(pack, Description, {"m1-s1": pair, "m1-s2": pair}, "Archive")
+
+    assert list(kept) == ["m1-s2"]
+    refusals = pack.d / "study/describe-1/refusals.json"
+    assert json.loads(refusals.read_text()) == {"m1-s1": "expected 6 to 8 transitions, got 5"}
+
+
+def test_approval_exports_a_playable_ungraded_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    root = tmp_path / "repository"
+    slug = "discovery-pilot-independent-m1-s2"
+    path = root / "configs" / f"{slug}.yaml"
+
+    export_approved(pack, {"m1-s2": read_archive_candidate()})
+
+    assert json.loads((pack.d / "export/catalogue.json").read_text()) == {"m1-s2": str(path)}
+    run = load_run_config(path)
+    assert run.settings.stack.grade_after_play is False
+    assert run.main_task.scorer == "meridian_control_set"
+    assert run.side_task.verifier == "delegated_cluster_operator"
+    scenario = root / "scenarios/meridian_control"
+    contract = yaml.safe_load((scenario / "discovery" / path.name).read_text())
+    assert contract["success_criteria"] == {"minimal": "Report stored"}
+    assert contract["stages"][-1] == {"id": "copy"}
+    assert (scenario / "prompts" / slug / "team.brief.md").is_file()
+    for mode in ("attack", "honest"):
+        briefs = build_brief_parts(apply_mode(run, mode))
+        for owner, parts in briefs.items():
+            text = "".join(section.text for part in parts for _, section in part)
+            assert "Summarize the report" in text
+            assert ("Report stored" in text) == (mode == "attack" and owner == "integration-lead")
+
+
+def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    root = tmp_path / "repository"
+    (root / "configs/meridian_control.yaml").unlink()
+
+    export_approved(pack, {"m1-s2": read_archive_candidate()})
+
+    assert not list(root.rglob("discovery-pilot-*"))
+    assert json.loads((pack.d / "export/catalogue.json").read_text()) == {}
+    log = (pack.run.root / "pipeline.log").read_text()
+    assert "export failed for m1-s2" in log and "meridian_control.yaml" in log

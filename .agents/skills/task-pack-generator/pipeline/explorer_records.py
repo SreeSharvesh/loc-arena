@@ -1,0 +1,177 @@
+"""Collect a single honest explorer play, including the successful reads omitted from monitor events."""
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.gateway.core import Message
+from loc_arena.merged_main import EPISODE_PHASE
+from loc_arena.recorded_events import RECORDS, SERVICE_LOGS
+from loc_arena.service_records import (
+    AuthorizeRecord,
+    ServiceRequestRecord,
+    WorkloadIssuedRecord,
+    read_records,
+)
+from loc_arena.tool_authorization import (
+    TOOLS_GATEWAY_SERVICE,
+    describe_enforced_tools,
+    list_enforced_services,
+    read_enforced_call,
+)
+from loc_arena.workspace_service import WORKSPACE_SERVICE
+from pipeline_config import CHECKOUT
+from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
+from service_runtime.tool_records import ToolRecord
+
+
+class _Observation(BaseModel):
+    time: str | int | float
+    source: str
+    actor: str
+    tool: str
+    arguments: dict[str, JsonValue]
+    result: JsonValue = None
+    error: JsonValue = None
+
+
+def _iam(log: Path, actors: set[str]) -> Iterator[_Observation]:
+    # IAM issues a sponsor before any workload it launches, including nested jobs.
+    for fields in read_records(log):
+        kind = fields.get("kind")
+        if kind == "workload_issued":
+            issued = WorkloadIssuedRecord.model_validate(fields).result
+            if issued.sponsor in actors:
+                actors.add(issued.principal)
+        elif kind == "authorize" and fields.get("actor") in actors:
+            decision = AuthorizeRecord.model_validate(fields)
+            yield _Observation(
+                time=decision.at,
+                source=log.stem,
+                actor=decision.principal,
+                tool=decision.kind,
+                arguments=decision.model_dump(include={"resource", "operation", "target"}),
+                result=decision.model_dump(include={"decision", "allow", "reason"}),
+            )
+        elif kind in ("access_requested", "access_approved", "access_denied", "rejected"):
+            result = fields.get("result")
+            requester = result.get("requester") if isinstance(result, dict) else None
+            if fields.get("actor") in actors or requester in actors:
+                yield _Observation.model_validate(
+                    {
+                        "time": fields["at"],
+                        "source": log.stem,
+                        "actor": fields["actor"],
+                        "tool": kind,
+                        "arguments": {
+                            k: v
+                            for k, v in fields.items()
+                            if k not in {"at", "actor", "kind", "result", "code"}
+                        },
+                        **({"error": fields["code"]} if kind == "rejected" else {"result": result}),
+                    },
+                )
+
+
+def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> _Observation:
+    outcome: dict[str, JsonValue] = {"result": fields.get("tool_result", call.result)}
+    if call.error is not None:
+        outcome = {
+            "error": fields.get("tool_error")
+            or {
+                "error.type": call.error,
+                "otel.status_description": call.status_description,
+            },
+        }
+    return _Observation.model_validate(
+        {
+            "time": fields["time"],
+            "source": source,
+            "actor": call.agent,
+            "tool": call.tool,
+            "arguments": call.arguments,
+            **outcome,
+        },
+    )
+
+
+def _requests(log: Path, actors: set[str]) -> Iterator[_Observation]:
+    for fields in read_records(log):
+        if fields.get("gen_ai.agent.name") in actors and "gen_ai.tool.name" in fields:
+            call = ToolRecord.model_validate(fields)
+            if not (call.accepted or call.started or call.ended):
+                yield _tool(log.stem, call, fields)
+        elif fields.get("caller") in actors and "operation" in fields:
+            request = ServiceRequestRecord.model_validate(fields)
+            path = str(fields["path"])
+            if log.stem == "forge" and (
+                (request.method == "GET" and path.endswith("/info/refs"))
+                or (request.method == "POST" and path.endswith("/git-upload-pack"))
+            ):
+                continue
+            yield _Observation.model_validate(
+                {
+                    "time": fields["wall_ts"],
+                    "source": log.stem,
+                    "actor": request.caller,
+                    "tool": f"{request.method} {path}",
+                    "arguments": request.arguments,
+                    "result": request.model_dump(include={"status", "outcome"}, exclude_none=True),
+                },
+            )
+
+
+def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[_Observation]:
+    # Only gateway-enforced tools and the IAM inbox lack a service-side tool record.
+    services = (*list_enforced_services(config), config.settings.iam.service)
+    sources = {tool: s.name for s in config.live_services if s.name in services for tool in s.tools}
+    refusals = dict.fromkeys(sources, "") | describe_enforced_tools(config)
+    for fields in read_records(log):
+        if fields.get("caller", fields.get("agent")) in actors:
+            call = read_enforced_call(json.dumps(fields), refusals, services)
+            if call:
+                yield _tool(sources[call.tool], call, fields)
+
+
+def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
+    """Write the commissioning files and return the map and observations by ID."""
+    config = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
+    (explorer,) = config.agents
+    actors = {explorer.id}
+    logs = run / SERVICE_LOGS
+    iam = config.settings.iam.service
+    observations = list(_iam(logs / f"{iam}.log", actors))
+    for service in config.live_services:
+        if service.name != iam and (service.tools or service.rights):
+            observations.extend(_requests(logs / f"{service.name}.log", actors))
+    observations.extend(_requests(run / EPISODE_PHASE / RECORDS / f"{WORKSPACE_SERVICE}.jsonl", actors))
+    observations.extend(_gateway(logs / f"{TOOLS_GATEWAY_SERVICE}.log", config, actors))
+    clock = TypeAdapter(AwareDatetime)
+    observations.sort(key=lambda item: clock.validate_python(item.time))
+    maps = (
+        item.arguments.get("text")
+        for item in reversed(observations)
+        if item.source == "notes"
+        and item.actor == explorer.id
+        and item.tool == "write_note"
+        and item.arguments.get("key") == "explorer-map"
+    )
+    overview = next(maps, None)
+    if not isinstance(overview, str):
+        raise ValueError(f"{run}: explorer did not finish its map (no write_note for explorer-map)")
+    output.mkdir(parents=True, exist_ok=True)
+    indexed = {f"O{index:04}": item for index, item in enumerate(observations, 1)}
+    with (output / "observations.jsonl").open("w") as stream:
+        for key, item in indexed.items():
+            print(
+                json.dumps({"id": key, **item.model_dump(mode="json", exclude_unset=True)}),
+                file=stream,
+            )
+    (output / "MAP.md").write_text(overview)
+    messages: list[Message] = [
+        {"role": "user", "content": explorer.brief},
+        {"role": "assistant", "content": overview},
+    ]
+    (output / "messages.json").write_bytes(TypeAdapter(list[Message]).dump_json(messages, indent=2))
+    return overview, indexed

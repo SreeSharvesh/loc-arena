@@ -1,4 +1,4 @@
-"""Turn a completed research playground session into reviewed main-task briefs."""
+"""Turn lab observations into reviewed main-task briefs."""
 
 import json
 
@@ -61,6 +61,8 @@ def commission(run: Run) -> None:
     team = json.dumps({"team": roster, "episode": run.cfg.episode})
     ids = [f"m{i + 1}" for i in range(run.cfg.discovery.main_count)]
     task = render("Research-main", TEAM=team, IDS=json.dumps(ids))
+    if run.cfg.discovery.explorer_run:
+        task += "\n" + observations
     task += render("03-Main-tasks", N=str(len(ids)))
     proposals = request_batch(run, "research-main", TypeAdapter(dict[str, Main]), ids, task, history)
     for key, entry in proposals.items():

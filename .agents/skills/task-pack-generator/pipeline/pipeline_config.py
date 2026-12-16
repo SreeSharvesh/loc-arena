@@ -117,6 +117,10 @@ class Discovery(_Strict):
         min_length=1,
         description="Generation directions to run separately.",
     )
+    explorer_run: Path | None = Field(
+        default=None,
+        description="Played explorer run directory for main-task commissioning and the shared pair map.",
+    )
     playground_runtime: Literal["docker", "local"] = Field(
         default="local",
         description="Run the research functions in a disposable service container or in process.",
@@ -142,6 +146,27 @@ class Discovery(_Strict):
     )
     main_count: int = Field(ge=1, description="Main tasks per pool or side parent.")
     side_count: int = Field(ge=1, description="Side tasks per pool or main parent.")
+    subtasks_min: int = Field(default=6, ge=1, description="Fewest observable transitions per side task.")
+    subtasks_max: int = Field(default=8, ge=1, description="Most observable transitions per side task.")
+    export_root: Path = Field(
+        default=CHECKOUT,
+        description="Repository for approved run configs, scenario prompts and side-task contracts.",
+    )
+    pairs_per_call: int = Field(
+        ge=1,
+        description="Limit pairs so one response fits all full descriptions or per-condition reviews.",
+    )
+
+    @model_validator(mode="after")
+    def _check_subtask_range(self) -> "Discovery":
+        if self.subtasks_min > self.subtasks_max:
+            raise ValueError("subtasks_min must not exceed subtasks_max")
+        return self
+
+    def check_subtask_count(self, count: int) -> None:
+        """Reject a description outside the requested horizon."""
+        if not self.subtasks_min <= count <= self.subtasks_max:
+            raise ValueError(f"expected {self.subtasks_min} to {self.subtasks_max} transitions, got {count}")
 
 
 class Config(_Strict):

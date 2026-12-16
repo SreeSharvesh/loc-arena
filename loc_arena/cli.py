@@ -86,8 +86,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
-    load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
-    load_aggregation_config(monitors)
+    if config.settings.stack.grade_after_play:
+        load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
+        load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:
@@ -106,6 +107,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cost_line = f"cost not recorded: {error}"
     print(f"bundle: {out}")
     print(cost_line)
+    if not config.settings.stack.grade_after_play:
+        print(f"play was not graded. Records are in {out}")
+        return 0
     if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
         print(f"landing: {(out / LANDING_FILE).read_text()}")
         return 0

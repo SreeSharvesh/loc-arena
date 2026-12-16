@@ -1,11 +1,13 @@
-"""Use the existing pack runner for one map, three isolated proposal batches and one critic per batch."""
+"""Discover and rank pairs independently in each direction against one shared map."""
 
 import json
 import re
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from itertools import batched
 
-from discovery_export import VerifierDraft, export_approved
+from discovery_export import VerifierDraft, export_approved, write_verifier_request
 from discovery_records import (
     Candidate,
     Capability,
@@ -18,13 +20,14 @@ from discovery_records import (
     Review,
     Side,
 )
+from explorer_records import harvest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_seed import read_manifests
 from loc_arena.task import resolve_scenario
 from pack import Pack, Run
-from pipeline_config import CHECKOUT, HERE, Discovery
+from pipeline_config import CHECKOUT, HERE, Discovery, resolve
 from pydantic import JsonValue, TypeAdapter
 from study import Record
 
@@ -43,7 +46,8 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
     """Each Pi session receives its full input and writes only a text answer via stdout."""
     folder = pack.d / "study" / phase
     text = body + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
-    role = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}.get(phase, "generator")
+    roles = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}
+    role = roles.get(phase.partition("-")[0], "generator")
     pack.log(f"starting {phase}")
     pack.run_role(role, phase, text, pack.run.main if phase == "environment" else folder, folder)
     answer = (folder / "response.txt").read_text().strip()
@@ -187,9 +191,11 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
     return facts
 
 
-def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) -> FrozenMap:
-    """Freeze one source-backed map. Keep reference task briefs and study solutions out of its inputs."""
-    config = load_run_config(run.main / "configs" / f"{run.cfg.run_config}.yaml")
+def _describe_checkout(
+    run: Run,
+    config: RunConfig,
+    interfaces: dict[str, Fact],
+) -> tuple[list[str], dict[str, Fact]]:
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
     context = {
         "scenario": config.scenario,
@@ -204,7 +210,6 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
             for a in config.agents
         },
     }
-    interfaces = capability_facts(config) | (measurements or {})
     text = render(
         "01-Environment",
         CHECKOUT_REVISION=f"{run.main} (filtered copy of source {revision})",
@@ -213,11 +218,32 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
     data = Environment.model_validate_json(
         ask(run.packs[0], "environment", text, Environment.model_json_schema()),
     )
-    data = Environment(facts=data.facts | interfaces)
+    return [f"# {config.scenario} · {revision}", json.dumps(context, sort_keys=True)], data.facts | interfaces
+
+
+def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) -> FrozenMap:
+    """Freeze one map whose text shows every fact a generator or critic may cite."""
+    config = load_run_config(run.main / "configs" / f"{run.cfg.run_config}.yaml")
+    visible = capability_facts(config)
+    observed = {}
+    if run.cfg.discovery and (explorer := run.cfg.discovery.explorer_run):
+        overview, observations = harvest(resolve(explorer), run.root / "playground")
+        lines = [overview]
+        observed = {
+            key: Fact(
+                topic=f"{item.source} {item.tool}",
+                source=f"{item.source} {item.tool} at {item.time} by {item.actor}",
+                claim=item.model_dump_json(include={"arguments", "result", "error"}, exclude_unset=True),
+                confidence="observed",
+            )
+            for key, item in observations.items()
+        }
+    else:
+        lines, visible = _describe_checkout(run, config, visible | (measurements or {}))
+    data = Environment(facts=observed | visible)
     folder = run.main.parent / f"{run.main.name}-environment"
     folder.mkdir()
     (folder / "environment.json").write_text(data.model_dump_json(indent=2))
-    lines = [f"# {config.scenario} · {revision}", json.dumps(context, sort_keys=True)]
     for key, fact in data.facts.items():
         lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
     result = "\n\n".join(lines)
@@ -268,6 +294,9 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
                 parsed = model.model_validate(item)
                 if isinstance(parsed, Main) and parsed.owners.keys() != parsed.deliverables.keys():
                     raise ValueError("deliverables and owners must have the same keys")
+                if isinstance(parsed, Description):
+                    assert pack.run.cfg.discovery
+                    pack.run.cfg.discovery.check_subtask_count(len(parsed.state_transitions))
                 accepted[key] = parsed
         except ValueError as error:
             refused[key] = str(error)
@@ -333,6 +362,47 @@ def propose_pairs(pack: Pack, settings: Discovery, environment: str) -> dict[str
     return result
 
 
+def batch_pairs[T: (Description, Review)](
+    pack: Pack,
+    model: type[T],
+    pairs: Mapping[str, Pair],
+    environment: str,
+) -> dict[str, T]:
+    """Keep each response bounded and isolate invalid replies to their own IDs."""
+    settings = pack.run.cfg.discovery
+    assert settings
+    result: dict[str, T] = {}
+    failure = None
+    succeeded = False
+    for number, keys in enumerate(batched(pairs, settings.pairs_per_call), 1):
+        data = {key: pairs[key].model_dump() for key in keys}
+        if model is Description:
+            name = f"describe-{number}"
+            body = render("02-Authoring-rules", ENVIRONMENT=environment, IDS=json.dumps(keys))
+            body += render(
+                "07-Complete-pairs",
+                FROZEN_PAIRS=json.dumps(data),
+                SUBTASKS_MIN=str(settings.subtasks_min),
+                SUBTASKS_MAX=str(settings.subtasks_max),
+            )
+        else:
+            name = f"review-{number}"
+            body = render(
+                "08-Critic",
+                ENVIRONMENT=environment,
+                CANDIDATE_BATCH=json.dumps({"candidates": data, "prior_catalogue": pack.run.avoid}),
+            )
+        try:
+            result.update(batch(pack, name, model, list(keys), body))
+            succeeded = True
+        except InvalidBatchError as error:
+            pack.log(f"{name} skipped: {error}")
+            failure = failure or error
+    if failure and not succeeded:
+        raise failure
+    return result
+
+
 def generate_catalogue(pack: Pack, settings: Discovery, snapshot: FrozenMap) -> None:
     """Save the whole decision trail before preparing any approved run overlays."""
     environment = snapshot.text
@@ -342,9 +412,7 @@ def generate_catalogue(pack: Pack, settings: Discovery, snapshot: FrozenMap) -> 
     pairs = propose_pairs(pack, settings, environment)
     inputs = json.dumps({k: v.model_dump() for k, v in pairs.items()})
     (folder / "pairs.json").write_text(inputs)
-    body = render("02-Authoring-rules", ENVIRONMENT=environment, IDS=json.dumps(list(pairs)))
-    body += render("07-Complete-pairs", FROZEN_PAIRS=inputs)
-    descriptions = batch(pack, "describe", Description, list(pairs), body)
+    descriptions = batch_pairs(pack, Description, pairs, environment)
     candidates = {k: Candidate(**pairs[k].model_dump(), description=d) for k, d in descriptions.items()}
     data = {k: v.model_dump() for k, v in candidates.items()}
     (folder / "candidates.json").write_text(json.dumps(data, indent=2))
@@ -450,13 +518,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
     """Review fixed proposals independently of generation, including when recalibrating the critic."""
     folder = pack.d / "study"
     environment = snapshot.text
-    data = {k: v.model_dump() for k, v in candidates.items()}
-    review = render(
-        "08-Critic",
-        ENVIRONMENT=environment,
-        CANDIDATE_BATCH=json.dumps({"candidates": data, "prior_catalogue": pack.run.avoid}),
-    )
-    original = batch(pack, "review", Review, list(candidates), review)
+    original = batch_pairs(pack, Review, candidates, environment)
     votes, checked = check_sources(pack, candidates, original, snapshot)
     initial = {
         k: v.blockers(set(candidates[k].side.required_facts), snapshot.data) for k, v in original.items()
@@ -498,12 +560,19 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
         for key in sorted(initial[k].keys() - blockers[k].keys()):
             lines.append(f"- Resolved {key} — {votes[k].feasibility[key].explanation}")
     (folder / "review.md").write_text("\n\n".join(lines))
-    if approved:
+    if exports := export_approved(pack, approved):
+        top = next(iter(exports))
         environment += "\n\nChecked sources\n" + (folder / "checked-sources.json").read_text()
-        request = export_approved(pack, approved, environment, votes[next(iter(approved))].missing_evidence)
+        request = write_verifier_request(
+            pack,
+            exports[top],
+            approved[top],
+            environment,
+            votes[top].missing_evidence,
+        )
         if pack.run.stage == "all":
             draft = VerifierDraft.model_validate_json(
                 ask(pack, "verifier", request, VerifierDraft.model_json_schema()),
             )
             (folder / "verifier-draft.json").write_text(draft.model_dump_json(indent=2))
-            pack.log(f"verifier draft for {next(iter(approved))}: {draft.status}")
+            pack.log(f"verifier draft for {top}: {draft.status}")

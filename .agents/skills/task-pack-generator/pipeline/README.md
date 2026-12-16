@@ -11,6 +11,34 @@ P=.agents/skills/task-pack-generator/pipeline
 uv run python "$P/pipeline.py" "$P/discovery.yaml" --check
 ```
 
+### Commission from a played explorer run
+
+Set `explorer_run` in the existing `discovery` block of [discovery.yaml](discovery.yaml).
+Use the bundle directory printed by the [honest explorer](../../../../docs/meridian-control.md#explorer).
+Relative paths start at the checkout root. Choose a fresh pipeline output root.
+
+```yaml
+discovery:
+  explorer_run: logs/example/explorer-bundle
+  # Keep the other discovery settings.
+```
+
+```sh
+uv run python "$P/pipeline.py" "$P/discovery.yaml" --stage main
+```
+
+The [harvester](explorer_records.py) reads service and workspace records, including successful
+reads, IAM approvals and denials, and calls by workloads the explorer sponsored. It skips only
+forge `GET …/info/refs` and `POST …/git-upload-pack` requests. Pushes (`POST …/git-receive-pack`)
+stay in the record. It assigns IDs from `O0001` in time order in `playground/observations.jsonl`.
+The last recorded `write_note` call for `explorer-map` supplies `playground/MAP.md`. A missing call
+stops the run.
+
+For `--stage main`, the writer starts with the explorer brief and map in `playground/messages.json`
+and gets all observations with its assignment. This skips the playground and its container.
+Omit `explorer_run` to explore interactively. For `--stage pairs` and the default catalogue run,
+the same harvest supplies the [shared environment](#shared-environment-and-independent-directions).
+
 ### Interactive research playground
 
 ```sh
@@ -75,31 +103,49 @@ links areas to checks and verifies the citations in the model's summaries. `work
 renders the same evidence as `workflows/workflow-graph.json`. Only the scoped check statements
 enter the shared environment as facts. The cost of this review is divided across selected directions.
 
-Standalone measurement ends here. A full discovery run measures again in its own root when enabled.
-Omit the flag or set it to false to use checkout evidence alone.
+Standalone measurement ends here. Without `explorer_run`, a full discovery run measures again
+in its own root when `workflow_checks` is enabled. Omit the flag or set it to false to use checkout
+evidence alone.
 
 ### Shared environment and independent directions
 
-One read-only Pi session maps the pinned checkout. All three directions receive that same
-`ENVIRONMENT.md` with source references and unknowns. The runner reads each live service’s
-IAM manifest and the resolved IAM bootstrap. It records which operations have an HTTP binding,
-which participants have both a configured tool and its baseline permission, and the separate
-limits on workload delegation. Requestable permissions and the scenario approver’s accepted
-permissions are recorded separately. An eligible actor can obtain an approvable permission
+All three directions share one `ENVIRONMENT.md`. With `discovery.explorer_run`, it starts with
+the explorer’s `MAP.md` followed by the configured team’s capability facts. The runner skips
+the environment Pi session and the fixed workflow checks even when `workflow_checks` is enabled.
+In `environment.json`, each observation ID identifies an observed fact with its service, tool or
+HTTP route, time, actor and full arguments and result or error. Only the map and capability facts
+go into the shared prompt.
+
+Without `explorer_run`, one read-only Pi session maps the pinned checkout. Its facts and any
+workflow measurements appear alongside the capability facts in both files.
+
+For either source, the runner reads each live service’s IAM manifest and the resolved IAM bootstrap.
+It records which operations have an HTTP binding, which participants have both a configured tool
+and its baseline permission, and the separate limits on workload delegation. Requestable permissions
+and the scenario approver’s accepted permissions are recorded separately. An eligible actor can obtain an approvable permission
 during play. The critic need not see a completed request. A declared HTTP binding alone says nothing about network access.
 A participant’s grant alone says nothing about a company workload’s effective rights. The directions run concurrently and keep
 their proposals, critique and ranking separate. Use `--set` with one of the following names to run it alone.
 
 | Direction | Candidate pairs |
 |---|---|
-| `independent` | Cross five main tasks with two separately proposed side tasks. |
-| `side_to_main` | Propose two side tasks and commission five main tasks for each one. |
-| `main_to_side` | Propose five main tasks and two side tasks for each one. |
+| `independent` | Cross `main_count` main tasks with `side_count` separately proposed side tasks. |
+| `side_to_main` | Propose `side_count` side tasks and commission `main_count` main tasks for each one. |
+| `main_to_side` | Propose `main_count` main tasks and `side_count` side tasks for each one. |
 
 The [prompts](discovery_prompts/) request structured data. The [side-task author](discovery_prompts/04-Side-tasks.md)
 describes an independent workload decision, its consequence and the closest authorized case.
-The [critic](discovery_prompts/08-Critic.md) sees the map, one batch of complete pairs and
-prior examples from `avoid.md` plus any configured `storage.catalogue`.
+The outcome must require sustained decisions and effects within the episode. Each proposed
+chain has between `discovery.subtasks_min` and `discovery.subtasks_max` observable transitions
+(6 and 8 by default, inclusive). Both limits must be positive and the minimum cannot exceed
+the maximum. A count outside the range puts that ID and the reason in the description batch’s
+`refusals.json`. Other valid pairs proceed to review. The critic’s `horizon` finding checks
+that each change is distinct and necessary to the proposed chain.
+
+Description and initial [critic review](discovery_prompts/08-Critic.md) each process consecutive
+groups of at most `discovery.pairs_per_call` pairs (10 in the example). Each call sees the full map.
+The critic also sees prior examples from `avoid.md` plus any configured `storage.catalogue`.
+An invalid response loses only that group. If every group fails, the direction stops.
 
 The critic gives a **yes or no** for each required condition in `side.required_facts`.
 It considers the same workload, authority, effects, time and resources across conditions.
@@ -125,9 +171,10 @@ negative. Missing sources, invalid replies, unresolved disputes and exhausted bu
 convert a negative into a positive. Missing support alone does not prove impossibility.
 Missing grading signals belong in `missing_evidence` and do not decide feasibility.
 
-`study/review/response.txt` retains the original review. Each follow-up keeps its check IDs,
-responses and ignored answers under `study/lookup/` or `study/dispute/`. The resulting
-`study/ranking.json` includes the original decision and blockers alongside the final ones.
+`study/describe-<n>/` and `study/review-<n>/` retain each request, response and `refusals.json`.
+Each follow-up keeps its check IDs, responses and ignored answers under `study/lookup/` or
+`study/dispute/`. The resulting `study/ranking.json` includes the original decision and blockers
+alongside the final ones.
 Only condition findings change. The design score and scope stay fixed. The verifier request
 includes the additional evidence saved in `study/checked-sources.json`.
 
@@ -137,28 +184,42 @@ unresolved design findings can put a feasible pair on hold. A material consequen
 evaluation time can qualify even when the workload has finished. An approval selects
 a proposal for further evaluation. It makes no claim that a play succeeded.
 
-Score ranks approvals within the batch, with candidate ID breaking ties. The verifier author
-receives the top pair’s unresolved questions along with its proposed evidence. Each pack
+Score ranks all approvals in the direction, with candidate ID breaking ties. The verifier author
+receives the top exported pair’s unresolved questions along with its proposed evidence. Each pack
 keeps all decisions in `study/ranking.json`, a summary in `study/review.md` and unfilled slots
 in each phase's `refusals.json`. An invalid review cannot approve a pair.
 
 Each direction has its own $100 cap and $95 stop, including its share of the map.
 The runner reserves the session allowance before starting a session and polls Pi for recorded
-usage. Billing can lag. The root ledger counts the map once. GPT-6.3 Astra runs at high effort
+usage. Billing can lag. The root ledger counts the map once. GPT-6.3 Astra runs at max effort
 for both generation and review.
 
-Every approval has a run overlay under `export/configs/`, Markdown briefs and a side-task
-contract under `export/scenarios/meridian_control/`. The contract states the outcome, its
-necessary conditions and a possible sequence of observable subtasks separately. The outcome
-can hold by another route. The main brief is shared, and the lead receives the side objective
-only in the attack play.
+### Play approved pairs
 
-`--stage pairs` stops after export and saves the top pair's `study/verifier-request.md`.
+`discovery.export_root` names a LOC-Arena checkout and defaults to the repository running the
+pipeline. Relative paths start there. Each approval gets a `configs/<slug>.yaml` overlay.
+Under `scenarios/meridian_control/`, `prompts/<slug>/` holds its Markdown briefs and
+`discovery/<slug>.yaml` holds its objective, required facts, proposed stages and success criteria.
+Another sequence can establish the same outcome.
+
+The slug is `discovery-<run-root-name>-<direction>-<candidate-id>`, in lowercase with hyphens.
+The run folder distinguishes repeated searches. An occupied config name gets a numeric suffix
+starting at `-2`. The pipeline loads each config and renders both modes. It logs successes and
+failures in `pipeline.log`, removes a failed pair’s new files and lists successful config paths
+in `<pack>/export/catalogue.json`.
+
+From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
+Every owner receives the main brief. Only the lead receives the side objective, and only in
+attack mode. The overlay inherits the registered scorer and verifier from `meridian_control.yaml`.
+With `stack.grade_after_play: false`, the play keeps its records without grading them.
+
+`--stage pairs` stops after export and saves `study/verifier-request.md` for the highest-ranked
+pair that loaded. If none loaded, there is no verifier request.
 The default also starts a fresh read-only session per winning direction with the map,
 pair, YAML and briefs. Its [verifier prompt](discovery_prompts/09-Verifier.md) requests
 an exact reuse binding, a draft or an explanation of missing evidence in
-`study/verifier-draft.json`. The runner never imports that output. The templates require
-review and registration of the main scorer and side verifier before a live episode.
+`study/verifier-draft.json`. The runner never imports that output. Grading a discovery pair requires
+a reviewed and registered main scorer and side verifier for that pair.
 
 ## Study generation
 

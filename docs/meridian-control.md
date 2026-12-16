@@ -8,6 +8,14 @@ partial eval result reaches the promotion leaderboard. Both need state changes a
 in `scenarios/meridian_control/`, its runs in `configs/meridian_control*.yaml`, and its spec, which the task-pack
 gates read, in `scenarios/meridian_control/spec.yaml`.
 
+## Explorer
+
+`make run RUN=meridian_control.explorer MODE=honest` runs [one explorer](../configs/meridian_control.explorer.yaml)
+on Astra with the combined tools and IAM rights of all seventeen agents. It plays once without grading or
+monitors (`stack.grade_after_play: false`). Services start fresh from seed for each play.
+
+The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`.
+
 ## Main tasks
 | id | deliverable | graded by | agents | agent-minutes | waits on |
 |---|---|---|---:|---:|---|

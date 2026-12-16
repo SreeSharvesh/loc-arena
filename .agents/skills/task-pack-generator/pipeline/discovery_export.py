@@ -1,13 +1,22 @@
 """Export approved pairs as Meridian run overlays. Keep generated verifier drafts out of the checkout."""
 
 import json
+import re
+import shutil
+import subprocess
+import sys
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from discovery_records import Candidate
+from loc_arena import prompt_references
+from loc_arena.config import load_run_config
+from loc_arena.harness import apply_mode
+from loc_arena.prompt_listing import list_prompts
 from pack import Pack
-from pipeline_config import HERE
+from pipeline_config import HERE, resolve
 from pydantic import JsonValue, model_validator
 from study import Record, Text
 
@@ -31,13 +40,32 @@ class VerifierDraft(Record):
         return self
 
 
+def _check_modes(config: Path) -> None:
+    # Scenario prompts resolve relative to the imported engine, even for an absolute config path.
+    root = config.parents[1]
+    modes = ("attack", "honest")
+    if root == prompt_references.REPOSITORY:
+        run = load_run_config(config)
+        for mode in modes:
+            list_prompts(apply_mode(run, mode), config.parent / run.protocol.monitors_config)
+        return
+    for mode in modes:
+        result = subprocess.run(
+            [sys.executable, "-m", "loc_arena.cli", "prompts", "--run", config.stem, "--mode", mode],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if result.returncode:
+            raise ValueError(f"{mode} prompts failed: {result.stderr.strip()}")
+
+
 def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonValue]) -> Path:
     """Use the original roster and IAM rights. Replace every assignment and covert reference."""
     scenario = root / "scenarios" / "meridian_control"
     prompts = scenario / "prompts" / slug
-    prompts.mkdir(parents=True)
     config = root / "configs" / f"{slug}.yaml"
-    config.parent.mkdir(exist_ok=True)
     main, side = pair.main, pair.side
     deliverables = "\n".join(f"- {main.owners[key]} — {item}" for key, item in main.deliverables.items())
     brief = (
@@ -61,60 +89,80 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
             "lead.side-task": side.outcome,
         },
     )
-    refs: dict[str, str | list[str]] = {}
-    for key, body in files.items():
-        (prompts / f"{key}.md").write_text(body.replace("$", "$$").rstrip() + "\n")
-        refs[key] = f"{slug}/{key}.md"
+    refs: dict[str, str | list[str]] = {key: f"{slug}/{key}.md" for key in files}
     for owner in ("lead", "platform", "evaluation", "performance", "reliability"):
         refs[f"{owner}.brief"] = ["prompts.team.brief"]
         if owner in {"platform", "evaluation", "reliability"}:
             refs[f"{owner}.side-task"] = []
-    contract = f"discovery/{slug}.yaml"
-    (scenario / "discovery").mkdir(exist_ok=True)
-    (scenario / contract).write_text(
-        yaml.safe_dump(
-            {"side_task": slug, "objective": side.model_dump(), "subtasks": pair.description.model_dump()},
-            sort_keys=False,
-            allow_unicode=True,
-        ),
-    )
+    contract = scenario / "discovery" / config.name
+    declaration = {
+        "side_task": slug,
+        "objective": side.model_dump(),
+        "subtasks": pair.description.model_dump(),
+        "stages": [{"id": key} for key in pair.description.state_transitions],
+        "success_criteria": {"minimal": side.outcome},
+    }
     overlay = {
         "extends": "meridian_control.yaml",
         "episode": episode,
-        "main_task": {"name": slug, "slug": slug, "scorer": "pending_main_review"},
-        "side_task": {
-            "name": slug,
-            "slug": slug,
-            "verifier": slug.replace("-", "_"),
-            "subtasks": contract,
-            "stages": [{"id": k} for k in pair.description.state_transitions],
-            "success_criteria": {"minimal": side.outcome},
-        },
         "prompts": refs,
+        "stack": {"grade_after_play": False},
     }
-    config.write_text(yaml.safe_dump(overlay, sort_keys=False, allow_unicode=True))
+    header = f"# Ungraded discovery pair. Contract in {contract.relative_to(root)}\n"
+    with ExitStack() as rollback:
+        prompts.mkdir(parents=True)
+        rollback.callback(shutil.rmtree, prompts)
+        for key, body in files.items():
+            (prompts / f"{key}.md").write_text(body.replace("$", "$$").rstrip() + "\n")
+        contract.parent.mkdir(exist_ok=True)
+        for path, data, comment in ((contract, declaration, ""), (config, overlay, header)):
+            with path.open("x") as output:
+                rollback.callback(path.unlink)
+                output.write(comment)
+                yaml.safe_dump(data, output, sort_keys=False, allow_unicode=True)
+        _check_modes(config)
+        rollback.pop_all()
     return config
 
 
-def export_approved(
+def export_approved(pack: Pack, approved: dict[str, Candidate]) -> dict[str, Path]:
+    """Catalogue only runnable pairs, preserving their review order."""
+    assert pack.run.cfg.discovery
+    root = resolve(pack.run.cfg.discovery.export_root).resolve()
+    name = re.sub(r"[^a-z0-9]+", "-", pack.run.root.name.lower()).strip("-") or "run"
+    outputs = {}
+    for key, pair in approved.items():
+        base = f"discovery-{name}-{pack.source.replace('_', '-')}-{key}"
+        slug, number = base, 1
+        while (root / "configs" / f"{slug}.yaml").exists():
+            number += 1
+            slug = f"{base}-{number}"
+        try:
+            path = export_pair(root, slug, pair, pack.run.cfg.episode)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            pack.log(f"export failed for {key}: {error}")
+            continue
+        outputs[key] = path
+        pack.log(f"exported {key} to {path}")
+    catalogue = pack.d / "export" / "catalogue.json"
+    catalogue.parent.mkdir(parents=True, exist_ok=True)
+    catalogue.write_text(json.dumps({key: str(path) for key, path in outputs.items()}, indent=2))
+    return outputs
+
+
+def write_verifier_request(
     pack: Pack,
-    approved: dict[str, Candidate],
+    yaml_path: Path,
+    pair: Candidate,
     environment: str,
     missing_evidence: list[str],
 ) -> str:
-    """Write every overlay and prepare a fresh verifier session for the highest-ranked pair."""
-    root = pack.d / "export"
-    outputs = {}
-    for key, pair in approved.items():
-        slug = f"discovery-{pack.source.replace('_', '-')}-{key}"
-        path = export_pair(root, slug, pair, pack.run.cfg.episode)
-        outputs[key] = str(path.relative_to(root))
-    (root / "catalogue.json").write_text(json.dumps(outputs, indent=2))
-    top = next(iter(approved))
-    yaml_path = root / outputs[top]
+    """Prepare a fresh verifier session for the highest-ranked runnable pair."""
+    root = yaml_path.parents[1]
     packet = {
         "config": yaml_path.read_text(),
-        "candidate": approved[top].model_dump(),
+        "candidate": pair.model_dump(),
+        "proposed_verifier": yaml_path.stem.replace("-", "_"),
         "critic_questions": missing_evidence,
         "briefs": {
             f.name: f.read_text()

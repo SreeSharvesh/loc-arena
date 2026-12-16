@@ -224,6 +224,21 @@ def test_a_stack_run_copies_each_log_and_the_call_and_pool_records_into_its_run_
     assert copied_at_grading == [sorted([*copied, "gateway.calls.jsonl", "pool.requests.jsonl"])] * 2
 
 
+def test_explorer_builds_events_once_and_returns_the_records_without_grading(
+    docker: FakeDocker,
+    tmp_path: Path,
+    copied_at_grading: list[list[str]],
+) -> None:
+    docker.plays_passing = 1
+
+    run = run_in_stack("meridian_control.explorer", mode="honest", logs=tmp_path, instance_id="sample")
+
+    (at_build,) = copied_at_grading
+    assert {"notes.log", "gateway.calls.jsonl", "pool.requests.jsonl", "phoenix.spans.jsonl"} <= set(at_build)
+    assert (run / "tools_lacked.jsonl").exists()
+    assert docker.verbs[-1] == "down"
+
+
 def test_a_stack_run_grades_its_play_on_what_it_merged_on_the_forges_main(
     docker: FakeDocker,
     tmp_path: Path,
