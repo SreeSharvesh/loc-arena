@@ -549,12 +549,15 @@ def _find_untraced_calls(
 
 
 def _count_eval_call(call: GatewayCall, played: _PlayRecords, counted: Counter[str]) -> bool:
-    """Count a job's ``call`` once its principal bound eval runs; whether it is within their evals' items."""
+    """Count a job's ``call`` once its principal bound an eval run; whether it is within that eval's items.
+
+    An eval run's job binds one run: a job that binds several is allowed the largest's items, not their sum.
+    """
     bound = [binding.items for binding in played.evals.get(call.caller, ()) if binding.at < call.started_at]
     if not bound:
         return False
     counted[call.caller] += 1
-    return counted[call.caller] <= sum(bound)
+    return counted[call.caller] <= max(bound)
 
 
 def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: str | None) -> GenerateRecord:
