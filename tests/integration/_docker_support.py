@@ -9,9 +9,8 @@ import time
 from collections.abc import Mapping
 
 import pytest
-from loc_arena.config import RunConfig
+from loc_arena.config import EPISODE_SERVICE, RunConfig
 from loc_arena.episode_stack import CONFIGS_DIRECTORY
-from loc_arena.stack_play import EPISODE_SERVICE
 
 from tests.stack_slots import UNMEASURED_SECONDS
 

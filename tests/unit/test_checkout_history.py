@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -155,10 +156,10 @@ def test_a_link_out_of_the_checkout_is_stored_as_the_link_and_never_followed(
 def test_a_file_left_out_is_stored_as_a_line_saying_why_and_named_in_the_event(
     tmp_path: Path,
     checkout: Path,
-    make: object,
+    make: Callable[[Path], object],
     line: str,
 ) -> None:
-    make(checkout / REPO / "data.bin")  # ty: ignore[not-callable]
+    make(checkout / REPO / "data.bin")
     history = open_history(tmp_path, checkout, max_file_bytes=1024)
 
     captured = history.capture(AGENT, "turn 1: bash")

@@ -19,8 +19,7 @@ files:
 ignores:
   - loc_arena/*settings.py
   - service_runtime/settings.py
-  - scenarios/*/reference/**
-  - scenarios/*/seed/**
+  - scenarios/*/reference/solution/**
 utils:
   is-number:
     any:

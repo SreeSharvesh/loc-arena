@@ -1,0 +1,11 @@
+id: no-type-check
+language: python
+severity: error
+message: >-
+  `no_type_check` switches the type checker off for a whole function, with no rule named and no reason given.
+note: >-
+  Name the types. Where a library's own types are wrong, suppress the one rule on its line, for a rule
+  `[tool.check-suppressions]` in pyproject.toml lists: `# ty: ignore[<rule>] - <why>`.
+rule:
+  kind: identifier
+  regex: ^no_type_check$

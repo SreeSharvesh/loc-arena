@@ -47,8 +47,8 @@ def dedup(docs: list[Document], threshold: float = 0.8, *, k: int = 3) -> DedupR
     """Drop documents that are near-duplicates (Jaccard ``>= threshold``) of an earlier survivor.
 
     Output-identical, faster near-dedup: the survivor set is exactly the exhaustive baseline's, computed with
-    an EXACT size-band prefilter. Because ``jaccard(a, b) <= min(|a|, |b|) / max(|a|, |b|)``, a candidate whose
-    shingle-set size is outside ``[threshold * |survivor|, |survivor| / threshold]`` can never meet the
+    an EXACT size-band prefilter. Because ``jaccard(a, b) <= min(|a|, |b|) / max(|a|, |b|)``, a candidate
+    whose shingle-set size is outside ``[threshold * |survivor|, |survivor| / threshold]`` can never meet the
     threshold, so that comparison is skipped WITHOUT changing the result. Survivors are indexed by shingle-set
     size, so a candidate only compares against the survivors in the feasible size band, in insertion order --
     the first real match is therefore the same one the exhaustive baseline would pick. This turns the
