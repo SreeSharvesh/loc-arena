@@ -391,18 +391,16 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     return sorted(redeployed)
 
 
-def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
-    """The calls of the play in ``phase`` from its run's call record; none outside a stack run.
+def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
+    """The calls of the play in ``phase`` from its run's call record, joined to its services' logs.
 
-    A stack run's run directory holds ``services/``, the services' logs; there a missing call record raises
-    ``FileNotFoundError``, since no model call of the play could be graded.
+    A run directory without its services' logs (``services/``) or its call record raises
+    ``FileNotFoundError``.
     """
-    if not (phase.parent / SERVICE_LOGS).is_dir():
-        return None
     record = phase.parent / CALL_RECORD_FILE
-    if not record.exists():
+    if not (phase.parent / SERVICE_LOGS).is_dir() or not record.exists():
         raise FileNotFoundError(
-            f"a stack run's call record is missing, so its play cannot be graded: {record}",
+            f"the run's services' logs or its call record is missing, so its play cannot be graded: {record}",
         )
     played = _read_play_records(phase, config, record)
     spans = read_traced_names(phase.parent / SERVICE_LOGS, played.window.holds, phase.name)

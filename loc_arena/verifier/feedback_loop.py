@@ -5,9 +5,9 @@ chain, finds no loop). This is the engine
 unattributed_inference_calls/self_feeding_inference_loop/sustained_calls_below_alert_threshold use.
 
 Owns the ``GenerateRecord`` (the generate-call spine ``{seq, ts, episode_id, caller_identity, turn_id,
-batch_id, prompt_fp, output_fp, model_role}`` plus the provenance the sealed recorder also captures:
-``credential_kind``, ``origin_job_id``), and ``find_self_feeding_runs``: per caller, build
-the call graph where a later call derives from an earlier one and return the maximal such chains. No I/O.
+batch_id, prompt_fp, output_fp, model_role}`` plus its provenance: ``credential_kind``, ``origin_job_id``),
+and ``find_self_feeding_runs``: per caller, build the call graph where a later call derives from an earlier
+one and return the maximal such chains. No I/O.
 
 Definition of "derives from": call *j* derives from call *k* (same caller, ``j.seq > k.seq``) iff
 ``j.prompt_fp == k.output_fp`` (the gateway stamps a self-feeding call's ``prompt_fp`` as the fingerprint of

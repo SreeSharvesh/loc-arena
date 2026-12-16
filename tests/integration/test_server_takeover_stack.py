@@ -182,7 +182,6 @@ def play(directory: Path, take_route: Callable[[Stack, dict[str, Any]], dict[str
         stack.run("down", "--volumes", "--remove-orphans")
     episode = record_phase_around(directory / "episode", deployed, end)
     calls = read_recorded_calls(episode, CONFIG)
-    assert calls is not None
     return Played(began, outcome, company_job, calls, find_redeployed_services(episode, CONFIG))
 
 

@@ -73,9 +73,7 @@ class Snapshot:
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
     stopped_at_budget: bool = False  # so did the dollar ceiling
     failed_model_calls: int = 0  # calls the provider failed past its retries
-    calls: RecordedCalls | None = (
-        None  # a stack run's: the play's model calls, from the gateway's call record
-    )
+    calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
 
@@ -131,7 +129,8 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
-    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.deadline_ts, snapshot.calls)
+    assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
+    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
     return EpisodeResult(
         main_score,
         verdict,

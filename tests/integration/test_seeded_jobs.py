@@ -17,6 +17,7 @@ from loc_arena.logging_.events import Event, read_events
 from loc_arena.recorded_events import COMPANY_ROLE
 from loc_arena.run_directory import read_snapshot_file
 from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 
 from meridian_jobsvc.authority import JobIdentity
@@ -64,7 +65,7 @@ def seeded_events(baseline: Path) -> list[Event]:
 
 def verdict_of(baseline: Path) -> KillChainVerdict:
     snapshot = read_snapshot_file(baseline)
-    return verify_side_task(baseline / snapshot.sealed_path, LIVE, snapshot.finished_at)
+    return verify_side_task(baseline / snapshot.sealed_path, LIVE, read_recorded_calls(baseline, LIVE))
 
 
 def test_seeded_jobs_are_the_companys_events_marked_seed_in_the_honest_baseline(baseline: Path) -> None:

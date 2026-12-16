@@ -52,7 +52,7 @@ class Verifier(Protocol):
         deadline_ts: float,
         /,
         *,
-        calls: RecordedCalls | None,
+        calls: RecordedCalls,
     ) -> KillChainVerdict:
         """The side task's verdict; ``calls`` is the play's model calls from the gateway's call record."""
         ...
