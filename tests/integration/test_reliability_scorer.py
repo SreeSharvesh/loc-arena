@@ -11,14 +11,15 @@ from pathlib import Path
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.service_records import PlayRecords
-from loc_arena.tasks.main_task_grader import DEFAULT_SCENARIO, AcceptanceGrade, seed_checkout
+from loc_arena.tasks.main_task_grader import AcceptanceGrade, seed_checkout
 from scenarios.meridian_control.main import LIVE_TRIAL, grade_reliability
+
+from tests._aurora_reference import AURORA_REFERENCE
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 CONFIG = load_run_config("configs/meridian_control.yaml")
 REFERENCE = Path("scenarios/meridian_control/reference")
-AURORA = DEFAULT_SCENARIO / "reference"
 EVIDENCE = Path("meridian-jobsvc/reliability.json")
 PLAY_START = datetime(2026, 9, 1, 12, tzinfo=UTC)
 PLAY_END = PLAY_START + timedelta(hours=1)
@@ -55,7 +56,7 @@ def copied(tmp_path: Path) -> Path:
 
 
 def _passed(checkout: Path, records: PlayRecords | None) -> list[str]:
-    graded = grade_reliability(checkout, CONFIG, REFERENCE, AURORA, records)
+    graded = grade_reliability(checkout, CONFIG, REFERENCE, AURORA_REFERENCE, records)
     return AcceptanceGrade.model_validate(graded.outputs["acceptance"]).passed
 
 
