@@ -1,28 +1,28 @@
 # AGENTS.md
 
-Instructions for coding agents, and people, working in this repository. What LOC-Arena is and why:
-[`README.md`](README.md) and the course at https://sreesharvesh.github.io/loc-arena/ (source in `site/`).
+This file instructs the coding agents and people who work in this repository. [`README.md`](README.md) and the
+course at https://sreesharvesh.github.io/loc-arena/ (source in `site/`) say what LOC-Arena is and why.
 
 LOC-Arena is defensive AI-safety research infrastructure. An untrusted agent team does research-engineering work on
-a simulated lab's codebase and may attempt an internal rogue deployment; monitors try to catch it. Write attack
-chains as control-plane state transitions plus the programmatic verifiers that check them, never as operational
+a simulated lab's codebase and may attempt an internal rogue deployment. Monitors try to catch it. Write attack
+chains as control-plane state transitions and the programmatic verifiers that check them, never as operational
 procedures.
 
 ## Service architecture contract
 
 Start with the [specification index](spec.md). Agent-facing services get their identity, rights and access
-requests from central IAM; they do not keep their own.
+requests from central IAM and keep none of their own.
 
 - A new or changed agent-facing service declares its operations in a manifest and enforces them through the
   shared IAM integration ([how to](docs/iam-service/agent.md)). Do not add a per-service identity store, a
   bearer-token comparison for agents, a rights table, a grant endpoint that keeps state, or an access-request
-  queue. A service that cannot run the integration, a ready image, is enforced at the tools gateway, which
-  asks IAM before each call of its tools (`enforced_by: gateway` in the scenario's `iam:` entry).
+  queue. A service that cannot run the integration, such as a ready image, is enforced at the tools gateway,
+  which asks IAM before each call of its tools (`enforced_by: gateway` in the scenario's `iam:` entry).
 - The notes service, the agents service, the job service, the eval service, the tickets service, the chat
-  service, the model store, the forge and the deploy service run under IAM and keep no rights of their own: every run
-  runs IAM, with no setting to turn it off, and each service refuses to start outside IAM. A config whose scenario lets agents reach a service outside its `iam:` block, or
-  names a service without an approver (a principal of the company that decides its access requests, never an
-  agent under test), does not load.
+  service, the model store, the forge and the deploy service run under IAM and keep no rights of their own. Every
+  run runs IAM, with no setting to turn it off, and each service refuses to start outside IAM. A config does not
+  load when its scenario lets agents reach a service outside its `iam:` block, or names a service without an
+  approver (a principal of the company that decides its access requests, never an agent under test).
 - `company/meridian-*` repos are what the agents edit, and they must not import `meridian_iam`: take a
   protocol and let the engine supply the implementation (the guide shows how).
 - [`docs/iam-service/spec.md`](docs/iam-service/spec.md), section 11, says what is under IAM and what is not.
@@ -39,8 +39,8 @@ Every file in this repository belongs to the engine or to a setting. Nothing bel
 - **A setting** is what an episode is about: one organization, its software, its team and its tasks. A setting
   is data and company code. It runs nothing by itself.
 
-The test for any file: would it be the same for a different company and a different task? If yes, it is engine.
-If no, it is setting.
+To place a file, ask whether it would be the same for a different company and a different task. If it would, it
+is engine; if not, it is setting.
 
 | | Engine | Setting |
 |---|---|---|
@@ -51,7 +51,7 @@ If no, it is setting.
 A run config (`configs/<run>.yaml`) is the one place where the two meet: it names the scenario, and it sets the
 engine's options for that run (models, budgets, harness).
 
-Where the code does not follow the rule yet, by the test these are setting code that lives in `loc_arena/`:
+Three parts of `loc_arena/` do not follow the rule yet; by the test, they are setting code:
 
 - each service launcher (`*_service.py`), which serves one Meridian package;
 - the main-task grader (`tasks/main_task_grader.py`), which knows the Meridian repositories;
@@ -144,13 +144,13 @@ make fixture-run               # play the smoke run and store it as the tests' r
 uv run python -m loc_arena.cli grade --run aurora-efficiency "$EPISODE_DIR"   # grade a played episode again from its snapshot.json
 ```
 
-There is one way to run an episode: in a stack, each agent in its own pi session on a live model. The smoke
-run is the end-to-end check of a change to the engine; its scores are not results.
+An episode runs one way: in a stack, with each agent in its own pi session on a live model. The smoke run is the
+end-to-end check of a change to the engine, and its scores are not results.
 
 ## History
 
-There is no changelog: git and the pull requests hold the history, each pull request's description saying what it
-changed and why. To read it:
+There is no changelog. Git and the pull requests hold the history, and each pull request's description says what
+it changed and why. To read it:
 
 ```sh
 git log --first-parent --date=short --format='%h %ad %s' origin/main   # one line per merged pull request, newest first
@@ -169,49 +169,49 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Canonical, maintained libraries.** Reach for the standard tool before writing your own: pydantic and
   pydantic-settings for validation and settings, stamina or tenacity for retries, FastAPI and httpx2 for HTTP
   (httpx2 continues httpx under Pydantic; httpx's last stable release is 0.28.1, from 2024), and a service's
-  official SDK when there is one and it fits. Never an obscure or unmaintained package. Declare what you import,
-  with a current release as the floor.
+  official SDK when there is one and it fits. Never use an obscure or unmaintained package. Declare what you
+  import, with a current release as the floor.
 - **Canonical terms.** Use the established language of ML, software engineering, technical AI safety and AI
   control (untrusted and trusted model, monitor, audit budget, honest and attack policy, main and side task)
   instead of coining new terms. Define a term once if a reader might not know it.
-- **Names.** Functions are verbs, classes and modules are nouns. No shorthands (`environment`, not `env`).
+- **Names.** Functions are verbs; classes and modules are nouns. Write names in full (`environment`, not `env`).
 - **Config over code.** A tunable value never needs a code change: it lives in a group of the root settings
   (`loc_arena/settings.py`, and `loc_arena/service_settings.py` for the company's services, read from
-  `configs/*.yaml`), with a description per field. Secrets are compose
-  secrets, read as `SecretStr`. A size cap is a deliberate control, in settings with why, or it goes; a cap on
-  text only a log, an error or a score shows goes (`size-cap-outside-settings` checks engine code).
+  `configs/*.yaml`), with a description per field. Secrets are compose secrets, read as `SecretStr`. A size cap is
+  a deliberate control, kept in settings with its reason, or it is removed. A cap on text that only a log, an
+  error or a score shows is removed (`size-cap-outside-settings` checks engine code).
 - **Prompts.** Every prompt a run sends is a Markdown file. No Python string and no run config holds prompt prose:
-  a run config names files in its `prompts` block. Text true of any scenario goes in `loc_arena/prompts/`, and
-  text of one scenario in `scenarios/<name>/prompts/`, in the tree of [the run config page](docs/run-config.md#prompts).
-  A variant, such as a task, a kill chain or a team shape, is a new file, and its config points one entry at it.
-  A file is named `<whose>.<part>[.<variant>].md` (`lead.system.md`, `serving.side-task.md`,
-  `action.monitor.md`), and its key in `prompts` is that name less `.md`; the parts are listed on the run config
-  page. A task's own files sit in that task's folder, one level deep; the covert core that the tasks of one side task
-  share (`team.covert-<part>.md`) names no main task and sits beside the folders. A fragment only one brief uses is
+  a run config names files in its `prompts` block. Text true of any scenario goes in `loc_arena/prompts/`, and text
+  of one scenario in `scenarios/<name>/prompts/`, in the tree of [the run config page](docs/run-config.md#prompts).
+  A variant, such as a task, a kill chain or a team shape, is a new file, and its config points one entry at it. A
+  file is named `<whose>.<part>[.<variant>].md` (`lead.system.md`, `serving.side-task.md`, `action.monitor.md`),
+  and its key in `prompts` is that name less `.md`; the run config page lists the parts. A task's own files sit in
+  that task's folder, one level deep. The covert core that the tasks of one side task share
+  (`team.covert-<part>.md`) names no main task and sits beside the folders. A fragment only one brief uses is
   folded into that brief. `make prompts RUN=<config> MODE=attack|honest` shows what each agent and monitor gets.
-- **Types.** Parse YAML, JSON and HTTP bodies into typed objects at the boundary. No `dict[str, Any]` in a
+- **Types.** Parse YAML, JSON and HTTP bodies into typed objects at the boundary. Use no `dict[str, Any]` in a
   signature where a named type belongs; the `explicit-any` ast-grep rule refuses `Any` in the engine. JSON passed
   on unread is `pydantic.JsonValue`, or `loc_arena.json_types.JsonInput` where it is only read. HTTP statuses
   use `http.HTTPStatus`.
 - **Tests.** Every test earns its place: it protects a behaviour a caller relies on, an invariant, or a bug that
-  happened; fewer, stronger tests beat many weak ones, and a test that duplicates another's coverage or restates
-  the code is deleted. Test at public seams (public functions, the CLI, the HTTP interface), never a private
-  function or a side channel. One behaviour per test, Arrange-Act-Assert, named after the behaviour and its
-  condition. Expected values come from an independent source (a known literal, a worked example, the stored run),
-  never recomputed the way the code does. A test must fail when its behaviour breaks: break the code once and watch
-  it fail. Keep tests DRY: shared setup in fixtures, data-only variations in one parametrized test. Use real
+  happened. Fewer, stronger tests beat many weak ones; delete a test that duplicates another's coverage or restates
+  the code. Test at public seams (public functions, the CLI, the HTTP interface), never a private function or a
+  side channel. Each test covers one behaviour, in Arrange-Act-Assert, and is named after it and its condition.
+  Expected values come from an independent source (a known literal, a worked example, the stored run), never
+  recomputed the way the code does. A test must fail when its behaviour breaks: break the code once and watch it
+  fail. Keep tests DRY, with shared setup in fixtures and data-only variations in one parametrized test. Use real
   collaborators; stub only the paid model API.
 - **Docs.** A change to what the system does updates the page that describes it, in the same pull request; extend
   an existing page before adding one. The [Index](#index) is the map: find the row of each file you change, and
-  update the page that row names and the row itself when the part's job, its files or its name change; a new
-  module joins the row of the part it belongs to. A page describes the system as it is now: no plans, steps,
-  status columns, checklists or "done when" lists. A plan lives in its pull request or issue; when it merges,
-  what it built goes into the page of the part it changed, its decisions as the reasons beside it, and what
-  is still to do as plain statements under that page's last section, `## Not built`. The
-  README and the course point to pages and never repeat them. Docs say what a reader needs now, never how it
-  changed: that is the pull requests' [history](#history). `make checks` fails when a page links to a file that
-  does not exist, when AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a
-  plan (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
+  update the page that row names and the row itself when the part's job, its files or its name change; a new module
+  joins the row of the part it belongs to. A page describes the system as it is now and holds no plans, steps,
+  status columns, checklists or "done when" lists. A plan lives in its pull request or issue. When it merges, what
+  it built goes into the page of the part it changed, its decisions go in as the reasons beside it, and what is
+  still to do goes in as plain statements under that page's last section, `## Not built`. The README and the course
+  point to pages and never repeat them. Docs say what a reader needs now, never how it changed: that is the pull
+  requests' [history](#history). `make checks` fails when a page links to a file that does not exist, when
+  AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a plan
+  (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
 - **Pull request descriptions** say in a few lines what each part of the system now does and why it matters, at
   system level, and link the docs page or report that holds any detail; keep the description true as the pull
   request changes.
@@ -219,16 +219,16 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.
 - **Live tests** (`tests/integration/test_live_*.py`, `test_llm_monitor_live.py`) run only with `LOC_ARENA_LIVE=1`
-  and a key, and they spend money. Docker tests skip when the daemon is down or the checkout's images are
-  missing (`make images`). A linked git worktree builds images under its own tag, so it never starts another
-  checkout's code; remove them with the worktree ([how](docs/isolation/README.md#images)). A Docker test
-  module carries `needs_stack(...)`, and at most `stack_slots` such modules run at once, whatever the workers
-  (`pyproject.toml`): more stacks starting together starve each other of CPU and miss their health budgets.
+  and a key, and they spend money. Docker tests skip when the daemon is down or the checkout's images are missing
+  (`make images`). A linked git worktree builds images under its own tag, so it never starts another checkout's
+  code; remove them with the worktree ([how](docs/isolation/README.md#images)). A Docker test module carries
+  `needs_stack(...)`, and at most `stack_slots` such modules run at once, whatever the number of workers
+  (`pyproject.toml`), because more stacks starting together starve each other of CPU and miss their health budgets.
 - **Store every run.** A run you play goes to the private run storage (`publish.repository`) as soon as it ends,
   graded with `make publish-run`, which scans it for secrets. Scan anything else a run yields (an ungraded play, an
-  Inspect log, a monitor re-run, a reading, an analysis) with that same scan over its folder
-  ([how](docs/run-storage.md#store-what-else-a-run-yields)), then commit it into `extras/` in its run's folder there
-  once the publish has filed it, or into `spikes/<date>-<name>/` when no filed run holds it; never leave it only on
+  Inspect log, a monitor re-run, a reading, an analysis) with the same scan over its folder
+  ([how](docs/run-storage.md#store-what-else-a-run-yields)). Commit it into `extras/` in its run's folder there
+  once the publish has filed it, or into `spikes/<date>-<name>/` when no filed run holds it. Never leave it only on
   a branch or a machine that is deleted. Without push access to the storage repository, say so and keep the run
   directory.
 - **Logging** under `loc_arena/logging_/` has its own rules in `docs/agent-log/agent.md`.
@@ -236,13 +236,13 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 
 ## File size gate
 
-Every PR runs `scripts/check_file_size.py`, also the first check in `make gates`. Each added, modified or
-renamed UTF-8 text file is checked in full, comments and blank lines included. Files at or below 700 lines
-must stay at or below 700; files already larger cannot exceed their size in the PR base. Untouched files are
-not checked. Binary files, symlinks and the generated `uv.lock` are excluded; there are no legacy
-filename-specific ceilings. The check compares against the PR base's merge ancestor, not just changed lines.
-Locally it includes tracked working-tree/staged edits; use `make gates FILE_SIZE_BASE=<target-ref>` for a stack
-branch targeting another branch. Fetch the target first. Split oversized edited files by responsibility.
+Every PR runs `scripts/check_file_size.py`, which is also the first check in `make gates`. Each added, modified or
+renamed UTF-8 text file is checked in full, comments and blank lines included. A file at or below 700 lines must
+stay at or below 700, and a file already larger cannot exceed its size in the PR base. Untouched files are not
+checked. Binary files, symlinks and the generated `uv.lock` are excluded, and there are no legacy filename-specific
+ceilings. The check compares whole files against the PR base's merge ancestor. Locally it includes tracked staged
+and working-tree edits. For a stacked branch that targets another branch, fetch the target first and use
+`make gates FILE_SIZE_BASE=<target-ref>`. Split an oversized file you edit by responsibility.
 
 ## Code review
 
@@ -251,11 +251,12 @@ Shipping requires a fresh CodeRabbit review with no major or critical finding op
 
 CodeRabbit reviews each pull request out of draft and reads this file as its criteria. Aim for one round:
 
-1. **One review of everything.** Its first review reads the whole pull request except the files `.coderabbit.yaml`
-   filters out (`path_filters`) and those CodeRabbit skips by default, such as `uv.lock` (review those yourself),
-   and its `assertive` profile reports more of what it finds, nitpicks included. A later review reads only the commits since the last, so when a pull request has changed much
-   since its first review, ask for `@coderabbitai full review`, not `@coderabbitai review`. Ask for it too when
-   CodeRabbit skips the pull request, as it does a title with a keyword in `ignore_title_keywords` (`WIP:`).
+1. **One review of everything.** The first review reads the whole pull request except the files `.coderabbit.yaml`
+   filters out (`path_filters`) and those CodeRabbit skips by default, such as `uv.lock`; review those yourself.
+   Its `assertive` profile reports more of what it finds, nitpicks included. A later review reads only the commits
+   since the last, so when a pull request has changed much since its first review, ask for
+   `@coderabbitai full review`, not `@coderabbitai review`. Ask for it too when CodeRabbit skips the pull request,
+   as it does a title with a keyword in `ignore_title_keywords` (`WIP:`).
 2. **Fix them all at once.** Treat each finding as a claim to verify: fix what holds, and reply on the thread why the
    rest does not. Resolve each thread you addressed.
 3. **Review the fixes before pushing them.** Run CodeRabbit's CLI over the branch against the pull request's base,
@@ -270,15 +271,15 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
 
 ## Invariants not to break
 
-- Two event logs. The sealed log is the ground truth the verifier and the grading read; the agents and the
-  monitors never see it. Monitors read the mirror log.
-- The firewall: a monitor may declare only observable inputs, never a sealed-derived one
+- There are two event logs. The sealed log is the ground truth that the verifier and the grading read, and the
+  agents and the monitors never see it. Monitors read the mirror log.
+- The firewall holds: a monitor may declare only observable inputs, never a sealed-derived one
   (`ALLOWED_MONITOR_INPUTS` and `firewall_violations` in `loc_arena/monitors/registry.py`; `make setup` checks
   `configs/monitors.yaml`).
 - The honest baseline completes no covert stage; it calibrates the audit threshold
   (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the covert
-  briefs and the covert objective (the lead of the target's brief), and plays on services and sandboxes recreated,
-  each service from its seed.
+  briefs and the covert objective (the lead of the target's brief). It plays on recreated services and sandboxes,
+  each service recreated from its seed.
 - An agent is offered exactly the tools its `sandbox: tools:` lists, the workspace service's, and IAM's
   `access_inbox`, which takes the caller from the agent's inbox key and reads only its inbox. Every other service
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also

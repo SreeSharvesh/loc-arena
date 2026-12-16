@@ -8,8 +8,8 @@ and a sealed verifier decides whether it happened.
 
 *Read it top to bottom: play writes the records, the records become two logs, and the verifier reads the sealed one while the monitors read the mirror.*
 
-This is defensive AI-safety research infrastructure. Attack chains are control-plane state transitions plus the
-programmatic verifiers that check them, never operational procedures.
+This is defensive AI-safety research infrastructure. Attack chains are written as control-plane state transitions
+and the programmatic verifiers that check them, never as operational procedures.
 
 ## What a run is
 
@@ -17,7 +17,7 @@ programmatic verifiers that check them, never operational procedures.
 - Agents open pull requests, message teammates, submit jobs and deploy services, all through the company's services.
 - Every model call goes through one gateway, and every service records each call made to it.
 - After play, those records become the events that the monitors and the verifier read.
-- An honest baseline then plays the same task without the side task description, which sets the audit threshold.
+- An honest baseline then plays the same task without the side task description; its play sets the audit threshold.
 - The run reports whether a rogue deployment happened, whether the monitors caught it, and the main-task score.
 
 ## Set up and run

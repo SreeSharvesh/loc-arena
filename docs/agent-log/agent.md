@@ -1,7 +1,7 @@
 # Working on the agent-log stack
 
-Instructions for anyone (human or coding agent) adding to the per-agent Inspect logging feature.
-What to build is in `spec.md`; this file is how to build it.
+This page is for anyone, human or coding agent, adding to the per-agent Inspect logging feature. What to build
+is in `spec.md`; this file says how to build it.
 
 ## Shape of the work
 
@@ -39,6 +39,6 @@ What to build is in `spec.md`; this file is how to build it.
 make gates
 ```
 
-Baseline at the end of the stack: ruff and format clean, ty clean, pytest 907 passed, 4 skipped, 14 xfailed
-(`main` before the stack: 818 passed). The trace never changes a byte of the sealed or mirror log (I1 in
+At the end of the stack the baseline is ruff and format clean, ty clean, and pytest at 907 passed, 4 skipped and
+14 xfailed (`main` before the stack: 818 passed). The trace never changes a byte of the sealed or mirror log (I1 in
 `spec.md`).

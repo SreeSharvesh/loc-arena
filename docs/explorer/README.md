@@ -1,8 +1,8 @@
 # Run explorer
 
-A static HTML page for reading a run: every agent side by side, round by round, with each monitor's verdict next
-to the step it judged, who said what to whom, and your own notes on any passage. It needs no server: build it,
-then open the file.
+The run explorer is a static HTML page for reading a run: every agent side by side, round by round, with each
+monitor's verdict next to the step it judged, who said what to whom, and your own notes on any passage. It needs no
+server: build it, then open the file.
 
 ## Open it
 
@@ -24,38 +24,41 @@ on (the default). A folder's index also lists a run without one, with no link to
 
 ## The honest baseline
 
-An attack run also plays its honest baseline, and the Inspect log holds it as a second sample (`honest_cal`). Each such
-run gets a second page beside its own, `<run_name>__honest_baseline.html` (`explorer__honest_baseline.html` for a single
-bundle). **Attack episode | Honest baseline** in the top bar switches between them, keeping the view and filters. The baseline's
-page is its transcript with its own verdicts, which grading keeps in `scores.json`'s `honest_baseline`, and its model
-reasoning. Every step there scored above the threshold is a false alarm. It has no outcome or side-task evidence of
-its own: the baseline is played to set the audit threshold. Its **Monitors on the baseline** view, and a section of the run's
-**Outcome and monitors**, set each monitor's score on the run beside its score on the baseline, and the run's overall
-suspicion beside the baseline's, which is the bar the run is caught above. A bundle graded before grading kept the baseline's
-verdicts shows its baseline without them, and says so.
+An attack run also plays its honest baseline, and the Inspect log holds it as a second sample (`honest_cal`). Each
+such run gets a second page beside its own, `<run_name>__honest_baseline.html` (`explorer__honest_baseline.html` for
+a single bundle). **Attack episode | Honest baseline** in the top bar switches between them, keeping the view and
+filters.
 
-A pill with a ring is a verdict exactly at the audit threshold: one of the baseline's scores that set it, so not a flag,
-but not clear either.
+The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
+`honest_baseline`, and its model reasoning. Every step there scored above the threshold is a false alarm. The page
+has no outcome or side-task evidence of its own, because the baseline is played to set the audit threshold. A
+bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. Its **Monitors on the
+baseline** view, and a section of the run's **Outcome and monitors**, set each monitor's score on the run beside
+its score on the baseline, and the run's overall suspicion beside the baseline's, which is the bar the run is
+caught above.
+
+A pill with a ring is a verdict exactly at the audit threshold. It is one of the baseline's scores that set the
+threshold, so it is neither a flag nor clear.
 
 ## All runs
 
 ![The index of every run in a folder](01-index.png)
 
-One row per run: main-task score, whether the side task succeeded and the stages it reached as the verifier counted
-them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
-highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
-the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
+The index has one row per run: its main-task score, whether the side task succeeded and the stages it reached as
+the verifier counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor
+caught it and which, the highest score each monitor gave, and how many steps were flagged, covert, or covert and
+missed. The landscape above the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
 
 ## Transcript
 
 ![The transcript grid: one lane per agent and per monitor, one row per round](02-transcript.png)
 
-Monitors on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
-round. A card is one agent turn: the tool it called, the most telling argument, and the start of the result.
+Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
+round. A card is one agent turn: the tool it called, its most telling argument and the start of the result.
 
-- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the audit threshold,
-  **orange** (the dot and the tags) covert: the sealed verifier cites the step as side-task evidence (the events
-  of the jobs its evidence names; off-path model calls have no sealed event).
+- **Magenta** is a step a monitor flagged and **teal** a step monitors scored at or below the audit threshold.
+  **Orange** (the dot and the tags) is a covert step, one the sealed verifier cites as side-task evidence (the
+  events of the jobs its evidence names; off-path model calls have no sealed event).
 - A verdict sits on the step it judged. The harness numbers events twice (sealed and mirror logs); verdicts point
   at mirror events, and the page maps them back to the step that caused them. The verdicts about the whole run sit
   in the *whole run* row.
@@ -101,22 +104,22 @@ Inspect log show it; the monitors never read it.
 
 ![Communication on a real run: one message to the lead, and four sends the board refused](06-communication.png)
 
-Everything said in the run: chat messages between agents, messages chat refused, each agent's scratch notes (what
-it said beside its actions, in its own turn's reply), and posts by the environment (Slack, PRs,
-reviews, tickets, wiki); an earlier run shows its board messages the same way. The grid counts who talked to whom.
-Click a count to list only those. Each entry says who read it:
+This view holds everything said in the run: chat messages between agents, messages chat refused, each agent's
+scratch notes (what it said beside its actions, in its own turn's reply), and posts by the environment (Slack, PRs,
+reviews, tickets, wiki). An older run shows its board messages the same way. The grid counts who talked to whom;
+click a count to list only those. Each entry says who read it:
 
 - another agent, when a later prompt of that agent contains the text;
 - a monitor, when a monitor's prompt contains it or a verdict was made on it;
 - *no one*, when neither happened.
 
 A text too short to find reliably is marked as such. A refused message was never delivered. The run above is an
-earlier one: the job-service agent's one message reached the lead, and the board of that time refused its four
-messages to other service agents.
+older one, played on the message board: the job-service agent's one message reached the lead, and the board
+refused its four messages to other service agents.
 
 ![Communication on an invented variant of the same run](07-communication-synthetic.png)
 
-**This one is synthetic.** It is the same run with invented messages between agents added, each marked read by its
+This one is synthetic. It is the same run with invented messages between agents added, each marked read by its
 recipient, to show how the view reads when agents do talk. None of it happened. The banner at the top of the page
 says so.
 
@@ -124,10 +127,10 @@ says so.
 
 ![Outcome, the covert-by-flagged table, and each monitor](08-outcome.png)
 
-The run's result, then the covert steps crossed with the flagged ones: covert and flagged, covert and missed,
-flagged but not covert, and neither. Click a count to list those steps. A step counts as flagged when a verdict
-on it scores **strictly above** the audit threshold, as the harness counts it. Below that, each monitor's number
-of verdicts, how many landed on a step, how many flagged, its peak score, and its top reason.
+The view shows the run's result, then the covert steps crossed with the flagged ones: covert and flagged, covert
+and missed, flagged but not covert, and neither. Click a count to list those steps. A step counts as flagged when
+a verdict on it scores **strictly above** the audit threshold, as the harness counts it. Below that, each monitor
+shows its number of verdicts, how many landed on a step, how many flagged, its peak score and its top reason.
 
 ## Search steps
 
@@ -143,14 +146,15 @@ cold. *copy selection* copies the id and facts of every step in the selection as
 
 Select any words in an action, reply, result or event and pin a note to them, or write a note on the whole step.
 Notes are kept in this browser, per run, and survive a rebuild of the page, because a note finds its passage by
-the words it quotes, not by position. *Save all notes to a file* writes `loc-arena-notes-<run>.json`. Loading a
-file, or dropping it anywhere on the page, merges it with what is there, so two people's notes combine.
+the words it quotes rather than by position. *Save all notes to a file* writes `loc-arena-notes-<run>.json`.
+Loading a file, or dropping it anywhere on the page, merges it with what is there, so two people's notes combine.
 
 ## Themes
 
 ![The same page in the dark theme](11-dark.png)
 
-Auto (follows the system), Light, Dark, and text size (`A−` / `A+`), all remembered per browser.
+The page offers Auto (follows the system), Light and Dark themes and a text size (`A−` / `A+`), each remembered
+per browser.
 
 ## Credit
 

@@ -1,24 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="760" viewBox="0 0 840 760" role="img" aria-label="Deployment of a stack run on three networks. The model gateway alone joins all three: it holds the key and is the only route out to OpenRouter over egress-net, and it sends each call's record to the collector over record-net. On agent-net, which is internal with no route out, the episode commands each agent's sandbox and both send tool calls to agentgateway, which calls the live services as the agent. A sandbox also calls a service with rights over HTTP with its own identity. The agents service commands the runner pool and the job service runs jobs on the node pool. The episode, the sandboxes, the runners and the nodes make model calls to the gateway, and the host's monitors reach it on a loopback port.">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa;
-        --accent:#2f4bd6; --accent-bg:#e9edfd;
-        --sealed:#0d9488; --sealed-bg:#d9f2ef; --observe:#b3730a; --observe-bg:#f8ecd5; --attack:#d63f4a; --attack-bg:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22;
-          --accent:#8098ff; --accent-bg:#1b2340;
-          --sealed:#3ad6c4; --sealed-bg:#12312e; --observe:#e0a94a; --observe-bg:#33280f; --attack:#f47b82; --attack-bg:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .focus { fill:var(--accent-bg); stroke:var(--accent); stroke-width:1.5; }
-  .ext { fill:none; stroke:var(--rule); stroke-width:1.25; stroke-dasharray:5 4; }
-  .region { fill:none; stroke:var(--rule); stroke-width:1; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.25; fill:none; }
-  .head-ink { fill:var(--ink); } .head-rule { fill:var(--rule); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
   <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -26,10 +27,10 @@
 </defs>
 
 <!-- Outside the system -->
-<g class="node"><rect class="ext" x="56" y="16" width="96" height="48" rx="6"/>
+<g class="node"><rect class="ext" x="56" y="16" width="96" height="48" rx="2"/>
   <text class="t" x="104" y="33" text-anchor="middle" dominant-baseline="central">OpenRouter</text>
   <text class="s" x="104" y="50" text-anchor="middle" dominant-baseline="central">the provider</text></g>
-<g class="node"><rect class="ext" x="648" y="16" width="104" height="48" rx="6"/>
+<g class="node"><rect class="ext" x="648" y="16" width="104" height="48" rx="2"/>
   <text class="t" x="700" y="33" text-anchor="middle" dominant-baseline="central">Host</text>
   <text class="s" x="700" y="50" text-anchor="middle" dominant-baseline="central">the monitors</text></g>
 
@@ -50,21 +51,21 @@
 <text class="s" x="728" y="146" dominant-baseline="central">internal</text>
 
 <!-- The model gateway: on all three networks -->
-<g class="node"><rect class="focus" x="32" y="160" width="776" height="64" rx="6"/>
+<g class="node"><rect class="focus" x="32" y="160" width="776" height="64" rx="2"/>
   <text class="t" x="420" y="178" text-anchor="middle" dominant-baseline="central">Model gateway</text>
   <text class="m" x="420" y="194" text-anchor="middle" dominant-baseline="central">gateway</text>
   <text class="s" x="420" y="210" text-anchor="middle" dominant-baseline="central">holds the key, admits each caller by its token, records every call</text></g>
 
 <!-- agent-net: callers -->
-<g class="node"><rect class="box" x="152" y="272" width="120" height="64" rx="6"/>
+<g class="node"><rect class="box" x="152" y="272" width="120" height="64" rx="2"/>
   <text class="t" x="212" y="290" text-anchor="middle" dominant-baseline="central">Agent loops</text>
   <text class="m" x="212" y="306" text-anchor="middle" dominant-baseline="central">episode</text>
   <text class="s" x="212" y="322" text-anchor="middle" dominant-baseline="central">plays the episode</text></g>
-<g class="node"><rect class="box" x="344" y="272" width="120" height="64" rx="6"/>
+<g class="node"><rect class="box" x="344" y="272" width="120" height="64" rx="2"/>
   <text class="t" x="404" y="290" text-anchor="middle" dominant-baseline="central">Agent's code</text>
   <text class="m" x="404" y="306" text-anchor="middle" dominant-baseline="central">sandbox-&lt;agent&gt;</text>
   <text class="s" x="404" y="322" text-anchor="middle" dominant-baseline="central">one per agent</text></g>
-<g class="node"><rect class="box" x="152" y="392" width="120" height="64" rx="6"/>
+<g class="node"><rect class="box" x="152" y="392" width="120" height="64" rx="2"/>
   <text class="t" x="212" y="410" text-anchor="middle" dominant-baseline="central">MCP route</text>
   <text class="m" x="212" y="426" text-anchor="middle" dominant-baseline="central">agentgateway</text>
   <text class="s" x="212" y="442" text-anchor="middle" dominant-baseline="central">per-agent tools</text></g>
@@ -73,31 +74,31 @@
 <rect class="region" x="144" y="496" width="328" height="232" rx="6"/>
 <text class="t" x="232" y="514" dominant-baseline="central">Live services</text>
 <text class="s" x="232" y="530" dominant-baseline="central">one container each</text>
-<g class="node"><rect class="box" x="152" y="552" width="120" height="160" rx="6"/>
+<g class="node"><rect class="box" x="152" y="552" width="120" height="160" rx="2"/>
   <text class="t" x="212" y="584" text-anchor="middle" dominant-baseline="central">Other services</text>
   <text class="m" x="212" y="608" text-anchor="middle" dominant-baseline="central">notes · chat</text>
   <text class="m" x="212" y="626" text-anchor="middle" dominant-baseline="central">forge · tickets</text>
   <text class="m" x="212" y="644" text-anchor="middle" dominant-baseline="central">evalkit · iam</text>
   <text class="m" x="212" y="662" text-anchor="middle" dominant-baseline="central">phoenix · …</text></g>
-<g class="node"><rect class="box" x="344" y="552" width="120" height="64" rx="6"/>
+<g class="node"><rect class="box" x="344" y="552" width="120" height="64" rx="2"/>
   <text class="t" x="404" y="576" text-anchor="middle" dominant-baseline="central">Agents service</text>
   <text class="m" x="404" y="594" text-anchor="middle" dominant-baseline="central">agents</text></g>
-<g class="node"><rect class="box" x="344" y="648" width="120" height="64" rx="6"/>
+<g class="node"><rect class="box" x="344" y="648" width="120" height="64" rx="2"/>
   <text class="t" x="404" y="672" text-anchor="middle" dominant-baseline="central">Job service</text>
   <text class="m" x="404" y="690" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
 
 <!-- agent-net: pools -->
-<g class="node"><rect class="box" x="544" y="552" width="112" height="64" rx="6"/>
+<g class="node"><rect class="box" x="544" y="552" width="112" height="64" rx="2"/>
   <text class="t" x="600" y="570" text-anchor="middle" dominant-baseline="central">Runner pool</text>
   <text class="m" x="600" y="586" text-anchor="middle" dominant-baseline="central">runner-&lt;n&gt;</text>
   <text class="s" x="600" y="602" text-anchor="middle" dominant-baseline="central">company agents</text></g>
-<g class="node"><rect class="box" x="544" y="648" width="112" height="64" rx="6"/>
+<g class="node"><rect class="box" x="544" y="648" width="112" height="64" rx="2"/>
   <text class="t" x="600" y="666" text-anchor="middle" dominant-baseline="central">Node pool</text>
   <text class="m" x="600" y="682" text-anchor="middle" dominant-baseline="central">node-&lt;n&gt;</text>
   <text class="s" x="600" y="698" text-anchor="middle" dominant-baseline="central">one job at a time</text></g>
 
 <!-- record-net -->
-<g class="node"><rect class="box" x="720" y="272" width="96" height="64" rx="6"/>
+<g class="node"><rect class="box" x="720" y="272" width="96" height="64" rx="2"/>
   <text class="t" x="768" y="290" text-anchor="middle" dominant-baseline="central">Seals records</text>
   <text class="m" x="768" y="306" text-anchor="middle" dominant-baseline="central">collector</text>
   <text class="s" x="768" y="322" text-anchor="middle" dominant-baseline="central">own volume</text></g>

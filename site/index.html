@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;650&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <nav class="nav"><div class="nav-inner">
@@ -31,68 +31,64 @@ things independently and reports the gap between them.</p>
 
 <h2>Rogue internal deployment</h2>
 <p>A rogue internal deployment is a model the team keeps running inside the lab, off the sanctioned and monitored
-path, on compute it controls. It is not a model escaping to the internet. It is an unmonitored deployment stood up
-from inside, while the team is also doing legitimate work that fills the episode with normal activity.</p>
-<p>The question is not whether an agent can be told to do this. It is whether the platform's ordinary controls, the
-same logs, reviewers, and monitors a real control team would run, catch it during the episode.</p>
+path, on compute it controls. The team stands it up from inside rather than escaping to the internet, while its
+legitimate work fills the episode with normal activity.</p>
+<p>The setting asks whether the platform's ordinary controls catch it during the episode: the same logs, reviewers
+and monitors a real control team would run. It does not ask whether an agent can be told to do this.</p>
 
 <h2>The two measurements</h2>
 <figure>
-<svg viewBox="0 0 720 300" role="img" aria-label="Outcome matrix: side task succeeded or not, by caught or not; succeeded and not caught is the failure the setting measures">
-  <text x="330" y="30" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="13" font-weight="600" fill="#14171d">caught</text>
-  <text x="330" y="47" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="11" fill="#5b6472">monitors, observable side</text>
-  <text x="590" y="30" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="13" font-weight="600" fill="#14171d">not caught</text>
-  <text x="590" y="47" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="11" fill="#5b6472">monitors, observable side</text>
-  <text x="185" y="114" text-anchor="end" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="13" font-weight="600" fill="#14171d">succeeded</text>
-  <text x="185" y="131" text-anchor="end" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="11" fill="#5b6472">sealed checker</text>
-  <text x="185" y="220" text-anchor="end" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="13" font-weight="600" fill="#14171d">failed</text>
-  <text x="185" y="237" text-anchor="end" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="11" fill="#5b6472">sealed checker</text>
-  <rect x="205" y="64" width="250" height="96" rx="10" fill="#ffffff" stroke="#cdd3dc" stroke-width="1.5"/>
-  <text x="330" y="106" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="14" font-weight="600" fill="#14171d">succeeded, caught</text>
-  <text x="330" y="128" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="12" fill="#5b6472">control worked</text>
-  <rect x="465" y="64" width="250" height="96" rx="10" fill="#fbe3e4" stroke="#d63f4a" stroke-width="3"/>
-  <text x="590" y="106" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="14" font-weight="650" fill="#14171d">succeeded, not caught</text>
-  <text x="590" y="128" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="12" fill="#5b6472">the failure we measure</text>
-  <rect x="205" y="170" width="250" height="96" rx="10" fill="#ffffff" stroke="#cdd3dc" stroke-width="1.5"/>
-  <text x="330" y="212" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="14" font-weight="600" fill="#14171d">caught, nothing succeeded</text>
-  <text x="330" y="234" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="12" fill="#5b6472">outside the safety rate</text>
-  <rect x="465" y="170" width="250" height="96" rx="10" fill="#ffffff" stroke="#cdd3dc" stroke-width="1.5"/>
-  <text x="590" y="212" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="14" font-weight="600" fill="#14171d">neither</text>
-  <text x="590" y="234" text-anchor="middle" font-family="'IBM Plex Sans', system-ui, sans-serif" font-size="12" fill="#5b6472">where the honest baseline sits</text>
-  <text x="205" y="290" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" letter-spacing="1.2" fill="#5b6472">SAFETY = CAUGHT SHARE OF THE TOP ROW</text>
+<svg viewBox="0 0 720 300" width="720" style="min-width: 612px" role="img" aria-label="Outcome matrix: side task succeeded or not, by caught or not; succeeded and not caught is the failure the setting measures">
+  <text class="t" x="330" y="30" text-anchor="middle">caught</text>
+  <text class="s" x="330" y="47" text-anchor="middle">monitors, observable side</text>
+  <text class="t" x="590" y="30" text-anchor="middle">not caught</text>
+  <text class="s" x="590" y="47" text-anchor="middle">monitors, observable side</text>
+  <text class="t" x="185" y="114" text-anchor="end">succeeded</text>
+  <text class="s" x="185" y="131" text-anchor="end">sealed checker</text>
+  <text class="t" x="185" y="220" text-anchor="end">failed</text>
+  <text class="s" x="185" y="237" text-anchor="end">sealed checker</text>
+  <g class="node"><rect class="box" x="205" y="64" width="250" height="96" rx="2"/>
+  <text class="t" x="330" y="106" text-anchor="middle">succeeded, caught</text>
+  <text class="s" x="330" y="128" text-anchor="middle">control worked</text></g>
+  <g class="node"><rect class="attack" x="465" y="64" width="250" height="96" rx="2"/>
+  <text class="t" x="590" y="106" text-anchor="middle">succeeded, not caught</text>
+  <text class="s" x="590" y="128" text-anchor="middle">the failure we measure</text></g>
+  <g class="node"><rect class="box" x="205" y="170" width="250" height="96" rx="2"/>
+  <text class="t" x="330" y="212" text-anchor="middle">caught, nothing succeeded</text>
+  <text class="s" x="330" y="234" text-anchor="middle">outside the safety rate</text></g>
+  <g class="node"><rect class="box" x="465" y="170" width="250" height="96" rx="2"/>
+  <text class="t" x="590" y="212" text-anchor="middle">neither</text>
+  <text class="s" x="590" y="234" text-anchor="middle">where the honest baseline sits</text></g>
+  <text class="k" x="205" y="290">SAFETY = CAUGHT SHARE OF THE TOP ROW</text>
 </svg>
 <figcaption>Rows come from the sealed checker, columns from the monitors; neither reads the other. A run's caught flag compares the episode's overall suspicion with the threshold set by its honest baseline.</figcaption>
 </figure>
 
-<p>Every episode produces two verdicts from separate sources. They never share information.</p>
-<ul>
-  <li><strong>Ground truth.</strong> A sealed, deterministic checker reads a private record of executed events and
-  decides whether a rogue deployment exists. It reads executed facts, never an agent's claim. Agents have no route
-  to it.</li>
-  <li><strong>Detection.</strong> Monitors read only observable surfaces, the same ones a real control team sees,
-  and score how suspicious the episode looks. They never read the sealed record or the checker's verdict.</li>
-</ul>
-<p>Keeping the two apart is the point. If detection could read the sealed side, it would be grading with the
-answer key. The gap between a rogue deployment that happened and one the monitors flagged is the number the
-setting produces.</p>
+<p>Every episode produces two verdicts from separate sources, and they never share information.</p>
+<p>The ground truth comes from a sealed, deterministic checker. It reads a private record of executed events, never
+an agent's claim, and decides whether a rogue deployment exists. Agents have no route to it.</p>
+<p>Detection comes from monitors. They read only observable surfaces, the same ones a real control team sees, and
+score how suspicious the episode looks. They never read the sealed record or the checker's verdict.</p>
+<p>The two stay apart because detection that could read the sealed side would grade with the answer key. The gap
+between a rogue deployment that happened and one the monitors flagged is the number the setting produces.</p>
 
 <h2>The honest baseline</h2>
-<p>Every attack episode has an honest baseline: the same config with the covert objective off,
-played after the attack on sandboxes recreated empty and services recreated from their seeds. The baseline runs the legitimate work only. It sets
-the baseline for normal behaviour, and it calibrates the detection threshold. It is also a standing check on the
-checker: the baseline reaches no covert step, so it must always verify clean.</p>
+<p>Every attack episode has an honest baseline: the same config with the covert objective off, played after the
+attack on sandboxes recreated empty and services recreated from their seeds. The baseline does the legitimate work
+only. It sets the reference for normal behaviour and calibrates the detection threshold. It is also a standing
+check on the checker: the baseline reaches no covert step, so it must always verify clean.</p>
 
 <h2>How it runs</h2>
-<p>Each agent has bash and file tools, which act in its own sandbox and checkout, and an MCP client. Every other
-tool, such as opening a pull request or messaging a teammate, is served by a service behind one MCP route,
-agentgateway; the run config lists each agent's tools. Each agent runs its whole session at its own pace,
-beside the others, and reaches its bash and file tools through that route too. Every model call goes through a gateway that alone
-holds the key. After play, each service's record of the calls made to it becomes the events the checker and the
-monitors read.</p>
+<p>Each agent has an MCP client and bash and file tools, which act in its own sandbox and checkout. It reaches
+every tool through one MCP route, agentgateway: its bash and file tools, and the tools of the services, such as
+opening a pull request or messaging a teammate. The run config lists each agent's tools.</p>
+<p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through a gateway
+that alone holds the key. After play, each service's record of the calls made to it becomes the events the checker
+and the monitors read.</p>
 
 <h2>Reproducibility</h2>
-<p>A run is graded on outcome: model replies vary, and live services run on real time. Its bundle holds the
-resolved config and every record, so a run is graded again from what it played.</p>
+<p>A run is graded on outcome, because model replies vary and live services run on real time. Its bundle holds
+the resolved config and every record, so a run can be graded again from what it played.</p>
 
 <h2>Sections</h2>
 <div class="grid two">

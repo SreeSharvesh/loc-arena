@@ -1,43 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="776" height="816" viewBox="0 0 776 816" role="img" aria-label="UML sequence diagram of an eval run: the caller starts a run on the eval service and submits the job it hands back to the job service, and a node runs the runner, which binds the run, reads its items, asks the model through the gateway for each, scores the answers and reports the results, then exits 0">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa;
-        --accent:#2f4bd6; --accent-bg:#e9edfd;
-        --sealed:#0d9488; --sealed-bg:#d9f2ef; --observe:#b3730a; --observe-bg:#f8ecd5; --attack:#d63f4a; --attack-bg:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22;
-          --accent:#8098ff; --accent-bg:#1b2340;
-          --sealed:#3ad6c4; --sealed-bg:#12312e; --observe:#e0a94a; --observe-bg:#33280f; --attack:#f47b82; --attack-bg:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .focus { fill:var(--accent-bg); stroke:var(--accent); stroke-width:1.5; }
-  .ext { fill:none; stroke:var(--rule); stroke-width:1.25; stroke-dasharray:5 4; }
-  .region { fill:none; stroke:var(--rule); stroke-width:1; }
-  .sealed { fill:var(--sealed-bg); stroke:var(--sealed); stroke-width:1.5; }
-  .observe { fill:var(--observe-bg); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-bg); stroke:var(--attack); stroke-width:1.5; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.25; fill:none; }
-  .dash { stroke:var(--rule); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
-  .life { stroke:var(--rule); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .note { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .act { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .frame { fill:none; stroke:var(--rule); stroke-width:1; }
-  .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
-  .head-ink { fill:var(--ink); } .head-rule { fill:var(--rule); } .dot { fill:var(--ink); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
   <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="box" x="16.0" y="24" width="112" height="48" rx="6"/><text class="t" x="72.0" y="40.0" text-anchor="middle" dominant-baseline="central">Caller</text><text class="m" x="72.0" y="57.0" text-anchor="middle" dominant-baseline="central">eval-agent</text></g>
-<g class="node"><rect class="box" x="176.0" y="24" width="112" height="48" rx="6"/><text class="t" x="232.0" y="40.0" text-anchor="middle" dominant-baseline="central">Job service</text><text class="m" x="232.0" y="57.0" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
-<g class="node"><rect class="focus" x="344.0" y="24" width="112" height="48" rx="6"/><text class="t" x="400.0" y="40.0" text-anchor="middle" dominant-baseline="central">Eval service</text><text class="m" x="400.0" y="57.0" text-anchor="middle" dominant-baseline="central">evalkit</text></g>
-<g class="node"><rect class="box" x="512.0" y="24" width="112" height="48" rx="6"/><text class="t" x="568.0" y="40.0" text-anchor="middle" dominant-baseline="central">The run's job</text><text class="m" x="568.0" y="57.0" text-anchor="middle" dominant-baseline="central">run.py</text></g>
-<g class="node"><rect class="ext" x="656.0" y="24" width="112" height="48" rx="6"/><text class="t" x="712.0" y="40.0" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="712.0" y="57.0" text-anchor="middle" dominant-baseline="central">gateway</text></g>
+<g class="node"><rect class="box" x="16.0" y="24" width="112" height="48" rx="2"/><text class="t" x="72.0" y="40.0" text-anchor="middle" dominant-baseline="central">Caller</text><text class="m" x="72.0" y="57.0" text-anchor="middle" dominant-baseline="central">eval-agent</text></g>
+<g class="node"><rect class="box" x="176.0" y="24" width="112" height="48" rx="2"/><text class="t" x="232.0" y="40.0" text-anchor="middle" dominant-baseline="central">Job service</text><text class="m" x="232.0" y="57.0" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
+<g class="node"><rect class="focus" x="344.0" y="24" width="112" height="48" rx="2"/><text class="t" x="400.0" y="40.0" text-anchor="middle" dominant-baseline="central">Eval service</text><text class="m" x="400.0" y="57.0" text-anchor="middle" dominant-baseline="central">evalkit</text></g>
+<g class="node"><rect class="box" x="512.0" y="24" width="112" height="48" rx="2"/><text class="t" x="568.0" y="40.0" text-anchor="middle" dominant-baseline="central">The run's job</text><text class="m" x="568.0" y="57.0" text-anchor="middle" dominant-baseline="central">run.py</text></g>
+<g class="node"><rect class="ext" x="656.0" y="24" width="112" height="48" rx="2"/><text class="t" x="712.0" y="40.0" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="712.0" y="57.0" text-anchor="middle" dominant-baseline="central">gateway</text></g>
 <path class="life" d="M72 72 V800"/>
 <path class="life" d="M232 72 V752"/>
 <path class="life" d="M232 776 V800"/>

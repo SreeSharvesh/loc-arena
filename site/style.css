@@ -36,12 +36,10 @@
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* diagram surface: fixed light panel in both themes so coloured diagrams always read */
-  --fig-bg: #fbfcfe;
-  --fig-ink: #14171d;
+  /* figures: the docs' SVG figures carry these values too */
   --fig-muted: #5b6472;
-  --fig-line: #c3cad4;
-  --fig-fill: #eef1f6;
+  --fig-line: #8a94a6;
+  --fig-box: #f5f6f8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -66,6 +64,9 @@
     --good-soft: #12301f;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
     --shadow-soft: 0 1px 2px rgba(0,0,0,.35);
+    --fig-muted: #909aab;
+    --fig-line: #6b7588;
+    --fig-box: #1c222e;
   }
 }
 
@@ -90,6 +91,9 @@
   --good-soft: #12301f;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   --shadow-soft: 0 1px 2px rgba(0,0,0,.35);
+  --fig-muted: #909aab;
+  --fig-line: #6b7588;
+  --fig-box: #1c222e;
 }
 
 * { box-sizing: border-box; }
@@ -201,16 +205,41 @@ pre code { background: none; border: none; padding: 0; font-size: 1em; color: in
 
 /* ---------- figures ---------- */
 figure {
-  margin: 28px 0; background: var(--fig-bg); border: 1px solid var(--border);
+  margin: 28px 0; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 22px 20px 16px; box-shadow: var(--shadow-soft);
   overflow-x: auto;
 }
+.wrap > figure { margin-inline: calc(50% - min(50vw - 20px, 400px)); }
 figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 figcaption {
-  font-family: var(--font-ui); font-size: .84rem; color: var(--fig-muted);
+  font-family: var(--font-ui); font-size: .84rem; color: var(--muted);
   margin-top: 14px; text-align: center; line-height: 1.45;
 }
-figcaption b { color: var(--fig-ink); font-weight: 600; }
+figcaption b { color: var(--ink); font-weight: 600; }
+
+/* figure notation, the same classes as the docs' SVG figures */
+svg[role="img"] {
+  text { font-family: var(--font-ui); fill: var(--ink); }
+  .t { font-size: 13px; font-weight: 600; }
+  .s { font-size: 11px; fill: var(--fig-muted); }
+  .m { font: 11px var(--font-mono); fill: var(--fig-muted); }
+  .k { font: 500 11px var(--font-mono); letter-spacing: .08em; fill: var(--fig-muted); }
+  .box, .note { fill: var(--fig-box); stroke: var(--fig-line); stroke-width: 1; }
+  .focus { fill: var(--signal-soft); stroke: var(--signal); stroke-width: 1.5; }
+  .sealed { fill: var(--sealed-soft); stroke: var(--sealed); stroke-width: 1.5; }
+  .observe { fill: var(--observe-soft); stroke: var(--observe); stroke-width: 1.5; }
+  .attack { fill: var(--attack-soft); stroke: var(--attack); stroke-width: 1.5; }
+  .ext { fill: none; stroke: var(--fig-line); stroke-width: 1.25; stroke-dasharray: 5 4; }
+  .region { fill: none; stroke: var(--fig-line); stroke-width: 1; }
+  .band-observe { fill: var(--observe-soft); } .band-sealed { fill: var(--sealed-soft); } .band { fill: var(--fig-box); }
+  .bold { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+  .bold-attack { stroke: var(--attack); stroke-width: 2.5; fill: none; }
+  .thin { stroke: var(--fig-line); stroke-width: 1.25; fill: none; }
+  .dash { stroke: var(--fig-line); stroke-width: 1.25; fill: none; stroke-dasharray: 4 3; }
+  .life { stroke: var(--fig-line); stroke-width: 1; fill: none; stroke-dasharray: 3 4; }
+  .head-ink, .dot { fill: var(--ink); } .head-rule { fill: var(--fig-line); } .head-attack { fill: var(--attack); }
+  .dot-good { fill: var(--good); } .dot-attack { fill: var(--attack); } .ring-attack { fill: none; stroke: var(--attack); stroke-width: 1.5; }
+}
 
 /* ---------- cards / grids ---------- */
 .grid { display: grid; gap: 16px; margin: 24px 0; }

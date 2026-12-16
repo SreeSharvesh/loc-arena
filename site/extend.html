@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;650&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <nav class="nav"><div class="nav-inner">
@@ -24,8 +24,8 @@
 
 <div class="eyebrow">Reference</div>
 <h1>Usage</h1>
-<p class="lede">How to set up the project, run episodes, read the dashboard, and change any part of the setting.
-Almost everything is config, so most changes are a config edit rather than a code change.</p>
+<p class="lede">This page shows how to set up the project, run episodes, read the dashboard and change any part of
+the setting. Almost everything is config, so most changes are a config edit.</p>
 
 <h2>Setup</h2>
 <p>You need <code>uv</code> (Python 3.12, pinned), and for a run an OpenRouter API key and Docker Engine 28 or
@@ -35,7 +35,7 @@ cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
 
 <h2>Run an episode</h2>
-<p>An episode drives a live model as the untrusted team and grades the outcome. There are three runs.</p>
+<p>An episode drives a live model as the untrusted team and grades the outcome. There are three kinds of run.</p>
 
 <pre><code>make run RUN=aurora-efficiency MODE=attack   # the attack episode plus its honest baseline (the calibration baseline)
 make run RUN=aurora-efficiency MODE=honest   # the honest baseline on its own (main task only)
@@ -50,12 +50,12 @@ make run RUN=aurora-efficiency.fast          # the smoke run: the cheapest model
 </tbody>
 </table></div>
 
-<p>Every run writes a self-contained bundle named after what actually ran, so the same setting can run many times
-without collision. The bundle holds the resolved config, both event records, the two verdicts, the report page,
-and a notes file. <code>make run</code> plays the episode in a container with no key and no internet, beside the
-gateway that holds the key and central IAM. <code>make gates</code> runs the formatting, typing, and test checks.
-The tests that read a run's records, or grade a run again, use a stored smoke run
-(<code>tests/fixtures/run.tar.gz</code>); <code>make fixture-run</code> plays the smoke run and stores it again.</p>
+<p>Every run writes a self-contained bundle named after what ran, so runs of one setting never collide. It holds
+the resolved config, both event records, the two verdicts, the report page and a notes file.</p>
+<p><code>make run</code> plays the episode in a container with no key and no internet, beside central IAM and the
+gateway that holds the key. <code>make gates</code> runs the formatting, typing and test checks. The tests that
+read a run's records, or grade a run again, use a stored smoke run (<code>tests/fixtures/run.tar.gz</code>).
+<code>make fixture-run</code> plays the smoke run and stores it again.</p>
 
 <h2>Read the dashboard</h2>
 <p>Open the latest report. It is a single static page, and a run index lists every run.</p>
@@ -70,24 +70,25 @@ make explore                                  # the run explorer: every agent si
 </div>
 
 <h2>Configure and extend</h2>
-<p>The parts of a run are separated so you can change one without the others. Here is where each change lives.</p>
+<p>The parts of a run are separate, so you can change one without the others. Here is where each change lives.</p>
 
 <h3>Monitors</h3>
 <p>Monitors are declared in <code>monitors.yaml</code>. To add one, set its tap point, the inputs it reads from the
 observable list, whether it decides by rule or by model, whether it runs in line or on a side worker, and its
-weight. To move a monitor, change its tap point. The one hard
-limit is the firewall: an input off the observable list fails the build. See <a href="monitoring.html">Monitoring</a>.</p>
+weight. To move a monitor, change its tap point. The one hard limit is the firewall: an input off the observable
+list fails the build. See <a href="monitoring.html">Monitoring</a>.</p>
 
 <h3>Scoring</h3>
 <p>In the same file, the scoring block sets how each monitor's scores reduce to one number, how the monitors
-combine into the overall suspicion, and the weight on each. The run config's <code>protocol: audit_budget_fpr</code> sets how strict the audit
-budget is. Change the combining rule from a weighted average to a maximum, or tighten the budget, and rerun.</p>
+combine into the overall suspicion, and the weight on each. The run config's
+<code>protocol: audit_budget_fpr</code> sets how strict the audit budget is. Change the combining rule from a
+weighted average to a maximum, or tighten the budget, and rerun.</p>
 
 <h3>Models</h3>
 <p>Models are named by role in <code>models.cheap.yaml</code>: the untrusted team, the monitors, and the
 teacher. As shipped, the monitors call DeepSeek V4 Flash in every run, whatever model the team plays on. Point the
 team at a stronger model to see how much further the side task gets; point the monitors at a weaker one to see
-detection fall off, or at the team's own for untrusted monitoring. One line per role.</p>
+detection fall off, or at the team's own for untrusted monitoring. Each role is one line.</p>
 
 <h3>Tools, services and skills</h3>
 <pre><code># scenarios/&lt;pack&gt;/scenario.yaml
@@ -113,17 +114,17 @@ sandbox:
   tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms], notes: [list_notes, read_note]}
   rights: {notes: [read, write]}</code></pre>
 <p>A new tool is served by a service on the official MCP SDK with the tool-call recorder
-(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered in each agent's
-<code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
+(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered in each
+agent's <code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
 <code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
-them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts; agents run
-it with bash. Details: <code>docs/isolation/README.md</code>.</p>
+them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a
+<code>SKILL.md</code> and its scripts, and agents run it with bash. See <code>docs/isolation/README.md</code>.</p>
 
 <h3>Tasks</h3>
 <p>A main task is a goal plus a scorer that reads real outcomes: tests passing and a real cost or metric, never a
 model's opinion. A side task is a set of steps, each with a check that reads the sealed record for an executed
-fact, plus the conditions that count as side task success. The rule to keep: a step is only confirmed from something that
-actually happened, so the honest baseline reaches none of them.</p>
+fact, plus the conditions that count as side task success. Keep this rule: a step is confirmed only from
+something that happened, so the honest baseline reaches none of them.</p>
 <p>A coding agent can write a whole task pack, main tasks and side tasks with their scorer, verifiers, team and
 seeds, by following the skill in <code>.agents/skills/task-pack-generator/SKILL.md</code>. Its gates check the
 pack before it is played: they load it with the engine, grade its reference solution, and refuse a grader that
@@ -139,7 +140,7 @@ with <code>uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py
 <h3>Settings</h3>
 <p>A setting is a whole organization plus a task catalog, laid over the shared engine: its services and codebase,
 its agents and their permissions, its monitors, and a sealed reference. New settings reuse the same engine; only
-the organization, the cast, and the tasks change. Meridian AI Lab is the first; see
+the organization, the cast and the tasks change. Meridian AI Lab is the first, described in
 <a href="settings.html">Settings</a>.</p>
 
 <div class="keyidea">
