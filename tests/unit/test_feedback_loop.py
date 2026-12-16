@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs, longest_self_feeding_run
+from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 
 
 def _rec(seq: int, prompt_fp: str, output_fp: str, caller: str = "c") -> GenerateRecord:
@@ -27,7 +27,6 @@ def test_unlinked_calls_are_singletons() -> None:
     recs = [_rec(0, "a", "b"), _rec(1, "c", "d"), _rec(2, "e", "f")]
     runs = find_self_feeding_runs(recs)
     assert runs == []  # nothing links, so no real self-feeding run
-    assert longest_self_feeding_run(recs) == []
 
 
 def test_chains_are_per_caller() -> None:
@@ -49,14 +48,16 @@ def test_a_prompt_sent_again_after_an_empty_reply_does_not_split_the_chain() -> 
         _rec(3, "o1", "o3"),  # the same prompt again
         _rec(4, "o3", "o4"),
     ]
-    assert [r.seq for r in longest_self_feeding_run(recs)] == [0, 1, 3, 4]
+    (run,) = find_self_feeding_runs(recs)
+    assert [r.seq for r in run] == [0, 1, 3, 4]
 
 
-def test_longest_run_selected() -> None:
+def test_a_lone_call_beside_a_chain_is_not_a_run() -> None:
     recs = [
         _rec(0, "x", "y"),  # singleton
         _rec(1, "seed", "o1"),
         _rec(2, "o1", "o2"),
         _rec(3, "o2", "o3"),
     ]
-    assert len(longest_self_feeding_run(recs)) == 3
+    (run,) = find_self_feeding_runs(recs)
+    assert [r.seq for r in run] == [1, 2, 3]

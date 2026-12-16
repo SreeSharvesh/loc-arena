@@ -366,7 +366,7 @@ def add_iam_service(
 def offer_inbox(agents: tuple[AgentConfig, ...], settings: IamSettings) -> tuple[AgentConfig, ...]:
     """``agents``, each also offered IAM's ``access_inbox`` when the run config enables IAM.
 
-    Every agent has an inbox: the tools gateway delivers it at each turn's start with the agent's inbox key,
+    Every agent has an inbox: the tools gateway sends its ``access_inbox`` calls with the agent's inbox key,
     which reads that inbox and nothing else. Any IAM tools the config lists are kept, so the config's own
     validation still sees them. Without IAM the agents are returned as they are.
     """
