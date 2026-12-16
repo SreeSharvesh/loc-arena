@@ -18,11 +18,11 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 
+from loc_arena.config import EPISODE_SERVICE
 from loc_arena.episode_stack import OUTPUT_DIRECTORY
 from loc_arena.gateway.model_gateway import PHASE_PLAYS, PROJECT_PREFIX
 from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
 from loc_arena.session_steps import SessionLine, read_steps
-from loc_arena.stack_play import EPISODE_SERVICE
 
 SESSION_GLOB = (
     f"*/{LOOPS_DIRECTORY}/*/{SESSION_FILE}"  # under a run directory: <phase>/loops/<agent>/<session>

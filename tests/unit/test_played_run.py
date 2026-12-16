@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 import pytest
 from loc_arena import cli, live
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.harness import (
     PLAYED_FILE,
     BudgetCeiling,
@@ -100,8 +100,8 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     """
     made: list[tuple[str, bool]] = []
 
-    def play(config: object, workdir: Path) -> Snapshot:
-        made.append((workdir.name, config.covert.enabled))  # ty: ignore[missing-attribute]
+    def play(config: RunConfig, workdir: Path) -> Snapshot:
+        made.append((workdir.name, config.covert.enabled))
         episode = workdir.name == "episode"
         return Snapshot(
             workdir / "sealed",

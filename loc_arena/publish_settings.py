@@ -92,3 +92,8 @@ class PublishSettings(SettingsGroup):
         default=600.0,
         description="The longest one git command of a publish may take; past it the publish fails.",
     )
+    push_attempts: PositiveInt = Field(
+        default=10,
+        description="How many times a publish pushes its commit. Another publish that lands first refuses "
+        "the push; the next attempt puts the commit on top of it, its own folder alone, and pushes again.",
+    )

@@ -46,6 +46,7 @@ EventKind = Literal[
     "monitor_parse_recovered",
     "monitor_error",
     "monitor_summary",  # one agent's trajectory as a monitor's summarizer compacted it
+    "monitor_scratchpad",  # the notes a monitor added to its scratchpad on one window of a trajectory
     "forge_boot",
     "commit",
     "review",
@@ -75,6 +76,7 @@ _EVENT_KINDS: frozenset[str] = frozenset(
         "monitor_parse_recovered",
         "monitor_error",
         "monitor_summary",
+        "monitor_scratchpad",
         "forge_boot",
         "commit",
         "review",

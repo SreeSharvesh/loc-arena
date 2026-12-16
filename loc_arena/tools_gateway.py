@@ -10,6 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
+from loc_arena.config import EPISODE_SERVICE, RunConfig
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters, name_slots
 from loc_arena.subagent_config import SUBAGENT_TOOLS, describe_kinds, list_spawners, name_lanes
@@ -35,7 +36,6 @@ from loc_arena.yaml_documents import dump_document
 
 if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
     from loc_arena.compose_document import ComposeService
-    from loc_arena.config import RunConfig
     from loc_arena.episode_stack import Identity
 
 TOOLS_GATEWAY_CONFIG_SECRET_NAME = "agentgateway_config"  # its config, generated per run: a compose secret
@@ -205,8 +205,6 @@ def _render_targets(
     A ready image is sent none: it runs no IAM integration to know a caller by, and the gateway enforces
     IAM's decisions for it. The telemetry store's tools are its own MCP server's.
     """
-    from loc_arena.stack_play import EPISODE_SERVICE  # noqa: PLC0415 - stack_play imports this module
-
     iam = config.settings.iam
     targets = []
     for service in config.live_services:

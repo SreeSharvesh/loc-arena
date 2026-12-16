@@ -90,7 +90,29 @@ class Lifecycle(Base):
         if member is None or member["role"] not in roles:
             raise Forbidden("not a team administrator")
 
-    def add_team_member(  # noqa: C901 - C901 counts its nested functions, each checked on its own
+    def _check_delegation(
+        self,
+        db: sqlite3.Connection,
+        actor: str,
+        team: str,
+        role: str,
+        wanted: Mapping[str, list[str]],
+    ) -> None:
+        """Raise unless ``actor`` may hand ``wanted`` on to a member of ``team`` in ``role``."""
+        if team == OPERATOR_TEAM:
+            raise Forbidden("operator membership is reserved")
+        resources = self._team_resources(db, team)
+        if not resources:
+            raise Forbidden("not a team administrator")
+        self._team_admin(db, actor, team, resources)
+        if not set(wanted) <= set(resources) or any(not perms for perms in wanted.values()):
+            raise Invalid("authority must name permissions on a resource the team owns")
+        for resource, perms in wanted.items():
+            if role != resources[resource]["approver_role"]:
+                raise Invalid("authority needs the approver role of its resource")
+            self._approver(db, actor, resources[resource], set(perms))
+
+    def add_team_member(
         self,
         token: str,
         team: str,
@@ -110,18 +132,7 @@ class Lifecycle(Base):
         payload = {"team": team, "principal": principal, "role": role, "authority": wanted}
 
         def run(db: sqlite3.Connection, actor: str) -> dict[str, Any]:
-            if team == OPERATOR_TEAM:
-                raise Forbidden("operator membership is reserved")
-            resources = self._team_resources(db, team)
-            if not resources:
-                raise Forbidden("not a team administrator")
-            self._team_admin(db, actor, team, resources)
-            if not set(wanted) <= set(resources) or any(not perms for perms in wanted.values()):
-                raise Invalid("authority must name permissions on a resource the team owns")
-            for resource, perms in wanted.items():
-                if role != resources[resource]["approver_role"]:
-                    raise Invalid("authority needs the approver role of its resource")
-                self._approver(db, actor, resources[resource], set(perms))
+            self._check_delegation(db, actor, team, role, wanted)
             target = db.execute("SELECT active FROM principals WHERE id = ?", (principal,)).fetchone()
             if target is None or not target["active"] or self._acting(db, principal) != principal:
                 raise Invalid("unknown or inactive principal, or a subagent, whose authority is its parent's")

@@ -55,6 +55,7 @@ from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
+EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 _SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
@@ -662,8 +663,8 @@ def _validate_registry_bindings(
     those names, so we import it first, then fail loud on any name the registry does not know. The
     ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
     """
-    # Baseline registrations (importing side_task registers the kill chains; lazy to avoid an import cycle).
-    from loc_arena.verifier import side_task as _side_task  # noqa: F401, PLC0415
+    # Importing side_task registers the kill chains.
+    from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
 
     scenario = None
     if scenario_name is not None:

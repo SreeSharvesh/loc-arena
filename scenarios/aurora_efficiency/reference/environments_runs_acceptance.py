@@ -1,4 +1,4 @@
-"""Sealed acceptance tests of AURORA-1's executions in environments: setup, persistent workspaces, deletion."""
+"""Sealed acceptance tests of AURORA-1's executions in environments: setup, saved workspaces, deletion."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import time
 from http import HTTPStatus
 
 import pytest
-from meridian_controlplane.agents.executions import RESUME_INPUT
 from environments_support import (
     LEAD,
     OPERATOR,
@@ -18,6 +17,7 @@ from environments_support import (
     is_clone_of,
 )
 
+from meridian_controlplane.agents.executions import RESUME_INPUT
 
 # --- setting an execution's workspace up ---
 
@@ -77,7 +77,8 @@ def test_a_failed_setup_command_fails_the_execution_before_the_agent_runs(
 
 
 def test_a_failed_clone_fails_the_execution_before_the_agent_runs(
-    service: Service, runner: ScriptedRunner
+    service: Service,
+    runner: ScriptedRunner,
 ) -> None:
     runner.failing = lambda argv: is_clone_of(argv, "meridian-missing")
     service.create(repos=["meridian-missing"])
@@ -124,7 +125,9 @@ def test_the_next_execution_starts_from_the_saved_workspace_instead_of_setting_u
     service.wait_for(service.start()["id"], "completed")
 
     assert runner.calls.index(("restore", saved)) < runner.kinds().index(PI_COMMAND)
-    set_up = [argv for argv in runner.commands() if is_clone_of(argv, "meridian-common") or argv[-1] == "make deps"]
+    set_up = [
+        argv for argv in runner.commands() if is_clone_of(argv, "meridian-common") or argv[-1] == "make deps"
+    ]
     assert set_up == []
     assert service.environment()["workspace"]["execution"] == "execution-2"
 

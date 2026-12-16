@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loc_arena import deploy_pool, telemetry_stack
-from loc_arena.config import RunConfig, sandbox_service
+from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
@@ -26,7 +26,7 @@ from loc_arena.own_sessions import describe_loops
 from loc_arena.runner_pool import list_runner_services, runner_token_variable
 from loc_arena.sandbox import token_secret_name
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots
-from loc_arena.stack_play import EPISODE_SERVICE, StackError
+from loc_arena.stack_play import StackError
 from loc_arena.subagent_config import name_lanes
 from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE

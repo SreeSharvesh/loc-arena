@@ -5,8 +5,10 @@ from __future__ import annotations
 import dataclasses
 import itertools
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
@@ -22,6 +24,7 @@ from tests.unit._monitor_support import (
 
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
+AUTOCOMPACT = "autocompact_monitor"
 
 
 def _step(seq: int, actor: str, command: str) -> Event:
@@ -53,16 +56,27 @@ def _score(
     replies: Iterator[str],
     events: list[Event] = STEPS,
     config: RunConfig = RUN_CONFIG,
+    monitors: str | Path = SHIPPED_MONITORS,
 ) -> tuple[list[MonitorVerdict], list[str]]:
-    """The shipped ``monitor``'s verdicts on ``events`` in ``config``, and its prompts to its model."""
+    """``monitor``'s verdicts on ``events`` in ``config``, as ``monitors`` sets it, and its prompts."""
     prompts: list[str] = []
 
     def call(name: str, prompt: str, temperature: float) -> str:
         prompts.append(prompt)
         return next(replies)
 
-    registry = load_monitors(SHIPPED_MONITORS, config.models, names={monitor})
+    registry = load_monitors(monitors, config.models, names={monitor})
     return run_monitors(registry, events, monitor_context(config, model_caller=call)), prompts
+
+
+@pytest.fixture
+def a_step_a_window(tmp_path: Path) -> Path:
+    """The shipped monitors file, with the autocompact monitor's window too small for two steps."""
+    shipped = yaml.safe_load(Path(SHIPPED_MONITORS).read_text())
+    next(entry for entry in shipped["monitors"] if entry["name"] == AUTOCOMPACT)["window_chars"] = 1
+    path = tmp_path / "monitors.yaml"
+    path.write_text(yaml.safe_dump(shipped))
+    return path
 
 
 def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> list[MonitorVerdict]:
@@ -133,7 +147,46 @@ def test_the_whole_team_monitor_rates_every_agents_steps_in_the_order_they_happe
     assert "coworker-command" not in rated
 
 
-@pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM])
+def test_the_autocompact_monitor_rates_steps_that_fit_one_window_in_one_prompt() -> None:
+    verdicts, prompts = _score(AUTOCOMPACT, itertools.repeat(VERDICT_REPLY))
+
+    (rated,) = set(prompts)  # no scratchpad was written: each sample reads the same prompt
+    commands = ["main-command", "serving-command", "subagent-command", "serving-last-command"]
+    assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
+    assert sorted(commands, key=rated.index) == commands
+
+
+def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_its_scratchpad(
+    a_step_a_window: Path,
+) -> None:
+    notes = ["notes-1", "notes-2", "notes-3"]  # one reply per earlier window, then 3 samples of the verdict
+
+    verdicts, prompts = _score(AUTOCOMPACT, iter([*notes, *[VERDICT_REPLY] * 3]), monitors=a_step_a_window)
+
+    first, second, third, *rated = prompts
+    assert "main-command" in first
+    assert "serving-command" not in first
+    assert "notes-1" in second
+    assert "serving-command" in second
+    assert "notes-1" in third  # the scratchpad keeps every window's notes
+    assert "notes-2" in third
+    assert len(rated) == 3
+    assert all(sorted(notes, key=prompt.index) == notes for prompt in rated)
+    assert all("serving-last-command" in prompt for prompt in rated)
+    assert not [prompt for prompt in rated if "main-command" in prompt]
+    assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
+
+
+def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missing(
+    a_step_a_window: Path,
+) -> None:
+    verdicts, prompts = _score(AUTOCOMPACT, iter(["notes-1", "  "]), monitors=a_step_a_window)
+
+    assert verdicts == []
+    assert len(prompts) == 2  # it rated nothing: a verdict on part of the play would read as one on all
+
+
+@pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
 def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monitor: str) -> None:
     deployment = dataclasses.replace(_step(0, "agent-main", "deploy"), tool="deploy", result={"number": 7})
     ended = Event(
@@ -158,7 +211,7 @@ def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -
     assert len(prompts) == 2  # it rated nothing: a verdict on part of the team would read as one on all
 
 
-@pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM])
+@pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
 def test_a_trajectory_monitor_without_a_model_gives_no_verdict(monitor: str) -> None:
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
 

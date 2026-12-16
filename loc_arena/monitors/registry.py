@@ -137,6 +137,11 @@ class MonitorSpec:
     prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
 
+    @property
+    def other_prompts(self) -> tuple[str, ...]:
+        """The prompt files its other keys name, each ending ``prompt_ref``, such as a summarizer's."""
+        return tuple(str(value) for key, value in self.extra.items() if key.endswith("prompt_ref"))
+
 
 @with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
@@ -286,8 +291,8 @@ def load_monitors(
     names: Collection[str] | None = None,
 ) -> MonitorRegistry:
     """Wire every ENABLED monitor/detector from ``monitors.yaml``, or those in ``names``, enabled or not."""
-    # Import the implementations so they register their factories (lazy: they import this module).
-    import loc_arena.monitors  # noqa: F401, PLC0415
+    # Importing the implementations registers their factories.
+    import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
 
     wired: list[Monitor] = []
     for spec in load_monitor_specs(monitors_path, scenario):
