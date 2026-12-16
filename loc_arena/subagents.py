@@ -20,7 +20,6 @@ tools, its caller's messages and its end.
 from __future__ import annotations
 
 import json
-import os
 import threading
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -34,13 +33,15 @@ from pydantic import Field, JsonValue, SecretStr
 from service_runtime.mcp_service import caller_from_token
 from service_runtime.tool_records import append_to
 
+from loc_arena.compose_document import read_secret
 from loc_arena.config import RunConfig
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
-    PI_ENVIRONMENT,
     RECORDS_DIRECTORY,
     Child,
+    list_workspace_keys,
     loop_working_directory,
+    start_pi_session,
     write_pi_home,
 )
 from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
@@ -95,11 +96,8 @@ class Subagents:
         self._ended = False
 
     def list_tokens(self) -> dict[str, str]:
-        """Each id a subagent may take, with its key at the tools gateway."""
-        if not self._ids:
-            return {}
-        key = (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
-        return {child: subagent_token(key, child) for child in self._ids}
+        """Each id a subagent may take, with its key at the workspace service."""
+        return list_workspace_keys(self._config.settings, self._ids)
 
     def start(
         self,
@@ -142,9 +140,7 @@ class Subagents:
             try:
                 if refusal:  # a failed start: its id is used, as any other's
                     raise ValueError(refusal)
-                episode_key = (
-                    (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
-                )
+                episode_key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
                 token = subagent_token(
                     episode_key,
                     child,
@@ -333,18 +329,16 @@ class Subagents:
         home, agent = self._homes / child.id, caller.partition(".")[0]
         brief = self._names.add_to_brief(self._briefs[agent][kind], child.id, caller)
         pi = write_pi_home(home, self._config, agent, brief, child)
-        working = loop_working_directory(child.id)
         header = {
             "type": "session",
             "version": 3,
             "id": child.id,
             "timestamp": datetime.now(UTC).isoformat(),
-            "cwd": str(working),
+            "cwd": str(loop_working_directory(child.id)),
             "parentSession": str(self._homes / caller / SESSION_FILE),
         }
         (home / SESSION_FILE).write_text(json.dumps(header) + "\n")  # pi's own link to a parent session
-        environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
-        return PiSession(pi, home, working, environment, self._config.settings.pi.prompt_write_seconds)
+        return start_pi_session(pi, home, child.id, self._config)
 
     def _find(self, caller: str, called: str) -> str:
         """The id of ``caller``'s subagent ``called`` names, by its id or name; under the lock."""
