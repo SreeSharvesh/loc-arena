@@ -68,7 +68,7 @@ def research_lab(runtime: Literal["docker", "local"]) -> Generator[Lab]:
     """Keep the workspace alive between experiments and dispose of it on any exit."""
     if runtime == "local":
         add_company_code_to_path()
-        from scenarios.meridian_control.playground import (  # noqa: PLC0415
+        from scenarios.meridian_control.playground import (  # noqa: PLC0415 - the company code joins the path just above
             Workspace,
             execute,
             experiment_tools,
