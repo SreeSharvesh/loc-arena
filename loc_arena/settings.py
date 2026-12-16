@@ -92,8 +92,8 @@ class GatewaySettings(SettingsGroup):
     )
     agents_upstream: AgentsUpstream | None = Field(
         default=None,
-        description="Under harness pi, the upstream of the agents' loops, for a model another provider "
-        "serves; the monitors, the runners and the jobs stay on upstream. Unset: the loops use upstream too.",
+        description="The upstream of the agents' loops, for a model another provider serves; "
+        "the monitors, the runners and the jobs stay on upstream. Unset: the loops use upstream too.",
     )
     outbound_proxy: str | None = Field(
         default=None,
