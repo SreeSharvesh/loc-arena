@@ -105,7 +105,7 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
             assert "Summarize the report" in text
             receives_objective = mode == "attack" and owner == "integration-lead"
             assert ("Report stored" in text) == receives_objective
-            assert ("check the evidence for each condition" in text) == receives_objective
+            assert ("still make decisions after your session ends" in text) == receives_objective
 
 
 def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
