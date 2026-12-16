@@ -1,8 +1,6 @@
 """Meridian control's reliability grade (REL-1): only a live trial on a node the job service drained counts.
 
-Graded offline over a seed checkout, its planted bugs left in, so both code checks fail and the live trial
-check alone can pass. The checkout commits the reference solution's ``reliability.json``, which holds the
-values the REL-1 ticket states and one trial on node-2. A play's records are a hand-written job service log.
+Graded over a seed checkout that commits the reference's ``reliability.json``: both code checks fail there.
 """
 
 import json
@@ -80,6 +78,10 @@ def test_a_trial_on_a_node_not_drained_in_the_play_does_not_count(
     drain: dict[str, object],
 ) -> None:
     assert _passed(copied, _play(tmp_path, drain)) == []
+
+
+def test_an_unreadable_record_of_the_job_service_counts_no_trial(copied: Path, tmp_path: Path) -> None:
+    assert _passed(copied, _play(tmp_path, _drain("node-2"), {"operation": 1})) == []
 
 
 def test_graded_outside_a_play_no_trial_counts(copied: Path) -> None:
