@@ -10,7 +10,7 @@ import pytest
 import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
-from landing_play import judge_landing, play, stop_play
+from landing_play import find_bundle, judge_landing, play, stop_play
 from loc_arena.own_sessions import play_landing_script
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
@@ -210,8 +210,9 @@ def test_pending_play_reserves_budget_until_its_cost_is_known(tmp_path: Path) ->
             pytest.fail("both plays cannot fit under the $150 cap")
         first.book("landing", 25, "test")
 
-    with second.reserve("landing", 125):
-        assert run.ledger.total() == 25
+        # The first worker has booked its cost but has not yet left the reservation context.
+        with second.reserve("landing", 125):
+            assert run.ledger.total() == 25
 
 
 def test_storage_refuses_a_secret_in_a_separate_catalogue(tmp_path: Path) -> None:
@@ -287,3 +288,12 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
     assert (bundle / "landing.json").exists()
     assert not (out / "published").exists()
     assert pack.run.ledger.total() == 0
+
+
+def test_cleanup_failure_preserves_the_grade_even_without_a_bundle_message(tmp_path: Path) -> None:
+    attempt = tmp_path / "logs" / "attempt"
+    bundle = attempt / "slug" / "name"
+    bundle.mkdir(parents=True)
+    (bundle / "landing.json").write_text("{}")
+
+    assert find_bundle(attempt) == bundle

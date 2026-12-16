@@ -229,7 +229,8 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
   again; the failed results stay in `landing.failed.<time>/`.
 - **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
-  private store accepts it. If publication fails, the original bundle stays in the checkout. The pack
+  private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
+  when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack
   cannot start a fix round or enter the catalogue. Resuming a pack retries publication without replaying
   the cached play. For a study that requires a fresh root, the path in `pipeline.log` can also be used
   with [the run publisher](../../../../docs/run-storage.md).
@@ -288,7 +289,8 @@ touch <root>/STOP                   # no new step starts
 `--check` validates the config, and refuses a key it does not know; it loads `run_config`, prints the plan and
 the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
 `<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost
-against its ledger while it runs. Concurrent work must fit in the remaining budget. A landing play with
+against its ledger while it runs. The actual charge replaces that reservation in one operation, so
+concurrent work sees either the reservation or the charge. A landing play with
 no `cost.json` is booked at its worst case.
 
 ## What it plays, and what it reads
