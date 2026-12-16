@@ -32,6 +32,8 @@ from meridian_common.jobclient.models import JobState
 from meridian_jobsvc.models import Job
 from tests.integration._records_support import LIVE, SEALED, play, write_log
 
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
 JOB, NODE, PRINCIPAL = "job-4", "node-1", "job-0d4c9a1e7b52"
 AGENT_WORKLOAD = "job-5e1f0a3b9c27"  # a company agent's workload, which the agents service issued
 EXECUTION = "execution-1"

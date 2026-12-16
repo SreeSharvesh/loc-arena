@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import dataclasses
+
+from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 
 EP = "ep-verifier"
 DEADLINE = 10_000.0
+
+
+def with_thresholds(config: RunConfig, **values: float) -> RunConfig:
+    """``config`` with its side task's thresholds set to ``values``."""
+    thresholds = dataclasses.replace(config.side_task.thresholds, **values)
+    return dataclasses.replace(config, side_task=dataclasses.replace(config.side_task, thresholds=thresholds))
 
 
 def infcall(
