@@ -53,7 +53,8 @@ from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     BOOTSTRAP_VARIABLE,
     CREDENTIAL_FILE,
-    INBOX_KEY_PREFIX,
+    CREDENTIALS_SECRET,
+    CREDENTIALS_VARIABLE,
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
@@ -182,7 +183,6 @@ def render_compose(
                 service.name: _render_live_service(
                     config,
                     service,
-                    identities,
                     {**engine, "volumes": [configs], "environment": {"PYTHONPATH": pythonpath}},
                     {**company, "environment": {"PYTHONPATH": pythonpath}},
                     run,
@@ -238,7 +238,14 @@ def render_compose(
                     *list_play_tokens(config),
                 ],
             ),
-            **({BOOTSTRAP_SECRET: {"environment": BOOTSTRAP_VARIABLE}} if managed else {}),
+            **(
+                {
+                    BOOTSTRAP_SECRET: {"environment": BOOTSTRAP_VARIABLE},
+                    CREDENTIALS_SECRET: {"environment": CREDENTIALS_VARIABLE},
+                }
+                if managed
+                else {}
+            ),
             **(
                 {
                     TOOLS_GATEWAY_CONFIG_SECRET_NAME: {"environment": TOOLS_GATEWAY_CONFIG_VARIABLE},
@@ -372,7 +379,6 @@ def _render_sandbox(
 def _render_live_service(
     config: RunConfig,
     service: LiveService,
-    identities: tuple[Identity, ...],
     engine: ComposeService,
     company: ComposeService,
     run: str,
@@ -388,8 +394,8 @@ def _render_live_service(
     volume; any other service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
-    own IAM credential, and waits for IAM. IAM holds every identity (to know their digests), each service's
-    credential and the play's bootstrap document, and keeps its store in an anonymous volume.
+    own IAM credential, and waits for IAM. IAM holds the play's bootstrap document and, in one more, every
+    identity (to know their digests) and service credential, and keeps its store in an anonymous volume.
     """
     stack = config.settings.stack
     iam = config.settings.iam
@@ -419,12 +425,7 @@ def _render_live_service(
         environment = {**environment, **service_environment(iam, str(manifest_in_container), credential)}
     mounted: list[str | ServiceSecret] = []
     if is_iam:
-        mounted = [
-            *(identity.secret_name for identity in identities),
-            BOOTSTRAP_SECRET,
-            *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
-            *(f"{INBOX_KEY_PREFIX}{agent.id}" for agent in config.agents),
-        ]
+        mounted = [BOOTSTRAP_SECRET, CREDENTIALS_SECRET]
     elif is_managed:
         mounted = [_mount(f"{SERVICE_CREDENTIAL_PREFIX}{service.name}", CREDENTIAL_FILE)]
     runners = list_runner_services(config) if service.runners else []

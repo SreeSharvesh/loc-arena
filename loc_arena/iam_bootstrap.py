@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
 from service_runtime.iam_wiring import (
@@ -16,6 +17,7 @@ from service_runtime.iam_wiring import (
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_seed import ResourceSeed, load_seed
+from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
@@ -27,7 +29,8 @@ SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM creden
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
-INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent: what the tools gateway sends
+CREDENTIALS_SECRET = "iam_credentials"  # the mounted file of every credential IAM imports at its seeding
+CREDENTIALS_VARIABLE = "LOC_ARENA_IAM_CREDENTIALS"  # where compose reads each play's from
 
 
 class BootstrapDocument(BaseModel):
@@ -43,6 +46,37 @@ class BootstrapDocument(BaseModel):
     grants: dict[str, dict[str, list[str]]]  # by service: each agent's baseline permissions
     named_workloads: dict[str, str] = {}  # by service: the prefix of the workload names it gives
     stagers: dict[str, list[str]] = {}  # by deployer principal: the services it stages contracts for
+
+
+class IssuedCredentials(BaseModel):
+    """The document ``render_credentials`` writes: every credential IAM imports at its seeding, in one file.
+
+    Docker Desktop delivers no event of a container with some 200 mounts, as IAM had with one per identity.
+    """
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    identities: dict[str, dict[str, str]]  # by service, then agent: that agent's identity on the service
+    services: dict[str, str]  # by service: its own credential
+    inbox_keys: dict[str, str]  # by agent: the key to its own inbox, which the tools gateway sends
+
+    def list_identities(self) -> dict[tuple[str, str], str]:
+        """Each identity by its service and agent."""
+        by_service = self.identities.items()
+        return {(service, agent): value for service, held in by_service for agent, value in held.items()}
+
+
+def render_credentials(
+    identities: Mapping[Identity, str],
+    services: Mapping[str, str],
+    inbox_keys: Mapping[str, str],
+) -> str:
+    """The document of one play's credentials, as IAM reads it at start (``IssuedCredentials``)."""
+    held: dict[str, dict[str, str]] = {}
+    for identity, value in identities.items():
+        held.setdefault(identity.service, {})[identity.agent_id] = value
+    issued = IssuedCredentials(identities=held, services=dict(services), inbox_keys=dict(inbox_keys))
+    return issued.model_dump_json()
 
 
 def service_environment(settings: IamSettings, manifest: str, credential: str) -> dict[str, str]:

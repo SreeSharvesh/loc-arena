@@ -868,6 +868,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         identity: by_service[identity.service][identity.agent_id]
         for identity in issue_identities(STACK_CONFIG)
     }
+    credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
         **os.environ,
@@ -875,16 +876,14 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
         **{host_variable(token_secret_name(agent)): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
-        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its inbox keys are replaced below
+        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its service credentials are replaced below
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
-        **{
-            host_variable(f"{iam_bootstrap.INBOX_KEY_PREFIX}{agent}"): key
-            for agent, key in inbox_keys.items()
-        },
+        **{host_variable(f"{iam_bootstrap.SERVICE_CREDENTIAL_PREFIX}{n}"): c for n, c in credentials.items()},
+        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(issued, credentials, inbox_keys),
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")

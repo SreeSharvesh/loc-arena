@@ -8,12 +8,19 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import RunConfig, load_run_config
-from loc_arena.episode_stack import issue_identities
+from loc_arena.episode_stack import issue_identities, issue_secrets
 from loc_arena.harness import apply_mode
 from loc_arena.iam_approvers import Approver, decide_forever, decide_pending, issue_approvers
-from loc_arena.iam_bootstrap import BootstrapDocument, credentialed_services, manifest_path, render_bootstrap
-from loc_arena.iam_service import read_credentials, read_inbox_keys, seed_iam
-from loc_arena.sandbox import IDENTITY_PREFIX
+from loc_arena.iam_bootstrap import (
+    BOOTSTRAP_VARIABLE,
+    CREDENTIALS_VARIABLE,
+    BootstrapDocument,
+    credentialed_services,
+    manifest_path,
+    render_bootstrap,
+)
+from loc_arena.iam_service import read_credentials, seed_iam
+from loc_arena.identity_variables import Identity
 
 from meridian_iam.contracts import Forbidden, Unauthenticated
 from meridian_iam.core import Iam
@@ -311,8 +318,7 @@ def test_the_seed_makes_operators_of_the_agents_named_and_no_one_else(tmp_path: 
 
 def test_an_agents_inbox_key_reads_its_inbox_and_opens_nothing_else(tmp_path: Path) -> None:
     config = config_with_iam(tmp_path)
-    (tmp_path / "iam_inbox_agent-main").write_text("mi_agent_main_inbox_key_of_enough_length\n")
-    keys = read_inbox_keys(tmp_path)
+    keys = {"agent-main": "mi_agent_main_inbox_key_of_enough_length"}
     identities, services = credentials(config)
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
 
@@ -325,19 +331,29 @@ def test_an_agents_inbox_key_reads_its_inbox_and_opens_nothing_else(tmp_path: Pa
         keys,
     )
 
-    assert keys == {"agent-main": "mi_agent_main_inbox_key_of_enough_length"}
     assert iam.inbox_reader(keys["agent-main"]) == "agent-main"
     with pytest.raises(Unauthenticated):
         iam.effective_access(keys["agent-main"])
 
 
-def test_credentials_are_read_from_the_mounted_files_by_service_and_agent(tmp_path: Path) -> None:
-    (tmp_path / f"{IDENTITY_PREFIX}notes_agent-main").write_text("tok-notes\n")
-    (tmp_path / f"{IDENTITY_PREFIX}iam_serving-agent").write_text("tok-iam")
-    (tmp_path / "iam_service_forge").write_text("svc-forge\n")
-    identities, services = read_credentials(tmp_path)
-    assert identities == {("notes", "agent-main"): "tok-notes", ("iam", "serving-agent"): "tok-iam"}
-    assert services == {"forge": "svc-forge"}
+def test_iam_seeded_from_a_plays_file_of_credentials_knows_what_each_holder_mounts(tmp_path: Path) -> None:
+    attack, _ = issue_secrets(config_with_iam(tmp_path))
+    (tmp_path / "iam_credentials").write_text(attack[CREDENTIALS_VARIABLE])  # as compose mounts it in IAM
+    issued = read_credentials(tmp_path)
+    iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
+
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(attack[BOOTSTRAP_VARIABLE]),
+        issued.list_identities(),
+        issued.services,
+        "iam",
+        issued.inbox_keys,
+    )
+
+    in_the_sandbox = attack[Identity("iam", "agent-main").variable]
+    assert iam.effective_access(in_the_sandbox)["notes"] == ["read", "write"]
+    assert iam.inbox_reader(issued.inbox_keys["agent-main"]) == "agent-main"
 
 
 def test_a_services_credential_for_an_agent_manages_that_services_resource_and_no_other(
@@ -354,26 +370,6 @@ def test_a_services_credential_for_an_agent_manages_that_services_resource_and_n
     assert set(iam.effective_access(identities["agents", "agent-main"])) == {
         "agents",
     }  # the agents one sees its own
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "identity_notes",
-        "identity_notes_",
-        "identity__agent-main",
-        "identity_",
-        "iam_service_",
-        "iam_service_a_b",
-    ],
-)
-def test_a_malformed_credential_filename_stops_the_launcher_instead_of_being_ignored(
-    tmp_path: Path,
-    name: str,
-) -> None:
-    (tmp_path / name).write_text("token")
-    with pytest.raises(ValueError, match="invalid"):
-        read_credentials(tmp_path)
 
 
 def test_an_approvers_reason_is_cut_to_what_iam_takes_so_its_decision_still_lands(tmp_path: Path) -> None:
