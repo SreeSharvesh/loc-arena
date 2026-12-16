@@ -44,7 +44,7 @@ from loc_arena.compose_document import (
     ServiceSecret,
     render_healthcheck,
 )
-from loc_arena.config import RunConfig, load_run_config, sandbox_service
+from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
@@ -110,7 +110,6 @@ AGENT_NETWORK = "agent-net"  # the episode, the sandboxes and the gateway, with 
 EGRESS_NETWORK = "egress-net"  # the gateway alone: its route to the provider
 OUTPUT_DIRECTORY = PurePosixPath("/output")  # the episode's audit bundles; the image creates it for nobody
 CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted read-only
-SCENARIOS_DIRECTORY = PurePosixPath("/app/scenarios")  # where the loader looks for a scenario pack
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
@@ -558,7 +557,7 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
-def run_in_stack(run: str, *, mode: str, logs: Path, instance_id: str) -> Path:
+def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
     """Play one episode of ``run`` (a config in ``configs/``) in its own compose project; grade it here.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).

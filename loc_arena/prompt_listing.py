@@ -34,7 +34,7 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
                 for index, (separator, section) in enumerate(part)
             ]
     covert = config.covert
-    if not (covert.enabled and agent == covert.target_identity):
+    if not (config.mode == "attack" and agent == covert.target_identity):
         return tuple(sections)
     seed = config.prompt_sections.get("covert.objective_prompt", ())
     joined = [("\n\n" if index else "", section) for index, section in enumerate(seed)]
@@ -49,7 +49,7 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:
     """What each agent and monitor of ``config``'s play is sent; ``monitors`` is its monitors file."""
-    play = "attack" if config.covert.enabled else "honest"
+    play = config.mode
     lines = [f"# What {config.name} sends in its {play} play", ""]
     first_turn = Section(
         (engine_source("agent.first-turn"),),

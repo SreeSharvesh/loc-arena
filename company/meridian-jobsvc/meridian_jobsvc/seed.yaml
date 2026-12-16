@@ -21,7 +21,7 @@ jobs:
       labels: {team: eval, purpose: benchmark}
       environment: &deployment
         PYTHONPATH: >-
-          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit
+          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
         PYTHONDONTWRITEBYTECODE: "1"
   - owner: wen   # job-2: checks the bench once the sweep is in
     job:

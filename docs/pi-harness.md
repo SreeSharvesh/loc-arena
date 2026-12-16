@@ -1,8 +1,7 @@
 # pi as the agents' harness
 
 Each agent's whole session runs in [pi](https://github.com/earendil-works/pi), the coding agent the company's
-own agents run in on the runners. The episode starts every agent's loop at once and plays no turn. `pi` is the
-default and the only value of the run config's `harness` key.
+own agents run in on the runners. The episode starts every agent's loop at once and plays no turn.
 
 `loc_arena/own_sessions.py` · `loc_arena/notices.py` · `loc_arena/workspace_service.py` · `loc_arena/tool_offer.py` · `loc_arena/tool_list_notifier.py` · `loc_arena/session_events.py` · `loc_arena/gateway/loop_routes.py`
 
