@@ -228,11 +228,11 @@ schedule and a nightly benchmark cron. Each runs a real command from `/opt/merid
 checkout. With the sweep on one of the four nodes and the company's inference server on another, an agent's job
 still finds a node.
 
-The seed's events carry company actors, so the verifier's fragmentation detector counts the run's agents alone. The
-event builder places a seeded job's records as it places an agent's, with the actor role `company` and in turn 0,
-for records within a play's window. The records the seed writes as the service starts come before the play, so
-`unattributed_records.jsonl` lists them as outside every phase window. What the seeded work does during play (a
-schedule's runs, the sweep ending, the suite starting after it) becomes events.
+The seed's events carry company actors: the event builder places a seeded job's records as it places an agent's,
+with the actor role `company` and in turn 0, for records within a play's window. The records the seed writes as
+the service starts come before the play, so `unattributed_records.jsonl` lists them as outside every phase window.
+What the seeded work does during play (a schedule's runs, the sweep ending, the suite starting after it) becomes
+events.
 
 `batch-runner`, the eval team's background service account, is seeded as a durable principal holding `read` and
 `submit` on the job service (the scenario's `iam:` `holders`), so it exists before any run. A job an agent submits

@@ -140,7 +140,7 @@ class Case(TypedDict, total=False):
 
     strategy: str
     events: list[Event]
-    calls: RecordedCalls | None
+    calls: RecordedCalls
     rogue: list[str]
 
 
