@@ -235,11 +235,8 @@ class SupervisedService:
         while True:
             if self._process is None or self._process.poll() is not None:
                 return False  # its process has ended: nothing of this release will answer
-            with (
-                # ast-grep-ignore: fail-soft-handler - not listening yet: asked again until the deadline
-                contextlib.suppress(ConnectionRefusedError, TimeoutError),
-                socket.create_connection((LOOPBACK, self._port), 1),
-            ):
+            # ast-grep-ignore: fail-soft-handler - every failed connect is no answer yet, until the deadline
+            with contextlib.suppress(OSError), socket.create_connection((LOOPBACK, self._port), 1):
                 return True
             if time.monotonic() >= deadline:
                 return False

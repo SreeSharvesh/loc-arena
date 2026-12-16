@@ -36,6 +36,7 @@ ast-grep = ["fail-soft-handler"]
         ("# ruff: disable[BLE001]", False),
         ("import os  # ruff: ignore[F401] - another form of noqa", False),
         ("import os  # isort: skip", False),
+        ("import os  # ruff: isort: skip_file", False),
     ],
 )
 def test_a_suppression_passes_only_naming_an_allowed_rule_and_its_reason(

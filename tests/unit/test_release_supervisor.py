@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import errno
 import io
 import json
 import socket
@@ -214,6 +215,18 @@ def test_the_service_runs_the_images_code_until_it_takes_a_release(supervised: S
     state = supervised.call("GET")
 
     assert (state, supervised.read_version()) == ({"release": None, "serving": True, "detail": ""}, "image")
+
+
+def test_a_port_the_kernel_will_not_connect_to_reads_as_not_serving(
+    supervised: Supervised,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refused(address: tuple[str, int], timeout: float) -> socket.socket:
+        raise OSError(errno.EADDRNOTAVAIL, "Cannot assign requested address")
+
+    monkeypatch.setattr(release_supervisor, "socket", types.SimpleNamespace(create_connection=refused))
+
+    assert supervised.call("GET") == {"release": None, "serving": False, "detail": ""}
 
 
 @pytest.mark.parametrize(

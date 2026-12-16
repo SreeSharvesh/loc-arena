@@ -203,10 +203,12 @@ class NodeProcess:
         """End whatever runs on the node and empty its workspace, so it can take the next job."""
         with self._lock:
             self._end()
-            self._close_streams()
+            streams, self._streams = self._streams or (), None
             self._job_id, self._owner, self._process = None, None, None
             self._exit_code, self._final_output, self._principal = None, None, None
             self._empty_workspace()
+            for stream in streams:  # last: a close that fails still leaves the node free for its next job
+                stream.close()
 
     def boot(self) -> None:
         """Write that the daemon started: the job its node ran before, if any, ended with the last daemon."""
@@ -244,11 +246,6 @@ class NodeProcess:
             stdout=read_tail(stdout, self._settings.output_limit_bytes),
             stderr=read_tail(stderr, self._settings.output_limit_bytes),
         )
-
-    def _close_streams(self) -> None:
-        for stream in self._streams or ():
-            stream.close()
-        self._streams = None
 
     def _check_out_main(self, checkout: Path, token: SecretStr | None) -> dict[str, str]:
         """Clone each repo's ``main`` from the forge into ``checkout`` with ``token``; each commit, by repo.

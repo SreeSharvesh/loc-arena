@@ -17,7 +17,7 @@ FORMS = {
     "ast-grep": re.compile(r"ast-grep-ignore:\s*(?P<rules>[\w-]+(?:\s*,\s*[\w-]+)*)" + REASON),
 }
 MARKER = re.compile(
-    r"(?i)^((ruff\s*:\s*|flake8\s*:\s*)?noqa|ruff\s*:\s*(disable|enable|ignore)|(ty|type|pyright|mypy)\s*:\s*ignore"
+    r"(?i)^((ruff\s*:\s*|flake8\s*:\s*)?noqa|ruff\s*:\s*(disable|enable|ignore|isort)|(ty|type|pyright|mypy)\s*:\s*ignore"
     r"|ast-grep-ignore|pragma)(?![\w-])|^isort\s*:",
 )
 
