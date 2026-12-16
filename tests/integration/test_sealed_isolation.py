@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider, create_core_app
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 
-from tests.integration._gateway_support import AppTransport, StubProvider
+from tests.integration._gateway_support import AppTransport, StubProvider, create_core_app
 
 EP = "ep-isolation"
 CFG = load_run_config("configs/aurora-efficiency.yaml")
