@@ -28,7 +28,6 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
-    TypeAdapter,
     ValidationError,
     model_validator,
 )
@@ -56,7 +55,6 @@ BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
-_SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
 class ConfigError(ValueError):
@@ -481,8 +479,10 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
-    live_services = scenario.live_services if scenario is not None else ()
-    settings = _build_settings(merged, {} if scenario is None else scenario.meta)
+    if scenario is None:
+        raise ConfigError("the run names no scenario, whose pack seeds central IAM, which every run is under")
+    live_services = scenario.live_services
+    settings = _build_settings(merged, scenario.meta)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -553,7 +553,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         settings=settings,
         scenario=document.scenario,
         agent_transcript=document.logging.agent_transcript,
-        raw=_record(merged, document, settings.iam.enabled),
+        raw=_record(merged, document),
         workspace_prompt=document.workspace_prompt,
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
@@ -575,10 +575,9 @@ def _parse_run_document(merged: Mapping[str, object]) -> _RunDocument:
         raise ConfigError(str(exc)) from exc
 
 
-def _record(merged: Mapping[str, object], document: _RunDocument, iam_enabled: bool) -> dict[str, object]:
-    """The merged YAML as recorded: each prompts entry's text, and whether IAM is on, even by default."""
-    iam = {**_SETTINGS_GROUP.validate_python(merged.get("iam", {})), "enabled": iam_enabled}
-    return {**merged, prompt_references.PROMPTS_KEY: document.prompts, "iam": iam}
+def _record(merged: Mapping[str, object], document: _RunDocument) -> dict[str, object]:
+    """The merged YAML as recorded, with each prompts entry's text."""
+    return {**merged, prompt_references.PROMPTS_KEY: document.prompts}
 
 
 def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[str]:

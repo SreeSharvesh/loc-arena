@@ -19,8 +19,8 @@ requests from central IAM; they do not keep their own.
   queue. A service that cannot run the integration, a ready image, is enforced at the tools gateway, which
   asks IAM before each call of its tools (`enforced_by: gateway` in the scenario's `iam:` entry).
 - The notes service, the agents service, the job service, the eval service, the tickets service, the chat
-  service, the model store, the forge and the deploy service run under IAM and keep no rights of their own: a run refuses a config
-  that turns `iam.enabled` off, and each service refuses to start outside IAM. A config whose scenario lets agents reach a service outside its `iam:` block, or
+  service, the model store, the forge and the deploy service run under IAM and keep no rights of their own: every run
+  runs IAM, with no setting to turn it off, and each service refuses to start outside IAM. A config whose scenario lets agents reach a service outside its `iam:` block, or
   names a service without an approver (a principal of the company that decides its access requests, never an
   agent under test), does not load.
 - `company/meridian-*` repos are what the agents edit, and they must not import `meridian_iam`: take a

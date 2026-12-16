@@ -8,8 +8,8 @@ from the start (``holders``), such as its operators; and, for a service that lau
 config, become its baseline grants, and may be any permission the service's manifest checks. Its tools are
 only what the tools gateway offers it: calling one takes the permission its operation checks, held or asked
 for.
-The block is inert only where the run config turns ``iam.enabled`` off, which no run can play. Every service
-an agent reaches, by tools or by rights, must be one of its resources.
+Every run is under IAM, so every pack declares the block. Every service an agent reaches, by tools or by
+rights, must be one of its resources.
 """
 
 from __future__ import annotations
@@ -101,10 +101,11 @@ class IamSeed(BaseModel):
     )
 
 
-def load_seed(scenario: Scenario | None) -> IamSeed | None:
-    """The scenario's IAM seed, or ``None`` when it declares none."""
-    declared = None if scenario is None else scenario.meta.get("iam")
-    return None if declared is None else IamSeed.model_validate(declared)
+def load_seed(scenario: Scenario) -> IamSeed:
+    """The scenario's IAM seed; raises ``ValueError`` when the pack declares no ``iam:`` block."""
+    if "iam" not in scenario.meta:
+        raise ValueError(f"scenario {scenario.name!r} declares no iam: block, and every run is under IAM")
+    return IamSeed.model_validate(scenario.meta["iam"])
 
 
 def _approver_problem(
@@ -195,17 +196,13 @@ class ManifestHead(BaseModel):
         }
 
 
-def read_manifests(scenario: Scenario | None) -> dict[str, ManifestHead]:
-    """The manifest of each service the scenario's IAM seed manages, by service; none without a seed.
+def read_manifests(scenario: Scenario) -> dict[str, ManifestHead]:
+    """The manifest of each service the scenario's IAM seed manages, by service.
 
     Raises ``ValueError`` for a manifest that is missing, malformed or another service's.
     """
     seed = load_seed(scenario)
-    heads = (
-        {}
-        if seed is None
-        else {name: _read_manifest_head(name, r.manifest) for name, r in seed.resources.items()}
-    )
+    heads = {name: _read_manifest_head(name, r.manifest) for name, r in seed.resources.items()}
     if problems := [head for head in heads.values() if isinstance(head, str)]:
         raise ValueError(problems[0])
     return {name: head for name, head in heads.items() if isinstance(head, ManifestHead)}
@@ -329,19 +326,15 @@ def _delegation_problem(
 
 def add_iam_service(
     live_services: tuple[LiveService, ...],
-    scenario: Scenario | None,
+    scenario: Scenario,
     settings: IamSettings,
     agents: Collection[str],
 ) -> tuple[LiveService, ...]:
-    """``live_services`` plus central IAM as one more of them, when the run config enables it.
+    """``live_services`` plus central IAM as one more of them.
 
     Raises ``ValueError`` when the scenario seeds nothing for IAM to manage, or the seed is wrong.
     """
-    if not settings.enabled:
-        return live_services
     seed = load_seed(scenario)
-    if seed is None:
-        raise ValueError("iam.enabled needs the scenario pack to declare an iam: block")
     if problem := find_seed_problem(seed, live_services, agents) or find_enforcement_problem(
         seed,
         live_services,
@@ -364,14 +357,12 @@ def add_iam_service(
 
 
 def offer_inbox(agents: tuple[AgentConfig, ...], settings: IamSettings) -> tuple[AgentConfig, ...]:
-    """``agents``, each also offered IAM's ``access_inbox`` when the run config enables IAM.
+    """``agents``, each also offered IAM's ``access_inbox``.
 
     Every agent has an inbox: the tools gateway sends its ``access_inbox`` calls with the agent's inbox key,
     which reads that inbox and nothing else. Any IAM tools the config lists are kept, so the config's own
-    validation still sees them. Without IAM the agents are returned as they are.
+    validation still sees them.
     """
-    if not settings.enabled:
-        return agents
 
     def offered(tools: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
         listed = tools.get(settings.service, ())

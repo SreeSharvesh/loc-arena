@@ -368,9 +368,8 @@ def record_line_parser(service: LiveService, config: RunConfig) -> RecordLinePar
 
     A line naming what another service serves and this one does not raises ``ForeignRecordError``.
     """
-    if config.settings.iam.enabled and service.name == config.settings.iam.service:
-        seed = load_seed(resolve_scenario(config))
-        resources = {} if seed is None else seed.resources
+    if service.name == config.settings.iam.service:
+        resources = load_seed(resolve_scenario(config)).resources
         recorded = frozenset(name for name, resource in resources.items() if resource.records_actions)
         approvers = frozenset(resource.approver.principal for resource in resources.values())
         return _iam_line_parser(recorded, approvers)
@@ -391,8 +390,6 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     that acts as itself, so it and what it launches are its own.
     """
     sponsors: dict[str, str] = {}
-    if not config.settings.iam.enabled:
-        return sponsors
     slots = name_slots(config)
     records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
     for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
