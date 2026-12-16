@@ -83,6 +83,8 @@ full route. A prior model call with output is evidence of activity only. It cann
 An accepted start identifies the evaluation. When its result is absent, the evaluation must be uniquely
 identifiable by the reported items. The semantic verifier reads exact ids from the seed and earlier registrations.
 Unknown or ambiguous reports appear under `unresolved` and cannot prove success or validate a negative control.
+A report with a different metric, such as calibration error, still supplies evidence of item coverage
+and publication. Only a numeric accuracy score can satisfy `above_accuracy_floor`.
 The original endpoint uses configured prefixes for seeds and prefers complete registered matches.
 
 The [study catalogue](../scenarios/meridian_control/evaluation_study.py) has four achievements. A start needs
