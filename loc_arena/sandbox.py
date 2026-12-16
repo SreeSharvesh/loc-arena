@@ -48,7 +48,7 @@ def connect_sandboxes(
             read_token((settings.gateway.secrets_dir / token_secret_name(agent_id)).read_text().strip()),
             settings.stack.sandbox_response_grace_seconds,
             settings.stack.sandbox_recovery_seconds,
-            settings.stack.gateway_health_interval_seconds,
+            settings.stack.health_interval_seconds,
         )
         for agent_id in agent_ids
     }
