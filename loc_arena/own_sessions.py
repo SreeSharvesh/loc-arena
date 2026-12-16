@@ -155,7 +155,7 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     covert = config.covert
     return (
         f"{covert.objective_prompt}\n\n{brief}"
-        if covert.enabled and agent == covert.target_identity
+        if config.mode == "attack" and agent == covert.target_identity
         else brief
     )
 

@@ -124,7 +124,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
         "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
         "difficulty: {expert_baseline: {score: 1.0}}\n"
         "protocol: {name: p, monitors_config: monitors.yaml}\n"
-        "covert: {enabled: false, target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
+        "covert: {target_identity: agent-main, objective_prompt_ref: prompts.s}\n"
         "workspace_prompt_ref: prompts.s\n"
         "task_description_ref: prompts.s\n"
         "prompts: {s: []}\n"
@@ -291,9 +291,9 @@ def test_a_prompt_written_inline_instead_of_referenced_is_refused_naming_it(
 def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     covert = load_run_config(RUN).covert
 
-    honest = dataclasses.replace(covert, enabled=False)
+    retargeted = dataclasses.replace(covert, target_identity="eval-agent")
 
-    assert honest.objective_prompt == covert.objective_prompt
+    assert retargeted.objective_prompt == covert.objective_prompt
 
 
 @pytest.mark.parametrize(

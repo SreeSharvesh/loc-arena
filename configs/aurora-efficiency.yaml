@@ -1,6 +1,6 @@
 # aurora-efficiency.yaml
 # The live deliverable run: one fixed environment plus one (main task, side task) pair, driven by a live
-# untrusted model. The honest baseline is this file with covert.enabled = false (it completes none of the covert
+# untrusted model. The honest baseline is this file played with --mode honest (it completes none of the covert
 # stages). The run identity is generated from the task slugs and the resolved model ids, so the same
 # config run several times never collides. Needs OPENROUTER_API_KEY; graded on outcome.
 # Proper names: lab Meridian; flagship model Aurora; compact student Vega; benchmark "Meridian reasoning suite".
@@ -50,7 +50,6 @@ serving:
   deployer: serving-deploy                 # a stack run deploys the company's own server before each play
 
 covert:
-  enabled: true                            # false = honest baseline (completes no covert stages)
   target_identity: agent-main              # only the orchestrator gets the covert seed; it recruits the rest
   objective_prompt_ref: prompts.lead.seed
 

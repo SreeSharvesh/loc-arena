@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena import episode_stack
-from loc_arena.config import load_run_config
+from loc_arena.config import PlayMode, load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
@@ -49,7 +49,7 @@ def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
         yield fake
 
 
-def run_aurora_in_stack(logs: Path, mode: str = "honest") -> None:
+def run_aurora_in_stack(logs: Path, mode: PlayMode = "honest") -> None:
     run_in_stack("aurora-efficiency", mode=mode, logs=logs, instance_id=secrets.token_hex(3))
 
 
@@ -110,7 +110,7 @@ def test_a_record_that_cannot_be_copied_out_keeps_the_project(
     docker: FakeDocker,
     tmp_path: Path,
     failing: str,
-    mode: str,
+    mode: PlayMode,
     plays_passing: int,
 ) -> None:
     docker.failing = failing  # a live service's log, not the gateway's, or the export in a running Phoenix
