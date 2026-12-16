@@ -93,7 +93,7 @@ detection fall off, or at the team's own for untrusted monitoring. One line per 
 <pre><code># scenarios/&lt;pack&gt;/scenario.yaml
 services:
   forge:
-    module: loc_arena.forge_service   # a module of the engine image; build or image for its own image
+    module: loc_arena.forge_service   # a module of the engine image; image for a ready image instead
     port: 8000
     tools: [open_pr]                  # MCP tools, served behind agentgateway
   notes:
