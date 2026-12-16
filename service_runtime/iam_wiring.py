@@ -37,6 +37,7 @@ MANIFEST_VARIABLE = "LOC_ARENA_IAM_MANIFEST"
 CREDENTIAL_VARIABLE = "LOC_ARENA_IAM_CREDENTIAL"
 TIMEOUT_VARIABLE = "LOC_ARENA_IAM_TIMEOUT_SECONDS"
 RETRIES_VARIABLE = "LOC_ARENA_IAM_RETRIES"
+SECRET_BYTES = 32  # the entropy of each secret a workload holds
 # What a service that does not serve exactly its manifest says as it refuses to start, after what differs.
 NOT_THE_MANIFEST = (
     "It was checked against {manifest}, the manifest the service started with: its release's own, else the "
