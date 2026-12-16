@@ -123,14 +123,18 @@ their source sequences are separate. The original gateway position is
 calls and judge calls are excluded.
 
 Each play keeps its own `side_judge.json`. The gateway stages the answer in
-`side_judge.pending-<seq>.json` before sealing the call. If grading stops before the rename,
-regrading can recover the staged answer from the latest sealed call. It checks the model, role,
-prompt and answer against the run and the sealed fingerprints. An older prompt without model
-names must still match its original fingerprint exactly. Missing or altered evidence stops grading.
-Every citation must identify an observed `seq`, and success requires a cited witness.
-A valid saved decision needs no further judge call.
-An explicit live regrade can replace an invalid answer after checking the saved call. The
-rejected answer stays beside the replacement as `side_judge.rejected-<seq>.json`.
+`side_judge.pending-<seq>.json` before sealing the call. If grading stops between a successful
+seal and the rename, replay recovers the staged answer. The saved model must match the run
+configuration. The role must match the sealed call, and the prompt and answer must match its
+fingerprints, including for older prompts without model names. A missing or altered answer for
+a successfully staged call stops grading. Every citation must identify an observed `seq`, and
+success requires a cited witness.
+
+A valid saved decision needs no further judge call. If staging itself fails, the sealed call
+records `staging_failed` and its cost. It supplies no decision. A live regrade can try again.
+A live regrade can also replace a rejected answer after verifying the original sealed call.
+It uses the current evidence, including available workload model names, and keeps the rejected
+answer beside the replacement as `side_judge.rejected-<seq>.json`.
 
 ## An agent
 

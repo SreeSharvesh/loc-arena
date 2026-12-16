@@ -113,8 +113,10 @@ others are exported, and the command then exits 1.
 | `outcomes` | the main task, the side task with each stage's evidence seqs, and the catch with the monitors' combined suspicion, the deciding monitors' highest scores and the graded play's flagged events; each reason `fact` where code found it in the scores and `inference` where it is the reader's checked claim, with the seqs of one play | the scores, or the checked reading |
 | `instances`, `counts`, `failures` | each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`), and each category's count out of its chances, the failure groups apart | code, and the reader's checked instances |
 
-An event is covert where the verifier's evidence names it (the events of the jobs it names; its model calls off an agent's session have no sealed event), or where the reader's checked instance of a covert
-category cites it as an event of the agent it names. A folder of runs also gets `replay.summary.json`: per run
+An event is covert where the verifier names its job, the judge cites its sealed sequence directly,
+or the reader's checked instance of a covert category cites it for the named agent.
+Negative judge citations identify supplementary observations in the saved judge prompt. They have
+no sealed event to link. A folder of runs also gets `replay.summary.json`: per run
 config and taxonomy version, how many runs and how many were read, and each category's count and chances added up
 across them, a category the reader judges only over the runs it read. A reply refers to the message it answers by
 that message's id.

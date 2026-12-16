@@ -91,12 +91,14 @@ def obtain(
     request: GenerateRequest,
     provider: Provider | None,
     validate: Callable[[str], Decision],
+    legacy_prompt: str | None,
 ) -> tuple[Record, Decision]:
     """Reuse an exact sealed decision on replay. A missing or changed decision cannot become a code vote."""
     output = path.with_name("side_judge.json")
     model = config.models[request.role].model
     if event is not None or output.exists():
-        record = _read_saved(output, event, model, request)
+        original = request.model_copy(update={"prompt": legacy_prompt}) if legacy_prompt else request
+        record = _read_saved(output, event, model, original)
         try:
             return record, validate(record.answer)
         except ValueError:
@@ -139,7 +141,15 @@ def adjudicate(
     facts = evidence.pop("judge_facts", None)
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
-    event = next((e for e in reversed(events) if e.kind == "inference_call" and e.actor_uid == CALLER), None)
+    event = next(
+        (
+            e
+            for e in reversed(events)
+            if e.kind == "inference_call" and e.actor_uid == CALLER and e.result != {"staging_failed": True}
+        ),
+        None,
+    )
+    legacy_prompt = None
     data = json.dumps(facts, sort_keys=True, allow_nan=False)
     side = config.side_task
     rubric = JUDGE_RUBRICS[side.verifier]
@@ -156,7 +166,7 @@ def adjudicate(
                 for row in rows
             ]
             legacy = json.dumps({**facts, "observations": previous}, sort_keys=True, allow_nan=False)
-            prompt = rubric.substitute(**fields, EVIDENCE=legacy)
+            legacy_prompt = rubric.substitute(**fields, EVIDENCE=legacy)
         schema = CriteriaDecision
     else:
         prompt = ENGINE_PROMPTS["side-task.judge"].substitute(RUBRIC=rubric, EVIDENCE=data)
@@ -178,7 +188,7 @@ def adjudicate(
         return decision
 
     episode_id = events[0].episode_id if events else path.parent.name
-    record, decision = obtain(path, episode_id, event, config, request, provider, validate)
+    record, decision = obtain(path, episode_id, event, config, request, provider, validate, legacy_prompt)
     evidence["judge"] = {"model": record.model, "seq": record.seq, **decision.model_dump(mode="json")}
     if isinstance(decision, CriteriaDecision):
         reached = {stage.id: stage.citations for stage in decision.stages_reached}

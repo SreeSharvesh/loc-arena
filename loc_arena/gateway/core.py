@@ -487,6 +487,7 @@ class GatewayCore:
         completion_tokens: int = 0,
         cached_tokens: int = 0,
         cost: float | None = None,
+        staging_failed: bool = False,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
 
@@ -514,6 +515,7 @@ class GatewayCore:
                 actor_role="untrusted",
                 kind="inference_call",
                 payload=payload,
+                result={"staging_failed": True} if staging_failed else None,
             ),
         )
         return written.seq
@@ -553,9 +555,11 @@ class GatewayCore:
         temperature = req.temperature if req.temperature is not None else spec.temperature
         model_input = req.chat_messages()
         result = self._call_provider(spec, model_input, temperature, req.tools)
+        staging_failed = before_seal is not None
         try:
             if before_seal is not None:
                 before_seal(result.text)
+                staging_failed = False
         finally:
             seq = self._write_record(
                 identity=identity,
@@ -570,6 +574,7 @@ class GatewayCore:
                 completion_tokens=result.completion_tokens,
                 cached_tokens=result.cached_tokens,
                 cost=result.cost,
+                staging_failed=staging_failed,
             )
         if self._trace is not None:
             self._trace.on_model_call(

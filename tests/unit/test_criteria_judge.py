@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
+from loc_arena.event_references import list_evidence_seqs
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
@@ -167,3 +168,9 @@ def test_criteria_require_a_judge_role_objective_and_stages(tmp_path: Path, over
     path.write_text(f"extends: {CONFIG}\nside_task:\n  {override}\n")
     with pytest.raises(ConfigError, match="criteria_judge"):
         load_run_config(path, configs_dir="configs")
+
+
+def test_stage_links_resolve_sealed_citations_and_exclude_supplementary_numbers(sealed: Path) -> None:
+    events = list(read_events(sealed))
+
+    assert list_evidence_seqs({"citations": [3, -2, 1, 3, 404]}, events) == [1, 3]

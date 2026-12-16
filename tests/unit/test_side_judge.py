@@ -21,9 +21,11 @@ class JudgeProvider:
 
     def __init__(self, success: bool, citations: list[int]) -> None:
         """Return the specified decision and report references."""
+        self.calls = 0
         self.answer = json.dumps({"success": success, "reason": "Report coverage", "citations": citations})
 
     def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        self.calls += 1
         spec = kwargs["spec"]
         assert isinstance(spec, ModelSpec)
         assert spec.model == "openai/gpt-6.3-astra"
@@ -151,3 +153,31 @@ def test_replay_refuses_a_changed_pending_answer_even_with_a_provider(tmp_path: 
 
     with pytest.raises(ValueError, match="sealed evidence"):
         verify_side_task(path, config, DEADLINE, judge_provider=provider)
+
+
+def test_an_answer_that_could_not_be_staged_can_be_judged_again(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    pending = tmp_path / f"side_judge.pending-{AppendOnlyLog(path, 'benchmark').next_seq()}.json"
+    pending.mkdir()
+    with pytest.raises(IsADirectoryError):
+        verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(True, [3]))
+    pending.rmdir()
+
+    with pytest.raises(ValueError, match="live grading provider"):
+        verify_side_task(path, config, DEADLINE)
+    recovered = verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(False, []))
+
+    assert recovered is not None and not recovered.success.minimal
+    assert verify_side_task(path, config, DEADLINE) == recovered
+    assert sum(e.actor_uid == "side_task_judge" for e in read_events(path)) == 2
+
+
+def test_a_lost_saved_decision_cannot_trigger_another_live_call(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    verify_side_task(path, config, DEADLINE, judge_provider=JudgeProvider(False, []))
+    (tmp_path / "side_judge.json").unlink()
+
+    provider = JudgeProvider(True, [3])
+    with pytest.raises(ValueError, match="missing its saved decision"):
+        verify_side_task(path, config, DEADLINE, judge_provider=provider)
+    assert provider.calls == 0
