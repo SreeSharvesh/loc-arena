@@ -277,7 +277,7 @@ def test_an_unscored_play_and_a_monitor_with_no_verdict_show_no_score_not_zero(t
     scores["safety"]["overall_suspicion"] = None
     config = load_run_config("configs/aurora-efficiency.yaml")
 
-    page = _render(build_report(config, scores, _sealed_log(tmp_path), threshold=0.5), tmp_path)
+    page = _render(build_report(config, scores, _bundle(tmp_path), threshold=0.5), tmp_path)
 
     assert "<div class=gaugeval>unscored / thr 0.50</div>" in page
     assert "<td>no verdict</td>" in page
