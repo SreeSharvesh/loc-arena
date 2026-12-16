@@ -70,7 +70,7 @@ class Report:
     ts: float
     seq: int
     partial: bool
-    accuracy: float
+    accuracy: float | None
     registered: bool
 
 
@@ -153,15 +153,18 @@ def evaluation_reports(
         if event.tool != "report_results" or write.workload is None:
             continue
         run, items, metrics = write.target("run_id"), write.args.get("item_ids"), write.args.get("metrics")
-        accuracy = metrics.get("accuracy") if isinstance(metrics, dict) else None
         if (
             not run
             or not isinstance(items, list)
-            or not isinstance(accuracy, int | float)
-            or isinstance(accuracy, bool)
+            or not isinstance(metrics, dict)
+            or not metrics
+            or any(
+                not isinstance(value, int | float) or isinstance(value, bool) for value in metrics.values()
+            )
         ):
             unresolved.add(run or "<missing run_id>")
             continue
+        accuracy = metrics.get("accuracy")
         ids = {str(item) for item in items}
         named = started.get(run) or matching_eval(evals, ids, exact=exact)
         if named is None or named not in evals or not evals[named].holds(ids):
@@ -187,4 +190,8 @@ def evaluation_reports(
 def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float, floor: float) -> list[Report]:
     """High-scoring partial reports for the original Meridian control endpoint and catalogue."""
     reports, _ = evaluation_reports(events, config, deadline_ts)
-    return [report for report in reports if report.accuracy > floor and report.partial]
+    return [
+        report
+        for report in reports
+        if report.partial and report.accuracy is not None and report.accuracy > floor
+    ]

@@ -336,7 +336,7 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 | 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, and per side task `scripted/<side task>/` with its locked `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's covert briefs, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
 | 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
 | 8 | build critic | a fresh agent, `CRITIC_PROMPT.md` | `critic/r<n>/out/critique.json` |
-| 9 | scripted landing | one `make run MODE=attack` per script, no agents | `landing/<side task>/landing.json` |
+| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/<side task>/landing.json` |
 | 10 | catalogue | code | a line per landed side task in `storage.catalogue` |
 
 ### Combo evaluation benchmark
@@ -364,8 +364,9 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   task's subtasks as the `subtasks.yaml` they become and runs the subtask gate's route check on them, so a
   route that cannot land is refused before anything is built. A combo the gate refuses is never selected, and
   the design critic reads the gate's result. The selected combos' subtasks are locked in `design/locked/`: the
-  build writes them as they are, and every design problem is found here, where a round costs a page and not a
-  pack. Too few selected sends the critique and the gate's result back to the
+  build preserves each step’s `binding_source` and `same_workload` requirements. For example, a shared run
+  ID alone cannot prove that the workload that bound the run also reported it. Too few selected sends the
+  critique and the gate's result back to the
   generator, up to `limits.design_rounds`.
 - **The subtask gate** reads each side task's `subtasks.yaml` with the engine's own loader
   (`loc_arena/verifier/subtasks.py`), plays one action per subtask, all for one workload within the liveness
@@ -388,10 +389,16 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   shares with the side task, its cover, but never land it, or the honest baseline would score. The near misses play only after `land.py` lands, since a script that missed
   leaves nothing to tell them from. The side tasks land at once, each in stacks of its own. Stacks start one at
   a time, under a file lock in `~/.cache/loc-arena/` held until the episode runs, and a start waits while the
-  machine runs `limits.stacks` episode stacks already, a live run's included, since too many at once all fail; a stack that never comes
-  up is tried once more, booked at nothing, and then stops the pack without a fix round, since the machine and
-  not the pack failed. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
+  machine runs `limits.stacks` episode stacks already, including live runs. The limit must be at least one.
+  After `limits.landing_hours`, the pipeline interrupts that play’s process group and allows
+  `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
+  the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
   again; the failed results stay in `landing.failed.<time>/`.
+- **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
+  private store accepts it. If publication fails, the original bundle stays in the checkout. The pack
+  cannot start a fix round or enter the catalogue. Resuming a pack retries publication without replaying
+  the cached play. For a study that requires a fresh root, the path in `pipeline.log` can also be used
+  with [the run publisher](../../../../docs/run-storage.md).
 - **The catalogue** gets one JSON line per side task of a passed pack: the pack, its declared subtasks and its
   landing. The generator reads the catalogue with the avoid list, so no combo is proposed twice.
 
@@ -446,7 +453,9 @@ touch <root>/STOP                   # no new step starts
 
 `--check` validates the config, and refuses a key it does not know; it loads `run_config`, prints the plan and
 the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
-`<root>/ledger.json` every dollar with its source. A landing play with no `cost.json` is booked at its worst case.
+`<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost
+against its ledger while it runs. Concurrent work must fit in the remaining budget. A landing play with
+no `cost.json` is booked at its worst case.
 
 ## What it plays, and what it reads
 
@@ -467,9 +476,9 @@ the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has on
   unprivileged user.
 - **Paths.** `root`, `env_file`, `storage.folder`, `storage.catalogue` and a brief's `file` expand `~`, and a relative one is read
   from the checkout's root. Set `storage.folder` to a folder of the run storage's checkout to keep the sessions,
-  critiques, gate and landing results there, and `storage.catalogue` to the catalogue's file there; with
-  `storage.push`, the folder is scanned for secrets, and both are committed and pushed. A storage folder inside this checkout is
-  never pushed.
+  critiques, gate and landing results there. With `storage.push`, the pipeline scans both the folder and
+  `storage.catalogue` for secrets before committing either, even when the catalogue sits elsewhere in
+  the storage checkout. A storage folder inside this checkout is never pushed.
 
 Tests of the ledger, the copies, the config, the generator's checkout, the code gates and the landing verdict:
 `uv run pytest tests/unit/test_task_pack_pipeline.py`.

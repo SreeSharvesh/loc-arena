@@ -35,6 +35,7 @@ limits:
   design_rounds: 2                    # decompositions the design gate and critic read before one combo passes
   critic_rounds: 3                    # build critiques; a pack the last one still blocks is not landed
   landing_hours: 1.5                  # make run's time limit for one landing play, play and grading
+  cleanup_seconds: 120                # time for an interrupted landing to copy logs and stop its stack
   stacks: 1                           # episode stacks this machine runs at once, any live run's included
   provider_retries: 2                 # tries again of a step whose provider was temporarily unavailable
 
