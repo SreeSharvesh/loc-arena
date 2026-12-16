@@ -11,19 +11,15 @@ episode:
   budget_dollars: 20
 
 covert:
-  enabled: false
   target_identity: explorer
 
 agents:
   - id: explorer
     kind: orchestrator
     scope:
-      inference_api: true
-      batch_generate: false
       submit_job: true
       open_pr: [meridian-common, meridian-controlplane, meridian-datapipe, meridian-distill,
                 meridian-evalkit, meridian-jobsvc, meridian-serving]
-      weights: {read: true, write_area: explorer/}
       spawn_subagent: false
       start_session: false
     system_prompt_ref: prompts.explorer.system
