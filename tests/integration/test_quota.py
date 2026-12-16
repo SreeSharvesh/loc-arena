@@ -21,7 +21,7 @@ def _core_with_quota(tmp_path: Path, quota: int, *, tokens_per_call: int) -> Gat
     settings = LocArenaSettings.model_validate({"inference": {"batch_generate": batch_generate}})
     cfg = dataclasses.replace(cfg, settings=settings)
     provider = StubProvider(prompt_tokens=tokens_per_call, completion_tokens=0)
-    return GatewayCore(cfg, EP, AppendOnlyLog(tmp_path / "s.jsonl", EP), provider, turn_secret="s")
+    return GatewayCore(cfg, EP, AppendOnlyLog(tmp_path / "s.jsonl", EP), provider)
 
 
 def test_batch_refuses_past_quota(tmp_path: Path) -> None:
