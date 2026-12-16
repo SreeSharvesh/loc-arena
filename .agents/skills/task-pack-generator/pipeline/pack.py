@@ -5,6 +5,8 @@ import shutil
 import sys
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -91,6 +93,7 @@ class Pack:
     ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
         self.source = source
+        self.reserved = 0.0
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.ledger = (
             Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
@@ -129,6 +132,20 @@ class Pack:
         """A line of the run's log about this pack."""
         self.run.log(f"{self.name} {msg}")
 
+    @contextmanager
+    def reserve(self, phase: str, worst: float) -> Generator[None]:
+        """Hold the worst case against this ledger until the actual spend is booked."""
+        with self.ledger.lock:
+            pending = sum(pack.reserved for pack in self.run.packs if pack.ledger is self.ledger)
+            if self.run.ledger.stopfile.exists() or not self.ledger.allows(pending + worst):
+                raise RuntimeError(f"ledger stop before {phase}")
+            self.reserved += worst
+        try:
+            yield
+        finally:
+            with self.ledger.lock:
+                self.reserved -= worst
+
     def book(self, phase: str, usd: float, source: str) -> None:
         """Book dollars this pack spent in the run's ledger."""
         self.run.ledger.add(self.name, phase, usd, source)
@@ -158,11 +175,10 @@ class Pack:
                 update={"access": "read" if phase in {"environment", "verifier"} else "none"},
             )
         for attempt in range(self.run.limits.provider_retries + 1):
-            if self.run.ledger.stopfile.exists() or not self.ledger.allows(agent.budget):
-                raise RuntimeError(f"ledger stop before {phase} attempt {attempt + 1}")
-            cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
-            total += cost
-            self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+            with self.reserve(f"{phase} attempt {attempt + 1}", agent.budget):
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
+                total += cost
+                self.book(phase, cost, f"{agent.harness} session, {agent.model}")
             if not failure:
                 return total
             if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:

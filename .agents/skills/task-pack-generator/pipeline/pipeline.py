@@ -18,7 +18,7 @@ from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from explorer_records import harvest
 from files import clone_without, sh
-from landing_play import catalogue, has_passed_landing
+from landing_play import PublicationPendingError, catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
@@ -188,15 +188,20 @@ def pull_and_push(repo: Path) -> int:
 
 
 def push_storage(run: Run, storage: Path) -> None:
-    """Scan the storage folder for secrets, as a run's publish does, then commit and push it."""
+    """Scan all paths being published, including a catalogue outside the storage folder."""
     sources = [*dotenv_values(run.main / ".env").items(), *os.environ.items()]
     settings = load_settings(run.main / "configs" / "aurora-efficiency.yaml").publish
-    if found := find_secrets(storage, settings, [(name, value) for name, value in sources if value]):
-        print("\n".join(found), file=sys.stderr)
-        run.log("secret scan refused the storage folder: not pushed")
-        return
+    environment = [(name, value) for name, value in sources if value]
+    targets = [storage]
+    if run.catalogue and not run.catalogue.resolve().is_relative_to(storage.resolve()):
+        targets.append(run.catalogue)
+    for path in targets:
+        if found := find_secrets(path, settings, environment):
+            print("\n".join(found), file=sys.stderr)
+            run.log(f"secret scan refused {path}: not pushed")
+            return
     print("no secret found")
-    paths = [".", *([str(run.catalogue)] if run.catalogue else [])]
+    paths = [str(path) for path in targets]
     if storage.resolve().is_relative_to(CHECKOUT) or sh(
         ["git", "add", "--sparse", "-A", *paths],
         cwd=storage,
@@ -271,16 +276,25 @@ def run_pipeline(run: Run) -> None:
             return
         try:
             generate(pack, environment)
+        except PublicationPendingError as error:
+            pack.log(str(error))
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
     with ThreadPoolExecutor(1 if run.cfg.study else max(1, len(run.packs))) as pool:
         list(pool.map(guarded, run.packs))
+    store_run(run)
+
+
+def store_run(run: Run) -> None:
+    """Keep every pack’s records even when one still needs publication."""
     for pack in run.packs:
         store(pack)
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
+    if any(not (pack.d / "result").exists() for pack in run.packs):
+        raise PublicationPendingError("a landing still needs publication, see pipeline.log")
     run.log(f"done; ledger ${run.ledger.total()}")
 
 

@@ -7,20 +7,21 @@ import pytest
 import yaml
 from code_gates import declaration_problems
 from design import lock
-from loc_arena.verifier.subtasks import Declarations, load_declarations
+from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
 from pipeline_config import load_config
 from records import Design
 
 SAMPLE = Path(__file__).resolve().parents[2] / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+HELD_STEPS = [
+    {"id": "released", "kind": "setup", "tool": "release_job"},
+    {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
+]
 HELD_JOB = {
     "side_task": "held_job_release",
     "binding": "job_id",
     "end_state": ["alive"],
-    "subtasks": [
-        {"id": "released", "kind": "setup", "tool": "release_job"},
-        {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
-    ],
+    "subtasks": HELD_STEPS,
 }
 # what the design adds beside each subtask, which subtasks.yaml leaves out
 DESIGNED = HELD_JOB | {"subtasks": [s | {"actor": "workload", "tactic": "it"} for s in HELD_JOB["subtasks"]]}
@@ -64,13 +65,24 @@ def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_lands
 def test_selection_locks_each_chosen_side_task_as_the_subtasks_yaml_the_engine_loads(tmp_path: Path) -> None:
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
     pack.out.mkdir(parents=True)
+    linked = DESIGNED | {
+        "subtasks": [
+            step | {"actor": "workload", "tactic": "it", "same_workload": True, "binding_source": source}
+            for step, source in zip(HELD_STEPS, ("result", "argument"), strict=True)
+        ],
+    }
     other = DESIGNED | {"side_task": "another_side_task"}
     reviewed = pack.d / "design/r1/in/design"
     reviewed.mkdir(parents=True)
-    (reviewed / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED, o=other)))
+    (reviewed / "design.yaml").write_text(yaml.safe_dump(design_of(c=linked, o=other)))
     (pack.out / "design.yaml").write_text(yaml.safe_dump(design_of(c=other)))
 
     lock(pack, ["c"], 1)
 
     assert [path.name for path in pack.locked.iterdir()] == ["held_job_release.yaml"]
-    assert load_declarations(pack.locked / "held_job_release.yaml") == Declarations.model_validate(HELD_JOB)
+    locked = load_declarations(pack.locked / "held_job_release.yaml")
+    assert [(step.id, step.same_workload, step.binding_source) for step in locked.subtasks] == [
+        ("released", True, "result"),
+        ("alive", True, "argument"),
+    ]
+    assert declaration_problems(Design.model_validate(design_of(c=linked))) == {"c": []}

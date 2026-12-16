@@ -99,10 +99,10 @@ def read_label(bundle: Path, finished_at: float | None) -> Label:
     scores = _read_scores(bundle)
     config, run_id = scores.get("config_name"), str(scores.get("run_name", "")).rsplit("__", 1)[-1]
     if not isinstance(config, str):
-        raise PublishError(f"{bundle / 'scores.json'} names no config_name: the run predates it")
+        raise PublishError(f"{bundle / _scores_name(bundle)} names no config_name: the run predates it")
     for label in (config, run_id):
         if not LABEL.fullmatch(label):
-            raise PublishError(f"{label!r} in {bundle / 'scores.json'} is no config name or run id")
+            raise PublishError(f"{label!r} in {bundle / _scores_name(bundle)} is no config name or run id")
     return Label(datetime.fromtimestamp(finished_at, UTC).date().isoformat(), config, run_id)
 
 
@@ -157,7 +157,7 @@ def find_secrets(
     environment: Iterable[tuple[str, str]],
     left_out: tuple[str, ...] = (),
 ) -> list[str]:
-    """Each line of ``bundle`` that holds a real secret, as ``where:line: what``.
+    """Each line of a file or folder ``bundle`` that holds a real secret, as ``where:line: what``.
 
     Every file is read as text; a zip's members, and every object of a git store or a git bundle, are read
     too, as ``file!member``. ``environment`` holds the machine's variables, as name and value, from every
@@ -176,8 +176,9 @@ def find_secrets(
     long = {value for value in secrets if value and len(value) >= settings.environment_value_min_length}
     values = long | {json.dumps(value)[1:-1] for value in long}  # as a JSON record holds it too
     findings: list[str] = []
-    for path in sorted(bundle.rglob("*")):
-        name = path.relative_to(bundle).as_posix()
+    single = bundle.is_file()
+    for path in [bundle] if single else sorted(bundle.rglob("*")):
+        name = path.name if single else path.relative_to(bundle).as_posix()
         if _is_left_out(name, left_out):
             continue
         try:
