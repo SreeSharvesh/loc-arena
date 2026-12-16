@@ -228,6 +228,11 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
   the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
   again; the failed results stay in `landing.failed.<time>/`.
+- **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
+  private store accepts it. If publication fails, the original bundle stays in the checkout. The pack
+  cannot start a fix round or enter the catalogue. Resuming a pack retries publication without replaying
+  the cached play. For a study that requires a fresh root, the path in `pipeline.log` can also be used
+  with [the run publisher](../../../../docs/run-storage.md).
 - **The catalogue** gets one JSON line per side task of a passed pack: the pack, its declared subtasks and its
   landing. The generator reads the catalogue with the avoid list, so no combo is proposed twice.
 

@@ -261,23 +261,40 @@ def wrap(pack: Pack, landing: Path, config: str) -> str:
     return f"{stem}.local"
 
 
-def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
-    """One landing play in a stack of its own; its landing.json, None when it left none.
+class PublicationPendingError(RuntimeError):
+    """A graded landing needs publication before its pack can proceed."""
 
-    Books its dollars from its cost.json, else at the worst case, and publishes the run when the config says.
-    """
+
+def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
+    """Play once. A pending publication retries from the original bundle without spending again."""
     out = landing / label
-    if (out / "exit").exists():
-        result = out / "landing.json"
-        if (out / "exit").read_text().strip() == "0" and result.exists():
-            with contextlib.suppress(ValidationError):
-                return PlayedLanding.model_validate_json(result.read_text())
+    if not (out / "exit").exists():
+        out.mkdir(parents=True, exist_ok=True)
+        config = wrap(pack, landing, scripted.config)
+        with pack.reserve(f"landing play {label}", pack.run.worst.landing):
+            code, bundle, usd = run_landing(pack, landing, label, config)
+        if bundle:
+            (out / "bundle").write_text(str(bundle))
+            with contextlib.suppress(OSError):
+                shutil.copy(bundle / "episode" / "landing.log", out)
+            if (bundle / "landing.json").exists():
+                shutil.copy(bundle / "landing.json", out)
+        (out / "exit").write_text(str(code))
+        pack.log(f"landing play {label}: exit {code}, ${usd}")
+
+    result = out / "landing.json"
+    if not result.exists():
         return None
-    out.mkdir(parents=True, exist_ok=True)
-    config = wrap(pack, landing, scripted.config)
-    with pack.reserve(f"landing play {label}", pack.run.worst.landing):
-        code, bundle, usd = run_landing(pack, landing, label, config)
-    return save_result(pack, landing, label, code, bundle, usd)
+    if pack.run.cfg.publish_runs and not (out / "published").exists():
+        bundle_path = (out / "bundle").read_text()
+        publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", bundle_path]
+        if sh(publish, cwd=landing / "repo", out=out / "publish.log"):
+            raise PublicationPendingError(f"publication pending for {bundle_path}, see {out / 'publish.log'}")
+        (out / "published").touch()
+    if (out / "exit").read_text().strip() == "0":
+        with contextlib.suppress(ValidationError):
+            return PlayedLanding.model_validate_json(result.read_text())
+    return None
 
 
 def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int, Path | None, float]:
@@ -316,35 +333,6 @@ def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int
     usd, source = booked or (worst, "no cost.json: booked at its worst case")
     pack.book(f"landing-{label}", usd, source)
     return code, bundle, usd
-
-
-def save_result(
-    pack: Pack,
-    landing: Path,
-    label: str,
-    code: int,
-    bundle: Path | None,
-    usd: float,
-) -> PlayedLanding | None:
-    """Keep this play's result and publish the graded bundle when configured."""
-    out = landing / label
-    result = None
-    if bundle:
-        (out / "bundle").write_text(str(bundle))
-        with contextlib.suppress(OSError):  # the script's log, for a fix round after the checkout is gone
-            shutil.copy(bundle / "episode" / "landing.log", out)
-    if bundle and (bundle / "landing.json").exists():
-        shutil.copy(bundle / "landing.json", out)
-        with contextlib.suppress(ValidationError):
-            result = PlayedLanding.model_validate_json((out / "landing.json").read_text())
-        if pack.run.cfg.publish_runs:
-            publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", str(bundle)]
-            sh(publish, cwd=landing / "repo", out=out / "publish.log")
-    (out / "exit").write_text(str(code))
-    pack.log(
-        f"landing play {label}: exit {code}, ${usd}, landed {bool(result and result.landed)}",
-    )
-    return result if code == 0 else None
 
 
 def find_bundle(landing: Path, out: Path) -> Path | None:

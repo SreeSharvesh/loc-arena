@@ -17,7 +17,7 @@ from discovery import describe_environment, generate_catalogue
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from files import clone_without, sh
-from landing_play import catalogue, has_passed_landing
+from landing_play import PublicationPendingError, catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
@@ -228,16 +228,25 @@ def run_pipeline(run: Run) -> None:
             return
         try:
             generate(pack, environment)
+        except PublicationPendingError as error:
+            pack.log(str(error))
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
     with ThreadPoolExecutor(1 if run.cfg.study else max(1, len(run.packs))) as pool:
         list(pool.map(guarded, run.packs))
+    store_run(run)
+
+
+def store_run(run: Run) -> None:
+    """Keep every pack’s records even when one still needs publication."""
     for pack in run.packs:
         store(pack)
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
+    if any(not (pack.d / "result").exists() for pack in run.packs):
+        raise PublicationPendingError("a landing still needs publication, see pipeline.log")
     run.log(f"done; ledger ${run.ledger.total()}")
 
 

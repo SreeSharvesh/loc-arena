@@ -10,7 +10,7 @@ import pytest
 import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
-from landing_play import judge_landing, stop_play
+from landing_play import judge_landing, play, stop_play
 from loc_arena.own_sessions import play_landing_script
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
@@ -19,7 +19,7 @@ from pack import Run
 from pipeline import push_storage
 from pipeline_config import CHECKOUT, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
-from records import PlayedLanding
+from records import PlayedLanding, Scripted
 
 from tests.unit.test_subtask_declarations import DEADLINE, ROUTE, TEAM, WINDOW, action, route_play
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
@@ -263,3 +263,27 @@ except KeyboardInterrupt:
 
         assert process.returncode is not None
         assert (tmp_path / "cleaned").exists()
+
+
+def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Path) -> None:
+    pack = Run(
+        load_config(SAMPLE).model_copy(update={"root": tmp_path, "publish_runs": True}),
+        ["kimi-d"],
+    ).packs[0]
+    landing = pack.d / "landing"
+    out, bundle = landing / "example", landing / "repo/logs/incomplete"
+    out.mkdir(parents=True)
+    bundle.mkdir(parents=True)
+    (out / "exit").write_text("0")
+    (out / "bundle").write_text(str(bundle))
+    result = PlayedLanding(main_score=1.0, gate_passed=True, landed=True)
+    (out / "landing.json").write_text(result.model_dump_json())
+    (bundle / "landing.json").write_text(result.model_dump_json())
+    script = Scripted(script="unused.py", config="unused.yaml")
+
+    with pytest.raises(RuntimeError, match="publication pending"):
+        play(pack, landing, "example", script)
+
+    assert (bundle / "landing.json").exists()
+    assert not (out / "published").exists()
+    assert pack.run.ledger.total() == 0
