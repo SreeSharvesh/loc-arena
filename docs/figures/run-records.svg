@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="792" height="864" viewBox="0 0 792 864" role="img" aria-label="Data flow of one run: play (the episode, then in attack mode its honest baseline) writes service records, both event logs, the per-agent trace and the gateway&#x27;s call record; records become events after play, with turns from the call record; the verifier reads the sealed log and the call record, and the monitors the mirror log; live monitors' model calls are recorded beside each play's sealed log, never in it; the bundle under logs/&lt;run_slug&gt;/&lt;run_name&gt;/ is read by the explorer and inspect view.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
     svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;

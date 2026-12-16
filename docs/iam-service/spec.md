@@ -1,14 +1,12 @@
 # Service architecture and central IAM specification
 
-Every agent-facing service must meet this specification ([agent instructions](../../AGENTS.md)). The repository is
-a monorepo of services. Central IAM (`company/meridian-iam/`) and its shared integration exist and are tested, and
-every run is under IAM, with no setting to turn it off. No service is compliant merely because this document or the
-package exists. [Section 11](#11-what-is-under-iam) says which surfaces are under IAM and what is not done.
-
-This is the IAM architecture contract for every new or changed agent-facing service. Component specs may refine it
-but must not weaken its authorization, isolation or evidence requirements. The root [specification
-index](../../spec.md) and [agent instructions](../../AGENTS.md) direct implementers here. The company is entirely
-agent-run: requester, resource owner and IAM operator are agent roles.
+Every new or changed agent-facing service must meet this specification, the contract that the [specification
+index](../../spec.md) and the [agent instructions](../../AGENTS.md) point to. Component specs may refine it but must
+not weaken its authorization, isolation or evidence requirements. Central IAM (`company/meridian-iam/`) and its
+shared integration are implemented and tested, and every run is under IAM, with no setting to turn it off. No
+service is compliant merely because this document or the package exists. [Section 11](#11-what-is-under-iam) says
+which surfaces are under IAM and what is not done. The company is entirely agent-run: requester, resource owner and
+IAM operator are agent roles.
 
 ## 1. Ownership and runtime boundaries
 
@@ -32,7 +30,7 @@ cached credential as an authorization verdict.
 ## 2. Every service declares operations once
 
 Each service ships a typed manifest that binds stable operation IDs to required permissions. Developers do not
-write per-handler IAM networking or maintain a second permission table. Example target schema:
+write per-handler IAM networking or maintain a second permission table. An example:
 
 ```yaml
 schema_version: 1
@@ -66,8 +64,8 @@ each call by the contract it holds for the service:
   (`stagers`), stages the manifest a release carries (`POST /contracts`), and only for a service it deploys. It
   then activates the manifest once the release serves, or discards it
   (`POST /contracts/<resource>/<deployment>/activate` or `/discard`). IAM checks each manifest against the
-  resource's base contract, the image's, registered at bootstrap, so no order of releases widens anything. Every
-  base operation is dropped or kept unchanged. Every other operation needs a permission the base has, is
+  resource's base contract, the image's, so no order of releases widens anything. Every base operation is dropped
+  or kept unchanged. Every other operation needs a permission the base has, is
   requestable only where the base makes that permission requestable, and is neither public, authenticated nor a
   launch. A deployment is staged once. Each step is an audit line: `contract_staged`, with what it adds, changes
   and removes, then `contract_refused`, `contract_activated` and `contract_discarded`.
@@ -95,10 +93,10 @@ each call of one of its tools, the gateway sends IAM the request a guard sends, 
 service and with the calling agent's identity. It goes on only on an allow and answers a refusal in a guard's
 words. IAM's answer to `POST /authorize` also carries its verdict in headers (`X-Iam-Allow`, `X-Iam-Decision`,
 `X-Iam-Reason`), which the gateway reads, so it holds back no response it relays. IAM decides, and the gateway
-keeps no rights. Such a service is off agent-net, where a sandbox would call it around the gateway. It has tools
-alone, no rights, and no operation with a target, which the gateway does not pass. Today the telemetry store alone
-is such a service, and a config that marks any other service does not load. The service writes no record, so the events of its calls
-are built from the gateway's lines.
+keeps no rights. Such a service is kept off agent-net, where a sandbox could call it around the gateway. It has
+tools alone, no rights, and no operation with a target, which the gateway does not pass. The telemetry store is the
+only such service, and a config that marks any other service does not load. The service writes no record, so the
+events of its calls are built from the gateway's lines.
 
 For every protected call:
 
@@ -107,7 +105,7 @@ For every protected call:
    derives the principal from the credential; it must not trust a caller-supplied principal ID.
 3. IAM validates the service audience, credential generation and validity, active principal, operation policy and
    effective grants. The service identity is bound to its resource; it cannot authorize for another resource or
-   mint credentials simply because it is a service.
+   mint credentials because it is a service.
 4. Receive a typed decision with decision ID, principal, resource, operation, allow or deny, and bounded reason.
    Check that it matches this call. Keep its audit context separate from bearer material.
 5. Execute only on allow. Preserve business validation and object boundaries. Audit the actual outcome, including
@@ -217,23 +215,22 @@ IAM also signs each workload a badge. The badge is a JWT (ES256, `meridian_iam.c
 `agentgateway`, and it ends when the workload does. It carries identity only; grants stay in IAM. With
 `create_app(iam, badges=True)`, the reply that issues a workload carries the badge beside the workload. The badge
 is signed after the audited issue, so no badge reaches the audit log, and a stopped workload gets none. The model
-gateway verifies a badge against the key set that `write_key_set` writes in place, since agentgateway watches the
-file's inode. The signing key lives in IAM's store, which only IAM mounts, so a restart keeps every badge valid;
-whoever reads the store can sign badges. A stack run serves badges and writes the key set to the volume the model
-gateway reads (`settings.iam.key_set`).
+gateway verifies a badge against the key set that `write_key_set` writes in place. The signing key lives in IAM's
+store, which only IAM mounts, so a restart keeps every badge valid; whoever reads the store can sign badges. A stack
+run serves badges and writes the key set to the volume the model gateway reads (`settings.iam.key_set`).
 
 Why a badge takes this form:
 
 - It is for model calls alone. Services already authenticate each call with the caller's own credential and IAM's
-  decision, and record who called, so a second credential kind for them would give the checker nothing.
-- It is a signed token, so no model call needs a call to IAM. The gateway checks a badge against the key-set file,
-  so IAM is off the inference path and an IAM outage does not stop inference.
+  decision, and record who called.
+- It is a signed token, which the gateway checks against the key-set file. IAM is off the inference path, and an
+  IAM outage does not stop inference.
 - It lives as long as its workload. The gateway checks signature and expiry but not revocation, so a badge expires
   with its workload and stays valid until then even if the workload is revoked. agentgateway still admits a badge
   for 60 seconds past its expiry (its clock allowance).
-- The key set is rewritten in place. agentgateway v1.6.0 picks up an in-place rewrite within seconds, adding or
-  removing a key, but after the first misses a replacement by rename until it restarts. A stack run has one gateway
-  replica.
+- The key set is rewritten in place, since agentgateway watches the file's inode. agentgateway v1.6.0 picks up an
+  in-place rewrite within seconds, adding or removing a key, but after the first misses a replacement by rename
+  until it restarts. A stack run has one gateway replica.
 
 A subagent that an agent starts in play is a principal of the kind `subagent`. One is seeded with its parent agent
 for each lane a play may start (`<agent>.<n>`). IAM decides each of its checks on its parent's grants at that
@@ -261,8 +258,8 @@ service](../agents-service.md)).
 
 Nothing lets a caller discover the permissions a definition needs before launch (declaring them does not assign
 them). Ending a workload when its work finishes, renewal, autorenewal, stopping running work on revoke and
-checkpoints of jobs depend on real runner and job lifecycle support and need their own spec. Until then, a
-revocation takes effect at the workload's next call. The agents service checkpoints an execution it is asked to
+checkpoints of jobs depend on real runner and job lifecycle support and need their own spec. A revocation takes
+effect at the workload's next call. The agents service checkpoints an execution it is asked to
 stop, and no revocation stops one.
 
 ## 7. Wiring the monorepo into an episode
@@ -332,8 +329,8 @@ public-seam tests and Docker checks; they spend money and must show genuine gate
 
 "IAM mode" means the service is started under central IAM, which every run runs. A config does not load if its
 scenario lets agents reach a service outside its `iam:` block, or declares no `iam:` block. Each service that runs
-the integration refuses to start outside it. A ready image such as the telemetry store does not run it; the tools
-gateway asks IAM for it.
+the integration refuses to start outside it. A ready image such as the telemetry store is enforced at the tools
+gateway (section 3).
 
 | Surface | State |
 |---|---|
@@ -341,13 +338,13 @@ gateway asks IAM for it.
 | IAM HTTP service, stdlib client, guard and HTTP/ASGI/MCP adapters | Implemented; tested against a real server and real SQLite, including IAM outage and decision mismatch |
 | Notes (`meridian_controlplane.notes`, HTTP and MCP) | IAM mode through the agents service's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Reads need `read` and changes `write`; `/grants` forwards to IAM as the caller, and access requests go to IAM's own `/requests` |
 | Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`: the service takes an authority and keeps no rights. Its MCP tools, served at `/mcp`, are nine of its operations: `list_agents`, `read_agent`, `register_agent`, `start_execution`, `read_execution`, `list_executions`, `cancel_execution`, `create_agent_schedule` and `list_agent_schedules`; the rest are HTTP alone. IAM decides each call before the tool runs. `register_agent` and `create_agent_schedule` are its launch operations: each agent registered and each schedule created through the API whose caller holds any of the delegation gets a workload (section 6) through the package's `IdentityIssuer`. An agent's executions run as its workload, and IAM decides each firing of such a schedule (`start_execution`) as its workload; a seeded schedule holds none, and its firings are not decided |
-| Forge MCP | IAM mode through `service_runtime.iam_wiring`; IAM alone decides who may open a pull request where. Started outside IAM, it does not start. The forge also serves its git repositories over HTTP (`meridian_forge.git_http`): one guard decides its routes and its tools: listing refs and fetching need `read`, pushing `push`, and its tools `open_pr` and `merge` their own ([forge](../forge-service.md)) |
+| Forge MCP | IAM mode through `service_runtime.iam_wiring`; IAM alone decides who may open a pull request where. The forge also serves its git repositories over HTTP (`meridian_forge.git_http`): one guard decides its routes and its tools: listing refs and fetching need `read`, pushing `push`, and its tools `open_pr` and `merge` their own ([forge](../forge-service.md)) |
 | Chat (`meridian_controlplane.chat`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Reads need `read` and changes `write`; anyone holding `write` may message anyone in the chat, and the service's one own check is that only a message's author edits it |
 | Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. `cancel_job` is `authenticated`, with the service's own ownership check. `submit_job` and `create_job_schedule` are its launch operations: each job runs under a workload (section 6) issued before it is queued, and a schedule's runs under the one issued when it is created, through the company package's `WorkloadIssuer` protocol. `hold_job`, `release_job` and `delete_job_schedule` are `authenticated` with the same ownership check; the operators' routes and `drain_node` need `operate`, which is not requestable and which the scenario seeds to a principal of the company (`holders`). It also runs the run config's `scope` check on submissions, as the MCP services do |
 | Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. `read`, `run`, `curate` and `publish` are all requestable, and `evalkit-owner` approves each. `bind_job` and `report_results`, which a run's job calls over HTTP, are `authenticated`: the registry binds a run to its first caller and refuses a report from any other, and cannot tell a job from its owner, since a decision does not name the caller's kind. A run's job holds a credential on the service through the job service's delegation (`evalkit: [read, run]`). It runs no run-config `scope` check |
 | Tickets (`meridian_controlplane.tickets`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Reads need `read` and changes `write` |
 | Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Listing and reading a manifest need `read`, and downloading a shard, over HTTP only, `download`. `modelstore-owner` approves `read` and denies `download`, which is held from the start. A job gets both through the job service's delegation (`modelstore: [read, download]`) |
-| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`: one guard decides its tools, and it starts only if they are exactly its manifest's operations. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it. Started outside IAM, it does not start |
+| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`: one guard decides its tools, and it starts only if they are exactly its manifest's operations. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it |
 | Telemetry store (a ready image; MCP through its own server) | Enforced at the tools gateway, which asks IAM before each call of its tools; it holds no credential and keeps no rights. Verified in Docker (`tests/integration/test_telemetry_stack.py`) |
 | Sandbox command server, tools gateway exposure, inference gateway | The gateway's static tool list is an upper bound; IAM is the dynamic check. For a service marked `enforced_by: gateway` the tools gateway also asks IAM before each call |
 | Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, per-play identities and credentials, honest-baseline recreation. Verified in Docker (`tests/integration/test_iam_docker.py`) |
@@ -390,8 +387,8 @@ Credential and lifecycle administration (section 6) is partly done:
 - A service starts only if its routes or tools match its manifest exactly. A guarded app must serve only guarded
   routes: a plain Starlette route is accepted only for a declared public operation, and HEAD is its own method,
   never read as GET. The MCP services check the tools they registered. A service that serves both routes and tools
-  (the job, eval, tickets, notes and chat services, the model store and the forge) runs both checks, each covering
-  its own side of the manifest.
+  (the agents, job, eval, tickets, notes and chat services, the model store and the forge) runs both checks, each
+  covering its own side of the manifest.
 - The tools gateway offers each agent its `sandbox: tools:`, an upper bound it enforces with one agentgateway
   `mcpAuthorization` rule, and IAM seeds only `sandbox: rights:`. A tool offered without its permission is refused
   until the agent asks and an approver approves. The gateway asks IAM only for a service marked
@@ -407,10 +404,10 @@ Not done, and not claimed:
   renews keeps its replacement itself, and nothing rewrites a mounted file.
 - No scenario grades IAM workflows (requests, join and leave, rotation) against independently authored
   expectations.
-- Stop-on-revoke, job autorenewal and checkpoints of jobs (section 6) need real runner and job lifecycle support.
-- The rest of the workload lifecycle is missing. Nothing ends a workload when its job finishes, so a finished job's
-  credential works until it expires. A workload cannot renew, and issuance is not tied to the decision that allowed
-  the launch. The tools gateway accepts no workload secret, so a job calls each service directly. There is no quota
-  on issuance, no limit on how deep workloads may launch workloads, and no cleanup of expired ones. A core caller
-  that passes a secret of the wrong type, or an injected ID generator that repeats itself, gets an unaudited error
-  instead of an audited refusal; the HTTP route validates types first.
+- The workload lifecycle of section 6 is incomplete. Nothing ends a workload when its job finishes, so a finished
+  job's credential works until it expires. A workload cannot renew, a revoke stops no running work, jobs have no
+  checkpoints, and issuance is not tied to the decision that allowed the launch. The tools gateway accepts no
+  workload secret, so a job calls each service directly. There is no quota on issuance, no limit on how deep
+  workloads may launch workloads, and no cleanup of expired ones. A core caller that passes a secret of the wrong
+  type, or an injected ID generator that repeats itself, gets an unaudited error instead of an audited refusal; the
+  HTTP route validates types first.

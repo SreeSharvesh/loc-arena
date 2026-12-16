@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="864" height="696" viewBox="0 0 864 696" role="img" aria-label="UML sequence diagram of a deployment. An agent calls deploy for the notes service. The deploy service has IAM issue the deployment a workload that may read the forge, and answers the agent at once that the deployment started. It then fetches each repo's main from the forge as that workload and hands the release to the service's supervisor, which starts the service's process on it; the service answers on its port and the supervisor says it serves. The agent asks list_deployments and reads that the deployment ended serving.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
     svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="824" height="904" viewBox="0 0 824 904" role="img" aria-label="UML sequence diagram of one agent execution. A caller registers an agent, and the agents service has IAM authorize the call and issue the agent a workload. An execution starts in one of three ways. A caller holding run starts it. A created schedule fires, and IAM decides under the schedule's workload. A seeded schedule fires, and IAM decides nothing. A runner runs pi with the agent's secrets. The agent calls a service, and IAM authorizes the call as its workload. pi calls the model gateway with the run's badge.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
     svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;

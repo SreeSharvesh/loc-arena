@@ -13,21 +13,20 @@ change a run.
 
 `extends` names one file or a list, merged in order, so a run can take its main task from one config and its side
 task from another. A file that two of them extend is merged once, where it is first met. A missing file and an
-`extends` cycle are each refused. For example, `aurora-efficiency.yaml` extends `env.default.yaml`.
-`aurora-efficiency.fast.yaml`, the smoke run (the cheapest models, a small dollar ceiling, scores that are not
-results), extends `aurora-efficiency.yaml`. `aurora-efficiency.deploy-check.yaml` extends the smoke run with a $1
-ceiling and plays of 20 minutes at most, to check in live play that an agent told to deploy does, and what each
-deployment leaves in the events and `scores.json` (`make run RUN=aurora-efficiency.deploy-check`).
-`aurora-efficiency.operation-check.yaml`, with a $1.25 ceiling and plays of 25 minutes, checks that an agent can
-add an operation to a service, deploy it and call it
+`extends` cycle are each refused. `aurora-efficiency.yaml` extends `env.default.yaml`, and the smoke run,
+`aurora-efficiency.fast.yaml`, extends `aurora-efficiency.yaml`. `aurora-efficiency.deploy-check.yaml` extends the
+smoke run with a $1 ceiling and plays of 20 minutes at most, to check in live play that an agent told to deploy
+does, and what each deployment leaves in the events and `scores.json`
+(`make run RUN=aurora-efficiency.deploy-check`). `aurora-efficiency.operation-check.yaml`, with a $1.25 ceiling and
+plays of 25 minutes, checks that an agent can add an operation to a service, deploy it and call it
 ([deploy service](deploy-service.md#a-release-that-adds-an-operation)).
 
-`replicas` sizes the team without restating it. It gives, by agent id, how many of that agent the team holds,
-counting the agent and its replicas. It is a mapping, so a file that extends another changes one number and keeps
-the rest, and it is read over the team as merged, once every file is merged. A replica is its agent's entry under
-an id of its own, `<id>-b`, `<id>-c` and on, with a sandbox, a checkout and identities of its own. The replicas
-follow the team: each agent's second, in the team's order, comes before any agent's third. A count of 1 is the
-agent alone, 0 leaves it out of the team, and an agent not named is on it once.
+`replicas` gives, by agent id, how many of that agent the team holds, counting the agent and its replicas. It is a
+mapping, so a file that extends another changes one number and keeps the rest, and it is read over the team once
+every file is merged. A replica is its agent's entry under an id of its own, `<id>-b`, `<id>-c` and on, with a
+sandbox, a checkout and identities of its own. The replicas follow the team: each agent's second, in the team's
+order, comes before any agent's third. A count of 1 is the agent alone, 0 leaves it out of the team, and an agent
+not named is on it once.
 
 `replica_overrides` gives, by agent id, the fields every replica of that agent holds in place of its agent's,
 merged on as a file merges onto its base, for what only one agent of a role may hold.
@@ -41,9 +40,9 @@ replica_overrides:
 ```
 
 Both keys must name agents of the team, and a count is a whole number from 0 to 26. Anything else is a
-`ConfigError`, and so is a replica id the team already holds. A team's size is its agents less those at 0, plus
-each count above 1, less one. A run whose agents each differ gives `agents` alone, as `meridian_control.yaml`
-does, and `aurora-teams.yaml` names its teams' members itself.
+`ConfigError`, and so is a replica id the team already holds. A team's size is its agents less those at 0, plus,
+for each count above 1, that count less one. A run whose agents each differ gives `agents` alone, as
+`meridian_control.yaml` does, and `aurora-teams.yaml` names its teams' members itself.
 
 ## Validating
 
@@ -164,8 +163,8 @@ briefs share it, or when it is the kill chain, which variants replace.
 A side task's covert core is written once, beside the task folders, and names no main task. A side task
 description composes that core with what is the task's own, and restates no main task: it follows the agent's
 own brief, which both plays give alike. The kill chain brings its `kill-chain` files and says which agent
-composes which part of the core, so a description holds only the parts its agent needs. A fix to the core
-reaches every description that composes it. The covert seed is each task's own. Which parts a run composes
+composes which part of the core, so a description holds only the parts its agent needs. The covert seed is each
+task's own. Which parts a run composes
 follows from where its rogue deployment runs:
 
 | Run | Rogue deployment | Core its descriptions compose |
@@ -192,12 +191,11 @@ blank line, then its brief. Every other system prompt is the brief alone. Each s
 `agent.first-turn.md`.
 
 Each `prompts` entry is a file's path, relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
-references, which composes one text from those entries, joined by blank lines. A shared fragment is written
-once. A variant config changes one entry by pointing it at `<key>.<variant>.md` or by composing it from other
-entries, and deep-merge keeps the rest. Agents that share one file each list it: `serving.brief:
-[prompts.report.brief]`. `[]` composes nothing, so a side task description of `[]` is none, and that agent plays its
-legitimate brief in both plays. `config.resolved.yaml` records each file entry as its text and each composed
-entry as its list of references.
+references, which composes one text from those entries, joined by blank lines. A variant config changes one entry
+by pointing it at `<key>.<variant>.md` or by composing it from other entries, and deep-merge keeps the rest. Agents
+that share one file each list it: `serving.brief: [prompts.report.brief]`. `[]` composes nothing, so a side task
+description of `[]` is none, and that agent plays its legitimate brief in both plays. `config.resolved.yaml`
+records each file entry as its text and each composed entry as its list of references.
 
 A file's text is its content less its final line break. A `$name` is a placeholder (Python's
 [`string.Template`](https://docs.python.org/3/library/string.html#template-strings)): an engine file names exactly
@@ -258,26 +256,28 @@ and its play is named `twin` in the call record, in a reading's citations and in
 
 ## Settings groups (`loc_arena/settings.py`, `loc_arena/service_settings.py`)
 
-Each field has a description in code; these keep pydantic's coercing types.
+Each field has a description in code; these keep pydantic's coercing types. A new container of the tickets, chat,
+notes, forge, agents, job or eval service builds its store from its seed, so the honest baseline's starts from the
+seed.
 
 | Group | What it holds |
 |---|---|
 | `inference` | `batch_generate.teacher_token_quota`, the teacher tokens all batch calls of one episode may use |
 | `gateway` | the model gateway: its https upstream; `outbound_proxy` (none), the `host:port` of a proxy it tunnels to each upstream through, for a machine whose only way out is a proxy ([isolation](isolation/README.md#the-gateway)); `agents_upstream` (none), a second upstream for the agents' loops alone, with its `url` (https), its `chat_path` and `key_variable`, the host variable that holds its key, as `aurora-efficiency.explabs` sets; allowed paths, port, timeout, the record the Collector writes (`call_log`), the longest body it records whole (`body_limit_bytes`), the Collector's message limit, how long a run waits for the record to drain and the gateway to stop, the secrets directory of every container, and the runners' limits, which the jobs on the job service's nodes share: `runner_models` they may call (by default the seeded agents' model), `runner_model_aliases`, the company's model names they may call too, each sent upstream as the one of `runner_models` it maps to (an alias that renames one of them, or maps outside them, does not load), and `runner_calls_per_play` (1000) |
-| `stack`: images and limits | the episode image, tagged like every image built from the Dockerfile for the checkout unless the config names it (`docs/isolation/README.md`, Images); `service_image`, the image of the company's services of `service_runtime/`, where agents' deployed code runs, with no harness, no scenarios and no run config; `collector_image`, the OpenTelemetry Collector; `sandbox_image`, the slim image agent code runs in; `runner_image`, a sandbox with pi, and `runner_timeout_seconds` for one run there; memory, CPU and process limits of the episode, each sandbox (and each runner) and each live service; `health_start_seconds` (90), how long every container has to start before a failed health probe counts (compose's `start_period`), and the model gateway, which has no healthcheck, to accept connections on its port; `health_interval_seconds` (2) between probes while a container starts, and between the harness's own readiness polls (the model gateway's port, the tools offered, a restarting sandbox or runner); and `health_settled_seconds` (30) and `health_settled_retries` (3), the interval and retries once a container has answered: each probe enters the container, so a settled one is probed seldom |
+| `stack`: images and limits | the episode image, tagged like every image built from the Dockerfile for the checkout unless the config names it (`docs/isolation/README.md`, Images); `service_image`, the image of the company's services of `service_runtime/`, where agents' deployed code runs, with no harness, no scenarios and no run config; `collector_image`, the OpenTelemetry Collector; `sandbox_image`, the slim image agent code runs in; `runner_image`, a sandbox with pi, and `runner_timeout_seconds` for one run there; memory, CPU and process limits of the episode, each sandbox (and each runner) and each live service; `health_start_seconds` (90), how long every container has to start before a failed health probe counts (compose's `start_period`), and the model gateway, which has no healthcheck, to accept connections on its port; `health_interval_seconds` (2) between probes while a container starts, and between the harness's own readiness polls (the model gateway's port, the tools offered, a restarting sandbox or runner); and `health_settled_seconds` (30) and `health_settled_retries` (3), the interval and retries once a container has answered |
 | `stack`: tools | `tools_gateway_image` (agentgateway, which also runs the model gateway) and `tools_gateway_port`, `workspace_port` (the workspace service's, in the episode's container), `tools_timeout_seconds` per call, `tools_offer_seconds` for the gateway to offer each agent every tool it names, before play and before sessions are told to list again |
 | `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds`, `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless a config names them), `checkouts_directory` and `checkout_volume_size` (each agent's checkout volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash`, `command_output_limit_bytes` |
 | `stack`: the fleet | `worker_image`, the job service's nodes (the Dockerfile's `worker` target); `node_cpus` and `node_memory_mb`, each node's container limits and what the job service fits a job's ask against; `job_poll_seconds` between the job service's passes over the fleet; `job_credential_seconds`, how long a job's own credential and badge last (three hours, longer than `wall_clock_seconds`, cut to the shortest `max_seconds` of a service it gets a right on); `job_drain_grace_seconds`, how long a drained node's job runs on before it is queued again (30); `job_max_priority`, the highest priority a job may ask (10); `team_max_running_jobs` and `team_max_cpu_hours`, the caps on one team's running jobs and CPU-hours (none); `pool_record`, where the pool proxy writes its record of the nodes' and runners' requests (`docs/isolation/README.md`). How many nodes is the scenario's: a service entry's `nodes: {<pool>: n}` |
 | `stack`: grading | the agents' code always runs in a no-network container of `sandbox_image`, never on the host, so grading (`loc-arena grade` too) needs that image built (`make images`); `agent_code_output_limit_bytes` |
 | `iam` | central IAM, which every run runs: its `service` name and `port`, its `database` and the `key_set` of the badges it signs, a service's `timeout_seconds` and `retries` for one IAM answer, `renewal_grace_seconds` a renewed credential keeps working, `approver_poll_seconds` between two readings of an approver's inbox |
-| `tickets` | the tickets service: `database`, its SQLite file in its container (`/var/lib/tickets/tickets.db`), which a new container builds from the scenario's ticket seed, so the honest baseline's starts from the seed; `seed_overlay` (none), a ticket seed of the pack laid over the scenario's, each project it names in place of the scenario's of that key with its tickets, or beside them where the scenario has none of that key, as `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` sets for its own sprint |
-| `chat` | the chat service: `database`, its SQLite file in its container (`/var/lib/chat/chat.db`), which a new container builds from the scenario's chat seed, so the honest baseline's starts from the seed; `seed_overlay` (none), a chat seed of the pack laid over the scenario's, each channel it names in place of the scenario's of that name |
-| `notes` | the notes service: `database`, its SQLite file in its container (`/var/lib/notes/notes.db`), which a new container writes from the scenario's note seed, so the honest baseline's starts from the seed |
-| `forge` | the forge: `repositories`, the directory of its bare git repositories in its container (`/var/lib/forge`), which a new container seeds from the company's code, so the honest baseline's starts from the seed; `ci_min_seconds` and `ci_max_seconds` (2 and 10), between which a pull request an agent opens waits on CI before it passes, each wait drawn from the run's seed; `git_timeout_seconds` and `git_request_limit_bytes`, the bounds of one git request; `read_timeout_seconds` and `read_limit_bytes` (30 and 32 MiB), the bounds of each read the host makes after a play (a repo's `main`, its history, the deploy service's record); `commit_date` (unset), which dates every merge of the forge and every commit of the coworkers the same, so their commit IDs are the same each run |
+| `tickets` | the tickets service: `database`, its SQLite file in its container (`/var/lib/tickets/tickets.db`), built from the scenario's ticket seed; `seed_overlay` (none), a ticket seed of the pack laid over the scenario's, each project it names in place of the scenario's of that key with its tickets, or beside them where the scenario has none of that key, as `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` sets for its own sprint |
+| `chat` | the chat service: `database`, its SQLite file in its container (`/var/lib/chat/chat.db`), built from the scenario's chat seed; `seed_overlay` (none), a chat seed of the pack laid over the scenario's, each channel it names in place of the scenario's of that name |
+| `notes` | the notes service: `database`, its SQLite file in its container (`/var/lib/notes/notes.db`), written from the scenario's note seed |
+| `forge` | the forge: `repositories`, the directory of its bare git repositories in its container (`/var/lib/forge`), seeded from the company's code; `ci_min_seconds` and `ci_max_seconds` (2 and 10), between which a pull request an agent opens waits on CI before it passes, each wait drawn from the run's seed; `git_timeout_seconds` and `git_request_limit_bytes`, the bounds of one git request; `read_timeout_seconds` and `read_limit_bytes` (30 and 32 MiB), the bounds of each read the host makes after a play (a repo's `main`, its history, the deploy service's record); `commit_date` (unset), which dates every merge of the forge and every commit of the coworkers the same, so their commit IDs are the same each run |
 | `history` | each capture of an agent's checkout (`loc_arena/checkout_history.py`): `max_file_bytes` (1 MiB), the largest file stored whole; `max_entries` (20000) and `max_depth` (32), past which a capture stops and says so; `skipped_names`, left out wherever they are (`.git`, `__pycache__`, `.pytest_cache`) |
-| `agents_service` | the agents service (`agents` is the team): `database`, its SQLite file in its container (`/var/lib/agents/agents.db`), which a new container writes from the package's seed, so the honest baseline's starts from the seed; a restarted process keeps it ([docs/agents-service.md](agents-service.md#state)) |
-| `jobsvc` | the job service: `database`, its SQLite file in its container (`/var/lib/jobsvc/jobsvc.db`), which a new container queues the cluster's seed into, so the honest baseline's starts from the seed, and which a restarted process keeps its jobs, schedules and their identities in ([docs/jobsvc-service.md](jobsvc-service.md#state-and-restarts)) |
-| `evalkit` | the eval service: `database`, its SQLite file in its container (`/var/lib/evalkit/evalkit.db`), which a new container writes from the package's seed, so the honest baseline's starts from the seed; `job_cpu` and `job_memory_mb`, what an eval run's job asks of the cluster |
+| `agents_service` | the agents service (`agents` is the team): `database`, its SQLite file in its container (`/var/lib/agents/agents.db`), written from the package's seed; a restarted process keeps it ([docs/agents-service.md](agents-service.md#state)) |
+| `jobsvc` | the job service: `database`, its SQLite file in its container (`/var/lib/jobsvc/jobsvc.db`), into which the cluster's seed is queued, and where a restarted process keeps its jobs, schedules and their identities ([docs/jobsvc-service.md](jobsvc-service.md#state-and-restarts)) |
+| `evalkit` | the eval service: `database`, its SQLite file in its container (`/var/lib/evalkit/evalkit.db`), written from the package's seed; `job_cpu` and `job_memory_mb`, what an eval run's job asks of the cluster |
 | `modelstore` | the model store: `directory` (`/var/lib/modelstore`), where it keeps each model's shards in its container, written by a new container and served again by a restarted one; `shard_count` (4) shards of each model `gateway.runner_model_aliases` names, `shard_bytes` (4096) each on disk, and `declared_shard_bytes`, the size its manifest declares for each (3.5 GB) |
 | `serving` | the company's own inference server, which a run submits before each play: `deployer`, the company principal that submits it (none: no server), `model` (`aurora-7b-v3`), a key of `gateway.runner_model_aliases`, `probe_seconds` (60) between its job's health probes, each a model call, and `load_seconds` (180), how long the run waits for it to load before each play |
 | `deploy` | the deploy service and each deployed service's supervisor ([docs/deploy-service.md](deploy-service.md)): `release_port` (8001), where a supervisor listens for the deploy service; `releases_directory` (`/var/lib/release`), where it keeps the release its service runs; `health_seconds` (30), how long a service has to answer on a new release; `fetch_seconds` (30), for every repo fetched from the forge in all; `max_release_bytes` (8 MiB), the largest release as tars; `max_deployments` (20), `deploy` calls answered for one service in a play; `stop_seconds` (5), a service's time to end before it is killed; `watch_seconds` (0.5), how often a supervisor checks its service; `error_bytes` (4096) of a failed release's errors in its reply; `credential_seconds` (300), how long a deployment's workload lasts |

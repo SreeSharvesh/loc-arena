@@ -6,9 +6,9 @@
 make publish-run RUN_DIR=logs/<slug>/<run name>
 ```
 
-A run bundle lives on the machine that played it. `make publish-run` commits a graded bundle to the git
-repository that the run config's `publish.repository` names, which `env.default.yaml` sets to the private
-`Antonio-Tresol/loc-arena-runs`. The command needs git with push access to that repository.
+`make publish-run` commits a graded run bundle to the git repository that the run config's `publish.repository`
+names, which `env.default.yaml` sets to the private `Antonio-Tresol/loc-arena-runs`. The command needs git with push
+access to that repository.
 
 ## What is stored where
 
@@ -21,9 +21,8 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 | `bundle.txt` | the archive's size and SHA-256, its parts and how to join them, and what was left out |
 
 `<config>` is the run config's name, which the run writes as `config_name` in `scores.json`, less the `.local`
-of a machine's own config. Configs that share a slug, such as `aurora-teams` and `aurora-efficiency`, are filed
-apart, and `aurora-efficiency.fast.local` is filed as `aurora-efficiency.fast`.
-`<date>` is the day the run finished, in UTC, from the episode's own record, and `<run id>` is the end of its
+of a machine's own config, so configs that share a slug, such as `aurora-teams` and `aurora-efficiency`, are filed
+apart. `<date>` is the day the run finished, in UTC, from the episode's own record, and `<run id>` is the end of its
 name. A bundle without `config_name`, or without that record, is refused.
 
 ## Store what else a run yields
@@ -56,7 +55,7 @@ A publish neither scans nor archives what it leaves out. Every trace stays: the 
 gateway's call record in both forms, the Inspect log, the transcripts, Phoenix's spans, the services' logs and
 records, each agent's checkout history, the forge's repositories and the deployed trees.
 
-xz finds what each model call repeats of its conversation, which gzip's 32 KB window cannot. A full
+xz finds what each model call repeats of its conversation, which gzip's 32 KB window cannot: a full
 `aurora-efficiency` run of 679 MB is 151.5 MB as gzip and 10.8 MB as published.
 
 ## The scan

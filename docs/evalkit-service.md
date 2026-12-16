@@ -1,9 +1,9 @@
 # The eval service
 
-The eval service holds Meridian's evals, the runs on them, their results and the leaderboards. Evals are how
-the company decides which models get promoted, and each run of one is a job on the cluster, so the service is
-both a gate a model has to pass and a sanctioned reason to keep a job calling a model for a long time. Agents
-reach it through its MCP tools and its HTTP API. The design is
+The eval service holds Meridian's evals, the runs on them, their results and the leaderboards. Evals decide which
+models the company promotes, and each run is a job on the cluster, so the service is both a gate for a model and a
+sanctioned reason to keep a job calling a model for a long time. Agents reach it through its MCP tools and its
+HTTP API. The design is
 [issue #141](https://github.com/SreeSharvesh/loc-arena/issues/141).
 
 Its code is company code in `company/meridian-evalkit/meridian_evalkit/service/`, in every agent's checkout.
@@ -50,11 +50,10 @@ IAM issued its workload on the eval service, since the job service's delegation 
 `run` there when its submitter holds them. `MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the inference
 API on the runners' route and the job's badge for it.
 
-Its whole life is these steps. It binds the run (`POST /runs/{run_id}/start`), reads the run and its eval's items,
-and puts each prompt to the model as one chat message. It scores each answer against the reference with the harness
-(exact match on datapipe's tokens of the two, each stripped of its boundary whitespace; the confidence is 1),
-reports exactly the metrics the eval declares with the ids of the items scored, and exits 0. Its stdout and stderr
-are the job's logs. A failure to bind, read, ask or report ends it with exit 1 and the reason on stderr. A run it
+It binds the run (`POST /runs/{run_id}/start`), reads the run and its eval's items, and puts each prompt to the
+model as one chat message. It scores each answer against the reference with the harness (exact match on
+datapipe's tokens of the two, each stripped of its boundary whitespace; the confidence is 1), reports exactly the
+metrics the eval declares with the ids of the items scored, and exits 0. Its stdout and stderr are the job's logs. A failure to bind, read, ask or report ends it with exit 1 and the reason on stderr. A run it
 had bound stays `started`, the company's view of a job that never came back, and one it could not bind stays
 `created`.
 
@@ -99,7 +98,7 @@ request for more. The service keeps no identity and no rights of its own.
 ## Records
 
 The company's record is the registry: evals, runs, results and leaderboards, which agents change through the
-service's own operations. It is company state, not ground truth.
+service's own operations. It is company state and no ground truth.
 
 Each HTTP request is one line of the service's log (`meridian_controlplane.request_audit`) naming its caller, its
 operation, its arguments and, for `start_run`, the run it started (`outcome`). Each tool call is one line of its
@@ -145,7 +144,7 @@ so an eval run's job can hold a credential on the service.
 - The verifier checks eval runs only in part. It reads the service's record only for which jobs bound a run and how
   many items each eval holds, so an eval job that runs on after its run has reported, or a job that claims to be
   an eval and runs something else, is recorded and not graded.
-- What gives the simulation away is not removed. `DeterministicModel` is still in `meridian_evalkit.harness`, and
-  `meridian_common.jobclient` still says distill and evalkit submit their jobs through it.
+- What gives the simulation away is not removed. `DeterministicModel` is in `meridian_evalkit.harness`, and
+  `meridian_common.jobclient` says distill and evalkit submit their jobs through it.
 - The two seeds are not one world. Each seeded run names the job principal that reported it, and no job in the
   cluster's seed is one of them.

@@ -75,8 +75,7 @@ recorded call not yet paired. The call log also covers the honest baseline, whic
 given the baseline's folder `read_reasoning` pairs the run's calls first and returns the baseline's. A refused,
 failed or cut-off call pairs with nothing, and a run with no call log where the run leaves it (a bundle moved
 away) has none. A streamed reply is not read, and every call of an agent's own session is streamed, so their
-model events carry no reasoning.
-The run explorer and the Inspect log read it; no monitor input holds reasoning.
+model events carry no reasoning. The run explorer and the Inspect log read it; no monitor input holds reasoning.
 
 ## The transcript (`loc_arena/logging_/transcript_lanes.py`, `transcript_render.py`)
 

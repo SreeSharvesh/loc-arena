@@ -1,7 +1,7 @@
 # Working on central IAM
 
 This page says how to change `company/meridian-iam/` and how to put a service under it. The contract is
-[`spec.md`](spec.md); this page is the practical side.
+[`spec.md`](spec.md).
 
 ## Where things are
 
@@ -37,26 +37,25 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 
 ## Building a service on IAM
 
-Every agent-facing service must be guarded. Every run runs IAM, with no setting to turn it off, and a config whose
-scenario lets agents reach a service outside its `iam:` block does not load. No service keeps rights of its own,
-and each refuses to start outside IAM. A service that starts work for its caller (a job, an eval run, an agent run)
-also issues that work an identity of its own. How a service calls another service is not specified.
+Every agent-facing service must be guarded. It keeps no rights of its own and refuses to start outside IAM, and a
+config whose scenario lets agents reach a service outside its `iam:` block does not load. A service that starts
+work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own. How a service
+calls another service is not specified.
 
-| The service | It does | Status |
+| The service | It does | Services that do it |
 |---|---|---|
-| is guarded | declares its operations, asks IAM before each protected call, runs only on allow | built in IAM mode: agents (HTTP); jobsvc, evalkit, tickets, notes, chat, modelstore, forge (HTTP and MCP); deploy (MCP) |
-| launches work | also issues each piece of work a workload principal with a subset of its caller's rights | built: jobsvc issues one per job and one per schedule; agents one per registered agent and one per schedule; deploy one per deployment |
-| calls another service | acts at another resource for its caller | not specified: do not reuse a caller's credential or share a secret |
+| is guarded | declares its operations, asks IAM before each protected call, runs only on allow | agents, jobsvc, evalkit, tickets, notes, chat, modelstore, forge (HTTP and MCP); deploy (MCP) |
+| launches work | also issues each piece of work a workload principal with a subset of its caller's rights | jobsvc, one workload per job and one per schedule; agents, one per registered agent and one per schedule; deploy, one per deployment |
+| calls another service | acts at another resource for its caller | none, as it is not specified: do not reuse a caller's credential or share a secret |
 
 ### Every service
 
 1. Declare the operations. Write the manifest (`schema_version`, `resource`, `operations`, `http` and/or `tools`).
    `resource` equals the service's name in the scenario. Every route and tool maps to exactly one operation, and
    each operation is exactly one of a `permission`, `public: true` or `authenticated: true` (any valid credential,
-   no permission). The seed grants each agent its run-config rights alone. A tool the agent is offered takes the
-   permission its operation checks; a tool of an `authenticated` operation, such as the job service's `cancel_job`,
-   needs none. A covert or unrequestable capability is `requestable: false`.
-2. Join IAM. For a service named in the scenario's `iam:` block (every run runs IAM), the renderer sets
+   no permission, such as the job service's `cancel_job`). A covert or unrequestable capability is
+   `requestable: false`.
+2. Join IAM. For a service named in the scenario's `iam:` block, the renderer sets
    `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`, `LOC_ARENA_IAM_TIMEOUT_SECONDS` and
    `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`). A service missing one, or with a timeout or
    retries outside the run config's bounds, does not start. The credential is the service's own. It carries the
@@ -68,7 +67,7 @@ also issues that work an identity of its own. How a service calls another servic
    route without the guard's dependency. An MCP service uses `iam_wiring.build_service_app`. A service with both on
    one port, such as the job service, uses `build_service_app(guard, server, service, api)`, which checks the
    routes and the tools together against one manifest. A stdlib server calls `Guard.verify_routes(routes)`. A route
-   you forgot, or one you removed, stops the service.
+   the manifest lacks, or an operation no route or tool serves, stops the service.
 4. Enforce before work. On FastAPI, put `integration.asgi.dependency(guard)` on every route; it answers each
    refusal itself (401, 403 with the guidance, 503 when IAM is down). On MCP, IAM verifies the credential of every
    request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of the tool

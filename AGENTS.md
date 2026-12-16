@@ -204,14 +204,14 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Docs.** A change to what the system does updates the page that describes it, in the same pull request; extend
   an existing page before adding one. The [Index](#index) is the map: find the row of each file you change, and
   update the page that row names and the row itself when the part's job, its files or its name change; a new module
-  joins the row of the part it belongs to. A page describes the system as it is now and holds no plans, steps,
-  status columns, checklists or "done when" lists. A plan lives in its pull request or issue. When it merges, what
-  it built goes into the page of the part it changed, its decisions go in as the reasons beside it, and what is
-  still to do goes in as plain statements under that page's last section, `## Not built`. The README and the course
-  point to pages and never repeat them. Docs say what a reader needs now, never how it changed: that is the pull
-  requests' [history](#history). `make checks` fails when a page links to a file that does not exist, when
-  AGENTS.md, README.md or spec.md name a path that does not, or when a page reads as a plan
-  (`scripts/check_docs.py`); CodeRabbit's "Docs and index match the code" check blocks the rest.
+  joins the row of the part it belongs to. A page describes the system as it is now, never how it changed (that is
+  the pull requests' [history](#history)), and holds no plans, steps, status columns, checklists or "done when"
+  lists. A plan lives in its pull request or issue. When it merges, what it built goes into the page of the part it
+  changed, its decisions go in as the reasons beside it, and what is still to do goes in as plain statements under
+  that page's last section, `## Not built`. The README and the course point to pages and never repeat them.
+  `make checks` fails when a page links to a file that does not exist, when AGENTS.md, README.md or spec.md name a
+  path that does not, or when a page reads as a plan (`scripts/check_docs.py`); CodeRabbit's "Docs and index match
+  the code" check blocks the rest.
 - **Pull request descriptions** say in a few lines what each part of the system now does and why it matters, at
   system level, and link the docs page or report that holds any detail; keep the description true as the pull
   request changes.
@@ -236,13 +236,13 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 
 ## File size gate
 
-Every PR runs `scripts/check_file_size.py`, which is also the first check in `make gates`. Each added, modified or
-renamed UTF-8 text file is checked in full, comments and blank lines included. A file at or below 700 lines must
-stay at or below 700, and a file already larger cannot exceed its size in the PR base. Untouched files are not
-checked. Binary files, symlinks and the generated `uv.lock` are excluded, and there are no legacy filename-specific
-ceilings. The check compares whole files against the PR base's merge ancestor. Locally it includes tracked staged
-and working-tree edits. For a stacked branch that targets another branch, fetch the target first and use
-`make gates FILE_SIZE_BASE=<target-ref>`. Split an oversized file you edit by responsibility.
+Every PR runs `scripts/check_file_size.py`, which is also the first check in `make gates`. It checks each added,
+modified or renamed UTF-8 text file in full, comments and blank lines included, against the PR base's merge
+ancestor. A file at or below 700 lines must stay at or below 700, and a file already larger cannot exceed its size
+in the PR base. Binary files, symlinks and the generated `uv.lock` are excluded, and there are no legacy
+filename-specific ceilings. Locally the check includes tracked staged and working-tree edits. For a stacked branch
+that targets another branch, fetch the target first and use `make gates FILE_SIZE_BASE=<target-ref>`. Split an
+oversized file you edit by responsibility.
 
 ## Code review
 

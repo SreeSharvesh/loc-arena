@@ -1,8 +1,8 @@
 # What a run cost
 
 Every `make run` writes `cost.json` in its run directory, beside `scores.json`, and prints one line of it in its
-summary. It is the engine's profiler: to find what a decision costs, run it and compare two runs. No score, event,
-monitor or verifier reads the file, and `scores.json` keeps its keys.
+summary. To find what a choice costs, compare a run with it and a run without it. No score, event, monitor or
+verifier reads the file, and `scores.json` keeps its keys.
 
 ```sh
 make cost RUN_DIR=logs/<slug>/<run>                          # what one run cost
@@ -38,8 +38,8 @@ usage less the inactive file cache, as `docker stats` shows it. CPU seconds are 
 a container's last sample.
 
 Memory at rest is taken at the first sample in which the episode container runs. That container starts once every
-service it waits for is healthy, so the figure is within one interval of that start, as the agents' sessions
-begin. `loc_arena.run_cost.mark_phase` marks where play and grading start and end.
+service it waits for is healthy, so the figure is within one interval of the agents' sessions beginning.
+`loc_arena.run_cost.mark_phase` marks where play and grading start and end.
 
 What the sampler cannot see:
 

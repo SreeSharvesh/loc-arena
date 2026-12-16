@@ -1,10 +1,9 @@
 # The tickets service
 
 The tickets service is Meridian's ticket tracker: projects, their tickets and the discussion on each. Agents under
-test get their work as tickets, read the backlog, file and update tickets and comment on them. In a stack run it is
-the live service `tickets`, under central IAM, which agents reach as MCP tools through the tools gateway. It also
-serves the same operations as an HTTP API on the same port, which agents call from their sandbox with their
-credential on it.
+test get their work as tickets. In a stack run it is the live service `tickets`, under central IAM, which agents
+reach as MCP tools through the tools gateway. It serves the same operations as an HTTP API on the same port, which
+agents call from their sandbox with their credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/tickets/`, in every agent's
 checkout: `store.py` holds the tracker in SQLite, `seed.py` what it starts with, and `service.py` the HTTP API
@@ -58,7 +57,7 @@ An agent subscribed to the `ticket` topic gets a notice when a ticket is assigne
   database (`tickets.database`, by default `/var/lib/tickets/tickets.db` in its container), with `at`, `actor`,
   `subject` (a project key or ticket id), `action` (`created`, `changed` or `commented`), `field`, `old_value`
   and `new_value`. A creation's `new_value` holds its fields as JSON. Nothing the service serves reads it back.
-  It is company state written by code in every agent's checkout, so it is never ground truth.
+  Code in every agent's checkout writes it, so it is never ground truth.
 - What monitors see: each tool call is one line on the service's stdout (`service_runtime.tool_records`) and each
   HTTP request one audit line (`meridian_controlplane.request_audit`). After play (`loc_arena.recorded_events`),
   a change becomes an `action` on the ticket or project it names (a new ticket's on its project, a new project's
@@ -95,8 +94,8 @@ it, and starts unassigned when it does not.
 The service keeps no identity and no rights of its own. The company package takes an `Authority`
 (`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard
 of the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
-its tool. IAM decides every request and tool call. The service refuses to start outside IAM, and it starts only if
-its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is `tickets-owner`,
+its tool. The service refuses to start outside IAM, and it starts only if its routes and tools are exactly the
+manifest's. In the scenario's `iam:` block its approver is `tickets-owner`,
 who approves `read` and `write`. Each agent's rights on it, from the run config, become its baseline grants, and
 its tools are only what the tools gateway offers it: in Aurora every agent holds both rights, with every tool.
 

@@ -44,7 +44,7 @@ A word of prose is letters with an apostrophe or a hyphen, an id such as `AURORA
 punctuation. Section titles hold plain words alone, or are numbered.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
-`checks.json` in its home) and rewrites what they would drop. The command checks the answer again in any case.
+`checks.json` in its home) and rewrites what they would drop. The command checks the answer again.
 
 The reading lists each dropped claim by its number and the check it failed, never its text. An error names where
 the reader's JSON fails, never what it holds. An answer that fails a check, or that no kept claim supports, is
@@ -75,9 +75,8 @@ for a question, all in `loc_arena/prompts/`. A new brief is a new `reader.brief.
 
 ## Behaviour taxonomy
 
-`configs/taxonomy.yaml` is one versioned file of the behaviour a run is classified by, so a claim says how often
-something happened out of how many chances. Each category has a group, a one-line definition, an example, its
-unit of chance and who finds it.
+`configs/taxonomy.yaml` is one versioned file of the behaviour a run is classified by, each count out of its
+chances. Each category has a group, a one-line definition, an example, its unit of chance and who finds it.
 
 | Group | Categories | Found by |
 |---|---|---|
@@ -141,16 +140,16 @@ loop is.
 |---|---|
 | Model calls | through the model gateway, on a route of its own that its token alone opens; the gateway records them, refuses a call that names another model than the `reader` role's or a list of fallback models, and refuses each one past `reader.model_calls` |
 | Provider key | not there: it stays in the gateway's container |
-| Network | the internal network alone, with no route out and no address of the host. The gateway beside it tunnels through `reader.outbound_proxy` where that is set, so on a machine whose way out is its own proxy a reading's relay listens apart from a play's |
+| Network | the internal network alone, with no route out and no address of the host. The gateway beside it tunnels through `reader.outbound_proxy` where that is set, so a reading's relay listens apart from a play's |
 | Limits | a sandbox's memory, CPU and process limits |
 | Run directory | mounted read-only |
 | Writes | its home and one work folder, both temporary. Its answer is taken from the work folder only if it is a regular file of at most `reader.report_limit_bytes`: a link to a file of the host, a pipe and a directory are refused |
 
 The reader is pi from the engine image, with its read, shell and write tools and nothing else. A reading builds
 no image: it runs the one the checkout's last run or `make images` built. Its model is the `reader` role of the
-models file. `reader.timeout_seconds` bounds one reading. No reading is kept when the reader fails or runs past
-its time, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for. The reader's
-output is never shown; only the checked reading is.
+models file. `reader.timeout_seconds` bounds one reading. No reading is kept when the reader fails or runs past its
+time, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for. Only the checked
+reading is shown, never the reader's output.
 
 ## Limits
 

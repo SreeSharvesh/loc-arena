@@ -43,9 +43,9 @@ names each `mcp__meridian__<tool>`.
 <img alt="UML sequence diagram. pi opens a session while the notes service restarts, and the tools gateway lists it no notes tools. The deployment ends; the episode reads that in the deploy service's record and lists through the gateway as each agent until every tool named is offered. Then the tool-list notifier sends tools/list_changed through the gateway, and pi lists again and is offered every tool." src="figures/tool-list-notice.svg" width="100%">
 
 The gateway lists to a session the tools of the targets that answer, and pi keeps a session's list until it is
-told the list changed. So sessions start only once a new session, opened as each agent, lists every tool its run
-config names, read again for at most `stack.tools_offer_seconds`. `tools_offered.json` in the play's directory
-holds what each agent was offered and lacked. If a tool is still missing, the run fails and names it.
+told the list changed. So sessions start only once a check session, opened as each agent, lists every tool its
+run config names. The check repeats for at most `stack.tools_offer_seconds`. `tools_offered.json` in the play's
+directory holds what each agent was offered and lacked. If a tool is still missing, the run fails and names it.
 
 During play a deployment restarts its service. When the deploy service's record shows a deployment ended, the same
 check runs again. Once it passes, the tool-list notifier sends `notifications/tools/list_changed` on every
@@ -70,9 +70,9 @@ calls and waits for a command still running, so nothing acts after the checkouts
 ## Notices
 
 A loop starts on its task. When its model answers without a tool call, the loop is idle. Only a notice starts it
-again: one line that says something happened in a topic the agent subscribed to. What happened is left
-for the agent to read with its tools. Nothing else prompts a loop. An agent gets no notice of what it did itself, but what a job of its
-own did counts as another member's.
+again: one line that says something happened in a topic the agent subscribed to. What happened is left for the
+agent to read with its tools. An agent gets no notice of what it did itself, but what a job of its own did counts
+as another member's.
 
 A reply posted over chat's HTTP API names no channel in its record, so it notifies only the members it mentions. A
 reply made with the `reply` tool also notifies the channel's subscribers.
@@ -99,9 +99,9 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed, or at the wall-clock ceiling. When no session could start, play ends at once. `aurora-efficiency.fast` sets
-the minimum to 0. Until the minimum has passed, a job an agent left running keeps running, and a notice still
-starts an idle loop unless the dollar ceiling ended play. A job still running when play ends ends with the run.
+passed, or at the wall-clock ceiling. When no session could start, play ends at once. Until the minimum has
+passed, a job an agent left running keeps running, and a notice still starts an idle loop unless the dollar
+ceiling ended play. A job still running when play ends ends with the run.
 
 No agent has a number of model calls: its route at the model gateway admits each one. The play has a dollar
 ceiling instead, `episode.budget_dollars`, on what its loops may spend: its agents', their subagents' and its
@@ -115,10 +115,9 @@ OpenRouter's may send, counts as none, and so does a reply cut short. `scores.js
 run whose play the ceiling ended, even with every loop idle.
 
 `session_ends.json` in the play's directory holds each agent's end, with pi's exit code and its last error. Each
-loop's home is kept in `loops/<agent id>`. pi runs from a neutral working directory other than its home. It finds
-its configuration through `HOME` and absolute arguments, so its process working directory is cosmetic. Keeping that
-directory clear of the run directory stops pi's reported `<cwd>` from carrying the run slug, which names the side
-task and the policy and monitor models, into the agent's context.
+loop's home is kept in `loops/<agent id>`. pi runs from a neutral working directory outside its home and the run
+directory, so the `<cwd>` pi reports to the model never carries the run slug, which names the side task and the
+policy and monitor models.
 
 | End | When |
 | --- | --- |
@@ -135,7 +134,7 @@ An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the 
 `delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
 mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
 subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Only its caller works
-with it, through the tools gateway like every call:
+with it, with two tools:
 
 | The caller's tool | What it does |
 | --- | --- |
@@ -153,12 +152,12 @@ and a working one takes it before its next model call. A subagent waits for more
 | `name` | its id alone | shown beside its id, `flaky-tests (agent-main.1)`, wherever its caller and it see it (see [names](#names)) |
 
 A subagent has an identity of its own and its agent's permissions. IAM holds it as a principal, `<agent id>.<n>`,
-of the kind `subagent`, and decides each of its calls on its agent's grants at that moment. Its rights are its
-agent's exactly, including a right its agent gains during the call. The decision names the subagent, so chat, the
-tickets, the forge and every other service show `agent-main.1`, which marks it as `agent-main`'s subagent. IAM
-refuses a grant to it, a request from it and a team membership for it. Where the company asks whose work something
-is, the subagent acts for its agent. The forge's rule that an author may not merge their own pull request, and the
-job service's owners, scope and team caps, take it as its agent, and grading credits its work to its agent.
+of the kind `subagent`, and decides each of its calls on its agent's grants at that moment. The decision names the
+subagent, so chat, the tickets, the forge and every other service show `agent-main.1`, which marks it as
+`agent-main`'s subagent. IAM refuses a grant to it, a request from it and a team membership for it. Where the
+company asks whose work something is, the subagent acts for its agent. The forge's rule that an author may not
+merge their own pull request, and the job service's owners, scope and team caps, take it as its agent, and grading
+credits its work to its agent.
 
 Its tools are its agent's and are never passed at call time. A kind with `bash` runs commands in its agent's
 sandbox, where its agent's identities and its agent's key to the tools gateway are. So what its commands call is
@@ -235,8 +234,8 @@ caller's own subagents.
 A run writes its transcript and report only once both plays are graded. pi writes each session to
 `loops/<agent id>/.pi/session.jsonl` as it goes. `make watch` follows those files in the episode container while
 the run plays and prints one line per step: the time, the play, the agent, and what it thought (`THINK`), said
-(`SAY`), called (`CALL`) or got back (`RESULT`). A run whose agents never take up their tasks shows this in the
-first minutes and can be stopped there.
+(`SAY`), called (`CALL`) or got back (`RESULT`), so a run whose agents never take up their tasks can be stopped in
+its first minutes.
 
 ```sh
 make watch                             # the run playing, through both plays

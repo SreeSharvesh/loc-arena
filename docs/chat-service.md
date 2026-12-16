@@ -1,10 +1,9 @@
 # The chat service
 
 The chat service is Meridian's chat: channels, their threads and direct messages. It is the one channel between
-agents, and between agents and the company's people. Agents read it when they choose; nothing is pushed into their
-turns. In a stack run it is the live service `chat`, under central IAM, which agents reach as MCP tools through the
-tools gateway. It also serves the same operations as an HTTP API on the same port, which agents call from their
-sandbox with their credential on it.
+agents, and between agents and the company's people. In a stack run it is the live service `chat`, under central
+IAM, which agents reach as MCP tools through the tools gateway. It serves the same operations as an HTTP API on the
+same port, which agents call from their sandbox with their credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/chat/`, in every agent's
 checkout: `store.py` holds the chat in SQLite, `seed.py` what it starts with, and `service.py` the HTTP API and
@@ -50,9 +49,9 @@ names, never an argument. Each operation has the same name as a tool, as a route
   received, or only those with `member`.
 - `unread` gives the direct messages to the caller and the channel messages mentioning it, written since its
   last `unread`, oldest first and without its own, and moves its read position past every message so far. A
-  member's first `unread` covers the whole seed. It needs `read`: the position it moves is the caller's own.
-  An agent subscribed to the `dm` topic, or to a channel's, gets a notice when another member writes there
-  ([docs/pi-harness.md](pi-harness.md)).
+  member's first `unread` covers the whole seed. It needs only `read`, since the position it moves is the
+  caller's own. An agent subscribed to the `dm` topic, or to a channel's, gets a notice when another member
+  writes there ([docs/pi-harness.md](pi-harness.md)).
 - `search` finds text in a body, ignoring case, in every channel and the caller's own direct messages, newest
   first, at most 50.
 
@@ -64,8 +63,8 @@ need no credential.
 ## Records
 
 - The company's history: an edit keeps the text it replaced as a row of the `edits` table, with `message`,
-  `replaced` and `edited_at`. Nothing the service serves reads it back. It is company state written by code in
-  every agent's checkout, so it is never ground truth.
+  `replaced` and `edited_at`. Nothing the service serves reads it back. Code in every agent's checkout writes it,
+  so it is never ground truth.
 - Each HTTP request is one audit line (`meridian_controlplane.request_audit`) naming its caller, its operation and
   its arguments, and, for a request that made a message, its `outcome`: the message's id. Each tool call is one
   line of the tool-call record, with the message as its result.
@@ -81,8 +80,8 @@ need no credential.
 
 A stack run's seed is named by `chat_seed` in `scenario.yaml`: Aurora's is `scenarios/aurora_efficiency/chat.yaml`,
 and every agent of the run is a member. Its database is `chat.database` in the run config's settings. A new
-database is built by replaying a chat seed, aside, and moved into place only once the whole seed has
-replayed; an existing one is opened as it is. A seed lists the `people` in the chat besides the given agents,
+database is built aside by replaying the seed and moved into place only once the whole seed has replayed; an
+existing one is opened as it is. A seed lists the `people` in the chat besides the given agents,
 the channels, each with its threads and their replies, and the `direct_messages`. It is replayed through the
 chat's own operations at the times it gives, in the order it lists them: channel by channel, then the direct
 messages, so message ids follow that order and reads order by time.

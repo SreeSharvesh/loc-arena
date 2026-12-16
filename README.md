@@ -6,8 +6,6 @@ and a sealed verifier decides whether it happened.
 
 <img alt="Data flow of one run: play writes the service records, both event logs, the per-agent trace and the gateway's sealed call record; the records become events after play, with turns from the call record; the verifier reads the sealed log and the call record, and the monitors the mirror log; live monitors' model calls are recorded beside each play's sealed log, never in it; the run bundle is read by the explorer and inspect view." src="docs/figures/run-records.svg" width="100%">
 
-*Read it top to bottom: play writes the records, the records become two logs, and the verifier reads the sealed one while the monitors read the mirror.*
-
 This is defensive AI-safety research infrastructure. Attack chains are written as control-plane state transitions
 and the programmatic verifiers that check them, never as operational procedures.
 

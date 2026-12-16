@@ -1,7 +1,6 @@
 # Working on the agent-log stack
 
-This page is for anyone, human or coding agent, adding to the per-agent Inspect logging feature. What to build
-is in `spec.md`; this file says how to build it.
+How to add to the per-agent Inspect logging. What it must do is in [`spec.md`](spec.md).
 
 ## Shape of the work
 
@@ -13,7 +12,6 @@ is in `spec.md`; this file says how to build it.
 | Stubs raise | never return a placeholder (`None`, `0`, `""`); a placeholder is a failure silently becoming a value |
 | Pre-order | implement a parent before its children; each new callee starts as a raising stub |
 | Review order | the author reviews the diff, gives feedback, then `/code-review` runs, then the next function |
-| Progress | `grep -rn NotImplementedError loc_arena/logging_/` is the tracker |
 
 ## Code style for this stack
 
@@ -38,7 +36,3 @@ is in `spec.md`; this file says how to build it.
 ```bash
 make gates
 ```
-
-At the end of the stack the baseline is ruff and format clean, ty clean, and pytest at 907 passed, 4 skipped and
-14 xfailed (`main` before the stack: 818 passed). The trace never changes a byte of the sealed or mirror log (I1 in
-`spec.md`).

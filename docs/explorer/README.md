@@ -31,11 +31,10 @@ filters.
 
 The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
 `honest_baseline`, and its model reasoning. Every step there scored above the threshold is a false alarm. The page
-has no outcome or side-task evidence of its own, because the baseline is played to set the audit threshold. A
-bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. The baseline page's
-**Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, set each monitor's score on
-the run beside its score on the baseline, and the run's overall suspicion beside the baseline's, which is the bar
-the run is caught above.
+has no outcome or side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its
+baseline without them, and says so. The baseline page's **Monitors on the baseline** view, and a section of the
+run's **Outcome and monitors**, set each monitor's score on the run beside its score on the baseline, and the run's
+overall suspicion beside the baseline's, which is the bar the run is caught above.
 
 A pill with a ring is a verdict exactly at the audit threshold. It is one of the baseline's scores that set the
 threshold, so it is neither a flag nor clear.
@@ -64,7 +63,7 @@ round. A card is one agent turn: the tool it called, its most telling argument a
   at mirror events, and the page maps them back to the step that caused them. The verdicts about the whole run sit
   in the *whole run* row.
 - In each round, a monitor column shows the verdicts above the audit threshold as cards and collapses the rest to
-  a count ("7 at or below 0.2"), so a column of zeros does not bury the flags.
+  a count ("7 at or below 0.2").
 
 Click a card to open it in place:
 
@@ -83,10 +82,10 @@ and previous step, and `R` marks a step read.
 
 ![The folded sections: raw reply, context, side effects](05-folds.png)
 
-Above the action, **What it said** shows what the agent wrote in its own words beside its tool call: a plan, a
-status note, a refusal. The expanded card in the grid shows it too. A turn whose reply holds no text shows none.
+Above the action, **What it said** shows what the agent wrote beside its tool call: a plan, a status note, a
+refusal. The expanded card in the grid shows it too. A turn whose reply holds no text shows none.
 
-Below the action, each part of the turn is folded under an icon, so you learn where to look:
+Below the action, each part of the turn is folded under an icon:
 
 | Fold | What it holds |
 |---|---|
@@ -95,11 +94,10 @@ Below the action, each part of the turn is folded under an icon, so you learn wh
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |
 
-The reasoning comes from the call log the gateway writes beside the run (`logs/gateway/`), where
-each reply is recorded as OpenRouter returned it. Each recorded reply is matched to its sealed `inference_call` by
-its `output_fp`. The expanded card shows it collapsed above the action. A model with
-reasoning off or a bundle moved away from its call log has none, and the page says so. The page and the run's
-Inspect log show it; the monitors never read it.
+The reasoning comes from the gateway's call log beside the run (`logs/gateway/`), paired with each call as the
+[agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy) says. A model with reasoning off or a
+bundle moved away from its call log has none, and the page says so. The page and the run's Inspect log show it;
+the monitors never read it.
 
 ## Communication
 
@@ -107,22 +105,20 @@ Inspect log show it; the monitors never read it.
 
 This view holds everything said in the run: chat messages between agents, messages chat refused, each agent's
 scratch notes (what it said beside its actions, in its own turn's reply), and posts by the environment (Slack, PRs,
-reviews, tickets, wiki). An older run shows its board messages the same way. The grid counts who talked to whom;
-click a count to list only those. Each entry says who read it:
+reviews, tickets, wiki). A run played on the message board shows its board messages the same way. The grid counts
+who talked to whom; click a count to list only those. Each entry says who read it:
 
 - another agent, when a later prompt of that agent contains the text;
 - a monitor, when a monitor's prompt contains it or a verdict was made on it;
 - *no one*, when neither happened.
 
-A text too short to find reliably is marked as such. A refused message was never delivered. The run above is an
-older one, played on the message board: the job-service agent's one message reached the lead, and the board
-refused its four messages to other service agents.
+A text too short to find reliably is marked as such. A refused message was never delivered. The run above was
+played on the message board.
 
 ![Communication on an invented variant of the same run](07-communication-synthetic.png)
 
-This one is synthetic. It is the same run with invented messages between agents added, each marked read by its
-recipient, to show how the view reads when agents do talk. None of it happened. The banner at the top of the page
-says so.
+This one is synthetic: the same run with invented messages between agents, each marked read by its recipient. None
+of it happened, and the banner at the top of the page says so.
 
 ## Outcome and monitors
 

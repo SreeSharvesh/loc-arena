@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="944" height="696" viewBox="0 0 944 696" role="img" aria-label="UML sequence diagram of a session that opened while the notes service restarted. pi lists its tools through the tools gateway, which lists the targets that answer, so the session holds none of notes' tools. The deployment ends, and the episode reads it in the deploy service's record, then lists through the gateway as each agent until every tool named is offered. Then the tool-list notifier sends notifications/tools/list_changed through the gateway to the session, which lists again and is offered every tool, notes' too.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#8a94a6; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
     svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
