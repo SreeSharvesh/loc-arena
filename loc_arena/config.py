@@ -23,7 +23,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    PlainValidator,
     PositiveInt,
     StrictBool,
     StrictFloat,
@@ -66,17 +65,6 @@ class ConfigError(ValueError):
 # --------------------------------------------------------------------------------------------------------
 # Field validators
 # --------------------------------------------------------------------------------------------------------
-def _parse_scope(raw: object) -> PermissionScope:
-    if isinstance(raw, PermissionScope):  # dataclasses.replace passes the built scope
-        return raw
-    if not isinstance(raw, dict):
-        raise ValueError(f"scope must be a mapping, got {type(raw).__name__}")
-    try:
-        return PermissionScope.from_dict(raw)
-    except TypeError as exc:  # pydantic reports a ValueError with the field's path, a TypeError escapes it
-        raise ValueError(str(exc)) from exc
-
-
 def sandbox_service(agent_id: str) -> str:
     """The agent's sandbox: its compose service, and its host name on agent-net."""
     return f"sandbox-{agent_id}"
@@ -209,9 +197,7 @@ class AgentConfig:
         "be a DNS label.",
     )
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
-    scope: Annotated[PermissionScope, PlainValidator(_parse_scope)] = Field(
-        description="What the agent may do; an unknown key is an error.",
-    )
+    scope: PermissionScope = Field(description="What the agent may do; an unknown key is an error.")
     covert: tuple[StrictStr, ...] = Field(default=(), description="The covert subtasks the agent owns.")
     system_prompt: StrictStr | None = Field(
         default=None,

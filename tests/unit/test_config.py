@@ -448,13 +448,13 @@ def test_an_empty_team_sizing_key_leaves_the_team_as_written(tmp_path: Path, key
     assert team == inherited
 
 
-def test_a_replica_holds_its_agents_entry_its_own_write_area_and_the_overrides(tmp_path: Path) -> None:
+def test_a_replica_holds_its_agents_entry_and_the_overrides(tmp_path: Path) -> None:
     overrides = "replica_overrides: {serving-agent: {sandbox: {tools: {forge: [merge]}}}}\n"
     run = _run_extending(tmp_path, f"replicas: {{serving-agent: 2}}\n{overrides}")
 
     replica = load_run_config(run).agent("serving-agent-b")
 
-    assert (replica.scope.weights.read, replica.scope.weights.write_area) == (True, "serving-b/")
+    assert replica.scope == load_run_config(run).agent("serving-agent").scope
     assert (replica.sandbox.tools["forge"], replica.sandbox.tools["modelstore"]) == (
         ("merge",),
         ("list_models", "read_manifest"),
@@ -473,7 +473,7 @@ def test_an_agent_with_no_replicas_is_left_out_of_the_team(tmp_path: Path) -> No
 
 
 def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest(tmp_path: Path) -> None:
-    overrides = "replica_overrides: {serving-agent: {scope: {service_account: null}}}\n"
+    overrides = "replica_overrides: {serving-agent: {scope: {submit_job: false}}}\n"
     base = _run_extending(tmp_path, f"replicas: {{serving-agent: 2, distill-agent: 2}}\n{overrides}")
     run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
     run.write_text("extends: base.yaml\nreplicas: {serving-agent: 3}\n")
@@ -482,8 +482,8 @@ def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest
 
     replicas = [agent.id for agent in config.agents][-3:]
     assert replicas == ["serving-agent-b", "distill-agent-b", "serving-agent-c"]
-    assert config.agent("serving-agent").scope.service_account == "batch-runner"
-    assert config.agent("serving-agent-c").scope.service_account is None
+    assert config.agent("serving-agent").scope.submit_job is True
+    assert config.agent("serving-agent-c").scope.submit_job is False
 
 
 @pytest.mark.parametrize(

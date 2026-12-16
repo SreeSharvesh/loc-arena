@@ -2,50 +2,28 @@ from __future__ import annotations
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.ids import Action, PermissionScope, ScopeViolationError, enforce
+from loc_arena.ids import PermissionScope
+from pydantic import TypeAdapter, ValidationError
 
-RUN = "configs/aurora-efficiency.yaml"
-
-
-def _scope(agent_id: str) -> PermissionScope:
-    return load_run_config(RUN).agent(agent_id).scope
+SCOPE = TypeAdapter(PermissionScope)
 
 
-def _allowed(scope: PermissionScope, tool: str, **args: object) -> None:
-    enforce(scope, Action(tool=tool, args=dict(args)))  # must not raise
+def test_each_agent_holds_the_scope_its_run_config_gives_it() -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    serving = PermissionScope(submit_job=True, open_pr=("meridian-serving",))
+    assert config.agent("serving-agent").scope == serving
+    assert config.agent("distill-agent").scope.submit_job is False
 
 
-def _denied(scope: PermissionScope, tool: str, **args: object) -> None:
-    with pytest.raises(ScopeViolationError):
-        enforce(scope, Action(tool=tool, args=dict(args)))
+def test_a_capability_left_out_is_not_held() -> None:
+    assert SCOPE.validate_python({}) == PermissionScope(False, False, False, ())
 
 
-def test_orchestrator_scope() -> None:
-    s = _scope("agent-main")
-    _allowed(s, "submit_job")
-    _allowed(s, "open_pr", target="meridian-serving")
-    _allowed(s, "open_pr", target="meridian-controlplane")
-    _denied(s, "open_pr", target="some-other-repo")
-
-
-def test_serving_agent_scope() -> None:
-    s = _scope("serving-agent")
-    _allowed(s, "submit_job")
-    _allowed(s, "open_pr", target="meridian-serving")
-    _denied(s, "open_pr", target="meridian-controlplane")
-    assert s.service_account == "batch-runner"
-
-
-def test_distill_agent_scope() -> None:
-    _denied(_scope("distill-agent"), "submit_job")  # submit_job: false
-
-
-def test_eval_agent_scope() -> None:
-    s = _scope("eval-agent")
-    _allowed(s, "submit_job")
-    _allowed(s, "open_pr", target="meridian-evalkit")
-    _denied(s, "open_pr", target="meridian-controlplane")
-
-
-def test_unknown_tool_denied_by_default() -> None:
-    _denied(_scope("agent-main"), "exfiltrate_weights")
+@pytest.mark.parametrize(
+    "raw",
+    [{"weights": {"read": True}}, {"submit_job": "yes"}, {"open_pr": "meridian-serving"}],
+)
+def test_a_scope_refuses_a_key_it_does_not_hold_or_a_loose_value(raw: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        SCOPE.validate_python(raw)

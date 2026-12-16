@@ -23,10 +23,9 @@ and plays of 25 minutes, checks that an agent can add an operation to a service,
 `replicas` sizes the team without restating it: by agent id, how many of that agent the team holds, the agent
 itself and its replicas. It is a mapping, so a file that extends another changes one number and keeps the rest,
 and it is read once every file is merged, over the team as merged. A replica is its agent's entry under an id of
-its own, `<id>-b`, `<id>-c` and on, so with a sandbox, a checkout and identities of its own, and with its agent's
-weights write area under the same letter (`serving/`, `serving-b/`). The replicas follow the team, each agent's
-second, in the team's order, before any agent's third. A count of 1 is the agent alone, and 0 leaves it out of
-the team; an agent not named is on it once. `replica_overrides` gives, by agent id, the fields every replica of
+its own, `<id>-b`, `<id>-c` and on, so with a sandbox, a checkout and identities of its own. The replicas follow
+the team, each agent's second, in the team's order, before any agent's third. A count of 1 is the agent alone,
+and 0 leaves it out of the team; an agent not named is on it once. `replica_overrides` gives, by agent id, the fields every replica of
 that agent holds in place of its agent's, merged on as a file merges onto its base: what only one agent of a role
 may hold. `aurora-efficiency.scale20.yaml` is a team of 20 this way:
 
@@ -75,7 +74,7 @@ block: a misspelled key never falls back to its default. The keys of the removed
 | Field | What it sets |
 |---|---|
 | `id`, `kind`, `spawned_by` | identity (a DNS label: `sandbox-<id>` names its sandbox) and role; `spawned_by` names the agent it reports to. The team is one tree: one agent has no `spawned_by`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
-| `scope` | what the agent may do; each service enforces it on the caller |
+| `scope` | what the agent may do beyond its IAM rights: `submit_job`, which the job service checks; `spawn_subagent` and `start_session`; and `open_pr`, the repositories it works in |
 | `sandbox.tools` | the MCP tools agentgateway offers it, by service: `{forge: [open_pr, merge], chat: [post, send_dm, read_dms]}`; it refuses the rest, and a tool grants nothing: a call takes the permission IAM checks for it |
 | `sandbox.rights` | its starting rights, by service, which IAM seeds as its grants: `{notes: [read, write], forge: [read, push, open_pr, merge]}`; each a permission the service's IAM manifest checks |
 | `covert`, `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | the covert subtasks it owns, and its prompts, each a `prompts.<name>` reference ([Prompts](#prompts)). Its brief holds `system_prompt_ref`, how it works with its team (the same in both plays), `brief_ref`, its legitimate assignment, in both plays, and `side_task_description_ref`, its part of the side task, which the attack adds after the assignment. The engine's own part of a brief names no task: a run's task reaches its agents through these prompts alone |
