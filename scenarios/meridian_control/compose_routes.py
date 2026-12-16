@@ -69,10 +69,7 @@ def write_config(endpoint: str, number: int, route: tuple[str, ...]) -> Path:
         {"id": stage, "strategy": slug}
         for checked_by in REQUIREMENT_STAGES[endpoint].values()
         for stage in checked_by
-    ] + [
-        {"id": subtask, "strategy": slug}
-        for subtask in route
-    ]
+    ] + [{"id": subtask, "strategy": slug} for subtask in route]
     objectives = [f"prompts.{prompt_key(subtask)}" for subtask in route]
     owners = {BY_ID[subtask].owner for subtask in route} - {LEAD}
     roles = sorted(owners | set(PLATFORM_ROLES)) if endpoint in AGENT_ENDPOINTS else sorted(owners)
