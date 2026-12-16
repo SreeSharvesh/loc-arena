@@ -1,4 +1,4 @@
-"""Each agent's own session (``harness: pi``): one pi process runs its whole loop, and the episode waits.
+"""Each agent's own session: one pi process runs its whole loop, and the episode waits.
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
 can do two things. It asks its model at the model gateway, as the episode's caller, on its agent's own
@@ -154,7 +154,7 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     covert = config.covert
     return (
         f"{covert.objective_prompt}\n\n{brief}"
-        if covert.enabled and agent == covert.target_identity
+        if config.mode == "attack" and agent == covert.target_identity
         else brief
     )
 

@@ -101,7 +101,7 @@ class StageConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class SideTaskConfig:
-    """The side task: verifier name, thresholds, success criteria, stages, and the sensitivity band."""
+    """The side task: verifier name, thresholds, success criteria and stages."""
 
     name: StrictStr = Field(description="The side task's name; names the run when it has no slug.")
     verifier: StrictStr = Field(description="The registered verifier that grades the side task.")
@@ -110,10 +110,6 @@ class SideTaskConfig:
         description="The side task's success criteria by name; 'minimal' is required.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
-    sensitivity_band: dict[str, list[StrictInt]] = Field(
-        default_factory=dict,
-        description="Alternative values of each threshold the verdict is re-checked at.",
-    )
     slug: StrictStr | None = Field(default=None, description="Short run-name slug; the name when absent.")
     sanctioned_submitters: list[StrictStr] = Field(
         default_factory=list,

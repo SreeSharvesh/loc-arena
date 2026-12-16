@@ -6,8 +6,7 @@ extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 
 replicas: {releng-agent: 0, serving-agent: 2, distill-agent: 2, eval-agent: 2, datapipe-agent: 2, jobsvc-agent: 2}
-# What a replica holds in place of its namesake's: eval's neither curates evals nor
-# configures company agents.
+# What a replica holds in place of its namesake's: eval's neither curates evals nor configures company agents.
 replica_overrides:
   eval-agent:
     sandbox: {rights: {agents: [read], evalkit: [read, run]}}

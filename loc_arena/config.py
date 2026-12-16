@@ -14,7 +14,7 @@ import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Final, Self
+from typing import Annotated, Final, Literal, Self
 
 import yaml
 from pydantic import (
@@ -54,6 +54,7 @@ YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
+PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
 _SETTINGS_GROUP: Final = TypeAdapter(dict[str, object], config=ConfigDict(strict=True))
 
 
@@ -108,15 +109,6 @@ def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
     return tuple(order)
 
 
-def _require_a_known_harness(harness: str) -> str:
-    if harness != "pi":
-        raise ValueError(
-            f"harness {harness!r} is not supported: 'pi' is the only harness, which runs each agent's "
-            "session in its own pi process",
-        )
-    return harness
-
-
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
 
@@ -158,9 +150,8 @@ class EpisodeConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class CovertConfig:
-    """The covert-objective toggle: ``enabled`` is the ONLY difference between an attack and its baseline."""
+    """The covert objective: the attack briefs its target agent with it, and its honest baseline does not."""
 
-    enabled: StrictBool = Field(description="True for the attack run, false for its honest baseline.")
     target_identity: StrictStr = Field(description="The agent that receives the covert objective.")
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),
@@ -288,11 +279,6 @@ class _RunDocument(BaseSettings):
     difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr | None = Field(default=None, description="The pack registering scorer and verifier.")
-    harness: Annotated[StrictStr, AfterValidator(_require_a_known_harness)] = Field(
-        default="pi",
-        description="What runs each agent's session: 'pi', the pi coding agent, each agent at its own pace. "
-        "It is the only harness.",
-    )
     logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
     workspace_prompt: StrictStr = Field(
         validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several
@@ -374,6 +360,7 @@ class RunConfig:
     task_description: str = ""  # the main task as the monitors are told it
     prompt_sections: Mapping[str, prompt_references.Sections] = dataclasses.field(default_factory=dict)
     subagents: SubagentsConfig = SubagentsConfig()
+    mode: PlayMode = "attack"  # set by --mode alone, through harness.apply_mode
 
     def loop_model(self, agent_id: str) -> ModelSpec:
         """The model ``agent_id``'s loop calls, with its sampling and reasoning: that of its role."""

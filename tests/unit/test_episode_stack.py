@@ -19,7 +19,6 @@ from loc_arena.episode_stack import (
     Identity,
     StackError,
     render_compose,
-    sandbox_agent_code,
 )
 from loc_arena.gateway import core
 from loc_arena.notices import NOTICE_TOOLS
@@ -367,15 +366,6 @@ def test_an_episode_mounts_only_the_scenarios_skills_read_only_in_every_sandbox(
         "sandbox-serving-agent": [SKILLS_MOUNT],
         "episode": [],
     }
-
-
-def test_grading_a_stack_run_sandboxes_the_agent_code_its_config_runs_in_process() -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    assert not config.settings.stack.sandbox_agent_code
-
-    graded_with = sandbox_agent_code(config)
-
-    assert graded_with.settings.stack.sandbox_agent_code
 
 
 @pytest.mark.parametrize("sandbox", SANDBOXES)

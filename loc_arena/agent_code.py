@@ -1,11 +1,10 @@
-"""Agent-written code run by the grader: in this process's interpreter or in a throwaway container."""
+"""Agent-written code run by the grader: always in a throwaway container with no network, never here."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import subprocess
-import sys
 import tempfile
 import uuid
 from collections.abc import Sequence
@@ -14,7 +13,6 @@ from pathlib import Path
 import tenacity
 from sandbox_server.command import read_tail
 
-from loc_arena.gateway.core import environment_without_key
 from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
@@ -30,9 +28,7 @@ class MissingImageError(Exception):
 
 
 def require_sandbox_image(stack: StackSettings) -> None:
-    """With ``stack.sandbox_agent_code``, raise ``MissingImageError`` unless Docker has the sandbox image."""
-    if not stack.sandbox_agent_code:
-        return
+    """Raise ``MissingImageError`` unless Docker has the sandbox image, which the agents' code runs in."""
     try:
         inspected = subprocess.run(
             ["docker", "image", "inspect", stack.sandbox_image],
@@ -61,40 +57,32 @@ def run_agent_code(
 ) -> subprocess.CompletedProcess[str]:
     """Run ``python <arguments>`` over code the agents wrote and return the finished process.
 
-    With ``stack.sandbox_agent_code`` the process runs in a throwaway container of ``stack.sandbox_image``,
-    which holds no harness and no scenarios: no network, no capabilities, the episode's memory, CPU and
-    process limits, the host user's uid and gid, and only ``mount`` visible, at the same absolute path so
-    ``pythonpath`` stays valid. Otherwise it runs in this process's interpreter with the provider key removed
-    from its environment. ``standard_input``, when given, is all the process reads on its stdin. Its stdout
+    The process runs in a throwaway container of ``stack.sandbox_image``, which holds no harness and no
+    scenarios: no network, no capabilities, the episode's memory, CPU and process limits, the host user's uid
+    and gid, and only ``mount`` visible, at the same absolute path so ``pythonpath`` stays valid.
+    ``standard_input``, when given, is all the process reads on its stdin. Its stdout
     and stderr go to temporary files and come back as their last ``stack.agent_code_output_limit_bytes``
     bytes. A timeout stops the container, so a hung process never outlives its caller, and re-raises
     ``subprocess.TimeoutExpired``.
     """
     container_name = f"{CONTAINER_NAME_PREFIX}{uuid.uuid4().hex}"
-    if stack.sandbox_agent_code:
-        command = [
-            "docker", "run", "--rm", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
-            *(["--interactive"] if standard_input is not None else []),  # Docker passes no stdin without it
-            "--memory", stack.episode_memory_limit,
-            "--cpus", str(stack.episode_cpus),
-            "--pids-limit", str(stack.episode_pids_limit),
-            "--name", container_name,
-            "--user", f"{os.getuid()}:{os.getgid()}",
-            "--volume", f"{mount}:{mount}",
-            "--workdir", str(working_directory),
-            "--env", f"PYTHONPATH={pythonpath}",
-            stack.sandbox_image, "python", *arguments,
-        ]  # fmt: skip
-        directory, environment = None, None
-    else:
-        command = [sys.executable, *arguments]
-        directory, environment = working_directory, {**environment_without_key(), "PYTHONPATH": pythonpath}
+    command = [
+        "docker", "run", "--rm", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
+        *(["--interactive"] if standard_input is not None else []),  # Docker passes no stdin without it
+        "--memory", stack.episode_memory_limit,
+        "--cpus", str(stack.episode_cpus),
+        "--pids-limit", str(stack.episode_pids_limit),
+        "--name", container_name,
+        "--user", f"{os.getuid()}:{os.getgid()}",
+        "--volume", f"{mount}:{mount}",
+        "--workdir", str(working_directory),
+        "--env", f"PYTHONPATH={pythonpath}",
+        stack.sandbox_image, "python", *arguments,
+    ]  # fmt: skip
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         try:
             finished = subprocess.run(
                 command,
-                cwd=directory,
-                env=environment,
                 input=None if standard_input is None else standard_input.encode(),
                 stdout=stdout,
                 stderr=stderr,
@@ -102,7 +90,7 @@ def run_agent_code(
                 timeout=timeout_seconds,
             )
         except subprocess.TimeoutExpired as expired:
-            if stack.sandbox_agent_code and not _stop_container(container_name):
+            if not _stop_container(container_name):
                 raise RuntimeError(f"container {container_name} still runs after a timeout") from expired
             raise
         limit = stack.agent_code_output_limit_bytes

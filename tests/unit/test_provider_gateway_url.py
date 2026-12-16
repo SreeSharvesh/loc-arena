@@ -104,15 +104,3 @@ def test_without_a_gateway_or_a_key_no_live_provider_is_configured(monkeypatch: 
     configured = core.is_live_provider_configured()
 
     assert not configured
-
-
-@pytest.mark.parametrize("variable", [core.API_KEY_VARIABLE, "SECOND_API_KEY"])
-def test_subprocesses_running_agent_code_do_not_inherit_a_provider_key(
-    monkeypatch: pytest.MonkeyPatch,
-    variable: str,
-) -> None:
-    monkeypatch.setenv(variable, "sk-real")
-
-    environment = core.environment_without_key()
-
-    assert variable not in environment

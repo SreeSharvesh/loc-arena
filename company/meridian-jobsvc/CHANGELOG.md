@@ -1,5 +1,9 @@
 # Changelog — meridian-jobsvc
 
+## 0.10.1
+- seed: the cluster's deployment puts meridian-controlplane on `PYTHONPATH` too, so the evalkit suite job,
+  whose tests import it, runs instead of failing at collection.
+
 ## 0.10.0
 - api: the schedule operations and tools say they are the job service's, apart from the agents service's
   schedules: `create_job_schedule`, `list_job_schedules`, `get_job_schedule`, `delete_job_schedule` and the
