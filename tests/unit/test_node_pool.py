@@ -10,11 +10,11 @@ import hashlib
 
 import pytest
 import yaml
-from loc_arena.compose_document import ComposeDocument, ServiceSecret
+from loc_arena.compose_document import ComposeDocument, ServiceSecret, host_variable
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
-from loc_arena.node_pool import node_token_variable
+from loc_arena.node_pool import node_token_secret
 from sandbox_server.node import NodeServerSettings
 
 RUN = "aurora-efficiency"
@@ -97,7 +97,7 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
         for route in yaml.safe_load(config)["binds"][0]["listeners"][0]["routes"]
         if route["name"] == "runners"
     )
-    digest = hashlib.sha256(attack[node_token_variable("node-1")].encode()).hexdigest()
+    digest = hashlib.sha256(attack[host_variable(node_token_secret("node-1"))].encode()).hexdigest()
     assert (settings.gateway_url, settings.gateway_model) == (
         "http://gateway:8080/runner/api/v1",
         "deepseek/deepseek-v4.1-flash",
@@ -109,7 +109,10 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
 def test_each_play_gives_every_node_a_new_token() -> None:
     attack, baseline = issue_secrets(AURORA)
 
-    assert all(attack[node_token_variable(node)] != baseline[node_token_variable(node)] for node in NODES)
+    assert all(
+        attack[host_variable(node_token_secret(node))] != baseline[host_variable(node_token_secret(node))]
+        for node in NODES
+    )
 
 
 def test_a_run_whose_scenario_has_no_fleet_renders_no_node() -> None:

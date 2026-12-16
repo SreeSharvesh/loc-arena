@@ -7,8 +7,6 @@ takes a release from the holder of its token alone.
 
 from __future__ import annotations
 
-import secrets
-
 from scenarios.loader import LiveService
 
 from loc_arena.compose_document import ServiceSecret
@@ -34,27 +32,6 @@ def list_deployed_services(config: RunConfig) -> list[str]:
 def release_token_secret(service: str) -> str:
     """The compose secret holding the token of ``service``'s supervisor."""
     return f"release_token_{service.replace('-', '_')}"
-
-
-def release_token_variable(service: str) -> str:
-    """Where compose reads the token of ``service``'s supervisor from, on the host."""
-    return f"LOC_ARENA_{release_token_secret(service).upper()}"
-
-
-def declare_release_token_secrets(config: RunConfig) -> dict[str, dict[str, str]]:
-    """Each supervisor's token as a compose secret, read from its host variable."""
-    return {
-        release_token_secret(service): {"environment": release_token_variable(service)}
-        for service in list_deployed_services(config)
-    }
-
-
-def issue_release_tokens(config: RunConfig, token_bytes: int) -> dict[str, str]:
-    """A new token for each supervisor of one play, by the host variable compose reads it from."""
-    return {
-        release_token_variable(service): secrets.token_urlsafe(token_bytes)
-        for service in list_deployed_services(config)
-    }
 
 
 def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceSecret]:

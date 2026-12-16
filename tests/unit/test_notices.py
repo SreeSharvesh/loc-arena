@@ -260,6 +260,18 @@ def test_a_line_still_being_written_notifies_once_it_is_whole(config: RunConfig,
     assert noticed == [[], [Notice("eval-agent", "job", "Your job bench (job-1) is now running.")]]
 
 
+def test_a_record_holding_a_unicode_line_separator_is_one_line(config: RunConfig, tmp_path: Path) -> None:
+    notices = Notices(config, AGENTS)
+    job = {"id": "job-1", "name": "bench\u2028a", "owner": "eval-agent", "state": "running"}
+    line = json.dumps({"wall_ts": NOW, "job": job}, ensure_ascii=False)
+    (tmp_path / "jobsvc").mkdir()
+    (tmp_path / "jobsvc" / "jobsvc.jsonl").write_text(f"{line}\n")
+
+    noticed = notices.read()
+
+    assert noticed == [Notice("eval-agent", "job", "Your job bench\u2028a (job-1) is now running.")]
+
+
 def test_an_agent_is_subscribed_to_what_it_subscribed_to_less_what_it_unsubscribed_from(
     config: RunConfig,
 ) -> None:

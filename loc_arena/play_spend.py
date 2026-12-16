@@ -16,6 +16,7 @@ from pathlib import Path
 
 from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record
 from loc_arena.gateway.otlp_record import read_records
+from loc_arena.growing_file import read_new_lines
 from loc_arena.session_events import read_agent, read_usage
 
 
@@ -33,16 +34,13 @@ class PlaySpend:
 
     def read(self) -> float:
         """The dollars of the play's loops' calls the record holds now."""
-        with self._record.open("rb") as record:
-            record.seek(self._read_to)
-            written = record.read()
+        lines, end = read_new_lines(self._record, self._read_to)
         if self._in_line:  # the rest of that line, an earlier call's
-            rest = written.find(b"\n") + 1
+            rest = lines.find(b"\n") + 1
             if not rest:
                 return self._dollars
-            self._read_to, written, self._in_line = self._read_to + rest, written[rest:], False
-        lines = written[: written.rfind(b"\n") + 1]  # the Collector may still be writing the last
-        self._read_to += len(lines)
+            lines, self._in_line = lines[rest:], False
+        self._read_to = end
         for call in map(convert_record, read_records(lines.decode().split("\n"))):
             if call.caller != EPISODE_CALLER or call.play != self._play or not read_agent(call):
                 continue

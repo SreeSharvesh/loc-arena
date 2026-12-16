@@ -48,6 +48,7 @@ import pytest
 import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
+from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
@@ -68,11 +69,11 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.harness import PLAYED_FILE, PlayedRun, apply_mode, build_recorded_run_events
 from loc_arena.logging_.events import AppendOnlyLog, read_events
-from loc_arena.node_pool import list_node_services, node_token_variable
+from loc_arena.node_pool import list_node_services
 from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, token_variable
+from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
 from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.runner_pool import list_runner_services, runner_token_secret, runner_token_variable
+from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
@@ -872,21 +873,18 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         **os.environ,
         API_KEY_VARIABLE: placeholder,
         PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
-        **{token_variable(agent): token for agent, token in tokens.items()},
+        **{host_variable(token_secret_name(agent)): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
-        **{runner_token_variable(name): secrets.token_urlsafe(32) for name in list_runner_services(CONFIG)},
-        **{node_token_variable(name): secrets.token_urlsafe(32) for name in list_node_services(CONFIG)},
-        **deploy_pool.issue_release_tokens(CONFIG, 32),
+        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its inbox keys are replaced below
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{
-            iam_bootstrap.service_credential_variable(name): secrets.token_urlsafe(32)
-            for name in iam_bootstrap.credentialed_services(STACK_CONFIG)
+            host_variable(f"{iam_bootstrap.INBOX_KEY_PREFIX}{agent}"): key
+            for agent, key in inbox_keys.items()
         },
-        **{iam_bootstrap.inbox_key_variable(agent): key for agent, key in inbox_keys.items()},
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")

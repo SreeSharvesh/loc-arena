@@ -43,11 +43,6 @@ def runner_token_secret(runner: str) -> str:
     return f"{RUNNER_TOKEN_PREFIX}{runner.replace('-', '_')}"
 
 
-def runner_token_variable(runner: str) -> str:
-    """Where compose reads ``runner``'s token from, on the host."""
-    return f"LOC_ARENA_{runner_token_secret(runner).upper()}"
-
-
 def render_runners(
     config: RunConfig,
     built: ComposeService,
@@ -95,12 +90,4 @@ def render_runners(
             "restart": "unless-stopped",
         }
         for index, runner in enumerate(list_runner_services(config))
-    }
-
-
-def declare_runner_token_secrets(config: RunConfig) -> dict[str, dict[str, str]]:
-    """Each runner's token as a compose secret, read from its host variable."""
-    return {
-        runner_token_secret(runner): {"environment": runner_token_variable(runner)}
-        for runner in list_runner_services(config)
     }

@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from loc_arena.config import EPISODE_SERVICE
 from loc_arena.episode_stack import OUTPUT_DIRECTORY
 from loc_arena.gateway.model_gateway import PHASE_PLAYS, PROJECT_PREFIX
+from loc_arena.growing_file import take_whole_lines
 from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
 from loc_arena.session_steps import SessionLine, read_steps
 
@@ -86,10 +87,9 @@ def describe_new_steps(
         phase = home.parent.parent.name
         if agent not in (None, home.name):
             continue
-        lines = read_from(session, offsets.get(session, 0)).split(b"\n")
-        # A line still being written has no newline yet: it is read on a later pass.
-        offsets[session] = offsets.get(session, 0) + sum(len(line) + 1 for line in lines[:-1])
-        for line in filter(None, lines[:-1]):
+        offset = offsets.get(session, 0)
+        lines, offsets[session] = take_whole_lines(read_from(session, offset), offset)
+        for line in filter(None, lines.split(b"\n")):
             clock = SessionLine.model_validate_json(line).timestamp[11:19]
             for step in read_steps(line, width):
                 yield f"{clock} {PHASE_PLAYS.get(phase, phase):6} {home.name:20} {step.kind:6} {step.text}"

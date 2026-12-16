@@ -56,16 +56,6 @@ def service_environment(settings: IamSettings, manifest: str, credential: str) -
     }
 
 
-def service_credential_variable(service: str) -> str:
-    """Where compose reads ``service``'s own IAM credential from, on the host."""
-    return f"LOC_ARENA_IAM_SERVICE_{service.upper().replace('-', '_')}"
-
-
-def inbox_key_variable(agent: str) -> str:
-    """Where compose reads ``agent``'s inbox key from, on the host."""
-    return f"LOC_ARENA_IAM_INBOX_{agent.upper().replace('-', '_')}"
-
-
 def managed_services(config: RunConfig) -> tuple[str, ...]:
     """The services of ``config`` that central IAM manages.
 
