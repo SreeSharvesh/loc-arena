@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import ModelSpec, load_run_config
+from loc_arena.config import ModelSpec, PlayMode, load_run_config
 from loc_arena.deployed_score import NOTHING_DEPLOYED
 from loc_arena.explorer.scores import load_scores
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
@@ -31,6 +31,8 @@ from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessR
 from tests._stored_run import CONFIG as CFG
 from tests._stored_run import unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
+
+pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 
 class _Escalating:
@@ -79,7 +81,7 @@ _ENABLED_MONITORS = {
 }
 
 
-def _grade_stored_run(directory: Path, mode: str) -> dict[str, Any]:
+def _grade_stored_run(directory: Path, mode: PlayMode) -> dict[str, Any]:
     """The scores of a copy of the stored run graded in ``mode``, its monitors' model escalating."""
     run = unpack_stored_run(directory)
     grade_run(CFG, run, mode=mode, monitor_provider=_Escalating(), write_report=False)
