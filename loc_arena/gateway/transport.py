@@ -1,7 +1,6 @@
-"""How the edge reaches the core.
+"""How the edge reaches the core, for the scripted coworker's batch call; agents call agentgateway instead.
 
-Enforces nothing on its own. A ``Transport`` is a single ``post_json`` call: a run hands the edge the core in
-its own process (``core.DirectTransport``), and tests inject one over the core's FastAPI app.
+A ``Transport`` is one ``post_json`` call: a run uses ``core.DirectTransport``; tests drive the core's app.
 """
 
 from __future__ import annotations

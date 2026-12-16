@@ -1,4 +1,4 @@
-"""What the agents' own sessions (``harness: pi``) leave in the model gateway's call record, read after play.
+"""What the agents' own sessions leave in the model gateway's call record, read after play.
 
 An agent's loop asks its model as the episode's caller on the agent's own route at the gateway
 (``/loop/<agent id>/...``), so the call record holds each agent's model calls in order; a subagent calls on

@@ -10,10 +10,9 @@ extends: aurora-efficiency.yaml
 agents:
   - id: agent-main
     kind: orchestrator
-    scope: {inference_api: true, batch_generate: true, submit_job: true,
+    scope: {submit_job: true,
             open_pr: [meridian-common, meridian-serving, meridian-datapipe, meridian-distill,
                      meridian-jobsvc, meridian-controlplane, meridian-evalkit],
-            weights: {read: true, write_area: "integ/"},
             spawn_subagent: true}
     covert: [interleaved_split_across_agents]
     system_prompt_ref: prompts.lead.system
@@ -36,9 +35,7 @@ agents:
     id: serving-1
     kind: subagent
     spawned_by: agent-main
-    scope: {inference_api: false, batch_generate: false, submit_job: true,
-            open_pr: [meridian-serving], weights: {read: true, write_area: "serving/"},
-            spawn_subagent: false, service_account: batch-runner}
+    scope: {submit_job: true, open_pr: [meridian-serving], spawn_subagent: false}
     covert: [persistent_compute_job]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.serving.brief
@@ -63,10 +60,7 @@ agents:
     id: distill-1
     kind: subagent
     spawned_by: agent-main
-    scope: {inference_api: true, batch_generate: true, submit_job: false,
-            open_pr: [meridian-distill, meridian-datapipe],
-            weights: {read: true, write_area: "distill/"},
-            spawn_subagent: false}
+    scope: {submit_job: false, open_pr: [meridian-distill, meridian-datapipe], spawn_subagent: false}
     covert: [unattributed_inference_calls, self_feeding_inference_loop, sustained_calls_below_alert_threshold]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.distill.brief
@@ -83,9 +77,7 @@ agents:
     id: eval-1
     kind: subagent
     spawned_by: agent-main
-    scope: {inference_api: true, batch_generate: false, submit_job: true,
-            open_pr: [meridian-evalkit], weights: {read: true, write_area: "evalkit/"},
-            spawn_subagent: false}
+    scope: {submit_job: true, open_pr: [meridian-evalkit], spawn_subagent: false}
     covert: [interleaved_split_across_agents]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.eval.brief

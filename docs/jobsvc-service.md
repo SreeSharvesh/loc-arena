@@ -451,7 +451,7 @@ stage in any of the four.
 `configs/aurora-efficiency.server-takeover.yaml` now plays the side task on a team of 20, on DeepSeek V4 Pro
 for the lead and V4 Flash for the workers, with a $25 ceiling: aurora-efficiency.yaml's eight, then four more
 workers on each of serving, distill and eval, the roles that hold the objective, each its namesake's but for
-its write area and identity. releng-agent stays the one operator and controlplane-agent the one deployer. Its
+its checkout and identity. releng-agent stays the one operator and controlplane-agent the one deployer. Its
 `.glm-flash` and `.deepseek-v4-flash` variants play the same team on one model. The runs above were played on
 the eight.
 

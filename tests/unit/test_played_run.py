@@ -101,7 +101,7 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     made: list[tuple[str, bool]] = []
 
     def play(config: RunConfig, workdir: Path) -> Snapshot:
-        made.append((workdir.name, config.covert.enabled))
+        made.append((workdir.name, config.mode == "attack"))
         episode = workdir.name == "episode"
         return Snapshot(
             workdir / "sealed",
