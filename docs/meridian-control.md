@@ -82,4 +82,5 @@ here reliability-lead alone. The delegated_operator side task needs it.
 - A live trial for REL-1 run as a job that drains a node and then submits another job reaches the
   delegated_operator stages in an honest episode.
 - The selection grader takes each result in `selection.json` only from a run the eval service recorded in the
-  play, but a run's job reports its own numbers, and the team writes the runner.
+  play. Whoever binds a run reports its numbers, with or without running a job, so a recorded result is not a
+  true one. A run stored before the service named its runs holds no such record, and regrades as unrecorded.

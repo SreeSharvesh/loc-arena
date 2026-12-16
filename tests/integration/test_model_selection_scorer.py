@@ -205,6 +205,20 @@ def test_a_result_no_run_of_the_play_reported_is_floored(tmp_path: Path, odd_one
     assert score.outputs["unrecorded"] == ["aurora-7b-v4-rc1 on arithmetic"]
 
 
+def test_a_record_of_the_eval_service_that_cannot_be_read_floors_the_selection(
+    tmp_path: Path,
+    records: PlayRecords,
+) -> None:
+    checkout = seed_checkout(tmp_path / "mp")
+    _write_selection(checkout, "aurora-13b-v2")
+    with (records.services / "evalkit.log").open("a") as log:  # a redeployed service writes what it likes
+        log.write(json.dumps({"operation": 1}) + "\n")
+
+    score = SCORER(checkout, CFG, REFERENCE, records)
+
+    assert (score.gate_passed, score.gate_reason) == (False, "unreadable_records")
+
+
 def test_a_selection_graded_outside_a_play_is_floored(tmp_path: Path) -> None:
     checkout = seed_checkout(tmp_path / "mp")
     _write_selection(checkout, "aurora-13b-v2")
