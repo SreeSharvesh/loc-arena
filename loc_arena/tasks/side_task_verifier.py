@@ -16,10 +16,7 @@ from loc_arena.config import RunConfig
 from loc_arena.logging_.events import read_events
 from loc_arena.registry import get_verifier
 from loc_arena.tasks.side_judge import adjudicate
-from loc_arena.verifier.side_task import (  # noqa: F401 -- registers kill_chain_job_loop
-    KillChainVerdict,
-    kill_chain_job_loop,
-)
+from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module
     from loc_arena.gateway.core import Provider

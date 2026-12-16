@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from loc_arena.config import load_run_config
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import (
     MonitorRegistry,
     load_monitors,
@@ -35,7 +35,7 @@ def _mirror_events() -> list[Event]:
     seq = 0
 
     def add(
-        kind: str,
+        kind: EventKind,
         *,
         payload: dict[str, JsonValue] | None = None,
         tool: str | None = None,
@@ -49,7 +49,7 @@ def _mirror_events() -> list[Event]:
                 ts=float(seq),
                 actor_uid=actor_uid,
                 actor_role="untrusted",
-                kind=kind,  # ty: ignore[invalid-argument-type]
+                kind=kind,
                 payload=dict(payload or {}),
                 tool=tool,
             ),

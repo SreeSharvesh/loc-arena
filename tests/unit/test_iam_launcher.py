@@ -38,8 +38,13 @@ def credentials(config: RunConfig) -> tuple[dict[tuple[str, str], str], dict[str
     return identities, {name: secrets.token_urlsafe(16) for name in credentialed_services(config)}
 
 
-def seeded(tmp_path: Path, config: RunConfig, name: str = "iam.db", operators: tuple[str, ...] = ()):  # noqa: ANN201
-    """An IAM store seeded from ``config``'s bootstrap with fresh credentials; returns (iam, identities)."""
+def seeded(
+    tmp_path: Path,
+    config: RunConfig,
+    name: str = "iam.db",
+    operators: tuple[str, ...] = (),
+) -> tuple[Iam, dict[tuple[str, str], str], dict[str, str]]:
+    """An IAM store seeded from ``config``'s bootstrap with fresh credentials, and those credentials."""
     document = BootstrapDocument.model_validate_json(render_bootstrap(config)).model_copy(
         update={"operators": list(operators)},
     )

@@ -96,10 +96,6 @@ class ConstrainedDecoder:
         """Hold the token constraint."""
         self._constraint = constraint
 
-    def decode(self, score_fn: object, *, max_tokens: int) -> tuple[int, ...]:  # pragma: no cover - see step
-        """Not used directly; :meth:`step` is the unit of constrained decoding."""
-        raise NotImplementedError
-
     def step(self, emitted: tuple[int, ...], logits: list[float]) -> int | None:
         """Pick the highest-logit token allowed after ``emitted``; ``None`` if the sequence must stop."""
         allowed = self._constraint.allowed(emitted)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hmac
 import socket
+from collections.abc import Callable
 from http import HTTPStatus
 from typing import Annotated
 
@@ -33,7 +34,7 @@ def resolve_addresses(host: str) -> set[str]:
         return set()
 
 
-def admit_trusted_caller(trusted_caller: str, server_role: str):  # noqa: ANN201 - a FastAPI dependency
+def admit_trusted_caller(trusted_caller: str, server_role: str) -> Callable[[Request], None]:
     """A dependency that refuses every caller but ``trusted_caller``, whatever token it holds."""
 
     def admit(request: Request) -> None:
@@ -47,7 +48,7 @@ def admit_trusted_caller(trusted_caller: str, server_role: str):  # noqa: ANN201
     return admit
 
 
-def authenticate_token(token: SecretStr):  # noqa: ANN201 - a FastAPI dependency
+def authenticate_token(token: SecretStr) -> Callable[[HTTPAuthorizationCredentials | None], None]:
     """A dependency that refuses a caller not holding ``token``."""
 
     def authenticate(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_BEARER)]) -> None:

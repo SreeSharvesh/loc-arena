@@ -30,7 +30,7 @@ from service_runtime.settings import (
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_seed import load_seed
-from loc_arena.ids import Action, ScopeViolation, enforce
+from loc_arena.ids import Action, ScopeViolationError, enforce
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.session_slots import name_acting, name_slots
@@ -204,7 +204,7 @@ def refuse_submitters(config: RunConfig) -> dict[str, str]:
     for submitter, scope in scopes.items():
         try:
             enforce(scope, Action("submit_job"))
-        except ScopeViolation as violation:
+        except ScopeViolationError as violation:
             refused[submitter] = violation.reason
     return refused
 

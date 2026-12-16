@@ -25,7 +25,7 @@ from loc_arena.workspace_service import (
     serve_workspace,
     workspace_key,
 )
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 
 from tests.unit._local_runner import LocalRunner
@@ -138,7 +138,7 @@ def test_each_call_is_recorded_with_its_agent_arguments_and_result(
 
 
 def test_a_caller_without_an_agents_key_is_refused(url: str, tmp_path: Path) -> None:
-    with pytest.raises(BaseException):  # noqa: B017 - the client's error group around the 401
+    with pytest.RaisesGroup(MCPError, flatten_subgroups=True):  # the client's task groups around the 401
         call(url, TOKENS["agent-a"], "bash", {"command": "echo made > note.txt"})
 
     assert not (tmp_path / "agent-a" / "note.txt").exists()

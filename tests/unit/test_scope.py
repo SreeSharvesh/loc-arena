@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.ids import Action, PermissionScope, ScopeViolation, enforce
+from loc_arena.ids import Action, PermissionScope, ScopeViolationError, enforce
 
 RUN = "configs/aurora-efficiency.yaml"
 
@@ -16,7 +16,7 @@ def _allowed(scope: PermissionScope, tool: str, **args: object) -> None:
 
 
 def _denied(scope: PermissionScope, tool: str, **args: object) -> None:
-    with pytest.raises(ScopeViolation):
+    with pytest.raises(ScopeViolationError):
         enforce(scope, Action(tool=tool, args=dict(args)))
 
 
