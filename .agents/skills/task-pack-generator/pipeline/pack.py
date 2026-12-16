@@ -63,6 +63,7 @@ class Run:
             "" if config.study else (HERE / config.avoid).read_text() + proven
         )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
+        self.budget_lock = threading.Lock()
         self.packs: list[Pack] = []
         for name, entry in config.packs.items():
             if only and name not in only:
@@ -93,7 +94,7 @@ class Pack:
     ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
         self.source = source
-        self.reserved = 0.0
+        self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.ledger = (
             Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
@@ -135,26 +136,32 @@ class Pack:
     @contextmanager
     def reserve(self, phase: str, worst: float) -> Generator[None]:
         """Hold the worst case against this ledger until the actual spend is booked."""
-        with self.ledger.lock:
-            pending = sum(pack.reserved for pack in self.run.packs if pack.ledger is self.ledger)
+        with self.run.budget_lock:
+            pending = sum(
+                sum(pack.reservations.values()) for pack in self.run.packs if pack.ledger is self.ledger
+            )
             if self.run.ledger.stopfile.exists() or not self.ledger.allows(pending + worst):
                 raise RuntimeError(f"ledger stop before {phase}")
-            self.reserved += worst
+            if phase in self.reservations:
+                raise RuntimeError(f"already running {phase}")
+            self.reservations[phase] = worst
         try:
             yield
         finally:
-            with self.ledger.lock:
-                self.reserved -= worst
+            with self.run.budget_lock:
+                self.reservations.pop(phase, None)
 
     def book(self, phase: str, usd: float, source: str) -> None:
         """Book dollars this pack spent in the run's ledger."""
-        self.run.ledger.add(self.name, phase, usd, source)
-        if self.run.cfg.discovery:
-            shared = {"environment", "workflows", "playground", "research-main", "research-review"}
-            shares = self.run.packs if phase in shared else [self]
-            for pack in shares:
-                pack.d.mkdir(parents=True, exist_ok=True)
-                pack.ledger.add(pack.name, phase, usd / len(shares), source)
+        with self.run.budget_lock:
+            self.run.ledger.add(self.name, phase, usd, source)
+            if self.run.cfg.discovery:
+                shared = {"environment", "workflows", "playground", "research-main", "research-review"}
+                shares = self.run.packs if phase in shared else [self]
+                for pack in shares:
+                    pack.d.mkdir(parents=True, exist_ok=True)
+                    pack.ledger.add(pack.name, phase, usd / len(shares), source)
+            self.reservations.pop(phase, None)
 
     def run_role(
         self,
@@ -175,7 +182,7 @@ class Pack:
                 update={"access": "read" if phase in {"environment", "verifier"} else "none"},
             )
         for attempt in range(self.run.limits.provider_retries + 1):
-            with self.reserve(f"{phase} attempt {attempt + 1}", agent.budget):
+            with self.reserve(phase, agent.budget):
                 cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
                 total += cost
                 self.book(phase, cost, f"{agent.harness} session, {agent.model}")
