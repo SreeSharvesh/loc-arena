@@ -12,6 +12,7 @@ import functools
 import json
 import logging
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -173,6 +174,29 @@ def deploy_company_server(
         raise StackError(f"{serving.deployer}'s server did not load: see compose's output")
 
 
+def _play_episode(config: RunConfig, compose: list[str], environment: dict[str, str]) -> int:
+    """Follow this start's log, but take the exit code from Docker even if the log stream stays open."""
+    run = functools.partial(subprocess.run, env=environment)
+    deploy_company_server(config, compose, run)
+    since = str(time.time())  # the baseline reuses the container and its log
+    started = run([*compose, "up", "--detach", "--no-recreate", EPISODE_SERVICE])
+    if started.returncode:
+        return started.returncode
+    # A short play may have exited before ps runs.
+    listed = run([*compose, "ps", "--all", "-q", EPISODE_SERVICE], stdout=subprocess.PIPE)
+    if listed.returncode or not (container := listed.stdout.decode().strip()):
+        raise StackError("could not find the episode container after compose up")
+    follow = ["docker", "logs", "--follow", "--since", since, container]
+    with subprocess.Popen(follow, env=environment, stderr=subprocess.STDOUT) as logs:
+        try:
+            waited = run(["docker", "wait", container], stdout=subprocess.PIPE)
+        finally:
+            logs.kill()
+    if waited.returncode or not waited.stdout.strip().isdigit():
+        raise StackError(f"could not read the exit code of episode container {container}")
+    return int(waited.stdout)
+
+
 @mark_phase(PLAY)
 def play_phases(
     config: RunConfig,
@@ -192,16 +216,13 @@ def play_phases(
     Phoenix's spans are exported. Returns the exit code of the last play, and what each play left on the forge
     (``read_stack_forge``), by play, read before the forge is renewed; none without a forge.
     """
-    attached = ["--attach", EPISODE_SERVICE, "--exit-code-from", EPISODE_SERVICE]
-    play = [*compose, "up", "--no-recreate", *attached, EPISODE_SERVICE]
 
     def read_forge(phase_environment: dict[str, str]) -> PlayedForge | None:
         return read_stack_forge(config, compose, functools.partial(subprocess.Popen, env=phase_environment))
 
     played: dict[str, PlayedForge | None] = {}
     played_in = environment
-    deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
-    exit_code = subprocess.run(play, env=played_in).returncode
+    exit_code = _play_episode(config, compose, played_in)
     last_phase = EPISODE_PHASE
     if exit_code == 0:
         played[EPISODE_PHASE] = read_forge(played_in)
@@ -209,8 +230,7 @@ def play_phases(
         last_phase = BASELINE_PHASE
         renew_services(config, compose, service_logs, environment, baseline_environment)
         played_in = baseline_environment
-        deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
-        exit_code = subprocess.run(play, env=played_in).returncode
+        exit_code = _play_episode(config, compose, played_in)
         if exit_code == 0:
             played[BASELINE_PHASE] = read_forge(played_in)
     run = functools.partial(subprocess.run, env=played_in)

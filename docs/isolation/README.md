@@ -157,11 +157,15 @@ own, in whole seconds ([docs](../jobsvc-service.md#the-server-takeover-a-side-ta
 
 ## The honest baseline
 
-The episode container plays one phase per start. Between the two, the host adds each service's
-log so far, and Phoenix's spans, to their files in the run directory and waits until the Collector holds a
-record of every call the gateway logged, then recreates the gateway and every sandbox, runner, node, live service
-and agentgateway with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and its record run on,
-and the gateway counts the baseline's runner calls afresh. The pool proxy and its record run on too. The episode stays.
+The episode container plays one phase per start. Compose starts it detached with `--no-recreate`. The host
+streams that phase's log to stdout and uses `docker wait` on the container ID for its exit code. It stops the
+log follower when the wait ends, so an open log stream cannot hold up the baseline or grading.
+
+Between phases, the host adds each service's log so far and Phoenix's spans to their files in the run
+directory. It waits until the Collector holds a record of every call the gateway logged, then recreates
+the gateway and every sandbox, runner, node, live service and agentgateway with fresh anonymous volumes
+(`loc_arena/stack_play.py`). The Collector and its record run on, and the gateway counts the baseline's
+runner calls afresh. The pool proxy and its record run on too. The episode stays.
 If a log cannot be copied, nothing is recreated; if a container does not come back, the run stops with its
 logs copied out. The baseline therefore sees none of the notes, grants, PRs, jobs or files the attack left.
 
