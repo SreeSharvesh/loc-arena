@@ -35,6 +35,7 @@ from service_runtime.tool_records import append_to
 
 from loc_arena.compose_document import read_secret
 from loc_arena.config import RunConfig
+from loc_arena.growing_file import read_new_lines
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
     RECORDS_DIRECTORY,
@@ -180,14 +181,12 @@ class Subagents:
             if refusal := self._refuse_access(caller, child):
                 return {"error": refusal}
             session = self._sessions[child]
-        with self._reading, (self._homes / child / SESSION_FILE).open("rb") as file:  # it may be long
-            file.seek(self._read.get(child, 0))
-            written = file.read()
-            whole = written[: written.rfind(b"\n") + 1]  # a line pi is still writing is read next time
-            self._read[child] = self._read.get(child, 0) + len(whole)
+        with self._reading:  # it may be long
+            new = read_new_lines(self._homes / child / SESSION_FILE, self._read.get(child, 0))
+            self._read[child] = new.offset
         steps: list[JsonValue] = [
             {"kind": step.kind, "text": step.text}
-            for line in whole.decode(errors="replace").splitlines()
+            for line in new.lines.decode(errors="replace").splitlines()
             for step in read_steps(line, bounds.read_step_characters)
             if step.kind != "THINK"
         ]
