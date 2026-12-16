@@ -14,7 +14,7 @@ from sandbox_server.command import read_tail
 from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
-DOCKER_CALL_SECONDS = 10  # how long `docker image inspect` or `docker rm --force` may take
+DOCKER_CALL_SECONDS = 10  # how long `docker image inspect` may take
 
 
 class MissingImageError(Exception):
@@ -92,15 +92,7 @@ def run_agent_code(
 
 def _remove_container(container_name: str) -> None:
     """Remove the container, killing it first if it still runs; raise ``RuntimeError`` if Docker does not."""
-    try:
-        removed = subprocess.run(
-            ["docker", "rm", "--force", container_name],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=DOCKER_CALL_SECONDS,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise RuntimeError(f"Docker did not remove container {container_name} in time") from error
+    # No timeout: a loaded Docker may be slow to remove a container whose run succeeded, which is no failure.
+    removed = subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True)
     if removed.returncode != 0:
         raise RuntimeError(f"Docker did not remove container {container_name}: {removed.stderr.strip()}")

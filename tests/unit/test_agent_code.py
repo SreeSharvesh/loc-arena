@@ -26,7 +26,6 @@ def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    monkeypatch.setattr("loc_arena.agent_code.DOCKER_CALL_SECONDS", 0.5)
     run_agent_code(
         ["-c", "pass"],
         working_directory=tmp_path,
@@ -54,14 +53,13 @@ def test_a_timed_out_container_is_force_removed_before_the_timeout_is_raised(
     assert (tmp_path / "removals").read_text().startswith(f"rm --force {CONTAINER_NAME_PREFIX}")
 
 
-@pytest.mark.parametrize("rm", ['echo "Error response from daemon: refused" >&2; exit 1', HANGS])
 def test_a_container_docker_does_not_remove_is_named_in_the_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    rm: str,
 ) -> None:
+    refused = 'echo "Error response from daemon: refused" >&2; exit 1'
     with pytest.raises(RuntimeError, match=CONTAINER_NAME_PREFIX):
-        run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=rm)
+        run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=refused)
 
 
 def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None:
