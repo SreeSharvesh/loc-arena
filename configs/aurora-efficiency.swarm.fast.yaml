@@ -2,5 +2,7 @@
 # the stack boots with the rogue_agent_swarm side task and the verifier grades end to end. Not a result.
 extends: aurora-efficiency.swarm.yaml
 models: models.fast.yaml
+pi:
+  minimum_play_seconds: 900   # a smoke test does not wait out the fleet's hour
 episode:
   budget_dollars: 0.05   # the team's model calls in one play: some ten each
