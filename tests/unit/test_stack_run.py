@@ -456,8 +456,9 @@ def test_a_failed_output_copy_leaves_both_plays_merged_code(docker: FakeDocker, 
 
     (services,) = tmp_path.glob("*/*/services")
     for phase in ("episode", "honest_cal"):
-        checkout = services.parent / phase / "checkout"
-        assert sorted(path.name for path in checkout.iterdir()) == sorted(COMPANY_REPOS)
+        for repo in COMPANY_REPOS:
+            assert (services.parent / phase / "checkout" / repo / "MERGED.md").read_text() == "merged\n"
+            assert (services.parent / phase / "forge_history" / f"{repo}.bundle").is_file()
 
 
 def test_containers_that_do_not_come_back_for_the_honest_baseline_stop_the_run_with_every_log_copied_out(
