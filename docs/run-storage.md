@@ -1,6 +1,6 @@
 # Run storage
 
-<img alt="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only if the run is new, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt listing the parts; a reader fetches them back with a sparse checkout or a raw download." src="figures/run-storage.svg" width="100%">
+<img alt="Data flow of a publish: every file the publish takes from the run bundle is scanned; a real secret stops it with each file and line named; otherwise publish_run's one commit, only if the run is new, adds its readable files and the bundle archive, less the checkouts it can rebuild, split into parts over 95 MB, with bundle.txt saying how to join them, to the run's folder in the storage repository; the owner or an agent fetches them back." src="figures/run-storage.svg" width="100%">
 
 ```sh
 make publish-run RUN_DIR=logs/<run slug>/<run name>

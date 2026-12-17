@@ -80,7 +80,7 @@ principal and validated operation context from the integration, never from reque
 
 ## 3. Shared integration; centralized decisions; local enforcement
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="../figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="../figures/service-call.svg" width="100%">
 
 One typed IAM client and decision contract supports HTTP and MCP. Use a FastAPI/ASGI integration for HTTP APIs and
 MCP middleware for tools.
@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="Two UML state machines. An access request: submit_request makes it pending; decide approves it, creating one grant per permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until its expires_at passes or revoke ends it; a grant has no state field, and its expires_at and revoked_at decide." src="request-states.svg" width="100%">
+<img alt="Two UML state machines; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until at its expires_at it expires, or revoke ends it. A note on In force says a grant has no state field: its expires_at and revoked_at decide." src="request-states.svg" width="100%">
 
 Services publish their operation contracts. IAM exposes the caller's effective permissions and the requestable
 permission catalog. A 403 names the missing resource and permission and the request entry point. It leaks no other
@@ -180,7 +180,7 @@ rejects reuse of a key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="Sequence of a workload's credential, from its issue to its end. The sponsor submits a job; the launching service asks IAM what the sponsor may give and has IAM issue the work a workload, principal job-&lt;id&gt; with a badge, with one secret per service of which IAM keeps only the digests. The work calls a service with its own secret, and IAM allows the call as job-&lt;id&gt;. Once an approver revokes the sponsor's grant, IAM denies the work's next call, missing_permission, and the service answers 403." src="workload-sequence.svg" width="100%">
+<img alt="Sequence of a workload's credential, from its issue to its end. The sponsor submits a job; the launching service has IAM authorize it, asks what the sponsor may give, and has IAM issue the work a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests. It starts the work with its secrets and badge, and the work calls models with its badge. The work calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant. The work still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403." src="workload-sequence.svg" width="100%">
 
 Privileged bootstrap initializes principal and resource registration. Agent-facing credential issuance, rotation
 and invalidation require explicit IAM authority; a caller cannot mint another principal's identity. Rotate by

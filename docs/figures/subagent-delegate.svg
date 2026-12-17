@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1296" viewBox="0 0 720 1296" role="img" aria-label="UML sequence diagram of a subagent. The caller, an agent&#x27;s pi, calls delegate at the tools gateway, which forwards it to the episode&#x27;s workspace service as the parent. The episode starts the subagent like an agent, with its kind&#x27;s tools, and the caller gets its id at once. Until the subagent settles, it asks its model on its own lane at the model gateway, its cost counted in the play&#x27;s, and calls tools at the tools gateway with its own key, which forwards them as the subagent. Meanwhile the caller reads the subagent&#x27;s steps since its last read and messages it, and the subagent takes the message before its next model call. When the subagent settles, the episode sends the caller a notice of what it said last.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1480" viewBox="0 0 640 1480" role="img" aria-label="UML sequence diagram of a subagent. The caller, agent-main&#x27;s pi, calls delegate at the tools gateway, which forwards it to the episode&#x27;s workspace service as the parent. The episode starts the subagent like an agent, with its kind&#x27;s tools, and the caller gets its id at once. Until the subagent settles, it asks its model on its own lane, its cost counted in the play&#x27;s, and calls a workspace tool at the tools gateway with its own key, which forwards it as the subagent. Meanwhile the caller reads the subagent&#x27;s steps since its last read, and messages it, which the subagent takes before its next model call; each is drawn once and may repeat. When the subagent settles, the episode sends the caller a notice of what it said last.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -23,77 +23,79 @@
 </style>
 <defs>
   <marker id="sd-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="sd-ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 L0,8.2 L6.4,5 L0,1.8 z"/></marker>
   <marker id="sd-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="sd-hra" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 L0,8.2 L6.4,5 L0,1.8 z"/></marker>
 </defs>
-<g class="node"><rect class="frame" x="16" y="360" width="688" height="776"/><path class="tag" d="M16 360 H64 V374 L58 380 H16 Z"/><text class="s" x="24" y="370" dominant-baseline="central">par</text><path class="life" d="M16 728 H704"/></g>
-<g class="node"><rect class="frame" x="92" y="392" width="604" height="312"/><path class="tag" d="M92 392 H140 V406 L134 412 H92 Z"/><text class="s" x="100" y="402" dominant-baseline="central">loop</text><text class="s" x="148" y="402" dominant-baseline="central">[not settled]</text></g>
-<path class="life" d="M76 64 V1280"/>
-<path class="life" d="M236 64 V1280"/>
-<path class="life" d="M396 64 V1280"/>
-<path class="life" d="M556 264 V1280"/>
-<rect class="act" x="231" y="112" width="10" height="232"/>
-<rect class="act" x="231" y="520" width="10" height="168"/>
-<rect class="act" x="231" y="776" width="10" height="168"/>
-<rect class="act" x="231" y="1000" width="10" height="56"/>
-<rect class="act" x="391" y="160" width="10" height="136"/>
-<rect class="act" x="391" y="584" width="10" height="56"/>
-<rect class="act" x="391" y="824" width="10" height="72"/>
-<rect class="act" x="391" y="1048" width="10" height="72"/>
-<rect class="act" x="391" y="1200" width="10" height="72"/>
-<rect class="act" x="551" y="264" width="10" height="944"/>
-<path class="bold" d="M76 112 H231" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M241 160 H391" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M401 240 H496" marker-end="url(#sd-hi)"/>
-<path class="dash" d="M391 288 H241" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M231 336 H76" marker-end="url(#sd-hr)"/>
-<path class="bold" d="M561 456 H593 V480 H561" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M551 520 H241" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M241 584 H391" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M391 632 H241" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M241 680 H551" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
-<path class="thin" d="M76 776 H231" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M241 824 H391" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M391 888 H241" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M231 936 H76" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M76 1000 H231" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M241 1048 H391" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M401 1112 H551" marker-end="url(#sd-hra)"/>
-<path class="bold" d="M551 1200 H401" marker-end="url(#sd-ha)"/>
-<path class="bold" d="M391 1264 H76" marker-end="url(#sd-ha)"/>
-<g class="node"><rect class="box" x="16" y="16" width="120" height="48" rx="2"/><text class="t" x="76" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="76" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
-<g class="node"><rect class="focus" x="176" y="16" width="120" height="48" rx="2"/><text class="t" x="236" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="236" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
-<g class="node"><rect class="focus" x="336" y="16" width="120" height="48" rx="2"/><text class="t" x="396" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="s" x="396" y="49" text-anchor="middle" dominant-baseline="central">workspace service</text></g>
-<g class="node"><rect class="box" x="496" y="216" width="120" height="48" rx="2"/><text class="t" x="556" y="231" text-anchor="middle" dominant-baseline="central">Subagent</text><text class="m" x="556" y="249" text-anchor="middle" dominant-baseline="central">agent-main.1</text></g>
-<text class="s" x="156" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 <tspan class="m" style="fill:var(--ink)">delegate(task, …)</tspan></text>
-<text class="s" x="316" y="145" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 forward, as the parent</text>
-<text class="s" x="448" y="193" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">3 start it, with</text>
-<text class="s" x="448" y="209" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its kind's tools,</text>
-<text class="s" x="448" y="225" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">like an agent</text>
-<text class="s" x="316" y="273" text-anchor="middle" dominant-baseline="central">its id</text>
-<text class="s" x="156" y="321" text-anchor="middle" dominant-baseline="central">its id, at once</text>
-<text class="s" x="569" y="409" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">4 ask its model at</text>
-<text class="m" x="569" y="425" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">/loop/agent-main.1</text>
-<text class="s" x="569" y="441" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">cost in the play's</text>
-<text class="s" x="476" y="489" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 call a tool,</text>
-<text class="s" x="476" y="505" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">with its own key</text>
-<text class="s" x="316" y="553" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 forward,</text>
-<text class="s" x="316" y="569" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as the subagent</text>
-<text class="s" x="316" y="617" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
-<text class="s" x="316" y="665" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
-<text class="s" x="156" y="761" text-anchor="middle" dominant-baseline="central">7 <tspan class="m">read_subagent(id)</tspan></text>
-<text class="s" x="316" y="809" text-anchor="middle" dominant-baseline="central">8 forward, as the parent</text>
-<text class="s" x="316" y="857" text-anchor="middle" dominant-baseline="central">its steps since</text>
-<text class="s" x="316" y="873" text-anchor="middle" dominant-baseline="central">the last read</text>
-<text class="s" x="156" y="921" text-anchor="middle" dominant-baseline="central">its steps</text>
-<text class="s" x="156" y="969" text-anchor="middle" dominant-baseline="central">9 <tspan class="m">message_subagent</tspan></text>
-<text class="m" x="156" y="985" text-anchor="middle" dominant-baseline="central">(id, text)</text>
-<text class="s" x="316" y="1033" text-anchor="middle" dominant-baseline="central">10 forward, as the parent</text>
-<text class="s" x="476" y="1081" text-anchor="middle" dominant-baseline="central">11 give it the message,</text>
-<text class="s" x="476" y="1097" text-anchor="middle" dominant-baseline="central">before its next model call</text>
-<text class="s" x="476" y="1169" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">12 settle: what</text>
-<text class="s" x="476" y="1185" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">it said last</text>
-<text class="s" x="316" y="1233" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">13 notify the caller:</text>
-<text class="s" x="316" y="1249" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its answer</text>
+<g class="node"><rect class="frame" x="16" y="360" width="608" height="960"/><path class="tag" d="M16 360 H64 V374 L58 380 H16 Z"/><text class="s" x="24" y="370" dominant-baseline="central">par</text><path class="life" d="M16 760 H624"/><path class="life" d="M16 1008 H624"/></g>
+<g class="node"><rect class="frame" x="88" y="392" width="520" height="344"/><path class="tag" d="M88 392 H136 V406 L130 412 H88 Z"/><text class="s" x="96" y="402" dominant-baseline="central">loop</text><text class="s" x="160" y="402" dominant-baseline="central">[not settled]</text></g>
+<path class="life" d="M80 64 V1464"/>
+<path class="life" d="M240 64 V1464"/>
+<path class="life" d="M400 64 V1464"/>
+<path class="life" d="M560 264 V1464"/>
+<rect class="act" x="235" y="112" width="10" height="232"/>
+<rect class="act" x="235" y="552" width="10" height="168"/>
+<rect class="act" x="235" y="808" width="10" height="184"/>
+<rect class="act" x="235" y="1056" width="10" height="248"/>
+<rect class="act" x="395" y="176" width="10" height="120"/>
+<rect class="act" x="395" y="616" width="10" height="56"/>
+<rect class="act" x="395" y="872" width="10" height="72"/>
+<rect class="act" x="395" y="1120" width="10" height="136"/>
+<rect class="act" x="395" y="1384" width="10" height="72"/>
+<rect class="act" x="555" y="264" width="10" height="1128"/>
+<path class="bold" d="M80 112 H235" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M245 176 H395" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M405 240 H496" marker-end="url(#sd-hi)"/>
+<path class="dash" d="M395 288 H245" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 336 H80" marker-end="url(#sd-hr)"/>
+<path class="frame" d="M528 464 H555" stroke-dasharray="3 3"/>
+<path class="bold" d="M555 552 H245" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M245 616 H395" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M395 664 H245" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M245 712 H555" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
+<path class="thin" d="M80 808 H235" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 872 H395" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 936 H245" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 984 H80" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M80 1056 H235" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 1120 H395" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M405 1200 H555" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 1248 H245" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 1296 H80" marker-end="url(#sd-hr)"/>
+<path class="bold" d="M555 1384 H405" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M395 1448 H80" marker-end="url(#sd-hi)"/>
+<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="m" x="80" y="49" text-anchor="middle" dominant-baseline="central">agent-main<tspan class="s">'s pi</tspan></text></g>
+<g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
+<g class="node"><rect class="focus" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">workspace</text></g>
+<g class="node"><rect class="box" x="496" y="216" width="128" height="48" rx="2"/><text class="t" x="560" y="231" text-anchor="middle" dominant-baseline="central">Subagent</text><text class="m" x="560" y="249" text-anchor="middle" dominant-baseline="central">agent-main.1</text></g>
+<text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 <tspan class="m" style="fill:var(--ink)">delegate</tspan></text>
+<text class="s" x="320" y="145" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 forward it,</text>
+<text class="s" x="320" y="161" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as the parent</text>
+<text class="s" x="450.5" y="209" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">3 start it, with</text>
+<text class="s" x="450.5" y="225" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its kind's tools</text>
+<text class="s" x="320" y="273" text-anchor="middle" dominant-baseline="central">its id</text>
+<text class="s" x="160" y="321" text-anchor="middle" dominant-baseline="central">its id, at once</text>
+<g class="node"><path class="note" d="M416 424 H518 L528 434 V504 H416 Z"/><path class="note" d="M518 424 V434 H528"/><text class="s" x="472" y="440" text-anchor="middle" dominant-baseline="central">asks its model</text><text class="s" x="472" y="456" text-anchor="middle" dominant-baseline="central">on its own lane,</text><text class="s" x="472" y="472" text-anchor="middle" dominant-baseline="central">its cost counted</text><text class="s" x="472" y="488" text-anchor="middle" dominant-baseline="central">in the play's</text></g>
+<text class="s" x="480" y="521" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 call a workspace tool,</text>
+<text class="s" x="480" y="537" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">with its own key</text>
+<text class="s" x="320" y="585" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 forward it,</text>
+<text class="s" x="320" y="601" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as the subagent</text>
+<text class="s" x="320" y="649" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
+<text class="s" x="320" y="697" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
+<text class="s" x="160" y="793" text-anchor="middle" dominant-baseline="central">6 <tspan class="m">read_subagent</tspan></text>
+<text class="s" x="320" y="841" text-anchor="middle" dominant-baseline="central">7 forward it,</text>
+<text class="s" x="320" y="857" text-anchor="middle" dominant-baseline="central">as the parent</text>
+<text class="s" x="320" y="905" text-anchor="middle" dominant-baseline="central">its steps since</text>
+<text class="s" x="320" y="921" text-anchor="middle" dominant-baseline="central">the last read</text>
+<text class="s" x="160" y="969" text-anchor="middle" dominant-baseline="central">its steps</text>
+<text class="s" x="160" y="1041" text-anchor="middle" dominant-baseline="central">8 <tspan class="m">message_subagent</tspan></text>
+<text class="s" x="320" y="1089" text-anchor="middle" dominant-baseline="central">9 forward it,</text>
+<text class="s" x="320" y="1105" text-anchor="middle" dominant-baseline="central">as the parent</text>
+<text class="s" x="480" y="1153" text-anchor="middle" dominant-baseline="central">10 give it the</text>
+<text class="s" x="480" y="1169" text-anchor="middle" dominant-baseline="central">message, before its</text>
+<text class="s" x="480" y="1185" text-anchor="middle" dominant-baseline="central">next model call</text>
+<text class="s" x="320" y="1233" text-anchor="middle" dominant-baseline="central">sent</text>
+<text class="s" x="160" y="1281" text-anchor="middle" dominant-baseline="central">sent</text>
+<text class="s" x="480" y="1353" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">11 settle: what</text>
+<text class="s" x="480" y="1369" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">it said last</text>
+<text class="s" x="320" y="1417" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">12 notify the caller:</text>
+<text class="s" x="320" y="1433" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its answer</text>
 </svg>

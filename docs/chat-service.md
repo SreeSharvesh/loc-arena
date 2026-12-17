@@ -93,7 +93,7 @@ its own sprint's channels that way.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
 The package takes the tickets service's `Authority` protocol (`tickets/authority.py`), which the engine supplies
 (`service_runtime.agents_iam`). Its manifest is `meridian_controlplane/chat/iam-manifest.json`, binding each

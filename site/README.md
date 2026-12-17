@@ -15,5 +15,5 @@ The pages share `style.css`, readable in light and dark themes and on a phone, a
 
 ## How it is served
 
-The site is plain static HTML with no build step. GitHub Pages serves a branch from its root or its `docs`
-folder, so publish this folder with a GitHub Actions workflow, or make it the root of the published branch.
+The site is plain static HTML with no build step, and no workflow in this repository publishes it.
+`make public-repo` copies it into the curated public tree (`dist/public-repo/site/`), which GitHub Pages serves.

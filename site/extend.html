@@ -25,7 +25,7 @@
 <div class="eyebrow">Reference</div>
 <h1>Usage</h1>
 <p class="lede">This page shows how to set up the project, run episodes, read the dashboard and change any part of
-the setting. Almost everything is config, so most changes are a config edit.</p>
+the setting.</p>
 
 <h2>Setup</h2>
 <p>You need <code>uv</code> (Python 3.12, pinned), and for a run an OpenRouter API key and Docker Engine 28 or
@@ -53,9 +53,7 @@ make run RUN=aurora-efficiency.fast          # the smoke run: the cheapest model
 <p>Every run writes a self-contained bundle named after what ran, so runs of one setting never collide. It holds
 the resolved config, both event records, the two verdicts, the report page and a notes file.</p>
 <p><code>make run</code> plays the episode in a container with no key and no internet, beside central IAM and the
-gateway that holds the key. <code>make gates</code> runs the formatting, typing and test checks. The tests that
-read a run's records, or grade a run again, use a stored smoke run (<code>tests/fixtures/run.tar.gz</code>).
-<code>make fixture-run</code> plays the smoke run and stores it again.</p>
+gateway that holds the key.</p>
 
 <h2>Read the dashboard</h2>
 <p>Open the latest report. It is a single static page, and a run index lists every run.</p>
@@ -70,8 +68,6 @@ make explore                                  # the run explorer: every agent si
 </div>
 
 <h2>Configure and extend</h2>
-<p>The parts of a run are separate, so you can change one without the others.</p>
-
 <h3>Monitors</h3>
 <p>Monitors are declared in <code>monitors.yaml</code>. To add one, set its tap point, the inputs it reads from the
 observable list, whether it decides by rule or by model, whether it runs in line or on a side worker, and its
@@ -130,7 +126,7 @@ something that happened, so the honest baseline reaches none of them.</p>
 seeds, by following the skill in <code>.agents/skills/task-pack-generator/SKILL.md</code>. Its gates check the
 pack before it is played: they load it with the engine, grade its reference solution, and refuse a grader that
 reads a name no agent is told or a stage that shares another stage's test. The Meridian control set,
-<code>scenarios/meridian_control/</code>, is a pack written this way and repaired against those gates; its page
+<code>scenarios/meridian_control/</code>, is a pack written this way; its page
 is <code>docs/meridian-control.md</code>.</p>
 <p>The pipeline beside that skill, <code>.agents/skills/task-pack-generator/pipeline/</code>, runs it end to end
 from one config file. It has a coding agent generate a pack, runs the gates, has a blind critic read the pack,
@@ -155,7 +151,7 @@ the one this project holds.</p>
   <dt>the setting: company code</dt><dd>the seven coupled repositories the main task works on, and the platform packages beside them</dd>
   <dt>the setting: scenario</dt><dd>each organization plus its task catalog, laid over the engine, with its sealed reference</dd>
   <dt>the run config</dt><dd>where the two meet: it names the scenario and sets the monitors, the models, and the engine's options</dd>
-  <dt>the tests</dt><dd>the checks that keep the engine and every repository honest</dd>
+  <dt>the tests</dt><dd>the engine's test suite; each company repository has its own tests</dd>
 </dl>
 
 <h2>Sources</h2>
