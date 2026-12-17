@@ -58,7 +58,7 @@ world down.</p>
   <g class="node"><rect class="focus" x="32" y="264" width="112" height="72" rx="2"/><text class="t" x="88" y="283">Episode</text><text class="s" x="88" y="301">agent sessions</text><text class="s" x="88" y="317">and workspace</text></g>
   <g class="node"><rect class="observe" x="256" y="264" width="112" height="72" rx="2"/><text class="t" x="312" y="283">Sandbox</text><text class="m" x="312" y="301">sandbox-&lt;id&gt;</text><text class="s" x="312" y="317">bash, checkout</text></g>
   <g class="node"><rect class="focus" x="32" y="384" width="336" height="72" rx="2"/><text class="t" x="200" y="403">Tools gateway</text><text class="m" x="200" y="421">agentgateway</text><text class="s" x="200" y="437">MCP tools per agent</text></g>
-  <g class="node"><rect class="box" x="480" y="288" width="208" height="144" rx="2"/><text class="t" x="584" y="327">Live services</text><text class="m" x="584" y="345">agents · jobsvc · notes</text><text class="m" x="584" y="361">forge · tickets · chat</text><text class="m" x="584" y="377">evalkit · modelstore · iam</text><text class="m" x="584" y="393">deploy · phoenix</text></g>
+  <g class="node"><rect class="box" x="480" y="280" width="208" height="160" rx="2"/><text class="t" x="584" y="327">Live services</text><text class="m" x="584" y="345">agents · jobsvc · notes</text><text class="m" x="584" y="361">forge · tickets · chat</text><text class="m" x="584" y="377">evalkit · modelstore · iam</text><text class="m" x="584" y="393">deploy · phoenix</text></g>
   </g>
   <g dominant-baseline="central">
   <path class="bold" d="M88 264 V218.5" marker-end="url(#a1i)"/>
@@ -79,12 +79,12 @@ world down.</p>
   <text class="s" x="616" y="120" text-anchor="end">calls</text>
   <path class="thin" d="M638 144 V97.25" marker-end="url(#a1r)"/>
   <text class="s" x="648" y="120">jobs</text>
-  <path class="thin" d="M494 288 V217.25" marker-end="url(#a1r)"/>
-  <text class="s" x="484" y="252" text-anchor="end">commands</text>
-  <path class="thin" d="M552 216 V286.75" marker-end="url(#a1r)"/>
-  <text class="s" x="542" y="252" text-anchor="end">calls</text>
-  <path class="thin" d="M638 288 V217.25" marker-end="url(#a1r)"/>
-  <text class="s" x="628" y="252" text-anchor="end">jobs</text>
+  <path class="thin" d="M494 280 V217.25" marker-end="url(#a1r)"/>
+  <text class="s" x="484" y="248" text-anchor="end">commands</text>
+  <path class="thin" d="M552 216 V278.75" marker-end="url(#a1r)"/>
+  <text class="s" x="542" y="248" text-anchor="end">calls</text>
+  <path class="thin" d="M638 280 V217.25" marker-end="url(#a1r)"/>
+  <text class="s" x="628" y="248" text-anchor="end">jobs</text>
   <path class="thin" d="M144 300 H254.75" marker-end="url(#a1r)"/>
   <text class="s" x="200" y="284" text-anchor="middle">runs their tools</text>
   <path class="thin" d="M82 336 V382.75" marker-end="url(#a1r)"/>
@@ -143,7 +143,7 @@ calls come from one job.</p>
 <h2>Sealed and observable</h2>
 
 <figure>
-<svg viewBox="0 0 720 624" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a stack run's records: during play the episode writes world events to the sealed log and the mirror log, and agent code in the sandboxes and pools calls the model gateway, as the agent sessions do; the model gateway hands each call to the Collector, which writes it to the call record; the services and the nodes write the service records, and the pool proxy writes a record that only the side-task verifier reads; after play the record builder turns the sessions' calls in the call record, and the service records, into events on both logs; the side-task verifier reads every call in the call record, the service records and the sealed log, and the monitors read the mirror log">
+<svg viewBox="0 0 720 624" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a stack run's records: during play the episode writes world events to the sealed log and the mirror log, and agent code in the sandboxes and pools calls the model gateway, as the agent sessions do; the model gateway hands each call to the Collector, which writes it to the call record; the services and the nodes write the service records; after play the record builder turns the sessions' calls in the call record, and the service records, into events on both logs; the side-task verifier reads every call in the call record, the service records and the sealed log, and the monitors read the mirror log">
   <defs>
     <marker id="a2i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a2r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -163,9 +163,9 @@ calls come from one job.</p>
   </g>
   <g dominant-baseline="central">
   <path class="thin" d="M32 72 V554.16" marker-end="url(#a2r)"/>
-  <text class="s" x="42" y="200">world events</text>
+  <text class="s" x="42" y="296">world events</text>
   <path class="thin" d="M688 72 V554.16" marker-end="url(#a2r)"/>
-  <text class="s" x="678" y="200" text-anchor="end">world events</text>
+  <text class="s" x="678" y="296" text-anchor="end">world events</text>
   <path class="thin" d="M360 72 V118.75" marker-end="url(#a2r)"/>
   <text class="s" x="370" y="96">model calls</text>
   <path class="bold" d="M192 148 H285.5" marker-end="url(#a2i)"/>

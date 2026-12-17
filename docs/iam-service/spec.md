@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="How an access request is decided, and how a grant ends: the bold path is a request's approval. Two UML state machines, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, once created, is in force until it expires at its expires_at; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide." src="request-states.svg" width="100%">
+<img alt="How an access request is decided, and how a grant ends: the bold path is a request's approval. Two UML state machines, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, once created, is in force until its expires_at, if it has one; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide." src="request-states.svg" width="100%">
 
 Four things create a grant: an approved request, a direct grant, the bootstrap's baseline and a
 workload's issue (`issue_workload`). Each starts in force.
@@ -183,7 +183,7 @@ rejects reuse of a key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. Replies with a status are HTTP answers. The sponsor submits a job; the job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the job, which it starts on node-1 with its secrets and badge, and the job calls models with its badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant on notes, and IAM answers revoked. The job still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403." src="workload-sequence.svg" width="100%">
+<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. Replies with a status are HTTP answers. The sponsor submits a job; the job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the job, which it starts on node-1 with its secrets and badge, and the job calls models with its badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant on notes, and IAM answers revoked. The job's badge still works for models until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403." src="workload-sequence.svg" width="100%">
 
 Privileged bootstrap initializes principal and resource registration. Agent-facing credential issuance, rotation
 and invalidation require explicit IAM authority; a caller cannot mint another principal's identity. Rotate by
