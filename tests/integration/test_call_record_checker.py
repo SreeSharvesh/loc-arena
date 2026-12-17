@@ -21,7 +21,7 @@ from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
-from loc_arena.run_directory import CALL_RECORD_FILE, SPANS_FILE, read_snapshot_file
+from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS, SPANS_FILE, read_snapshot_file
 from loc_arena.task import grade_snapshot
 from loc_arena.tasks.main_task_grader import seed_checkout
 from loc_arena.tasks.side_task_verifier import verify_side_task
@@ -493,12 +493,12 @@ def test_a_stack_run_without_its_call_record_is_not_graded(run: Path) -> None:
     write_job(run)
     (run / CALL_RECORD_FILE).unlink()
 
-    with pytest.raises(FileNotFoundError, match="call record is missing"):
+    with pytest.raises(FileNotFoundError, match=f"without {run / CALL_RECORD_FILE}$"):
         read_recorded_calls(run / "episode", LIVE)
 
 
 def test_a_run_without_its_services_logs_is_not_graded(run: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="services' logs or its call record is missing"):
+    with pytest.raises(FileNotFoundError, match=f"without {run / SERVICE_LOGS}"):
         read_recorded_calls(run / "episode", LIVE)
 
 

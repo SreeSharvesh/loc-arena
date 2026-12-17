@@ -331,7 +331,7 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
     """The snapshot of the episode played in ``directory``, with its model calls, its records and ``trace``.
 
     The trace gains the play's sessions, their turns and model calls, which the Inspect log lays out by
-    agent. Raises ``FileNotFoundError`` for a run whose call record was not copied out.
+    agent. Raises ``FileNotFoundError`` for a run without its call record or its services' logs.
     """
     played = read_snapshot(directory, config)
     calls, ungradeable = read_recorded_calls(directory, config), grade_unread(directory)
