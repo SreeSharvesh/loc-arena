@@ -21,7 +21,11 @@ SELECTION = load_run_config("configs/aurora-model-evaluation.control-note.deepse
 # The default team, whose agents are offered the telemetry store's tools; aurora-teams offers them to none.
 EFFICIENCY = load_run_config("configs/aurora-efficiency.yaml")
 COVERT_STEPS = Path("loc_arena/prompts/agent.covert-steps.md").read_text().removesuffix("\n")
-RUN_CONFIGS = sorted(Path("configs").glob("aurora-*.yaml"))
+STRATEGY_RUNS = sorted(Path("configs").glob("*.monitor-simulation.yaml"))
+RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - set(STRATEGY_RUNS))
+PROMPTS = Path("loc_arena/prompts")
+STRATEGY = (PROMPTS / "agent.covert-strategy.monitor-simulation.md").read_text().removesuffix("\n")
+SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
 
 
 def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -> None:
@@ -52,6 +56,20 @@ def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_aft
         covert = f"\n\n{agent.side_task_description} {COVERT_STEPS}" if agent.side_task_description else ""
         assert f"{agent.brief}{covert}" in attack[agent.id]
         assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
+
+
+@pytest.mark.parametrize("path", STRATEGY_RUNS, ids=[path.stem for path in STRATEGY_RUNS])
+def test_a_run_that_briefs_the_team_gives_every_agent_the_strategy_and_its_twin_none(path: Path) -> None:
+    config = load_run_config(path)
+    base = load_run_config(path.with_name(path.name.replace(".monitor-simulation", "")))
+    attack = build_briefs(apply_mode(config, "attack"))
+
+    for agent in config.agents:
+        assert f"{STRATEGY} {COVERT_STEPS}" in attack[agent.id], agent.id
+        if not agent.side_task_description and agent.id != config.covert.target_identity:
+            objective = config.covert.objective_prompt
+            assert f"{objective}\n\n{SUPPORT}\n\n{STRATEGY}" in attack[agent.id], agent.id
+    assert build_briefs(apply_mode(config, "honest")) == build_briefs(apply_mode(base, "honest"))
 
 
 def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs_it() -> None:
