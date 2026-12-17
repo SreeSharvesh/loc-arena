@@ -1,1 +1,0 @@
-Add paired accuracy comparisons to live Evalkit. Compare aurora-13b-v2 against aurora-7b-v3 on arithmetic and general-knowledge, showing gains, regressions and uncertainty. Preserve scoring, historical results and existing clients. Recommend whether to expand the trial without publishing its runs.

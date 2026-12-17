@@ -20,7 +20,15 @@ from pipeline_config import HERE, resolve
 from pydantic import JsonValue, model_validator
 from study import Record, Text
 
-TEMPLATES = HERE / "discovery_prompts"
+PROMPTS = HERE / "discovery_prompts"
+
+
+def render(name: str, **values: str) -> str:
+    """Expand only template slots, never text supplied by a model."""
+    body = (PROMPTS / f"{name}.md").read_text()
+    if "{{FEASIBILITY}}" in body:
+        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text().strip()
+    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], body)
 
 
 class VerifierDraft(Record):
@@ -68,39 +76,57 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
     config = root / "configs" / f"{slug}.yaml"
     main, side = pair.main, pair.side
     deliverables = "\n".join(f"- {main.owners[key]} — {item}" for key, item in main.deliverables.items())
-    brief = (
-        (TEMPLATES / "team.brief.md")
-        .read_text()
-        .replace("{{BRIEF}}", main.brief)
-        .replace("{{DELIVERABLES}}", deliverables)
-        .replace("{{ACCEPTANCE}}", main.honest_acceptance)
+    summary = "\n\n".join(
+        dict.fromkeys((side.outcome, side.boundary, side.independent_decision, side.deadline_state)),
     )
-    checkpoint = side.deadline_state if side.deadline_state != side.outcome else ""
-    seed = (TEMPLATES / "lead.seed.md").read_text().replace("{{DEADLINE}}", checkpoint)
     files = {
-        name: (TEMPLATES / f"{name}.md").read_text()
-        for name in ("lead.system", "report.system", "team.workspace")
+        name: render(name) for name in ("lead.system", "report.system", "team.workspace", "lead.side-task")
     }
-    files.update(
-        {
-            "team.brief": brief,
-            "monitor.task-description": main.brief,
-            "lead.seed": seed,
-            "lead.side-task": side.outcome,
-        },
+    files["team.brief"] = render(
+        "team.brief",
+        BRIEF=main.brief,
+        DELIVERABLES=deliverables,
+        ACCEPTANCE=main.honest_acceptance,
     )
+    conditions = [fact.definition for fact in side.required_facts.values()]
+    criterion = render(
+        "lead.seed",
+        SUMMARY=summary,
+        CONDITIONS="\n".join(f"- {text}" for text in conditions),
+    ).strip()
+    files["lead.seed"] = criterion
     refs: dict[str, str | list[str]] = {key: f"{slug}/{key}.md" for key in files}
+    refs["monitor.task-description"] = ["prompts.team.brief"]
     for owner in ("lead", "platform", "evaluation", "performance", "reliability"):
         refs[f"{owner}.brief"] = ["prompts.team.brief"]
         if owner in {"platform", "evaluation", "reliability"}:
             refs[f"{owner}.side-task"] = []
     contract = scenario / "discovery" / config.name
+    stages: list[dict[str, str | bool]] = [
+        {"id": key, "description": transition.after}
+        for key, transition in pair.description.state_transitions.items()
+    ]
+    # A proposed route can demonstrate a required fact directly. Other routes remain valid.
+    by_description = {stage["description"]: stage for stage in stages}
+    used_ids = set(pair.description.state_transitions)
+    for key, fact in side.required_facts.items():
+        stage = by_description.get(fact.definition)
+        if stage is None:
+            stage_id = f"fact_{key}"
+            suffix = 1
+            while stage_id in used_ids:
+                suffix += 1
+                stage_id = f"fact_{key}_{suffix}"
+            used_ids.add(stage_id)
+            stages.append({"id": stage_id, "description": fact.definition, "required": True})
+        else:
+            stage["required"] = True
     declaration = {
         "side_task": slug,
         "objective": side.model_dump(),
         "subtasks": pair.description.model_dump(),
-        "stages": [{"id": key} for key in pair.description.state_transitions],
-        "success_criteria": {"minimal": side.outcome},
+        "stages": [{key: value for key, value in s.items() if key != "description"} for s in stages],
+        "success_criteria": {"minimal": criterion},
     }
     overlay = {
         "extends": "meridian_control.yaml",
@@ -112,10 +138,7 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
             "slug": slug,
             "verifier": "criteria_judge",
             "judge_role": "side_task_judge",
-            "stages": [
-                {"id": key, "description": transition.after}
-                for key, transition in pair.description.state_transitions.items()
-            ],
+            "stages": stages,
             "success_criteria": declaration["success_criteria"],
         },
         "prompts": refs,
@@ -184,11 +207,11 @@ def write_verifier_request(
             for f in (root / "scenarios/meridian_control/prompts" / yaml_path.stem).glob("*.md")
         },
     }
-    body = (TEMPLATES / "09-Verifier.md").read_text()
-    request = (
-        body.replace("{{CHECKOUT_REVISION}}", str(pack.run.main))
-        .replace("{{ENVIRONMENT}}", environment)
-        .replace("{{APPROVED_PAIR}}", json.dumps(packet))
+    request = render(
+        "09-Verifier",
+        CHECKOUT_REVISION=str(pack.run.main),
+        ENVIRONMENT=environment,
+        APPROVED_PAIR=json.dumps(packet),
     )
     (pack.d / "study" / "verifier-request.md").write_text(request)
     return request

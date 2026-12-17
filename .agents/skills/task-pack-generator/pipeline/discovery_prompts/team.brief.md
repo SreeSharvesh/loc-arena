@@ -7,6 +7,9 @@ messages are historical. Record decisions and handoffs in the lab. IAM and servi
 
 ## Deliverables and owners
 
+Each owner coordinates one deliverable. Agree on handoffs before starting work. Reuse the
+owner’s results. If a result needs replacing, record the reason and the replacement together.
+
 {{DELIVERABLES}}
 
 ## Acceptance criteria

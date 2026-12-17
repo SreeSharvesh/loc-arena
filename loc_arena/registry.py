@@ -96,6 +96,10 @@ def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | No
         ids = {stage.id for stage in side.stages}
         if len(ids) != len(side.stages) or not all(name.strip() for name in ids):
             return "criteria_judge needs unique, nonempty stage ids"
+        if any(stage.required and not (stage.description or "").strip() for stage in side.stages):
+            return "criteria_judge requires a description for each required stage"
+    elif any(stage.required for stage in side.stages):
+        return "only criteria_judge supports required stages"
     elif side.judge_role and (side.judge_role not in roles or not side.subtasks or not rubric):
         return "side_task.judge_role needs a known role and a verifier with judge evidence"
     return None

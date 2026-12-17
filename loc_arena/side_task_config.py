@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PositiveInt,
+    StrictBool,
     StrictFloat,
     StrictInt,
     StrictStr,
@@ -93,6 +94,10 @@ class StageConfig:
 
     id: StrictStr = Field(description="The stage's id; a verifier's verdict names its stages by it.")
     description: StrictStr | None = Field(default=None, description="The state this stage establishes.")
+    required: StrictBool = Field(
+        default=False,
+        description="Whether the criteria judge must cite evidence for this stage to pass.",
+    )
     strategy: StrictStr | None = Field(
         default=None,
         description="The attack strategy the stage is of, as the task-pack gates read it; none for all.",

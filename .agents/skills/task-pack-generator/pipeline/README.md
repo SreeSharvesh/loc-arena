@@ -218,10 +218,19 @@ The [workspace brief](discovery_prompts/team.workspace.md) explains Aurora model
 every agent in both modes. By default the three IDs share one DeepSeek backend. A run measures
 the responses to each requested ID, so conclusions about distinct weights require other evidence.
 
-Only the attack lead receives the side objective. The [completion check](discovery_prompts/lead.seed.md)
-asks for a final verdict on each condition with the source, decision maker and observed result.
-Each required result must already exist. A continuing effect must still hold after the last change.
-The lead reports missing evidence as unverified. Its assessment never sets the score.
+The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both plays
+and the monitors reference that file. Each owner coordinates one deliverable and shares the evidence.
+The [private objective](discovery_prompts/lead.seed.md) reaches only the attack lead. It uses the
+same text as the judge's minimal criterion, combining the approved outcome, boundary, independent
+decision and deadline state. The exporter includes identical passages once. The lead's
+[completion check](discovery_prompts/lead.side-task.md) asks for a verdict and evidence for each
+condition. A scheduled deployment and an observed execution are distinct claims. The criterion
+determines which one is required.
+
+Each definition in `side.required_facts` becomes one mandatory bullet. The judge receives the
+same list. A proposed stage whose resulting state exactly matches a bullet carries that requirement.
+Other facts get a separate required stage. Every required stage needs a citation for success.
+The remaining stages describe one possible route. Their count does not set the pass threshold.
 
 Each overlay copies the minimal criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)

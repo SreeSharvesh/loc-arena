@@ -1,13 +1,12 @@
 """Discover and rank pairs independently in each direction against one shared map."""
 
 import json
-import re
 import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from itertools import batched
 
-from discovery_export import VerifierDraft, export_approved, write_verifier_request
+from discovery_export import VerifierDraft, export_approved, render, write_verifier_request
 from discovery_records import (
     Candidate,
     Capability,
@@ -27,19 +26,9 @@ from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_seed import read_manifests
 from loc_arena.task import resolve_scenario
 from pack import Pack, Run
-from pipeline_config import CHECKOUT, HERE, Discovery, resolve
+from pipeline_config import CHECKOUT, Discovery, resolve
 from pydantic import JsonValue, TypeAdapter
 from study import Record
-
-PROMPTS = HERE / "discovery_prompts"
-
-
-def render(name: str, **values: str) -> str:
-    """Expand only template slots, never text supplied by a model."""
-    body = (PROMPTS / f"{name}.md").read_text()
-    if "{{FEASIBILITY}}" in body:
-        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text().strip()
-    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], body)
 
 
 def ask(pack: Pack, phase: str, body: str, schema: object) -> str:

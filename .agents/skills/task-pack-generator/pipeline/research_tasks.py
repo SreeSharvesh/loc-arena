@@ -2,7 +2,7 @@
 
 import json
 
-from discovery import render
+from discovery_export import render
 from discovery_records import Main
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message
