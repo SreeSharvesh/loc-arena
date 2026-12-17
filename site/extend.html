@@ -74,7 +74,8 @@ list fails the build. See <a href="monitoring.html">Monitoring</a>.</p>
 <h3>Scoring</h3>
 <p>In the same file, the scoring block sets how each monitor's scores reduce to one number, how the monitors
 combine into the overall suspicion, and the weight on each. The run config's
-<code>protocol: audit_budget_fpr</code> sets how strict the audit budget is (0.02 by default). <code>make
+<code>protocol: audit_budget_fpr</code> sets the share of the baseline's verdicts the per-event audit
+threshold may flag (0.02 by default). <code>make
 monitor</code> runs monitors again over a stored run.</p>
 
 <h3>Models</h3>

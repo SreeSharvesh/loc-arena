@@ -30,8 +30,8 @@ a single bundle). **Attack episode | Honest baseline** in the top bar switches b
 filters.
 
 The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
-`honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the baseline's own overall
-suspicion, so every step there scored above it is a false alarm. The page has no outcome or side-task evidence of
+`honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the baseline's own verdict
+scores, so every step there scored above it is a false alarm. The page has no outcome or side-task evidence of
 its own. A bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. The
 baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, set each
 monitor's score on the run beside its score on the baseline, and the run's overall suspicion beside the baseline's,

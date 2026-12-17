@@ -41,7 +41,7 @@ names each `mcp__meridian__<tool>`.
 
 ### When a target restarts
 
-<img alt="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent's pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service's record file, then lists through the gateway as each agent until no tool is missing, for at most stack.tools_offer_seconds. When none is missing, its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="100%">
+<img alt="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent's pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service's record file, then lists through the gateway as each agent until no tool is missing. When none is missing, its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="100%">
 
 The gateway lists to a session the tools of the targets that answer, and pi keeps a session's list until it is
 told the list changed. So sessions start only once a check session, opened as each agent, lists every tool its

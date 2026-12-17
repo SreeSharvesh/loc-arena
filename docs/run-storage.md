@@ -1,6 +1,6 @@
 # Run storage
 
-<img alt="Data flow of a publish: every file the publish takes from the run directory is scanned; a real secret stops it with each file and line named; otherwise publish_run's one commit, which skips a run filed already and refuses a clashing run or a file changed after the scan, adds its readable files and the bundle archive, less the checkouts it can rebuild, split into parts over 95 MB, with bundle.txt saying how to join them, to the run's folder in the storage repository; the owner or an agent fetches them back. The path of the bundle archive is drawn bold." src="figures/run-storage.svg" width="100%">
+<img alt="Data flow of a publish: find_secrets scans every file the publish takes from the run directory, and a real secret stops it with each file and line named; otherwise one commit, which skips a run filed already and refuses a clashing run or a file changed after the scan, adds the run's readable files and the bundle archive, less the checkouts it can rebuild, split into parts over 95 MB, with bundle.txt saying how to join them, to the run's folder in the storage repository; the owner or an agent fetches them back. The path of the bundle archive is drawn bold." src="figures/run-storage.svg" width="100%">
 
 ```sh
 make publish-run RUN_DIR=logs/<run slug>/<run name>

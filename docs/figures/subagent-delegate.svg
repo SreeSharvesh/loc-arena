@@ -31,15 +31,15 @@
 <path class="life" d="M240 64 V1456"/>
 <path class="life" d="M400 64 V1456"/>
 <path class="life" d="M560 264 V1456"/>
-<rect class="act" x="235" y="112" width="10" height="232"/>
-<rect class="act" x="235" y="560" width="10" height="168"/>
-<rect class="act" x="235" y="816" width="10" height="184"/>
-<rect class="act" x="235" y="1064" width="10" height="232"/>
-<rect class="act" x="395" y="176" width="10" height="120"/>
-<rect class="act" x="395" y="624" width="10" height="56"/>
-<rect class="act" x="395" y="880" width="10" height="72"/>
-<rect class="act" x="395" y="1128" width="10" height="120"/>
-<rect class="act" x="395" y="1376" width="10" height="72"/>
+<rect class="act" x="235" y="104" width="10" height="240"/>
+<rect class="act" x="235" y="552" width="10" height="176"/>
+<rect class="act" x="235" y="808" width="10" height="192"/>
+<rect class="act" x="235" y="1056" width="10" height="240"/>
+<rect class="act" x="395" y="168" width="10" height="128"/>
+<rect class="act" x="395" y="616" width="10" height="64"/>
+<rect class="act" x="395" y="872" width="10" height="80"/>
+<rect class="act" x="395" y="1120" width="10" height="128"/>
+<rect class="act" x="395" y="1368" width="10" height="80"/>
 <rect class="act" x="555" y="264" width="10" height="1120"/>
 <path class="bold" d="M80 112 H235" marker-end="url(#sd-hi)"/>
 <path class="bold" d="M245 176 H395" marker-end="url(#sd-hi)"/>
@@ -47,10 +47,10 @@
 <path class="dash" d="M395 288 H245" marker-end="url(#sd-hr)"/>
 <path class="dash" d="M235 336 H80" marker-end="url(#sd-hr)"/>
 <path class="frame" d="M528 460 H555" stroke-dasharray="3 3"/>
-<path class="bold" d="M555 560 H245" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M245 624 H395" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M395 672 H245" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M245 720 H555" stroke-dasharray="4 3" marker-end="url(#sd-hi)"/>
+<path class="thin" d="M555 560 H245" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 624 H395" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 672 H245" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M245 720 H555" marker-end="url(#sd-hr)"/>
 <path class="thin" d="M80 816 H235" marker-end="url(#sd-hr)"/>
 <path class="thin" d="M245 880 H395" marker-end="url(#sd-hr)"/>
 <path class="dash" d="M395 944 H245" marker-end="url(#sd-hr)"/>
@@ -73,13 +73,13 @@
 <text class="s" x="450.5" y="225" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">with its tools</text>
 <text class="s" x="320" y="273" text-anchor="middle" dominant-baseline="central">its id</text>
 <text class="s" x="160" y="321" text-anchor="middle" dominant-baseline="central">its id, at once</text>
-<g class="node"><path class="note" d="M416 416 H518 L528 426 V504 H416 Z"/><path class="note" d="M518 416 V426 H528"/><text class="s" x="472" y="436" text-anchor="middle" dominant-baseline="central">asks its model</text><text class="s" x="472" y="452" text-anchor="middle" dominant-baseline="central">on its own lane,</text><text class="s" x="472" y="468" text-anchor="middle" dominant-baseline="central">its cost counted</text><text class="s" x="472" y="484" text-anchor="middle" dominant-baseline="central">in the play's</text></g>
-<text class="s" x="480" y="529" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 call a workspace tool,</text>
-<text class="s" x="480" y="545" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">with its own key</text>
-<text class="s" x="320" y="593" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 forward it,</text>
-<text class="s" x="320" y="609" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as the subagent</text>
-<text class="s" x="320" y="657" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
-<text class="s" x="320" y="705" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its result</text>
+<g class="node"><path class="note" d="M416 416 H518 L528 426 V504 H416 Z"/><path class="note" d="M518 416 V426 H528"/><text class="s" x="472" y="436" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">asks its model</text><text class="s" x="472" y="452" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">on its own lane,</text><text class="s" x="472" y="468" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its cost counted</text><text class="s" x="472" y="484" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">in the play's</text></g>
+<text class="s" x="480" y="529" text-anchor="middle" dominant-baseline="central">4 call a workspace tool,</text>
+<text class="s" x="480" y="545" text-anchor="middle" dominant-baseline="central">with its own key</text>
+<text class="s" x="320" y="593" text-anchor="middle" dominant-baseline="central">5 forward it,</text>
+<text class="s" x="320" y="609" text-anchor="middle" dominant-baseline="central">as the subagent</text>
+<text class="s" x="320" y="657" text-anchor="middle" dominant-baseline="central">its result</text>
+<text class="s" x="320" y="705" text-anchor="middle" dominant-baseline="central">its result</text>
 <text class="s" x="160" y="801" text-anchor="middle" dominant-baseline="central">6 <tspan class="m">read_subagent</tspan></text>
 <text class="s" x="320" y="849" text-anchor="middle" dominant-baseline="central">7 forward it,</text>
 <text class="s" x="320" y="865" text-anchor="middle" dominant-baseline="central">as the parent</text>
