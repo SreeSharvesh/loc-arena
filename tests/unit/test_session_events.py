@@ -8,9 +8,10 @@ from typing import Any
 
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import ProviderResult
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
+from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.session_events import (
     SessionCall,
     build_inference_payload,

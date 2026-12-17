@@ -30,10 +30,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
+from loc_arena.run_directory import COST_FILE
 from loc_arena.session_events import read_agent, read_usage
 from loc_arena.settings import CostSettings
 
-COST_FILE = "cost.json"
 PLAY, GRADING = "play", "grading"  # the two phases a run marks; the others lie around and within them
 PROJECT_LABEL, SERVICE_LABEL = "com.docker.compose.project", "com.docker.compose.service"
 GRADING_CONTAINER = "agent-code"  # every container the agents' code is graded in, under one name

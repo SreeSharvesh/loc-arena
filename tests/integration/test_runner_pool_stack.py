@@ -27,8 +27,9 @@ from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_call_log
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
+from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
-from loc_arena.service_records import POOL_RECORD_FILE, read_proxied_requests
+from loc_arena.service_records import read_proxied_requests
 from service_runtime.agents_service import PACK_CHECKPOINT, UNPACK_CHECKPOINT
 
 from tests.integration._docker_support import needs_stack

@@ -11,7 +11,8 @@ import pytest
 from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
-from loc_arena.monitor_rerun import SCORES_FILE, VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.run_directory import SCORES_FILE
 
 from tests._stored_run import CONFIG, unpack_stored_run
 

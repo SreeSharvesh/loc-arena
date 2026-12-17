@@ -30,6 +30,7 @@ from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef, same_logical_event
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.run_directory import INSPECT_LOG_SUFFIX
 
 
 class UnassignedEventError(RuntimeError):
@@ -72,7 +73,7 @@ def add_reasoning(bundle: Path) -> None:
 
     A placeholder ``.eval``, which is no zip, is left as written.
     """
-    path = bundle / f"{bundle.name}.eval"
+    path = bundle / f"{bundle.name}{INSPECT_LOG_SUFFIX}"
     if not zipfile.is_zipfile(path):
         return
     log = read_eval_log(str(path))

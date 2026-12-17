@@ -44,8 +44,9 @@ from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
-from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.run_directory import LOOPS_DIRECTORY, NOTICES_FILE, SESSION_ENDS_FILE, service_record
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import name_slots
@@ -67,9 +68,6 @@ if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this modu
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
-RECORDS_DIRECTORY = "records"  # in a play's directory: where the workspace service records its calls
-SESSION_ENDS_FILE = "session_ends.json"  # in a play's directory: how each agent's session ended
-NOTICES_FILE = "notices.jsonl"  # in a play's directory: each notice, and whether its agent's session took it
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
 PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
@@ -432,7 +430,7 @@ def play_own_sessions(
     workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
-    records = append_to(directory / RECORDS_DIRECTORY / f"{WORKSPACE_SERVICE}.jsonl")
+    records = append_to(service_record(directory, WORKSPACE_SERVICE))
     turns = Turns([*briefs, *name_slots(config)])  # a session works in its own turn, as an agent
     briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)

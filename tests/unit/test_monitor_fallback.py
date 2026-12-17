@@ -10,7 +10,7 @@ import httpx2
 import pytest
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.harness import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE, build_monitor_caller
+from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
@@ -21,6 +21,7 @@ from loc_arena.monitors.registry import (
     run_monitors,
 )
 from loc_arena.protocol import monitor_context
+from loc_arena.run_directory import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
 
 from tests.integration._gateway_support import FailingProvider, StubProvider
 from tests.unit._monitor_support import (

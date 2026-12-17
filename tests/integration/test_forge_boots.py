@@ -8,7 +8,7 @@ from pathlib import Path
 from loc_arena.config import load_run_config
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.logging_.events import read_events
-from loc_arena.merged_main import EPISODE_PHASE
+from loc_arena.run_directory import EPISODE_PHASE
 
 from meridian_forge.repositories import branch_diff
 from tests._stored_run import unpack_stored_run

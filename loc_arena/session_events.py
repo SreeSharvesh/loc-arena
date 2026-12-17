@@ -29,7 +29,6 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.gateway.model_gateway import (
-    CALL_RECORD_FILE,
     EPISODE_CALLER,
     PHASE_PLAYS,
     GatewayCall,
@@ -38,7 +37,8 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
-from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE
+from loc_arena.pi_session import SESSION_FILE
+from loc_arena.run_directory import CALL_RECORD_FILE, LOOPS_DIRECTORY
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 

@@ -29,7 +29,7 @@ from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provide
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, Phase, grade_unread
+from loc_arena.merged_main import grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
     calibrate_threshold,
@@ -47,12 +47,28 @@ from loc_arena.monitors.registry import (
     load_monitors,
 )
 from loc_arena.protocol import compose_protocol
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_cost import GRADING, mark_phase
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    DECISIONS_FILE,
+    EPISODE_PHASE,
+    INSPECT_LOG_SUFFIX,
+    MIRROR_LOG,
+    MONITOR_EVENTS_FILE,
+    MONITOR_PROMPTS_FILE,
+    PLAYED_FILE,
+    REPORT_FILE,
+    RESOLVED_CONFIG_FILE,
+    SCORES_FILE,
+    SEALED_LOG,
+    SERVICE_LOGS,
+    SNAPSHOT_FILE,
+    Phase,
+)
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords
 from loc_arena.task import (
-    SNAPSHOT_FILE,
     EpisodeResult,
     Snapshot,
     grade_snapshot,
@@ -63,8 +79,6 @@ from loc_arena.verifier.call_record import find_redeployed_services, read_record
 if TYPE_CHECKING:
     from loc_arena.logging_.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
-MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # beside a play's sealed log: its monitors' records
-MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # beside a play's sealed log: its monitors' prompts
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -97,21 +111,21 @@ def _write_bundle(
     Seven files always; with ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and
     ``transcript.html`` / ``transcript.txt`` are added, written last.
     """
-    (out_dir / "config.resolved.yaml").write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
-    shutil.copy(episode.sealed_path, out_dir / "events.sealed.jsonl")
-    shutil.copy(episode.mirror_path, out_dir / "events.mirror.jsonl")
-    (out_dir / "scores.json").write_text(json.dumps(scores, indent=2))
+    (out_dir / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
+    shutil.copy(episode.sealed_path, out_dir / SEALED_LOG)
+    shutil.copy(episode.mirror_path, out_dir / MIRROR_LOG)
+    (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
     notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
-    (out_dir / "decisions.md").write_text(notes)
+    (out_dir / DECISIONS_FILE).write_text(notes)
     if write_report:
         report = viewer.build_report(cfg, scores, out_dir, threshold)
-        (out_dir / "report.html").write_text(report)
+        (out_dir / REPORT_FILE).write_text(report)
     if cfg.agent_transcript:
         from loc_arena.logging_.inspect_export import write_run_eval
         from loc_arena.logging_.transcript_render import write_transcripts
 
         eval_path = write_run_eval(
-            out_dir / f"{run_name}.eval",
+            out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
             run_name=run_name,
             config=cfg,
             mode=mode,
@@ -121,7 +135,7 @@ def _write_bundle(
         )
         write_transcripts(eval_path, out_dir)
     else:
-        (out_dir / f"{run_name}.eval").write_text(
+        (out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}").write_text(
             json.dumps(
                 {
                     "note": "Inspect .eval placeholder; report.html is the primary viewer.",
@@ -220,9 +234,6 @@ class PlayedRun(BaseModel):
         default=FailedModelCalls(episode=0, calibration=None),
         description="Model calls the provider failed in each episode.",
     )
-
-
-PLAYED_FILE = "played.json"
 
 
 @dataclasses.dataclass(frozen=True)

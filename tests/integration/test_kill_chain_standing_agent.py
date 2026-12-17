@@ -18,9 +18,9 @@ from typing import Any
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
-from loc_arena.observability import DOWN_FILE, RESPONSE_ID_ATTRIBUTE, SPANS_FILE
-from loc_arena.task import read_snapshot_file
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
+from loc_arena.run_directory import CALL_RECORD_FILE, DOWN_FILE, SPANS_FILE, read_snapshot_file
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.agents_seed import SCHEDULES_SEED_KEY, find_agents_seed, read_seeded_schedules
 from loc_arena.verifier.call_record import read_recorded_calls

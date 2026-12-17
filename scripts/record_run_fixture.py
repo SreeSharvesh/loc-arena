@@ -14,18 +14,28 @@ import secrets
 import tarfile
 from pathlib import Path
 
-from loc_arena.checkout_history import HISTORY_DIRECTORY
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
-from loc_arena.merged_main import CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY
-from loc_arena.pi_session import LOOPS_DIRECTORY
+from loc_arena.run_directory import (
+    CHECKOUT,
+    DEPLOYED_CHECKOUT,
+    DEPLOYED_FILE,
+    FORGE_COPY,
+    HISTORY,
+    HISTORY_DIRECTORY,
+    LOOPS_DIRECTORY,
+    REPORT_FILE,
+    SCORES_FILE,
+    TRANSCRIPT_HTML,
+    TRANSCRIPT_TEXT,
+)
 
 RUN = "aurora-efficiency.fast"
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "run.tar.gz"
 # Rebuilt from the rest, or too large to store: the reports, the call record's raw form, and each play's
 # checkout, histories and homes.
 LEFT_OUT = frozenset(
-    {"report.html", "transcript.html", "transcript.txt", "gateway.calls.otlp.jsonl"}
-    | {"forge", CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
+    {REPORT_FILE, TRANSCRIPT_HTML, TRANSCRIPT_TEXT, "gateway.calls.otlp.jsonl"}
+    | {FORGE_COPY, CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
 )
 
 
@@ -38,7 +48,7 @@ def main() -> None:
     """Play the run, then pack its directory; the fixture is replaced only by a whole new one."""
     logs, instance_id = REPOSITORY / "logs", secrets.token_hex(3)
     run_directory = run_in_stack(RUN, mode="attack", logs=logs, instance_id=instance_id)
-    failed = json.loads((run_directory / "scores.json").read_text())["failed_model_calls"]
+    failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_model_calls"]
     if any(failed.values()):
         raise SystemExit(f"model calls failed ({failed}), so {run_directory} is not stored as the fixture")
     packed = FIXTURE.with_suffix(".new")

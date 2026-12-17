@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 from loc_arena.config import load_run_config
-from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.tool_offer import LACKED_TOOLS_FILE, name_tools, report_lacked_tools
+from loc_arena.run_directory import LACKED_TOOLS_FILE, SERVICE_LOGS
+from loc_arena.tool_offer import name_tools, report_lacked_tools
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")

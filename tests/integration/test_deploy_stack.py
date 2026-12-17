@@ -39,16 +39,19 @@ from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import COLLECTOR_SERVICE, MODEL_GATEWAY_SERVICE
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import (
+    MAIN_BRANCH,
+    read_stack_forge,
+    write_played_forge,
+)
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import (
     CHECKOUT,
     DEPLOYED_CHECKOUT,
     DEPLOYED_FILE,
     HISTORY,
-    MAIN_BRANCH,
+    SERVICE_LOGS,
     UNREAD_FILE,
-    read_stack_forge,
-    write_played_forge,
 )
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
 from loc_arena.sandbox import token_secret_name
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE

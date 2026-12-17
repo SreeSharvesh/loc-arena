@@ -29,7 +29,8 @@ from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 from tests.integration._deploy_scripts import AWAIT_GATEWAY

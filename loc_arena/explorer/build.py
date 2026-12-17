@@ -10,7 +10,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
-import zipfile
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -63,10 +62,22 @@ from loc_arena.explorer.placement import (
     place_verdicts,
     read_event_seqs,
 )
-from loc_arena.explorer.scores import RunScores, load_scores
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    DECISIONS_FILE,
+    EPISODE_PHASE,
+    PHASES,
+    RESOLVED_CONFIG_FILE,
+    RUN_PAGE,
+    SCORES_FILE,
+    SEALED_LOG,
+    find_graded_runs,
+    find_transcript_log,
+)
 
 DATA_MARKER: Final = "__DATA__"
 INCLUDE_MARKER: Final = re.compile(r"__INCLUDE:([\w.-]+)__")
@@ -74,26 +85,16 @@ RUN_TEMPLATE: Final = "run.html"
 INDEX_TEMPLATE: Final = "index.html"
 INDEX_PAGE: Final = "index.html"
 RUNS_FOLDER: Final = "runs"
-RUN_PAGE: Final = "explorer.html"  # a single run's page, written into its bundle unless told otherwise
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
-SCORES_FILE: Final = "scores.json"
-SEALED_LOG: Final = "events.sealed.jsonl"
 NO_TRANSCRIPT: Final = "no per-agent log: the run predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
 SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
-BUNDLE_MARKERS: Final = (SEALED_LOG, "config.resolved.yaml", "decisions.md")
-EPISODE_PLAY: Final = "episode"  # the Inspect sample of the run itself, and its folder in the bundle
+BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE, DECISIONS_FILE)
 EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
-BASELINE_PLAY: Final = (
-    "honest_cal"  # the honest baseline's: played to set the audit threshold, not scored on its own
-)
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
 )
-BUNDLE_PARTS: Final = frozenset(
-    {EPISODE_PLAY, BASELINE_PLAY},
-)  # folders inside a bundle, not runs of their own
 # The argument a card shows for a tool call, in order of preference.
 ACTION_KEYS: Final = (
     "content",
@@ -133,11 +134,6 @@ class StepCounts:
     scratch: int | None = None
 
 
-def find_transcript_log(bundle: Path) -> Path | None:
-    """The bundle's Inspect log when it is a real one, not the JSON placeholder."""
-    return next((path for path in sorted(bundle.glob("*.eval")) if zipfile.is_zipfile(path)), None)
-
-
 def baseline_file(page_file: str) -> str:
     """The file name of the honest baseline's page, beside the run's page."""
     return f"{page_file.removesuffix('.html')}{BASELINE_SUFFIX}.html"
@@ -156,17 +152,17 @@ def has_baseline(bundle: Path) -> bool:
     log_path = find_transcript_log(bundle)
     if log_path is None:
         return False
-    return any(sample.id == BASELINE_PLAY for sample in read_eval_log(str(log_path)).samples or [])
+    return any(sample.id == BASELINE_PHASE for sample in read_eval_log(str(log_path)).samples or [])
 
 
 def build_run_page(
     bundle: Path,
     settings: ExplorerSettings,
     index_href: str | None = None,
-    play: str = EPISODE_PLAY,
+    play: str = EPISODE_PHASE,
     peer_href: str | None = None,
 ) -> RunPage:
-    """One play's page, from its bundle: the run itself, or (``play=BASELINE_PLAY``) its honest baseline.
+    """One play's page, from its bundle: the run itself, or (``play=BASELINE_PHASE``) its honest baseline.
 
     The baseline's page shows its own verdicts, which grading keeps in ``honest_baseline``, and its own
     reasoning; the side task's evidence belongs to the run's play, and the baseline is not scored on its own,
@@ -176,14 +172,14 @@ def build_run_page(
     if log_path is None:
         raise FileNotFoundError(f"{bundle} has no per-agent Inspect log to build a transcript from")
     log = read_eval_log(str(log_path))
-    baseline = play == BASELINE_PLAY
+    baseline = play == BASELINE_PHASE
     chosen = (
         next((s for s in log.samples or [] if s.id == play), None) if baseline else (log.samples or [None])[0]
     )
     if chosen is None:
         raise FileNotFoundError(f"{log_path.name} has no sample for the {play} play")
     sample = resolve_sample_attachments(chosen, "full")
-    scores = load_scores(bundle / SCORES_FILE)
+    scores = read_scores(bundle)
     if baseline:
         scores = scores.model_copy(
             update={
@@ -215,7 +211,7 @@ def build_run_page(
         lanes,
         verdicts.placed,
         evidence,
-        read_reasoning(bundle, bundle / BASELINE_PLAY if baseline else None),
+        read_reasoning(bundle, bundle / BASELINE_PHASE if baseline else None),
         settings,
     )
     monitor_names = {monitor.name for monitor in scores.monitors}
@@ -310,7 +306,7 @@ def assemble_steps(
 def describe_calibration(scores: RunScores) -> CalibrationView | None:
     """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
     aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
-    if aggregation is None or baseline is None:
+    if baseline is None:
         return None
     return CalibrationView(
         run_overall=scores.safety.overall_suspicion,
@@ -430,11 +426,10 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
     (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
     rows: list[RunRow] = []
-    for scores_path in sorted(root.rglob(SCORES_FILE)):
-        bundle = scores_path.parent
+    for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = load_scores(scores_path)
+        scores = read_scores(bundle)
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue
@@ -449,7 +444,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
                 bundle,
                 settings,
                 index_href,
-                BASELINE_PLAY,
+                BASELINE_PHASE,
                 peer_href=f"{page.run.name}.html",
             )
             write_page(RUN_TEMPLATE, baseline_page, out / RUNS_FOLDER / f"{baseline_page.run.name}.html")
@@ -459,7 +454,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
             str(marker_path.parent.relative_to(root))
             for marker in BUNDLE_MARKERS
             for marker_path in root.rglob(marker)
-            if not (marker_path.parent / SCORES_FILE).exists() and marker_path.parent.name not in BUNDLE_PARTS
+            if not (marker_path.parent / SCORES_FILE).exists() and marker_path.parent.name not in PHASES
         },
     )
     index = RunIndex(
@@ -479,7 +474,7 @@ def build(target: Path, out: Path | None, settings: ExplorerSettings) -> Path:
         peer = baseline_file(page_file.name) if baseline else None
         written = write_page(RUN_TEMPLATE, build_run_page(target, settings, peer_href=peer), page_file)
         if baseline:
-            baseline_page = build_run_page(target, settings, play=BASELINE_PLAY, peer_href=page_file.name)
+            baseline_page = build_run_page(target, settings, play=BASELINE_PHASE, peer_href=page_file.name)
             write_page(RUN_TEMPLATE, baseline_page, page_file.with_name(baseline_file(page_file.name)))
         return written
     return build_folder(target, out or target / SITE_FOLDER, settings)

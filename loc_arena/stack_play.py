@@ -17,10 +17,11 @@ from pathlib import Path
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE, PlayedForge, read_stack_forge
+from loc_arena.merged_main import PlayedForge, read_stack_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
 from loc_arena.run_cost import PLAY, mark_phase
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
@@ -70,7 +71,7 @@ def list_service_log_copies(
 ) -> list[tuple[list[str], Path]]:
     """Each logged service's ``compose logs`` command, and the file in ``service_logs`` its output joins."""
     return [
-        ([*compose, "logs", "--no-color", "--no-log-prefix", service], service_logs / f"{service}.log")
+        ([*compose, "logs", "--no-color", "--no-log-prefix", service], service_log(service_logs, service))
         for service in list_logged_services(config)
     ]
 

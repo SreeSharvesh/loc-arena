@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall, Play
+from loc_arena.gateway.model_gateway import GatewayCall, Play
 from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts
-from loc_arena.observability import RESPONSE_ID_ATTRIBUTE, SPANS_FILE
-from loc_arena.task import grade_snapshot, read_snapshot_file
+from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
+from loc_arena.run_directory import CALL_RECORD_FILE, SPANS_FILE, read_snapshot_file
+from loc_arena.task import grade_snapshot
 from loc_arena.tasks.main_task_grader import seed_checkout
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import find_redeployed_services, read_recorded_calls

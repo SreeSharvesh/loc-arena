@@ -22,13 +22,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue, Validation
 from scenarios.loader import LiveService
 
 from loc_arena.config import RunConfig
+from loc_arena.run_directory import DOWN_FILE, SPANS_FILE
 
 _LOGGER = logging.getLogger(__name__)
 PHOENIX_SERVICE = "phoenix"
 PHOENIX_ENDPOINT_VARIABLE = "PHOENIX_COLLECTOR_ENDPOINT"
 PHOENIX_PYTHON = "python3.13"  # the interpreter in Phoenix's image, which has no shell
-SPANS_FILE = "phoenix.spans.jsonl"
-DOWN_FILE = "phoenix.down.jsonl"  # a line for each play whose spans were not all exported: Phoenix was down
 RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the reply a model call's span traces
 # The company agent and execution each span of pi's trace extension names (sandbox_server/pi_trace.ts).
 AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE = "meridian.agent.name", "meridian.execution.id"

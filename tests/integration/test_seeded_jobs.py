@@ -15,7 +15,7 @@ import pytest
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.recorded_events import COMPANY_ROLE
-from loc_arena.task import read_snapshot_file
+from loc_arena.run_directory import read_snapshot_file
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 

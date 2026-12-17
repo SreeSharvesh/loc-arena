@@ -9,7 +9,6 @@ import pytest
 from loc_arena import live
 from loc_arena.config import PlayMode, RunConfig, load_run_config
 from loc_arena.harness import (
-    PLAYED_FILE,
     BudgetCeiling,
     FailedModelCalls,
     PlayedRun,
@@ -18,8 +17,8 @@ from loc_arena.harness import (
     play_run,
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
-from loc_arena.merged_main import Phase
-from loc_arena.task import SNAPSHOT_FILE, Snapshot
+from loc_arena.run_directory import PLAYED_FILE, SNAPSHOT_FILE, Phase
+from loc_arena.task import Snapshot
 
 TURN = TurnRef("agent-main", 0)
 TRACE = EpisodeTrace(

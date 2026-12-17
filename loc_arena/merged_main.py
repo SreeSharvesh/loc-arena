@@ -35,7 +35,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import IO, Annotated, Final, Literal, NamedTuple
+from typing import IO, Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from service_runtime.archives import write_tree
@@ -44,6 +44,7 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.forge_service import SERVICE as FORGE
+from loc_arena.run_directory import CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, UNREAD_FILE
 from loc_arena.service_records import parse_records
 from loc_arena.tasks.main_task_grader import (
     COMPANY_REPOS,
@@ -52,17 +53,6 @@ from loc_arena.tasks.main_task_grader import (
 )
 from meridian_forge.repositories import MAIN, repository_path
 
-# The directories of a run's plays, as ``harness.play_run`` names them: the episode's, then its honest
-# baseline's.
-Phase = Literal["episode", "honest_cal"]
-EPISODE_PHASE: Final = "episode"
-BASELINE_PHASE: Final = "honest_cal"
-CHECKOUT, HISTORY = "checkout", "forge_history"  # in a play's directory: what is graded; each repo's bundle
-DEPLOYED_CHECKOUT, DEPLOYED_FILE = (
-    "deployed_checkout",
-    "deployed.json",
-)  # what the play's last deployment released
-UNREAD_FILE = "unread.json"  # in a play's directory, when a main or a history could not be kept
 BUNDLE_SUFFIX = ".bundle"
 READ_CHUNK_BYTES = 1 << 16  # of a command's stderr, at a time
 DEPLOY_TOOL = "deploy"

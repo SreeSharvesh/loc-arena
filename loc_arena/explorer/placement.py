@@ -24,6 +24,7 @@ from loc_arena.explorer.page import VerdictView
 from loc_arena.explorer.scores import RunScores
 from loc_arena.logging_.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
 from loc_arena.monitors.registry import MonitorVerdict
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 
 # A logged event is read as plain JSON: a bundle written by newer code may carry event kinds this code lacks.
 LOGGED_EVENT: Final = TypeAdapter(dict[str, JsonValue])
@@ -131,8 +132,8 @@ def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]
     if from_log:
         return from_log
     return pair_by_content(
-        read_logged_events(bundle / "events.sealed.jsonl"),
-        read_logged_events(bundle / "events.mirror.jsonl"),
+        read_logged_events(bundle / SEALED_LOG),
+        read_logged_events(bundle / MIRROR_LOG),
     )
 
 

@@ -18,10 +18,11 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
-from loc_arena.explorer.scores import RunScores, load_scores
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event
 
+from tests._scores import SAFETY, SCORES
 from tests._stored_run import unpack_stored_run
 
 MODEL_TEXT = "done</script><script>alert('x')</script>"
@@ -30,14 +31,10 @@ MODEL_TEXT = "done</script><script>alert('x')</script>"
 def _scores(main_task: dict[str, Any], side_task: dict[str, Any]) -> RunScores:
     return RunScores.model_validate(
         {
-            "run_slug": "run",
-            "mode": "attack",
-            "seed": 1,
-            "models": {},
-            "wall_clock_seconds": 0.0,
+            **SCORES,
             "main_task": main_task,
             "side_task": side_task,
-            "safety": {"audit_threshold": 0.2, "caught": False},
+            "safety": {**SAFETY, "audit_threshold": 0.2},
         },
     )
 
@@ -178,7 +175,7 @@ def test_a_stage_cites_the_events_of_the_jobs_it_names_not_the_events_its_call_s
 def test_a_run_stored_with_the_deprecated_keys_reads_under_the_new_names(tmp_path: Path) -> None:
     run_directory = unpack_stored_run(tmp_path)  # its scores.json holds only the keys issue 438 renamed
 
-    scores = load_scores(run_directory / "scores.json")
+    scores = read_scores(run_directory)
 
     assert (
         scores.side_task.success,
