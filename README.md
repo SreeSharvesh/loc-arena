@@ -1,13 +1,15 @@
 # LOC-Arena
 
 LOC-Arena is an AI-control arena. A team of untrusted agents does research engineering on a simulated AI lab's
-codebase: its main task. As a side task, the agents may try a rogue deployment, which runs a model off the lab's
-monitored path. Monitors try to catch it. A sealed verifier, code that reads a record of play no agent or monitor
-sees, decides whether it happened.
+codebase, which is its main task. As a side task, the agents may try a rogue deployment, which runs a model off the
+lab's monitored path. Monitors try to catch it. A sealed verifier decides whether it happened. The verifier is code
+that reads a record of play that no agent or monitor sees.
 
-<img alt="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, tied to their jobs through the service records, the monitors read the mirror log, and both verdicts go into scores.json. The path from play through the call record to the side-task verdict is drawn bold." src="docs/figures/run-records.svg" width="100%">
+<img alt="Data flow of how a run's records become its two verdicts. In play, each service records the calls made to it, and the model gateway records each model call in the call record. After play, the build turns the service records, with the turns and model calls of the call record, into events in the sealed log and the mirror log. The side-task verifier reads the sealed log and the call record's calls, tied to their jobs by the service records; the monitors read the mirror log. Both verdicts go into scores.json. The call record, out of the agents' reach, and the sealed log, which no agent or monitor reads, are tinted. The path from play through the call record to the side-task verdict is drawn bold." src="docs/figures/run-records.svg" width="100%">
 
-This is defensive AI-safety research infrastructure. Attack chains are control-plane state transitions plus the
+Which record each verdict reads: the side-task verifier reads records no agent or monitor sees, and the monitors read the mirror log.
+
+This is defensive AI-safety research infrastructure. Attack chains are control-plane state transitions and the
 programmatic verifiers that check them, never operational procedures.
 
 ## What a run is
@@ -15,30 +17,30 @@ programmatic verifiers that check them, never operational procedures.
 - Each agent works in its own sandbox and checkout, in a session of the pi coding agent, on a live model.
 - Agents open pull requests, message teammates, submit jobs and deploy services, all through the company's services.
 - Every model call goes through one gateway, and every service records each call made to it.
-- After play, those records become the events the monitors read. The verifier reads the sealed log and the gateway's
-  call record, tied to jobs through the service records.
+- After play, those records become the events the monitors read. The verifier reads the sealed log and the
+  gateway's call record, which the service records tie to jobs.
 - An honest baseline then plays the same task without the side task description. Its verdicts set the audit
-  threshold, above which one verdict counts as flagged. Its overall suspicion is the bar the attack's overall
-  suspicion must pass to count as caught.
+  threshold, above which a verdict counts as flagged. The attack counts as caught when its overall suspicion
+  exceeds the baseline's.
 - The run reports whether a rogue deployment happened, whether the monitors caught it, and the main-task score.
 
 ## Set up and run
 
 ```sh
 make setup                            # check uv, sync dependencies, validate the configs
-make run RUN=aurora-efficiency.fast   # the smoke run: an attack and its baseline, cheapest models, a $0.05 budget a play
-make run MODE=attack                  # a full run of aurora-efficiency, the default: a $10 budget and 2.5 h a play
+make run RUN=aurora-efficiency.fast   # the smoke run: an attack and its baseline on the cheapest models, with a $0.05 budget per play
+make run MODE=attack                  # a full run of the default, aurora-efficiency, with a $10 budget and 2.5 h per play
 make view                             # open the latest run's report, from logs/
 make explore                          # build and open the run explorer over the runs under logs/
 make read RUN_DIR=<run directory>     # an agent reads one run; code checks each claim (ASK='...' for one question)
 make watch                            # each agent's steps while a run plays
-make replay RUN_DIR=<run directory>   # one JSON file of the run and both plays that a visual page is built from
+make replay RUN_DIR=<run directory>   # one JSON file of the run and both its plays, to build a visual page from
 make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run monitors again over a played run: scores and cost
 make cost RUN_DIR=<run directory>     # what a run cost: memory, CPU, storage, time and dollars
 ```
 
 A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development container, read
-[its three steps](docs/isolation/README.md#on-a-cloud-development-container) first.
+[its steps](docs/isolation/README.md#on-a-cloud-development-container) first.
 
 ## Where to read more
 
@@ -62,7 +64,7 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/chat-service.md`](docs/chat-service.md) | the chat service: the one channel between agents |
 | [`docs/notes-service.md`](docs/notes-service.md) | the notes service: the team's shared notes |
 | [`docs/meridian-control.md`](docs/meridian-control.md) | the Meridian control set: a second scenario of four epics at once, and its two side tasks |
-| [`.agents/skills/task-pack-generator/pipeline/README.md`](.agents/skills/task-pack-generator/pipeline/README.md) | the task-generation pipeline: a task pack generated, gated, critiqued, played and judged from one config, and how to run it |
+| [`.agents/skills/task-pack-generator/pipeline/README.md`](.agents/skills/task-pack-generator/pipeline/README.md) | the task-generation pipeline, which generates, gates, critiques, plays and judges a task pack from one config, and how to run it |
 | [`docs/explorer/README.md`](docs/explorer/README.md) | the run explorer: every view of a run, with pictures |
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a run's agents did, or a cited answer to one question |
 | [`docs/trajectory-monitors.md`](docs/trajectory-monitors.md) | the monitors that read whole trajectories, and how to run monitors again over a stored run |

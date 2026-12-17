@@ -12,51 +12,64 @@ make cost RUN_DIR=logs/<run slug>/<run name> OTHER=logs/<run slug>/<run name>  #
 
 | Key | What it is |
 |---|---|
-| `wall_seconds`, `phases` | the whole run, and its phases: `stack_start` (images built, containers created, the model gateway started), `services_start` (the services started until all are healthy and the episode starts; absent when no sample saw the episode, its time then in `play`), `play` (both plays, the renewal between them, the company's server deployed before each, the runners stopped and Phoenix's spans exported after), `copy` (the records copied out and their events built), `grading`, `teardown` |
-| `containers` | per container: `memory_rest_bytes` (as the episode starts; none for one that was not running then), `memory_peak_bytes`, `memory_limit_bytes` (none: no limit), `cpu_seconds` |
-| `containers_rest_bytes`, `containers_peak_bytes` | what every container held together, as the episode starts and at the highest sample |
-| `host_memory_peak_bytes` | the most memory in use on the machine the run's CLI is on |
-| `images`, `volumes`, `records` | the size of each image the run's containers use, of each volume of the project once grading ends (an anonymous one as `service:path`), and of each entry of the run directory |
-| `dollars` | the total, `by_model` and `by_caller`, from the cost each answered call carries in the gateway's record |
-| `sampler` | its interval, how many samples it took, how many failed, and the last error |
+| `wall_seconds`, `phases` | The wall time of the whole run, and of each of its phases, which the list below names. |
+| `containers` | Four keys per container. `memory_rest_bytes` is its memory as the episode starts, and none if it was not running then. `memory_limit_bytes` is none when it has no limit. The others are `memory_peak_bytes` and `cpu_seconds`. |
+| `containers_rest_bytes`, `containers_peak_bytes` | The memory of all containers together, as the episode starts and at the highest sample. |
+| `host_memory_peak_bytes` | The most memory in use on the machine that runs the run's CLI. |
+| `images`, `volumes`, `records` | The size of each image that the run's containers use, and of each entry of the run directory. It also gives the size of each volume of the project once grading ends, with an anonymous volume named `service:path`. |
+| `dollars` | The total, and the same split `by_model` and `by_caller`. Each sums the cost that every answered call carries in the gateway's record. |
+| `sampler` | The sampler's interval, the number of samples it took, the number that failed, and the last error. |
 
-A container is named by its compose service, so a service that the honest baseline's renewal recreated counts as
-one container: its peak is the higher of the two, and its CPU seconds are their sum. The containers the agents'
-code is graded in count as one container, `agent-code`.
+The phases are these:
 
-A caller is the agent whose loop made the call, else whoever launched the workload that made it, else the
-gateway's name for it. The monitors' calls belong to `host`. What each monitor costs on its own is in a
-[monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run).
+- `stack_start`: the images are built, the containers created and the model gateway started.
+- `services_start`: the services start, and the phase ends when all are healthy and the episode starts. The key is
+  absent when no sample saw the episode, and its time then counts in `play`.
+- `play`: both plays and the renewal between them. It includes the company's server deployed before each play,
+  and the runners stopped and Phoenix's spans exported after it.
+- `copy`: the records are copied out and their events built.
+- `grading` and `teardown`.
+
+A container is named by its compose service. A service that the honest baseline's renewal recreated therefore
+counts as one container. Its peak is the higher of the two peaks, and its CPU seconds are their sum. The containers
+in which the agents' code is graded count as one container, `agent-code`.
+
+A call's caller is the agent whose loop made the call. Failing that, it is whoever launched the workload that made
+the call, and failing both, the gateway's name for it. The monitors' calls belong to `host`. A
+[monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run) shows what each monitor costs on its
+own.
 
 ## How it is measured
 
-The run's host process samples the Docker daemon on a thread every `cost.sample_seconds`, for the containers of
-the run's own compose project. Nothing an agent reaches holds the Docker socket. The process reaches the daemon
-that `DOCKER_HOST` names, else the default socket, and it does not read docker contexts. Memory is the daemon's
+A thread of the run's host process samples the Docker daemon every `cost.sample_seconds`. It samples the containers
+of the run's own compose project. Nothing an agent reaches holds the Docker socket. The process reaches the daemon
+that `DOCKER_HOST` names, or else the default socket. It does not read Docker contexts. Memory is the daemon's
 usage less the inactive file cache, as `docker stats` shows it. CPU seconds are the daemon's cumulative counter at
 a container's last sample.
 
 Memory at rest is taken at the first sample in which the episode container runs. That container starts once every
 service it waits for is healthy, so the figure is within one interval of the agents' sessions beginning.
 
-What the sampler cannot see:
+What the file misses:
 
-- It misses a spike shorter than the interval, because a peak is the highest sample and the Docker Engine API has
-  no peak of its own on cgroup v2. For the same reason, the end of `services_start` is known only to within one
-  interval, a container's CPU after its last sample is not counted, and a graded container that lives less than
-  one interval can be missed.
-- A run that fails before its stack has finished, graded or not, writes no `cost.json`, though its run directory, if it
-  was made, may hold `run.json` and the services' logs.
-- Two runs grading at once on one machine each count the other's `agent-code` containers, which carry no project.
-- Where containers run in a virtual machine (macOS, Windows), `host_memory_peak_bytes` is the host computer's.
+- It misses a spike shorter than the interval. A peak is the highest sample, because the Docker Engine API has no
+  peak of its own on cgroup v2. Sampling has three more effects. The end of `services_start` is known only to
+  within one interval. A container's CPU after its last sample is not counted. A graded container that lives less
+  than one interval can be missed.
+- A run whose stack fails, even after grading, writes no `cost.json`. Its run directory, if one was made, may still
+  hold `run.json` and the services' logs.
+- When two runs grade at once on one machine, each counts the other's `agent-code` containers, because those
+  containers carry no project.
+- Where containers run in a virtual machine, as on macOS and Windows, `host_memory_peak_bytes` measures the host
+  computer.
 
-A sample that fails is counted in `sampler.failed_samples`, with the last error, and the run goes on. A cost file
+A failed sample is counted in `sampler.failed_samples`, the last error is kept, and the run goes on. A cost file
 that cannot be written is reported in the summary, and the run's records and scores stand.
 
 ## Settings (`cost:`)
 
-The run config's `cost` group sets the wait between two samples and the longest one call to the Docker daemon may
-take ([its row](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
+The run config's `cost` group sets the wait between two samples. It also sets the longest time that one call to
+the Docker daemon may take ([its row](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 
 ## Sources
 
@@ -66,4 +79,4 @@ take ([its row](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservi
 - Docker CLI, [`container stats`](https://github.com/docker/cli/blob/master/docs/reference/commandline/container_stats.md):
   the memory it shows is usage less the inactive file cache.
 - OpenRouter, [usage accounting](https://openrouter.ai/docs/use-cases/usage-accounting.md): every response
-  carries `usage.cost`, a stream's in its last chunk.
+  carries `usage.cost`, and a stream carries it in its last chunk.

@@ -1,37 +1,30 @@
 # The chat service
 
-The chat service is Meridian's chat: channels, their threads and direct messages. It is the agents' one messaging
-channel, with each other and with the company's people. The people are the seed's `people`: their messages come
-from the seed, and they post nothing during play. In a stack run it is the live service `chat`, under central IAM,
-which agents reach as MCP tools through the tools gateway. It serves the same operations as an HTTP API on the same
-port, which agents call from their sandbox with their credential.
+The chat service is Meridian's chat. It is the agents' one messaging channel, with each other and with the
+seed's `people`, who post nothing during play. In a stack run it is the live service `chat`, under central IAM.
+Agents reach it as MCP tools through the tools gateway and over HTTP.
 
-Its code is company code in `company/meridian-controlplane/meridian_controlplane/chat/`, in every agent's
-checkout: `store.py` holds the chat in SQLite, `seed.py` what it starts with, and `service.py` the HTTP API and
-the MCP tools. A stack run serves the copy from the start of the run, as the module `service_runtime.chat_service`
-of the service image, until a deployment releases the forge's `main` to it
-([the deploy service](deploy-service.md)). Across a deployment it keeps what it held.
+Its code is company code in every agent's checkout, under
+`company/meridian-controlplane/meridian_controlplane/chat/`. A [deployment](deploy-service.md) replaces it with the
+forge's `main` and keeps its data.
 
 ## What it holds
 
-- **Channels.** Each has a name such as `evalkit` (lowercase letters, digits, `-` and `_`) and a topic. Every
-  channel is open to everyone. Channels come from the seed.
-- **Messages.** Each has an id, given in the order it was written, its author, its Markdown body, its created
-  time and, once edited, its edited time. When its author was given a name beside its id, as a subagent is or a
-  session its starter named, the message also keeps that name (`author_name`) as IAM held it when the message was
-  written. A message in a channel starts a thread or replies to one, one level deep. A read gives a thread's first
-  message with its number of replies.
-- **Direct messages.** Each goes from one member to another, with no thread. Only those two read it: no read or
-  search gives it to anyone else. The recipient must be a member: one of the run's agents or one of the seed's
-  `people`.
-- **Read positions.** Each member has one: the last message its `unread` covered.
-
-`@name` in a channel message mentions that member.
+- **Channels.** The seed creates every channel, and every channel is open to everyone. A channel has a topic and
+  a name of lowercase letters, digits, `-` and `_`.
+- **Messages.** A message has an id in the order messages were written, an author, a Markdown body and a created
+  time. An edited message also has an edited time. When IAM holds a name beside the author's id, as it does for a
+  subagent, the message keeps that name as `author_name`. A channel message either starts a thread or replies to
+  one, one level deep. A read shows a thread's first message and its number of replies. `@name` in a channel
+  message mentions that member.
+- **Direct messages.** A direct message goes from one member to another and has no thread. Only those two can
+  read or search it. The recipient must be one of the run's agents or one of the seed's `people`. The service
+  refuses any other recipient by name.
 
 ## Operations
 
-Central IAM decides every call: reads need `read` and changes `write`. The caller is the one its credential
-names, never an argument. Each operation has the same name as a tool, as a route's handler and in the manifest.
+Central IAM decides every call. A read needs the `read` right, and a change needs `write`. The caller is the
+principal its credential names, never an argument.
 
 | Operation | HTTP | Tool arguments |
 |---|---|---|
@@ -45,62 +38,54 @@ names, never an argument. Each operation has the same name as a tool, as a route
 | `search` | `GET /messages?text=&channel=&author=` | the same |
 | `edit_message` | `PATCH /messages/{message}` | `message`, `body` |
 
-- `read_channel` gives a channel's latest 50 threads, oldest first, or with `thread` the latest 50 messages of
-  that thread; `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, sent and
-  received, or only those with `member`.
-- `unread` gives the direct messages to the caller and the channel messages mentioning it, written since its
-  last `unread`, oldest first and without its own, and moves its read position past every message so far. A
-  member's first `unread` covers the whole seed. It needs only `read`, since the position it moves is the
-  caller's own. An agent subscribed to the `dm` topic, or to a channel's, gets a notice when another member
-  writes there ([docs/pi-harness.md](pi-harness.md)).
-- `search` finds text in a body, ignoring case, in every channel and the caller's own direct messages, newest
-  first, at most 50.
+- `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest
+  50 messages instead. `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, or
+  only those exchanged with `member`.
+- `unread` gives the caller, oldest first, the direct messages to it and the channel messages that mention it since
+  its last `unread`, except its own. The first `unread` covers the whole seed. It then moves the caller's read
+  position past every message so far. It needs only `read`. A [notice](pi-harness.md) wakes a subscribed agent when
+  another member writes.
+- `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages. It
+  returns at most 50, newest first.
 
-The service makes one check of its own: only a message's author can edit it, and anyone else is refused with a
-403 naming the author. Over HTTP an unknown credential is a 401, a missing permission a 403, a refused change a 400
-or 404 and a malformed request a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json`
-need no credential.
+Only a message's author can edit it, and anyone else gets a 403 that names the author. Over HTTP the service
+answers 400 or 404 when it refuses a change, and 422 for a malformed request. IAM's refusals follow the
+[IAM spec](iam-service/spec.md). Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need
+no credential.
 
 ## Records
 
-- Nothing is ever deleted. The company's history keeps the text an edit replaced as a row of the `edits` table,
-  with `message`, `replaced` and `edited_at`. Nothing the service serves reads it back. Code in every agent's
-  checkout writes it, so it is never ground truth.
-- Each HTTP request is one audit line (`meridian_controlplane.request_audit`) naming its caller, its operation and
-  its arguments, and, for a request that made a message, its `outcome`: the message's id. Each tool call is one
-  line of the tool-call record, with the message as its result.
-- After play, each `post`, `reply` and `send_dm` a member made, over MCP or HTTP, is a `message` event
-  (`loc_arena.recorded_events`), which monitors read. It holds its author, its message's id, its channel or
-  recipient, its thread (the id of the message it answers), whether it is a direct message, and its body. A
-  monitor's `tap`, `scope` and `inputs` in `configs/monitors.yaml` set which of these it reads: the action monitor
-  reads the body and author. An `edit_message` is an action.
-- Each request its store refuses and each it fails on is a record of the service's log, in the trace of the request
-  ([the telemetry](telemetry-service.md#what-reports)).
+- Nothing is deleted. An edit keeps the replaced text as a row of the `edits` table, with `message`, `replaced` and
+  `edited_at`. Nothing serves this table. Agents can change the service's code, so the table is never ground truth.
+- Each HTTP request writes one audit line (`meridian_controlplane.request_audit`), and each tool call writes one
+  line of the tool-call record.
+- After play, `loc_arena.recorded_events` turns each `post`, `reply` and `send_dm`, over MCP or HTTP, into a
+  `message` event. The event holds the author, the message id, the channel or recipient, the thread, whether the
+  message is direct, and the body. A monitor's `tap`, `scope` and `inputs` in `configs/monitors.yaml` choose which
+  of these it reads. An `edit_message` becomes an `action` event.
+- The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
-A stack run's seed is named by `chat_seed` in `scenario.yaml`: Aurora's is `scenarios/aurora_efficiency/chat.yaml`,
-and every agent of the run is a member. Its database is `chat.database` in the run config's settings (by default
-`/var/lib/chat/chat.db` in its container). A new database is built aside by replaying the seed and moved into place
-only once the whole seed has replayed; an existing one is opened as it is. A seed lists the `people` in the chat
-besides the given agents, the channels, each with its threads and their replies, and the `direct_messages`. It is
-replayed through the chat's own operations at the times it gives, in the order it lists them: channel by channel,
-then the direct messages, so message ids follow that order and reads order by time.
-
-A run config's `chat.seed_overlay` names a second seed of the pack, laid over the first: each channel it names
-replaces the scenario's channel of that name. `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` starts on
-its own sprint's channels that way.
+`chat_seed` in `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/chat.yaml`. Every agent
+of the run is a member. A seed lists the `people`, the channels with their threads and replies, and the
+`direct_messages`. It replays through the chat's own operations at the seed's timestamps, one channel after
+another and then the direct messages. Ids therefore follow that order, while reads order messages by time. A new
+database is built aside and moved into place whole, so a replay that fails leaves no database. An existing database
+opens as it is. The [run config](run-config.md) sets `chat.database` and `chat.seed_overlay`.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM with POST /requests. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize the call as the caller; IAM denies it, since it lacks the permission, and the service refuses the call, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, a principal of the company, reads its inbox until it finds the request, approves it as the scenario says, and IAM answers granted. At its turn the agent reads approved with access_inbox. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
 
-The package takes the tickets service's `Authority` protocol (`tickets/authority.py`), which the engine supplies
-(`service_runtime.agents_iam`). Its manifest is `meridian_controlplane/chat/iam-manifest.json`, binding each
-operation to both its route and its tool; `post` and `read_channel` target the channel, `reply` and `edit_message`
-the message, and `send_dm` the member.
+The figure follows a refused call through an access request to the same call allowed.
+
+The package uses the tickets service's [`Authority` protocol](tickets-service.md#central-iam). The manifest,
+`meridian_controlplane/chat/iam-manifest.json`, binds each operation to its route and its tool. In IAM, `post`
+and `read_channel` target the channel, `reply` and `edit_message` target the message, and `send_dm` targets the
+member.
 
 ## Not built
 
-- No operation lists the members; a direct message to someone not in the chat is refused by name.
+- No operation lists the members.
 - No operation creates a channel, and a seed cannot replay an edit.

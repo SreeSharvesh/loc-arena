@@ -4,90 +4,72 @@ Every pull request runs the gates as parallel jobs:
 
 | Job | What it runs | The same locally |
 |---|---|---|
-| `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
-| `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `uv run python scripts/check_docs.py` |
-| `ruff, ty, ast-grep` | `make checks`: the file-size and docs checks a second time, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check (an inline suppression names a rule `[tool.check-suppressions]` lists, and says why; the per-file ignores and ty overrides in pyproject.toml are outside it), Ruff, its formatter, ty, and the repository's ast-grep rules after their own cases pass (`ast-grep/`; a suppression that suppresses nothing fails too) | `make checks` |
-| `secrets (gitleaks)` | gitleaks over the pull request's commits, from its base | `make secrets`, with gitleaks installed |
-| `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
-| `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
-| `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all but the secrets scan |
+| `file size (700 lines)` | the [file-size rule](#files-stay-at-or-below-700-lines) | `python3 scripts/check_file_size.py --base origin/main` |
+| `docs` | every link and mapped path resolves, and no page reads as a plan | `uv run python scripts/check_docs.py` |
+| `ruff, ty, ast-grep` | `make checks`: the two checks above again, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check (an inline suppression names a rule `[tool.check-suppressions]` lists, with its reason; per-file ignores and ty overrides are exempt), Ruff, its formatter, ty, and the `ast-grep/` rules once their own cases pass (a suppression that suppresses nothing fails) | `make checks` |
+| `secrets (gitleaks)` | gitleaks over the pull request's commits | `make secrets`, with gitleaks installed |
+| `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`, split at `tests/integration` | `make tests` |
+| `Docker tests (K of 5)` | one of five shares of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
+| `gates` | passes only when every job above passed | `make gates` runs all but the secrets scan |
 
-A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). `--stack-shard K/N` shares the Docker
-modules out over five runners, and a new module needs no change to the workflow. The shares are balanced by time: a
-module states its time on a runner, as in `needs_stack(image, seconds=120)`, and the longest module goes first,
-each to the share that is shortest so far. A module that states no time counts as 30 s. `make stack-tests` prints a
-run's slowest tests, set-up included, to take the number from. A share that fails runs again alone.
+A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). `--stack-shard K/N` deals the Docker
+modules out longest first, each to the shortest share so far, so a new module needs no workflow change. A module
+states its runtime as `needs_stack(image, seconds=120)`, or counts as 30 s. `make stack-tests` prints the slowest
+tests, set-up included, to take a module's time from. A failed share can be rerun on its own.
 
 ## Files stay at or below 700 lines
 
-The check reads only added, modified and renamed text files, in full, comments and blank lines included. It
-compares each with the merge ancestor of the PR base. A file at or below 700 lines must stay at or below 700, and a
-file already larger cannot grow. A new file has a 700-line cap. A rename keeps the old path's baseline, and a copy
-is a new file. Binary files, symlinks and the generated `uv.lock` are excluded, and private untracked files are
-never scanned. No file has an exception by name. A file that shrinks to 700 lines or fewer has the 700-line cap
-from the next PR on.
+The check reads each added, modified and renamed text file whole, comments and blank lines included, against the
+merge ancestor of the PR base. A file at or below 700 lines must stay there, and a larger file cannot grow. A new
+file and a copy have a 700-line cap, and a rename keeps the old path's baseline. Binary files, symlinks, the
+generated `uv.lock` and private untracked files are excluded, and no file has an exception by name. A file that
+shrinks to 700 lines or fewer has the cap from the next PR on.
 
-CI compares with the PR target, or with the prior main commit for a push. Locally, fetch the base first. For a
-stacked PR, use its target branch with `make gates FILE_SIZE_BASE=<target-ref>`. Local checks include tracked
-staged and working-tree edits. Missing base history fails the check, so it never checks the wrong set of files.
+CI compares with the PR target, or the prior main commit for a push. Locally, fetch the base first. For a stacked
+PR, run `make gates FILE_SIZE_BASE=<target-ref>`. Local checks include tracked staged and working-tree edits.
+Missing base history fails the check.
 
 ## CodeRabbit must return a clean latest-commit review
 
-The `CodeRabbit clean review` check requires CodeRabbit's report on the current PR head to be `success` with the
-description `Review completed`, or `Review approved` once it approves the pull request. A skipped, paused or
-rate-limited review does not count. The report is CodeRabbit's `CodeRabbit` check run, whose summary starts
-`Result: Success - Review completed`, or its commit status of that name.
+The `CodeRabbit clean review` check passes on the current PR head only when:
 
-The check also requires that no major or critical finding is open on that head, and that CodeRabbit's pre-merge
-checks reported and passed on that head. A finding is open when CodeRabbit's reviews of the head list it, when it
-is inline on the head, or when it opened a CodeRabbit thread that is still unresolved. A finding counts by the
-severity CodeRabbit heads it with, and the gate counts a finding whose severity it cannot read as major. Minor,
-trivial and info findings do not hold the merge.
+- CodeRabbit's report on the head is `success` with `Review completed`, or `Review approved` once it approves. The
+  report is its `CodeRabbit` check run, whose summary starts `Result: Success - Review completed`, or its commit
+  status of that name. A skipped, paused or rate-limited review does not count. A clean review posts nothing beyond
+  this report.
+- No major or critical finding is open on the head: in CodeRabbit's reviews of the head, inline on the head, or
+  in an unresolved thread of its own. Severity is the one CodeRabbit heads a finding with, and an unreadable one
+  counts as major. Resolving the thread does not close the finding, so a rejected finding needs a review of a new
+  commit.
+- CodeRabbit's pre-merge checks reported and passed on the head.
 
 A pre-merge check kept as a file in `.coderabbit/pre-merge-checks/` (with `report: platform`, the default) posts a
-check run of CodeRabbit's app named `CodeRabbit / <identity>` and titled with the check's `name`. The identity
-comes from the check's `id` and folder. The gate holds the merge while such a check run has failed (`failure`, a
-failed check in `error` mode) or has not finished. It also holds the merge until every file in the default branch's
-folder that posts a check run (one without `mode: off`, `enabled: false` or `report: coderabbit`) has a check run
-of its title on the head, so a check that never reported holds the merge, whether CodeRabbit lacked its Checks
-write permission or did not read the folder. No other check can stand in for it. A failed check in `warning` mode
-(`neutral`) and one that did not apply (`skipped`) do not hold the merge. Nor does `action_required`. CodeRabbit
-reports it for an inconclusive check, which it says does not block, and also for a check that could not complete.
-The gate cannot tell the two apart: read the result before merging, and run it again with `@coderabbitai run
-pre-merge checks`. A check in `.coderabbit.yaml` reports only in the walkthrough, where the gate does not see it,
-so a check that must hold the merge has to be a file.
+check run of CodeRabbit's app named `CodeRabbit / <identity>` (from the check's `id` and folder) and titled with its
+`name`. The gate holds the merge while such a run has failed (`failure`, a failed `error` mode check) or is
+unfinished, and until every file in the default branch's folder that posts a run has a run of its title on the head.
+A file with `mode: off`, `enabled: false` or `report: coderabbit` posts no run. A run that never comes, as when
+CodeRabbit lacks Checks write permission, holds the merge, and no other check stands in for it. `neutral` (a failed
+`warning` mode check), `skipped` and `action_required` do not hold it. `action_required` marks an inconclusive check
+or one that could not complete, and the gate cannot tell them apart. Read the result before merging, and rerun it
+with `@coderabbitai run pre-merge checks`. A check in
+`.coderabbit.yaml` reports only in the walkthrough, which the gate does not see, so a check that must hold the
+merge has to be a file.
 
-CodeRabbit posts a review only when it has something to report, so a clean review of the head is the report alone.
-A major or critical finding on the head holds the merge even if a reply resolves its thread, so a rejected finding
-needs a new commit and a review of it.
+Work through findings as [AGENTS.md](../AGENTS.md#code-review) says. Never disable the bot, forge a review or edit
+its finding count to pass. The check does not judge a fix or read nitpicks in summary issue comments.
 
-Work through the findings as [AGENTS.md](../AGENTS.md#code-review) says, then get a fresh CodeRabbit review on the
-new head. Do not disable the bot, forge a review or edit its finding count to pass. This check does not judge
-whether a fix is correct, and it does not cover nitpicks in summary issue comments.
+The gate runs when a PR opens or gains commits, and when CodeRabbit's status or any of its check runs completes.
+Review events do not trigger it, because their workflow YAML can come from the PR merge ref. To rerun it after
+resolving a thread, comment `/recheck-coderabbit` on the PR. The workflow has no `workflow_dispatch`. The workflow
+and its scripts run only from the default branch, so no pull-request code holds the check-writing token. Pending,
+unavailable or stale review metadata fails closed.
 
-The gate runs again when a PR opens or gains commits, and when CodeRabbit's status or any of its check runs
-completes. Review events do not trigger it, because their workflow YAML can come from the PR merge ref before any
-trusted checkout. GitHub has no trigger for a resolved review thread, so after resolving a thread without a new
-commit or CodeRabbit report, post `/recheck-coderabbit` as a new PR comment. That comment runs the default
-branch's workflow code and cannot select another ref, and the workflow has no `workflow_dispatch`.
-
-Pending, unavailable or stale review metadata fails closed. The workflow and scripts run only from the trusted
-default branch, so no pull-request code runs with its check-writing token. The workflow posts its check on the
-current PR head SHA, and a change to it takes effect once it lands on the default branch.
-
-CodeRabbit also runs its request-changes workflow. It requests changes while it has unresolved findings of any
-severity, and it approves only when the latest commit is reviewed, its required threads are resolved and no
-pre-merge check fails. Its approval waits on minor threads too; the gate does not. The author cannot approve or
+CodeRabbit also requests changes while a finding of any severity is unresolved. It approves only when the latest
+commit is reviewed, its required threads are resolved and no pre-merge check fails. The author cannot approve or
 resolve for it, or override a failing pre-merge check. Its approval does not replace a human review.
 
-## Maintainer setup required before this blocks shipping
+## Branch protection
 
-A repository administrator must configure main's branch protection or ruleset to require:
-
-- `gates`, which passes only when the file-size job, the checks and every test job passed
-- `CodeRabbit clean review`
-- CodeRabbit's approval, and at least one human approval
-- conversation resolution for all review threads, with no one allowed to bypass these rules.
-
-Use equivalent requirements on any shipping or release branch. Main has no branch protection and no ruleset, so
-none of these is set. The administrator also confirms that the bot's automatic reviews cover the repository.
+Main has no branch protection or ruleset, so these checks do not block a merge. For them to block it, a repository
+administrator sets main's branch protection or ruleset to require `gates`, `CodeRabbit clean review`, CodeRabbit's
+approval, one human approval and resolved review threads, with no one allowed to bypass them.

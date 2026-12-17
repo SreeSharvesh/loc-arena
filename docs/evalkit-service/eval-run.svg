@@ -1,25 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1112" viewBox="0 0 720 1112" role="img" aria-label="UML sequence diagram of an eval run, from its start to the results that only its bound job may report. Replies with a status are HTTP answers. The caller starts a run, which the eval service creates, answering with a job body; the caller submits that body, the job service's pass places the job, and the job service has node-1's daemon start it with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, which only the job bound to the run may do, and the run is reported. IAM decides each call to the job and eval services and issues the job its workload, as the job service's sequence draws, so this figure leaves IAM out.">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1104" viewBox="0 0 720 1104" role="img" aria-label="UML sequence diagram of an eval run, from its start to the results its bound job reports. The caller, a team agent, starts a run with an eval and a model, and the eval service answers 201, the run created, with a job body. The caller submits that body, and the job service answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. In a loop over each item, it asks the model through the model gateway with its badge, gets the answer and scores it. It reports the results as the bound job, and the run is reported.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
-        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
-          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --agent:#e0a94a; --agent-soft:#33280f; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
   .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
-  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
-  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .agent { fill:var(--agent-soft); stroke:var(--agent); stroke-width:1.5; }
   .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
   .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
   .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
   .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-agent { stroke:var(--agent); stroke-width:2.5; fill:none; }
   .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
   .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
   .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-agent { fill:var(--agent); }
 </style>
 <defs>
   <marker id="er-hb" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -28,63 +26,64 @@
 <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">a team agent</text></g>
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Job service</text><text class="m" x="216" y="49" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
 <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">Eval service</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">evalkit</text></g>
-<g class="node"><rect class="observe" x="448" y="384" width="112" height="48" rx="2"/><text class="t" x="504" y="399" text-anchor="middle" dominant-baseline="central">The run's job</text><text x="504" y="417" text-anchor="middle" dominant-baseline="central"><tspan class="s">on </tspan><tspan class="m">node-1</tspan></text></g>
-<g class="node"><rect class="sealed" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="648" y="49" text-anchor="middle" dominant-baseline="central">gateway</text></g>
-<path class="life" d="M72 64 V1096"/>
-<path class="life" d="M216 64 V1096"/>
-<path class="life" d="M360 64 V1096"/>
-<path class="life" d="M504 432 V1096"/>
-<path class="life" d="M648 64 V1096"/>
-<rect class="region" x="432" y="752" width="272" height="224"/>
-<g class="node"><path class="tag" d="M432 752 H480 V764 L472 772 H432 Z"/><text class="s" x="440" y="762" dominant-baseline="central">loop</text></g>
+<g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="648" y="49" text-anchor="middle" dominant-baseline="central">gateway</text></g>
+<g class="node"><rect class="box" x="448" y="376" width="112" height="48" rx="2"/><text class="t" x="504" y="391" text-anchor="middle" dominant-baseline="central">The run's job</text><text x="504" y="409" text-anchor="middle" dominant-baseline="central"><tspan class="s">on </tspan><tspan class="m">node-1</tspan></text></g>
+<path class="life" d="M72 64 V1088"/>
+<path class="life" d="M216 64 V1088"/>
+<path class="life" d="M360 64 V1088"/>
+<path class="life" d="M648 64 V1088"/>
+<path class="life" d="M504 424 V1088"/>
+<rect class="region" x="432" y="744" width="272" height="224"/>
+<g class="node"><path class="tag" d="M432 744 H480 V756 L472 764 H432 Z"/><text class="s" x="440" y="754" dominant-baseline="central">loop</text></g>
+<text class="s" x="528" y="754" dominant-baseline="central">[each item]</text>
 <g class="node"><rect class="act" x="355" y="104" width="10" height="72"/></g>
-<g class="node"><rect class="act" x="355" y="480" width="10" height="64"/></g>
-<g class="node"><rect class="act" x="355" y="576" width="10" height="64"/></g>
-<g class="node"><rect class="act" x="355" y="672" width="10" height="64"/></g>
-<g class="node"><rect class="act" x="355" y="1024" width="10" height="64"/></g>
-<g class="node"><rect class="act" x="211" y="216" width="10" height="200"/><rect class="act" x="216" y="336" width="10" height="24"/></g>
-<g class="node"><rect class="act" x="499" y="432" width="10" height="656"/><rect class="act" x="504" y="936" width="10" height="24"/></g>
-<g class="node"><rect class="act" x="643" y="816" width="10" height="64"/></g>
-<path class="bold" d="M72 112 H344" marker-end="url(#er-hb)"/>
-<text x="144" y="81" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">1 </tspan><tspan class="m" style="fill:var(--ink)">start_run</tspan></text>
-<text class="s" style="fill:var(--ink)" x="144" y="97" text-anchor="middle" dominant-baseline="central">an eval, a model</text>
-<path class="bold" d="M355 168 H83" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text x="288" y="137" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">201: the run, </tspan><tspan class="m" style="fill:var(--ink)">created</tspan></text>
-<text class="s" style="fill:var(--ink)" x="288" y="153" text-anchor="middle" dominant-baseline="central">and a job body</text>
-<path class="bold" d="M72 224 H200" marker-end="url(#er-hb)"/>
-<text x="144" y="193" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">2 </tspan><tspan class="m" style="fill:var(--ink)">submit_job</tspan></text>
-<text class="s" style="fill:var(--ink)" x="144" y="209" text-anchor="middle" dominant-baseline="central">that job body</text>
+<g class="node"><rect class="act" x="211" y="216" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="211" y="312" width="10" height="96"/><rect class="act" x="216" y="336" width="10" height="24"/></g>
+<g class="node"><rect class="act" x="355" y="472" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="568" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="664" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="643" y="808" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="1016" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="499" y="424" width="10" height="656"/><rect class="act" x="504" y="928" width="10" height="24"/></g>
+<path class="thin" d="M72 112 H353.75" marker-end="url(#er-hr)"/>
+<text x="144" y="81" text-anchor="middle" dominant-baseline="central"><tspan class="s">1 </tspan><tspan class="m">start_run</tspan></text>
+<text class="s" x="144" y="97" text-anchor="middle" dominant-baseline="central">an eval, a model</text>
+<path class="dash" d="M355 168 H73.25" marker-end="url(#er-hr)"/>
+<text x="285.5" y="137" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the run, </tspan><tspan class="m">created</tspan></text>
+<text class="s" x="285.5" y="153" text-anchor="middle" dominant-baseline="central">and a job body</text>
+<path class="thin" d="M72 224 H209.75" marker-end="url(#er-hr)"/>
+<text x="141.5" y="193" text-anchor="middle" dominant-baseline="central"><tspan class="s">2 </tspan><tspan class="m">submit_job</tspan></text>
+<text class="s" x="141.5" y="209" text-anchor="middle" dominant-baseline="central">that job body</text>
 <path class="dash" d="M211 272 H73.25" marker-end="url(#er-hr)"/>
-<text x="144" y="257" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
-<path class="bold" d="M221 320 H253 V344 H237" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="229" y="305" dominant-baseline="central">3 its pass places it</text>
-<path class="bold" d="M221 408 H437" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="288" y="377" text-anchor="middle" dominant-baseline="central">4 start the job</text>
-<text class="s" style="fill:var(--ink)" x="288" y="393" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
-<path class="bold" d="M499 488 H376" marker-end="url(#er-hb)"/>
-<text x="432" y="457" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">5 </tspan><tspan class="m" style="fill:var(--ink)">bind_job</tspan></text>
-<text class="s" style="fill:var(--ink)" x="432" y="473" text-anchor="middle" dominant-baseline="central">the run is this job's</text>
-<path class="bold" d="M365 536 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text x="432" y="521" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">200: </tspan><tspan class="m" style="fill:var(--ink)">started</tspan></text>
-<path class="bold" d="M499 584 H376" marker-end="url(#er-hb)"/>
-<text x="432" y="569" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">6 </tspan><tspan class="m" style="fill:var(--ink)">get_run</tspan></text>
-<path class="bold" d="M365 632 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="432" y="617" text-anchor="middle" dominant-baseline="central">200: the run</text>
-<path class="bold" d="M499 680 H376" marker-end="url(#er-hb)"/>
-<text x="432" y="665" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">7 </tspan><tspan class="m" style="fill:var(--ink)">get_eval</tspan></text>
-<path class="bold" d="M365 728 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="432" y="713" text-anchor="middle" dominant-baseline="central">200: the eval's items</text>
-<text class="s" x="520" y="762" dominant-baseline="central">[each item]</text>
-<path class="bold" d="M509 824 H632" marker-end="url(#er-hb)"/>
-<text x="576" y="793" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">8 </tspan><tspan class="m" style="fill:var(--ink)">chat/completions</tspan></text>
-<text class="s" style="fill:var(--ink)" x="576" y="809" text-anchor="middle" dominant-baseline="central">with its badge</text>
-<path class="bold" d="M643 872 H520" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="576" y="857" text-anchor="middle" dominant-baseline="central">the answer</text>
-<path class="bold" d="M509 920 H541 V944 H525" marker-end="url(#er-hb)"/>
-<text class="s" style="fill:var(--ink)" x="517" y="905" dominant-baseline="central">9 score it</text>
-<path class="bold" d="M499 1032 H376" marker-end="url(#er-hb)"/>
-<text x="432" y="1001" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">10 </tspan><tspan class="m" style="fill:var(--ink)">report_results</tspan></text>
-<text class="s" style="fill:var(--ink)" x="432" y="1017" text-anchor="middle" dominant-baseline="central">as the bound job only</text>
-<path class="bold" d="M365 1080 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
-<text x="432" y="1065" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">201: </tspan><tspan class="m" style="fill:var(--ink)">reported</tspan></text>
+<text x="141.5" y="257" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
+<path class="thin" d="M221 320 H253 V344 H227.25" marker-end="url(#er-hr)"/>
+<text class="s" x="233" y="305" dominant-baseline="central">3 its pass places it</text>
+<path class="bold" d="M221 400 H437" marker-end="url(#er-hb)"/>
+<text class="s" style="fill:var(--ink)" x="288" y="369" text-anchor="middle" dominant-baseline="central">4 start the job</text>
+<text class="s" style="fill:var(--ink)" x="288" y="385" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
+<path class="bold" d="M499 480 H376" marker-end="url(#er-hb)"/>
+<text x="432" y="449" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">5 </tspan><tspan class="m" style="fill:var(--ink)">bind_job</tspan></text>
+<text class="s" style="fill:var(--ink)" x="432" y="465" text-anchor="middle" dominant-baseline="central">the run is this job's</text>
+<path class="bold" d="M365 528 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
+<text x="432" y="513" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">200: </tspan><tspan class="m" style="fill:var(--ink)">started</tspan></text>
+<path class="thin" d="M499 576 H366.25" marker-end="url(#er-hr)"/>
+<text x="432" y="561" text-anchor="middle" dominant-baseline="central"><tspan class="s">6 </tspan><tspan class="m">get_run</tspan></text>
+<path class="dash" d="M365 624 H497.75" marker-end="url(#er-hr)"/>
+<text class="s" x="432" y="609" text-anchor="middle" dominant-baseline="central">200: the run</text>
+<path class="thin" d="M499 672 H366.25" marker-end="url(#er-hr)"/>
+<text x="432" y="657" text-anchor="middle" dominant-baseline="central"><tspan class="s">7 </tspan><tspan class="m">get_eval</tspan></text>
+<path class="dash" d="M365 720 H497.75" marker-end="url(#er-hr)"/>
+<text class="s" x="432" y="705" text-anchor="middle" dominant-baseline="central">200: the eval's items</text>
+<path class="thin" d="M509 816 H641.75" marker-end="url(#er-hr)"/>
+<text class="s" x="576" y="785" text-anchor="middle" dominant-baseline="central">8 ask the model</text>
+<text class="s" x="576" y="801" text-anchor="middle" dominant-baseline="central">with its badge</text>
+<path class="dash" d="M643 864 H510.25" marker-end="url(#er-hr)"/>
+<text class="s" x="576" y="849" text-anchor="middle" dominant-baseline="central">the answer</text>
+<path class="thin" d="M509 912 H541 V936 H515.25" marker-end="url(#er-hr)"/>
+<text class="s" x="521" y="897" dominant-baseline="central">9 score it</text>
+<path class="bold" d="M499 1024 H376" marker-end="url(#er-hb)"/>
+<text x="432" y="993" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">10 </tspan><tspan class="m" style="fill:var(--ink)">report_results</tspan></text>
+<text class="s" style="fill:var(--ink)" x="432" y="1009" text-anchor="middle" dominant-baseline="central">as the bound job</text>
+<path class="bold" d="M365 1072 H488" stroke-dasharray="4 3" marker-end="url(#er-hb)"/>
+<text x="432" y="1057" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">201: </tspan><tspan class="m" style="fill:var(--ink)">reported</tspan></text>
 </svg>

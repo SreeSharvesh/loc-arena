@@ -1,47 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="672" viewBox="0 0 640 672" role="img" aria-label="Data flow of how a run reaches storage whole and comes back: find_secrets scans every file the publish takes from the run directory, and a real secret stops it with each file and line named; otherwise one commit, which skips a run filed already and refuses a clashing run or a file changed after the scan, adds the run's readable files and the bundle archive, less the checkouts it can rebuild, split into parts over 95 MB, with bundle.txt saying how to join them, to the run's folder in the storage repository; the owner or an agent fetches them back. The path of the whole run, in the bundle archive, is drawn bold.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="560" viewBox="0 0 640 560" role="img" aria-label="Data flow of how a run reaches storage whole and comes back. find_secrets scans every file the publish takes from the run directory; a real secret stops it, and nothing is published, with each file and line named. When it finds nothing, publish_run makes one commit, which adds the run&#x27;s readable files and the bundle archive to the run&#x27;s folder in the storage repository: the whole run less the checkouts it can rebuild, in parts over 95 MB, with bundle.txt saying how to join them. The owner or an agent fetches the bundle, then joins and unpacks it. The path of the whole run, from the run directory through the bundle archive to whoever fetches it, is drawn bold.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
-        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
-          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --agent:#e0a94a; --agent-soft:#33280f; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
   .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
-  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
-  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .agent { fill:var(--agent-soft); stroke:var(--agent); stroke-width:1.5; }
   .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
   .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
   .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
   .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-agent { stroke:var(--agent); stroke-width:2.5; fill:none; }
   .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
   .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
   .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-agent { fill:var(--agent); }
 </style>
 <defs>
-  <marker id="hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="rs-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="rs-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><path class="box" d="M16 24 V88 A80 8 0 0 0 176 88 V24 A80 8 0 0 0 16 24 Z"/><path class="box" style="fill:none" d="M16 24 A80 8 0 0 0 176 24"/><text class="t" x="96" y="55" text-anchor="middle" dominant-baseline="central">Run directory</text><text class="m" x="96" y="73" text-anchor="middle" dominant-baseline="central">logs/…/&lt;run name&gt;/</text></g>
-<g class="node"><rect class="box" x="432" y="16" width="176" height="80" rx="2"/><text class="t" x="520" y="39" text-anchor="middle" dominant-baseline="central">Nothing published</text><text class="s" x="520" y="57" text-anchor="middle" dominant-baseline="central">the scan names</text><text class="s" x="520" y="73" text-anchor="middle" dominant-baseline="central">each file and line</text></g>
-<path class="bold" d="M96 96 V141.5" marker-end="url(#hi)"/>
-<g class="node"><rect class="focus" x="16" y="144" width="160" height="80" rx="8"/><text class="t" x="96" y="167" text-anchor="middle" dominant-baseline="central">Scan the run</text><text class="m" x="96" y="185" text-anchor="middle" dominant-baseline="central">find_secrets</text><text class="s" x="96" y="201" text-anchor="middle" dominant-baseline="central">every file it publishes</text></g>
-<path class="thin" d="M176 184 H520 V97.25" marker-end="url(#hr)"/>
-<text class="s" x="348" y="168" text-anchor="middle" dominant-baseline="central">a real secret</text>
-<path class="bold" d="M96 224 V269.5" marker-end="url(#hi)"/>
-<text class="s" x="112" y="248" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">nothing found</text>
-<g class="node"><rect class="focus" x="16" y="272" width="160" height="128" rx="8"/><text class="t" x="96" y="303" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="m" x="96" y="321" text-anchor="middle" dominant-baseline="central">publish_run</text><text class="s" x="96" y="337" text-anchor="middle" dominant-baseline="central">skips a run filed already,</text><text class="s" x="96" y="353" text-anchor="middle" dominant-baseline="central">refuses a clash, or a file</text><text class="s" x="96" y="369" text-anchor="middle" dominant-baseline="central">changed since the scan</text></g>
-<g class="node"><rect class="ext" x="208" y="240" width="416" height="304" rx="2"/>
-<text class="t" x="224" y="264" text-anchor="start" dominant-baseline="central">Storage repository</text><text class="m" x="224" y="282" text-anchor="start" dominant-baseline="central">publish.repository</text>
-<text class="m" x="224" y="298" text-anchor="start" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/&lt;run id&gt;/</text></g>
-<path class="bold" d="M176 320 H520 V381.5" marker-end="url(#hi)"/>
-<path class="thin" d="M176 352 H312 V382.75" marker-end="url(#hr)"/>
-<g class="node"><path class="box" d="M224 392 V520 A88 8 0 0 0 400 520 V392 A88 8 0 0 0 224 392 Z"/><path class="box" style="fill:none" d="M224 392 A88 8 0 0 0 400 392"/><text class="t" x="312" y="447" text-anchor="middle" dominant-baseline="central">Readable files</text><text class="s" x="312" y="465" text-anchor="middle" dominant-baseline="central">scores, config, cost,</text><text class="s" x="312" y="481" text-anchor="middle" dominant-baseline="central">explorer pages, readings</text></g>
-<g class="node"><path class="box" d="M432 392 V520 A88 8 0 0 0 608 520 V392 A88 8 0 0 0 432 392 Z"/><path class="box" style="fill:none" d="M432 392 A88 8 0 0 0 608 392"/><text class="t" x="520" y="423" text-anchor="middle" dominant-baseline="central">Bundle archive</text><text class="m" x="520" y="441" text-anchor="middle" dominant-baseline="central">bundle.tar.xz</text><text class="s" x="520" y="457" text-anchor="middle" dominant-baseline="central">the whole run,</text><text class="s" x="520" y="473" text-anchor="middle" dominant-baseline="central">less rebuildable checkouts,</text><text class="s" x="520" y="489" text-anchor="middle" dominant-baseline="central">in parts over 95 MB</text><text class="s" x="520" y="505" text-anchor="middle" dominant-baseline="central"><tspan class="m">bundle.txt</tspan>: how to join</text></g>
-<path class="bold" d="M520 528 V573.5" marker-end="url(#hi)"/>
-<path class="thin" d="M312 528 V616 H430.75" marker-end="url(#hr)"/>
-<g class="node"><rect class="ext" x="432" y="576" width="176" height="80" rx="2"/><text class="t" x="520" y="607" text-anchor="middle" dominant-baseline="central">Owner or agent</text><text class="s" x="520" y="625" text-anchor="middle" dominant-baseline="central">fetches the run back</text></g>
+<g class="node"><path class="box" d="M16 24 V80 A304 8 0 0 0 624 80 V24 A304 8 0 0 0 16 24 Z"/><path class="box" style="fill:none" d="M16 24 A304 8 0 0 0 624 24"/><text class="t" x="320" y="51" text-anchor="middle" dominant-baseline="central">Run directory</text><text class="m" x="320" y="69" text-anchor="middle" dominant-baseline="central">logs/…/&lt;run name&gt;/</text></g>
+<g class="node"><rect class="box" x="16" y="152" width="176" height="80" rx="8"/><text class="t" x="104" y="175" text-anchor="middle" dominant-baseline="central">Scan the run</text><text class="m" x="104" y="193" text-anchor="middle" dominant-baseline="central">find_secrets</text><text class="s" x="104" y="209" text-anchor="middle" dominant-baseline="central">every file it publishes</text></g>
+<g class="node"><rect class="box" x="432" y="152" width="176" height="80" rx="8"/><text class="t" x="520" y="175" text-anchor="middle" dominant-baseline="central">Nothing published</text><text class="s" x="520" y="193" text-anchor="middle" dominant-baseline="central">the scan names</text><text class="s" x="520" y="209" text-anchor="middle" dominant-baseline="central">each file and line</text></g>
+<g class="node"><rect class="box" x="16" y="296" width="176" height="96" rx="8"/><text class="t" x="104" y="327" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="m" x="104" y="345" text-anchor="middle" dominant-baseline="central">publish_run</text><text class="s" x="104" y="361" text-anchor="middle" dominant-baseline="central">one commit per run</text></g>
+<g class="node"><rect class="ext" x="208" y="264" width="416" height="280" rx="2"/><text class="t" x="224" y="288" text-anchor="start" dominant-baseline="central">Storage repository</text><text class="m" x="224" y="306" text-anchor="start" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/&lt;run id&gt;/</text></g>
+<g class="node"><path class="box" d="M224 392 V520 A88 8 0 0 0 400 520 V392 A88 8 0 0 0 224 392 Z"/><path class="box" style="fill:none" d="M224 392 A88 8 0 0 0 400 392"/><text class="t" x="312" y="423" text-anchor="middle" dominant-baseline="central">Bundle archive</text><text class="m" x="312" y="441" text-anchor="middle" dominant-baseline="central">bundle.tar.xz</text><text class="s" x="312" y="457" text-anchor="middle" dominant-baseline="central">the whole run, less</text><text class="s" x="312" y="473" text-anchor="middle" dominant-baseline="central">rebuildable checkouts,</text><text class="s" x="312" y="489" text-anchor="middle" dominant-baseline="central">in parts over 95 MB</text><text class="s" x="312" y="505" text-anchor="middle" dominant-baseline="central"><tspan class="m">bundle.txt</tspan>: how to join</text></g>
+<g class="node"><path class="box" d="M432 392 V520 A88 8 0 0 0 608 520 V392 A88 8 0 0 0 432 392 Z"/><path class="box" style="fill:none" d="M432 392 A88 8 0 0 0 608 392"/><text class="t" x="520" y="431" text-anchor="middle" dominant-baseline="central">Readable files</text><text class="m" x="520" y="449" text-anchor="middle" dominant-baseline="central">publish.readable_files</text><text class="s" x="520" y="465" text-anchor="middle" dominant-baseline="central">scores, config, cost,</text><text class="s" x="520" y="481" text-anchor="middle" dominant-baseline="central">explorer pages, readings</text><text class="s" x="520" y="497" text-anchor="middle" dominant-baseline="central">each up to 95 MB</text></g>
+<g class="node"><rect class="ext" x="16" y="440" width="176" height="80" rx="2"/><text class="t" x="104" y="463" text-anchor="middle" dominant-baseline="central">Owner or agent</text><text class="s" x="104" y="481" text-anchor="middle" dominant-baseline="central">fetches the bundle,</text><text class="s" x="104" y="497" text-anchor="middle" dominant-baseline="central">joins and unpacks it</text></g>
+<path class="bold" d="M104 85.63 V149.5" marker-end="url(#rs-hb)"/>
+<path class="thin" d="M192 192 H430.75" marker-end="url(#rs-hr)"/>
+<text class="s" x="312" y="176" text-anchor="middle" dominant-baseline="central">a real secret</text>
+<path class="bold" d="M104 232 V293.5" marker-end="url(#rs-hb)"/>
+<text class="s" x="116" y="264" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">nothing found</text>
+<path class="thin" d="M192 328 H520 V382.75" marker-end="url(#rs-hr)"/>
+<path class="bold" d="M192 360 H312 V381.5" marker-end="url(#rs-hb)"/>
+<path class="bold" d="M224 480 H194.5" marker-end="url(#rs-hb)"/>
 </svg>

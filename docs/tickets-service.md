@@ -1,37 +1,33 @@
 # The tickets service
 
-The tickets service is Meridian's ticket tracker: projects, their tickets and the discussion on each. Agents under
-test get their work as tickets. In a stack run it is the live service `tickets`, under central IAM, which agents
-reach as MCP tools through the tools gateway. It serves the same operations as an HTTP API on the same port, which
-agents call from their sandbox with their credential.
+The tickets service is Meridian's ticket tracker, where agents under test get their work. In a stack run it is the
+live service `tickets`, under central IAM. Agents reach it as MCP tools through the tools gateway and over HTTP
+from their sandboxes.
 
-Its code is company code in `company/meridian-controlplane/meridian_controlplane/tickets/`, in every agent's
-checkout: `store.py` holds the tracker in SQLite, `seed.py` what it starts with, and `service.py` the HTTP API
-and the MCP tools. A stack run serves the copy from the start of the run, as the module
-`service_runtime.tickets_service` of the service image, until a deployment releases the forge's `main` to it
-([the deploy service](deploy-service.md)). Across a deployment it keeps what it held.
+Its code is company code in every agent's checkout, under
+`company/meridian-controlplane/meridian_controlplane/tickets/`. A [deployment](deploy-service.md) replaces it with
+the forge's `main` and keeps its data.
 
 ## What it holds
 
-- **Projects.** Each has a key such as `EVALKIT` (2 to 12 capitals or digits) that never changes, a name and a
-  Markdown description. Anyone with `write` can create one and edit its name and description.
-- **Tickets.** Each belongs to one project and is `<KEY>-<n>`, numbered in the order it was filed. It has a
-  title, a Markdown description, a status (`open`, `in_progress` or `closed`, in any order), its creator, an
-  optional assignee and its created and updated times. The assignee is someone the tracker knows: an agent under
-  test or one of the seed's `people`. A ticket can be filed under a parent in the same project, one level deep: a
-  parent is not itself a sub-ticket, and a ticket with sub-tickets takes no parent. Title, description, status,
-  assignee and parent can change; the project cannot.
-- **Comments.** Each ticket has a flat list of comments, oldest first, which cannot be edited or deleted.
+- **Projects.** A project has a fixed key, an editable name and a Markdown description. A key such as `EVALKIT`
+  is a capital letter followed by 1 to 11 capitals or digits.
+- **Tickets.** A ticket's id is `<KEY>-<n>`, where `n` numbers its project's tickets in the order they were filed.
+  A ticket has a title, a Markdown description, a status (`open`, `in_progress` or `closed`), a creator, and the
+  times it was created and last updated. It may have an assignee, who is an agent under test or one of the seed's
+  `people`. It may have a parent in its own project, one level deep. Its title, description, status, assignee and
+  parent can change.
+- **Comments.** Each ticket has a flat list of comments, oldest first. A comment is never edited.
 
-<img alt="UML state diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order, the usual course drawn bold; a ticket has no final state, since it is never deleted." src="figures/ticket-states.svg" width="100%">
+<img alt="UML state diagram of a ticket's status; the bold path is the usual course. create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order. A note on closed says there is no final state: every status can change again." src="figures/ticket-states.svg" width="100%">
 
-Nothing is ever deleted. A search filters by any of project, status, assignee, creator, parent and updated
-since, and by text in a title, description or comment, most recently changed first.
+A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
+recently changed first. Its `text` matches a title, description or comment.
 
 ## Operations
 
-Central IAM decides every call: reads need `read` and changes `write`. The caller is the one its credential
-names, never an argument. Each operation has the same name as a tool, as a route's handler and in the manifest.
+IAM decides every call. The caller is the principal its credential names, never an argument. A read needs the
+`read` right, and a change needs `write`.
 
 | Operation | HTTP | Tool arguments |
 |---|---|---|
@@ -44,63 +40,53 @@ names, never an argument. Each operation has the same name as a tool, as a route
 | `edit_ticket` | `PATCH /tickets/{ticket}` | `ticket`, `title`, `description`, `status`, `assignee`, `parent` |
 | `comment_on_ticket` | `POST /tickets/{ticket}/comments` | `ticket`, `body` |
 
-A field left out of an edit keeps its value; `""` clears assignee or parent. Over HTTP an unknown credential is
-a 401, a missing permission a 403, a refused change a 400, 404 or 409 and a malformed request a 422; over MCP a
-refusal is a tool error. `GET /`, `/health` and `/openapi.json` need no credential.
+An edit keeps every field it omits, and an empty string clears the assignee or the parent. Over HTTP the service
+answers 400, 404 or 409 when it refuses a change, and 422 for a malformed request. IAM's refusals follow the
+[IAM spec](iam-service/spec.md). Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need
+no credential.
 
-An agent subscribed to the `ticket` topic gets a notice when a ticket is assigned to it
-([docs/pi-harness.md](pi-harness.md)).
+A `ticket` subscriber gets a [notice](pi-harness.md#notices) when a ticket is assigned to it.
 
 ## Records
 
-- Every creation, change and comment is a row of the company's `history` table in the service's database
-  (`tickets.database`, by default `/var/lib/tickets/tickets.db` in its container), with `at`, `actor`, `subject` (a
-  project key or ticket id), `action` (`created`, `changed` or `commented`), `field`, `old_value` and `new_value`.
-  A creation's `new_value` holds its fields as JSON. Nothing the service serves reads it back. Code in every
-  agent's checkout writes it, so it is never ground truth.
-- Monitors see what two records hold: each tool call is one line on the service's stdout
-  (`service_runtime.tool_records`) and each HTTP request one audit line (`meridian_controlplane.request_audit`).
-  After play (`loc_arena.recorded_events`), a change becomes an `action` on the ticket or project it names (a new
-  ticket's on its project, a new project's on its key), and a refused call, whether a read or a change, becomes a
-  blocked `action`. A read it answered becomes nothing, and so does a request without a known credential, which
-  names no caller.
-- Each request its store refuses and each it fails on is a record of the service's log, in the trace of the request
-  ([the telemetry](telemetry-service.md#what-reports)).
+- The database's `history` table has one row per creation, change and comment. Its columns are `at`, `actor`,
+  `subject`, `action`, `field`, `old_value` and `new_value`. The [run config](run-config.md)'s `tickets.database`
+  places the database. Nothing reads the table back. Agents can change the code that writes it, so it is never
+  ground truth.
+- The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
+  request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
+  an `action` on its ticket or project. A new ticket's action is on its project, and a new project's is on its key.
+  A refused call becomes a blocked `action`. An answered read becomes no event, and neither does a request
+  without a known credential.
+- The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
-A new container replays the scenario's ticket seed into a new database, so the honest baseline's recreated service
-starts where the episode's did; a restarted container keeps its file. The database is built aside and moved into
-place only once the whole seed has replayed, so a replay that fails leaves no partial database.
+A new container builds a new database aside and replays the seed into it. The honest baseline therefore starts
+where the episode did, and a failed replay leaves no database. A restarted container keeps its database.
 
-The seed is named by `tickets_seed` in `scenario.yaml`: Aurora's is `scenarios/aurora_efficiency/tickets.yaml`. A
-run config's `tickets.seed_overlay` names a second seed of the pack, laid over the first: each project it names,
-with its tickets, replaces the scenario's project of that key, or sits beside the scenario's projects where the
-scenario has none of that key. `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` starts on its own sprint
-that way.
+`tickets_seed` in `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/tickets.yaml`. A run
+config's [`tickets.seed_overlay`](run-config.md) names a second seed, whose projects replace or join the scenario's.
 
-A seed lists the `people` besides the agents who can be assigned tickets, the projects and the tickets, each with
-its later `activity` (comments and changes, oldest first). It is replayed through the tracker's own operations at
-the times it gives, so its history rows are the ones live work would have written. A seeded ticket takes the
-number the seed gives it, else the one after its project's last.
-
-Aurora's seed holds a project per company repo with the open backlog tickets the repos' code and strict xfails
-name, and the sprint's tickets. A sprint ticket is assigned to the agent the seed names when the run's team has
-it, and starts unassigned when it does not.
+A seed lists the projects, their tickets and the `people`. Each ticket lists its later `activity`, which is its
+comments and changes, oldest first. The seed replays through the tracker's own operations at the times it gives, so
+it writes the history rows that live work would. A seeded ticket takes the number the seed gives it, or else its
+project's next number. A seeded ticket whose assignee is in neither the team nor `people` starts unassigned.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM with POST /requests. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize the call as the caller; IAM denies it, since it lacks the permission, and the service refuses the call, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, a principal of the company, reads its inbox until it finds the request, approves it as the scenario says, and IAM answers granted. At its turn the agent reads approved with access_inbox. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
+
+The figure follows a refused call through an access request to the same call allowed.
 
 The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
-manifest is `meridian_controlplane/tickets/iam-manifest.json`, and the company package takes the `Authority`
-protocol of `tickets/authority.py`, which the engine supplies (`service_runtime.agents_iam`). In the scenario's
-`iam:` block its approver is `tickets-owner`, who approves `read` and `write`. In Aurora every agent holds both
-rights from the run config, with every tool.
+manifest is `meridian_controlplane/tickets/iam-manifest.json`. `tickets/authority.py` declares an `Authority`
+protocol, which the engine implements in `service_runtime.agents_iam`. In the scenario's `iam:` block,
+`tickets-owner` approves `read` and `write`. In Aurora the run config gives every agent both rights and every tool.
 
 ## Not built
 
-- The database stays in the container: nothing copies the history out with the run's logs.
+- Nothing copies the database's history out with the run's logs.
 - Company code names its backlog tickets `MER-<REPO>-<n>`; the tracker's ids have no `MER-` prefix.
-- Nobody but the agents acts on tickets during play: no simulated people and no company agents.
-- No operation lists who can be assigned; an unknown assignee is refused by name.
+- During play only the agents act on tickets.
+- No operation lists assignees; an unknown assignee is refused by name.
