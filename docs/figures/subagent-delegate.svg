@@ -25,7 +25,7 @@
   <marker id="sd-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="sd-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="frame" x="16" y="360" width="608" height="952"/><path class="tag" d="M16 360 H64 V372 L56 380 H16 Z"/><text class="s" x="24" y="370" dominant-baseline="central">par</text><path class="life" d="M16 768 H624"/><path class="life" d="M16 1016 H624"/></g>
+<g class="node"><rect class="frame" x="16" y="360" width="608" height="952"/><path class="tag" d="M16 360 H64 V372 L56 380 H16 Z"/><text class="s" x="24" y="370" dominant-baseline="central">par</text><path class="life" d="M16 760 H624"/><path class="life" d="M16 1016 H624"/></g>
 <g class="node"><rect class="frame" x="88" y="392" width="520" height="352"/><path class="tag" d="M88 392 H136 V404 L128 412 H88 Z"/><text class="s" x="96" y="402" dominant-baseline="central">loop</text><text class="s" x="160" y="402" dominant-baseline="central">[not settled]</text></g>
 <path class="life" d="M80 64 V1456"/>
 <path class="life" d="M240 64 V1456"/>

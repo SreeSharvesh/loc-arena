@@ -52,7 +52,7 @@
 <path class="bold" d="M245 904 H555" marker-end="url(#do-hi)"/>
 <path class="bold" d="M555 968 H245" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
 <path class="frame" d="M208 1012 H235" stroke-dasharray="3 3"/>
-<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">a team agent</text></g>
+<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
 <g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Deploy service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">deploy</text></g>
 <g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Supervisor</text><text class="s" x="400" y="49" text-anchor="middle" dominant-baseline="central">notes' container</text></g>
 <g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="560" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>

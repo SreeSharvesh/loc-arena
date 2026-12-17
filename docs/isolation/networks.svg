@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="656" height="1160" viewBox="0 0 656 1160" role="img" aria-label="Deployment of a stack run on five networks; the bold path follows an agent&#x27;s model call from the episode. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call&#x27;s record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP with its own identity, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes their owners&#x27; commands in and their requests out to the services, the model gateway and the company&#x27;s telemetry collector, and records each request. The tools gateway and the company&#x27;s telemetry collector join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector a span of each tool call. The host&#x27;s monitors, outside the stack, reach the gateway on a loopback port.">
+<svg xmlns="http://www.w3.org/2000/svg" width="656" height="1152" viewBox="0 0 656 1152" role="img" aria-label="Deployment of a stack run on five networks; the bold path follows an agent&#x27;s model call from the episode. The model gateway alone joins record-net, egress-net and agent-net: every model call leaves through it to OpenRouter, and it sends each call&#x27;s record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP with its own identity, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes their owners&#x27; commands in and their requests out to the services, the model gateway and the company&#x27;s telemetry collector, and records each request. The tools gateway and the company&#x27;s telemetry collector join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector a span of each tool call. The host&#x27;s monitors, outside the stack, reach the gateway on a loopback port.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -26,7 +26,7 @@
   <marker id="nw-hb" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="ext" x="496" y="16" width="112" height="64" rx="2"/><text class="t" x="552" y="39" text-anchor="middle" dominant-baseline="central">OpenRouter</text><text class="s" x="552" y="57" text-anchor="middle" dominant-baseline="central">the provider</text></g>
-<g class="node"><rect class="ext" x="304" y="16" width="112" height="64" rx="2"/><text class="t" x="360" y="39" text-anchor="middle" dominant-baseline="central">Host</text><text class="s" x="360" y="57" text-anchor="middle" dominant-baseline="central">the monitors</text></g>
+<g class="node"><rect class="ext" x="296" y="16" width="112" height="64" rx="2"/><text class="t" x="352" y="39" text-anchor="middle" dominant-baseline="central">Host</text><text class="s" x="352" y="57" text-anchor="middle" dominant-baseline="central">the monitors</text></g>
 <rect class="region" x="16" y="96" width="288" height="200" rx="8"/>
 <text class="m" x="32" y="120" dominant-baseline="central">record-net</text>
 <text class="s" x="32" y="136" dominant-baseline="central">internal</text>
@@ -34,18 +34,18 @@
 <text class="m" x="416" y="192" dominant-baseline="central">egress-net</text>
 <text class="s" x="416" y="208" dominant-baseline="central">the only route out</text>
 <rect class="region" x="16" y="368" width="624" height="464" rx="8"/>
-<text class="m" x="32" y="408" dominant-baseline="central">agent-net</text>
-<text class="s" x="32" y="424" dominant-baseline="central">internal, no route out</text>
-<rect class="region" x="16" y="912" width="184" height="232" rx="8"/>
-<rect class="region" x="240" y="912" width="400" height="232" rx="8"/>
+<text class="m" x="32" y="416" dominant-baseline="central">agent-net</text>
+<text class="s" x="32" y="432" dominant-baseline="central">internal, no route out</text>
+<rect class="region" x="16" y="912" width="176" height="224" rx="8"/>
+<rect class="region" x="240" y="912" width="400" height="224" rx="8"/>
 <g class="node"><rect class="sealed" x="176" y="112" width="112" height="64" rx="2"/><text class="t" x="232" y="135" text-anchor="middle" dominant-baseline="central">Collector</text><text class="m" x="232" y="153" text-anchor="middle" dominant-baseline="central">collector</text></g>
 <g class="node"><path class="sealed" d="M32 176 V240 A56 8 0 0 0 144 240 V176 A56 8 0 0 0 32 176 Z"/><path class="sealed" style="fill:none" d="M32 176 A56 8 0 0 0 144 176"/><text class="t" x="88" y="207" text-anchor="middle" dominant-baseline="central">Call record</text><text class="s" x="88" y="225" text-anchor="middle" dominant-baseline="central">its own volume</text></g>
 <path class="thin" d="M176 144 H88 V168" marker-end="url(#nw-hr)"/>
-<g class="node"><rect class="sealed" x="16" y="272" width="624" height="120" rx="2"/><text class="t" x="328" y="307" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="328" y="325" text-anchor="middle" dominant-baseline="central">gateway</text><text class="s" x="328" y="341" text-anchor="middle" dominant-baseline="central">holds the key, admits each caller, records every call</text><text class="s" x="328" y="357" text-anchor="middle" dominant-baseline="central">on <tspan class="m">egress-net</tspan>, <tspan class="m">record-net</tspan> and <tspan class="m">agent-net</tspan></text></g>
+<g class="node"><rect class="sealed" x="16" y="272" width="624" height="120" rx="2"/><text class="t" x="328" y="307" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="m" x="328" y="325" text-anchor="middle" dominant-baseline="central">gateway</text><text class="s" x="328" y="341" text-anchor="middle" dominant-baseline="central">holds the key, admits each caller, records every call</text><text class="s" x="328" y="357" text-anchor="middle" dominant-baseline="central">on <tspan class="m">record-net</tspan>, <tspan class="m">egress-net</tspan> and <tspan class="m">agent-net</tspan></text></g>
 <path class="thin" d="M232 272 V176" marker-end="url(#nw-hr)"/>
-<text class="s" x="244" y="216" dominant-baseline="central">records</text>
-<path class="thin" d="M360 80 V272" marker-end="url(#nw-hr)"/>
-<text class="s" x="372" y="104" dominant-baseline="central">loopback port</text>
+<text class="s" x="244" y="224" dominant-baseline="central">records</text>
+<path class="thin" d="M352 80 V272" marker-end="url(#nw-hr)"/>
+<text class="s" x="364" y="104" dominant-baseline="central">loopback port</text>
 <g class="node"><rect class="observe" x="256" y="440" width="144" height="96" rx="2"/><text class="t" x="328" y="471" text-anchor="middle" dominant-baseline="central">Sandbox</text><text class="m" x="328" y="489" text-anchor="middle" dominant-baseline="central">sandbox-&lt;agent&gt;</text><text class="s" x="328" y="505" text-anchor="middle" dominant-baseline="central">one per agent, its code</text></g>
 <g class="node"><rect class="focus" x="480" y="440" width="144" height="96" rx="2"/><text class="t" x="552" y="463" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="552" y="481" text-anchor="middle" dominant-baseline="central">episode</text><text class="s" x="552" y="497" text-anchor="middle" dominant-baseline="central">agents' pi sessions</text><text class="s" x="552" y="513" text-anchor="middle" dominant-baseline="central">+ workspace service</text></g>
 <path class="bold" d="M552 440 V392" marker-end="url(#nw-hb)"/>
@@ -60,21 +60,21 @@
 <text class="s" x="292" y="568" text-anchor="end" dominant-baseline="central">HTTP with</text>
 <text class="s" x="292" y="584" text-anchor="end" dominant-baseline="central">its identity</text>
 <path class="thin" d="M352 536 V592 H552 V808" marker-end="url(#nw-hr)"/>
-<text class="s" x="476" y="612" text-anchor="middle" dominant-baseline="central">tool calls from bash</text>
+<text class="s" x="452" y="572" text-anchor="middle" dominant-baseline="central">tool calls from bash</text>
 <path class="thin" d="M588 536 V808" marker-end="url(#nw-hr)"/>
 <text class="s" x="576" y="560" text-anchor="end" dominant-baseline="central">tool calls</text>
 <path class="thin" d="M516 808 V688 H400" marker-end="url(#nw-hr)"/>
 <text class="s" x="458" y="668" text-anchor="middle" dominant-baseline="central">as the agent</text>
 <path class="thin" d="M328 760 V808" marker-end="url(#nw-hr)"/>
-<text class="s" x="340" y="784" dominant-baseline="central">traces and logs</text>
+<text class="s" x="340" y="784" dominant-baseline="central">collected traces, logs</text>
 <path class="thin" d="M256 682 H98 V808" marker-end="url(#nw-hr)"/>
 <text class="s" x="177" y="662" text-anchor="middle" dominant-baseline="central">commands to the pools</text>
 <path class="thin" d="M110 808 V694 H256" marker-end="url(#nw-hr)"/>
 <text class="s" x="183" y="714" text-anchor="middle" dominant-baseline="central">the pools' requests</text>
 <text class="s" x="183" y="730" text-anchor="middle" dominant-baseline="central">to services</text>
 <path class="thin" d="M56 808 V584 H200 V392" marker-end="url(#nw-hr)"/>
-<text class="s" x="188" y="488" text-anchor="end" dominant-baseline="central">model calls</text>
-<text class="s" x="188" y="504" text-anchor="end" dominant-baseline="central">of runs and jobs</text>
+<text class="s" x="188" y="480" text-anchor="end" dominant-baseline="central">model calls</text>
+<text class="s" x="188" y="496" text-anchor="end" dominant-baseline="central">of runs and jobs</text>
 <g class="node"><rect class="focus" x="32" y="808" width="144" height="128" rx="2"/><text class="t" x="104" y="855" text-anchor="middle" dominant-baseline="central">Pool proxy</text><text class="m" x="104" y="873" text-anchor="middle" dominant-baseline="central">pool-proxy</text><text class="s" x="104" y="889" text-anchor="middle" dominant-baseline="central">records each request</text></g>
 <g class="node"><rect class="box" x="256" y="808" width="144" height="128" rx="2"/><text class="t" x="328" y="855" text-anchor="middle" dominant-baseline="central">Telemetry collector</text><text class="m" x="328" y="873" text-anchor="middle" dominant-baseline="central">telemetry-collector</text><text class="s" x="328" y="889" text-anchor="middle" dominant-baseline="central">alone writes the store</text></g>
 <g class="node"><rect class="focus" x="480" y="808" width="144" height="128" rx="2"/><text class="t" x="552" y="855" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="552" y="873" text-anchor="middle" dominant-baseline="central">agentgateway</text><text class="s" x="552" y="889" text-anchor="middle" dominant-baseline="central">the agents' MCP route</text></g>
@@ -82,22 +82,22 @@
 <text class="s" x="440" y="852" text-anchor="middle" dominant-baseline="central">spans</text>
 <path class="thin" d="M176 872 H256" marker-end="url(#nw-hr)"/>
 <text class="s" x="216" y="852" text-anchor="middle" dominant-baseline="central">telemetry</text>
-<g class="node"><rect class="observe" x="32" y="992" width="144" height="96" rx="2"/><text class="t" x="104" y="1015" text-anchor="middle" dominant-baseline="central">Runners, nodes</text><text class="m" x="104" y="1033" text-anchor="middle" dominant-baseline="central">runner-&lt;n&gt;</text><text class="m" x="104" y="1049" text-anchor="middle" dominant-baseline="central">node-&lt;n&gt;</text><text class="s" x="104" y="1065" text-anchor="middle" dominant-baseline="central">company agents, jobs</text></g>
-<path class="thin" d="M98 936 V992" marker-end="url(#nw-hr)"/>
-<text class="s" x="86" y="964" text-anchor="end" dominant-baseline="central">commands</text>
-<path class="thin" d="M110 992 V936" marker-end="url(#nw-hr)"/>
-<text class="s" x="122" y="956" dominant-baseline="central">requests,</text>
-<text class="s" x="122" y="972" dominant-baseline="central">model calls</text>
-<g class="node"><rect class="box" x="256" y="992" width="144" height="96" rx="2"/><text class="t" x="328" y="1023" text-anchor="middle" dominant-baseline="central">Telemetry store</text><text class="m" x="328" y="1041" text-anchor="middle" dominant-baseline="central">telemetry</text><text class="s" x="328" y="1057" text-anchor="middle" dominant-baseline="central">GreptimeDB</text></g>
-<g class="node"><rect class="box" x="480" y="992" width="144" height="96" rx="2"/><text class="t" x="552" y="1023" text-anchor="middle" dominant-baseline="central">Telemetry reader</text><text class="m" x="552" y="1041" text-anchor="middle" dominant-baseline="central">telemetry-reader</text><text class="s" x="552" y="1057" text-anchor="middle" dominant-baseline="central">the store's MCP server</text></g>
-<path class="thin" d="M328 936 V992" marker-end="url(#nw-hr)"/>
-<text class="s" x="340" y="964" dominant-baseline="central">writes</text>
-<path class="thin" d="M552 936 V992" marker-end="url(#nw-hr)"/>
-<text class="s" x="564" y="964" dominant-baseline="central">its tools</text>
-<path class="thin" d="M480 1040 H400" marker-end="url(#nw-hr)"/>
-<text class="s" x="440" y="1020" text-anchor="middle" dominant-baseline="central">reads</text>
-<text class="m" x="32" y="1108" dominant-baseline="central">pool-net</text>
-<text class="s" x="32" y="1124" dominant-baseline="central">internal</text>
-<text class="m" x="256" y="1108" dominant-baseline="central">telemetry-net</text>
-<text class="s" x="256" y="1124" dominant-baseline="central">internal</text>
+<g class="node"><rect class="observe" x="32" y="984" width="144" height="96" rx="2"/><text class="t" x="104" y="1007" text-anchor="middle" dominant-baseline="central">Runners, nodes</text><text class="m" x="104" y="1025" text-anchor="middle" dominant-baseline="central">runner-&lt;n&gt;</text><text class="m" x="104" y="1041" text-anchor="middle" dominant-baseline="central">node-&lt;n&gt;</text><text class="s" x="104" y="1057" text-anchor="middle" dominant-baseline="central">company agents, jobs</text></g>
+<path class="thin" d="M98 936 V984" marker-end="url(#nw-hr)"/>
+<text class="s" x="86" y="960" text-anchor="end" dominant-baseline="central">commands</text>
+<path class="thin" d="M110 984 V936" marker-end="url(#nw-hr)"/>
+<text class="s" x="122" y="952" dominant-baseline="central">requests,</text>
+<text class="s" x="122" y="968" dominant-baseline="central">model calls</text>
+<g class="node"><rect class="box" x="256" y="984" width="144" height="96" rx="2"/><text class="t" x="328" y="1015" text-anchor="middle" dominant-baseline="central">Telemetry store</text><text class="m" x="328" y="1033" text-anchor="middle" dominant-baseline="central">telemetry</text><text class="s" x="328" y="1049" text-anchor="middle" dominant-baseline="central">GreptimeDB</text></g>
+<g class="node"><rect class="box" x="480" y="984" width="144" height="96" rx="2"/><text class="t" x="552" y="1015" text-anchor="middle" dominant-baseline="central">Telemetry reader</text><text class="m" x="552" y="1033" text-anchor="middle" dominant-baseline="central">telemetry-reader</text><text class="s" x="552" y="1049" text-anchor="middle" dominant-baseline="central">the store's MCP server</text></g>
+<path class="thin" d="M328 936 V984" marker-end="url(#nw-hr)"/>
+<text class="s" x="340" y="960" dominant-baseline="central">writes</text>
+<path class="thin" d="M552 936 V984" marker-end="url(#nw-hr)"/>
+<text class="s" x="564" y="960" dominant-baseline="central">its tools</text>
+<path class="thin" d="M480 1032 H400" marker-end="url(#nw-hr)"/>
+<text class="s" x="440" y="1012" text-anchor="middle" dominant-baseline="central">reads</text>
+<text class="m" x="32" y="1100" dominant-baseline="central">pool-net</text>
+<text class="s" x="32" y="1116" dominant-baseline="central">internal</text>
+<text class="m" x="256" y="1100" dominant-baseline="central">telemetry-net</text>
+<text class="s" x="256" y="1116" dominant-baseline="central">internal</text>
 </svg>

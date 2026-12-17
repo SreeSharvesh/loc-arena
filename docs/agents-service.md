@@ -59,7 +59,7 @@ into events, over HTTP and MCP alike: a refused request or call into a blocked `
 
 ## Executions
 
-<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule makes it queued; when a runner is free it is running, and when its run exits 0 it is completed. When its run or its restore exits otherwise it has failed, unless a stop or a restart kept its checkpoint. stop_execution ends the run and keeps its checkpoint, leaving it stopped, and resume_execution queues it again; a restart of the service, with no stop asked, keeps a running execution's checkpoint and queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule makes it queued; when a runner is free it is running, and when its run exits 0 it is completed. When it exits otherwise with no checkpoint kept, it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again; a restart of the service with its checkpoint kept queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
 
 An execution is a registered agent's latest version at work on an input. `executions.py` queues it until a
 runner is free and runs pi there (`pi-on-gateway <model> <system prompt> <input> [<resume input>]`). That command

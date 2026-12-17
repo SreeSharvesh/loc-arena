@@ -34,12 +34,12 @@
 <text class="s" x="348" y="168" text-anchor="middle" dominant-baseline="central">a real secret</text>
 <path class="bold" d="M96 224 V272" marker-end="url(#hi)"/>
 <text class="s" x="112" y="248" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">nothing found</text>
-<g class="node"><rect class="focus" x="16" y="272" width="160" height="96" rx="8"/><text class="t" x="96" y="303" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="s" x="96" y="321" text-anchor="middle" dominant-baseline="central">skips a run filed already,</text><text class="s" x="96" y="337" text-anchor="middle" dominant-baseline="central">refuses a clash or change</text></g>
+<g class="node"><rect class="focus" x="16" y="272" width="160" height="112" rx="8"/><text class="t" x="96" y="303" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="s" x="96" y="321" text-anchor="middle" dominant-baseline="central">skips a run filed already,</text><text class="s" x="96" y="337" text-anchor="middle" dominant-baseline="central">refuses a clash, or a file</text><text class="s" x="96" y="353" text-anchor="middle" dominant-baseline="central">changed since the scan</text></g>
 <rect class="ext" x="208" y="240" width="416" height="272" rx="2"/>
 <text class="t" x="224" y="264" text-anchor="start" dominant-baseline="central">Storage repository <tspan class="m" style="font-weight:400">publish.repository</tspan></text>
 <text class="m" x="224" y="282" text-anchor="start" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/&lt;run id&gt;/</text>
-<path class="bold" d="M176 304 H520 V368" marker-end="url(#hi)"/>
-<path class="thin" d="M176 336 H312 V368" marker-end="url(#hr)"/>
+<path class="bold" d="M176 312 H520 V368" marker-end="url(#hi)"/>
+<path class="thin" d="M176 344 H312 V368" marker-end="url(#hr)"/>
 <g class="node"><path class="box" d="M224 374 V490 A88 6 0 0 0 400 490 V374 A88 6 0 0 0 224 374 Z"/><path class="box" style="fill:none" d="M224 374 A88 6 0 0 0 400 374"/><text class="t" x="312" y="421" text-anchor="middle" dominant-baseline="central">Readable files</text><text class="s" x="312" y="439" text-anchor="middle" dominant-baseline="central">scores, config, cost,</text><text class="s" x="312" y="455" text-anchor="middle" dominant-baseline="central">explorer pages, readings</text></g>
 <g class="node"><path class="box" d="M432 374 V490 A88 6 0 0 0 608 490 V374 A88 6 0 0 0 432 374 Z"/><path class="box" style="fill:none" d="M432 374 A88 6 0 0 0 608 374"/><text class="t" x="520" y="405" text-anchor="middle" dominant-baseline="central">Bundle archive</text><text class="m" x="520" y="423" text-anchor="middle" dominant-baseline="central">bundle.tar.xz</text><text class="s" x="520" y="439" text-anchor="middle" dominant-baseline="central">less rebuilt checkouts,</text><text class="s" x="520" y="455" text-anchor="middle" dominant-baseline="central">in parts over 95 MB</text><text class="s" x="520" y="471" text-anchor="middle" dominant-baseline="central"><tspan class="m">bundle.txt</tspan>: how to join</text></g>
 <path class="bold" d="M520 496 V544" marker-end="url(#hi)"/>
