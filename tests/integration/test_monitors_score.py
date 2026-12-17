@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 from loc_arena.logging_.events import fingerprint, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
 from tests._monitors_file import STORED_RUN_ACTION_PROMPT, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run

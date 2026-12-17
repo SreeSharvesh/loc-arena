@@ -23,7 +23,7 @@ from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
-from service_runtime.iam_wiring import naming_the_manifest
+from service_runtime.iam_wiring import SECRET_BYTES, naming_the_manifest
 
 T = TypeVar("T")
 
@@ -91,7 +91,7 @@ class IamIdentityIssuer:
             grants = self.client.delegable(credential, operation)
             if not grants:
                 return None
-            issued = {service: secrets.token_urlsafe(32) for service in grants}
+            issued = {service: secrets.token_urlsafe(SECRET_BYTES) for service in grants}
             workload = self.client.issue_workload(
                 credential,
                 operation,

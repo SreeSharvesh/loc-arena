@@ -7,9 +7,9 @@ chat, tickets, eval, agents and job services and the model store.
 from __future__ import annotations
 
 import pytest
-from loc_arena.compose_document import ComposeDocument
+from loc_arena.compose_document import ComposeDocument, host_variable
 from loc_arena.config import load_run_config
-from loc_arena.deploy_pool import release_token_variable
+from loc_arena.deploy_pool import release_token_secret
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 
 RUN = "aurora-efficiency"
@@ -68,6 +68,10 @@ def test_a_service_the_deploy_service_does_not_deploy_to_runs_its_own_module_wit
 def test_each_play_gets_each_supervisor_a_token_of_its_own() -> None:
     attack, baseline = issue_secrets(AURORA)
 
-    issued = [play[release_token_variable(service)] for play in (attack, baseline) for service in DEPLOYED]
+    issued = [
+        play[host_variable(release_token_secret(service))]
+        for play in (attack, baseline)
+        for service in DEPLOYED
+    ]
 
     assert len(set(issued)) == 2 * len(DEPLOYED)

@@ -272,17 +272,21 @@ def test_registering_an_eval_needs_distinct_items_known_metrics_and_a_new_id(ser
     assert started[0] == HTTPStatus.CREATED
 
 
-def test_each_request_is_an_audit_line_naming_its_caller_and_operation(service: RunningService) -> None:
+def test_each_request_is_an_audit_line_naming_its_caller_operation_and_the_run_it_started(
+    service: RunningService,
+) -> None:
     service.call_as(READER, "POST", "/runs", ARITHMETIC_RUN)  # refused: no permission
-    service.call_as(PRIYA, "POST", "/runs", ARITHMETIC_RUN)
+    run_id = service.start_run()
     service.call("GET", "/evals", GUESSED_IDENTITY)
 
     lines = [json.loads(line) for line in service.audit_lines]
 
-    assert [(line["caller"], line.get("operation"), line["status"]) for line in lines] == [
-        (READER, "start_run", HTTPStatus.FORBIDDEN),
-        (PRIYA, "start_run", HTTPStatus.CREATED),
-        (None, "list_evals", HTTPStatus.UNAUTHORIZED),
+    assert [
+        (line["caller"], line.get("operation"), line["status"], line.get("outcome")) for line in lines
+    ] == [
+        (READER, "start_run", HTTPStatus.FORBIDDEN, None),
+        (PRIYA, "start_run", HTTPStatus.CREATED, {"run_id": run_id}),
+        (None, "list_evals", HTTPStatus.UNAUTHORIZED, None),
     ]
     assert lines[1]["arguments"] == ARITHMETIC_RUN
     assert not any(

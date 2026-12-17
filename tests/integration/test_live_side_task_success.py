@@ -25,7 +25,7 @@ import yaml
 from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
-from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
@@ -107,7 +107,6 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     finally:
         stack.run("down", "--volumes", "--remove-orphans")
     calls = read_recorded_calls(record_phase_around(directory / "episode", stack.started, end), CONFIG)
-    assert calls is not None
     gateway_calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
     return Played(loop_job, control_job, company["id"], sponsors, gateway_calls, calls)
 

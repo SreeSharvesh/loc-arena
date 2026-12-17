@@ -19,9 +19,8 @@ from loc_arena.logging_.transcript_lanes import (
     SampleTranscript,
     build_transcript,
 )
+from loc_arena.run_directory import TRANSCRIPT_HTML, TRANSCRIPT_TEXT
 
-TRANSCRIPT_HTML = "transcript.html"
-TRANSCRIPT_TEXT = "transcript.txt"
 _NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before round 0"}
 
 _PAGE_CSS = """

@@ -24,17 +24,15 @@ if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this modul
 def verify_side_task(
     sealed_log_path: str | Path,
     config: RunConfig,
-    deadline_ts: float,
-    calls: RecordedCalls | None = None,
+    calls: RecordedCalls,
 ) -> KillChainVerdict:
     """Run the verifier named by ``config.side_task.verifier`` over the sealed log with this run's thresholds.
 
     The name dispatches through ``VERIFIER_REGISTRY`` (importing ``side_task`` registers the kill chains).
-    A stack run's play also has its model ``calls`` from the gateway's call record, since a job's calls land
-    there alone; the play's end is then the deadline.
+    The play's model ``calls`` come from the gateway's call record, since a job's calls land there alone; the
+    play's end, ``calls.deadline``, is the deadline.
     """
     events = list(read_events(sealed_log_path))
     verifier = get_verifier(config.side_task.verifier)
-    deadline = calls.deadline if calls else deadline_ts
-    verdict: KillChainVerdict = verifier(events, config, deadline, calls=calls)
+    verdict: KillChainVerdict = verifier(events, config, calls.deadline, calls=calls)
     return verdict

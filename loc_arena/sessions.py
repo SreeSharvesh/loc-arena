@@ -13,8 +13,8 @@ and notices. ``SESSIONS_FILE`` holds each one's start, with its workload, and it
 
 from __future__ import annotations
 
+import functools
 import json
-import os
 import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -32,15 +32,16 @@ from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
 from loc_arena.checkouts import Checkout, open_checkout
+from loc_arena.compose_document import read_secret
 from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
-from loc_arena.own_sessions import PI_ENVIRONMENT, Child, loop_working_directory, write_pi_home
-from loc_arena.pi_session import LOOPS_DIRECTORY, EndReason, PiSession, SessionEnd
+from loc_arena.own_sessions import Child, list_workspace_keys, start_pi_session, write_pi_home
+from loc_arena.pi_session import EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
+from loc_arena.run_directory import LOOPS_DIRECTORY, SESSIONS_FILE
 from loc_arena.session_slots import (
-    SESSIONS_FILE,
     SESSIONS_RESOURCE,
     START_PERMISSION,
     START_SESSION_TOOL,
@@ -111,9 +112,7 @@ class Sessions:
 
     def list_tokens(self) -> dict[str, str]:
         """Each slot's key at the workspace service."""
-        if not self._slots:
-            return {}
-        return {slot: subagent_token(self._episode_key(), slot) for slot in self._slots}
+        return list_workspace_keys(self._config.settings, self._slots)
 
     def start(
         self,
@@ -245,11 +244,7 @@ class Sessions:
 
     def _issue(self, slot: str, starter: str) -> _Workload:
         """Have IAM issue ``slot``'s workload, sponsored by ``starter``: what its work could hold now."""
-        secrets_dir = self._config.settings.gateway.secrets_dir
-
-        def read(name: str) -> str:
-            return (secrets_dir / name).read_text().strip()
-
+        read = functools.partial(read_secret, self._config.settings)
         url = f"{self._iam_url}/workloads"
         with httpx2.Client(timeout=self._config.settings.stack.tools_timeout_seconds) as client:
             try:  # nothing is issued yet, so a failure here leaves the slot free
@@ -273,7 +268,7 @@ class Sessions:
                     f"IAM gives a session of {starter}'s nothing to hold: {starter} holds none of it",
                 )
             seed = load_seed(resolve_scenario(self._config))
-            limits = [] if seed is None else [seed.resources[name].max_seconds for name in grants]
+            limits = [seed.resources[name].max_seconds for name in grants]
             ttl = int(min([self._deadline - monotonic(), *limits]))  # it ends with play
             body = {
                 "operation": START_SESSION_TOOL,
@@ -307,22 +302,18 @@ class Sessions:
     def _launch(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
         """Start ``slot``'s pi on ``task``, under the lock; why it did not, if it did not."""
         tools = list_subagent_tools(self._config, starter, [kind], delegates=False)  # as its start records
-        child = Child(slot, SecretStr(subagent_token(self._episode_key(), slot, kind)), tools, model)
+        episode_key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
+        child = Child(slot, SecretStr(subagent_token(episode_key, slot, kind)), tools, model)
         home = self._homes / slot
         brief = self._names.add_to_brief(self._briefs[slot][kind], slot, starter)
         pi = write_pi_home(home, self._config, starter, brief, child)
-        environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
-        written = self._config.settings.pi.prompt_write_seconds
-        session = PiSession(pi, home, loop_working_directory(slot), environment, written)
+        session = start_pi_session(pi, home, slot, self._config)
         if not session.prompt(task):
             session.stop()
             self._ending.append(session)  # play's end waits for it too
             return "its pi took no task"
         self._working[slot] = session
         return None
-
-    def _episode_key(self) -> str:
-        return (self._config.settings.gateway.secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip()
 
     def _write(self, fields: Mapping[str, JsonValue]) -> None:
         self._record(json.dumps({"time": datetime.now(UTC).isoformat(), **fields}))

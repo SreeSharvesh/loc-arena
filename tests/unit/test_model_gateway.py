@@ -19,7 +19,7 @@ import yaml
 from loc_arena.compose_document import ComposeDocument
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
-from loc_arena.gateway.core import GenerateRequest, input_fingerprint, output_fingerprint
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.loop_routes import Loops
 from loc_arena.gateway.model_gateway import (
     EPISODE_TOKEN_VARIABLE,
@@ -31,7 +31,7 @@ from loc_arena.gateway.model_gateway import (
     issue_gateway_secrets,
 )
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue, ValidationError
@@ -313,10 +313,9 @@ def test_a_record_short_of_the_gateways_log_is_not_copied(tmp_path: Path) -> Non
 
 def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tmp_path: Path) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
-    request = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
     payload: dict[str, JsonValue] = {
-        "prompt_fp": input_fingerprint(request),
-        "output_fp": output_fingerprint(request, "", None),
+        "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
+        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
     }
     AppendOnlyLog(bundle / "events.sealed.jsonl", "episode").append(
         Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload),

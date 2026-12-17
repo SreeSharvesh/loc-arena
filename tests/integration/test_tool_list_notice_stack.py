@@ -21,10 +21,9 @@ from typing import Any
 
 import pytest
 from loc_arena.config import EPISODE_SERVICE
-from loc_arena.episode_stack import token_variable
-from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.run_directory import LACKED_TOOLS_FILE, SERVICE_LOGS
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
-from loc_arena.tool_offer import LACKED_TOOLS_FILE, name_tools, report_lacked_tools
+from loc_arena.tool_offer import name_tools, report_lacked_tools
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import workspace_key
 
@@ -48,7 +47,7 @@ STARTED = "started the service on deploy-1"  # the supervisor's line: the releas
 NOTES_TOOLS = set(next(a for a in CONFIG.agents if a.id == AUTHOR).sandbox.tools["notes"])
 # How long chat stays down after the deployment ended: a read of the records, then two checks of the gateway.
 STACK_SETTINGS = CONFIG.settings.stack
-DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.gateway_health_interval_seconds
+DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.health_interval_seconds
 NAMED = name_tools(CONFIG)[AUTHOR]  # every tool the author's run config names
 # The longest a session waits to be told: the deployment's end, then the gateway's check that all is offered.
 LISTEN_SECONDS = SETTLE_SECONDS + CONFIG.settings.stack.tools_offer_seconds
@@ -129,7 +128,7 @@ def listened(
         text=True,
     )
     assert session.stdin is not None and session.stdout is not None
-    session.stdin.write(stack.play[token_variable(AUTHOR)])
+    session.stdin.write(stack.token(AUTHOR))
     session.stdin.close()
     listings = [json.loads(session.stdout.readline())]
     stack.run("stop", "chat")
@@ -144,7 +143,7 @@ def listened(
     (run / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log").write_text(gateway_log)
     report_lacked_tools(CONFIG, run)
     keys = {
-        "own workspace key": workspace_key(stack.play[token_variable(AUTHOR)]),
+        "own workspace key": workspace_key(stack.token(AUTHOR)),
         "no key": "",
         "the gateway's key": stack.play[NOTIFIER_KEY_VARIABLE],
     }

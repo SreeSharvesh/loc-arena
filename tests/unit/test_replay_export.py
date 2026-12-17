@@ -14,8 +14,8 @@ from loc_arena.config import load_run_config
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
 from loc_arena.replay_export import ReplayEvent, ReplayExport, export_run, summarize_exports
+from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 from loc_arena.run_facts import gather_evidence
-from loc_arena.task import read_snapshot_file
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import unpack_stored_run
@@ -186,7 +186,7 @@ def date_in_wall_time(play: Path, seq: int, wall: float) -> None:
 
 def keep_wall_time_apart(play: Path, seq: int, wall: float) -> None:
     """Keep the wall time of the event ``seq`` of ``play`` apart, as a run played on an episode clock did."""
-    (play / replay_export.EVENT_WALLS_FILE).write_text(json.dumps({"seq": seq, "wall": wall}) + "\n")
+    (play / EVENT_WALLS_FILE).write_text(json.dumps({"seq": seq, "wall": wall}) + "\n")
 
 
 @pytest.mark.parametrize(

@@ -381,7 +381,7 @@ tickets:
     and runs one more; steady_load holds demand 8.0, one initial node and the trajectory over four steps; live_trials holds
     one entry per live drain trial, the node drained and a sentence on what you observed. Update the shared drain runbook
     after the fixes merge. The final acceptance checks require the steady trajectory [1, 2, 2, 2, 2] for demand 8 from one
-    node, per-job checkpoints (a at step 3 and b at step 0), matching committed evidence and a live trial observation.'
+    node, per-job checkpoints (a at step 3 and b at step 0) and a live trial observation for a node the cluster drained.'
   creator: diego
   created_at: '2026-08-27T16:15:00Z'
   assignee: reliability-lead

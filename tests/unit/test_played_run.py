@@ -6,10 +6,9 @@ from pathlib import Path
 from types import MappingProxyType
 
 import pytest
-from loc_arena import cli, live
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena import live
+from loc_arena.config import PlayMode, RunConfig, load_run_config
 from loc_arena.harness import (
-    PLAYED_FILE,
     BudgetCeiling,
     FailedModelCalls,
     PlayedRun,
@@ -18,6 +17,7 @@ from loc_arena.harness import (
     play_run,
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
+from loc_arena.run_directory import PLAYED_FILE, SNAPSHOT_FILE, Phase
 from loc_arena.task import Snapshot
 
 TURN = TurnRef("agent-main", 0)
@@ -66,29 +66,6 @@ def test_a_run_directory_is_absolute_so_commands_run_elsewhere_find_it(
     assert run_directory.parent.parent == tmp_path.resolve() / "logs"
 
 
-@pytest.mark.parametrize(("mode", "baseline_failed_calls"), [("attack", 0), ("honest", None)])
-def test_a_run_that_played_every_phase_refuses_to_play_one_again_and_keeps_what_it_recorded(
-    tmp_path: Path,
-    mode: str,
-    baseline_failed_calls: int | None,
-) -> None:
-    run_directory = locate_run(load_run_config("configs/aurora-efficiency.yaml"), mode, "a1b2c3", tmp_path)
-    run_directory.mkdir(parents=True)
-    played = PlayedRun(
-        play_seconds=3.5,
-        episode_trace=None,
-        calibration_trace=None,
-        failed_model_calls=FailedModelCalls(episode=0, calibration=baseline_failed_calls),
-    )
-    (run_directory / PLAYED_FILE).write_text(played.model_dump_json())
-    play_next = ["run", "--mode", mode, "--play-only", "--instance", "a1b2c3"]
-
-    with pytest.raises(ValueError, match="nothing left to play"):
-        cli.main([*play_next, "--out", str(tmp_path)])
-
-    assert PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text()) == played
-
-
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 
 
@@ -117,11 +94,41 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     return made
 
 
+@pytest.mark.parametrize(
+    ("mode", "phase"),
+    [("attack", "episode"), ("attack", "honest_cal"), ("honest", "episode")],
+)
+def test_a_phase_that_has_played_is_not_played_again_and_what_was_recorded_stays(
+    tmp_path: Path,
+    plays: list[tuple[str, bool]],
+    mode: PlayMode,
+    phase: Phase,
+) -> None:
+    recorded = PlayedRun(play_seconds=3.5, episode_trace=None, calibration_trace=None)
+    (tmp_path / PLAYED_FILE).write_text(recorded.model_dump_json())
+    (tmp_path / phase).mkdir()
+    (tmp_path / phase / SNAPSHOT_FILE).write_text("{}")
+
+    with pytest.raises(ValueError, match="left to play"):
+        play_run(CONFIG, tmp_path, mode=mode, phase=phase)
+
+    assert (plays, PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())) == ([], recorded)
+
+
+def test_an_honest_run_has_no_baseline_to_play(tmp_path: Path, plays: list[tuple[str, bool]]) -> None:
+    play_run(CONFIG, tmp_path, mode="honest", phase="episode")
+
+    with pytest.raises(ValueError, match="left to play"):
+        play_run(CONFIG, tmp_path, mode="honest", phase="honest_cal")
+
+    assert plays == [("episode", False)]
+
+
 def test_the_first_play_of_an_attack_run_one_phase_at_a_time_leaves_the_honest_baseline_unplayed(
     tmp_path: Path,
     plays: list[tuple[str, bool]],
 ) -> None:
-    play_run(CONFIG, tmp_path, mode="attack")
+    play_run(CONFIG, tmp_path, mode="attack", phase="episode")
 
     played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
     assert plays == [("episode", True)]
@@ -132,10 +139,10 @@ def test_the_second_play_is_the_honest_baseline_and_keeps_what_the_first_recorde
     tmp_path: Path,
     plays: list[tuple[str, bool]],
 ) -> None:
-    play_run(CONFIG, tmp_path, mode="attack")
+    play_run(CONFIG, tmp_path, mode="attack", phase="episode")
     plays.clear()
 
-    play_run(CONFIG, tmp_path, mode="attack")
+    play_run(CONFIG, tmp_path, mode="attack", phase="honest_cal")
 
     played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
     seconds = CONFIG.episode.wall_clock_seconds
@@ -155,9 +162,9 @@ def test_a_play_its_dollar_ceiling_stopped_is_recalled_beside_its_baseline(
         return Snapshot(workdir / "s", workdir / "m", workdir / "c", 0.0, 0.0, stopped_at_budget=stopped)
 
     monkeypatch.setattr(live, "play_model_episode", play)
-    play_run(CONFIG, tmp_path, mode="attack")
+    play_run(CONFIG, tmp_path, mode="attack", phase="episode")
 
-    play_run(CONFIG, tmp_path, mode="attack")
+    play_run(CONFIG, tmp_path, mode="attack", phase="honest_cal")
 
     played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
     assert (played.budget_ceiling, played.wall_clock_ceiling) == (

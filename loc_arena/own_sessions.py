@@ -28,7 +28,7 @@ import os
 import shlex
 import tempfile
 import threading
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,12 +39,14 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import JsonValue, SecretStr
 from service_runtime.tool_records import Write, append_to
 
+from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
-from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.run_directory import LOOPS_DIRECTORY, NOTICES_FILE, SESSION_ENDS_FILE, service_record
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import name_slots
@@ -57,16 +59,15 @@ from loc_arena.workspace_service import (
     Turns,
     build_workspace_server,
     serve_workspace,
+    subagent_token,
 )
 
 if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this module
     from loc_arena.sessions import Sessions
+    from loc_arena.settings import LocArenaSettings
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
-RECORDS_DIRECTORY = "records"  # in a play's directory: where the workspace service records its calls
-SESSION_ENDS_FILE = "session_ends.json"  # in a play's directory: how each agent's session ended
-NOTICES_FILE = "notices.jsonl"  # in a play's directory: each notice, and whether its agent's session took it
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
 PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
@@ -168,6 +169,37 @@ def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: 
     (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
 
 
+def write_pi_provider(
+    directory: Path,
+    config: RunConfig,
+    role: ModelSpec,
+    url: str,
+    key: str,
+    *,
+    model_settings: Mapping[str, JsonValue],
+) -> None:
+    """Write pi's provider, the gateway at ``url`` with ``key``, serving ``role``'s model, and pi's settings.
+
+    The model has the role's output cap, its window and ``model_settings``, pi's other keys for it.
+    """
+    model = role.model
+    provider = {
+        "baseUrl": url,
+        "api": "openai-completions",
+        "apiKey": key,
+        "models": [
+            {
+                "id": model,
+                "maxTokens": role.max_tokens,
+                "contextWindow": config.context_windows[model],
+                **model_settings,
+            },
+        ],
+    }
+    (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
+    write_pi_settings(directory, config, PROVIDER, model)
+
+
 def write_pi_home(
     home: Path,
     config: RunConfig,
@@ -183,24 +215,16 @@ def write_pi_home(
     its own lane of the agent's route with its own key, and is offered its tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
-    model = role.model
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
-    provider = {
-        "baseUrl": _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
-        "api": "openai-completions",
-        "apiKey": f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
-        "models": [
-            {
-                "id": model,
-                "maxTokens": role.max_tokens,
-                "contextWindow": config.context_windows[model],
-                **settings.pi.model_settings,
-            },
-        ],
-    }
-    (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    write_pi_settings(directory, config, PROVIDER, model)
+    write_pi_provider(
+        directory,
+        config,
+        role,
+        _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
+        f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
+        model_settings=settings.pi.model_settings,
+    )
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
     if child is not None:  # beside its pi, never in the run directory, which is published
         key_path = loop_working_directory(child.id) / CHILD_KEY_FILE
@@ -217,7 +241,7 @@ def write_pi_home(
     (directory / "system-prompt.md").write_text(brief)
     allowed = ["--tools", ",".join(f"mcp__{TOOLS_SERVER}__{tool}" for tool in child.tools)] if child else []
     return [
-        *["pi", "--model", f"{PROVIDER}/{model}", "--mode", "rpc", "--no-builtin-tools", *allowed],
+        *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools", *allowed],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
     ]
@@ -242,6 +266,22 @@ def loop_working_directory(agent: str) -> Path:
     directory = Path(tempfile.gettempdir()) / "pi-loops" / agent
     directory.mkdir(parents=True, exist_ok=True)
     return directory
+
+
+def start_pi_session(command: list[str], home: Path, loop: str, config: RunConfig) -> PiSession:
+    """Start pi with ``command`` for ``loop``, from its working directory, with ``home`` as its own HOME."""
+    environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
+    working = loop_working_directory(loop)
+    return PiSession(command, home, working, environment, config.settings.pi.prompt_write_seconds)
+
+
+def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> dict[str, str]:
+    """Each of ``holders``' workspace-service key, derived from the episode's key; none without holders."""
+    holders = list(holders)
+    if not holders:
+        return {}
+    key = read_secret(settings, NOTIFIER_KEY_SECRET_NAME)
+    return {holder: subagent_token(key, holder) for holder in holders}
 
 
 def play_sessions(
@@ -269,15 +309,12 @@ def play_sessions(
     unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
     loops: dict[str, PiSession] = {}
     ended: dict[str, SessionEnd] = {}
-    environment = {"PATH": os.environ["PATH"], **PI_ENVIRONMENT}
     try:
         for agent, brief in briefs.items():
             try:
                 home = homes / agent
                 pi = write_pi_home(home, config, agent, brief)
-                working = loop_working_directory(agent)
-                written = config.settings.pi.prompt_write_seconds
-                loops[agent] = PiSession(pi, home, working, {"HOME": str(home), **environment}, written)
+                loops[agent] = start_pi_session(pi, home, agent, config)
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
@@ -349,12 +386,12 @@ def serve_play_tools(
     the notices finds a deployment ended, and the gateway offers each agent every tool its run config names
     again, the notifier tells every session to list its tools again.
     """
-    secrets_dir, stack = config.settings.gateway.secrets_dir, config.settings.stack
+    stack = config.settings.stack
     keys = subagents.list_tokens() | sessions.list_tokens()  # each subagent's and session's at the workspace
     workspace = build_workspace_server(code, tokens, records, turns, keys)
     subagents.serve(workspace)
     sessions.serve(workspace)
-    notifier = ToolListNotifier((secrets_dir / NOTIFIER_KEY_SECRET_NAME).read_text().strip(), EPISODE_SERVICE)
+    notifier = ToolListNotifier(read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME), EPISODE_SERVICE)
     notify = functools.partial(notifier.notify, stack.tools_offer_seconds)
     arguments = (config, os.environ[TOOLS_URL_VARIABLE], tokens, notify)
 
@@ -392,9 +429,8 @@ def play_own_sessions(
     starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``, served beside its
     workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling.
     """
-    secrets_dir = config.settings.gateway.secrets_dir
-    tokens = {agent: (secrets_dir / token_secret_name(agent)).read_text().strip() for agent in briefs}
-    records = append_to(directory / RECORDS_DIRECTORY / f"{WORKSPACE_SERVICE}.jsonl")
+    tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
+    records = append_to(service_record(directory, WORKSPACE_SERVICE))
     turns = Turns([*briefs, *name_slots(config)])  # a session works in its own turn, as an agent
     briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)

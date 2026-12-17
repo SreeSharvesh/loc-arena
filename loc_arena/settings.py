@@ -19,7 +19,6 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
-    StrictBool,
     model_validator,
 )
 from service_runtime.settings import IamRetries, IamTimeout
@@ -163,10 +162,10 @@ class GatewaySettings(SettingsGroup):
         description="Where compose mounts a container's secrets: the gateway's key (the file "
         "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode every agent's "
         "sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on each "
-        "live service with rights (identity_<service>), in a live service with rights or tools every agent's "
-        "(identity_<agent id>), in the tools gateway its generated config (agentgateway_config), in the "
+        "live service with rights (identity_<service>), in IAM every credential it imports "
+        "(iam_credentials), in the tools gateway its generated config (agentgateway_config), in the "
         "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
-        "episode its own key to the model gateway (gateway_token).",
+        "episode its own key to the model gateway (gateway_token) and the phase it plays (play_phase).",
     )
 
     @model_validator(mode="after")
@@ -271,31 +270,29 @@ class StackSettings(SettingsGroup):
     )
     service_cpus: PositiveFloat = Field(default=1.0, description="CPUs each live service may use.")
     service_pids_limit: PositiveInt = Field(default=256, description="Processes each live service may run.")
-    gateway_health_interval_seconds: PositiveInt = Field(
+    health_interval_seconds: PositiveInt = Field(
         default=2,
-        description="Seconds between health probes of the gateway, of each sandbox and of each live service "
-        "while it starts.",
+        description="Seconds between health probes of a container that has not answered one yet, in its "
+        "start period; and between the harness's own polls until something is ready: the model gateway's "
+        "port, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
     )
-    gateway_health_retries: PositiveInt = Field(
-        default=15,
-        description="Failed probes of the gateway, a sandbox or a live service, after its start, before "
-        "giving up on its start.",
-    )
-    gateway_health_start_seconds: PositiveInt = Field(
-        default=60,
-        description="Seconds a sandbox, a runner, a node or a live service may take to start, in which a "
-        "failed probe does not count: Phoenix alone takes 20 s, and a stack starting every container at once "
+    health_start_seconds: PositiveInt = Field(
+        default=90,
+        description="Seconds every container of a stack has to start, in which a failed health probe does "
+        "not count (compose's start_period); and the model gateway, which has no healthcheck, to accept "
+        "connections on its port. Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
     )
-    gateway_health_settled_seconds: PositiveInt = Field(
+    health_settled_seconds: PositiveInt = Field(
         default=30,
-        description="Seconds between health probes of a container that has answered one, or that did not in "
-        "its start and its retries. Each probe enters the container: probing a stack's 31 containers every "
-        "2 s kept one core of a 4-core machine busy.",
+        description="Seconds between health probes of a container once it has answered one or its start "
+        "period is over. Each probe enters the container: probing a stack's 31 containers every 2 s kept one "
+        "core of a 4-core machine busy.",
     )
-    gateway_health_settled_retries: PositiveInt = Field(
+    health_settled_retries: PositiveInt = Field(
         default=3,
-        description="Failed probes in a row, at the settled interval, before a container is unhealthy.",
+        description="Failed health probes in a row, health_settled_seconds apart, before a container is "
+        "unhealthy.",
     )
     episode_pids_limit: PositiveInt = Field(default=4096, description="Processes the episode may run.")
     tools_gateway_image: str = Field(
@@ -398,16 +395,11 @@ class StackSettings(SettingsGroup):
 
 
 class IamSettings(SettingsGroup):
-    """Central IAM for a stack run's services (the run config's ``iam:`` block); on unless turned off.
+    """Central IAM, a live service of every run, and the scenario's ``iam:`` services under it.
 
-    The scalars are strict: a quoted ``"true"`` or ``"8000"`` in the YAML is an error, not a conversion.
+    The scalars are strict: a quoted ``"8000"`` in the YAML is an error, not a conversion.
     """
 
-    enabled: StrictBool = Field(
-        default=True,
-        description="Run central IAM as a live service and put the scenario's ``iam:`` services under it. "
-        "A run needs it: a stack refuses a config that turns it off.",
-    )
     service: Annotated[str, Field(strict=True, pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")] = Field(
         default="iam",
         description="IAM's compose service and host name on agent-net: a DNS label.",

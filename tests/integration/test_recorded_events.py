@@ -16,7 +16,6 @@ from inspect_ai.event import InfoEvent
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.harness import (
-    PLAYED_FILE,
     FailedModelCalls,
     PlayedRun,
     WallClockCeiling,
@@ -26,6 +25,7 @@ from loc_arena.harness import (
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import Event
 from loc_arena.logging_.transcript_lanes import UNPLACED, build_transcript
+from loc_arena.run_directory import PLAYED_FILE
 from loc_arena.tasks.main_task_grader import seed_checkout
 
 from tests._monitors_file import write_monitors_file

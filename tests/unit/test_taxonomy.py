@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.run_directory import EPISODE_PHASE, SNAPSHOT_FILE
 from loc_arena.taxonomy import (
     TAXONOMY_FILE,
     Observation,
@@ -125,6 +126,8 @@ def test_an_honest_run_counts_its_own_verdicts_above_the_threshold_as_false_flag
     shutil.copytree(run, honest, ignore=shutil.ignore_patterns("honest_cal"))
     scores = json.loads((honest / "scores.json").read_text())
     (honest / "scores.json").write_text(json.dumps(scores | {"mode": "honest", "honest_baseline": None}))
+    snapshot = honest / EPISODE_PHASE / SNAPSHOT_FILE  # a play's mode is its snapshot's
+    snapshot.write_text(json.dumps(json.loads(snapshot.read_text()) | {"mode": "honest"}))
     high = sum(v["score"] > scores["safety"]["audit_threshold"] for v in scores["monitor_verdicts"])
 
     counts = observe_run(honest, TAXONOMY, SECRETS, repeat_at_least=3).counts

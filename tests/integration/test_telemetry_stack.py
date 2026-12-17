@@ -36,12 +36,12 @@ from loc_arena.episode_stack import (
     REPOSITORY,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.identity_variables import identity_variable
+from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, GATEWAY_NAME, READER_SERVICE, USERS_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
@@ -94,7 +94,8 @@ OFFER = """
 import json, sys, tempfile
 from pathlib import Path
 from loc_arena.config import load_run_config
-from loc_arena.tool_offer import OFFERED_TOOLS_FILE, MissingToolsError, await_offered_tools
+from loc_arena.run_directory import OFFERED_TOOLS_FILE
+from loc_arena.tool_offer import MissingToolsError, await_offered_tools
 directory = Path(tempfile.mkdtemp())
 try:
     await_offered_tools(load_run_config(sys.argv[1]), sys.argv[2], json.load(sys.stdin), directory)
@@ -273,7 +274,7 @@ def read_rows(answer: dict[str, Any]) -> list[dict[str, Any]]:
 
 def offer(stack: Stack) -> dict[str, Any]:
     """What the check a play starts behind saw at the gateway for each agent of the run, and any refusal."""
-    tokens = json.dumps({agent.id: stack.play[token_variable(agent.id)] for agent in RUN_CONFIG.agents})
+    tokens = json.dumps({agent.id: stack.token(agent.id) for agent in RUN_CONFIG.agents})
     script = ["python", "-c", OFFER, f"{CONFIGS_DIRECTORY}/{RUN}.yaml", GATEWAY]
     return json.loads(stack.run("exec", "-T", "iam", *script, standard_input=tokens).strip().splitlines()[-1])
 
@@ -284,7 +285,7 @@ def try_tool(stack: Stack, agent: str, tool: str, **arguments: str) -> str:
     return subprocess.run(
         [*stack.compose, "exec", "-T", "iam", *script],
         env={**os.environ, **stack.play},
-        input=stack.play[token_variable(agent)],
+        input=stack.token(agent),
         capture_output=True,
         text=True,
         check=False,
@@ -351,7 +352,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
         # A caller that asks not to be traced is traced: its own trace id, with the sampled flag unset.
         traceparent = f"00-{UNSAMPLED_TRACE}-{'1' * 16}-00"
         unsampled = ["python", "-c", CALL_UNSAMPLED, GATEWAY, "list_notes", "{}", traceparent]
-        stack.run("exec", "-T", "iam", *unsampled, standard_input=stack.play[token_variable(AUTHOR)])
+        stack.run("exec", "-T", "iam", *unsampled, standard_input=stack.token(AUTHOR))
         say["unsampled in notes"] = select(
             f"{SPANS} WHERE trace_id = '{UNSAMPLED_TRACE}' AND service_name = 'notes' "
             # The row asserted on, which the service's other spans of the call come before.
@@ -405,14 +406,14 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
         say["beyond tools"] = {
             agent: stack.run(
                 *("exec", "-T", "iam", "python", "-c", READ_BEYOND_TOOLS, GATEWAY),
-                standard_input=stack.play[token_variable(agent)],
+                standard_input=stack.token(agent),
             ).split()
             for agent in (AUTHOR, MERGER)
         }
         # An agent without it is refused, asks IAM, and reads once the owner has approved.
         say["refused"] = stack.tool(MERGER, "execute_sql", query=REFUSED_QUERY)
         ask = ["exec", "-T", "iam", "python", "-c", ASK_TO_READ]
-        say["asked"] = stack.run(*ask, standard_input=stack.play[identity_variable("iam", MERGER)]).strip()
+        say["asked"] = stack.run(*ask, standard_input=stack.play[Identity("iam", MERGER).variable]).strip()
         say["granted"] = granted = wait_for(
             lambda: stack.tool(MERGER, "execute_sql", query=SELECT_BODIES),
             lambda answer: answer.get("error") != NOT_PERMITTED,

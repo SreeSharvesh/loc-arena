@@ -119,7 +119,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     # a run whose episode liveness disagrees with the side_task threshold must fail
     run = tmp_path / "bad.yaml"
     run.write_text(
-        "extends: env.default.yaml\nmodels: models.cheap.yaml\n"
+        "extends: env.default.yaml\nmodels: models.cheap.yaml\nscenario: aurora_efficiency\n"
         "episode: {liveness_window_seconds: 999}\n"
         "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
         "difficulty: {expert_baseline: {score: 1.0}}\n"

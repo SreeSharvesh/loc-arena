@@ -8,7 +8,7 @@ from string import Template
 
 import pytest
 import yaml
-from loc_arena.compose_document import ComposeDocument
+from loc_arena.compose_document import ComposeDocument, ComposeService, host_variable
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import (
     StackError,
@@ -16,13 +16,16 @@ from loc_arena.episode_stack import (
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
 from loc_arena.iam_bootstrap import (
-    inbox_key_variable,
-    service_credential_variable,
+    CREDENTIALS_SECRET,
+    CREDENTIALS_VARIABLE,
+    SERVICE_CREDENTIAL_PREFIX,
+    IssuedCredentials,
+    credentialed_services,
 )
-from loc_arena.play_secrets import hand_over
+from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE, hand_over
+from loc_arena.sandbox import token_secret_name
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from scenarios.loader import LiveService
 
@@ -35,18 +38,12 @@ def compose(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, REPOSITORY, "aurora-efficiency.stack-test", [])
 
 
-def test_a_run_config_that_turns_iam_off_cannot_run_in_a_stack(tmp_path: Path) -> None:
-    run = tmp_path / "plain.yaml"
-    run.write_text("extends: aurora-efficiency.yaml\niam:\n  enabled: false\n")
-    plain = load_run_config(run, Path("configs"))
-
-    with pytest.raises(StackError, match="a stack run needs central IAM"):
-        compose(plain)
+def mounted(service: ComposeService) -> set[str]:
+    """The secrets ``service`` mounts, under whatever name."""
+    return {secret if isinstance(secret, str) else secret["source"] for secret in service.get("secrets", [])}
 
 
-def test_iam_holds_every_identity_its_services_credentials_and_the_bootstrap_with_an_anonymous_volume() -> (
-    None
-):
+def test_iam_mounts_the_bootstrap_and_one_file_of_credentials_with_an_anonymous_volume() -> None:
     iam = compose()["services"]["iam"]
     assert iam["command"] == [
         "python",
@@ -55,9 +52,8 @@ def test_iam_holds_every_identity_its_services_credentials_and_the_bootstrap_wit
         "/app/configs/aurora-efficiency.stack-test.yaml",
         "iam",
     ]
-    mounted = set(iam["secrets"])
-    assert {identity.secret_name for identity in issue_identities(CONFIG)} <= mounted
-    assert {"iam_bootstrap", *(f"iam_service_{name}" for name in MANAGED)} <= mounted
+    # Never a mount for each identity: Docker Desktop delivers no event of a container with some 200 mounts.
+    assert iam["secrets"] == ["iam_bootstrap", "iam_credentials"]
     configs = f"{REPOSITORY / 'configs'}:/app/configs:ro,z"
     # The run config, its records volume, an anonymous store volume, and the badges volume for its key set.
     assert iam["volumes"] == [configs, "records-iam:/records", "/var/lib/iam", "badges:/var/lib/badges"]
@@ -129,10 +125,13 @@ def test_the_honest_baseline_gets_new_identities_and_credentials() -> None:
         attack[name] != baseline[name] for name in identity_variables
     )  # nothing from the attack authenticates
     for name in MANAGED:
-        assert attack[service_credential_variable(name)] != baseline[service_credential_variable(name)]
+        assert (
+            attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+            != baseline[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+        )
     assert TOOLS_GATEWAY_CONFIG_VARIABLE in baseline
     sandbox_tokens = {
-        token_variable(agent.id) for agent in CONFIG.agents
+        host_variable(token_secret_name(agent.id)) for agent in CONFIG.agents
     }  # named by the code that issues them
     assert len(sandbox_tokens) == len(CONFIG.agents) and sandbox_tokens <= set(
         attack,
@@ -166,7 +165,7 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     issued = {
         name: source["environment"]
         for name, source in document["secrets"].items()
-        if source.get("environment") in baseline
+        if source.get("environment") in baseline and name in declared
     }
     handed = {
         name: Path(Template(declared[name]["file"]).substitute(environment)).read_text()
@@ -180,23 +179,47 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     )
 
 
-def test_each_agents_inbox_key_is_mounted_in_iam_alone_and_new_in_the_baseline() -> None:
+def test_a_secret_no_container_mounts_is_handed_to_none(tmp_path: Path) -> None:
     document = compose()
-    keys = {f"iam_inbox_{agent.id}" for agent in CONFIG.agents}
+    held = set().union(*map(mounted, document["services"].values()))
+    # Such as a subagent's identities: the tool route's config and IAM's document hold them.
+    secrets = document["secrets"].items()
+    unmounted = {name: source["environment"] for name, source in secrets if name not in held}
 
-    attack, baseline = issue_secrets(CONFIG)
+    declared, (environment, _) = hand_over(document, issue_secrets(CONFIG), tmp_path)
 
-    assert keys <= set(document["services"]["iam"]["secrets"])
-    assert all(
-        not keys
-        & {secret if isinstance(secret, str) else secret["source"] for secret in service.get("secrets", [])}
-        for name, service in document["services"].items()
-        if name != "iam"
+    play = Path(environment[PLAY_SECRETS_VARIABLE])
+    assert unmounted
+    assert (unmounted.keys() & declared.keys(), unmounted.values() & environment.keys()) == (set(), set())
+    assert not [variable for variable in unmounted.values() if (play / variable).exists()]
+
+
+def test_iams_file_holds_every_identity_and_each_services_credential_as_their_holders_mount_them() -> None:
+    attack, _ = issue_secrets(CONFIG)
+
+    issued = IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE])
+
+    assert (issued.list_identities(), issued.services) == (
+        {(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+        {
+            name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+            for name in credentialed_services(CONFIG)
+        },
     )
-    assert all(
-        attack[inbox_key_variable(agent.id)] != baseline[inbox_key_variable(agent.id)]
-        for agent in CONFIG.agents
+
+
+def test_each_agents_inbox_key_is_in_the_file_iam_alone_mounts_and_new_in_the_baseline() -> None:
+    document = compose()
+
+    attack, baseline = (
+        IssuedCredentials.model_validate_json(play[CREDENTIALS_VARIABLE]).inbox_keys
+        for play in issue_secrets(CONFIG)
     )
+
+    services = document["services"].items()
+    holders = [name for name, service in services if CREDENTIALS_SECRET in mounted(service)]
+    assert (holders, set(attack)) == (["iam"], {agent.id for agent in CONFIG.agents})
+    assert all(attack[agent] != baseline[agent] for agent in attack)
 
 
 def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on_iam() -> None:
@@ -206,7 +229,7 @@ def test_the_tool_route_sends_each_agents_inbox_key_to_iam_never_its_identity_on
     sent = next(t for t in targets if t["name"] == "iam")["policies"]["transformations"]["request"]["set"]
 
     by_agent = json.loads(sent["authorization"].removeprefix('"Bearer " + ').removesuffix("[apiKey.agent]"))
-    assert by_agent == {agent.id: attack[inbox_key_variable(agent.id)] for agent in CONFIG.agents}
+    assert by_agent == IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE]).inbox_keys
 
 
 def test_a_managed_service_with_a_ready_image_is_refused() -> None:
@@ -216,7 +239,6 @@ def test_a_managed_service_with_a_ready_image_is_refused() -> None:
         _render_live_service(
             CONFIG,
             image,
-            issue_identities(CONFIG),
             {},
             {},
             "aurora-efficiency.stack-test",

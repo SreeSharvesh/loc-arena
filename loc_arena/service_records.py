@@ -2,14 +2,16 @@
 
 A request a live service with rights answered, a change of a job's state the job service made, a process fact
 a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
-``loc_arena.recorded_events`` builds events from them, and the side-task verifier reads them as they are. And
-the pool proxy's record of each request a node or a runner sent (``loc_arena.pool_proxy``), read as it is.
+``loc_arena.recorded_events`` builds events from them; the side-task verifier and the scorers read them as
+they are (``PlayRecords``). And the pool proxy's record of each request a node or a runner sent, read as is.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
@@ -17,8 +19,9 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from service_runtime.tool_records import ToolRecord
 
+from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
+
 _LOGGER = logging.getLogger(__name__)
-POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
@@ -90,6 +93,27 @@ class ServiceRequestRecord(BaseModel):
                 "outcome": call.result,  # what it created, with the id a delete names
             },
         )
+
+
+@dataclass(frozen=True)
+class PlayRecords:
+    """What the live services recorded in one play: each one's log in the run, read within the play's span."""
+
+    services: Path  # the run directory's copy of each live service's log, as <service>.log
+    started_at: float  # the play's span, in wall time
+    finished_at: float
+
+    @classmethod
+    def of_reference(cls, reference_dir: Path) -> PlayRecords:
+        """What the services record when a scenario's reference solution is played: its ``records/``."""
+        return cls(reference_dir / RECORDS, -math.inf, math.inf)
+
+    def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
+        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
+        records = read_records(service_log(self.services, service))
+        for request in filter(None, map(ServiceRequestRecord.read, records)):
+            if self.started_at <= request.time.timestamp() <= self.finished_at:
+                yield request
 
 
 class RecordedJob(BaseModel):

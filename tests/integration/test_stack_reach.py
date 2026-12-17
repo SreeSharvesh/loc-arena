@@ -48,6 +48,7 @@ import pytest
 import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
+from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
@@ -56,9 +57,7 @@ from loc_arena.episode_stack import (
     EPISODE_SERVICE,
     OUTPUT_DIRECTORY,
     REPOSITORY,
-    issue_identities,
     render_compose,
-    token_variable,
 )
 from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
@@ -68,16 +67,17 @@ from loc_arena.gateway.model_gateway import (
     issue_gateway_secrets,
     issue_held_tokens,
 )
-from loc_arena.harness import PLAYED_FILE, PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
 from loc_arena.logging_.events import AppendOnlyLog, read_events
-from loc_arena.node_pool import list_node_services, node_token_variable
+from loc_arena.node_pool import list_node_services
 from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.runner_pool import list_runner_services, runner_token_secret, runner_token_variable
+from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
+from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
+from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
-from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
+from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
     MCP_PATH,
@@ -868,25 +868,22 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         identity: by_service[identity.service][identity.agent_id]
         for identity in issue_identities(STACK_CONFIG)
     }
+    credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
         **os.environ,
         API_KEY_VARIABLE: placeholder,
-        **{token_variable(agent): token for agent, token in tokens.items()},
+        PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
+        **{host_variable(token_secret_name(agent)): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
-        **{runner_token_variable(name): secrets.token_urlsafe(32) for name in list_runner_services(CONFIG)},
-        **{node_token_variable(name): secrets.token_urlsafe(32) for name in list_node_services(CONFIG)},
-        **deploy_pool.issue_release_tokens(CONFIG, 32),
+        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its service credentials are replaced below
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
-        **{
-            iam_bootstrap.service_credential_variable(name): secrets.token_urlsafe(32)
-            for name in iam_bootstrap.credentialed_services(STACK_CONFIG)
-        },
-        **{iam_bootstrap.inbox_key_variable(agent): key for agent, key in inbox_keys.items()},
+        **{host_variable(f"{iam_bootstrap.SERVICE_CREDENTIAL_PREFIX}{n}"): c for n, c in credentials.items()},
+        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(issued, credentials, inbox_keys),
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")
@@ -1180,8 +1177,8 @@ def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(sta
     held = stack_run.episode_secrets
 
     tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
-    # Its own credential at IAM, which names subagents and sessions, is no agent's.
-    assert held == ["gateway_token", "iam_service_agent-runtime", *tokens, "tool_list_notifier_key"]
+    own = ["gateway_token", "iam_service_agent-runtime", "play_phase"]  # its IAM credential is no agent's
+    assert held == [*own, *tokens, "tool_list_notifier_key"]
 
 
 def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: StackRun) -> None:
@@ -1390,7 +1387,7 @@ def write_played_run(directory: Path, stack_run: StackRun) -> Path:
     sealed, mirror = (
         AppendOnlyLog(episode / name, "reach") for name in ("events.sealed.jsonl", "events.mirror.jsonl")
     )
-    Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="tick", payload={})
+    Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="commit", payload={})
     played = PlayedRun(play_seconds=0.0, episode_trace=None, calibration_trace=None)
     (run / PLAYED_FILE).write_text(played.model_dump_json())
     (run / SERVICE_LOGS).mkdir()

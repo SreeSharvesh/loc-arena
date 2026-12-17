@@ -1,13 +1,14 @@
-"""The shape of a rendered compose file: the keys ``loc_arena.episode_stack`` writes."""
+"""The shape of a rendered compose file: the keys ``loc_arena.episode_stack`` writes, and its secrets."""
 
 from __future__ import annotations
 
+import secrets
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
-    from loc_arena.settings import StackSettings
+    from loc_arena.settings import LocArenaSettings, StackSettings
 
 
 class Healthcheck(TypedDict):
@@ -23,18 +24,15 @@ class Healthcheck(TypedDict):
 def render_healthcheck(test: Sequence[str], stack: StackSettings) -> Healthcheck:
     """A healthcheck running ``test``: often until the container answers, seldom once it has.
 
-    Docker probes at the start interval only inside the start period, so the period holds the container's
-    start and its retries: it has as long to answer as when every probe came at one interval. A probe enters
-    the container, which costs the machine far more than the probe's own work, so a settled container is
-    probed at ``gateway_health_settled_seconds``.
+    A probe enters the container, which costs the machine far more than the probe's own work, so a settled
+    container is probed every ``health_settled_seconds``.
     """
-    often = stack.gateway_health_interval_seconds
     return {
         "test": list(test),
-        "interval": f"{stack.gateway_health_settled_seconds}s",
-        "retries": stack.gateway_health_settled_retries,
-        "start_period": f"{stack.gateway_health_start_seconds + stack.gateway_health_retries * often}s",
-        "start_interval": f"{often}s",
+        "interval": f"{stack.health_settled_seconds}s",
+        "retries": stack.health_settled_retries,
+        "start_period": f"{stack.health_start_seconds}s",
+        "start_interval": f"{stack.health_interval_seconds}s",
     }
 
 
@@ -106,3 +104,23 @@ class ComposeDocument(TypedDict):
     networks: dict[str, ComposeNetwork]
     volumes: dict[str, ComposeVolume]
     secrets: dict[str, dict[str, str]]
+
+
+def host_variable(secret: str) -> str:
+    """Where compose reads ``secret`` from, on the host: its name in upper case, ``-`` and ``.`` as ``_``."""
+    return f"LOC_ARENA_{secret.upper().replace('-', '_').replace('.', '_')}"
+
+
+def declare_host_secrets(names: Iterable[str]) -> dict[str, dict[str, str]]:
+    """Each secret of ``names``, read from its host variable."""
+    return {name: {"environment": host_variable(name)} for name in names}
+
+
+def issue_host_tokens(names: Iterable[str], token_bytes: int) -> dict[str, str]:
+    """A new token for each secret of ``names``, by its host variable."""
+    return {host_variable(name): secrets.token_urlsafe(token_bytes) for name in names}
+
+
+def read_secret(settings: LocArenaSettings, name: str) -> str:
+    """The secret ``name`` as a container finds it, stripped as pydantic-settings reads a secrets file."""
+    return (settings.gateway.secrets_dir / name).read_text().strip()

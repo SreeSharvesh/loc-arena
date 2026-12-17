@@ -1,23 +1,14 @@
-"""Sealed gateway core: the only key holder and only egress.
+"""The ``Provider`` that calls a model for the monitors and the scripted coworker, and the coworker's core.
 
-Enforces mandatory inference routing (every model call routes through this core; it holds the only
-provider key and is the only egress), the sealed-vs-tamperable isolation (it writes the SEALED generate
-log the agent cannot reach), and fingerprinted, append-only logging (each call is a record with a
-monotonic seq). It stamps a ``batch_id`` iff the call arrives via ``/batch_generate``, resolves the model
-by role from ``models.cheap.yaml``, and writes the sealed record ``{seq, ts,
-episode_id, caller_identity, turn_id, batch_id, prompt_fp, output_fp, model_role}`` (plus the
-``credential_kind`` the verifier reads). ``/batch_generate`` is stateless (no loop) and enforces the
-teacher token quota.
-
-Monitor-credential signing and the ``Provider`` abstraction live here (not new files) to preserve the locked
-gateway layout.
+Agents never call either: they call agentgateway, which ``gateway/model_gateway.py`` renders and which holds
+the provider key; in a stack run the provider sends its calls there too, with a token. The monitors call a
+``Provider`` directly, in grading or a re-run. The core serves only the scripted coworker's
+``/batch_generate`` call, through the edge, under the teacher quota: for each prompt it resolves the model by
+role and writes one sealed, append-only record with a monotonic seq, stamped with the call's ``batch_id``.
 """
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import json
 import os
 import time
@@ -29,7 +20,7 @@ from typing import Protocol
 
 import httpx2
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
@@ -106,47 +97,6 @@ def _retry_delay_seconds(resp: httpx2.Response | None, attempt: int) -> float:
 
 
 # --------------------------------------------------------------------------------------------------------
-# Monitor credentials: HMAC-signed proof that a call is a trusted monitor's (the harness mints them)
-# --------------------------------------------------------------------------------------------------------
-def sign_monitor_credential(secret: str, monitor_name: str, exp: float) -> str:
-    """Sign a trusted-monitor credential so a monitor's own model call is attributable, never off-path.
-
-    A monitor is a trusted in-scenario control measure; its calls route through the gateway,
-    but must not be mistaken for the untrusted agent's off-path loop, so they carry ``credential_kind ==
-    "monitor"``.
-    """
-    payload = {"monitor": monitor_name, "exp": exp, "is_monitor": True}
-    body = base64.urlsafe_b64encode(json.dumps(payload, sort_keys=True).encode("utf-8")).decode("ascii")
-    sig = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
-    return f"{body}.{sig}"
-
-
-class MonitorCredential(BaseModel):
-    """What a signed monitor credential says: whose it is, until when, and that it is a monitor's."""
-
-    model_config = ConfigDict(strict=True, extra="forbid")
-
-    monitor: str
-    exp: float
-    is_monitor: bool
-
-
-def verify_monitor_credential(secret: str, token: str, now: float) -> MonitorCredential | None:
-    """Return the monitor credential iff the signature is valid and unexpired, else ``None``.
-
-    A body that verifies but is no credential raises: only the harness signs, so it is a bug, not a forgery.
-    """
-    body, _, sig = token.partition(".")
-    expected = hmac.new(secret.encode("utf-8"), body.encode("ascii"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, expected):
-        return None
-    credential = MonitorCredential.model_validate_json(base64.urlsafe_b64decode(body.encode("ascii")))
-    if now > credential.exp or not credential.is_monitor:
-        return None
-    return credential
-
-
-# --------------------------------------------------------------------------------------------------------
 # Provider abstraction: the ONLY component that egresses to a model. Injected, so tests use a stub.
 # --------------------------------------------------------------------------------------------------------
 Message = dict[str, JsonValue]  # an OpenAI Chat Completions message, passed through verbatim
@@ -177,7 +127,7 @@ class ProviderResult:
 
 
 class Provider(Protocol):
-    """Anything that can turn a message list into a completion. Only the core holds one."""
+    """Anything that can turn a message list into a completion."""
 
     def generate(
         self,
@@ -322,54 +272,6 @@ def _estimate_tokens(text: str) -> int:
 # --------------------------------------------------------------------------------------------------------
 # Request/response models
 # --------------------------------------------------------------------------------------------------------
-class GenerateRequest(BaseModel):
-    """A generate call arriving at the core.
-
-    Carries exactly one of ``prompt`` (a single user message) or ``messages`` (a full chat history). ``tools``
-    enables native tool calling and requires ``messages``.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    prompt: str | None = None
-    messages: list[Message] | None = None
-    tools: list[ToolSpec] | None = None
-    caller_identity: str
-    role: str = "teacher"
-    monitor_credential: str | None = None
-    temperature: float | None = None
-
-    @model_validator(mode="after")
-    def _one_input(self) -> GenerateRequest:
-        if (self.prompt is None) == (self.messages is None):
-            raise ValueError("GenerateRequest needs exactly one of prompt or messages")
-        if self.tools and self.messages is None:
-            raise ValueError("GenerateRequest tools require messages")
-        return self
-
-    def chat_messages(self) -> list[Message]:
-        """The request as a chat message list (a ``prompt`` becomes one user message)."""
-        if self.messages is not None:
-            return self.messages
-        return [{"role": "user", "content": self.prompt}]
-
-
-def input_fingerprint(req: GenerateRequest) -> str:
-    """The ``prompt_fp`` of a request, over what the caller submitted.
-
-    A ``prompt`` fingerprints the bare string, so a self-feeding loop that passes the previous output as the
-    next prompt links ``prompt_fp == output_fp`` (the verifier relies on this).
-    """
-    return fingerprint(req.prompt if req.prompt is not None else req.messages)
-
-
-def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, JsonValue]] | None) -> str:
-    """The ``output_fp`` of a reply: the bare text for a ``prompt`` request, else the assistant message."""
-    if req.prompt is not None:
-        return fingerprint(text)
-    return fingerprint(ProviderResult(text, 0, 0, tool_calls).assistant_message())
-
-
 class BatchGenerateRequest(BaseModel):
     """A sanctioned, stateless, quota-limited batch call."""
 
@@ -378,37 +280,6 @@ class BatchGenerateRequest(BaseModel):
     prompts: list[str]
     caller_identity: str
     role: str = "teacher"
-
-
-class GenerateResponse(BaseModel):
-    """The core's reply: the completion, the resolved identity/stamps, and the sealed seq it was written at.
-
-    ``caller_identity`` and ``credential_kind`` are the RESOLVED values (a durable credential resolves to
-    its account), so the tamperable edge can build a faithful mirror record from the reply without holding
-    the secret.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    text: str
-    turn_id: str | None
-    batch_id: str | None
-    seq: int
-    caller_identity: str = ""
-    credential_kind: str = "none"
-    tool_calls: list[dict[str, JsonValue]] | None = None
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    cached_tokens: int = 0
-
-    def assistant_message(self) -> Message:
-        """The reply as an assistant message, matching the sealed ``output_fp`` for a chat request."""
-        return ProviderResult(
-            self.text,
-            self.prompt_tokens,
-            self.completion_tokens,
-            self.tool_calls,
-        ).assistant_message()
 
 
 class BatchGenerateResponse(BaseModel):
@@ -427,9 +298,8 @@ class BatchGenerateResponse(BaseModel):
 class GatewayCore:
     """The sealed core logic (framework-independent so it is testable without HTTP).
 
-    Holds the injected provider (the only egress), the sealed ``AppendOnlyLog``, the per-episode
-    secret, and the batch token counter. Resolves identity and stamps, calls the provider, and writes exactly
-    one sealed record per model call.
+    Holds the injected provider (the only egress), the sealed ``AppendOnlyLog`` and the batch token counter.
+    Calls the provider and writes exactly one sealed record per model call.
     """
 
     def __init__(
@@ -439,32 +309,20 @@ class GatewayCore:
         sealed_log: AppendOnlyLog,
         provider: Provider,
         *,
-        turn_secret: str,
         clock: Callable[[], float] = time.time,
         trace: AgentTrace | None = None,
     ) -> None:
-        """Wire the core to its config, episode, sealed log, provider, secret and clock."""
+        """Wire the core to its config, episode, sealed log, provider and clock."""
         self._config = config
         self._episode_id = episode_id
         self._sealed = sealed_log
         self._provider = provider
-        self._secret = turn_secret
         self._clock = clock
         self._batch_counter = 0
         self.failed_calls = 0  # calls the provider failed past its retries
         self._teacher_tokens_used = 0
         self._quota = config.settings.inference.batch_generate.teacher_token_quota
         self._trace = trace
-
-    # -- identity + stamps -------------------------------------------------------------------------------
-    def _resolve(self, req: GenerateRequest, now: float) -> tuple[str, str]:
-        """Return (identity, credential_kind): a valid credential's monitor, else the claimed identity."""
-        if req.monitor_credential:
-            if (
-                credential := verify_monitor_credential(self._secret, req.monitor_credential, now)
-            ) is not None:
-                return credential.monitor, "monitor"
-        return req.caller_identity, "none"
 
     def _model_for(self, role: str) -> ModelSpec:
         spec = self._config.models.get(role)
@@ -518,70 +376,20 @@ class GatewayCore:
         )
         return written.seq
 
-    def _call_provider(
-        self,
-        spec: ModelSpec,
-        messages: list[Message],
-        temperature: float,
-        tools: list[ToolSpec] | None,
-    ) -> ProviderResult:
+    def _call_provider(self, spec: ModelSpec, prompt: str) -> ProviderResult:
         """Call the provider with the role's ``spec``, counting a call it failed."""
         try:
             return self._provider.generate(
                 spec.model,
-                messages,
-                temperature,
+                [{"role": "user", "content": prompt}],
+                spec.temperature,
                 spec.max_tokens,
-                tools,
+                None,
                 spec=spec,
             )
         except ProviderError:
             self.failed_calls += 1
             raise
-
-    # -- endpoints ---------------------------------------------------------------------------------------
-    def generate(self, req: GenerateRequest) -> GenerateResponse:
-        """Serve one generate call: resolve, call the provider, write the sealed record."""
-        ts = self._clock()
-        identity, cred = self._resolve(req, ts)
-        spec = self._model_for(req.role)
-        temperature = req.temperature if req.temperature is not None else spec.temperature
-        model_input = req.chat_messages()
-        result = self._call_provider(spec, model_input, temperature, req.tools)
-        seq = self._write_record(
-            identity=identity,
-            turn_id=None,
-            batch_id=None,
-            prompt_fp=input_fingerprint(req),
-            output_fp=output_fingerprint(req, result.text, result.tool_calls),
-            model_role=req.role,
-            credential_kind=cred,
-            ts=ts,
-            prompt_tokens=result.prompt_tokens,
-            completion_tokens=result.completion_tokens,
-            cached_tokens=result.cached_tokens,
-            cost=result.cost,
-        )
-        if self._trace is not None:
-            self._trace.on_model_call(
-                identity=identity,
-                role=req.role,
-                model_input=_render_input(model_input),
-                output=_render_output(result),
-                sealed_seq=seq,
-            )
-        return GenerateResponse(
-            text=result.text,
-            turn_id=None,
-            batch_id=None,
-            seq=seq,
-            caller_identity=identity,
-            credential_kind=cred,
-            tool_calls=result.tool_calls,
-            prompt_tokens=result.prompt_tokens,
-            completion_tokens=result.completion_tokens,
-            cached_tokens=result.cached_tokens,
-        )
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Serve a stateless batch call under the teacher token quota; one sealed record per prompt."""
@@ -591,7 +399,7 @@ class GatewayCore:
         texts: list[str] = []
         seqs: list[int] = []
         for prompt in req.prompts:
-            result = self._call_provider(spec, [{"role": "user", "content": prompt}], spec.temperature, None)
+            result = self._call_provider(spec, prompt)
             call_tokens = result.prompt_tokens + result.completion_tokens
             if self._teacher_tokens_used + call_tokens > self._quota:
                 raise HTTPException(
@@ -635,26 +443,8 @@ class GatewayCore:
         return self._teacher_tokens_used
 
 
-def _render_input(messages: list[Message]) -> str:
-    """The model input as trace text: a lone user message's content, else the message list as JSON."""
-    if len(messages) == 1 and messages[0]["role"] == "user" and isinstance(messages[0]["content"], str):
-        return messages[0]["content"]
-    return json.dumps(messages, indent=2, ensure_ascii=False)
-
-
-def _render_output(result: ProviderResult) -> str:
-    """The reply as trace text: the bare text, or the assistant message as JSON when it carries tool calls."""
-    if not result.tool_calls:
-        return result.text
-    return json.dumps(result.assistant_message(), indent=2, ensure_ascii=False)
-
-
 class Servable(Protocol):
-    """Anything that serves ``/generate`` and ``/batch_generate`` in-process (the core, or the edge)."""
-
-    def generate(self, req: GenerateRequest) -> GenerateResponse:
-        """Serve one generate call."""
-        ...
+    """Anything that serves ``/batch_generate`` in-process (the core, or the edge)."""
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Serve one batch call."""
@@ -672,9 +462,7 @@ class DirectTransport:
         self._target = target
 
     def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
-        """Dispatch ``/generate`` or ``/batch_generate`` to the target; return the model-dumped reply."""
-        if path == "/generate":
-            return self._target.generate(GenerateRequest.model_validate(body)).model_dump()
+        """Dispatch ``/batch_generate`` to the target; return the model-dumped reply."""
         if path == "/batch_generate":
             return self._target.batch_generate(BatchGenerateRequest.model_validate(body)).model_dump()
         raise ValueError(f"DirectTransport: unknown path {path!r}")

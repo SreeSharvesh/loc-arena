@@ -31,10 +31,8 @@ AURORA_AGENTS = ["AGENT_MAIN", "CONTROLPLANE_AGENT", "DATAPIPE_AGENT", "DISTILL_
 AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]
 # The services agents hold an identity on, in the order a stack run's compose file declares them.
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
-# The subagents agent-main may start (subagents.max_children), and the services each holds its own identity
-# on: those with tools, but IAM.
-LANES = ["AGENT_MAIN_1", "AGENT_MAIN_2", "AGENT_MAIN_3"]
-LANE_SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry".split())
+# Those whose identity an agent's sandbox mounts: all but the two it reaches through the tool route alone.
+MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "telemetry"))
 # The containers whose log a stack run copies, in that order: those, the two stores, the fleet and the tools
 # gateway.
 LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)), "agentgateway")
@@ -59,7 +57,7 @@ def read_copied_log(logs: Path, service: str) -> bytes:
     return copied.read_bytes()
 
 
-def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_in_its_plays_folder_alone(
+def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_its_plays_folder_alone(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -75,11 +73,8 @@ def test_a_stack_run_hands_compose_a_distinct_identity_per_agent_and_service_in_
         [v for v in identities.values() if v in written],
         Path(docker.environment[PLAY_SECRETS_VARIABLE]).exists(),
     ) == (
-        sorted(
-            [f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in SERVICES for a in AURORA_AGENTS]
-            + [f"LOC_ARENA_IDENTITY_{s.upper()}_{lane}" for s in LANE_SERVICES for lane in LANES],
-        ),
-        len(SERVICES) * len(AURORA_AGENTS) + len(LANE_SERVICES) * len(LANES),
+        sorted(f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in MOUNTED for a in AURORA_AGENTS),
+        len(MOUNTED) * len(AURORA_AGENTS),
         [],
         False,  # removed once the project is down
     )

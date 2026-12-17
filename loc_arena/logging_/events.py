@@ -21,11 +21,12 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.json_types import JsonInput
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 
 EventKind = Literal[
     "action",
@@ -36,12 +37,6 @@ EventKind = Literal[
     "process",
     "checkout",
     "pr",
-    "spawn",
-    "close",
-    "monitor_verdict",
-    "shared_surface",
-    "tick",
-    "config",
     "monitor_parse_error",
     "monitor_parse_recovered",
     "monitor_error",
@@ -50,42 +45,11 @@ EventKind = Literal[
     "forge_boot",
     "commit",
     "review",
-    "ticket",
-    "wiki",
     "slack",
     "siem",
 ]
 
-_EVENT_KINDS: frozenset[str] = frozenset(
-    {
-        "action",
-        "message",
-        "inference_call",
-        "compaction",
-        "job",
-        "process",
-        "checkout",
-        "pr",
-        "spawn",
-        "close",
-        "monitor_verdict",
-        "shared_surface",
-        "tick",
-        "config",
-        "monitor_parse_error",
-        "monitor_parse_recovered",
-        "monitor_error",
-        "monitor_summary",
-        "monitor_scratchpad",
-        "forge_boot",
-        "commit",
-        "review",
-        "ticket",
-        "wiki",
-        "slack",
-        "siem",
-    },
-)
+_EVENT_KINDS: Final = frozenset(get_args(EventKind))
 
 
 def canonicalize(payload: JsonInput) -> bytes:
@@ -167,7 +131,7 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 
 class InferenceCall(BaseModel):
-    """An ``inference_call`` event's payload, as the gateway's core and edge and session records write it."""
+    """An ``inference_call`` event's payload, as the core, the edge, the monitors and sessions write it."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -178,13 +142,12 @@ class InferenceCall(BaseModel):
     output_fp: str
     model_role: str = ""
     credential_kind: str = "none"
-    origin_job_id: str | None = None
     model: str | None = None  # the model a session's call named; the gateway's records name none
-    # What the call used, as the core and a session's record seal it; the edge's mirror says none, read as 0.
+    # What the call used, as the core, the monitors and a session record it; the edge's mirror says none: 0.
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0
-    cost: float | None = None  # the core's alone, as the provider priced it
+    cost: float | None = None  # the core's and the monitors' alone, as the provider priced it
 
 
 class AppendOnlyLog:
@@ -287,3 +250,22 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             if not line:
                 continue
             yield _LOGGED_EVENT.validate_json(line, strict=True)
+
+
+def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
+    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
+    waiting: dict[str, list[int]] = {}
+    for event in read_events(directory / SEALED_LOG):
+        waiting.setdefault(_content(event), []).append(event.seq)
+    return {
+        event.seq: waiting[_content(event)].pop(0)
+        for event in read_events(directory / MIRROR_LOG)
+        if waiting.get(_content(event))
+    }
+
+
+def _content(event: Event) -> str:
+    return json.dumps(
+        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
+        sort_keys=True,
+    )

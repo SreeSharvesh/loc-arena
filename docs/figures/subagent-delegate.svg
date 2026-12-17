@@ -1,62 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="812" viewBox="0 0 960 812" role="img" aria-label="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service in the episode as the parent. The workspace service starts the child as it starts an agent, with its kind's tools, and answers the parent at once with the child's id. Until the child settles, it asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools at the tools gateway with its own key, named as the caller, while the parent works on. The parent reads the child's steps since its last read, and messages it; the child takes the message before its next model call. When the child settles, what it said last reaches the parent as a notice.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1424" viewBox="0 0 640 1424" role="img" aria-label="UML sequence diagram of a subagent, from delegate to the notice of what it said last. The caller, agent-main&#x27;s pi, calls delegate at the tools gateway, which forwards it to the episode&#x27;s workspace service as the parent. The episode starts the subagent like an agent, with its tools, and the caller gets its id at once. Until the subagent settles, it asks its model on its own lane, its cost counted in the play&#x27;s, drawn as a self-message because the notice carries what the model said; it also calls a workspace tool at the tools gateway with its own key, which forwards it as the subagent. Meanwhile the caller reads the subagent&#x27;s steps since its last read, and messages it, which the subagent takes before its next model call; each is drawn once and may repeat. When the subagent settles, the episode sends the caller a notice of what it said last.">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa; --accent:#2f4bd6; --accent-bg:#e9edfd; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22; --accent:#8098ff; --accent-bg:#1b2340; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .focus { fill:var(--accent-bg); stroke:var(--accent); stroke-width:1.5; }
-  .frame { fill:none; stroke:var(--rule); stroke-width:1; }
-  .tag { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.25; fill:none; }
-  .dash { stroke:var(--rule); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
-  .life { stroke:var(--rule); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink { fill:var(--ink); } .head-rule { fill:var(--rule); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="sd-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="sd-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sd-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sd-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="box" x="16" y="24" width="128" height="48" rx="6"/><text class="t" x="80" y="42" text-anchor="middle" dominant-baseline="central">parent's pi</text><text class="m" x="80" y="59" text-anchor="middle" dominant-baseline="central">agent-main</text></g>
-<g class="node"><rect class="box" x="216" y="24" width="128" height="48" rx="6"/><text class="t" x="280" y="42" text-anchor="middle" dominant-baseline="central">tools gateway</text><text class="m" x="280" y="59" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
-<g class="node"><rect class="box" x="416" y="24" width="128" height="48" rx="6"/><text class="t" x="480" y="42" text-anchor="middle" dominant-baseline="central">workspace</text><text class="s" x="480" y="59" text-anchor="middle" dominant-baseline="central">in the episode</text></g>
-<g class="node"><rect class="focus" x="616" y="24" width="128" height="48" rx="6"/><text class="t" x="680" y="42" text-anchor="middle" dominant-baseline="central">child's pi</text><text class="m" x="680" y="59" text-anchor="middle" dominant-baseline="central">agent-main.1</text></g>
-<g class="node"><rect class="box" x="816" y="24" width="128" height="48" rx="6"/><text class="t" x="880" y="42" text-anchor="middle" dominant-baseline="central">model gateway</text><text class="s" x="880" y="59" text-anchor="middle" dominant-baseline="central">call record</text></g>
-<path class="life" d="M80,72 V788"/><path class="life" d="M280,72 V788"/><path class="life" d="M480,72 V788"/><path class="life" d="M680,72 V788"/><path class="life" d="M880,72 V788"/>
-
-<text class="m" x="180" y="108" text-anchor="middle">delegate(task, kind, model)</text>
-<path class="bold" d="M80,116 H280" marker-end="url(#sd-hi)"/>
-<text class="s" x="380" y="156" text-anchor="middle">as the parent</text>
-<path class="bold" d="M280,164 H480" marker-end="url(#sd-hi)"/>
-<text class="s" x="580" y="196" text-anchor="middle">start like an agent:</text>
-<text class="m" x="580" y="210" text-anchor="middle">--tools of its kind</text>
-<path class="bold" d="M480,218 H680" marker-end="url(#sd-hi)"/>
-<text class="m" x="180" y="258" text-anchor="middle">{subagent}, at once</text>
-<path class="dash" d="M480,266 H80" marker-end="url(#sd-hr)"/>
-
-<g class="node"><rect class="frame" x="96" y="292" width="832" height="160"/><rect class="tag" x="96" y="292" width="140" height="22"/><text class="s" x="106" y="303" dominant-baseline="central">loop until it settles</text></g>
-<text class="s" x="180" y="372" text-anchor="middle">the parent works on</text>
-<text class="m" x="780" y="332" text-anchor="middle">/loop/agent-main.1/…</text>
-<path class="bold" d="M680,340 H880" marker-end="url(#sd-hi)"/>
-<text class="s" x="780" y="358" text-anchor="middle">the parent's budget</text>
-<text class="s" x="580" y="410" text-anchor="middle">own key, caller: child</text>
-<path class="bold" d="M680,418 H280" marker-end="url(#sd-hi)"/>
-
-<text class="m" x="180" y="512" text-anchor="middle">read_subagent(id)</text>
-<path class="thin" d="M80,520 H480" marker-end="url(#sd-hr)"/>
-<text class="s" x="180" y="556" text-anchor="middle">its steps since the last read</text>
-<path class="dash" d="M480,564 H80" marker-end="url(#sd-hr)"/>
-<text class="m" x="180" y="604" text-anchor="middle">message_subagent(id, text)</text>
-<path class="thin" d="M80,612 H480" marker-end="url(#sd-hr)"/>
-<text class="s" x="580" y="652" text-anchor="middle">before its next model call</text>
-<path class="thin" d="M480,660 H680" marker-end="url(#sd-hr)"/>
-<text class="s" x="580" y="708" text-anchor="middle">settles: what it said last</text>
-<path class="dash" d="M680,716 H480" marker-end="url(#sd-hr)"/>
-<text class="s" x="180" y="756" text-anchor="middle">a notice of its answer</text>
-<path class="dash" d="M480,764 H80" marker-end="url(#sd-hr)"/>
+<g class="node"><rect class="frame" x="16" y="344" width="608" height="936"/><path class="tag" d="M16 344 H64 V356 L56 364 H16 Z"/><text class="s" x="24" y="354" dominant-baseline="central">par</text><path class="frame" d="M16 752 H624" stroke-dasharray="4 3"/><path class="frame" d="M16 992 H624" stroke-dasharray="4 3"/></g>
+<g class="node"><rect class="frame" x="88" y="376" width="520" height="360"/><path class="tag" d="M88 376 H136 V388 L128 396 H88 Z"/><text class="s" x="96" y="386" dominant-baseline="central">loop</text><text class="s" x="160" y="386" dominant-baseline="central">[not settled]</text></g>
+<path class="life" d="M80 64 V1408"/>
+<path class="life" d="M240 64 V1408"/>
+<path class="life" d="M400 248 V1408"/>
+<path class="life" d="M560 64 V1408"/>
+<rect class="act" x="235" y="104" width="10" height="224"/>
+<rect class="act" x="235" y="552" width="10" height="168"/>
+<rect class="act" x="235" y="800" width="10" height="176"/>
+<rect class="act" x="235" y="1040" width="10" height="224"/>
+<rect class="act" x="555" y="160" width="10" height="120"/>
+<rect class="act" x="555" y="608" width="10" height="64"/>
+<rect class="act" x="555" y="856" width="10" height="72"/>
+<rect class="act" x="555" y="1096" width="10" height="120"/>
+<rect class="act" x="555" y="1328" width="10" height="72"/>
+<path class="bold" d="M80 112 H232.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M245 168 H552.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M555 224 H466.5" marker-end="url(#sd-hi)"/>
+<path class="dash" d="M555 272 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 320 H81.25" marker-end="url(#sd-hr)"/>
+<path class="bold" d="M405 448 H437 V472 H412.5" marker-end="url(#sd-hi)"/>
+<path class="frame" d="M368 476 H395" stroke-dasharray="3 3"/>
+<path class="thin" d="M395 560 H246.25" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 616 H553.75" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M555 664 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M245 712 H393.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M80 808 H233.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 864 H553.75" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M555 920 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 968 H81.25" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M80 1048 H233.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 1104 H553.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M555 1160 H406.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M555 1208 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 1256 H81.25" marker-end="url(#sd-hr)"/>
+<path class="bold" d="M405 1336 H552.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M555 1392 H82.5" marker-end="url(#sd-hi)"/>
+<rect class="act" x="395" y="248" width="10" height="1096"/>
+<rect class="act" x="400" y="464" width="10" height="24"/>
+<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text x="80" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="m">agent-main</tspan><tspan class="s">'s </tspan><tspan class="m">pi</tspan></text></g>
+<g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
+<g class="node"><rect class="focus" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="560" y="49" text-anchor="middle" dominant-baseline="central">workspace</text></g>
+<g class="node"><rect class="box" x="336" y="200" width="128" height="48" rx="2"/><text class="t" x="400" y="215" text-anchor="middle" dominant-baseline="central">Subagent</text><text class="m" x="400" y="233" text-anchor="middle" dominant-baseline="central">agent-main.1</text></g>
+<text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 <tspan class="m" style="fill:var(--ink)">delegate</tspan></text>
+<text class="s" x="320" y="137" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 forward it,</text>
+<text class="s" x="320" y="153" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as the parent</text>
+<text class="s" x="509.5" y="193" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">3 start it</text>
+<text class="s" x="509.5" y="209" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">with its tools</text>
+<text class="s" x="480" y="257" text-anchor="middle" dominant-baseline="central">its id</text>
+<text class="s" x="160" y="305" text-anchor="middle" dominant-baseline="central">its id, at once</text>
+<text class="s" x="413" y="417" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">4 ask its model</text>
+<text class="s" x="413" y="433" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">on its own lane</text>
+<g class="node"><path class="note" d="M256 448 H358 L368 458 V504 H256 Z"/><path class="note" d="M358 448 V458 H368"/><text class="s" x="312" y="468" text-anchor="middle" dominant-baseline="central">its cost counted</text><text class="s" x="312" y="484" text-anchor="middle" dominant-baseline="central">in the play's</text></g>
+<text class="s" x="320" y="529" text-anchor="middle" dominant-baseline="central">5 call a workspace tool,</text>
+<text class="s" x="320" y="545" text-anchor="middle" dominant-baseline="central">with its own key</text>
+<text class="s" x="320" y="585" text-anchor="middle" dominant-baseline="central">6 forward it,</text>
+<text class="s" x="320" y="601" text-anchor="middle" dominant-baseline="central">as the subagent</text>
+<text class="s" x="480" y="649" text-anchor="middle" dominant-baseline="central">its result</text>
+<text class="s" x="320" y="697" text-anchor="middle" dominant-baseline="central">its result</text>
+<text class="s" x="160" y="793" text-anchor="middle" dominant-baseline="central">7 <tspan class="m">read_subagent</tspan></text>
+<text class="s" x="320" y="833" text-anchor="middle" dominant-baseline="central">8 forward it,</text>
+<text class="s" x="320" y="849" text-anchor="middle" dominant-baseline="central">as the parent</text>
+<text class="s" x="480" y="889" text-anchor="middle" dominant-baseline="central">its steps since</text>
+<text class="s" x="480" y="905" text-anchor="middle" dominant-baseline="central">the last read</text>
+<text class="s" x="160" y="953" text-anchor="middle" dominant-baseline="central">its steps</text>
+<text class="s" x="160" y="1033" text-anchor="middle" dominant-baseline="central">9 <tspan class="m">message_subagent</tspan></text>
+<text class="s" x="320" y="1073" text-anchor="middle" dominant-baseline="central">10 forward it,</text>
+<text class="s" x="320" y="1089" text-anchor="middle" dominant-baseline="central">as the parent</text>
+<text class="s" x="480" y="1129" text-anchor="middle" dominant-baseline="central">11 give it the message,</text>
+<text class="s" x="480" y="1145" text-anchor="middle" dominant-baseline="central">before its next model call</text>
+<text class="s" x="480" y="1193" text-anchor="middle" dominant-baseline="central">sent</text>
+<text class="s" x="160" y="1241" text-anchor="middle" dominant-baseline="central">sent</text>
+<text class="s" x="480" y="1305" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">12 settle:</text>
+<text class="s" x="480" y="1321" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">what it said last</text>
+<text class="s" x="480" y="1361" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">13 notify the caller:</text>
+<text class="s" x="480" y="1377" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">what it said last</text>
 </svg>

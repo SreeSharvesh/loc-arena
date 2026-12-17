@@ -21,14 +21,15 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import (
     REPOSITORY,
     issue_identities,
     issue_secrets,
     render_compose,
-    token_variable,
 )
+from loc_arena.sandbox import token_secret_name
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
 from tests.integration._docker_support import needs_stack, serve_workspace
@@ -312,7 +313,7 @@ def test_a_services_credential_for_an_agent_reaches_that_services_resource_and_n
 
 def test_a_tool_call_through_the_tools_gateway_runs_under_an_iam_decision(stack: Stack) -> None:
     gateway = f"http://{TOOLS_GATEWAY_SERVICE}:{CONFIG.settings.stack.tools_gateway_port}{MCP_PATH}"
-    key = stack.play[token_variable("agent-main")]  # the sandbox token agent-main's calls carry
+    key = stack.play[host_variable(token_secret_name("agent-main"))]  # the token agent-main's calls carry
     sent = stack.call_tool(gateway, key, "send_dm", {"member": "serving-agent", "body": "under-iam"})
     assert "error" not in sent, sent
     (record,) = [  # chat's log holds its HTTP audit lines too, which name no tool

@@ -3,9 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import GenerateRequest, input_fingerprint, output_fingerprint
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.reasoning import read_reasoning
 from pydantic import JsonValue, ValidationError
 
@@ -13,13 +13,12 @@ from pydantic import JsonValue, ValidationError
 def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tmp_path: Path) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
-    chat = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
-    batch = GenerateRequest(prompt="go", caller_identity="coworker")
-    for seq, request in enumerate((chat, batch), start=1):
-        payload: dict[str, JsonValue] = {
-            "prompt_fp": input_fingerprint(request),
-            "output_fp": output_fingerprint(request, "", None),
-        }
+    chat: dict[str, JsonValue] = {
+        "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
+        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
+    }
+    batch: dict[str, JsonValue] = {"prompt_fp": fingerprint("go"), "output_fp": fingerprint("")}
+    for seq, payload in enumerate((chat, batch), start=1):
         sealed.append(Event("episode", seq, 0.0, "gateway", "gateway", "inference_call", payload))
     call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
     call_log.parent.mkdir()
@@ -50,10 +49,9 @@ def write_calls(tmp_path: Path, *calls: GatewayCall) -> Path:
     """A run bundle whose sealed log holds one call of the episode's, and a call log of ``calls``."""
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
-    chat = GenerateRequest(messages=[{"role": "user", "content": "go"}], caller_identity="agent-main")
     payload: dict[str, JsonValue] = {
-        "prompt_fp": input_fingerprint(chat),
-        "output_fp": output_fingerprint(chat, "", None),
+        "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
+        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
     }
     sealed.append(Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload))
     call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"

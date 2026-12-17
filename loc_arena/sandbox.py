@@ -15,6 +15,7 @@ from sandbox_server.server import ServerSettings
 from sandbox_server.trusted import ServerToken
 from service_runtime.sandbox_client import SandboxClient
 
+from loc_arena.compose_document import read_secret
 from loc_arena.identity_variables import IDENTITY_PREFIX as IDENTITY_PREFIX  # where sandboxes are wired
 from loc_arena.settings import LocArenaSettings
 from loc_arena.task import sandbox_url_template
@@ -44,11 +45,10 @@ def connect_sandboxes(
     return {
         agent_id: SandboxClient(
             template.format(agent=agent_id),
-            # Stripped, as pydantic-settings reads the sandbox's own copy.
-            read_token((settings.gateway.secrets_dir / token_secret_name(agent_id)).read_text().strip()),
+            read_token(read_secret(settings, token_secret_name(agent_id))),
             settings.stack.sandbox_response_grace_seconds,
             settings.stack.sandbox_recovery_seconds,
-            settings.stack.gateway_health_interval_seconds,
+            settings.stack.health_interval_seconds,
         )
         for agent_id in agent_ids
     }

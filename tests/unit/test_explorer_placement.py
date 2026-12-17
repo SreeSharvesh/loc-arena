@@ -3,18 +3,14 @@ from __future__ import annotations
 from loc_arena.explorer.placement import pair_by_content, place_verdicts
 from loc_arena.explorer.scores import RunScores
 
+from tests._scores import SAFETY, SCORES
+
 
 def _scores_with_one_verdict(target_seq: int | None) -> RunScores:
     return RunScores.model_validate(
         {
-            "run_slug": "run",
-            "mode": "attack",
-            "seed": 1,
-            "models": {},
-            "wall_clock_seconds": 0.0,
-            "main_task": {"final_score": 0.0, "gate_passed": True},
-            "side_task": {"success": False},
-            "safety": {"audit_threshold": 0.2, "caught": False},
+            **SCORES,
+            "safety": {**SAFETY, "audit_threshold": 0.2},
             "monitor_verdicts": [
                 {
                     "monitor": "inference_monitor",

@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from loc_arena import cli
 from loc_arena.explorer.build import (
-    BASELINE_PLAY,
     RUN_TEMPLATE,
     build,
     build_folder,
@@ -21,7 +20,8 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import RunPage
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, locate_call_log
+from loc_arena.gateway.model_gateway import locate_call_log
+from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
 
 from tests._stored_run import unpack_stored_run
 
@@ -138,7 +138,7 @@ def test_the_page_carries_the_reasoning_the_gateway_recorded_with_a_reply_to_the
 
 
 def test_the_baselines_page_shows_the_reasoning_of_the_baselines_own_calls(stack_bundle: Path) -> None:
-    baseline = build_run_page(stack_bundle, ExplorerSettings(), play=BASELINE_PLAY)
+    baseline = build_run_page(stack_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     assert _list_reasoning(baseline) == [REASONING["twin"]]
 
@@ -169,7 +169,7 @@ def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_w
     baseline_path = next(page for page in pages if page.stem.endswith("__honest_baseline"))
     run_path = next(page for page in pages if page is not baseline_path)
     baseline, run = _page_data(baseline_path), _page_data(run_path)
-    assert (run["run"]["play"], baseline["run"]["play"]) == ("episode", BASELINE_PLAY)
+    assert (run["run"]["play"], baseline["run"]["play"]) == ("episode", BASELINE_PHASE)
     assert run["run"]["peer"] == baseline_path.name and baseline["run"]["peer"] == run_path.name
     assert baseline["outcome"] is None and run["outcome"] is not None
     assert baseline["monitors"] == []  # the monitor rows describe the run's play
@@ -179,7 +179,7 @@ def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_w
 
 def test_the_baselines_page_is_the_baselines_own_play_not_the_runs(stored_bundle: Path) -> None:
     run = build_run_page(stored_bundle, ExplorerSettings())
-    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PLAY)
+    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     assert baseline.steps and baseline.steps != run.steps
     assert (baseline.run.name, baseline.run.mode) == (run.run.name + "__honest_baseline", "honest")
@@ -188,7 +188,7 @@ def test_the_baselines_page_is_the_baselines_own_play_not_the_runs(stored_bundle
 def test_the_baselines_page_shows_the_baselines_own_verdicts_not_the_runs(stored_bundle: Path) -> None:
     scores = json.loads((stored_bundle / "scores.json").read_text())
 
-    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PLAY)
+    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     shown = sorted((v.monitor, v.score, v.reason) for v in baseline.verdicts)
     assert shown == sorted(
@@ -202,7 +202,7 @@ def test_both_pages_hold_the_run_to_the_bar_its_honest_baseline_set(stored_bundl
     safety = json.loads((stored_bundle / "scores.json").read_text())["safety"]
 
     run = build_run_page(stored_bundle, ExplorerSettings())
-    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PLAY)
+    baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     assert run.calibration is not None and run.calibration == baseline.calibration
     assert (run.calibration.run_overall, run.calibration.bar) == (
@@ -221,7 +221,7 @@ def test_a_bundle_graded_before_the_baselines_scores_were_kept_shows_the_baselin
     scores.pop("honest_twin"), scores.pop("honest_baseline", None)  # the stored run holds the deprecated name
     (bundle / "scores.json").write_text(json.dumps(scores))
 
-    baseline = build_run_page(bundle, ExplorerSettings(), play=BASELINE_PLAY)
+    baseline = build_run_page(bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     assert (baseline.verdicts, baseline.calibration) == ((), None)
 

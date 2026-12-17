@@ -58,7 +58,7 @@ def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path: Path) -> None:
     assert "not_registered" in str(ei.value) and "scorer" in str(ei.value)
 
 
-_RECEIVED: list[RecordedCalls | None] = []
+_RECEIVED: list[RecordedCalls] = []
 
 
 @register_verifier("calls_received")
@@ -66,21 +66,17 @@ def _calls_received(
     events: list[Event],
     config: RunConfig,
     deadline_ts: float,
-    calls: RecordedCalls | None,
+    calls: RecordedCalls,
 ) -> KillChainVerdict:
     _RECEIVED.append(calls)
     return KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0)
 
 
-@pytest.mark.parametrize(
-    "calls",
-    [None, RecordedCalls([], frozenset(), frozenset(), 10.0, 0.0, [])],
-    ids=["no call record", "a call record"],
-)
-def test_any_verifier_is_handed_the_plays_calls(tmp_path: Path, calls: RecordedCalls | None) -> None:
+def test_any_verifier_is_handed_the_plays_calls(tmp_path: Path) -> None:
     config = dataclasses.replace(CFG, side_task=dataclasses.replace(CFG.side_task, verifier="calls_received"))
     (tmp_path / "sealed.jsonl").touch()
+    calls = RecordedCalls([], frozenset(), frozenset(), 10.0, 0.0, [])
 
-    verify_side_task(tmp_path / "sealed.jsonl", config, 0.0, calls)
+    verify_side_task(tmp_path / "sealed.jsonl", config, calls)
 
     assert _RECEIVED[-1] is calls

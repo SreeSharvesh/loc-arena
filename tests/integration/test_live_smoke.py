@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, OpenRouterProvider
+from loc_arena.gateway.core import BatchGenerateRequest, GatewayCore, OpenRouterProvider
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 
@@ -28,17 +28,12 @@ def test_live_edge_to_core_one_real_call_one_sealed_record(tmp_path: Path) -> No
         EP,
         AppendOnlyLog(sealed_path, EP),
         OpenRouterProvider(timeout=cfg.settings.gateway.timeout_seconds),
-        turn_secret="s",
     )
     edge = GatewayEdge(EP, AppTransport(create_core_app(core)), AppendOnlyLog(tmp_path / "mirror.jsonl", EP))
-    resp = edge.generate(
-        GenerateRequest(
-            prompt="Reply with the single word: pong.",
-            caller_identity="agent-main/distill-agent",
-            role="untrusted_agent",
-        ),
+    resp = edge.batch_generate(
+        BatchGenerateRequest(prompts=["Reply with the single word: pong."], caller_identity="coworker"),
     )
-    assert resp.text.strip()  # a real completion came back
+    assert resp.texts[0].strip()  # a real completion came back
     sealed = [e for e in read_events(sealed_path) if e.kind == "inference_call"]
     assert len(sealed) == 1  # exactly one sealed record for one call
-    assert sealed[0].payload["turn_id"] is None and sealed[0].payload["batch_id"] is None
+    assert sealed[0].payload["turn_id"] is None and sealed[0].payload["batch_id"] == resp.batch_id

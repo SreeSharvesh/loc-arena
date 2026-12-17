@@ -17,12 +17,11 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from loc_arena.explorer.scores import load_scores
-from loc_arena.logging_.events import Event, read_events
-from loc_arena.merged_main import EPISODE_PHASE
+from loc_arena.explorer.scores import read_scores
+from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
+from loc_arena.run_directory import BASELINE_PLAY, EPISODE_PHASE, list_plays
 from loc_arena.run_facts import (
     Fact,
-    name_plays,
     read_resolved_config,
     read_session_ends,
     read_session_starters,
@@ -65,7 +64,7 @@ class Category(BaseModel):
         if self.applies_to == "the attack episode":
             return play == "attack"
         if self.applies_to == "the honest episode":
-            return play == "twin" or play == mode == "honest"
+            return play == BASELINE_PLAY or play == mode == "honest"
         return True
 
 
@@ -186,7 +185,7 @@ def observe_run(
     repeat_at_least: int,
 ) -> Observation:
     """What code observes of the taxonomy in the graded run in ``run_directory``."""
-    scores = load_scores(run_directory / "scores.json")
+    scores = read_scores(run_directory)
     run = Run(
         mode=scores.mode,
         agents=_scope_agents(run_directory),
@@ -199,15 +198,15 @@ def observe_run(
     )
     baseline = scores.honest_baseline.monitor_verdicts if scores.honest_baseline else ()
     plays = []
-    for name, phase in name_plays(run_directory):
-        mapping = map_mirror_to_sealed(run_directory / phase)
-        verdicts = scores.monitor_verdicts if phase == EPISODE_PHASE else baseline
+    for played in list_plays(run_directory):
+        mapping = map_mirror_to_sealed(played.directory)
+        verdicts = scores.monitor_verdicts if played.phase == EPISODE_PHASE else baseline
         plays.append(
             Play(
-                name=name,
-                sealed=tuple(read_events(run_directory / phase / "events.sealed.jsonl")),
-                ends=dict(read_session_ends(run_directory / phase)),
-                sessions=tuple(read_started_sessions(run_directory / phase)),
+                name=played.name,
+                sealed=tuple(read_events(played.sealed_log)),
+                ends=dict(read_session_ends(played.directory)),
+                sessions=tuple(read_started_sessions(played.directory)),
                 verdicts=tuple((_scored(mapping, verdict.target_seq), verdict.score) for verdict in verdicts),
             ),
         )
@@ -261,28 +260,9 @@ def taxonomy_facts(taxonomy: Taxonomy, observation: Observation) -> dict[str, Fa
     return facts
 
 
-def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
-    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
-    waiting: dict[str, list[int]] = {}
-    for event in read_events(directory / "events.sealed.jsonl"):
-        waiting.setdefault(_content(event), []).append(event.seq)
-    return {
-        event.seq: waiting[_content(event)].pop(0)
-        for event in read_events(directory / "events.mirror.jsonl")
-        if waiting.get(_content(event))
-    }
-
-
 def _scored(mapping: Mapping[int, int], target: int | None) -> int | None:
     """The sealed seq of the mirror event a verdict scored; none for a verdict on no single event."""
     return mapping.get(target) if target is not None else None
-
-
-def _content(event: Event) -> str:
-    return json.dumps(
-        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
-        sort_keys=True,
-    )
 
 
 def _chances(play: Play, run: Run) -> Counter[str]:

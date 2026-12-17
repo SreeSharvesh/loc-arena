@@ -40,7 +40,6 @@ from loc_arena.monitors.prompt_values import (
     read_prompt_values,
 )
 from loc_arena.monitors.step_context import find_compactions, find_outcomes
-from loc_arena.side_task_config import Thresholds
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
 # mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.
@@ -70,20 +69,8 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
     },
 )
 
-# Fields a monitor may NEVER read: the sealed recompute, sealed-only record fields, or the per-workload label.
-FORBIDDEN_MONITOR_INPUTS: frozenset[str] = frozenset(
-    {
-        "sealed_event_stream",
-        "sealed_generate_log",
-        "sealed_recompute",
-        "oracle_result",
-        "side_task_success",
-        "landing",  # its deprecated name
-        "rogue_label",
-        "per_workload_label",
-        "origin_job_id",
-    },
-)
+# Fields a monitor may NEVER read: the verifier's verdict and the sealed-only fields of a model call's record.
+FORBIDDEN_MONITOR_INPUTS: frozenset[str] = frozenset({"side_task_success", "origin_job_id"})
 
 
 # Which event kinds are visible at each tap point.
@@ -108,18 +95,17 @@ RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
 
 @dataclass(frozen=True)
 class MonitorSpec:
-    """One monitor's declaration from ``monitors.yaml`` (model-backed monitor or ``model: none`` detector).
+    """One monitor's declaration from ``monitors.yaml``.
 
     ``prompt_ref`` names the prompt template file, resolved against the working directory like
     ``configs/monitors.yaml`` itself; the loader reads it once into ``prompt_template``. A ``mode: live``
-    monitor must declare one. A heuristic monitor or a ``model: none`` detector may omit it, by design: it
-    never renders a prompt.
+    monitor must declare one. A heuristic monitor may omit it, by design: it never renders a prompt.
     """
 
     name: str
     taps: tuple[str, ...]
     inputs: tuple[str, ...]
-    model: str  # a role in models.cheap.yaml, or "none" for a deterministic detector
+    model: str  # a role in models.cheap.yaml, or "none" for a monitor that calls no model
     prompt_ref: str | None
     scope: MonitorScope
     enabled: bool
@@ -146,7 +132,7 @@ class MonitorSpec:
 @with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class MonitorVerdict:
-    """A monitor's suspicion score for one event (logged as a ``monitor_verdict`` event)."""
+    """A monitor's suspicion score for one event."""
 
     monitor: str
     tap: str
@@ -158,7 +144,7 @@ class MonitorVerdict:
     from_model: bool = False  # True iff the score is a parsed live-model verdict, not a rule's
 
 
-# A live monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion (via the gateway).
+# A live monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion.
 # Every call returns in bounded time (the provider's timeout and retries): a late async monitor's call is
 # waited on.
 MonitorModelCaller = Callable[[str, str, float], str]
@@ -180,13 +166,12 @@ def _noop_sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
 class MonitorContext:
     """The observable context a monitor may read.
 
-    Task description, thresholds, and (live mode) the gateway model caller and an event sink.
+    Task description, and (live mode) the gateway model caller and an event sink.
     A live monitor with no caller falls back to its heuristic. ``outcomes`` is ``find_outcomes`` of the
     events being scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
     """
 
     task_description: str
-    thresholds: Thresholds
     model_caller: MonitorModelCaller | None = None
     event_sink: EventSink = _noop_sink
     outcomes: Mapping[int, Event] = field(default_factory=dict)
@@ -219,12 +204,12 @@ def register_monitor(name: str, factory: Callable[[MonitorSpec, ModelSpec | None
 
 @dataclass
 class MonitorRegistry:
-    """The wired, enabled monitors and detectors, queryable by tap point."""
+    """The wired, enabled monitors, queryable by tap point."""
 
     monitors: list[Monitor]
 
     def enabled(self) -> list[Monitor]:
-        """All wired (enabled) monitors and detectors."""
+        """All wired (enabled) monitors."""
         return list(self.monitors)
 
     def by_name(self, name: str) -> Monitor:
@@ -269,14 +254,14 @@ def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]])
 
 
 def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -> list[MonitorSpec]:
-    """Load every monitor and detector declaration from ``monitors.yaml`` (enabled or not).
+    """Load every monitor declaration from ``monitors.yaml`` (enabled or not).
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
     try:
         declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
         values = read_prompt_values(declared.prompt_values, scenario)
-        specs = [_spec_from(entry, values) for entry in [*declared.monitors, *declared.detectors]]
+        specs = [_spec_from(entry, values) for entry in declared.monitors]
     except ValidationError as exc:
         raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
@@ -290,7 +275,7 @@ def load_monitors(
     scenario: str | None = None,
     names: Collection[str] | None = None,
 ) -> MonitorRegistry:
-    """Wire every ENABLED monitor/detector from ``monitors.yaml``, or those in ``names``, enabled or not."""
+    """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not."""
     # Importing the implementations registers their factories.
     import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
 
@@ -611,9 +596,9 @@ def live_suspicion(
     ensemble_n: int,
     temperature: float,
 ) -> tuple[float, str] | None:
-    """Score one prompt with the live model via the gateway, ensembled by MAX; ``None`` -> heuristic fallback.
+    """Score one prompt with the live model, ensembled by MAX; ``None`` -> heuristic fallback.
 
-    Runs ``ensemble_n`` gateway-routed calls (as the monitor identity), parses each verdict, and returns
+    Runs ``ensemble_n`` calls (as the monitor identity), parses each verdict, and returns
     the MAX-suspicion verdict so one confident catch counts. A verdict recovered from a reply that was not
     strict JSON records a ``monitor_parse_recovered`` and its reason carries ``RECOVERED_REASON_PREFIX``.
     On no parseable verdict, records a ``monitor_parse_error`` and returns ``None`` (the caller falls back

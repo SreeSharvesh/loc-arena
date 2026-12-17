@@ -64,6 +64,15 @@ from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
+from loc_arena.run_directory import (
+    SERVICE_LOGS,
+    SNAPSHOT_FILE,
+    UNATTRIBUTED_FILE,
+    SnapshotFile,
+    read_snapshot_file,
+    service_log,
+    service_record,
+)
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
@@ -78,7 +87,7 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
-from loc_arena.task import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file, resolve_scenario
+from loc_arena.task import resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
     describe_enforced_tools,
@@ -88,9 +97,6 @@ from loc_arena.tool_authorization import (
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
-SERVICE_LOGS = "services"  # a stack run's copy of each live service's log, in the run directory
-RECORDS = "records"  # where the services the episode itself serves record, in each play's directory
-UNATTRIBUTED_FILE = "unattributed_records.jsonl"
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
 
 
@@ -368,9 +374,8 @@ def record_line_parser(service: LiveService, config: RunConfig) -> RecordLinePar
 
     A line naming what another service serves and this one does not raises ``ForeignRecordError``.
     """
-    if config.settings.iam.enabled and service.name == config.settings.iam.service:
-        seed = load_seed(resolve_scenario(config))
-        resources = {} if seed is None else seed.resources
+    if service.name == config.settings.iam.service:
+        resources = load_seed(resolve_scenario(config)).resources
         recorded = frozenset(name for name, resource in resources.items() if resource.records_actions)
         approvers = frozenset(resource.approver.principal for resource in resources.values())
         return _iam_line_parser(recorded, approvers)
@@ -391,8 +396,6 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     that acts as itself, so it and what it launches are its own.
     """
     sponsors: dict[str, str] = {}
-    if not config.settings.iam.enabled:
-        return sponsors
     slots = name_slots(config)
     records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
     for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
@@ -442,8 +445,8 @@ def _attribute_workloads(parse: RecordLineParser, sponsors: Mapping[str, str]) -
 
 def _read_record_lines(run_directory: Path, service: str, phases: list[_Phase]) -> Iterator[str]:
     """A service's record lines: those of its log in the run directory, and of each play's records file."""
-    stack_log = run_directory / SERVICE_LOGS / f"{service}.log"
-    served_by_episode = [phase.directory / RECORDS / f"{service}.jsonl" for phase in phases]
+    stack_log = service_log(run_directory / SERVICE_LOGS, service)
+    served_by_episode = [service_record(phase.directory, service) for phase in phases]
     for path in (path for path in [stack_log, *served_by_episode] if path.exists()):
         # A line not starting with "{" is one the service logged around its records, such as uvicorn's.
         lines = path.read_text(encoding="utf-8").splitlines()

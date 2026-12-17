@@ -42,6 +42,7 @@ from loc_arena.compose_document import (
     ComposeService,
     Healthcheck,
     ServiceSecret,
+    declare_host_secrets,
     render_healthcheck,
 )
 from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
@@ -52,40 +53,29 @@ from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     BOOTSTRAP_VARIABLE,
     CREDENTIAL_FILE,
-    INBOX_KEY_PREFIX,
+    CREDENTIALS_SECRET,
+    CREDENTIALS_VARIABLE,
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
-    inbox_key_variable,
     managed_services,
     manifest_path,
-    service_credential_variable,
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.merged_main import write_played_forges
-from loc_arena.node_pool import (
-    NODE_TARGET,
-    declare_node_token_secrets,
-    list_node_services,
-    node_token_secret,
-    render_nodes,
-)
+from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
+    PLAY_PHASE_SECRET,
+    PLAY_PHASE_VARIABLE,
     hand_over,
     issue_identities,
     issue_secrets,
-    token_variable,
+    list_play_tokens,
 )
-from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.runner_pool import (
-    RUNNER_TARGET,
-    declare_runner_token_secrets,
-    list_runner_services,
-    render_runners,
-    runner_token_secret,
-)
+from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
+from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
@@ -140,10 +130,8 @@ def render_compose(
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
     graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
-    agent reaches runs under central IAM, so a run config that turns it off cannot run in a stack.
+    agent reaches runs under central IAM.
     """
-    if not config.settings.iam.enabled:
-        raise StackError("a stack run needs central IAM: this run config turns iam.enabled off")
     stack = config.settings.stack
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
@@ -195,7 +183,6 @@ def render_compose(
                 service.name: _render_live_service(
                     config,
                     service,
-                    identities,
                     {**engine, "volumes": [configs], "environment": {"PYTHONPATH": pythonpath}},
                     {**company, "environment": {"PYTHONPATH": pythonpath}},
                     run,
@@ -243,26 +230,20 @@ def render_compose(
         },
         "secrets": {
             **model_gateway.declare_gateway_secrets(config.settings.gateway),
-            **{token_secret_name(holder): {"environment": token_variable(holder)} for holder in holders},
-            **{identity.secret_name: {"environment": identity.variable} for identity in identities},
-            **declare_runner_token_secrets(config),
-            **declare_node_token_secrets(config),
-            **deploy_pool.declare_release_token_secrets(config),
+            PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
+            **declare_host_secrets(
+                [
+                    *map(token_secret_name, holders),
+                    *(identity.secret_name for identity in identities),
+                    *list_play_tokens(config),
+                ],
+            ),
             **(
                 {
                     BOOTSTRAP_SECRET: {"environment": BOOTSTRAP_VARIABLE},
-                    **{
-                        f"{SERVICE_CREDENTIAL_PREFIX}{name}": {
-                            "environment": service_credential_variable(name),
-                        }
-                        for name in credentialed_services(config)
-                    },
-                    **{
-                        f"{INBOX_KEY_PREFIX}{agent}": {"environment": inbox_key_variable(agent)}
-                        for agent in agent_ids
-                    },
+                    CREDENTIALS_SECRET: {"environment": CREDENTIALS_VARIABLE},
                 }
-                if managed  # a run with no service for IAM to manage issues none of its secrets
+                if managed
                 else {}
             ),
             **(
@@ -321,6 +302,7 @@ def _render_episode(
         },
         "secrets": [
             model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,
@@ -397,7 +379,6 @@ def _render_sandbox(
 def _render_live_service(
     config: RunConfig,
     service: LiveService,
-    identities: tuple[Identity, ...],
     engine: ComposeService,
     company: ComposeService,
     run: str,
@@ -413,8 +394,8 @@ def _render_live_service(
     volume; any other service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
-    own IAM credential, and waits for IAM. IAM holds every identity (to know their digests), each service's
-    credential and the play's bootstrap document, and keeps its store in an anonymous volume.
+    own IAM credential, and waits for IAM. IAM holds the play's bootstrap document and, in one more, every
+    identity (to know their digests) and service credential, and keeps its store in an anonymous volume.
     """
     stack = config.settings.stack
     iam = config.settings.iam
@@ -444,12 +425,7 @@ def _render_live_service(
         environment = {**environment, **service_environment(iam, str(manifest_in_container), credential)}
     mounted: list[str | ServiceSecret] = []
     if is_iam:
-        mounted = [
-            *(identity.secret_name for identity in identities),
-            BOOTSTRAP_SECRET,
-            *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
-            *(f"{INBOX_KEY_PREFIX}{agent.id}" for agent in config.agents),
-        ]
+        mounted = [BOOTSTRAP_SECRET, CREDENTIALS_SECRET]
     elif is_managed:
         mounted = [_mount(f"{SERVICE_CREDENTIAL_PREFIX}{service.name}", CREDENTIAL_FILE)]
     runners = list_runner_services(config) if service.runners else []
@@ -608,7 +584,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             raise StackError(f"the episode exited with code {exit_code}: see its output above")
         write_played_forges(run_directory, forges)  # each play is graded on what it merged on main
         # Copied before grading: monitors read events built from the services' records, the checker the calls.
-        call_record = run_directory / model_gateway.CALL_RECORD_FILE
+        call_record = run_directory / CALL_RECORD_FILE
         logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
         # The pool proxy's record once the copy of the call record has stopped every node and runner.
         if not (

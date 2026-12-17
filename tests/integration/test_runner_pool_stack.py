@@ -21,13 +21,15 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_call_log
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
-from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_variable
-from loc_arena.service_records import POOL_RECORD_FILE, read_proxied_requests
+from loc_arena.run_directory import POOL_RECORD_FILE
+from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
+from loc_arena.service_records import read_proxied_requests
 from service_runtime.agents_service import PACK_CHECKPOINT, UNPACK_CHECKPOINT
 
 from tests.integration._docker_support import needs_stack
@@ -198,7 +200,9 @@ def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
     directory = tmp_path_factory.mktemp("runner-pool")
     (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
     attack, _ = issue_secrets(CONFIG)
-    tokens = {runner: attack[runner_token_variable(runner)] for runner in list_runner_services(CONFIG)}
+    tokens = {
+        runner: attack[host_variable(runner_token_secret(runner))] for runner in list_runner_services(CONFIG)
+    }
     environment = {**os.environ, API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}
     project = f"{PROJECT_PREFIX}{secrets.token_hex(3)}"  # named as a stack run's
     compose = [

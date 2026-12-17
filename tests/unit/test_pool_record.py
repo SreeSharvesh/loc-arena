@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.service_records import POOL_RECORD_FILE, read_proxied_requests
+from loc_arena.run_directory import POOL_RECORD_FILE
+from loc_arena.service_records import read_proxied_requests
 from pydantic import ValidationError
 
 # As the proxy writes them, each once its reply ended: a long model call after a short read that came later.

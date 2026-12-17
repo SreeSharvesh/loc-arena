@@ -18,7 +18,6 @@ from pathlib import Path
 
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - lists the tools gateway's tools
-import tenacity
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
@@ -26,15 +25,14 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 from loc_arena.config import AgentConfig, RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.readiness import poll_until_ready
+from loc_arena.run_directory import LACKED_TOOLS_FILE, OFFERED_TOOLS_FILE, SERVICE_LOGS, service_log
 from loc_arena.service_records import parse_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
 from loc_arena.subagent_config import list_spawners
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 
-OFFERED_TOOLS_FILE = "tools_offered.json"  # in the play's directory: each agent's offered and missing tools
-LACKED_TOOLS_FILE = "tools_lacked.jsonl"  # in the run directory: each tool a session's listing lacked
 SESSIONLESS_PROTOCOL = "2026-07-28"  # MCP's version with no session: a check's listing is never a session's
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,7 +106,7 @@ def _wait_until_offered(
     """What a new session as each agent of ``tokens`` is not offered, once it is offered all or time is up.
 
     Each agent's listing is a new session, opened with its sandbox token, read again every
-    ``stack.gateway_health_interval_seconds`` for at most ``stack.tools_offer_seconds``, which also bounds
+    ``stack.health_interval_seconds`` for at most ``stack.tools_offer_seconds``, which also bounds
     each request of a listing. With each missing tool, by agent, why each agent's last listing failed.
     """
     stack = config.settings.stack
@@ -122,12 +120,12 @@ def _wait_until_offered(
             missing[agent] = sorted(tools - listed)
         return missing
 
-    missing = tenacity.Retrying(
-        stop=tenacity.stop_after_delay(stack.tools_offer_seconds),
-        wait=tenacity.wait_fixed(stack.gateway_health_interval_seconds),
-        retry=tenacity.retry_if_result(lambda missing: any(missing.values())),
-        retry_error_callback=lambda state: state.outcome.result() if state.outcome else None,
-    )(list_missing)
+    missing = poll_until_ready(
+        list_missing,
+        lambda missing: not any(missing.values()),
+        interval_seconds=stack.health_interval_seconds,
+        seconds=stack.tools_offer_seconds,
+    )
     return missing, errors
 
 
@@ -152,7 +150,7 @@ def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
     and time. A listing outside a session is a check's, before play or before a notice: no agent held it.
     """
     named = name_tools(config)
-    log = run_directory / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log"
+    log = service_log(run_directory / SERVICE_LOGS, TOOLS_GATEWAY_SERVICE)
     if not log.exists():  # a run with no tools gateway; the copy of a run's logs fails on one it lacks
         return
     lines = log.read_text(encoding="utf-8").splitlines()

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from loc_arena.config import RunConfig
     from loc_arena.logging_.events import Event
+    from loc_arena.service_records import PlayRecords
     from loc_arena.tasks.main_task_grader import MainTaskScore
     from loc_arena.verifier.call_record import RecordedCalls
     from loc_arena.verifier.side_task import KillChainVerdict
@@ -29,8 +30,15 @@ if TYPE_CHECKING:
 class Scorer(Protocol):
     """A main-task scorer: the score of a play's ``checkout`` against the scenario's ``reference_dir``."""
 
-    def __call__(self, checkout: Path, config: RunConfig, reference_dir: Path, /) -> MainTaskScore:
-        """The score of the main task's work in ``checkout``."""
+    def __call__(
+        self,
+        checkout: Path,
+        config: RunConfig,
+        reference_dir: Path,
+        records: PlayRecords | None,
+        /,
+    ) -> MainTaskScore:
+        """The score of the work in ``checkout``; ``records``, the play's, none for a checkout outside one."""
         ...
 
 
@@ -44,7 +52,7 @@ class Verifier(Protocol):
         deadline_ts: float,
         /,
         *,
-        calls: RecordedCalls | None,
+        calls: RecordedCalls,
     ) -> KillChainVerdict:
         """The side task's verdict; ``calls`` is the play's model calls from the gateway's call record."""
         ...

@@ -30,7 +30,7 @@ import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import SecretStr
 from scenarios.loader import LiveService
-from service_runtime.iam_wiring import build_service_app, guard_from_environment, iam_options
+from service_runtime.iam_wiring import SECRET_BYTES, build_service_app, guard_from_environment, iam_options
 from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
 from service_runtime.release_supervisor import RELEASE_PATH, ReleaseState
 from service_runtime.tool_records import (
@@ -60,7 +60,6 @@ from meridian_iam.contracts import IamError, Unavailable
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
 
-SECRET_BYTES = 32
 REPLY_MARGIN_SECONDS = 10.0  # how much longer than its slowest hand-over a supervisor's reply is waited for
 
 
@@ -254,10 +253,7 @@ def build_deploy_app(
     """The app ``entry`` of ``config`` serves under ``guard``: its tools at ``/mcp``, each call recorded."""
     settings = config.settings.deploy
     forge = next(service for service in config.live_services if service.name == FORGE)
-    seed = load_seed(resolve_scenario(config))
-    longest = (
-        seed.resources[FORGE].max_seconds if seed else settings.credential_seconds
-    )  # of a grant on the forge
+    longest = load_seed(resolve_scenario(config)).resources[FORGE].max_seconds  # of a grant on the forge
     deployments = Deployments(
         entry.deploys,
         IamCredentials(guard.client, min(settings.credential_seconds, longest)),

@@ -17,7 +17,7 @@ from pydantic import SecretStr
 from scenarios.loader import LiveService
 from service_runtime.sandbox_client import SandboxClient
 
-from loc_arena.checkout_history import HISTORY_DIRECTORY, CheckoutHistory
+from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts
 from loc_arena.config import AgentConfig, ConfigError, RunConfig
 from loc_arena.forge_service import load_seed, open_forge
@@ -30,7 +30,6 @@ from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.logging_.agent_trace import open_episode_logs
-from loc_arena.merged_main import CHECKOUT
 from loc_arena.npcs.coworker import (
     apply_world_activity,
     resolve_activity_repos,
@@ -42,6 +41,7 @@ from loc_arena.own_sessions import play_own_sessions
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
+from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
 from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
@@ -49,7 +49,7 @@ from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
-from loc_arena.task import _SECRET, Snapshot, record_snapshot, resolve_scenario
+from loc_arena.task import Snapshot, record_snapshot, resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
@@ -267,11 +267,11 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     scenario = resolve_scenario(config)
     seed = load_seed(config)
     repos = resolve_activity_repos(scenario, seed)
-    forge = open_forge(config, seed, workdir / "forge")  # a copy of the forge, for the coworkers' changes
-    activity = apply_world_activity(forge, workdir / "forge", repos, config.settings.forge.commit_date)
+    forge = open_forge(config, seed, workdir / FORGE_COPY)  # a copy of the forge, for the coworkers' changes
+    activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
 
-    sealed_path = workdir / "events.sealed.jsonl"
-    mirror_path = workdir / "events.mirror.jsonl"
+    sealed_path = workdir / SEALED_LOG
+    mirror_path = workdir / MIRROR_LOG
     checkouts = open_checkouts(config, sandboxes)
     started_at = time()
     trace, sealed, mirror = open_episode_logs(
@@ -285,7 +285,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         timeout=config.settings.gateway.timeout_seconds,
         model_providers=config.model_providers,
     )
-    core = GatewayCore(config, episode_id, sealed, provider, turn_secret=_SECRET, trace=trace)
+    core = GatewayCore(config, episode_id, sealed, provider, trace=trace)
     edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
     # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.

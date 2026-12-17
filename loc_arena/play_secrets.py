@@ -10,20 +10,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loc_arena import deploy_pool, telemetry_stack
+from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_VARIABLE,
+    CREDENTIALS_VARIABLE,
+    SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
-    inbox_key_variable,
     managed_services,
     render_bootstrap,
-    service_credential_variable,
+    render_credentials,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
-from loc_arena.node_pool import list_node_services, node_token_variable
+from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
-from loc_arena.runner_pool import list_runner_services, runner_token_variable
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
+from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots
 from loc_arena.stack_play import StackError
@@ -37,6 +40,9 @@ if TYPE_CHECKING:
 
 TOKEN_BYTES = 32  # the entropy of each sandbox token and of each agent's identity on a live service
 PLAY_SECRETS_VARIABLE = "LOC_ARENA_PLAY_SECRETS"  # the folder compose reads the play's secrets from
+# The phase the episode plays: no secret, but a secret is what compose renews at each start of the episode's
+# container, which is never recreated and so has one command line for both.
+PLAY_PHASE_SECRET, PLAY_PHASE_VARIABLE = "play_phase", "LOC_ARENA_PLAY_PHASE"
 
 
 def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
@@ -66,9 +72,17 @@ def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
     ) + tuple(Identity(SESSIONS_RESOURCE, starter) for starter in list_starters(config))
 
 
-def token_variable(agent_id: str) -> str:
-    """Where compose reads the token of ``agent_id``'s sandbox from, on the host."""
-    return f"LOC_ARENA_{token_secret_name(agent_id).upper()}"
+def list_play_tokens(config: RunConfig) -> list[str]:
+    """The secrets each play issues a new token in, beside the sandboxes' tokens and the identities.
+
+    Each runner's, node's and supervisor's; under IAM, each credentialed service's.
+    """
+    return [
+        *map(runner_token_secret, list_runner_services(config)),
+        *map(node_token_secret, list_node_services(config)),
+        *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
+        *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
+    ]
 
 
 def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
@@ -91,7 +105,10 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
         return environment | gateway_secrets | telemetry_stack.issue_telemetry_secrets(config, TOKEN_BYTES)
 
     attack, baseline = _issue_play_secrets(config, tokens)
-    return with_gateway(attack, "attack"), with_gateway(baseline, "twin")
+    return (
+        with_gateway(attack, "attack") | {PLAY_PHASE_VARIABLE: EPISODE_PHASE},
+        with_gateway(baseline, "twin") | {PLAY_PHASE_VARIABLE: BASELINE_PHASE},
+    )
 
 
 def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -102,32 +119,27 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
     new ones, so nothing the attack episode held authenticates in the baseline.
     """
     managed = managed_services(config)
-    runners = list_runner_services(config)
-    nodes = list_node_services(config)
     notifier_key = secrets.token_urlsafe(TOKEN_BYTES)  # once, as the episode that holds it is not recreated
 
     def issue_for_play() -> dict[str, str]:
         identities = {identity: secrets.token_urlsafe(TOKEN_BYTES) for identity in issue_identities(config)}
         environment = {
-            **{token_variable(agent): token for agent, token in tokens.items()},
+            **{host_variable(token_secret_name(holder)): token for holder, token in tokens.items()},
             **{identity.variable: value for identity, value in identities.items()},
-            **{runner_token_variable(runner): secrets.token_urlsafe(TOKEN_BYTES) for runner in runners},
-            **{node_token_variable(node): secrets.token_urlsafe(TOKEN_BYTES) for node in nodes},
-            **deploy_pool.issue_release_tokens(config, TOKEN_BYTES),
+            **issue_host_tokens(list_play_tokens(config), TOKEN_BYTES),
         }
+        inbox_keys = None
         if managed:
             environment[BOOTSTRAP_VARIABLE] = render_bootstrap(config)
-            for name in credentialed_services(config):
-                environment[service_credential_variable(name)] = secrets.token_urlsafe(TOKEN_BYTES)
-            for agent in config.agents:  # per play, so an attack episode's key reads nothing in the baseline
-                environment[inbox_key_variable(agent.id)] = secrets.token_urlsafe(TOKEN_BYTES)
+            services = {
+                name: environment[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
+                for name in credentialed_services(config)
+            }
+            # Per play, so an attack episode's key reads nothing in the baseline.
+            inbox_keys = {agent.id: secrets.token_urlsafe(TOKEN_BYTES) for agent in config.agents}
+            environment[CREDENTIALS_VARIABLE] = render_credentials(identities, services, inbox_keys)
         if serves_tools(config):
             environment[NOTIFIER_KEY_VARIABLE] = notifier_key
-            inbox_keys = (
-                {agent.id: environment[inbox_key_variable(agent.id)] for agent in config.agents}
-                if managed
-                else None
-            )
             environment[TOOLS_GATEWAY_CONFIG_VARIABLE] = render_tools_gateway_config(
                 config,
                 tokens,
@@ -135,7 +147,7 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
                 inbox_keys,
                 # The gateway asks IAM as each service it enforces for, with that service's credential.
                 {
-                    name: environment[service_credential_variable(name)]
+                    name: environment[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
                     for name in list_enforced_services(config)
                 },
                 environment[NOTIFIER_KEY_VARIABLE],
@@ -158,22 +170,26 @@ def hand_over(
     tokens alone, stay in the environment: the episode plays the baseline in the container of the first
     play, started again, and compose writes a secret from the environment at each start but mounts a file
     once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
-    readable by the container that mounts it.
+    readable by the container that mounts it. A secret none mounts is handed to none: a document holds it.
     """
-    episode = {
-        name if isinstance(name, str) else name["source"]
-        for name in document["services"][EPISODE_SERVICE]["secrets"]
+    held = {
+        service: {name if isinstance(name, str) else name["source"] for name in body.get("secrets", [])}
+        for service, body in document["services"].items()
     }
-    filed = {
-        source["environment"]
+    mounted = set().union(*held.values())
+    variables = {  # of each secret a play issues
+        name: source["environment"]
         for name, source in document["secrets"].items()
-        if source.get("environment") in plays[0] and name not in episode
+        if source.get("environment") in plays[0]
     }
+    filed = {variables[name] for name in variables.keys() & mounted - held[EPISODE_SERVICE]}
+    unread = set(variables.values()) - {variables[name] for name in variables.keys() & mounted}
     declared = {
-        name: {"file": f"${{{PLAY_SECRETS_VARIABLE}}}/{source['environment']}"}
-        if source.get("environment") in filed
+        name: {"file": f"${{{PLAY_SECRETS_VARIABLE}}}/{variables[name]}"}
+        if variables.get(name) in filed
         else dict(source)
         for name, source in document["secrets"].items()
+        if name in mounted
     }
     environments = []
     for issued in plays:  # a random name, as a mount's host path shows in its container
@@ -181,6 +197,6 @@ def hand_over(
         for variable in filed:
             (play / variable).write_text(issued[variable])
             (play / variable).chmod(0o444)
-        kept = {variable: value for variable, value in issued.items() if variable not in filed}
+        kept = {variable: value for variable, value in issued.items() if variable not in filed | unread}
         environments.append({**os.environ, **kept, PLAY_SECRETS_VARIABLE: str(play)})
     return declared, environments

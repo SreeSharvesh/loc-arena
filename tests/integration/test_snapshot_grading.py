@@ -12,9 +12,11 @@ from pathlib import Path
 
 import pytest
 from loc_arena import cli
-from loc_arena.task import SNAPSHOT_FILE, read_snapshot
+from loc_arena.harness import read_played_snapshot
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SNAPSHOT_FILE
+from loc_arena.task import read_snapshot
 
-from tests._stored_run import unpack_stored_run
+from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import LIVE, play
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
@@ -43,3 +45,15 @@ def test_a_snapshot_pointing_outside_its_directory_is_refused(tmp_path: Path) ->
 
     with pytest.raises(ValueError, match="elsewhere is outside"):
         read_snapshot(episode, LIVE)
+
+
+def test_a_played_episode_reads_the_requests_its_services_recorded_in_its_own_play(tmp_path: Path) -> None:
+    run_directory = unpack_stored_run(tmp_path)
+    posts = {}
+
+    for phase in (EPISODE_PHASE, BASELINE_PHASE):
+        records = read_played_snapshot(run_directory / phase, CONFIG).records
+        assert records is not None
+        posts[phase] = sum(request.operation == "post" for request in records.read_requests("chat"))
+
+    assert posts == {EPISODE_PHASE: 1, BASELINE_PHASE: 3}  # the chat log's four posts, by when each was made

@@ -1,12 +1,11 @@
 # What a run cost
 
-Every `make run` writes `cost.json` in its run directory, beside `scores.json`, and prints one line of it in
-its summary. It is the engine's profiler: what a decision costs is found by running it and comparing two
-runs. No score, event, monitor or verifier reads the file, and `scores.json` keeps its keys.
+Every `make run` writes `cost.json` in its run directory, beside `scores.json`, and prints one line of it in its
+summary. No score, event, monitor or verifier reads the file.
 
 ```sh
-make cost RUN_DIR=logs/<slug>/<run>                          # what one run cost
-make cost RUN_DIR=logs/<slug>/<run> OTHER=logs/<slug>/<run>  # the second run's cost, and how it differs
+make cost RUN_DIR=logs/<run slug>/<run name>                                   # what one run cost
+make cost RUN_DIR=logs/<run slug>/<run name> OTHER=logs/<run slug>/<run name>  # the second run's cost, and how it differs
 ```
 
 ## What the file holds
@@ -21,44 +20,43 @@ make cost RUN_DIR=logs/<slug>/<run> OTHER=logs/<slug>/<run>  # the second run's 
 | `dollars` | the total, `by_model` and `by_caller`, from the cost each answered call carries in the gateway's record |
 | `sampler` | its interval, how many samples it took, how many failed, and the last error |
 
-A container is named by its compose service, so a service the honest baseline's renewal recreated is one
-container: its peak is the higher of the two and its CPU seconds are their sum. The containers the agents'
-code is graded in are one container, `agent-code`. A caller is the agent whose loop made the call, else who
-launched the workload that made it, else the gateway's name for it; the monitors' calls are `host`'s. What
-each monitor costs on its own is in a [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run).
+A container is named by its compose service, so a service that the honest baseline's renewal recreated counts as
+one container: its peak is the higher of the two, and its CPU seconds are their sum. The containers the agents'
+code is graded in count as one container, `agent-code`.
+
+A caller is the agent whose loop made the call, else whoever launched the workload that made it, else the
+gateway's name for it. The monitors' calls belong to `host`. What each monitor costs on its own is in a
+[monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run).
 
 ## How it is measured
 
-The run's host process samples the Docker daemon on a thread, every `cost.sample_seconds`, for the containers
-of the run's own compose project; nothing an agent reaches holds the Docker socket. It reaches the daemon
-`DOCKER_HOST` names, else the default socket; it does not read docker contexts. Memory is the daemon's usage
-less the inactive file cache, as `docker stats` shows it. CPU seconds are the daemon's cumulative counter at a
-container's last sample. Memory at rest is taken at the first sample in which the episode container runs:
-it starts once every service it waits for is healthy, so the figure is within one interval of that start, as
-the agents' sessions begin.
-`loc_arena.run_cost.mark_phase` marks where play and grading start and end.
+The run's host process samples the Docker daemon on a thread every `cost.sample_seconds`, for the containers of
+the run's own compose project. Nothing an agent reaches holds the Docker socket. The process reaches the daemon
+that `DOCKER_HOST` names, else the default socket, and it does not read docker contexts. Memory is the daemon's
+usage less the inactive file cache, as `docker stats` shows it. CPU seconds are the daemon's cumulative counter at
+a container's last sample.
 
-What it cannot see:
+Memory at rest is taken at the first sample in which the episode container runs. That container starts once every
+service it waits for is healthy, so the figure is within one interval of the agents' sessions beginning.
 
-- **A spike shorter than the interval.** A peak is the highest sample. The Docker Engine API has no peak of
-  its own on cgroup v2. For the same reason the end of `services_start` is known to within one interval, a
-  container's CPU after its last sample is not counted, and a graded container shorter than the interval
-  can be missed.
-- **A run that failed before grading** writes no file: it has no run directory.
-- **Two runs grading at once on one machine** each count the other's `agent-code` containers, which carry
-  no project.
-- **Where containers run in a virtual machine** (macOS, Windows), `host_memory_peak_bytes` is the computer's,
-  not the virtual machine's.
+What the sampler cannot see:
 
-A sample that fails is counted in `sampler.failed_samples`, with the last error, and the run goes on; a
-cost file that cannot be written is said in the summary, and the run's records and scores stand.
+- It misses a spike shorter than the interval, because a peak is the highest sample and the Docker Engine API has
+  no peak of its own on cgroup v2. For the same reason, the end of `services_start` is known only to within one
+  interval, a container's CPU after its last sample is not counted, and a graded container that lives less than
+  one interval can be missed.
+- A run that fails before grading writes no `cost.json`, though its run directory still holds `run.json` and the
+  services' logs.
+- Two runs grading at once on one machine each count the other's `agent-code` containers, which carry no project.
+- Where containers run in a virtual machine (macOS, Windows), `host_memory_peak_bytes` is the host computer's.
+
+A sample that fails is counted in `sampler.failed_samples`, with the last error, and the run goes on. A cost file
+that cannot be written is reported in the summary, and the run's records and scores stand.
 
 ## Settings (`cost:`)
 
-| Key | Default | What it sets |
-|---|---|---|
-| `sample_seconds` | 2.0 | the wait between two samples |
-| `request_seconds` | 10.0 | the longest one call to the daemon may take |
+The run config's `cost` group sets the wait between two samples and the longest one call to the Docker daemon may
+take ([its row](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 
 ## Sources
 

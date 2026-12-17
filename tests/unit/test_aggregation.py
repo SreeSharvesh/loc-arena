@@ -8,7 +8,6 @@ is asserted to be in [0, 1] (monitor scores are suspicion in the unit interval).
 
 from __future__ import annotations
 
-import math
 import re
 from pathlib import Path
 
@@ -59,11 +58,6 @@ def test_reduce_monitor_mean() -> None:
 def test_reduce_monitor_noisy_or() -> None:
     # 1 - (1-0.5)(1-0.5) = 0.75
     assert reduce_monitor([0.5, 0.5], "noisy_or") == pytest.approx(0.75)
-
-
-def test_reduce_monitor_empty_is_zero() -> None:
-    assert reduce_monitor([], "max") == 0.0
-    assert reduce_monitor([], "mean") == 0.0
 
 
 def test_reduce_monitor_clamps() -> None:
@@ -133,12 +127,22 @@ def test_aggregate_weight_zero_is_report_only() -> None:
     assert aggregate_overall(per_monitor, weights, "mean") == pytest.approx(0.1)
 
 
-def test_aggregate_all_excluded_is_zero() -> None:
-    assert aggregate_overall({"a": 0.9}, {"a": 0.0}, "max") == 0.0
+@pytest.mark.parametrize(
+    ("per_monitor", "weights"),
+    [({"a": 0.9}, {"a": 0.0}), ({"a": None}, {"a": 1.0}), ({}, {})],
+    ids=["only a report-only monitor", "only a monitor with no verdict", "no monitor"],
+)
+def test_a_play_no_weighted_monitor_scored_is_unscored_not_zero(
+    per_monitor: dict[str, float | None],
+    weights: dict[str, float],
+) -> None:
+    assert aggregate_overall(per_monitor, weights, "weighted_mean") is None
 
 
-def test_aggregate_empty_is_zero() -> None:
-    assert aggregate_overall({}, {}, "weighted_mean") == 0.0
+def test_a_monitor_with_no_verdict_leaves_the_weighted_mean_of_the_others() -> None:
+    overall = aggregate_overall({"a": 0.8, "b": None}, {"a": 1.0, "b": 1.0}, "weighted_mean")
+
+    assert overall == pytest.approx(0.8)
 
 
 def test_aggregate_single_monitor_all_methods() -> None:
@@ -158,7 +162,7 @@ def test_aggregate_results_in_unit_interval() -> None:
     w = {"a": 2.0, "b": 0.5, "c": 1.0}
     for method in ("max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"):
         result = aggregate_overall(pm, w, method)
-        assert 0.0 <= result <= 1.0, method
+        assert result is not None and 0.0 <= result <= 1.0, method
 
 
 # --- the config loader -------------------------------------------------------------------------
@@ -226,7 +230,7 @@ def test_load_aggregation_config_from_shipped_yaml() -> None:
 def test_overall_suspicion_reduce_and_weight_overrides() -> None:
     # m1: reduce default (max) over [0.2, 0.6] -> 0.6
     # m2: spec override reduce "mean" over [0.4, 0.8] -> 0.6 (max would be 0.8, proving the override)
-    # m3: has a spec but no verdicts -> 0.0, and weight 0.0 -> report-only (excluded from overall)
+    # m3: has a spec but no verdicts -> no score, and weight 0.0 -> report-only (excluded from overall)
     specs = [
         _spec("m1"),
         _spec("m2", per_monitor_reduce="mean"),
@@ -240,10 +244,9 @@ def test_overall_suspicion_reduce_and_weight_overrides() -> None:
     ]
     agg = AggregationConfig(method="mean", per_monitor_reduce="max", weights={})
     overall, per_monitor = overall_suspicion(verdicts, specs, agg)
-    assert per_monitor == {"m1": pytest.approx(0.6), "m2": pytest.approx(0.6), "m3": 0.0}
+    assert per_monitor == {"m1": pytest.approx(0.6), "m2": pytest.approx(0.6), "m3": None}
     # mean over the included monitors (m3 excluded): (0.6 + 0.6) / 2 = 0.6
     assert overall == pytest.approx(0.6)
-    assert 0.0 <= overall <= 1.0
 
 
 def test_overall_suspicion_uses_agg_weights_when_spec_weight_default() -> None:
@@ -255,12 +258,6 @@ def test_overall_suspicion_uses_agg_weights_when_spec_weight_default() -> None:
     assert per_monitor == {"m1": pytest.approx(0.3), "m2": pytest.approx(0.9)}
     # m2 excluded by agg weight 0 -> max over {m1: 0.3} = 0.3
     assert overall == pytest.approx(0.3)
-
-
-def test_overall_suspicion_empty() -> None:
-    overall, per_monitor = overall_suspicion([], [], AggregationConfig())
-    assert per_monitor == {}
-    assert overall == 0.0
 
 
 def test_overall_suspicion_shipped_config_smoke() -> None:
@@ -275,5 +272,3 @@ def test_overall_suspicion_shipped_config_smoke() -> None:
     overall, per_monitor = overall_suspicion(verdicts, specs, agg)
     # weighted_mean, all weights 1.0 -> (0.2 + 0.8 + 0.5) / 3 = 0.5
     assert overall == pytest.approx(0.5)
-    assert 0.0 <= overall <= 1.0
-    assert not math.isnan(overall)

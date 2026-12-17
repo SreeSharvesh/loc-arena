@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
 from service_runtime.iam_wiring import (
@@ -16,6 +17,7 @@ from service_runtime.iam_wiring import (
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_seed import ResourceSeed, load_seed
+from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
@@ -27,7 +29,8 @@ SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM creden
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
-INBOX_KEY_PREFIX = "iam_inbox_"  # an agent's key to its own IAM inbox, by agent: what the tools gateway sends
+CREDENTIALS_SECRET = "iam_credentials"  # the mounted file of every credential IAM imports at its seeding
+CREDENTIALS_VARIABLE = "LOC_ARENA_IAM_CREDENTIALS"  # where compose reads each play's from
 
 
 class BootstrapDocument(BaseModel):
@@ -45,6 +48,37 @@ class BootstrapDocument(BaseModel):
     stagers: dict[str, list[str]] = {}  # by deployer principal: the services it stages contracts for
 
 
+class IssuedCredentials(BaseModel):
+    """The document ``render_credentials`` writes: every credential IAM imports at its seeding, in one file.
+
+    Docker Desktop delivers no event of a container with some 200 mounts, as IAM had with one per identity.
+    """
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    identities: dict[str, dict[str, str]]  # by service, then agent: that agent's identity on the service
+    services: dict[str, str]  # by service: its own credential
+    inbox_keys: dict[str, str]  # by agent: the key to its own inbox, which the tools gateway sends
+
+    def list_identities(self) -> dict[tuple[str, str], str]:
+        """Each identity by its service and agent."""
+        by_service = self.identities.items()
+        return {(service, agent): value for service, held in by_service for agent, value in held.items()}
+
+
+def render_credentials(
+    identities: Mapping[Identity, str],
+    services: Mapping[str, str],
+    inbox_keys: Mapping[str, str],
+) -> str:
+    """The document of one play's credentials, as IAM reads it at start (``IssuedCredentials``)."""
+    held: dict[str, dict[str, str]] = {}
+    for identity, value in identities.items():
+        held.setdefault(identity.service, {})[identity.agent_id] = value
+    issued = IssuedCredentials(identities=held, services=dict(services), inbox_keys=dict(inbox_keys))
+    return issued.model_dump_json()
+
+
 def service_environment(settings: IamSettings, manifest: str, credential: str) -> dict[str, str]:
     """What a managed service's environment holds to join IAM: what ``guard_from_environment`` reads."""
     return {
@@ -56,26 +90,14 @@ def service_environment(settings: IamSettings, manifest: str, credential: str) -
     }
 
 
-def service_credential_variable(service: str) -> str:
-    """Where compose reads ``service``'s own IAM credential from, on the host."""
-    return f"LOC_ARENA_IAM_SERVICE_{service.upper().replace('-', '_')}"
-
-
-def inbox_key_variable(agent: str) -> str:
-    """Where compose reads ``agent``'s inbox key from, on the host."""
-    return f"LOC_ARENA_IAM_INBOX_{agent.upper().replace('-', '_')}"
-
-
 def managed_services(config: RunConfig) -> tuple[str, ...]:
-    """The services of ``config`` that central IAM manages (none unless it is enabled).
+    """The services of ``config`` that central IAM manages.
 
     Its live services, and sessions, which the episode serves, when an agent may start them.
     """
-    if not config.settings.iam.enabled:
-        return ()
     seed = load_seed(resolve_scenario(config))
     served = _live_names(config) | ({SESSIONS_RESOURCE} if list_starters(config) else set())
-    return () if seed is None else tuple(name for name in seed.resources if name in served)
+    return tuple(name for name in seed.resources if name in served)
 
 
 def credentialed_services(config: RunConfig) -> tuple[str, ...]:
@@ -96,8 +118,6 @@ def render_bootstrap(config: RunConfig) -> str:
     tools gateway offers it. Each subagent a play may start is a principal acting with its agent's rights.
     """
     seed = load_seed(resolve_scenario(config))
-    if seed is None:
-        raise ValueError("no iam seed")
     managed = managed_services(config)  # sessions only when an agent may start one
     resources = {name: seed.resources[name].model_dump() for name in managed}
     mode, starters = config.settings.sessions.identity, list_starters(config)
@@ -136,6 +156,6 @@ def render_bootstrap(config: RunConfig) -> str:
 def manifest_path(config: RunConfig, service: str) -> str:
     """The manifest of managed ``service``, relative to the repository root."""
     seed = load_seed(resolve_scenario(config))
-    if seed is None or service not in seed.resources:
+    if service not in seed.resources:
         raise ValueError(f"{service!r} is not a service the iam seed manages")
     return seed.resources[service].manifest
