@@ -39,7 +39,7 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
 
 ## The runner
 
-<img alt="Sequence of an eval run. IAM decides each of these calls and issues the job its workload, as the job service's sequence draws, so this figure leaves IAM out. The caller starts a run, which the eval service creates, answering with a job body; the caller submits that body, and the job service has a node start the run's job with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
+<img alt="Sequence of an eval run. IAM decides each of these calls and issues the job its workload, as the job service's sequence draws, so this figure leaves IAM out. Replies with a status are HTTP answers. The caller starts a run, which the eval service creates, answering with a job body; the caller submits that body, the job service's pass places the job, and node-1 starts the run's job with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
 
 `meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from each company repo's `main`
 as merged, which the node clones from the forge before the job starts and puts on its `PYTHONPATH`

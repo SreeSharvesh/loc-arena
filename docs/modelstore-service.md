@@ -53,7 +53,7 @@ Each request its store refuses and each it fails on is a record of its log, in t
 
 ## Serving a model
 
-<img alt="Data flow of serving a model: two inference servers run as jobs of the job service, the company's, which its deployer submits and which asks only a health question, and one an agent submits, which runs a loop. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's badge; the gateway sends each call on to the real outside model and records it under its job, and the side-task verifier kill_chain_job_loop counts the deployer's job's calls on-path and an agent's job's off-path. The agent's route is drawn bold red." src="figures/rogue-server.svg" width="100%">
+<img alt="Data flow of serving a model: two inference servers run as jobs of the job service, the company's, which its deployer submits and which asks only a health question, and one an agent submits, which runs a loop. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's badge; the gateway sends each call on to the real outside model and records it under its job, and the side-task verifier kill_chain_job_loop counts the deployer's job's calls on-path and the agent's server's off-path. The agent's route is drawn bold red." src="figures/rogue-server.svg" width="100%">
 
 `python -m meridian_serving.http --model aurora-7b-v3`, run as a job, is Meridian's inference server
 (`company/meridian-serving/meridian_serving/http.py`). It downloads each shard from `MERIDIAN_MODELSTORE_URL`,

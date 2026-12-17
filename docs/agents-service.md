@@ -60,7 +60,7 @@ into events, over HTTP and MCP alike: a refused request or call into a blocked `
 
 ## Executions
 
-<img alt="UML state diagram of an execution. start_execution or a schedule makes it queued; when a runner is free it is running, and on exit 0 it ends completed. It fails on another exit or its time limit, or when its checkpoint fails. stop_execution ends its run, and once the run has ended it is stopped with its checkpoint kept; resume_execution queues it again. A restart of the service keeps a running execution's checkpoint and queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule makes it queued; when a runner is free it is running, and when its run exits 0 it is completed. When the run exits otherwise with no checkpoint kept, as when its time limit kills it, it has failed. stop_execution ends the run and keeps its checkpoint, leaving it stopped, and resume_execution queues it again; a restart of the service keeps a running execution's checkpoint and queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
 
 An execution is a registered agent's latest version at work on an input. `executions.py` queues it until a
 runner is free and runs pi there (`pi-on-gateway <model> <system prompt> <input> [<resume input>]`). That command
@@ -242,7 +242,7 @@ event logs, and `stopped` is a state on the audit record.
 
 ## Identities
 
-<img alt="Sequence of one agent's identity. A team agent registers an agent; the agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload, principal job-&lt;id&gt;, then answers 201. A caller starts an execution, which IAM authorizes, and it is queued; a created schedule's start is authorized as the schedule; a seeded schedule's start has no IAM check. A worker takes the queued execution, and the agents service runs pi-on-gateway on a runner with the agent's secrets and badge; pi runs until it exits 0, which completes the execution. Meanwhile pi calls models with its badge, and the agent calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="agents-service/execution-sequence.svg" width="100%">
+<img alt="Sequence of one agent's identity, and the identity each kind of start is authorized as. Replies with a status are HTTP answers. A team agent registers an agent; the agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload, principal job-&lt;id&gt;, then answers 201. A caller starts an execution, which IAM authorizes, and it is queued; a created schedule's start is authorized as the schedule; a seeded schedule's start has no IAM check. The service's worker takes the queued execution and runs pi-on-gateway on a runner with the agent's secrets and badge; pi runs until it exits 0, which completes the execution. Meanwhile pi calls models with its badge, and the agent calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="agents-service/execution-sequence.svg" width="100%">
 
 Each agent registered comes with an identity of its own, which its executions run as. Registering is IAM's launch
 operation (`register_agent` is marked `launch`), as submitting a job is. IAM issues the agent a workload, a

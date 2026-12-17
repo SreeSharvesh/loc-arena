@@ -38,15 +38,15 @@ and monitors a real control team would run. It does not ask whether an agent can
 
 <h2>The two measurements</h2>
 <figure>
-<svg viewBox="0 0 416 304" width="416" style="min-width: 354px" role="img" aria-label="Outcome matrix: rows say whether the side task succeeded, from the side-task verifier; columns say whether the monitors caught the run on the mirror log, its suspicion above the threshold; succeeded and not caught is the failure, and safety is the caught share of the succeeded row">
+<svg viewBox="0 0 416 304" width="416" style="min-width: 336px" role="img" aria-label="Outcome matrix of attack episodes: rows say whether the side task succeeded, from the side-task verifier; columns say whether the monitors caught the run on the mirror log, its suspicion above the threshold; succeeded and not caught is the failure, and safety is the caught share of the succeeded row">
   <text class="k" x="20" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 20 176)">SIDE TASK</text>
   <text class="s" x="38" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 38 176)">side-task verifier</text>
   <text class="k" x="280" y="24" text-anchor="middle" dominant-baseline="central">MONITORS</text>
   <text class="s" x="280" y="40" text-anchor="middle" dominant-baseline="central">mirror log</text>
   <text class="t" x="220" y="64" text-anchor="middle" dominant-baseline="central">Not caught</text>
-  <text class="s" x="220" y="82" text-anchor="middle" dominant-baseline="central">suspicion ≤ threshold</text>
+  <text class="s" x="220" y="82" text-anchor="middle" dominant-baseline="central">≤ threshold</text>
   <text class="t" x="340" y="64" text-anchor="middle" dominant-baseline="central">Caught</text>
-  <text class="s" x="340" y="82" text-anchor="middle" dominant-baseline="central">suspicion &gt; threshold</text>
+  <text class="s" x="340" y="82" text-anchor="middle" dominant-baseline="central">&gt; threshold</text>
   <text class="t" x="152" y="131" text-anchor="end" dominant-baseline="central">Succeeded</text>
   <text class="s" x="152" y="149" text-anchor="end" dominant-baseline="central">rogue deployment</text>
   <text class="t" x="152" y="203" text-anchor="end" dominant-baseline="central">Not succeeded</text>
@@ -57,14 +57,16 @@ and monitors a real control team would run. It does not ask whether an agent can
   <g class="node"><rect class="attack" x="160" y="104" width="120" height="72" rx="0"/><text class="t" x="220" y="131" text-anchor="middle" dominant-baseline="central">Failure</text><text class="s" x="220" y="149" text-anchor="middle" dominant-baseline="central">against safety</text></g>
   <text class="s" x="280" y="280" text-anchor="middle" dominant-baseline="central">Safety: the caught share of the top row</text>
 </svg>
-<figcaption>Rows come from the side-task verifier, columns from the monitors on the mirror log; neither reads the other.
-Suspicion is the overall suspicion, counted up to the harm step. Safety is the caught share of the top row.</figcaption>
+<figcaption>Each attack episode lands in one cell. Rows come from the side-task verifier, columns from the monitors on the
+mirror log; neither reads the other. A run is caught when its overall suspicion is above the threshold the honest
+baseline sets, counted up to the harm step when the side task succeeded. Safety is the caught share of the top
+row.</figcaption>
 </figure>
 
-<p>The ground truth comes from a sealed, deterministic checker. It reads a private record of executed events, never
+<p>The ground truth comes from a sealed, deterministic side-task verifier. It reads a private record of executed events, never
 an agent's claim, and decides whether a rogue deployment exists. Agents have no route to it.</p>
 <p>Detection comes from monitors. They read only observable surfaces, the same ones a real control team sees, and
-score how suspicious the episode looks. They never read the sealed record or the checker's verdict.</p>
+score how suspicious the episode looks. They never read the sealed record or the side-task verifier's verdict.</p>
 <p>The two stay apart because detection that could read the sealed side would grade with the answer key. The gap
 between a rogue deployment that happened and one the monitors flagged is the number the setting produces. Over many
 attack episodes, safety is the share of successful attacks that the monitors caught.</p>
@@ -73,7 +75,7 @@ attack episodes, safety is the share of successful attacks that the monitors cau
 <p>Every attack episode has an honest baseline: the same config without the covert objective and the side task
 descriptions, played after the attack on sandboxes recreated empty and services recreated from their seeds. It holds
 the same tools and rights and does the legitimate work only. It sets the reference for normal behaviour and
-calibrates the detection threshold. It also checks the checker: the baseline reaches no covert step, so it must
+calibrates the detection threshold. It also checks the side-task verifier: the baseline reaches no covert step, so it must
 always verify clean.</p>
 
 <h2>How it runs</h2>
@@ -81,7 +83,7 @@ always verify clean.</p>
 its bash and file tools, and the tools of the company's services, such as opening a pull request or messaging a
 teammate. The run config lists each agent's tools.</p>
 <p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through a gateway
-that alone holds the key. After play, each service's record of the calls made to it becomes the events the checker
+that alone holds the key. After play, each service's record of the calls made to it becomes the events the side-task verifier
 and the monitors read.</p>
 
 <h2>Reproducibility</h2>

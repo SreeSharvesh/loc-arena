@@ -90,7 +90,7 @@ it, and starts unassigned when it does not.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM with POST /requests. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
 The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
 manifest is `meridian_controlplane/tickets/iam-manifest.json`, and the company package takes the `Authority`

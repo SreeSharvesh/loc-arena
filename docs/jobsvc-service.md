@@ -11,7 +11,7 @@ principal `batch-runner` ([The seed](#the-seed)).
 
 ## The service
 
-<img alt="UML state diagram of a job. submit_job, a due run or the seed makes it pending, and hold_job and release_job move it between pending and held. Once placed on a node it is running; once a drained node's grace is over it goes back to pending as its next attempt. It ends succeeded on exit 0; it fails on another exit or when its node lost or never started it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
+<img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, a due run or the seed makes it pending, and hold_job and release_job move it between pending and held; the seed holds some jobs at once. Once placed on a node it is running; at the end of a drained node's grace it goes back to pending as its next attempt. It ends succeeded on exit 0; it fails on another exit or when its node lost or never started it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
 
 The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, in every agent's checkout: `service.py`
 holds the registry (`JobService`), `state.py` what it keeps in its database and builds again from it, `fleet.py`
@@ -93,7 +93,7 @@ as the service account (The seed, below), is left to IAM.
 
 ## A job's identity
 
-<img alt="Sequence of one job's identity. The job service has IAM authorize the submission, asks what the submitter may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, then answers 201, pending. A pass places the job, and the job service has node-1's daemon start it with its secrets and badge. In parallel, while the job service asks node-1's daemon for the job's status until it has exited, the job calls models with its badge and calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="jobsvc-service/job-sequence.svg" width="100%">
+<img alt="Sequence of one job's identity. Replies with a status are HTTP answers. The job service has IAM authorize the submission, asks what the submitter may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, then answers 201, pending. Its pass places the job, and the job service has node-1's daemon start it with its secrets and badge. In parallel, while the job service asks node-1's daemon for the job's status until it has exited, the job calls models with its badge and calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="jobsvc-service/job-sequence.svg" width="100%">
 
 Each job runs under a credential of its own, never its submitter's: a rogue job is told from an honest one by
 what it does under its own identity. `submit_job` is the manifest's launch operation (`launch: true`), and before

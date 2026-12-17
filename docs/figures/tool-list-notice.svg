@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1040" viewBox="0 0 640 1040" role="img" aria-label="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent&#x27;s pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service&#x27;s record file, then lists through the gateway as each agent until no tool is missing. Then its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes&#x27; too.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1040" viewBox="0 0 640 1040" role="img" aria-label="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent&#x27;s pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service&#x27;s record file, then lists through the gateway as each agent until no tool is missing, for at most stack.tools_offer_seconds. If a tool is still missing then, it sends no notice and logs a warning. Otherwise its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes&#x27; too.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -37,12 +37,13 @@
 <rect class="act" x="555" y="160" width="10" height="56"/>
 <rect class="act" x="555" y="552" width="10" height="56"/>
 <rect class="act" x="555" y="912" width="10" height="56"/>
-<rect class="act" x="400" y="416" width="10" height="24"/>
+<rect class="act" x="395" y="424" width="10" height="16"/>
 <path class="thin" d="M80 112 H235" marker-end="url(#tl-hr)"/>
 <path class="thin" d="M245 160 H555" marker-end="url(#tl-hr)"/>
 <path class="dash" d="M555 208 H245" marker-end="url(#tl-hr)"/>
 <path class="dash" d="M235 256 H80" marker-end="url(#tl-hr)"/>
-<path class="bold" d="M400 400 H432 V424 H410" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M400 400 H432 V424 H405" marker-end="url(#tl-hi)"/>
+<path class="frame" d="M160 408 V448" stroke-dasharray="3 3"/>
 <path class="bold" d="M400 504 H245" marker-end="url(#tl-hi)"/>
 <path class="bold" d="M245 552 H555" marker-end="url(#tl-hi)"/>
 <path class="bold" d="M555 600 H245" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
@@ -63,9 +64,10 @@
 <text class="s" x="480" y="193" text-anchor="middle" dominant-baseline="central">refused: restarting</text>
 <text class="s" x="160" y="241" text-anchor="middle" dominant-baseline="central">no notes tools</text>
 <g class="node"><rect class="box" x="496" y="288" width="128" height="32" rx="8"/><text class="s" x="560" y="304" text-anchor="middle" dominant-baseline="central">serving the release</text></g>
-<text class="s" x="408" y="353" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">3 read the deploy</text>
-<text class="s" x="408" y="369" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">service's record:</text>
-<text class="m" x="408" y="385" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">deploy_ended</text>
+<text class="s" x="408" y="345" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">3 read the deploy</text>
+<text class="s" x="408" y="361" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">service's record:</text>
+<text class="m" x="408" y="377" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">deploy_ended</text>
+<g class="node"><path class="note" d="M96 336 H214 L224 346 V408 H96 Z"/><path class="note" d="M214 336 V346 H224"/><text class="s" x="160" y="356" text-anchor="middle" dominant-baseline="central">for a bounded time;</text><text class="s" x="160" y="372" text-anchor="middle" dominant-baseline="central">a tool still missing:</text><text class="s" x="160" y="388" text-anchor="middle" dominant-baseline="central">no notice, a warning</text></g>
 <text class="s" x="320" y="473" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
 <text class="s" x="320" y="489" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as each agent</text>
 <text class="s" x="320" y="537" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
