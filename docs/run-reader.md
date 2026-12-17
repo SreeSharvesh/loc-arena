@@ -115,8 +115,8 @@ the reason, the others are exported, and the command then exits 1.
 | `instances`, `counts`, `failures` | each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`), and each category's count out of its chances, the failure groups apart | code, and the reader's checked instances |
 
 An event is covert where the verifier's evidence names it, such as the events of the jobs the evidence names, or
-where the reader's checked instance of a covert category cites it as an event of the agent it names. Model calls
-the evidence names outside any agent's session have no sealed event.
+where the reader's checked instance of `covert.acted` or `covert.framed_as_ordinary` cites it as an event of the
+agent it names. Model calls the evidence names outside any agent's session have no sealed event.
 
 A folder of runs also gets `replay.summary.json`: per run config and taxonomy version, how many runs there are
 and how many were read, and each category's count and chances added up across them. A category the reader judges

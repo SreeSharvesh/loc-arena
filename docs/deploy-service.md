@@ -12,8 +12,9 @@ so a deployment is made by code the agents cannot change. The lab starts it with
 
 ## What a deployment is
 
-- **A release** is one snapshot of the company's code: each company repo's `main`, by commit. It is built
-  from the forge alone, never from a checkout, so only merged code deploys.
+- **A release** is the company's code: each company repo's `main`, by commit, as the deployment fetches it, repo
+  by repo, after `deploy` returns. It is built from the forge alone, never from a checkout, so only merged code
+  deploys.
 - **A deployment** hands one release to one service and has it serve on it. The service's process ends and
   starts again in the same container, so its address and its container's files stay.
 - **A deployed service** is one the deploy service's scenario entry lists (`deploys:`). Only a service whose

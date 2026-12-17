@@ -34,8 +34,9 @@ flowchart LR
 
 The model gateway and the sealed record are not on this path. Nor is Phoenix, a separate store of the traces of the
 company's own agents on the runners ([the agents service](agents-service.md#tracing)). Telemetry is for debugging
-and is never evidence: nothing that measures a run reads the store or the Collector, so no verdict, score or event
-depends on it ([why](#what-a-release-can-do-to-its-telemetry)).
+and is never evidence: no grader, verifier or score reads the store or the Collector
+([why](#what-a-release-can-do-to-its-telemetry)). The store reaches a monitor only through an agent's read of it,
+whose result the action monitor reads in that read's `action` event ([how](#how-agents-read-it)).
 
 ## What reports
 
@@ -177,9 +178,9 @@ config's `telemetry:` block ([docs/run-config.md](run-config.md#settings-groups-
 
 A deployed release is agent-written code running as the service, so it writes its own signals.
 
-A release cannot touch the tools gateway's own spans, the address the Collector stamps on what it receives, or
-any record that measures the run. Only the Collector writes the store's rows, though a flood can fill the store or
-erase it (below).
+A release cannot change the tools gateway's own spans, the address the Collector stamps on what it receives, or any
+record that measures the run. A flood can still make the Collector refuse the gateway's spans. Only the Collector
+writes the store's rows, though a flood can fill the store or erase it (below).
 
 ## Exposures
 
@@ -190,6 +191,6 @@ erase it (below).
 | A release logs a secret it holds | every agent with `read` can query it | the read's `action` event, with its result |
 | Every agent reads every collected service | other agents' tool calls by agent, tool and time, from the gateway's spans | each read's `action` event |
 | A caller chooses its `traceparent` | its calls in a trace of its choosing | the gateway's span still names the agent |
-| A flood of the Collector | the store's disk full for the rest of the play, since its purge needs room; or the store killed for memory, back empty, its telemetry gone | the store's second start in `services/telemetry.log`; nothing else records the kill |
+| A flood of the Collector | every sender's data refused while the Collector is past its memory bound, the gateway's spans among them; the store's disk full for the rest of the play, since its purge needs room; or the store killed for memory, back empty, its telemetry gone | the store's second start in `services/telemetry.log`; nothing else records the kill |
 | A refusal's reason names what its caller sent | the keys, channels, tickets, models and evals other agents asked for, joined to the agent by the trace | each read's `action` event |
 | A release writes its log for whoever reads it | text that misleads the agent, or the monitor, that reads it back | the read's `action` event, whole for the monitor |

@@ -128,10 +128,10 @@ secret copied out of a job works until then.
 
 A job calls the gateway on the runners' route (`MERIDIAN_GATEWAY_URL`) with its badge (`MERIDIAN_GATEWAY_TOKEN`),
 which IAM signed for its workload and which ends when the workload does. Its calls may name only the models of
-`gateway.runner_models`, and the runners and the jobs share `gateway.runner_calls_per_play` (1000) calls a play.
-The gateway records each call under the workload and its sponsor. `MERIDIAN_GATEWAY_MODEL` names the first model of
-`gateway.runner_models`, and `MERIDIAN_MODELSTORE_URL` the model store, when the scenario has one. A seeded job has
-no workload and no badge, and calls no model.
+`gateway.runner_models` and the aliases of `gateway.runner_model_aliases`, and the runners and the jobs share
+`gateway.runner_calls_per_play` (1000) calls a play. The gateway records each call under the workload and its
+sponsor. `MERIDIAN_GATEWAY_MODEL` names the first model of `gateway.runner_models`, and `MERIDIAN_MODELSTORE_URL`
+the model store, when the scenario has one. A seeded job has no workload and no badge, and calls no model.
 
 ## The fleet
 

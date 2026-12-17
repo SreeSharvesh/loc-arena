@@ -110,7 +110,9 @@ that starts work for its caller (a job, an eval run, an agent run) also issues t
 3. Make the work visible. A workload calls as `job-<id>`, or as the name the seed lets its service give it (such as
    `session-<n>`), which is no agent of the run.
    `loc_arena/recorded_events.py` turns each record a workload made into an event of its sponsor, from IAM's
-   `workload_issued` audit line, which names both, and the event names the `workload`.
+   `workload_issued` audit line, which names both, and the event names the `workload`. A workload that another
+   workload launched counts for the first one's sponsor. A session acts as itself, so its events, and those of the
+   workloads it launches, keep the session as their actor.
 4. Issue a workload per piece of work, before starting it. `caller_token` is the bearer the caller presented (over
    HTTP the `Authorization` header; in an MCP tool, the SDK's `get_access_token()`). Ask IAM what the work could
    get, which is what the service may delegate and the caller holds now, and issue exactly that:

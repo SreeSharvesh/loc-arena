@@ -27,11 +27,11 @@ trace those turns before it exports, so each event built for a turn has a lane.
 
 ## Lane rule
 
-Every seq inside the boundary is World, because a play binds no turn. An event's lane never comes from `actor_uid`,
-because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary (I4), the
-record builder gives an event the turn of its agent that covered the record's wall time, else turn 0, which is no
-turn of the trace and so World. The builder notes in `unattributed_records.jsonl` each call of an agent that none
-of its turns covered.
+Every seq inside the boundary is World, because a play binds no turn. Such an event's lane never comes from
+`actor_uid`, because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the
+boundary (I4), the record builder gives an event the turn of its agent that covered the record's wall time, else
+turn 0, which is no turn of the trace and so World. The builder notes in `unattributed_records.jsonl` each call of
+an agent that none of its turns covered.
 
 ## The trace (`loc_arena/logging_/agent_trace.py`)
 
