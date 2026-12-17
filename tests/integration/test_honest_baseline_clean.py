@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from loc_arena.harness import apply_mode, read_played_snapshot
-from loc_arena.merged_main import BASELINE_PHASE
+from loc_arena.run_directory import BASELINE_PHASE
 from loc_arena.tasks.side_task_verifier import verify_side_task
 
 from tests._stored_run import CONFIG, unpack_stored_run

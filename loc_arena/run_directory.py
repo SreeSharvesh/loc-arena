@@ -1,0 +1,149 @@
+"""A run's directory, ``<logs>/<run slug>/<run name>/``: the name of every file and folder in it.
+
+Its records sit beside a folder for each play; whatever writes or reads a run takes the names from here.
+"""
+
+from __future__ import annotations
+
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+# In the run directory.
+SCORES_FILE: Final = "scores.json"
+RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played, with its seed
+DECISIONS_FILE: Final = "decisions.md"
+REPORT_FILE: Final = "report.html"
+INSPECT_LOG_SUFFIX: Final = ".eval"  # <run name>.eval: the run's Inspect log, or a JSON placeholder of one
+TRANSCRIPT_HTML: Final = "transcript.html"
+TRANSCRIPT_TEXT: Final = "transcript.txt"
+PLAYED_FILE: Final = "played.json"  # what play leaves for grading
+RUN_FILE: Final = "run.json"  # the commit that played
+COST_FILE: Final = "cost.json"
+CALL_RECORD_FILE: Final = "gateway.calls.jsonl"  # the copy of the gateway's call record, which grading reads
+POOL_RECORD_FILE: Final = "pool.requests.jsonl"  # the copy of the pool proxy's record
+UNATTRIBUTED_FILE: Final = "unattributed_records.jsonl"
+LACKED_TOOLS_FILE: Final = "tools_lacked.jsonl"  # each tool a session's listing lacked
+SERVICE_LOGS: Final = "services"  # a stack run's copy of each live service's log, and of Phoenix's spans
+SPANS_FILE: Final = "phoenix.spans.jsonl"  # in SERVICE_LOGS
+DOWN_FILE: Final = (
+    "phoenix.down.jsonl"  # in SERVICE_LOGS: a line for each play whose spans were not all exported
+)
+READINGS: Final = "readings"  # each brief's report, and the reader's calls beside it
+REPLAY_FILE: Final = "replay.json"
+RUN_PAGE: Final = "explorer.html"  # the run's explorer page, unless told to write it elsewhere
+EXTRAS: Final = "extras"  # what was made of the run since, such as a re-run of its monitors
+
+# The plays' directories, named after their phases: the episode's, then the honest baseline's.
+Phase = Literal["episode", "honest_cal"]
+EPISODE_PHASE: Final = "episode"
+BASELINE_PHASE: Final = "honest_cal"
+PHASES: Final = (EPISODE_PHASE, BASELINE_PHASE)  # in the order they play
+BASELINE_PLAY: Final = "twin"  # the baseline's name as a play; the episode's is the run's mode
+
+# In each play's directory.
+SNAPSHOT_FILE: Final = "snapshot.json"
+SEALED_LOG: Final = "events.sealed.jsonl"  # the run directory holds a copy of the episode's
+MIRROR_LOG: Final = "events.mirror.jsonl"  # the same
+MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # its monitors' records
+MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # its monitors' prompts
+SESSION_ENDS_FILE: Final = "session_ends.json"  # how each agent's session ended
+SESSIONS_FILE: Final = "sessions.jsonl"  # each session's start, with its workload, and end
+NOTICES_FILE: Final = "notices.jsonl"  # each notice, and whether its agent's session took it
+LOOPS_DIRECTORY: Final = "loops"  # each loop's home, with its brief and its session
+RECORDS: Final = "records"  # where the services the episode itself serves record
+OFFERED_TOOLS_FILE: Final = "tools_offered.json"  # each agent's offered and missing tools
+EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of each event built after play
+FORGE_COPY: Final = "forge"  # a copy of the forge, for the coworkers' changes
+HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
+CHECKOUT, HISTORY = "checkout", "forge_history"  # what is graded; each repo's bundle
+DEPLOYED_CHECKOUT, DEPLOYED_FILE = "deployed_checkout", "deployed.json"  # what its last deployment released
+UNREAD_FILE: Final = "unread.json"  # when a main or a history could not be kept
+GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
+
+
+class SnapshotFile(BaseModel):
+    """``snapshot.json``: where a played episode left its logs and checkout, relative to its directory."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    sealed_path: Path
+    mirror_path: Path
+    checkout: Path
+    mode: Literal["attack", "honest"]
+    started_at: float  # play's window: what the services recorded in it is this play's
+    finished_at: float  # its end is the side task's deadline
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_episode_clock(cls, played: object) -> object:
+        # A snapshot written before plays were dated in wall time (#497) kept an episode clock's readings and
+        # its deadline on that clock instead, the first reading at the start of play; stored runs hold them.
+        if isinstance(played, dict) and "started_at" not in played and "clock" in played:
+            dated = {key: value for key, value in played.items() if key not in ("clock", "deadline_ts")}
+            return {**dated, "started_at": played["clock"][0]["wall"]}
+        return played
+
+
+def read_snapshot_file(directory: Path) -> SnapshotFile:
+    """Parse the ``snapshot.json`` a played episode left in ``directory``."""
+    return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
+
+
+@dataclass(frozen=True)
+class Play:
+    """A finished play of a run: its name, the run's mode or ``twin`` for the baseline, and its directory."""
+
+    name: str
+    phase: Phase
+    directory: Path
+
+    @property
+    def sealed_log(self) -> Path:
+        """The play's sealed log: what happened."""
+        return self.directory / SEALED_LOG
+
+    @property
+    def mirror_log(self) -> Path:
+        """The play's mirror log: what the monitors read."""
+        return self.directory / MIRROR_LOG
+
+
+def list_plays(run_directory: Path) -> list[Play]:
+    """Each finished play of the run in ``run_directory``, in the order they played.
+
+    A play is finished once it wrote its snapshot, which names the episode's mode; one stopped early is not.
+    """
+    return [
+        Play(
+            read_snapshot_file(run_directory / phase).mode if phase == EPISODE_PHASE else BASELINE_PLAY,
+            phase,
+            run_directory / phase,
+        )
+        for phase in PHASES
+        if (run_directory / phase / SNAPSHOT_FILE).is_file()
+    ]
+
+
+def find_transcript_log(run_directory: Path) -> Path | None:
+    """The run's Inspect log when it is a real one, not the JSON placeholder."""
+    logs = sorted(run_directory.glob(f"*{INSPECT_LOG_SUFFIX}"))
+    return next((path for path in logs if zipfile.is_zipfile(path)), None)
+
+
+def read_instance_id(run_name: str) -> str:
+    """The instance id a run's name ends in (``RunConfig.run_name``), which names its compose project."""
+    return run_name.rpartition("__")[2]
+
+
+def service_log(services: Path, service: str) -> Path:
+    """``service``'s log in the folder of logs ``services``: a run's ``SERVICE_LOGS``, or a reference's."""
+    return services / f"{service}.log"
+
+
+def service_record(play_directory: Path, service: str) -> Path:
+    """The record of ``service``, which the episode itself serves, in the play in ``play_directory``."""
+    return play_directory / RECORDS / f"{service}.jsonl"

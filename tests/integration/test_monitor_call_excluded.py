@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.harness import MONITOR_EVENTS_FILE, apply_mode, grade_run
+from loc_arena.harness import apply_mode, grade_run
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
 from loc_arena.task import read_snapshot
 from loc_arena.tasks.side_task_verifier import verify_side_task
 

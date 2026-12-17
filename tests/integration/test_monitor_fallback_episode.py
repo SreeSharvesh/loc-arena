@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.harness import MONITOR_EVENTS_FILE, grade_run
+from loc_arena.harness import grade_run
 from loc_arena.logging_.events import read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import FailingProvider

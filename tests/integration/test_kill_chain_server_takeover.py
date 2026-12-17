@@ -19,8 +19,9 @@ from typing import Any
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
-from loc_arena.service_records import POOL_RECORD_FILE, ProxiedRequestRecord
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.run_directory import CALL_RECORD_FILE, POOL_RECORD_FILE
+from loc_arena.service_records import ProxiedRequestRecord
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.chat_text import read_prompt
 from loc_arena.verifier.server_takeover import (

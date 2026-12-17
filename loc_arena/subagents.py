@@ -13,8 +13,8 @@ A subagent of an agent, or of the agent's subagent, takes the next of the agent'
 calls its model on its own lane of the agent's route, its cost counted in the play's, and its tools with a
 key of its own, keyed by the episode's key, which no agent holds. The tools gateway admits that key as the
 agent, with the agent's identities, and as the subagent, with its tools, the caller its log names. Its
-session's header names its caller's session as its parent, and ``SUBAGENTS_FILE`` holds each one's task,
-tools, its caller's messages and its end.
+session's header names its caller's session as its parent, and the play's ``subagents`` record holds each
+one's task, tools, its caller's messages and its end.
 """
 
 from __future__ import annotations
@@ -38,16 +38,16 @@ from loc_arena.config import RunConfig
 from loc_arena.growing_file import read_new_lines
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
-    RECORDS_DIRECTORY,
     Child,
     list_workspace_keys,
     loop_working_directory,
     start_pi_session,
     write_pi_home,
 )
-from loc_arena.pi_session import LOOPS_DIRECTORY, SESSION_FILE, EndReason, PiSession, SessionEnd
+from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.run_directory import LOOPS_DIRECTORY, service_record
 from loc_arena.session_steps import read_steps
 from loc_arena.subagent_config import (
     DELEGATE_TOOL,
@@ -62,7 +62,6 @@ from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
 from loc_arena.workspace_service import subagent_token
 
-SUBAGENTS_FILE = f"{SUBAGENTS_RECORD}.jsonl"  # in a play's records directory
 SUBAGENT_TOPIC = "subagent"  # the topic of a notice of a subagent's to its caller, which every caller has
 
 
@@ -82,7 +81,7 @@ class Subagents:
         """
         self._config, self._briefs, self._names = config, briefs, names or PlayNames(config)
         self._homes = directory / LOOPS_DIRECTORY
-        self._record = append_to(directory / RECORDS_DIRECTORY / SUBAGENTS_FILE)
+        self._record = append_to(service_record(directory, SUBAGENTS_RECORD))
         self._ids = [child for child, agent in name_lanes(config).items() if agent in briefs]
         self._parents: dict[str, str] = {}  # each subagent's caller
         self._tools: dict[str, tuple[str, ...]] = {}  # each subagent's tools

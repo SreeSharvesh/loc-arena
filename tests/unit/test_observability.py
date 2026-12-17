@@ -17,11 +17,11 @@ from loc_arena.config import load_run_config
 from loc_arena.episode_stack import REPOSITORY
 from loc_arena.observability import (
     RESPONSE_ID_ATTRIBUTE,
-    SPANS_FILE,
     SpansNotExportedError,
     export_spans,
     read_traced_names,
 )
+from loc_arena.run_directory import SPANS_FILE
 from loc_arena.stack_play import play_phases
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from pydantic import ValidationError

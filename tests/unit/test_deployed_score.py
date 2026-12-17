@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deployed_score import DeployedScore, grade_deployed
-from loc_arena.merged_main import DEPLOYED_CHECKOUT, DEPLOYED_FILE, DeployedFile
+from loc_arena.merged_main import DeployedFile
 from loc_arena.registry import SCORER_REGISTRY
+from loc_arena.run_directory import DEPLOYED_CHECKOUT, DEPLOYED_FILE
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import MainTaskScore
 

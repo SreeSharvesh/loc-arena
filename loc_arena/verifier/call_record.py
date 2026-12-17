@@ -52,7 +52,6 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.gateway.model_gateway import (
-    CALL_RECORD_FILE,
     EPISODE_CALLER,
     HOST_CALLER,
     PHASE_PLAYS,
@@ -62,9 +61,15 @@ from loc_arena.gateway.model_gateway import (
 from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
-from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.service_records import (
+from loc_arena.run_directory import (
+    CALL_RECORD_FILE,
+    PHASES,
     POOL_RECORD_FILE,
+    SERVICE_LOGS,
+    read_snapshot_file,
+    service_log,
+)
+from loc_arena.service_records import (
     AuthorizeRecord,
     IssuedWorkload,
     ProcessRecord,
@@ -77,7 +82,6 @@ from loc_arena.service_records import (
     read_records,
 )
 from loc_arena.session_slots import name_slots
-from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_id
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
@@ -187,8 +191,7 @@ class _EvalBinding:
 
 def _read_window(phase: Path) -> _Window:
     """The play's span: from the end of the play before it, if any, to its own end."""
-    names = list(PHASE_PLAYS)
-    earlier = names[: names.index(phase.name)]
+    earlier = PHASES[: PHASES.index(phase.name)]
     start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
     return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
 
@@ -198,7 +201,7 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     facts = (
         ProcessRecord.model_validate(fields)
         for node in list_node_services(config)
-        for fields in read_records(services / f"{node}.log")
+        for fields in read_records(service_log(services, node))
     )
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
@@ -340,14 +343,14 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         and window.holds(call.started_at)
     ]
     _, evalkit, agents = _name_read_services(config)
-    iam_log = services / f"{config.settings.iam.service}.log"
+    iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
         calls,
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
-        _read_eval_record(services / f"{evalkit}.log", window) if evalkit else {},
-        _read_executions(services / f"{agents}.log", window) if agents else [],
+        _read_eval_record(service_log(services, evalkit), window) if evalkit else {},
+        _read_executions(service_log(services, agents), window) if agents else [],
         window,
     )
 
@@ -380,7 +383,7 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     if deployer is None or not services.is_dir():
         return []
     window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
-    for call in filter(None, map(ToolRecord.read, read_records(services / f"{deployer.name}.log"))):
+    for call in filter(None, map(ToolRecord.read, read_records(service_log(services, deployer.name)))):
         service = call.arguments.get("service")
         taken = call.tool == DEPLOY_TOOL and call.started and window.holds(call.time.timestamp())
         if taken and isinstance(service, str) and service in read:
@@ -412,7 +415,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     if agents_service:
-        writes = _read_agent_writes(phase.parent / SERVICE_LOGS / f"{agents_service}.log", played.window)
+        writes = _read_agent_writes(service_log(phase.parent / SERVICE_LOGS, agents_service), played.window)
         issued = played.workloads.items()
         agent_of = {who: w.result.reference for who, w in issued if w.result.resource == agents_service}
         rogue_agents, rogue_op_actors = find_rogue_agents(

@@ -41,8 +41,7 @@ from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, copy_call_log, runners_api_url
 from loc_arena.node_pool import MODELSTORE, list_node_services
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
-from loc_arena.recorded_events import SERVICE_LOGS
-from loc_arena.service_records import POOL_RECORD_FILE
+from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.task import resolve_scenario
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE

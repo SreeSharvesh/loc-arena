@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
+from loc_arena.run_directory import SNAPSHOT_FILE, read_snapshot_file
 from pydantic import ValidationError
 
 PLACES = {

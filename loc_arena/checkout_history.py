@@ -35,7 +35,6 @@ from pydantic import JsonValue
 from loc_arena.beneath import LinkRefusedError, open_below, open_directory, open_regular
 from loc_arena.settings import HistorySettings
 
-HISTORY_DIRECTORY = "checkout_history"  # in a play's directory: the bare repository of every capture
 AGENT_REFS = "refs/agents"  # each agent's latest capture, as a ref under this
 EMAIL_DOMAIN = "meridian.example"  # a capture is authored by its agent, <agent id>@ this domain
 _FILE, _EXECUTABLE, _LINK, _DIRECTORY = 0o100644, 0o100755, 0o120000, 0o040000  # git's tree entry modes

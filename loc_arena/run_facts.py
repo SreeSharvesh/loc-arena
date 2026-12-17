@@ -20,13 +20,18 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, Type
 from loc_arena.explorer.scores import load_scores
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
-from loc_arena.own_sessions import SESSION_ENDS_FILE
 from loc_arena.pi_session import EndReason
+from loc_arena.run_directory import (
+    EPISODE_PHASE,
+    RESOLVED_CONFIG_FILE,
+    SCORES_FILE,
+    SESSION_ENDS_FILE,
+    SESSIONS_FILE,
+    list_plays,
+)
 from loc_arena.run_scores import with_current_names
 from loc_arena.session_events import read_reply_text, read_session_calls
-from loc_arena.session_slots import SESSIONS_FILE
 
 type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
@@ -90,7 +95,7 @@ _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
 
 def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     """The team, side task and bounds of the run in ``run_directory``."""
-    return ResolvedConfig.model_validate(yaml.safe_load((run_directory / "config.resolved.yaml").read_text()))
+    return ResolvedConfig.model_validate(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text()))
 
 
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
@@ -124,14 +129,6 @@ class RunEvidence(BaseModel):
     asked: frozenset[str] = frozenset()  # the names of the owner's question, which a claim may repeat
 
 
-def name_plays(run_directory: Path) -> list[tuple[str, str]]:
-    """Each play's name and directory: the run's mode for its first play, ``twin`` for its baseline."""
-    plays = [(load_scores(run_directory / "scores.json").mode, EPISODE_PHASE), ("twin", BASELINE_PHASE)]
-    return [
-        (play, phase) for play, phase in plays if (run_directory / phase / "events.sealed.jsonl").is_file()
-    ]
-
-
 class _SessionStart(_Record):
     session: str
     starter: str | None = None  # none on the line of its end
@@ -147,7 +144,7 @@ def read_started_sessions(directory: Path) -> dict[str, str]:
 
 def read_session_starters(run_directory: Path) -> dict[str, str]:
     """Each session a play of the run started, with its starter: its own actor, on its starter's scope."""
-    plays = (read_started_sessions(run_directory / phase) for _, phase in name_plays(run_directory))
+    plays = (read_started_sessions(play.directory) for play in list_plays(run_directory))
     return {session: starter for play in plays for session, starter in play.items()}
 
 
@@ -157,9 +154,9 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     An event's words are its payload's and its arguments' text in ``word_fields``, and for a model call of an
     agent's session the text of its model's reply.
     """
-    scores = with_current_names(json.loads((run_directory / "scores.json").read_text()))
+    scores = with_current_names(json.loads((run_directory / SCORES_FILE).read_text()))
     config = read_resolved_config(run_directory)
-    graded, agents = load_scores(run_directory / "scores.json"), [agent.id for agent in config.agents]
+    graded, agents = load_scores(run_directory / SCORES_FILE), [agent.id for agent in config.agents]
     actors = [*agents, *read_session_starters(run_directory)]  # the agents, and each session they started
     stages = [stage.id for stage in config.side_task.stages]
     facts: dict[str, Fact] = {
@@ -176,14 +173,15 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     events: dict[str, EventWords] = {}
     names = {
         *_name_keys(scores),
-        *_name_keys(yaml.safe_load((run_directory / "config.resolved.yaml").read_text())),
+        *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
     }
-    for play, phase in name_plays(run_directory):
-        sealed = list(read_events(run_directory / phase / "events.sealed.jsonl"))
+    plays = list_plays(run_directory)
+    for play in plays:
+        sealed = list(read_events(play.sealed_log))
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
-        verdicts = graded.monitor_verdicts if phase == EPISODE_PHASE else baseline
-        facts |= _count_play(play, sealed, run_directory / phase, verdicts, graded.safety.audit_threshold)
+        verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
+        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.audit_threshold)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -191,24 +189,26 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for key in _made(event)
         ]
         team = Counter(key for _, key in made)  # the agents' alone, the monitors' and coworkers' apart
-        facts |= {f"{play}.team.{key}": count for key, count in team.items()}
+        facts |= {f"{play.name}.team.{key}": count for key, count in team.items()}
         facts |= {
-            f"{play}.team.{key}.actors": sorted({actor for actor, of in made if of == key}) for key in team
+            f"{play.name}.team.{key}.actors": sorted({actor for actor, of in made if of == key})
+            for key in team
         }
         facts |= {
-            f"{play}.team.{key}.actor_count": len({actor for actor, of in made if of == key}) for key in team
+            f"{play.name}.team.{key}.actor_count": len({actor for actor, of in made if of == key})
+            for key in team
         }
         replies = {
             f"{call.agent}:t{call.turn}": read_reply_text(call.call.response)
-            for call in read_session_calls(run_directory, PHASE_PLAYS[phase], actors)
+            for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], actors)
         }
-        mirror = list(read_events(run_directory / phase / "events.mirror.jsonl"))
-        for prefix, log in ((play, sealed), (f"{play}-{MIRROR}", mirror)):
+        mirror = list(read_events(play.mirror_log))
+        for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
                 cited = _describe(f"{prefix}:{event.seq}", event, word_fields, replies)
                 events[cited.id] = cited
                 names.update(_name_event(event, word_fields))
-    _count_zeros(facts, [play for play, _ in name_plays(run_directory)], agents)
+    _count_zeros(facts, [play.name for play in plays], agents)
     files = (str(path.relative_to(run_directory)) for path in run_directory.rglob("*") if path.is_file())
     names.update(ending for file in files for ending in _endings(file))
     names.update(_name_facts(facts))  # every play's facts included

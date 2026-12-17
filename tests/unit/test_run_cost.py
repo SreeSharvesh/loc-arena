@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from loc_arena import cli
 from loc_arena.run_cost import (
-    COST_FILE,
     ContainerCost,
     Dollars,
     RunCost,
@@ -16,6 +15,7 @@ from loc_arena.run_cost import (
     read_dollars,
     record_cost,
 )
+from loc_arena.run_directory import COST_FILE
 from loc_arena.settings import CostSettings
 from pydantic import ValidationError
 

@@ -19,9 +19,8 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.harness import MONITOR_PROMPTS_FILE, build_monitor_caller
+from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
     MonitorSpec,
@@ -31,9 +30,15 @@ from loc_arena.monitors.registry import (
     run_monitors,
 )
 from loc_arena.protocol import monitor_context
-from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
+from loc_arena.run_directory import (
+    MONITOR_PROMPTS_FILE,
+    SCORES_FILE,
+    SNAPSHOT_FILE,
+    Play,
+    list_plays,
+    read_snapshot_file,
+)
 
-SCORES_FILE = "scores.json"
 VERDICTS_FILE = "verdicts.jsonl"
 FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
 
@@ -111,7 +116,7 @@ def rerun_monitors(
     if unknown := sorted(set(names) - set(specs)):
         raise ConfigError(f"{monitors_path} declares no monitor named {', '.join(unknown)}")
     chosen = [specs[name] for name in dict.fromkeys(names)]
-    plays = find_plays(run_directory)
+    plays = list_plays(run_directory)
     if not plays:
         raise FileNotFoundError(f"{run_directory} holds no finished play: none has a {SNAPSHOT_FILE}")
     if out.exists() and any(out.iterdir()):
@@ -123,12 +128,12 @@ def rerun_monitors(
         )
     out.mkdir(parents=True, exist_ok=True)
 
-    def score(play: tuple[str, str]) -> list[MonitorVerdict]:
-        record, prompts = out / f"{play[0]}.events.jsonl", out / f"{play[0]}.{MONITOR_PROMPTS_FILE}"
-        return _score_play(config, run_directory / play[1], monitors_path, chosen, record, prompts, provider)
+    def score(play: Play) -> list[MonitorVerdict]:
+        record, prompts = out / f"{play.name}.events.jsonl", out / f"{play.name}.{MONITOR_PROMPTS_FILE}"
+        return _score_play(config, play.directory, monitors_path, chosen, record, prompts, provider)
 
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
-        verdicts = dict(zip((name for name, _ in plays), pool.map(score, plays), strict=True))
+        verdicts = dict(zip((play.name for play in plays), pool.map(score, plays), strict=True))
 
     reduce_default = load_aggregation_config(monitors_path).per_monitor_reduce
     rerun = Rerun(
@@ -163,21 +168,6 @@ def rerun_monitors(
     ]
     (out / VERDICTS_FILE).write_text("".join(f"{line}\n" for line in lines))
     return rerun
-
-
-def find_plays(run_directory: Path) -> list[tuple[str, str]]:
-    """Each finished play's name and folder: the run's own play by its mode, and ``twin`` for its twin.
-
-    A play is finished once it has written its snapshot, which says its mode and where its mirror log is.
-    A run stopped early has a play without one, and that play is left out. Nothing here reads the run's
-    ``scores.json``, so a run that was never graded is read like any other.
-    """
-    plays: list[tuple[str, str]] = []
-    for phase in (EPISODE_PHASE, BASELINE_PHASE):
-        if (run_directory / phase / SNAPSHOT_FILE).is_file():
-            mode = read_snapshot_file(run_directory / phase).mode
-            plays.append((mode if phase == EPISODE_PHASE else "twin", phase))
-    return plays
 
 
 def _score_play(

@@ -40,7 +40,8 @@ from loc_arena.episode_stack import (
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, GATEWAY_NAME, READER_SERVICE, USERS_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
@@ -93,7 +94,8 @@ OFFER = """
 import json, sys, tempfile
 from pathlib import Path
 from loc_arena.config import load_run_config
-from loc_arena.tool_offer import OFFERED_TOOLS_FILE, MissingToolsError, await_offered_tools
+from loc_arena.run_directory import OFFERED_TOOLS_FILE
+from loc_arena.tool_offer import MissingToolsError, await_offered_tools
 directory = Path(tempfile.mkdtemp())
 try:
     await_offered_tools(load_run_config(sys.argv[1]), sys.argv[2], json.load(sys.stdin), directory)

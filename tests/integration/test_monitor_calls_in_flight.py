@@ -11,10 +11,10 @@ import pytest
 import yaml
 from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
-from loc_arena.harness import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE, grade_run
+from loc_arena.harness import grade_run
 from loc_arena.logging_.events import Event, fingerprint, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorContext, score_each
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.unit._monitor_support import (

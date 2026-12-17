@@ -16,7 +16,7 @@ from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
-from loc_arena.run_identity import RUN_FILE
+from loc_arena.run_directory import RUN_FILE
 
 GRADED = {"final_score": 0.0, "milestones_reached": [], "deployed": {"final_score": 0.0}, "error": ""}
 SCORES = {

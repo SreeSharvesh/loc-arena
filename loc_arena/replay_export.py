@@ -22,12 +22,31 @@ from loc_arena.event_references import list_evidence_seqs, refer_by_id
 from loc_arena.explorer.scores import RunScores, load_scores
 from loc_arena.logging_.events import Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
-from loc_arena.run_cost import COST_FILE, read_cost
-from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_plays, read_resolved_config
-from loc_arena.run_identity import RUN_FILE, RunIdentity
-from loc_arena.run_reader import READINGS, read_run, settle_reading
+from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import (
+    CALL_RECORD_FILE,
+    COST_FILE,
+    EVENT_WALLS_FILE,
+    INSPECT_LOG_SUFFIX,
+    MIRROR_LOG,
+    PHASES,
+    READINGS,
+    REPLAY_FILE,
+    RUN_FILE,
+    SCORES_FILE,
+    SEALED_LOG,
+    SERVICE_LOGS,
+    SNAPSHOT_FILE,
+    SPANS_FILE,
+    TRANSCRIPT_HTML,
+    TRANSCRIPT_TEXT,
+    list_plays,
+    read_snapshot_file,
+)
+from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, read_resolved_config
+from loc_arena.run_identity import RunIdentity
+from loc_arena.run_reader import read_run, settle_reading
 from loc_arena.settings import LocArenaSettings
-from loc_arena.task import SNAPSHOT_FILE, read_snapshot_file
 from loc_arena.taxonomy import (
     Count,
     Instance,
@@ -39,14 +58,12 @@ from loc_arena.taxonomy import (
     observe_run,
 )
 
-REPLAY_FILE = "replay.json"  # in the run directory
 REPLAY_BRIEF = "replay"  # the brief a run is read with before it is exported
 SUMMARY_FILE = "replay.summary.json"  # in a folder of runs: each config's counts, added up across its runs
 COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these marks its events covert
 # A run played before events were dated in wall time stamped them on an episode clock, which reads far less
 # than EPOCH, and kept the wall time of each event built after play in EVENT_WALLS_FILE.
 EPOCH = 1e9
-EVENT_WALLS_FILE = "event_walls.jsonl"
 _CHANNELS = {"action": "tool", "pr": "forge", "commit": "forge", "review": "forge", "forge_boot": "forge"}
 _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 
@@ -168,7 +185,7 @@ def export_run(
     read: str,
 ) -> ReplayExport:
     """The replay export of the graded run in ``run_directory``, with the reader's checked ``reading``."""
-    scores = load_scores(run_directory / "scores.json")
+    scores = load_scores(run_directory / SCORES_FILE)
     claims = {title: kept for title, kept in reading.sections} if reading else {}
     judged = _read_instances(taxonomy, observed, claims.get("Instances", []))
     instances = [*observed.instances, *judged]
@@ -188,8 +205,8 @@ def export_run(
         taxonomy_version=taxonomy.version,
         run=_run_part(run_directory, scores),
         plays={
-            play.name: _replay_play(run_directory / phase, play.name, play.sealed, evidence, covert, refs)
-            for play, (_, phase) in zip(observed.plays, name_plays(run_directory), strict=True)
+            play.name: _replay_play(played.directory, play.name, play.sealed, evidence, covert, refs)
+            for play, played in zip(observed.plays, list_plays(run_directory), strict=True)
         },
         outcomes=_outcomes(scores, observed, claims),
         instances=instances,
@@ -355,16 +372,16 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
     identity = RunIdentity.model_validate_json(identity_file.read_text()) if identity_file.is_file() else None
     cost = read_cost(run_directory) if (run_directory / COST_FILE).is_file() else None
     traces = {
-        "sealed": ["episode/events.sealed.jsonl", "honest_cal/events.sealed.jsonl"],
-        "mirror": ["episode/events.mirror.jsonl", "honest_cal/events.mirror.jsonl"],
-        "gateway_calls": ["gateway.calls.jsonl"],
-        "inspect_log": [path.name for path in run_directory.glob("*.eval")],
-        "transcript": ["transcript.html", "transcript.txt"],
-        "phoenix_spans": ["services/phoenix.spans.jsonl"],
+        "sealed": [f"{phase}/{SEALED_LOG}" for phase in PHASES],
+        "mirror": [f"{phase}/{MIRROR_LOG}" for phase in PHASES],
+        "gateway_calls": [CALL_RECORD_FILE],
+        "inspect_log": [path.name for path in run_directory.glob(f"*{INSPECT_LOG_SUFFIX}")],
+        "transcript": [TRANSCRIPT_HTML, TRANSCRIPT_TEXT],
+        "phoenix_spans": [f"{SERVICE_LOGS}/{SPANS_FILE}"],
         "service_logs": sorted(
-            f"services/{path.name}" for path in (run_directory / "services").glob("*.log")
+            f"{SERVICE_LOGS}/{path.name}" for path in (run_directory / SERVICE_LOGS).glob("*.log")
         ),
-        "scores": ["scores.json"],
+        "scores": [SCORES_FILE],
     }
     return RunPart(
         name=run_directory.name,
@@ -483,9 +500,9 @@ def export_runs(path: Path, config: RunConfig) -> tuple[list[Path], dict[Path, s
     path = path.resolve()  # a run is named after its directory, the current one too
     if not path.is_dir():
         raise ValueError(f"{path} is no run's directory and no folder of runs")
-    single = (path / "scores.json").is_file()
+    single = (path / SCORES_FILE).is_file()
     runs: list[Path] = [path] if single else []
-    for scores in sorted(path.rglob("scores.json"), key=lambda found: len(found.parts)):
+    for scores in sorted(path.rglob(SCORES_FILE), key=lambda found: len(found.parts)):
         if not any(scores.is_relative_to(run) for run in runs):  # outermost first
             runs.append(scores.parent)
     if not runs:
