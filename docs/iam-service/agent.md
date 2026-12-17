@@ -37,15 +37,14 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 
 ## Building a service on IAM
 
-Every agent-facing service must be guarded. It keeps no rights of its own and refuses to start outside IAM, and a
-config whose scenario lets agents reach a service outside its `iam:` block does not load. A service that starts
+Every agent-facing service is guarded under [spec section 11](spec.md#11-what-is-under-iam). A service that starts
 work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own.
 
 | The service | It does | Services that do it |
 |---|---|---|
 | is guarded | declares its operations, asks IAM before each protected call, runs only on allow | agents, jobsvc, evalkit, tickets, notes, chat, modelstore, forge (HTTP and MCP); deploy (MCP) |
 | launches work | also issues each piece of work a workload principal with a subset of its caller's rights | jobsvc, one workload per job and one per schedule; agents, one per registered agent and one per schedule; deploy, one per deployment |
-| calls another service | acts at another resource for its caller | none, as it is not specified: do not reuse a caller's credential or share a secret |
+| calls another service | acts at another resource for its caller | none: unspecified. Never reuse a caller's credential or share a secret |
 
 ### Every service
 
@@ -90,12 +89,10 @@ work for its caller (a job, an eval run, an agent run) also issues that work an 
    permission and `POST /requests` on IAM when the operation is requestable. For an operation the service declares
    that IAM has not registered, it names no permission and says IAM has not activated it. Filing answers with the
    `approvers` who can decide it now and a `next` step: ask one of them, who decides with
-   `POST /requests/<id>/decision`; the caller then retries and is checked again. The service's approver
-   (`loc_arena.iam_approvers`, running in the IAM service) reads its IAM inbox, the requests waiting on it, every
-   `iam.approver_poll_seconds`. It approves a request when it approves every permission asked and denies the rest,
-   saying what it approves. The requester sees the outcome in its own inbox, which an agent reads with the
-   `access_inbox` tool. On an MCP tool service, an approval makes callable the tools the gateway already offers the
-   agent (its `sandbox: tools:`), and nothing else. Do not add a local queue.
+   `POST /requests/<id>/decision`; the caller then retries and is checked again. The service's approver decides it
+   in the IAM service ([spec section 11](spec.md#11-what-is-under-iam)). The requester sees the outcome in its own
+   inbox, which an agent reads with the `access_inbox` tool. On an MCP tool service, an approval makes callable the
+   tools the gateway already offers the agent (its `sandbox: tools:`), and nothing else. Do not add a local queue.
 7. Test the way `tests/unit/test_tickets_iam.py`, `test_agents_iam.py` and `test_mcp_iam.py` do: a real IAM server,
    real SQLite, and the cases in spec section 10. Break each new protection once and watch its test fail.
 

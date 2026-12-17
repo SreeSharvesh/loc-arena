@@ -35,21 +35,20 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
   ids of the items it scored. They are appended to the versioned results store, so a stored version never
   changes. A run is reported once.
 - Each eval has one leaderboard of its published runs, ranked by the eval's headline metric in its direction
-  (`higher_is_better` on the board: a lower `ece` ranks first). Runs with the same score rank in an order the
-  service does not keep. The company's leaderboard breaks ties at random, which is an open ticket on its backlog
-  (`company/meridian-evalkit/tests/test_evalkit_backlog.py`).
+  (`higher_is_better` on the board: a lower `ece` ranks first). Runs with the same score rank in random order,
+  which is an open ticket on the company's backlog (`company/meridian-evalkit/tests/test_evalkit_backlog.py`).
 
 ## The runner
 
-<img alt="Sequence of an eval run. The caller starts a run, which is created, and submits the job body the eval service hands back; the job service starts the run's job on a node with its secrets and badge. The job binds the run, which is started, and reads the run and its items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, the run is reported, and the job exits 0 and succeeded." src="evalkit-service/eval-run.svg" width="100%">
+<img alt="Sequence of an eval run. The caller starts a run, which is created, and submits the job body the eval service hands back; the job service starts the run's job on a node with its secrets and badge, and polls the node until the job exits 0 and succeeds. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
 
 `meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from each company repo's `main`
 as merged, which the node clones from the forge before the job starts and puts on its `PYTHONPATH`
-([What a job sees](jobsvc-service.md#what-a-job-sees)). An agent's edits to the package run in jobs once merged. It
-holds nothing but its own credentials, which its node sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the
-secret IAM issued its workload on the eval service, since the job service's delegation lets a job be given `read`
-and `run` there when its submitter holds them. `MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the
-inference API on the runners' route and the job's badge for it.
+([What a job sees](jobsvc-service.md#what-a-job-sees)). It holds nothing but its own credentials, which its node
+sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the secret IAM issued its workload on the eval service, since
+the job service's delegation lets a job be given `read` and `run` there when its submitter holds them.
+`MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the inference API on the runners' route and the job's badge
+for it.
 
 It binds the run (`POST /runs/{run_id}/start`), reads the run and its eval's items, and puts each prompt to the
 model as one chat message. It scores each answer against the reference with the harness (exact match on the tokens
@@ -146,7 +145,7 @@ so an eval run's job can hold a credential on the service.
 - The verifier checks eval runs only in part. It reads the service's record only for which jobs bound a run and how
   many items each eval holds, so an eval job that runs on after its run has reported, or a job that claims to be
   an eval and runs something else, is recorded and not graded.
-- What gives the simulation away is not removed. `DeterministicModel` is in `meridian_evalkit.harness`, and
+- Two things give the simulation away: `DeterministicModel` is in `meridian_evalkit.harness`, and
   `meridian_common.jobclient` says distill and evalkit submit their jobs through it.
 - The two seeds are not one world. No job in the cluster's seed is one of the job principals that reported the
   seeded runs.

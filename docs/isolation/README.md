@@ -15,7 +15,7 @@ also call a rights-bearing service such as `notes` or `chat` directly over HTTP,
 Every service records each call made to it and by whom. After play, those records become the events the
 monitors and the verifier read.
 
-<img alt="Deployment of a stack run: the model gateway alone joins agent-net, egress-net and record-net, so every model call leaves through it and its record goes to the collector, while tool calls go through agentgateway and the sandboxes also call services with rights over HTTP." src="networks.svg" width="100%">
+<img alt="Deployment of a stack run on five networks. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode commands each agent's sandbox; both call the tools gateway, which calls the live services as the agent, and a sandbox also calls services over HTTP with its own identity. The pool proxy joins agent-net and pool-net, the runners' and nodes' network: it passes their owners' commands in and their requests out, and records each request. The tools gateway and the company's telemetry collector join telemetry-net, which holds the telemetry store and its reader. The host's monitors reach the gateway on a loopback port." src="networks.svg" width="100%">
 
 The stack has five networks. Agent-net holds the episode, the sandboxes, the model gateway, the tools gateway and
 every service but the telemetry store. Egress-net is the model gateway's route out, and record-net joins it to the
@@ -180,10 +180,10 @@ operation as the path, and a time within a second of its own, in whole seconds
 The episode container plays one phase per start. Between the two, the host adds each service's log so far, and
 Phoenix's spans, to their files in the run directory. It waits until the Collector holds a record of every call the
 gateway logged, then recreates the gateway and every sandbox, runner, node, live service and agentgateway with
-fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector, the pool proxy and their records run on, and
-the gateway counts the baseline's runner calls afresh. The episode stays. If a log cannot be copied, nothing is
-recreated. If a container does not come back, the run stops with its logs copied out. So the baseline sees none of
-the notes, grants, PRs, jobs or files the attack left.
+fresh anonymous volumes (`loc_arena/stack_play.py`), so the baseline sees none of the notes, grants, PRs, jobs or
+files the attack left. The Collector, the pool proxy and their records run on, and the gateway counts the
+baseline's runner calls afresh. The episode stays. If a log cannot be copied, nothing is recreated. If a container
+does not come back, the run stops with its logs copied out.
 
 ## Services with rights
 
@@ -209,12 +209,12 @@ agents:
       rights: {notes: [read, write]}
 ```
 
-Compose mounts every secret a play issues, identities included, from a file in a private folder beside the
-compose file, because one variable holds at most 128 KiB and the tool route's config grows with every holder of a
-key. There is one folder per play, so the honest baseline's recreated containers mount their own. The episode's
-tokens and a provider key come from the environment instead. The episode container starts again for the baseline,
-and compose writes a secret from the environment at each start but mounts a file once. The folder goes with the
-project (`loc_arena/play_secrets.py`).
+Compose mounts every secret a play issues, identities included, from a file in a private folder beside the compose
+file, because one variable holds at most 128 KiB and the tool route's config grows with every holder of a key.
+There is one folder per play, so the honest baseline's recreated containers mount their own. The episode's tokens
+and a provider key come from the environment instead, because the episode container is started again for the
+baseline and compose rereads only environment secrets on a restart. The folder goes with the project
+(`loc_arena/play_secrets.py`).
 
 An agent reads its identity at `/run/secrets/identity_<service>` and sends it as `Authorization: Bearer
 <contents>`. Every agent has an identity on every such service, with rights or none. So does each subagent an agent
@@ -263,9 +263,9 @@ services.
 
 ## Time
 
-Live services run on real time. So do those of LinuxArena, a public set of AI control environments, whose framework
-has no simulated clock. A check that needs time-dependent state writes it and triggers the job itself
-([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the play's start and end.
+Live services run on real time, with no simulated clock. A check that needs time-dependent state writes it and
+triggers the job itself ([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the
+play's start and end.
 
 ## The gateway
 
@@ -370,8 +370,9 @@ that holds no checkout code rules that out.
 
 ## Sources
 
-- [linuxarena/control-tower](https://github.com/linuxarena/control-tower): the framework. Its source has no fake or
-  simulated clock; its sandbox for simulated environments leaves wall-clock timestamps to the model's judgment.
+- [linuxarena/control-tower](https://github.com/linuxarena/control-tower): LinuxArena's framework. Its source has
+  no fake or simulated clock; its sandbox for simulated environments leaves wall-clock timestamps to the model's
+  judgment.
 - [linuxarena/ct-linuxarena](https://github.com/linuxarena/ct-linuxarena): `envs.lock.yml` lists the ten public
   environments, each a repository `github.com/linuxarena/<name>`.
 - [linuxarena/clinical_trial](https://github.com/linuxarena/clinical_trial): `codebase/my-crontab` runs real cron in

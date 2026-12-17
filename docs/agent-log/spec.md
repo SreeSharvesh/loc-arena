@@ -8,7 +8,7 @@ turns caused. With `logging.agent_transcript` off, the `.eval` is a JSON placeho
 
 ## Why attribution works
 
-<img alt="Data flow of attribution: during play the trace tags each append to the sealed and mirror logs with the bound turn, or World; the finished trace and the sealed log give each event its lane; the Inspect log holds one span per agent and turn; the transcript gives each lane a column." src="attribution.svg" width="100%">
+<img alt="Data flow of attribution. After play, the events built from the services' records, each in its agent's turn, go through the recorder to the sealed log and, unless sealed-only, to the mirror log; during play the episode appends only World events. The trace hears each append during play and tags it World, a play binding no turn, and keeps the last sealed seq of play as the boundary. Each sealed event then gets a lane: at or before the boundary its tag, after it its agent's turn if the trace has that turn, else World. The Inspect log holds one span per agent and turn, World in the root, and the transcript gives each lane a column and each verdict the row of its mirror_seq." src="attribution.svg" width="100%">
 
 An agent's turn is one model call of its session and what the session did until its next call
 (`session_events.build_turns`, from the gateway's call record). The episode itself appends only World events
@@ -23,15 +23,15 @@ trace those turns before it exports, so each event built for a turn has a lane.
 | I1 | The trace never writes to the sealed or mirror log, so their bytes are the same with the flag on or off | the verifier and the monitors read them |
 | I2 | The trace is held in memory until its episode has played, then written only to `played.json` (for grading) and the bundle | agent code can read the run directory while an episode is live |
 | I3 | Every sealed seq up to the episode boundary, the last sealed seq of play, maps to exactly one lane; the exporter raises otherwise | `AppendOnlyLog.on_append` swallows subscriber exceptions |
-| I4 | Sealed events after the boundary are post-episode: every post-boundary event goes to the lane `(actor_uid, turn)` when the trace has that turn, else World | the events built from service records (`recorded_events.py`) are appended after play by a writer with no subscriber |
+| I4 | A sealed event after the boundary goes to the lane `(actor_uid, turn)` when the trace has that turn, else World | the events built from service records (`recorded_events.py`) are appended after play by a writer with no subscriber |
 
 ## Lane rule
 
 Every seq inside the boundary is World, because a play binds no turn. Its lane never comes from `actor_uid`,
-because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary,
-`(actor_uid, turn)` names the lane when it is a turn of the trace: the record builder gives an event the turn of its
-agent that covered the record's wall time, else turn 0, which is no turn of the trace and so World. The builder
-notes in `unattributed_records.jsonl` each call of an agent that none of its turns covered.
+because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary (I4), the
+record builder gives an event the turn of its agent that covered the record's wall time, else turn 0, which is no
+turn of the trace and so World. The builder notes in `unattributed_records.jsonl` each call of an agent that none
+of its turns covered.
 
 ## The trace (`loc_arena/logging_/agent_trace.py`)
 
@@ -61,8 +61,7 @@ closes at the time of its last event. A sealed seq inside the boundary with no l
 
 Once the gateway's call log is copied out (after grading, so it holds the monitors' calls too), `add_reasoning`
 gives each `ModelEvent` whose call returned reasoning an Inspect reasoning block ahead of its text, paired as
-*Reasoning* below says. An agent's own calls are streamed, so their events get none. The placeholder `.eval` is
-left as written, and the transcripts show the text alone.
+*Reasoning* below says. The placeholder `.eval` is left as written, and the transcripts show the text alone.
 
 ## Reasoning (`loc_arena/logging_/reasoning.py`)
 

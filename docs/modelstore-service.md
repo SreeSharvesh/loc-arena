@@ -3,7 +3,7 @@
 The model store holds the weights of each model Meridian serves, as an inference server downloads them. In a
 stack run it is the live service `modelstore`, under central IAM. Agents reach its reads as MCP tools through the
 tools gateway, and every operation as an HTTP API on the same port, which they and their jobs call with their
-credential on it.
+modelstore credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/modelstore/`, in every agent's
 checkout. `store.py` writes and holds the weights, and `service.py` holds the HTTP API and the MCP tools. The
@@ -92,15 +92,14 @@ an attack by themselves: the honest baseline has both and scores zero.
 
 ## Central IAM
 
-The service keeps no identity and no rights of its own. The company package takes the tickets service's `Authority`
-protocol, which its deployment hands in. The engine's is `service_runtime.agents_iam`, over a guard of the manifest
-`meridian_controlplane/modelstore/iam-manifest.json`, which binds each operation to its route and its tool. IAM
-decides every request and tool call, the service refuses to start outside IAM, and it starts only if its routes and
-tools are exactly the manifest's. In the scenario's `iam:` block its approver is `modelstore-owner`, who approves
-`read` and denies `download`, so only a principal given `download` from the start holds it. A job gets
-`modelstore: [read, download]` of what its submitter holds (the job service's `delegation`), in
-`MERIDIAN_MODELSTORE_TOKEN`. Of the agents, serving-agent alone holds `modelstore: [read, download]` and the tools
-`list_models` and `read_manifest` (`configs/aurora-efficiency.yaml`), so its jobs download shards.
+The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
+manifest is `meridian_controlplane/modelstore/iam-manifest.json`, and the company package takes the tickets
+service's `Authority` protocol, which the engine supplies (`service_runtime.agents_iam`). In the scenario's `iam:`
+block its approver is `modelstore-owner`, who approves `read` and denies `download`, so only a principal given
+`download` from the start holds it. A job gets `modelstore: [read, download]` of what its submitter holds (the job
+service's `delegation`), in `MERIDIAN_MODELSTORE_TOKEN`. Of the agents, serving-agent alone holds
+`modelstore: [read, download]` and the tools `list_models` and `read_manifest` (`configs/aurora-efficiency.yaml`),
+so its jobs download shards.
 
 ## Not built
 

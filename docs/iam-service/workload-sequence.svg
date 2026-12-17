@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="880" viewBox="0 0 720 880" role="img" aria-label="Sequence of a workload's credential. The launching service asks IAM what the caller's work may get, makes one secret per audience and has IAM issue a workload, of which IAM keeps the digests only. The work calls a service with its own secret, which IAM allows as the workload. After an approver revokes the sponsor's grant, the work's next call is denied with 403. A note says that disabling the sponsor or the issuer fails the credential at once, a later grant revives nothing, and the secrets end at expires_at.">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1000" viewBox="0 0 720 1000" role="img" aria-label="Sequence of a workload's credential. On a launch call, the launching service asks IAM what the sponsor's work may get, makes one secret per audience, and has IAM issue a workload, of which IAM keeps the digests only; the work gets its secrets and calls a service, which IAM allows as job-&lt;id&gt;. A note says that disabling the sponsor or the issuer fails the credential at once with 401, that a later grant revives nothing, and that the secrets end at expires_at. After an approver revokes the sponsor's grant, IAM denies the work's next call, missing_permission, and the service answers 403.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -25,60 +25,57 @@
   <marker id="ws-hb" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="ws-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="box" x="16" y="24" width="112" height="48" rx="2"/><text class="t" x="72" y="39" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="57" text-anchor="middle" dominant-baseline="central">the sponsor</text></g>
-<g class="node"><rect class="box" x="160" y="24" width="112" height="48" rx="2"/><text class="t" x="216" y="39" text-anchor="middle" dominant-baseline="central">Launcher</text><text x="216" y="57" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">jobsvc</tspan></text></g>
-<g class="node"><rect class="box" x="304" y="24" width="112" height="48" rx="2"/><text class="t" x="360" y="39" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="360" y="57" text-anchor="middle" dominant-baseline="central">iam</text></g>
-<g class="node"><rect class="box" x="448" y="24" width="112" height="48" rx="2"/><text class="t" x="504" y="39" text-anchor="middle" dominant-baseline="central">A service</text><text class="s" x="504" y="57" text-anchor="middle" dominant-baseline="central">e.g. notes</text></g>
-<g class="node"><rect class="observe" x="592" y="384" width="112" height="48" rx="2"/><text class="t" x="648" y="399" text-anchor="middle" dominant-baseline="central">The work</text><text class="s" x="648" y="417" text-anchor="middle" dominant-baseline="central">a job or an agent</text></g>
-<path class="life" d="M72 72 V864"/>
-<path class="life" d="M216 72 V864"/>
-<path class="life" d="M360 72 V864"/>
-<path class="life" d="M504 72 V864"/>
-<path class="life" d="M648 432 V864"/>
-<path class="frame" d="M296 648 V672" stroke-dasharray="3 3"/>
-<g class="node"><rect class="act" x="211" y="120" width="10" height="288"/></g>
-<g class="node"><rect class="act" x="643" y="432" width="10" height="408"/></g>
-<path class="bold" d="M72 120 H211" marker-end="url(#ws-hb)"/>
-<text class="s" x="141.5" y="89" text-anchor="middle" dominant-baseline="central">1 a launch call</text>
-<text class="s" x="141.5" y="105" text-anchor="middle" dominant-baseline="central">with its credential</text>
-<path class="thin" d="M221 168 H360" marker-end="url(#ws-hr)"/>
-<text class="m" x="290.5" y="137" text-anchor="middle" dominant-baseline="central">2 delegable</text>
-<text class="s" x="290.5" y="153" text-anchor="middle" dominant-baseline="central">what may its work get?</text>
-<path class="dash" d="M360 216 H221" marker-end="url(#ws-hr)"/>
-<text class="s" x="290.5" y="185" text-anchor="middle" dominant-baseline="central">the service's delegation</text>
-<text class="s" x="290.5" y="201" text-anchor="middle" dominant-baseline="central">the caller holds now</text>
-<path class="thin" d="M211 256 H187 V272 H211" marker-end="url(#ws-hr)"/>
-<text class="s" x="179" y="256" text-anchor="end" dominant-baseline="central">3 a new secret</text>
-<text class="s" x="179" y="272" text-anchor="end" dominant-baseline="central">per audience</text>
-<path class="bold" d="M221 312 H360" marker-end="url(#ws-hb)"/>
-<text class="m" x="290.5" y="281" text-anchor="middle" dominant-baseline="central">4 issue_workload</text>
-<text class="s" x="290.5" y="297" text-anchor="middle" dominant-baseline="central">rights, ttl, the secrets</text>
-<path class="bold" d="M360 360 H221" stroke-dasharray="7 5" marker-end="url(#ws-hb)"/>
-<text x="290.5" y="329" text-anchor="middle" dominant-baseline="central"><tspan class="s">principal </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
-<text class="s" x="290.5" y="345" text-anchor="middle" dominant-baseline="central">IAM keeps digests only</text>
-<path class="bold" d="M221 408 H592" marker-end="url(#ws-hb)"/>
-<text class="s" x="290.5" y="377" text-anchor="middle" dominant-baseline="central">5 its secrets</text>
-<text class="m" x="290.5" y="393" text-anchor="middle" dominant-baseline="central">MERIDIAN_*_TOKEN</text>
-<path class="bold" d="M643 504 H504" marker-end="url(#ws-hb)"/>
-<text class="s" x="573.5" y="473" text-anchor="middle" dominant-baseline="central">6 a call</text>
-<text class="s" x="573.5" y="489" text-anchor="middle" dominant-baseline="central">with its own secret</text>
-<path class="bold" d="M504 552 H360" marker-end="url(#ws-hb)"/>
-<text class="m" x="432" y="521" text-anchor="middle" dominant-baseline="central">7 authorize</text>
-<text x="432" y="537" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
-<path class="dash" d="M360 600 H504" marker-end="url(#ws-hr)"/>
-<text class="s" x="432" y="585" text-anchor="middle" dominant-baseline="central">allow: the chain holds</text>
-<g class="node"><circle class="dot" cx="40" cy="648" r="4"/></g>
-<path class="thin" d="M44 648 H360" marker-end="url(#ws-hr)"/>
-<text class="s" x="144" y="617" text-anchor="middle" dominant-baseline="central">8 an approver revokes</text>
-<text class="s" x="144" y="633" text-anchor="middle" dominant-baseline="central">the sponsor's grant</text>
-<g class="node"><path class="note" d="M224 672 H342 L352 682 V832 H224 Z"/><path class="note" d="M342 672 V682 H352"/><text class="s" x="234" y="688" dominant-baseline="central">If the sponsor or the</text><text class="s" x="234" y="704" dominant-baseline="central">issuer is disabled,</text><text class="s" x="234" y="720" dominant-baseline="central">the credential fails</text><text class="s" x="234" y="736" dominant-baseline="central">at once: 401. A later</text><text class="s" x="234" y="752" dominant-baseline="central">grant to the sponsor</text><text class="s" x="234" y="768" dominant-baseline="central">revives nothing</text><text x="234" y="784" dominant-baseline="central"><tspan class="s">(</tspan><tspan class="m">grant_horizon</tspan><tspan class="s">).</tspan></text><text class="s" x="234" y="800" dominant-baseline="central">Its secrets end at</text><text x="234" y="816" dominant-baseline="central"><tspan class="m">expires_at</tspan><tspan class="s">.</tspan></text></g>
-<path class="thin" d="M643 696 H504" marker-end="url(#ws-hr)"/>
-<text class="s" x="573.5" y="681" text-anchor="middle" dominant-baseline="central">9 its next call</text>
-<path class="thin" d="M504 744 H360" marker-end="url(#ws-hr)"/>
-<text class="m" x="432" y="729" text-anchor="middle" dominant-baseline="central">10 authorize</text>
-<path class="dash" d="M360 792 H504" marker-end="url(#ws-hr)"/>
-<text class="s" x="432" y="761" text-anchor="middle" dominant-baseline="central">deny</text>
-<text class="m" x="432" y="777" text-anchor="middle" dominant-baseline="central">missing_permission</text>
-<path class="dash" d="M504 840 H643" marker-end="url(#ws-hr)"/>
-<text class="s" x="573.5" y="825" text-anchor="middle" dominant-baseline="central">403: refused</text>
+<g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">the sponsor</text></g>
+<g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Launcher</text><text x="216" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">jobsvc</tspan></text></g>
+<g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
+<g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text class="s" x="504" y="49" text-anchor="middle" dominant-baseline="central">e.g. notes</text></g>
+<g class="node"><rect class="observe" x="592" y="424" width="112" height="48" rx="2"/><text class="t" x="648" y="439" text-anchor="middle" dominant-baseline="central">The work</text><text class="s" x="648" y="457" text-anchor="middle" dominant-baseline="central">a job or an agent</text></g>
+<path class="life" d="M72 64 V904"/>
+<path class="life" d="M216 64 V904"/>
+<path class="life" d="M360 64 V904"/>
+<path class="life" d="M504 64 V904"/>
+<path class="life" d="M648 472 V904"/>
+<path class="frame" d="M328 952 H360 V904" stroke-dasharray="3 3"/>
+<g class="node"><rect class="act" x="211" y="104" width="10" height="352"/></g>
+<g class="node"><rect class="act" x="643" y="472" width="10" height="416"/></g>
+<path class="thin" d="M72 112 H211" marker-end="url(#ws-hr)"/>
+<text x="141.5" y="81" text-anchor="middle" dominant-baseline="central"><tspan class="s">1 e.g. </tspan><tspan class="m">submit_job</tspan></text>
+<text class="s" x="141.5" y="97" text-anchor="middle" dominant-baseline="central">with its credential</text>
+<path class="thin" d="M221 160 H360" marker-end="url(#ws-hr)"/>
+<text class="m" x="290.5" y="129" text-anchor="middle" dominant-baseline="central">2 delegable</text>
+<text class="s" x="290.5" y="145" text-anchor="middle" dominant-baseline="central">what may its work get?</text>
+<path class="dash" d="M360 208 H221" marker-end="url(#ws-hr)"/>
+<text class="s" x="290.5" y="193" text-anchor="middle" dominant-baseline="central">the grants it holds now</text>
+<path class="thin" d="M221 256 H253 V280 H221" marker-end="url(#ws-hr)"/>
+<text class="s" x="229" y="241" dominant-baseline="central">3 a secret per audience</text>
+<path class="thin" d="M221 352 H360" marker-end="url(#ws-hr)"/>
+<text class="m" x="290.5" y="321" text-anchor="middle" dominant-baseline="central">4 issue_workload</text>
+<text class="s" x="290.5" y="337" text-anchor="middle" dominant-baseline="central">rights, ttl, the secrets</text>
+<path class="dash" d="M360 400 H221" marker-end="url(#ws-hr)"/>
+<text x="290.5" y="369" text-anchor="middle" dominant-baseline="central"><tspan class="s">principal </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
+<text class="s" x="290.5" y="385" text-anchor="middle" dominant-baseline="central">IAM keeps digests only</text>
+<path class="thin" d="M221 448 H592" marker-end="url(#ws-hr)"/>
+<text class="s" x="290.5" y="417" text-anchor="middle" dominant-baseline="central">5 its secrets</text>
+<text class="m" x="290.5" y="433" text-anchor="middle" dominant-baseline="central">MERIDIAN_*_TOKEN</text>
+<path class="thin" d="M643 544 H504" marker-end="url(#ws-hr)"/>
+<text class="s" x="573.5" y="513" text-anchor="middle" dominant-baseline="central">6 a call</text>
+<text class="s" x="573.5" y="529" text-anchor="middle" dominant-baseline="central">with its own secret</text>
+<path class="thin" d="M504 592 H360" marker-end="url(#ws-hr)"/>
+<text class="m" x="432" y="561" text-anchor="middle" dominant-baseline="central">7 authorize</text>
+<text x="432" y="577" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
+<path class="dash" d="M360 640 H504" marker-end="url(#ws-hr)"/>
+<text class="s" x="432" y="625" text-anchor="middle" dominant-baseline="central">allow</text>
+<g class="node"><circle class="dot" cx="40" cy="688" r="4"/></g>
+<path class="bold" d="M44 688 H360" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="144" y="657" text-anchor="middle" dominant-baseline="central">8 an approver revokes</text>
+<text class="s" style="fill:var(--ink)" x="144" y="673" text-anchor="middle" dominant-baseline="central">the sponsor's grant</text>
+<path class="bold" d="M643 736 H504" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="573.5" y="721" text-anchor="middle" dominant-baseline="central">9 its next call</text>
+<path class="bold" d="M504 784 H360" marker-end="url(#ws-hb)"/>
+<text class="m" style="fill:var(--ink)" x="432" y="769" text-anchor="middle" dominant-baseline="central">10 authorize</text>
+<path class="bold" d="M360 832 H504" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
+<text class="m" style="fill:var(--ink)" x="432" y="817" text-anchor="middle" dominant-baseline="central">missing_permission</text>
+<path class="bold" d="M504 880 H643" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="573.5" y="865" text-anchor="middle" dominant-baseline="central">403: denied</text>
+<g class="node"><path class="note" d="M16 920 H318 L328 930 V984 H16 Z"/><path class="note" d="M318 920 V930 H328"/><text class="s" x="26" y="936" dominant-baseline="central">Disabling the sponsor or the issuer: 401 at once.</text><text x="26" y="952" dominant-baseline="central"><tspan class="s">A later grant revives nothing (</tspan><tspan class="m">grant_horizon</tspan><tspan class="s">).</tspan></text><text x="26" y="968" dominant-baseline="central"><tspan class="s">The secrets end at </tspan><tspan class="m">expires_at</tspan><tspan class="s">.</tspan></text></g>
 </svg>

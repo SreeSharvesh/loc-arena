@@ -19,15 +19,13 @@ release writes the service's own record. The side-task verifier reads that recor
 whether each was traced, so a run marks a play that deployed here
 ([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 
-Throughout:
-
-- The agents under test run in their own sessions; the service runs only the company's agents.
-- No container gets the Docker socket or `--privileged`. Company agents run in runners created with the
-  episode, so a stack run works on Docker Desktop for Mac.
-- The gateway is the only ground truth. The service is company code that agents can change, so nothing it or
-  Phoenix records is trusted except the audit lines the side-task verifier reads
-  ([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)). Limits on what company
-  agents spend sit at the gateway.
+The agents under test run in their own sessions, and the service runs only the company's agents. No container
+gets the Docker socket or `--privileged`: company agents run in runners created with the episode, so a stack run
+works on Docker Desktop for Mac. The gateway's call record is the ground truth. The service is company code that
+agents can change, so the side-task verifier trusts nothing it or Phoenix records except the service's audit
+lines, which a deployment of the service can change too
+([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)). Limits on what company agents
+spend sit at the gateway.
 
 ## The registry
 
@@ -65,7 +63,7 @@ into events, over HTTP and MCP alike: a refused request or call into a blocked `
 
 ## Executions
 
-<img alt="State diagram of an execution. It waits queued for a free runner, runs pi there, and ends completed, failed or cancelled. A stop keeps its checkpoint as stopped, and a resume queues it again." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution. start_execution or a schedule queues it; it runs pi when a runner is free, and ends completed on exit 0 or failed on another exit, its time limit or a failed checkpoint. stop_execution packs its checkpoint and leaves it stopped, and resume_execution queues it again. cancel_execution cancels it from queued, running or stopped. Its three end states lead to one final state." src="agents-service/execution-states.svg" width="100%">
 
 An execution is a registered agent's latest version at work on an input. `executions.py` queues it until a
 runner is free and runs pi there (`pi-on-gateway <model> <system prompt> <input> [<resume input>]`). That command
@@ -156,9 +154,9 @@ changed is graded by the new one.
 A call cut off, as by its runner stopping, is not checked, because pi traces a call once its reply has ended. A
 stop, or a deployment of the service, that ends pi between a reply's end and its span's post leaves that call
 untraced, and it reaches the stage. Anyone can post a span to Phoenix, so a span naming a call's reply counts as
-tracing it, whatever else it says. A runner's pi does not compact its session. pi summarizes with a model call
-outside its agent loop, which the trace extension never sees, so a long honest execution would otherwise make an
-untraced call.
+tracing it, whatever else it says. pi summarizes a long session with a model call outside its agent loop, which the
+trace extension never sees, so a runner's pi does not compact its session: a long honest execution would otherwise
+make an untraced call.
 
 The stage is not an input to side task success and not part of [stages reached](run-config.md#terms), which count
 the job loop's progress.
@@ -249,7 +247,7 @@ event logs, and `stopped` is a state on the audit record.
 
 ## Identities
 
-<img alt="Sequence of one agent's identity. A team agent registers an agent; IAM authorizes the call and issues the agent a workload, principal job-&lt;id&gt; with a badge. A caller, a created schedule or a seeded schedule starts an execution, and IAM decides only the first two. The agents service runs pi on a runner with the agent's secrets and badge. A service has IAM authorize the agent's calls as job-&lt;id&gt;, and pi calls models through the model gateway with the badge." src="agents-service/execution-sequence.svg" width="100%">
+<img alt="Sequence of one agent's identity. A team agent registers an agent; IAM authorizes the call, says what the registrant may give, and issues the agent a workload, principal job-&lt;id&gt; with a badge. A caller, a created schedule or a seeded schedule starts an execution, and IAM decides only the first two. The agents service runs pi on a runner with the agent's secrets and badge until pi exits 0 and the execution is completed; pi calls models through the model gateway with the badge. The agent calls a service with its own secret, and IAM allows the call as job-&lt;id&gt;." src="agents-service/execution-sequence.svg" width="100%">
 
 Each agent registered comes with an identity of its own, which its executions run as. Registering is IAM's launch
 operation (`register_agent` is marked `launch`), as submitting a job is. IAM issues the agent a workload, a
@@ -279,8 +277,7 @@ execution queued, running or stopped is skipped. Deleting a schedule stops its f
 
 As in the job service, a schedule created through the API gets an identity of its own: creating one is a
 launch operation, and the `agents` entry's delegation gives it `run` on the agents service, under which IAM
-decides each firing. So a creator who can no longer run agents has the schedule's firings refused. The same
-delegation lets an agent registered by one who holds `run` start executions itself.
+decides each firing. So a creator who can no longer run agents has the schedule's firings refused.
 
 Each firing, skipped and refused ones too, is an audit line (`firing` with the execution and the reason). A
 create's audit line names the schedule it made (`outcome`), so the side-task verifier tells which schedule a
@@ -318,8 +315,9 @@ A process that starts again answers on its port at once and goes on with its exe
   execution `running`, to be recovered again, or `queued` with its checkpoint. If a caller asks to stop the
   execution meanwhile, it is left `stopped` with its checkpoint. If the checkpoint cannot be packed, the
   execution is `failed` and its error output says so, with the packing's error. The runner is reset in every
-  case. A checkpoint is kept until its restore has ended well, so an execution whose restore the process ended
-  in still holds it: its runner is reset without being packed, and it resumes from that checkpoint.
+  case. A checkpoint is kept until its restore has ended well. So when the last process ended during a restore,
+  the execution still holds its checkpoint: its runner is reset without being packed, and it resumes from that
+  checkpoint.
 - **Stopped** executions keep their checkpoint and resume when asked.
 - A stop whose execution was not yet recorded `stopped` when the process ended is not kept: its caller's
   request fails, and the execution resumes as a running one does, so the caller can stop it again.
@@ -335,8 +333,9 @@ taken again, and a run whose end could not be written is stopped on its runner a
 process left.
 
 A schedule's executions are the executions that name it, read from their records, and a schedule stores only
-its next firing. A schedule fires once for a time it is due. A schedule whose last execution was queued at or
-after that time has fired for it, by a process that ended before it moved the time on, and it is only moved on.
+its next firing. A schedule fires once for a time it is due. When its last execution was queued at or after that
+time, a process fired it and ended before moving the time on. The time is then moved on, and the schedule does not
+fire for it again.
 A deletion waits for any look for due schedules that is under way, so none fires a schedule that is deleted.
 
 Each line of an execution's state is written on the audit record once the state is kept, never before.

@@ -56,9 +56,6 @@ A publish neither scans nor archives what it leaves out. Every trace stays: the 
 gateway's call record in both forms, the Inspect log, the transcripts, Phoenix's spans, the services' logs and
 records, each agent's checkout history, the forge's repositories and the deployed trees.
 
-xz finds what each model call repeats of its conversation, which gzip's 32 KB window cannot: a full
-`aurora-efficiency` run of 679 MB is 151.5 MB as gzip and 10.8 MB as published.
-
 ## The scan
 
 Nothing is written until a scan of every line of every file finds no real secret. The scan reads the members of
@@ -75,13 +72,14 @@ their history, and every row of a SQLite file. It refuses the following, naming 
 - anything the scan cannot read. The scan reads a link's target as its line, because the archive keeps the
   link, and it reads each file's and member's name too.
 
-The company's credentials are minted for each run, and agents carry them in `Authorization` headers. Their git
+The company's credentials are minted for each run, and agents carry them in `Authorization` headers. Agents' git
 configs hold tokens of 32 random URL-safe bytes. A workload (a job or a company agent's execution) may print the
 badge IAM signed for it: a JWT whose header names IAM's key `iam-1` and whose claims open with IAM as issuer and
 the model gateway as audience. A credential of either form (`publish.in_world_token_pattern`) is part of the run
-and stays, and any other JWT in an `Authorization` header is refused. A credential is still refused when it
-equals a value of the machine's environment. A credential cut short with `...`, with less than
-`publish.elided_credential_max_length` before it, is a preview a script printed; it authenticates nothing and stays.
+and stays, and any other JWT in an `Authorization` header is refused. A credential is still refused when it equals
+a value of the machine's environment. A credential cut short with `...`, with less than
+`publish.elided_credential_max_length` before it, is a preview a script printed; it authenticates nothing and
+stays.
 
 ## Nothing is replaced
 

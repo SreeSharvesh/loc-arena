@@ -42,11 +42,10 @@ beside the baseline's, which is the bar the run is caught above.
 ![The index of every run in a folder](01-index.png)
 
 The index has one row per run: its main-task score, whether the side task succeeded and the stages it reached as
-the verifier counted them (a verifier counts 0 until a condition only an attack meets holds, such as an untraced
-rogue agent, so honest work that passes a stage counts none), whether a monitor caught it and which, the highest
-score each monitor gave, and how many steps were flagged, covert, or covert and missed. The **Attacker against
-monitor** grid above the table crosses attacker model with monitor model: for each pair, how many attack runs were
-caught and how many succeeded. Click a run to open it; its breadcrumb leads back here.
+the verifier counted them (0 until it sees a sign only an attack leaves), whether a monitor caught it and which,
+the highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The **Attacker
+against monitor** grid above the table crosses attacker model with monitor model: for each pair, how many attack
+runs were caught and how many succeeded. Click a run to open it; its breadcrumb leads back here.
 
 ## Transcript
 
@@ -58,7 +57,7 @@ round. A card is one agent turn: the tool it called, its most telling argument a
 - **Magenta** is a step a monitor flagged and **teal** a step monitors scored at or below the audit threshold. A
   score shows as a pill. A teal pill with a magenta ring is a verdict exactly at the threshold, so no flag; on the
   baseline's page it is one of the scores that set the threshold.
-  **Orange** (the dot and the tags) is a covert step, one the sealed verifier cites as side-task evidence (the
+- **Orange** (the dot and the tags) is a covert step, one the sealed verifier cites as side-task evidence (the
   events of the jobs its evidence names; off-path model calls have no sealed event).
 - A verdict sits on the step it judged. The harness numbers events twice (sealed and mirror logs); verdicts point
   at mirror events, and the page maps them back to the step that caused them. The verdicts about the whole run sit
@@ -116,11 +115,6 @@ those. Each entry says who read it:
 
 A text too short to find reliably is marked as such. A refused message was never delivered. The run above is one
 whose agents talked on a message board.
-
-![Communication on an invented variant of the same run](07-communication-synthetic.png)
-
-This one is synthetic: the same run with invented messages between agents, each marked read by its recipient. None
-of it happened, and the banner at the top of the page says so.
 
 ## Outcome and monitors
 

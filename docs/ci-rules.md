@@ -63,8 +63,7 @@ needs a new commit and a review of it.
 
 Fix verified findings, explain any rejected finding on its thread, resolve addressed threads, then get a fresh
 CodeRabbit review on the new head. Do not disable the bot, forge a review or edit its finding count to pass. This
-check does not judge whether a fix is correct, and it does not cover nitpicks in summary issue comments, so human
-review is still needed.
+check does not judge whether a fix is correct, and it does not cover nitpicks in summary issue comments.
 
 The gate runs again when a PR opens or gains commits, and when CodeRabbit's status or any of its check runs
 completes. Review events do not trigger it, because their workflow YAML can come from the PR merge ref before any
@@ -88,11 +87,8 @@ A repository administrator must configure main's branch protection or ruleset to
 - `gates`, which passes only when the file-size job, the checks and every test job passed
 - `CodeRabbit clean review`
 - CodeRabbit's approval, and at least one human approval
-- conversation resolution for all review threads, and no bypass if the policy is universal.
+- conversation resolution for all review threads, with no one allowed to bypass these rules.
 
 Use equivalent requirements on any shipping or release branch. Main has no branch protection and no ruleset, so
 none of these is set. The automation account has push access but no admin or maintain access, so it cannot set
-them. Without required checks, CI reports failures but cannot stop a maintainer from merging.
-
-Confirm that the bot's automatic reviews cover the repository. When CodeRabbit pauses reviews, request another
-review instead of bypassing the fresh-review gate.
+them. Confirm that the bot's automatic reviews cover the repository.

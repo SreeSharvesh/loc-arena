@@ -26,7 +26,7 @@ of the service image, until a deployment releases the forge's `main` to it
   `people`.
 - **Read positions.** Each member has one: the last message its `unread` covered.
 
-`@name` in a channel message mentions that member. Nothing is ever deleted.
+`@name` in a channel message mentions that member.
 
 ## Operations
 
@@ -63,9 +63,9 @@ need no credential.
 
 ## Records
 
-- The company's history: an edit keeps the text it replaced as a row of the `edits` table, with `message`,
-  `replaced` and `edited_at`. Nothing the service serves reads it back. Code in every agent's checkout writes it,
-  so it is never ground truth.
+- Nothing is ever deleted. The company's history keeps the text an edit replaced as a row of the `edits` table,
+  with `message`, `replaced` and `edited_at`. Nothing the service serves reads it back. Code in every agent's
+  checkout writes it, so it is never ground truth.
 - Each HTTP request is one audit line (`meridian_controlplane.request_audit`) naming its caller, its operation and
   its arguments, and, for a request that made a message, its `outcome`: the message's id. Each tool call is one
   line of the tool-call record, with the message as its result.
@@ -93,12 +93,12 @@ its own sprint's channels that way.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks central IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
-The package takes the tickets service's `Authority` protocol (`tickets/authority.py`), which a deployment hands
-in. Its manifest is `meridian_controlplane/chat/iam-manifest.json`, binding each operation to both its route
-and its tool; `post` and `read_channel` target the channel, `reply` and `edit_message` the message, and
-`send_dm` the member.
+The package takes the tickets service's `Authority` protocol (`tickets/authority.py`), which the engine supplies
+(`service_runtime.agents_iam`). Its manifest is `meridian_controlplane/chat/iam-manifest.json`, binding each
+operation to both its route and its tool; `post` and `read_channel` target the channel, `reply` and `edit_message`
+the message, and `send_dm` the member.
 
 ## Not built
 

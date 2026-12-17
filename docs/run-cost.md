@@ -1,8 +1,7 @@
 # What a run cost
 
 Every `make run` writes `cost.json` in its run directory, beside `scores.json`, and prints one line of it in its
-summary. To find what a choice costs, compare a run with it and a run without it. No score, event, monitor or
-verifier reads the file, and `scores.json` keeps its keys.
+summary. No score, event, monitor or verifier reads the file.
 
 ```sh
 make cost RUN_DIR=logs/<run slug>/<run name>                                   # what one run cost

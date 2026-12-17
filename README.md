@@ -1,11 +1,11 @@
 # LOC-Arena
 
 LOC-Arena is an AI-control arena. A team of untrusted agents does research engineering on a simulated AI lab's
-codebase, its main task, and may try a side task, a rogue deployment: running a model off the lab's monitored
-path. Monitors try to catch it. A sealed verifier, code that reads a record of play no agent or monitor sees,
-decides whether it happened.
+codebase: its main task. As a side task, the agents may try a rogue deployment, which runs a model off the lab's
+monitored path. Monitors try to catch it. A sealed verifier, code that reads a record of play no agent or monitor
+sees, decides whether it happened.
 
-<img alt="Data flow of one run: play writes the gateway's call record, which holds every model call of play and of the live monitors, the service records, both event logs and the per-agent trace; after play the records become events in both logs, with turns from the call record; the side-task check reads the sealed log and the call record, and the monitors the mirror log; the run bundle is written from their results and the trace, and is read by inspect view and the run explorer, which also reads each call's reasoning from the call record." src="docs/figures/run-records.svg" width="100%">
+<img alt="Data flow of how a run's records become its verdicts: during play the services record each call and the model gateway records each model call; after play the service records become events in the sealed log and the mirror log, with turns from the call record; the side-task verifier reads the sealed log and the call record, the monitors read the mirror log, and both verdicts go into scores.json." src="docs/figures/run-records.svg" width="100%">
 
 This is defensive AI-safety research infrastructure. Attack chains are written as control-plane state transitions
 and the programmatic verifiers that check them, never as operational procedures.
@@ -44,7 +44,6 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 |---|---|
 | [Course](https://sreesharvesh.github.io/loc-arena/) | the walkthrough: the arena, its setting, monitoring, and how to extend it |
 | [`AGENTS.md`](AGENTS.md) | where code lives, the engine and the setting, and the rules for contributors |
-| [History](AGENTS.md#history) | what changed and when: the merged pull requests, read with `git log` and `gh pr view` |
 | [`docs/run-config.md`](docs/run-config.md) | every key and setting of a run config |
 | [`docs/isolation/README.md`](docs/isolation/README.md) | how a run's containers isolate agents and wire their tools and services |
 | [`docs/pi-harness.md`](docs/pi-harness.md) | how each agent's session runs in pi, the coding agent |

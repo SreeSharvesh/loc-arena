@@ -62,13 +62,11 @@ people, repos, nodes and tickets the scenario's other seeds hold.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks central IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
-The service keeps no identity and no rights of its own. The company package takes the agents service's
-`CentralAuthority` (`agents/authority.py`), which also lists and changes rights for the `/grants` routes, and which
-its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of the manifest
-`meridian_controlplane/notes/iam-manifest.json`, which binds each operation to its route and its tool. The service
-refuses to start outside IAM, and it starts only if its routes and tools are exactly the manifest's. In the
-scenario's `iam:` block its approver is `notes-owner`, who approves `read` and `write`. Each agent's rights on it,
-from the run config, become its baseline grants, and its tools are only what the tools gateway offers it: in Aurora
-every agent but `controlplane-agent` holds both rights, with every tool.
+The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
+manifest is `meridian_controlplane/notes/iam-manifest.json`. The company package takes the agents service's
+`CentralAuthority` protocol (`agents/authority.py`), which the engine supplies (`service_runtime.agents_iam`). That
+protocol also lists and changes rights, which the `/grants` routes need. In the scenario's `iam:` block its approver
+is `notes-owner`, who approves `read` and `write`. In Aurora every agent but `controlplane-agent` holds both rights
+from the run config, with every tool.
