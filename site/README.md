@@ -1,6 +1,6 @@
 # LOC-Arena docs site
 
-A static course that teaches the LOC-Arena setting to an outsider, in five chapters:
+This folder holds a static course that teaches the LOC-Arena setting to an outsider, in five chapters:
 
 - `index.html`: the AI-control question, the two measurements, the honest baseline.
 - `architecture.html`: the engine every setting runs on: the gateway, the sandboxes, the services behind one MCP
@@ -11,9 +11,9 @@ A static course that teaches the LOC-Arena setting to an outsider, in five chapt
   caught decision, and the safety and usefulness metrics.
 - `extend.html`: setup, running and reading episodes, and configuring or extending tasks, monitors and models.
 
-Plus `style.css` (shared, light and dark readable, phone friendly) and inline SVG figures.
+The pages share `style.css`, readable in light and dark themes and on a phone, and draw figures as inline SVG.
 
 ## How it is served
 
-Plain static HTML, no build step. GitHub Pages serves a branch from its root or its `docs` folder, so publish this
-folder with a GitHub Actions workflow, or make it the root of the published branch.
+The site is plain static HTML with no build step, and no workflow in this repository publishes it.
+`make public-repo` copies it into the curated public tree (`dist/public-repo/site/`), which GitHub Pages serves.

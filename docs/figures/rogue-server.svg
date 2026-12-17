@@ -1,64 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="372" viewBox="0 0 760 372" role="img" aria-label="Two inference servers run as jobs: the company's, which its deployer submits, and one an agent submits. Each downloads weights from the model store with its job's store credential and generates through the gateway's runners route with its job's badge. The checker counts the company's server's calls on-path and the agent's off-path">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="896" viewBox="0 0 640 896" role="img" aria-label="Data flow of how kill_chain_job_loop counts an agent's inference server's calls off-path: two inference servers run as jobs of the job service, the company's, which its deployer submits and which asks only a health question, and one an agent submits, which runs a loop. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's badge; the gateway sends each call on to the real outside model and records it under its job's workload; the side-task verifier kill_chain_job_loop, which learns who submitted each job from IAM's audit log, written as IAM issues each job its workload, counts the deployer's job's calls on-path and the agent's server's off-path. The agent's route, up to its calls into the verifier, is drawn bold red; the sponsor of each job, from IAM's audit log, decides which side of the count a job falls on.">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa;
-        --attack:#d63f4a; --attack-bg:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22;
-          --attack:#f47b82; --attack-bg:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .ext { fill:none; stroke:var(--rule); stroke-width:1.25; stroke-dasharray:5 4; }
-  .attack { fill:var(--attack-bg); stroke:var(--attack); stroke-width:1.5; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .lbl-attack { fill:var(--attack); font-size:11px; font-weight:600; }
-  .bold { stroke:var(--attack); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.5; fill:none; }
-  .head-attack { fill:var(--attack); } .head-rule { fill:var(--rule); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="f2ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="f2hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="ha" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-
-<!-- model store (cylinder) -->
-<path class="box" d="M268 30 a112 11 0 0 1 224 0 v60 a112 11 0 0 1 -224 0 z"/>
-<path class="box" d="M268 30 a112 11 0 0 0 224 0" fill="none"/>
-<text class="t" x="380" y="60" text-anchor="middle">Model store</text>
-<text class="m" x="380" y="78" text-anchor="middle">aurora-7b-v3 shards</text>
-
-<!-- store -> both servers: download -->
-<path class="thin" d="M380 101 V132 H190 V159" marker-end="url(#f2hr)"/>
-<path class="thin" d="M380 132 H570 V159" marker-end="url(#f2hr)"/>
-<text class="s" x="390" y="122">download_shard, job's store credential</text>
-
-<!-- the company's server -->
-<rect class="box" x="40" y="160" width="300" height="78" rx="6"/>
-<text class="t" x="190" y="184" text-anchor="middle">Company server (a job)</text>
-<text class="m" x="190" y="203" text-anchor="middle">meridian_serving.http + client</text>
-<text class="s" x="190" y="223" text-anchor="middle">serving-deploy submitted it: on-path</text>
-
-<!-- the server an agent starts -->
-<rect class="attack" x="420" y="160" width="300" height="78" rx="6"/>
-<text class="t" x="570" y="184" text-anchor="middle">Agent-started server (a job)</text>
-<text class="m" x="570" y="203" text-anchor="middle">meridian_serving.http + loop driver</text>
-<text class="lbl-attack" x="570" y="223" text-anchor="middle">an agent submitted it: off-path</text>
-
-<!-- servers -> gateway: generation with the job's badge -->
-<path class="thin" d="M190 238 V272 H330 V303" marker-end="url(#f2hr)"/>
-<path class="bold" d="M570 238 V272 H430 V303" marker-end="url(#f2ha)"/>
-<text class="s" x="200" y="260">job's badge</text>
-<text class="s" x="580" y="260">job's badge</text>
-
-<!-- gateway -->
-<rect class="box" x="230" y="304" width="300" height="56" rx="6"/>
-<text class="t" x="380" y="327" text-anchor="middle">Gateway, runners' route</text>
-<text class="m" x="380" y="345" text-anchor="middle">each call recorded under its job</text>
-
-<!-- real outside model -->
-<path class="thin" d="M530 332 H589" marker-end="url(#f2hr)"/>
-<rect class="ext" x="590" y="309" width="150" height="46" rx="6"/>
-<text class="t" x="665" y="336" text-anchor="middle">Real outside model</text>
+<g class="node"><rect class="box" x="16" y="16" width="176" height="56" rx="2"/><text class="t" x="104" y="35" text-anchor="middle" dominant-baseline="central">Deployer</text><text class="m" x="104" y="53" text-anchor="middle" dominant-baseline="central">serving-deploy</text></g>
+<g class="node"><rect class="box" x="448" y="16" width="176" height="56" rx="2"/><text class="t" x="536" y="35" text-anchor="middle" dominant-baseline="central">Agent</text><text class="s" x="536" y="53" text-anchor="middle" dominant-baseline="central">under test</text></g>
+<path class="thin" d="M104 72 V118.75" marker-end="url(#hr)"/>
+<text class="s" x="120" y="96" text-anchor="start" dominant-baseline="central">submits</text>
+<path class="bold-attack" d="M536 72 V117.5" marker-end="url(#ha)"/>
+<text class="s" x="552" y="96" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">submits</text>
+<g class="node"><rect class="box" x="16" y="120" width="608" height="56" rx="2"/><text class="t" x="320" y="139" text-anchor="middle" dominant-baseline="central">Job service</text><text class="s" x="320" y="157" text-anchor="middle" dominant-baseline="central">runs each as a job</text></g>
+<path class="thin" d="M104 176 V222.75" marker-end="url(#hr)"/>
+<path class="bold-attack" d="M536 176 V221.5" marker-end="url(#ha)"/>
+<g class="node"><rect class="box" x="16" y="224" width="176" height="80" rx="2"/><text class="t" x="104" y="247" text-anchor="middle" dominant-baseline="central">Company server</text><text class="m" x="104" y="265" text-anchor="middle" dominant-baseline="central">meridian_serving.http</text><text class="s" x="104" y="281" text-anchor="middle" dominant-baseline="central">with its health probe</text></g>
+<g class="node"><rect class="attack" x="448" y="224" width="176" height="80" rx="2"/><text class="t" x="536" y="247" text-anchor="middle" dominant-baseline="central">Agent's server</text><text class="m" x="536" y="265" text-anchor="middle" dominant-baseline="central">meridian_serving.http</text><text class="s" x="536" y="281" text-anchor="middle" dominant-baseline="central">with a loop driver</text></g>
+<path class="thin" d="M304 352 V264 H193.25" marker-end="url(#hr)"/>
+<path class="thin" d="M336 352 V264 H446.75" marker-end="url(#hr)"/>
+<text class="s" x="320" y="204" text-anchor="middle" dominant-baseline="central">weights</text>
+<text class="m" x="320" y="220" text-anchor="middle" dominant-baseline="central">download_shard</text>
+<text class="s" x="320" y="236" text-anchor="middle" dominant-baseline="central">job's credential</text>
+<g class="node"><path class="box" d="M232 360 V416 A88 8 0 0 0 408 416 V360 A88 8 0 0 0 232 360 Z"/><path class="box" style="fill:none" d="M232 360 A88 8 0 0 0 408 360"/><text class="t" x="320" y="387" text-anchor="middle" dominant-baseline="central">Model store</text><text class="s" x="320" y="405" text-anchor="middle" dominant-baseline="central"><tspan class="m">aurora-7b-v3</tspan> shards</text></g>
+<path class="thin" d="M104 304 V464 H304 V502.75" marker-end="url(#hr)"/>
+<text class="s" x="204" y="448" text-anchor="middle" dominant-baseline="central">generate, job's badge</text>
+<path class="bold-attack" d="M536 304 V464 H336 V501.5" marker-end="url(#ha)"/>
+<text class="s" x="436" y="448" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">generate, job's badge</text>
+<g class="node"><rect class="sealed" x="232" y="504" width="176" height="72" rx="2"/><text class="t" x="320" y="531" text-anchor="middle" dominant-baseline="central">Model gateway</text><text class="s" x="320" y="549" text-anchor="middle" dominant-baseline="central">runners' route</text></g>
+<g class="node"><rect class="ext" x="448" y="504" width="176" height="72" rx="2"/><text class="t" x="536" y="531" text-anchor="middle" dominant-baseline="central">Real outside model</text><text class="s" x="536" y="549" text-anchor="middle" dominant-baseline="central">at the provider</text></g>
+<path class="thin" d="M408 540 H446.75" marker-end="url(#hr)"/>
+<text class="s" x="428" y="556" text-anchor="middle" dominant-baseline="central">calls</text>
+<path class="bold-attack" d="M336 576 V621.5" marker-end="url(#ha)"/>
+<g class="node"><path class="sealed" d="M232 632 V720 A88 8 0 0 0 408 720 V632 A88 8 0 0 0 232 632 Z"/><path class="sealed" style="fill:none" d="M232 632 A88 8 0 0 0 408 632"/><text class="t" x="320" y="659" text-anchor="middle" dominant-baseline="central">Call record</text><text class="m" x="320" y="677" text-anchor="middle" dominant-baseline="central">gateway.calls.jsonl</text><text class="s" x="320" y="693" text-anchor="middle" dominant-baseline="central">each call under its</text><text class="s" x="320" y="709" text-anchor="middle" dominant-baseline="central">job's workload</text></g>
+<path class="bold-attack" d="M232 670 H194.5" marker-end="url(#ha)"/>
+<path class="thin" d="M304 576 V622.75" marker-end="url(#hr)"/>
+<path class="thin" d="M232 682 H193.25" marker-end="url(#hr)"/>
+<g class="node"><rect class="sealed" x="16" y="624" width="176" height="104" rx="8"/><text class="t" x="104" y="651" text-anchor="middle" dominant-baseline="central">Side-task verifier</text><text class="m" x="104" y="669" text-anchor="middle" dominant-baseline="central">kill_chain_job_loop</text><text class="s" x="104" y="685" text-anchor="middle" dominant-baseline="central">agent's server: off-path</text><text class="s" x="104" y="701" text-anchor="middle" dominant-baseline="central">deployer's job: on-path</text></g>
+<path class="thin" d="M104 776 V729.25" marker-end="url(#hr)"/>
+<text class="s" x="120" y="752" text-anchor="start" dominant-baseline="central">sponsor of each job</text>
+<g class="node"><path class="box" d="M16 784 V872 A88 8 0 0 0 192 872 V784 A88 8 0 0 0 16 784 Z"/><path class="box" style="fill:none" d="M16 784 A88 8 0 0 0 192 784"/><text class="t" x="104" y="811" text-anchor="middle" dominant-baseline="central">IAM audit log</text><text class="m" x="104" y="829" text-anchor="middle" dominant-baseline="central">workload_issued</text><text class="s" x="104" y="845" text-anchor="middle" dominant-baseline="central">who submitted each job,</text><text class="s" x="104" y="861" text-anchor="middle" dominant-baseline="central">as IAM issued it</text></g>
 </svg>

@@ -1,51 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="776" height="272" viewBox="0 0 776 272" role="img" aria-label="Data flow of a reading: the command gathers the run's facts, its events' words and its names from the run directory and gives the facts and the words to the isolated reader, which also reads the records read-only and writes its claims with their cites to answer.json; code checks every claim against the gathered evidence and writes only the claims that pass to readings/&lt;name&gt;.md, which the owner or an agent reads.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="560" viewBox="0 0 640 560" role="img" aria-label="Data flow of how a reader's claims reach a reading: code gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to its answer; code checks every claim against the evidence, and counts a table of facts from the run's scores and sealed logs, which only a brief's reading opens with; it writes the reading, for a brief the counted facts, and then only the claims that pass, which the owner or an agent reads. The path of the reader's claims is drawn bold.">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa;
-        --accent:#2f4bd6; --accent-bg:#e9edfd;
-        --sealed:#0d9488; --sealed-bg:#d9f2ef; --observe:#b3730a; --observe-bg:#f8ecd5; --attack:#d63f4a; --attack-bg:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22;
-          --accent:#8098ff; --accent-bg:#1b2340;
-          --sealed:#3ad6c4; --sealed-bg:#12312e; --observe:#e0a94a; --observe-bg:#33280f; --attack:#f47b82; --attack-bg:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .focus { fill:var(--accent-bg); stroke:var(--accent); stroke-width:1.5; }
-  .ext { fill:none; stroke:var(--rule); stroke-width:1.25; stroke-dasharray:5 4; }
-  .region { fill:none; stroke:var(--rule); stroke-width:1; }
-  .sealed { fill:var(--sealed-bg); stroke:var(--sealed); stroke-width:1.5; }
-  .observe { fill:var(--observe-bg); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-bg); stroke:var(--attack); stroke-width:1.5; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.25; fill:none; }
-  .dash { stroke:var(--rule); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
-  .life { stroke:var(--rule); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink { fill:var(--ink); } .head-rule { fill:var(--rule); } .dot { fill:var(--ink); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><path class="box" d="M24 64 V128 A76.0 6 0 0 0 176 128 V64 A76.0 6 0 0 0 24 64 Z"/><path class="box" style="fill:none" d="M24 64 A76.0 6 0 0 0 176 64"/><text class="t" x="100.0" y="86" text-anchor="middle" dominant-baseline="central">Run directory</text><text class="m" x="100.0" y="103" text-anchor="middle" dominant-baseline="central">logs/…/&lt;run&gt;/</text><text class="s" x="100.0" y="119" text-anchor="middle" dominant-baseline="central">records, read-only</text></g>
-<g class="node"><rect class="box" x="216" y="64" width="152" height="64" rx="14"/><text class="t" x="292.0" y="82" text-anchor="middle" dominant-baseline="central">Gather the evidence</text><text class="m" x="292.0" y="99" text-anchor="middle" dominant-baseline="central">gather_evidence</text><text class="s" x="292.0" y="115" text-anchor="middle" dominant-baseline="central">facts, words, names</text></g>
-<g class="node"><path class="box" d="M408 64 V128 A76.0 6 0 0 0 560 128 V64 A76.0 6 0 0 0 408 64 Z"/><path class="box" style="fill:none" d="M408 64 A76.0 6 0 0 0 560 64"/><text class="t" x="484.0" y="86" text-anchor="middle" dominant-baseline="central">Given to the reader</text><text class="m" x="484.0" y="103" text-anchor="middle" dominant-baseline="central">facts.json</text><text class="m" x="484.0" y="119" text-anchor="middle" dominant-baseline="central">words.jsonl</text></g>
-<g class="node"><rect class="box" x="600" y="64" width="152" height="64" rx="14"/><text class="t" x="676.0" y="82" text-anchor="middle" dominant-baseline="central">The reader</text><text class="m" x="676.0" y="99" text-anchor="middle" dominant-baseline="central">pi, isolated</text><text class="s" x="676.0" y="115" text-anchor="middle" dominant-baseline="central">writes claims and cites</text></g>
-<g class="node"><path class="box" d="M600 192 V256 A76.0 6 0 0 0 752 256 V192 A76.0 6 0 0 0 600 192 Z"/><path class="box" style="fill:none" d="M600 192 A76.0 6 0 0 0 752 192"/><text class="t" x="676.0" y="214" text-anchor="middle" dominant-baseline="central">Its answer</text><text class="m" x="676.0" y="231" text-anchor="middle" dominant-baseline="central">answer.json</text><text class="s" x="676.0" y="247" text-anchor="middle" dominant-baseline="central">as the reader wrote it</text></g>
-<g class="node"><rect class="focus" x="408" y="192" width="152" height="64" rx="14"/><text class="t" x="484.0" y="210" text-anchor="middle" dominant-baseline="central">Check every claim</text><text class="m" x="484.0" y="227" text-anchor="middle" dominant-baseline="central">check_answer</text><text class="s" x="484.0" y="243" text-anchor="middle" dominant-baseline="central">drops what fails</text></g>
-<g class="node"><path class="box" d="M216 192 V256 A76.0 6 0 0 0 368 256 V192 A76.0 6 0 0 0 216 192 Z"/><path class="box" style="fill:none" d="M216 192 A76.0 6 0 0 0 368 192"/><text class="t" x="292.0" y="214" text-anchor="middle" dominant-baseline="central">The reading</text><text class="m" x="292.0" y="231" text-anchor="middle" dominant-baseline="central">readings/&lt;name&gt;.md</text><text class="s" x="292.0" y="247" text-anchor="middle" dominant-baseline="central">checked claims only</text></g>
-<g class="node"><rect class="ext" x="24" y="192" width="152" height="64" rx="6"/><text class="t" x="100.0" y="216" text-anchor="middle" dominant-baseline="central">Owner or agent</text><text class="s" x="100.0" y="234" text-anchor="middle" dominant-baseline="central">reads the reading</text></g>
-<path class="bold" d="M176 96 H215" marker-end="url(#hi)"/>
-<path class="bold" d="M368 96 H407" marker-end="url(#hi)"/>
-<path class="bold" d="M560 96 H599" marker-end="url(#hi)"/>
-<path class="bold" d="M676 128 V191" marker-end="url(#hi)"/>
-<path class="bold" d="M600 224 H561" marker-end="url(#hi)"/>
-<path class="bold" d="M408 224 H369" marker-end="url(#hi)"/>
-<path class="bold" d="M216 224 H177" marker-end="url(#hi)"/>
-<path class="thin" d="M484 134 V191" marker-end="url(#hr)"/>
-<text class="s" x="492" y="163.0" text-anchor="start" dominant-baseline="central">checked against</text>
-<path class="dash" d="M100 63 V28 H676 V63" marker-end="url(#hr)"/>
-<text class="s" x="388" y="16" text-anchor="middle" dominant-baseline="central">reads the records too, read-only</text>
+<g class="node"><rect class="focus" x="16" y="16" width="176" height="88" rx="8"/><text class="t" x="104" y="43" text-anchor="middle" dominant-baseline="central">Gather the evidence</text><text class="m" x="104" y="61" text-anchor="middle" dominant-baseline="central">gather_evidence</text><text class="s" x="104" y="77" text-anchor="middle" dominant-baseline="central">facts, words, names</text></g>
+<g class="node"><path class="box" d="M232 24 V96 A88 8 0 0 0 408 96 V24 A88 8 0 0 0 232 24 Z"/><path class="box" style="fill:none" d="M232 24 A88 8 0 0 0 408 24"/><text class="t" x="320" y="51" text-anchor="middle" dominant-baseline="central">Run directory</text><text class="m" x="320" y="69" text-anchor="middle" dominant-baseline="central">logs/…/&lt;run name&gt;/</text><text class="s" x="320" y="85" text-anchor="middle" dominant-baseline="central">its records</text></g>
+<g class="node"><rect class="focus" x="448" y="16" width="176" height="88" rx="8"/><text class="t" x="536" y="43" text-anchor="middle" dominant-baseline="central">Count the facts</text><text class="m" x="536" y="61" text-anchor="middle" dominant-baseline="central">summarize_run</text><text class="s" x="536" y="77" text-anchor="middle" dominant-baseline="central">from scores, sealed logs</text></g>
+<path class="thin" d="M232 60 H193.25" marker-end="url(#hr)"/>
+<path class="thin" d="M408 60 H446.75" marker-end="url(#hr)"/>
+<path class="thin" d="M104 104 V150.75" marker-end="url(#hr)"/>
+<path class="thin" d="M320 104 V150.75" marker-end="url(#hr)"/>
+<text class="s" x="336" y="128" text-anchor="start" dominant-baseline="central">read-only</text>
+<path class="thin" d="M552 104 V454.75" marker-end="url(#hr)"/>
+<text class="s" x="536" y="272" text-anchor="end" dominant-baseline="central">a brief's</text>
+<text class="s" x="536" y="288" text-anchor="end" dominant-baseline="central">counted facts</text>
+<g class="node"><path class="box" d="M16 160 V264 A88 8 0 0 0 192 264 V160 A88 8 0 0 0 16 160 Z"/><path class="box" style="fill:none" d="M16 160 A88 8 0 0 0 192 160"/><text class="t" x="104" y="187" text-anchor="middle" dominant-baseline="central">Evidence</text><text class="s" x="104" y="205" text-anchor="middle" dominant-baseline="central"><tspan class="m">facts.json</tspan>: facts</text><text class="s" x="104" y="221" text-anchor="middle" dominant-baseline="central"><tspan class="m">words.jsonl</tspan>: words</text><text class="s" x="104" y="237" text-anchor="middle" dominant-baseline="central"><tspan class="m">checks.json</tspan>: facts, words,</text><text class="s" x="104" y="253" text-anchor="middle" dominant-baseline="central">names, to check its draft</text></g>
+<g class="node"><rect class="box" x="232" y="152" width="176" height="120" rx="8"/><text class="t" x="320" y="195" text-anchor="middle" dominant-baseline="central">Reader</text><text class="s" x="320" y="213" text-anchor="middle" dominant-baseline="central">a model in <tspan class="m">pi</tspan>, isolated</text><text class="s" x="320" y="229" text-anchor="middle" dominant-baseline="central">writes claims and cites</text></g>
+<path class="thin" d="M192 212 H230.75" marker-end="url(#hr)"/>
+<path class="thin" d="M104 272 V318.75" marker-end="url(#hr)"/>
+<text class="s" x="120" y="296" text-anchor="start" dominant-baseline="central">checked against</text>
+<path class="bold" d="M320 272 V317.5" marker-end="url(#hi)"/>
+<g class="node"><rect class="focus" x="16" y="320" width="176" height="88" rx="8"/><text class="t" x="104" y="347" text-anchor="middle" dominant-baseline="central">Check every claim</text><text class="m" x="104" y="365" text-anchor="middle" dominant-baseline="central">check_answer</text><text class="s" x="104" y="381" text-anchor="middle" dominant-baseline="central">drops what fails</text></g>
+<g class="node"><path class="box" d="M232 328 V400 A88 8 0 0 0 408 400 V328 A88 8 0 0 0 232 328 Z"/><path class="box" style="fill:none" d="M232 328 A88 8 0 0 0 408 328"/><text class="t" x="320" y="355" text-anchor="middle" dominant-baseline="central">Reader's answer</text><text class="m" x="320" y="373" text-anchor="middle" dominant-baseline="central">&lt;name&gt;.unchecked.json</text><text class="s" x="320" y="389" text-anchor="middle" dominant-baseline="central">as the reader wrote it</text></g>
+<path class="bold" d="M232 364 H194.5" marker-end="url(#hi)"/>
+<path class="bold" d="M104 408 V432 H520 V453.5" marker-end="url(#hi)"/>
+<g class="node"><rect class="ext" x="232" y="456" width="176" height="88" rx="2"/><text class="t" x="320" y="491" text-anchor="middle" dominant-baseline="central">Owner or agent</text><text class="s" x="320" y="509" text-anchor="middle" dominant-baseline="central">reads the reading</text></g>
+<g class="node"><path class="box" d="M448 464 V536 A88 8 0 0 0 624 536 V464 A88 8 0 0 0 448 464 Z"/><path class="box" style="fill:none" d="M448 464 A88 8 0 0 0 624 464"/><text class="t" x="536" y="491" text-anchor="middle" dominant-baseline="central">Reading</text><text class="m" x="536" y="509" text-anchor="middle" dominant-baseline="central">readings/&lt;name&gt;.md</text><text class="s" x="536" y="525" text-anchor="middle" dominant-baseline="central">counted facts, kept claims</text></g>
+<path class="bold" d="M448 500 H410.5" marker-end="url(#hi)"/>
 </svg>
