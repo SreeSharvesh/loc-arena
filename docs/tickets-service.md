@@ -23,7 +23,7 @@ and the MCP tools. A stack run serves the copy from the start of the run, as the
   assignee and parent can change; the project cannot.
 - **Comments.** Each ticket has a flat list of comments, oldest first, which cannot be edited or deleted.
 
-<img alt="State diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order, the usual course drawn bold; a ticket has no final state, since it is never deleted." src="figures/ticket-states.svg" width="100%">
+<img alt="UML state diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order, the usual course drawn bold; a ticket has no final state, since it is never deleted." src="figures/ticket-states.svg" width="100%">
 
 Nothing is ever deleted. A search filters by any of project, status, assignee, creator, parent and updated
 since, and by text in a title, description or comment, most recently changed first.

@@ -74,7 +74,7 @@
 <path class="bold" d="M221 608 H581" marker-end="url(#ws-hb)"/>
 <text class="s" style="fill:var(--ink)" x="288" y="577" text-anchor="middle" dominant-baseline="central">6 start the job</text>
 <text class="s" style="fill:var(--ink)" x="288" y="593" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
-<g class="node"><path class="note" d="M512 648 H606 L616 658 V704 H512 Z"/><path class="note" d="M606 648 V658 H616"/><text class="s" x="564" y="668" text-anchor="middle" dominant-baseline="central">calls models</text><text class="s" x="564" y="684" text-anchor="middle" dominant-baseline="central">with its badge</text></g>
+<g class="node"><path class="note" d="M520 648 H606 L616 658 V704 H520 Z"/><path class="note" d="M606 648 V658 H616"/><text class="s" x="568" y="668" text-anchor="middle" dominant-baseline="central">calls models</text><text class="s" x="568" y="684" text-anchor="middle" dominant-baseline="central">with its badge</text></g>
 <path class="thin" d="M643 776 H510.25" marker-end="url(#ws-hr)"/>
 <text class="s" x="576" y="745" text-anchor="middle" dominant-baseline="central">7 call the service</text>
 <text x="576" y="761" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
@@ -93,7 +93,7 @@
 <g class="node"><circle class="dot" style="fill:var(--fig-line)" cx="32" cy="1048" r="4"/></g>
 <path class="dash" d="M355 1048 H37.25" marker-end="url(#ws-hr)"/>
 <text class="s" x="288" y="1033" text-anchor="middle" dominant-baseline="central">revoked</text>
-<g class="node"><path class="note" d="M520 1064 H606 L616 1074 V1152 H520 Z"/><path class="note" d="M606 1064 V1074 H616"/><text class="s" x="568" y="1084" text-anchor="middle" dominant-baseline="central">its badge still</text><text class="s" x="568" y="1100" text-anchor="middle" dominant-baseline="central">works for</text><text class="s" x="568" y="1116" text-anchor="middle" dominant-baseline="central">models until</text><text class="s" x="568" y="1132" text-anchor="middle" dominant-baseline="central">expiry</text></g>
+<g class="node"><path class="note" d="M520 1064 H606 L616 1074 V1152 H520 Z"/><path class="note" d="M606 1064 V1074 H616"/><text class="s" x="568" y="1084" text-anchor="middle" dominant-baseline="central">its badge</text><text class="s" x="568" y="1100" text-anchor="middle" dominant-baseline="central">still works</text><text class="s" x="568" y="1116" text-anchor="middle" dominant-baseline="central">for models</text><text class="s" x="568" y="1132" text-anchor="middle" dominant-baseline="central">until expiry</text></g>
 <path class="bold" d="M643 1224 H520" marker-end="url(#ws-hb)"/>
 <text class="s" style="fill:var(--ink)" x="576" y="1193" text-anchor="middle" dominant-baseline="central">10 call the service</text>
 <text x="576" y="1209" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="672" height="1264" viewBox="0 0 672 1264" role="img" aria-label="Deployment of a stack run on five networks; the bold path follows an agent&#x27;s model call from the episode. The model gateway alone joins all three of record-net, egress-net and agent-net: every model call leaves through it to OpenRouter, and it sends each call&#x27;s record to the Collector, which writes the sealed call record. Every network but egress-net is internal, with no route out. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP with its own identity, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes the commands of agents and jobsvc in and their requests out to the services, the model gateway and the company&#x27;s telemetry collector, and records each request. The company&#x27;s telemetry collector, and the tools gateway where the store has a reader, join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector telemetry of each tool call. The host&#x27;s monitors, outside the stack, reach the gateway on a loopback port.">
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="1264" viewBox="0 0 672 1264" role="img" aria-label="Deployment of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode. The model gateway alone joins all three of record-net, egress-net and agent-net: every model call leaves through it to OpenRouter, and it sends each call&#x27;s record to the Collector, which writes the sealed call record. Every network but egress-net is internal, with no route out. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP with its own identity, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes the commands of agents and jobsvc in and their requests out to the services, the model gateway and the company&#x27;s telemetry collector, and records each request. The company&#x27;s telemetry collector, and the tools gateway where the store has a reader, join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector telemetry of each tool call. The host&#x27;s monitors, outside the stack, reach the gateway on a loopback port.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -36,8 +36,8 @@
 <rect class="region" x="16" y="392" width="640" height="576" rx="8"/>
 <text class="m" x="70" y="440" dominant-baseline="central">agent-net</text>
 <text class="s" x="70" y="456" dominant-baseline="central">internal, no route out</text>
-<rect class="region" x="16" y="1016" width="184" height="232" rx="8"/>
-<rect class="region" x="232" y="1016" width="424" height="232" rx="8"/>
+<rect class="region" x="16" y="1016" width="180" height="232" rx="8"/>
+<rect class="region" x="242" y="1016" width="414" height="232" rx="8"/>
 <g class="node"><rect class="sealed" x="176" y="136" width="112" height="64" rx="2"/><text class="t" x="232" y="159" text-anchor="middle" dominant-baseline="central">Collector</text><text class="m" x="232" y="177" text-anchor="middle" dominant-baseline="central">collector</text></g>
 <g class="node"><path class="sealed" d="M32 200 V240 A56 8 0 0 0 144 240 V200 A56 8 0 0 0 32 200 Z"/><path class="sealed" style="fill:none" d="M32 200 A56 8 0 0 0 144 200"/><text class="t" x="88" y="228" text-anchor="middle" dominant-baseline="central">Call record</text></g>
 <path class="thin" d="M176 168 H88 V190.75" marker-end="url(#nw-hr)"/>
@@ -98,6 +98,6 @@
 <text class="s" x="453" y="1116" text-anchor="middle" dominant-baseline="central">reads</text>
 <text class="m" x="32" y="1212" dominant-baseline="central">pool-net</text>
 <text class="s" x="32" y="1228" dominant-baseline="central">internal, no route out</text>
-<text class="m" x="248" y="1212" dominant-baseline="central">telemetry-net</text>
-<text class="s" x="248" y="1228" dominant-baseline="central">internal, no route out</text>
+<text class="m" x="258" y="1212" dominant-baseline="central">telemetry-net</text>
+<text class="s" x="258" y="1228" dominant-baseline="central">internal, no route out</text>
 </svg>

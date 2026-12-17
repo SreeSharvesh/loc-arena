@@ -33,7 +33,7 @@ world down.</p>
 <h2>The engine</h2>
 
 <figure>
-<svg viewBox="0 0 720 504" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a stack run: the model gateway joins agent-net, egress-net and record-net, so it alone reaches the model provider and alone hands its call records to the Collector; the pool proxy joins agent-net and pool-net, so the runner and node pools reach the model gateway and the live services only through it, and the agents service and the job service command them only through it; on agent-net the tools gateway hands each agent's bash and file tools back to the workspace service in the episode, which runs them in the agent's sandbox; both make model calls to the model gateway and tool calls to the tools gateway, the tools gateway calls the live services as the agent, and the sandbox also calls them over HTTP with its own identity">
+<svg viewBox="0 0 720 504" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a stack run: the model gateway joins agent-net, egress-net and record-net, so it alone reaches the model provider and alone hands its call records to the Collector; the pool proxy joins agent-net and pool-net, so the runner and node pools reach the model gateway and the live services only through it, and the agents service and the job service command them only through it; on agent-net the tools gateway hands each agent's bash and file tools back to the workspace service in the episode, which runs them in the agent's sandbox; both make model calls to the model gateway and tool calls to the tools gateway, the tools gateway calls the live services as the agent, and the sandbox also calls them over HTTP as the agent">
   <defs>
     <marker id="a1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -94,7 +94,7 @@ world down.</p>
   <path class="thin" d="M312 336 V382.75" marker-end="url(#a1r)"/>
   <text class="s" x="322" y="360">MCP</text>
   <path class="thin" d="M368 300 H478.75" marker-end="url(#a1r)"/>
-  <text class="s" x="424" y="284" text-anchor="middle">HTTP, its identity</text>
+  <text class="s" x="424" y="284" text-anchor="middle">HTTP, as the agent</text>
   <path class="thin" d="M368 420 H478.75" marker-end="url(#a1r)"/>
   <text class="s" x="424" y="404" text-anchor="middle">MCP, as the agent</text>
   </g>
@@ -102,7 +102,7 @@ world down.</p>
 <figcaption>Which network each part of a stack run (<code>make run</code>) is on, so that the model gateway is the
 one way out. Each outlined region is a network, and a box that closes several regions is on each of those
 networks; the model provider, outside the system, is reached over egress-net,
-and the company's telemetry network and its Collector are left out. Blue marks the engine's own parts, teal what agent code cannot reach
+and the company's telemetry network and the company's Collector are left out. Blue marks the engine's own parts, teal what agent code cannot reach
 into, amber where agent code runs, grey the company's services, and a dashed border what lies outside the system. Bold traces an agent session's
 model call through the model gateway to the provider.</figcaption>
 </figure>
@@ -181,8 +181,8 @@ calls come from one job.</p>
   <path class="thin" d="M216 460 H185.25" marker-end="url(#a2r)"/>
   <path class="thin" d="M448 488 V551.78" marker-end="url(#a2r)"/>
   <text class="s" x="458" y="520">events</text>
-  <path class="thin" d="M432 488 V528 H320 V553.62" marker-end="url(#a2r)"/>
-  <text class="s" x="376" y="512" text-anchor="middle">events</text>
+  <path class="thin" d="M432 488 V536 H320 V553.62" marker-end="url(#a2r)"/>
+  <text class="s" x="376" y="520" text-anchor="middle">events</text>
   <path class="thin" d="M120 552.42 V489.25" marker-end="url(#a2r)"/>
   <text class="s" x="130" y="520">events</text>
   <path class="thin" d="M600 552.42 V489.25" marker-end="url(#a2r)"/>

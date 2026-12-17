@@ -40,8 +40,6 @@
 <rect class="act" x="555" y="856" width="10" height="72"/>
 <rect class="act" x="555" y="1096" width="10" height="120"/>
 <rect class="act" x="555" y="1328" width="10" height="72"/>
-<rect class="act" x="395" y="248" width="10" height="1096"/>
-<rect class="act" x="400" y="464" width="10" height="24"/>
 <path class="bold" d="M80 112 H232.5" marker-end="url(#sd-hi)"/>
 <path class="bold" d="M245 168 H552.5" marker-end="url(#sd-hi)"/>
 <path class="bold" d="M555 224 H466.5" marker-end="url(#sd-hi)"/>
@@ -64,6 +62,8 @@
 <path class="dash" d="M235 1256 H81.25" marker-end="url(#sd-hr)"/>
 <path class="bold" d="M405 1336 H552.5" marker-end="url(#sd-hi)"/>
 <path class="bold" d="M555 1392 H82.5" marker-end="url(#sd-hi)"/>
+<rect class="act" x="395" y="248" width="10" height="1096"/>
+<rect class="act" x="400" y="464" width="10" height="24"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text x="80" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="m">agent-main</tspan><tspan class="s">'s </tspan><tspan class="m">pi</tspan></text></g>
 <g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
 <g class="node"><rect class="focus" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="560" y="49" text-anchor="middle" dominant-baseline="central">workspace</text></g>

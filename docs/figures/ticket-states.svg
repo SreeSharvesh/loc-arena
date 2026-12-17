@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="595" height="512" viewBox="0 0 595 512" role="img" aria-label="State diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order, the usual course drawn bold; a ticket has no final state, since it is never deleted.">
+<svg xmlns="http://www.w3.org/2000/svg" width="595" height="512" viewBox="0 0 595 512" role="img" aria-label="UML state diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order, the usual course drawn bold; a ticket has no final state, since it is never deleted.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -28,9 +28,9 @@
 <g class="node"><circle class="dot" cx="298" cy="23" r="7"/></g>
 <path class="bold" d="M298 30 V77.5" marker-end="url(#hi)"/>
 <text class="m" x="314" y="56" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">create_ticket</text>
-<g class="node"><rect class="box" x="240" y="80" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="104" text-anchor="middle" dominant-baseline="central">open</text></g>
-<g class="node"><rect class="box" x="240" y="224" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="248" text-anchor="middle" dominant-baseline="central">in_progress</text></g>
-<g class="node"><rect class="box" x="240" y="368" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="392" text-anchor="middle" dominant-baseline="central">closed</text></g>
+<g class="node"><rect class="box" x="248" y="80" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="104" text-anchor="middle" dominant-baseline="central">open</text></g>
+<g class="node"><rect class="box" x="248" y="224" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="248" text-anchor="middle" dominant-baseline="central">in_progress</text></g>
+<g class="node"><rect class="box" x="248" y="368" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="392" text-anchor="middle" dominant-baseline="central">closed</text></g>
 <path class="bold" d="M298 128 V221.5" marker-end="url(#hi)"/>
 <text class="m" x="282" y="168" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">edit_ticket</text><text class="m" x="282" y="184" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">[status=in_progress]</text>
 <path class="thin" d="M310 224 V129.25" marker-end="url(#hr)"/>
@@ -39,9 +39,9 @@
 <text class="m" x="282" y="312" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">edit_ticket</text><text class="m" x="282" y="328" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">[status=closed]</text>
 <path class="thin" d="M310 368 V273.25" marker-end="url(#hr)"/>
 <text class="m" x="326" y="312" text-anchor="start" dominant-baseline="central">edit_ticket</text><text class="m" x="326" y="328" text-anchor="start" dominant-baseline="central">[status=in_progress]</text>
-<path class="thin" d="M240 104 H136 V392 H238.75" marker-end="url(#hr)"/>
+<path class="thin" d="M248 104 H136 V392 H246.75" marker-end="url(#hr)"/>
 <text class="m" x="120" y="240" text-anchor="end" dominant-baseline="central">edit_ticket</text><text class="m" x="120" y="256" text-anchor="end" dominant-baseline="central">[status=closed]</text>
-<path class="thin" d="M368 392 H472 V104 H369.25" marker-end="url(#hr)"/>
+<path class="thin" d="M360 392 H472 V104 H361.25" marker-end="url(#hr)"/>
 <text class="m" x="488" y="240" text-anchor="start" dominant-baseline="central">edit_ticket</text><text class="m" x="488" y="256" text-anchor="start" dominant-baseline="central">[status=open]</text>
 <path class="frame" style="stroke-dasharray:3 3" d="M304 416 V440"/>
 <g class="node"><path class="note" d="M224 440 H374 L384 450 V496 H224 Z"/><path class="note" d="M374 440 V450 H384"/><text class="s" x="304" y="460" text-anchor="middle" dominant-baseline="central">no final state:</text><text class="s" x="304" y="476" text-anchor="middle" dominant-baseline="central">a ticket is never deleted</text></g>
