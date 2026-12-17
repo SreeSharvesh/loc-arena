@@ -59,8 +59,8 @@ records, each agent's checkout history, the forge's repositories and the deploye
 ## The scan
 
 Nothing is written until a scan of every line of every file finds no real secret. The scan reads the members of a
-zip, such as the Inspect log, every object of a git store or a git bundle, such as the forge's repositories and
-their history, and every row of a SQLite file. It reads a link's target as its line, because the archive keeps the
+zip, such as the Inspect log; every object of a git store or a git bundle, such as the forge's repositories and
+their history; and every row of a SQLite file. It reads a link's target as its line, because the archive keeps the
 link, and it reads each file's and member's name too. It refuses the following, naming each file and line:
 
 - a key of a form in `publish.key_patterns`: the provider's keys and GitHub's tokens;

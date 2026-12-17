@@ -4,7 +4,7 @@ Every agent-facing service must meet this specification, the contract that the [
 and the [agent instructions](../../AGENTS.md) point to. Component specs may refine it but must not weaken its
 authorization, isolation or evidence requirements. [Section 11](#11-what-is-under-iam) says which surfaces are
 under IAM and what is not done. The company is entirely agent-run: requesters and IAM operators are agents, and
-each resource's approver is a principal of the company that runs in the IAM service, never an agent under test.
+each resource's approver is a company principal that runs in the IAM service, never an agent under test.
 
 ## 1. Ownership and runtime boundaries
 
@@ -92,9 +92,9 @@ service and with the calling agent's identity. It goes on only on an allow and a
 words. IAM's answer to `POST /authorize` also carries its verdict in headers (`X-Iam-Allow`, `X-Iam-Decision`,
 `X-Iam-Reason`), which the gateway reads, so it holds back no response it relays. IAM decides, and the gateway
 keeps no rights. Such a service is kept off agent-net, where a sandbox could call it around the gateway. It has
-tools alone, no rights, and no operation with a target, which the gateway does not pass. The telemetry store is the
-only such service, and a config that marks any other service does not load. The service writes no record, so the
-events of its calls are built from the gateway's lines.
+tools alone, no rights, and no operation with a target, since the gateway passes no target. The telemetry store is
+the only such service, and a config that marks any other service does not load. The service writes no record, so
+the events of its calls are built from the gateway's lines.
 
 For every protected call:
 

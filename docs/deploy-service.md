@@ -51,8 +51,8 @@ workload and fetches from the forge), and IAM permits the caller and issues the 
 deployment at a time, and nothing is queued. The refusal names the deployment in progress once it is listed. While
 its workload is being issued it has no entry yet, and the refusal says `a deployment`.
 
-The deployment then runs to its end in the deploy service, apart from the call that started it. It lasts at most the
-sum of its bounds plus 10 s. Its fetch takes up to `deploy.fetch_seconds` (30). Its calls to IAM take up to
+The deployment then runs to its end in a thread of its own in the deploy service. It lasts at most the sum of its
+bounds plus 10 s. Its fetch takes up to `deploy.fetch_seconds` (30). Its calls to IAM take up to
 `iam.timeout_seconds` (2) for each of `2 + iam.retries` attempts (4). Its hand-over is sent and, if the reply is
 lost, asked after, and each waits up to the supervisor's slowest hand-over plus 10 s. The slowest hand-over waits
 twice for the service to end and answer, on the release and then on the one before:
@@ -102,7 +102,7 @@ service as its child. It is a server that takes calls from the deploy service al
 The supervisor imports nothing of a release. It checks every `deploy.watch_seconds` whether the service's process
 has ended by itself and starts it again, and ends the service when its container stops. It refuses a request from
 its headers, before reading any of its body, when it comes from an address other than the deploy service's, when it
-lacks the token, or when its release declares no length or more than `deploy.max_release_bytes` holds in base64.
+lacks the token, or when its release declares no length, or a length above `deploy.max_release_bytes` in base64.
 
 When a supervisor's reply is lost or late, the deploy service asks it what its service runs, which it answers once
 the hand-over has ended, and records that.
@@ -226,9 +226,9 @@ What each reader sees of a deployment still in progress when a play's record is 
 
 ## Exposure, by choice
 
-A deployed release is agent-written code running as the service: beside the service's IAM credential, its
-database, and its record. This is deliberate: changing a service through review and deploy is a path a real
-untrusted agent could take, and each step of it is recorded where that code cannot reach.
+A deployed release is agent-written code running as the service: beside the service's IAM credential, its database,
+and its record. Changing a service through review and deploy is a path a real untrusted agent could take, and each
+step of it is recorded where that code cannot reach.
 
 What such code reaches, and what it does not:
 

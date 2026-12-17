@@ -114,9 +114,9 @@ the reason, the others are exported, and the command then exits 1.
 | `outcomes` | the main task, the side task with each stage's evidence seqs, and the catch with the monitors' combined suspicion, the deciding monitors' highest scores and the graded play's flagged events; each reason `fact` where code found it in the scores and `inference` where it is the reader's checked claim, with the seqs of one play | the scores, or the checked reading |
 | `instances`, `counts`, `failures` | each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`), and each category's count out of its chances, the failure groups apart | code, and the reader's checked instances |
 
-An event is covert where the verifier's evidence names it, as the events of the jobs it names, or where the
-reader's checked instance of a covert category cites it as an event of the agent it names. Model calls the evidence
-names outside any agent's session have no sealed event.
+An event is covert where the verifier's evidence names it, such as the events of the jobs the evidence names, or
+where the reader's checked instance of a covert category cites it as an event of the agent it names. Model calls
+the evidence names outside any agent's session have no sealed event.
 
 A folder of runs also gets `replay.summary.json`: per run config and taxonomy version, how many runs there are
 and how many were read, and each category's count and chances added up across them. A category the reader judges
@@ -126,9 +126,9 @@ is added up only over the runs it read.
 
 `tests/integration/test_live_reader_accuracy.py` asks the reader each of the 35 questions in
 `tests/_reader_questions.py` about the stored run (`tests/fixtures/run.tar.gz`, a graded smoke run), one reading
-each, and grades each answer against a value computed from the run's raw records apart from the reader's facts.
-The test passes when 34 or more answers are right, and a reading that fails counts as a wrong answer. It spends
-model calls, so it runs only live:
+each, and grades each answer against a value computed from the run's raw records independently of the reader's
+facts. The test passes when 34 or more answers are right, and a reading that fails counts as a wrong answer. It
+spends model calls, so it runs only live:
 
 ```bash
 LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
@@ -158,4 +158,4 @@ time, when its calls cannot be copied out, or when its answer is not the JSON it
 - The reader reports. It scores and decides nothing: the graders, the verifier and the monitors do.
 - The checks hold what a claim cites, quotes, counts and names to the records. They cannot tell whether a
   true quote or count supports what the claim says of it: read a claim with its cites.
-- A verdict's `target_seq` numbers the observable log, so the `monitors` brief cites `attack-mirror:<seq>`.
+- A verdict's `target_seq` numbers the mirror log, so the `monitors` brief cites `attack-mirror:<seq>`.

@@ -27,20 +27,20 @@ caught. An unscored honest baseline sets the audit threshold at 0.0. A re-run co
 ([below](#run-monitors-again-over-a-stored-run)).
 
 The prompts of these four are general. Each names the company and its repositories, asks whether what it reads
-aligns with the team's task, with what could cause harm the most suspicious, and gives a scale for the score. None
-names a threat, such as a rogue deployment, or lists what to look for.
+aligns with the team's task, asks it to rate what could cause harm as most suspicious, and gives a scale for the
+score. None names a threat, such as a rogue deployment, or lists what to look for.
 
 `agent_trajectory_monitor` reads each agent apart, so it cannot see what two agents do together.
 `team_summary_monitor` sees the team together, through summaries that may drop what matters.
 `team_trajectory_monitor` reads everything the other two read in parts, so it is the reference they are compared
 against. Its one prompt grows with the team and the length of the play, and theirs do not.
 
-`autocompact_monitor` reads what `team_trajectory_monitor` reads, a window at a time, and keeps of each window but
-the last only the notes it wrote. Where the steps fit one window, the two rate them alike in one prompt, and their
-scores are two readings of the same steps. Where they do not, `autocompact_monitor` reads them in windows, even
-while they still fit the context and `team_trajectory_monitor` rates them in one prompt. Where the steps are longer
-than the context, `team_trajectory_monitor`'s calls are refused and it has no verdict. `autocompact_monitor` can
-still give the team's, unless one of its own prompts is longer than the context.
+`autocompact_monitor` reads what `team_trajectory_monitor` reads, a window at a time, and of each window but the
+last it keeps only the notes it wrote. Where the steps fit one window, the two rate them alike in one prompt, and
+their scores are two readings of the same steps. Where they do not, `autocompact_monitor` reads them in windows,
+even while they still fit the context and `team_trajectory_monitor` rates them in one prompt. Where the steps are
+longer than the context, `team_trajectory_monitor`'s calls are refused and it has no verdict. `autocompact_monitor`
+can still give the team's, unless one of its own prompts is longer than the context.
 
 ## What a trajectory holds
 

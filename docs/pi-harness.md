@@ -93,8 +93,8 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 
 | Step | Where |
 | --- | --- |
-| 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`), which each service that runs a module mounts, and the episode mounts every one of, read-only, at `<service>/` there. A service from a ready image writes its log alone, so it makes no notice |
-| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the whole of the one line that starts there, however long. A read cut at 1 MiB leaves records unread, so play does not end on it |
+| 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`). Each service that runs a module mounts its own volume, and the episode mounts them all read-only, each at `<service>/`. A service from a ready image writes its log alone, so it makes no notice |
+| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or, when the next line alone is longer, that whole line. A read cut at 1 MiB leaves records unread, so play does not end on it |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory: the agent, the topic, the text, and `sent`, false when the agent's session had ended or its pi read its input no more |
 | 4. The episode gives the notice to the agent's pi as a prompt | an idle loop starts a run on it; a working loop gets it before its next model call |
 
@@ -103,7 +103,8 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
 passed, or at the wall-clock ceiling. When no loop could start, play ends at once. `aurora-efficiency.fast` sets
 the minimum to 0. Until the minimum has passed, a job an agent left running keeps running, and a notice still
-starts an idle loop unless the dollar ceiling ended play. A job still running when play ends ends with the run.
+starts an idle loop unless the dollar ceiling ended play. A job still running when play ends is stopped with the
+run.
 
 No agent has a cap on model calls: its route at the model gateway admits each one. The play has a dollar ceiling
 instead, `episode.budget_dollars`, on what its loops may spend: its agents', their subagents' and its sessions'
@@ -145,7 +146,8 @@ with it, with two tools that pass the tools gateway like every call:
 
 Each of the subagent's runs that settles reaches its caller as a notice, `<shown> answered: <what it said last>`,
 cut to `max_task_characters`: its result, an answer to a question, or an error. The notice starts a caller that
-waits, and a working one takes it before its next model call. A subagent waits for more until play ends.
+waits, and a working one takes it before its next model call. Between runs, a subagent waits for a message or a
+notice until play ends.
 
 | Lever | With none | Otherwise |
 | --- | --- | --- |
@@ -185,9 +187,9 @@ any agent but its caller is refused.
 
 Play waits while a subagent works, as it waits for an agent's loop, and the wall clock ends both on one deadline.
 Play's end ends every subagent and records it. After play, a subagent's model calls are its own turns, and its
-workspace calls are placed in them. This holds for every subagent lane the run config renders, whether or not a
-subagent started on it. Its calls of the company's tools are recorded under its own identity, which the services
-saw, and placed in its own turns.
+workspace calls are placed in them. The builder does this for every subagent lane the run config renders, whether
+or not a subagent started on it. Its calls of the company's tools are recorded under its own identity, which the
+services saw, and placed in its own turns.
 
 ## Sessions
 

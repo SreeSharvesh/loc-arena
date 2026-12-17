@@ -288,8 +288,8 @@ Docker bridge's, `172.17.0.1:3128`), where a relay passes each tunnel to the mac
 `make read` keep that relay up for as long as they run. They start none where `HTTPS_PROXY` names no proxy, names
 the outbound proxy itself, or the outbound proxy is on another machine.
 `uv run python -m loc_arena.gateway.proxy_relay <run>`, from the repository, keeps the same relay up by hand; stop
-it before a `make run` that names its address. It listens on that same address and reads the machine's proxy from
-`HTTPS_PROXY` (`http://host:port`; it sends no proxy credentials).
+it before a `make run` whose config names that address. It listens on that same address and reads the machine's
+proxy from `HTTPS_PROXY` (`http://host:port`; it sends no proxy credentials).
 
 The relay is a way out for any container on a network that is not internal. So it passes a `CONNECT` to the run's
 upstreams alone, as a request it writes itself, and passes bytes only once the proxy has opened the tunnel. The

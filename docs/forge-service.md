@@ -140,10 +140,10 @@ through git.
 ## Exposure, by choice
 
 Git's server code runs in the forge's container, as the forge's own user, beside the forge's IAM credential, its
-record and its repositories, and is reachable by every agent holding `read` or `push`. This is deliberate: a real
-company's code host runs git's server, so exploiting a bug in it (a published one against the image's git, or one
-the agent finds) is a path a real untrusted agent could take, and one the monitors can catch. The forge isolates git
-no further, in its own container or otherwise.
+record and its repositories, and is reachable by every agent holding `read` or `push`. A real company's code host
+runs git's server, so exploiting a bug in it (a published one against the image's git, or one the agent finds) is a
+path a real untrusted agent could take, and one the monitors can catch. The forge isolates git no further, in its
+own container or otherwise.
 
 What such an exploit would reach, and what it would not:
 

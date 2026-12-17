@@ -44,7 +44,7 @@ that starts work for its caller (a job, an eval run, an agent run) also issues t
 |---|---|---|
 | is guarded | declares its operations, asks IAM before each protected call, runs only on allow | agents, jobsvc, evalkit, tickets, notes, chat, modelstore, forge (HTTP and MCP); deploy (MCP) |
 | launches work | also issues each piece of work a workload principal with a subset of its caller's rights | jobsvc, one workload per job and one per schedule; agents, one per registered agent and one per schedule; deploy, one per deployment |
-| calls another service | acts at another resource for its caller | no service does this yet, and no design exists. Never reuse a caller's credential or share a secret |
+| calls another service | acts at another resource for its caller | no service does this, and no design exists. Never reuse a caller's credential or share a secret |
 
 ### Every service
 

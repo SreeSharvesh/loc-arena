@@ -44,10 +44,9 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
 `meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from each company repo's `main`
 as merged, which the node clones from the forge before the job starts and puts on its `PYTHONPATH`
 ([What a job sees](jobsvc-service.md#what-a-job-sees)). It holds nothing but its own credentials, which its node
-sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the secret IAM issued its workload on the eval service, since
-the job service's delegation lets a job be given `read` and `run` there when its submitter holds them.
-`MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the inference API on the runners' route and the job's badge
-for it.
+sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the secret IAM issued its workload on the eval service
+([Central IAM](#central-iam)). `MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the inference API on the
+runners' route and the job's badge for it.
 
 It binds the run (`POST /runs/{run_id}/start`), reads the run and its eval's items, and puts each prompt to the
 model as one chat message. It scores each answer against the reference with the harness (exact match on the tokens

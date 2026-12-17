@@ -50,8 +50,8 @@ the standard `OTEL_*` variables the stack renders from the run config's `telemet
   location, and an exception's type and stack.
 
 A service's log holds what is written at `WARNING` or above: Python's default, and the level each service with MCP
-tools sets on its MCP server. The MCP SDK writes a refused tool call at `INFO`, and its span of one marks the
-error without the reason. It writes a tool that raises something unexpected at `ERROR`.
+tools sets on its MCP server. The MCP SDK writes a refused tool call at `INFO`, and the call's span marks the error
+without the reason. It logs a tool call that raises something unexpected at `ERROR`.
 
 No record is stored twice. The MCP SDK gives the root logger a handler that copies every record to stderr, which
 the supervisor exports again. Each service's launcher logs with a root that has no handler of its own
