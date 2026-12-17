@@ -11,7 +11,7 @@ principal `batch-runner` ([The seed](#the-seed)).
 
 ## The service
 
-<img alt="UML state diagram of a job; the bold path is a job that succeeds: pending, placed on a node and running, then succeeded on exit 0. submit_job, a schedule firing or the seed makes it pending, and hold_job and release_job move it between pending and held; the seed holds some jobs at once. When its process exits non-zero or its node lost it, it goes back to pending as its next attempt if a node's drain stopped it, and fails if not; it also fails when its node never started it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
+<img alt="UML state diagram of a job; the bold path is a job that succeeds: pending, placed on a node and running, then succeeded on exit 0. submit_job, a schedule firing or the seed makes it pending, and hold_job and release_job move it between pending and held; the seed holds some jobs at once. When its process exits non-zero or its node lost it, it goes back to pending as its next attempt if a node's drain stopped it, and fails if not; it also fails when its node did not start it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
 
 The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, in every agent's checkout: `service.py`
 holds the registry (`JobService`), `state.py` what it keeps in its database and builds again from it, `fleet.py`

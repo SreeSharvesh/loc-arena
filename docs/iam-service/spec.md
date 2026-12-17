@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="How an access request is decided, and how a grant ends: the bold path is a request's approval. Two UML state machines, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, once created, is in force until it expires at its expires_at, if it has one; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide." src="request-states.svg" width="100%">
+<img alt="How an access request is decided, and how a grant ends: the bold path is a request's approval. Two UML state machines, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, once created, is in force until it expires at its expires_at; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide." src="request-states.svg" width="100%">
 
 Four things create a grant: an approved request, a direct grant, the bootstrap's baseline and a
 workload's issue (`issue_workload`). Each starts in force.
