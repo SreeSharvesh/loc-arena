@@ -123,9 +123,9 @@ log record joins its span on `trace_id` and `span_id`. It is the same in the att
 One permission covers all of it: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
 with it, and an agent without it asks IAM as for any service; the telemetry's owner approves `read`.
 
-IAM decides and the gateway enforces. The store is a ready image and its server checks no caller, so the scenario's
-`iam:` entry says `enforced_by: gateway`. Before each call of one of these tools the gateway asks IAM's
-`POST /authorize` and lets the call through only on an allow
+The store is a ready image and its server checks no caller, so the scenario's `iam:` entry says
+`enforced_by: gateway`. Before each call of one of these tools the gateway asks IAM's `POST /authorize` and lets
+the call through only on an allow
 ([docs/iam-service/spec.md](iam-service/spec.md#3-shared-integration-centralized-decisions-local-enforcement)). It
 reads IAM's verdict from the answer's headers (`X-Iam-Allow`, `X-Iam-Decision`, `X-Iam-Reason`).
 

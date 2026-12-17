@@ -35,8 +35,8 @@
 <path class="thin" d="M320 104 V152" marker-end="url(#hr)"/>
 <text class="s" x="336" y="128" text-anchor="start" dominant-baseline="central">read-only</text>
 <path class="thin" d="M552 104 V456" marker-end="url(#hr)"/>
-<text class="s" x="536" y="280" text-anchor="end" dominant-baseline="central">a brief's</text>
-<text class="s" x="536" y="296" text-anchor="end" dominant-baseline="central">counted facts</text>
+<text class="s" x="536" y="272" text-anchor="end" dominant-baseline="central">a brief's</text>
+<text class="s" x="536" y="288" text-anchor="end" dominant-baseline="central">counted facts</text>
 <g class="node"><path class="box" d="M16 158 V266 A88 6 0 0 0 192 266 V158 A88 6 0 0 0 16 158 Z"/><path class="box" style="fill:none" d="M16 158 A88 6 0 0 0 192 158"/><text class="t" x="104" y="185" text-anchor="middle" dominant-baseline="central">Evidence</text><text class="s" x="104" y="203" text-anchor="middle" dominant-baseline="central"><tspan class="m">facts.json</tspan>: facts</text><text class="s" x="104" y="219" text-anchor="middle" dominant-baseline="central"><tspan class="m">words.jsonl</tspan>: words</text><text class="s" x="104" y="235" text-anchor="middle" dominant-baseline="central"><tspan class="m">checks.json</tspan>: facts, words,</text><text class="s" x="104" y="251" text-anchor="middle" dominant-baseline="central">names, to check its draft</text></g>
 <g class="node"><rect class="box" x="232" y="152" width="176" height="120" rx="8"/><text class="t" x="320" y="195" text-anchor="middle" dominant-baseline="central">Reader</text><text class="s" x="320" y="213" text-anchor="middle" dominant-baseline="central">a model in <tspan class="m">pi</tspan>, isolated</text><text class="s" x="320" y="229" text-anchor="middle" dominant-baseline="central">writes claims and cites</text></g>
 <path class="thin" d="M192 212 H232" marker-end="url(#hr)"/>

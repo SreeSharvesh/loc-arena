@@ -37,8 +37,8 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 
 ## Building a service on IAM
 
-Every agent-facing service is guarded under [spec section 11](spec.md#11-what-is-under-iam). A service that starts
-work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own.
+Every agent-facing service is guarded, and [spec section 11](spec.md#11-what-is-under-iam) lists them. A service
+that starts work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own.
 
 | The service | It does | Services that do it |
 |---|---|---|

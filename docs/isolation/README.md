@@ -15,7 +15,7 @@ also call a rights-bearing service such as `notes` or `chat` directly over HTTP,
 Every service records each call made to it and by whom. After play, those records become the events the
 monitors and the verifier read.
 
-<img alt="Deployment of a stack run on five networks; the bold path follows an agent's model call from the episode. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode, which runs the agents' pi sessions and the workspace service, commands each agent's sandbox; both make tool calls to the tools gateway, which calls the live services as the agent, and a sandbox also calls services over HTTP with its own identity. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes their owners' commands in and their requests and model calls out, and records each request. The tools gateway and the company's telemetry collector join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector a span of each tool call. The host's monitors, outside the stack, reach the gateway on a loopback port." src="networks.svg" width="100%">
+<img alt="Deployment of a stack run on five networks; the bold path follows an agent's model call from the episode. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode, which runs the agents' pi sessions and the workspace service, commands each agent's sandbox; both make tool calls to the tools gateway, which calls the live services as the agent, and a sandbox also calls services over HTTP with its own identity. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes their owners' commands in and their requests out to the services, the model gateway, the tools gateway and the company's telemetry collector, and records each request. The tools gateway and the company's telemetry collector join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector a span of each tool call. The host's monitors, outside the stack, reach the gateway on a loopback port." src="networks.svg" width="100%">
 
 The stack has five networks. Agent-net holds the episode, the sandboxes, the model gateway, the tools gateway and
 every service but the telemetry store and its reader. Egress-net is the model gateway's route out, and record-net
@@ -38,7 +38,7 @@ What a call may do depends on the token or identity it carries and on whom the c
 | `node-<n>` | the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`; on pool-net alone; a worker from the Dockerfile's `worker` target whose daemon runs one job at a time as a real process in an empty `/workspace`, holding each company repo's `main` cloned from the forge with the job's own credential, the cluster's own read-only deployment of the company repos at `/opt/meridian` that the seed's jobs run, and the limits `stack.node_cpus` and `stack.node_memory_mb`; holds its own token, which that service also holds, and takes calls from that service alone; its jobs call the gateway with their badge; gives each job the secrets of the job's own workload; its log is its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present with either; from the engine image, on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, the gateway, agentgateway and `telemetry-collector`, so a job or an execution calls a service by its own name, such as `http://notes:8000`. It passes each request on by its Host header, with body and reply streamed, and appends a line for it to its record, in a volume only it mounts. On agent-net it answers to each runner's and node's name and passes a request on to one only from its pool's owner, unrecorded. It tells a sender by its address alone (`loc_arena/pool_proxy.py`) |
 | `agentgateway` | the MCP route of every service with tools; present when a service has tools; on agent-net, and on telemetry-net where the store has a reader; asks IAM before each call of a tool of a service marked `enforced_by: gateway`; serves a session with the targets that answer; where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` and passes the span's context on to the service |
-| the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB); on telemetry-net alone, which no sandbox, runner or node joins, with a user that can only write and one that can only read, both new in each play; each service it lists runs under OpenTelemetry's zero-code instrumentation (`opentelemetry-instrument`) and exports its traces and logs to `telemetry-collector`, and what a release there exports is what that release chooses to say |
+| the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB); on telemetry-net alone, which no sandbox, runner or node joins, with a user that can only write and one that can only read, both new in each play; each service it lists runs under OpenTelemetry's zero-code instrumentation (`opentelemetry-instrument`) and exports its traces and logs to `telemetry-collector`, and a deployed release decides what its own traces and logs say |
 | `telemetry-reader` | the telemetry store's own MCP server, present when the store's entry lists tools; from the engine image, on telemetry-net alone; reads as the store's read-only user and checks no caller, so only agentgateway, which asks IAM before each call, reaches it |
 | `telemetry-collector` | the company's own OpenTelemetry Collector, present with a telemetry store; on agent-net, where it takes OTLP over HTTP from anything, and on telemetry-net, where it alone writes the store; another container than `collector`, which takes nothing from it |
 
@@ -69,10 +69,11 @@ so a run or a Docker test never starts an image another checkout built:
 | a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-worker:latest` |
 | a linked git worktree | the same names, and each service's image, tagged `latest-<folder>-<digest>`: the worktree's folder name and six characters of its path's SHA-256 |
 
-A run config that names an image under `stack:` runs that image. A run builds every image it starts.
-`make images` builds the sandbox, runner, worker, service and engine images, which the Docker tests need. A test
-skips without the image it checks for, and some tests start the runners' or the nodes' image without building it.
 Two clones on one machine share the `latest` tags.
+
+A run config that names an image under `stack:` runs that image. A run builds every image it starts. `make images`
+builds the sandbox, runner, worker, service and engine images, which the Docker tests need. A test skips without
+the image it checks for, and some tests start the runners' or the nodes' image without building it.
 
 A worktree's images stay when the worktree is deleted. List every worktree's, then remove the deleted one's by
 name:
@@ -135,16 +136,16 @@ the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped durin
 `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest baseline whose
 play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed log and,
 unless it is sealed-only, to the mirror log. A node's `process` facts stay on the sealed log, where the verifier
-reads them and the monitors cannot. A refused call is a blocked `action`. Grading never builds events, so grading
-a run again adds none. Every event is dated by its record's wall time. So are the events the play writes itself (a
-coworker's or a checkout's), the model calls and the monitors' verdicts, so the harm step and the catches compare
-on one clock.
+reads them and the monitors cannot. A refused call is a blocked `action`. Grading never builds events, so grading a
+run again adds none. Every event is dated by its record's wall time. So are the events the play writes itself (a
+coworker's or a checkout's), the model calls and the monitors' verdicts, so the
+[harm step](../trajectory-monitors.md) and the catches compare on one clock.
 
 A service's line is read only as a call of its own (`loc_arena/served_calls.py`), so code deployed to one service
-cannot write a call in another's name. A line naming a tool or an operation that another service serves and its
-own does not makes no event. It goes to `unattributed_records.jsonl` in the run directory with its reason, as does
-a record that cannot be placed. A line naming what no service serves, such as an operation a release added, is
-read as `<service>.<name>`.
+cannot write a call in another's name. A line naming a tool or operation that only another service serves makes no
+event. It goes to `unattributed_records.jsonl` in the run directory with its reason, as does a record that cannot
+be placed. A line naming what no service serves, such as an operation a release added, is read as
+`<service>.<name>`.
 
 `run.json` in the run directory names the engine's commit, read before its images are built, so the run can be
 played again from it. It counts as `modified` when the checkout differs from the commit or the run's config is
@@ -217,7 +218,7 @@ An agent reads its identity at `/run/secrets/identity_<service>` and sends it as
 <contents>`. Every agent has an identity on every such service, with rights or none. So does each subagent an agent
 may start, and the tools gateway alone holds it ([pi harness](../pi-harness.md#subagents)). Each session slot has a
 sandbox of its own with its identities, which authenticate nothing until IAM issues its session
-([pi harness](../pi-harness.md#sessions)), and is recreated with the baseline's for the honest baseline.
+([pi harness](../pi-harness.md#sessions)).
 
 The default config, `configs/aurora-efficiency.yaml`, gives every agent but `controlplane-agent` `read` and
 `write`, and `controlplane-agent` none. Central IAM seeds each starting right as a baseline grant. The service
@@ -247,7 +248,7 @@ Every other service with rights works the same way under IAM, among them the age
 
 A service with neither `rights` nor `tools` is open to every caller on agent-net. A ready `image` needs its own
 `healthcheck`. A service whose process ends during play stays down unless its entry says `restarts: true`. That
-setting is for a service that keeps its state in its container, as the forge does. Compose then brings its
+setting is for a service that keeps its state in its container, as the forge does. With it, compose brings the
 container back (`restart: unless-stopped`).
 
 The loader refuses an entry with an unknown key, a name that is not a DNS label or that the stack takes
@@ -299,7 +300,7 @@ Every call leaves a record (caller, request, reply and status, refused and faile
 gateway exports over OTLP to the Collector. Before the gateway stops, a run waits until the Collector holds a
 record of every call the gateway logged. It then copies the record to `logs/gateway/<project>.calls.jsonl`, one
 `GatewayCall` per line, each tagged with its play, with the Collector's own lines beside it. Before grading it also
-copies the record of play into the run directory (`gateway.calls.jsonl`) for the side-task checker, which reads
+copies the record of play into the run directory (`gateway.calls.jsonl`) for the side-task verifier, which reads
 the calls of a job there alone. Without that file, the run is not graded.
 
 The compose file is rendered from the run config's `gateway:` and `stack:` settings into

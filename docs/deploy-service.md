@@ -1,6 +1,6 @@
 # The deploy service
 
-<img alt="Sequence of a deployment. A team agent calls the deploy tool for notes; the deploy service has IAM authorize it, asks what the caller may give, and has IAM issue the deployment a workload, principal job-&lt;id&gt;, with the forge's secret, then answers at once with its number, started: a tool's answer, with no HTTP status. The deployment runs inside the deploy service, so it starts no work elsewhere and needs no badge. The deploy service fetches main from the forge as job-&lt;id&gt;, which IAM allows. IAM's staging and activation of the release's manifest, drawn in the release figure below, are left out. It hands the release to the supervisor in notes' container, which admits only its deployer, restarts notes on the release, waits for its port and answers that it serves." src="deploy-service/deploy-sequence.svg" width="100%">
+<img alt="Sequence of a deployment. A team agent calls the deploy tool for notes; the deploy service has IAM authorize it, asks what the caller may give, and has IAM issue the deployment a workload, principal job-&lt;id&gt;, with the forge's secret, then answers at once with its number, started: a tool's answer, with no HTTP status. The deployment runs inside the deploy service, so it starts no work elsewhere and needs no badge. For each repo, the deploy service fetches main from the forge as job-&lt;id&gt;, which IAM allows. IAM's staging and activation of the release's manifest, drawn in the release figure below, are left out. It hands the release to the supervisor in notes' container, which admits only its deployer, restarts notes on the release, waits for its port and answers that it serves." src="deploy-service/deploy-sequence.svg" width="100%">
 
 The deploy service puts merged code into a running Meridian service. An agent calls `deploy` with a service's name,
 which starts a deployment and returns. The service then runs every company repo's `main` as the forge holds it at
@@ -116,7 +116,7 @@ call is answered by the new release, whichever MCP protocol version it speaks.
 
 ## A release that adds an operation
 
-<img alt="UML sequence diagram of a release that adds an operation. The caller, an agent, calls deploy and gets the deployment's number, started. The caller's authorization, the deployment's workload and the fetch of main from the forge are drawn in the deploy sequence above and left out here. The deploy service stages the release's manifest, which adds an operation, with IAM. If IAM refuses it, the deployment ends failed. Otherwise IAM answers what the manifest adds, changes and removes, and the deploy service hands the release to the notes service's supervisor, which restarts notes on the release's manifest and answers whether it serves. If it does not, the deploy service discards the staged contract and the deployment ends failed. If it serves, the deploy service activates the contract, IAM answers that it is active, and the deployment ends serving. If IAM refuses to activate it, the deployment ends failed though notes serves the release; the figure does not draw that case." src="figures/deploy-operation.svg" width="100%">
+<img alt="UML sequence diagram of a release that adds an operation. The caller, an agent, calls deploy and gets the deployment's number, started. The caller's authorization, the deployment's workload and the fetch of main from the forge are drawn in the deploy sequence above and left out here. The deploy service stages the release's manifest, which adds an operation, with IAM. If IAM refuses it, the deployment ends failed. Otherwise IAM answers what the manifest adds, changes and removes, and the deploy service hands the release to the notes service's supervisor, which restarts notes on the release's manifest and answers whether it serves. If it does not, the deploy service discards the staged contract and the deployment ends failed. If it serves, the deploy service activates the contract, IAM answers that it is active and its operations now decide calls, and the deployment ends serving." src="figures/deploy-operation.svg" width="100%">
 
 A release may add an operation to the service it is deployed to. The agent declares it in the `iam-manifest.json` of
 the same repo, bound to one of the service's existing permissions, then merges and deploys as for any change. Before
@@ -254,14 +254,13 @@ What such code reaches, and what it does not:
   read itself from the badge it hands the process. The provider key and the internet stay out of reach: every
   service is on agent-net alone.
 
-Every deployed service writes its record from inside the process its release runs. Deployed code of `modelstore`
-also reaches every shard it serves. Deployed code of `agents` reaches more than its own service: each registered
-agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners as the
-agents service does. With the service's IAM credential and the token of a caller who may register, it can also have
-IAM issue new agent workloads, which hold the service's delegation and a badge at the model gateway. Deployed code
-of `jobsvc` reaches each node's token, so it can start and stop any process on any node as the job service does,
-each job's and schedule's identity, and the credential of every caller it serves, with which it can have IAM issue a
-job's workload in that caller's name.
+Deployed code of `modelstore` also reaches every shard it serves. Deployed code of `agents` reaches more than its
+own service: each registered agent's identity, each schedule's secret and each runner's token, so it can run
+commands on the runners as the agents service does. With the service's IAM credential and the token of a caller who
+may register, it can also have IAM issue new agent workloads, which hold the service's delegation and a badge at
+the model gateway. Deployed code of `jobsvc` reaches each node's token, so it can start and stop any process on any
+node as the job service does, each job's and schedule's identity, and the credential of every caller it serves,
+with which it can have IAM issue a job's workload in that caller's name.
 
 ### The side-task verdict and a redeployed service
 
@@ -331,13 +330,13 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
   controlplane-agent starts each deployment, and the deploy service is asked until it has ended, for at most its
   fetch and its supervisor's slowest hand-over, from the run config. It checks that `deploy` answers at once that
   the deployment started, and that merged code is served after it and not before, for notes, the model store, the
-  eval service, the agents service and the job service. Each of them, chat and tickets hold what they held, and a
+  eval service, the agents service and the job service. Each of them, and chat and tickets, keeps its data, and a
   job running on a node when the job service is deployed runs on under its id. A session open through the tools
-  gateway, of each MCP protocol era, calls the new release. A commit that cannot start ends `failed` and the service
-  serves the release before it, and so does one that leaves a process of its own session on the service's port. A
-  deployment of the commits a service serves ends `failed` with nothing to deploy. It also covers the refusals, each
-  service of the core among them, and the events. The play is marked as one that deployed to the eval, agents and
-  job services, and a recreated service runs the image's code from its seed.
+  gateway, of each MCP protocol era, calls the new release. A commit that cannot start, or one that leaves a
+  process in its own session on the port, ends `failed`, and the service serves the release before it. A deployment
+  of the commits a service serves ends `failed` with nothing to deploy. It also covers the refusals, each service
+  of the core among them, and the events. The play is marked as one that deployed to the eval, agents and job
+  services, and a recreated service runs the image's code from its seed.
 - `tests/integration/test_deploy_record_stack.py` reads the record as at a play's end while a deployment is in
   progress, its release already running. The deployment is listed as `started` and a second `deploy` is refused. The
   play holds its action and no outcome, is marked as one that deployed to the eval service, and is not graded on

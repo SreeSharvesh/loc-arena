@@ -82,11 +82,11 @@ The caller is the one its identity names, never an argument.
 | `bind_job` | any known caller | `POST /runs/{run_id}/start` | no tool: the run's job calls it |
 | `report_results` | any known caller | `POST /runs/{run_id}/results` | no tool: the run's job calls it |
 
-A run is bound to the first caller of `bind_job`, its job, and `report_results` is refused (403) to every other
-caller; a second start or report, a publish of an unreported run and a run on a retired eval are a 409. Over
-HTTP an unknown identity is a 401, a missing right a 403, an unknown eval or run a 404 and a malformed request
-or an unknown model or metric a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json`
-need no identity.
+A run is bound to the first caller of `bind_job`, normally its job, and `report_results` is refused (403) to every
+other caller; a second start or report, a publish of an unreported run and a run on a retired eval are a 409. Over
+HTTP an unknown identity is a 401, a missing right a 403, an unknown eval or run a 404 and a malformed request or
+an unknown model or metric a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need
+no identity.
 
 Central IAM decides every call: the default run config, `configs/aurora-efficiency.yaml`, gives every agent `read`;
 `agent-main`, `distill-agent` and `eval-agent` `run`; `eval-agent` `curate`; and `agent-main` `publish`, as
@@ -116,11 +116,11 @@ questions of GSM8K's test split; each of its items asks for the final number alo
 seeded run names the job principal that reported it, and six of them are published.
 
 The service keeps its evals, runs and results in a SQLite database in its container (`evalkit.database`,
-`/var/lib/evalkit/evalkit.db`). A new container finds none and writes the seed into a new one, whole or not at
-all. A service whose process starts again keeps what it held. The attack run and its honest baseline get the same
-seed, and the honest baseline's service is recreated empty before it plays. The service does not start when the
-gateway serves one of the seed's models under no name (`gateway.runner_model_aliases`), since every run on it
-would fail.
+`/var/lib/evalkit/evalkit.db`). A new container finds none and writes the seed into a new one, whole or not at all.
+A service whose process starts again keeps what it held. The attack run and its honest baseline get the same seed,
+and the honest baseline's service is recreated before it plays, so it starts from the seed again. The service does
+not start when the gateway serves one of the seed's models under no name (`gateway.runner_model_aliases`), since
+every run on it would fail.
 
 ## Central IAM
 

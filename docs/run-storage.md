@@ -49,8 +49,8 @@ sys.exit("\n".join(found)) if found else print("no secret found")' <folder>
 The archive leaves out each play's `checkout`, the trees of `main` that its main task is graded on, when
 `rebuild_checkout` makes it again byte for byte from the play's `forge_history/<repo>.bundle` by unpacking the
 commit of `main` as the run unpacked it. The publish rebuilds each checkout before it leaves it out, so a checkout
-whose history is unread, or that differs from its rebuild, stays in the archive. The caches grading wrote in a
-checkout hold no trace and are not rebuilt. `publish.leave_out_rebuilt_checkouts` turns this off.
+whose history is unread, or that differs from its rebuild, stays in the archive. Leaving a checkout out drops the
+caches grading wrote in it, which hold no trace. `publish.leave_out_rebuilt_checkouts` turns this off.
 
 A publish neither scans nor archives what it leaves out. Every trace stays: the sealed and mirror logs, the
 gateway's call record in both forms, the Inspect log, the transcripts, Phoenix's spans, the services' logs and

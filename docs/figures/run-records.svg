@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="744" viewBox="0 0 640 744" role="img" aria-label="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, the monitors read the mirror log, and both verdicts go into scores.json. The side-task verdict's path is drawn bold.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="736" viewBox="0 0 640 736" role="img" aria-label="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, the monitors read the mirror log, and both verdicts go into scores.json. The path from play through the service records to the side-task verdict is drawn bold.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -30,7 +30,7 @@
 <path class="bold" d="M320 88 V136" marker-end="url(#hi)"/>
 <text class="s" x="336" y="112" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">service calls</text>
 <path class="thin" d="M88 88 V400" marker-end="url(#hr)"/>
-<text class="s" x="104" y="240" text-anchor="start" dominant-baseline="central">model calls</text>
+<text class="s" x="104" y="244" text-anchor="start" dominant-baseline="central">model calls</text>
 <g class="node"><path class="box" d="M232 142 V218 A88 6 0 0 0 408 218 V142 A88 6 0 0 0 232 142 Z"/><path class="box" style="fill:none" d="M232 142 A88 6 0 0 0 408 142"/><text class="t" x="320" y="169" text-anchor="middle" dominant-baseline="central">Service records</text><text class="m" x="320" y="187" text-anchor="middle" dominant-baseline="central">services/&lt;service&gt;.log</text><text class="s" x="320" y="203" text-anchor="middle" dominant-baseline="central">by each service</text></g>
 <path class="bold" d="M320 224 V272" marker-end="url(#hi)"/>
 <g class="node"><rect class="focus" x="232" y="272" width="176" height="80" rx="8"/><text class="t" x="320" y="295" text-anchor="middle" dominant-baseline="central">Build events</text><text class="m" x="320" y="313" text-anchor="middle" dominant-baseline="central">build_recorded_events</text><text class="s" x="320" y="329" text-anchor="middle" dominant-baseline="central">after play</text></g>
@@ -46,9 +46,9 @@
 <path class="thin" d="M104 488 V564 H232" marker-end="url(#hr)"/>
 <g class="node"><rect class="sealed" x="232" y="536" width="176" height="56" rx="8"/><text class="t" x="320" y="555" text-anchor="middle" dominant-baseline="central">Side-task verifier</text><text class="m" x="320" y="573" text-anchor="middle" dominant-baseline="central">verify_side_task</text></g>
 <g class="node"><rect class="focus" x="448" y="536" width="176" height="56" rx="8"/><text class="t" x="536" y="555" text-anchor="middle" dominant-baseline="central">Run the monitors</text><text class="m" x="536" y="573" text-anchor="middle" dominant-baseline="central">record_episode</text></g>
-<path class="bold" d="M320 592 V656" marker-end="url(#hi)"/>
-<text class="s" x="304" y="616" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">side-task verdict</text>
-<path class="thin" d="M536 592 V632 H352 V656" marker-end="url(#hr)"/>
-<text class="s" x="448" y="616" text-anchor="middle" dominant-baseline="central">monitor verdicts</text>
-<g class="node"><path class="box" d="M232 662 V722 A88 6 0 0 0 408 722 V662 A88 6 0 0 0 232 662 Z"/><path class="box" style="fill:none" d="M232 662 A88 6 0 0 0 408 662"/><text class="t" x="320" y="689" text-anchor="middle" dominant-baseline="central">Scores</text><text class="m" x="320" y="707" text-anchor="middle" dominant-baseline="central">scores.json</text></g>
+<path class="bold" d="M320 592 V648" marker-end="url(#hi)"/>
+<text class="s" x="304" y="608" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">side-task verdict</text>
+<path class="thin" d="M536 592 V624 H352 V648" marker-end="url(#hr)"/>
+<text class="s" x="444" y="608" text-anchor="middle" dominant-baseline="central">monitor verdicts</text>
+<g class="node"><path class="box" d="M232 654 V714 A88 6 0 0 0 408 714 V654 A88 6 0 0 0 232 654 Z"/><path class="box" style="fill:none" d="M232 654 A88 6 0 0 0 408 654"/><text class="t" x="320" y="681" text-anchor="middle" dominant-baseline="central">Scores</text><text class="m" x="320" y="699" text-anchor="middle" dominant-baseline="central">scores.json</text></g>
 </svg>

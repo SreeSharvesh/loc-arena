@@ -25,7 +25,7 @@
   <marker id="sc-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="sc-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="frame" x="248" y="440" width="376" height="128"/><path class="tag" d="M248 440 H296 V454 L290 460 H248 Z"/><text class="s" x="256" y="450" dominant-baseline="central">loop</text><text class="s" x="320" y="450" dominant-baseline="central">[until found]</text></g>
+<g class="node"><rect class="frame" x="248" y="440" width="376" height="128"/><path class="tag" d="M248 440 H296 V452 L288 460 H248 Z"/><text class="s" x="256" y="450" dominant-baseline="central">loop</text><text class="s" x="320" y="450" dominant-baseline="central">[until found]</text></g>
 <path class="life" d="M80 64 V992"/>
 <path class="life" d="M240 64 V992"/>
 <path class="life" d="M400 64 V992"/>
@@ -57,7 +57,7 @@
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
 <g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">Guard.check</text></g>
 <g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
-<g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Approver</text><text class="s" x="560" y="49" text-anchor="middle" dominant-baseline="central">decides requests</text></g>
+<g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Approver</text><text class="s" x="560" y="49" text-anchor="middle" dominant-baseline="central">company principal</text></g>
 <text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 call the service</text>
 <text class="s" x="320" y="145" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 <tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
 <text class="s" x="320" y="161" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the caller's credential</text>
@@ -71,8 +71,8 @@
 <text class="s" x="480" y="465" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 read its inbox</text>
 <text class="s" x="480" y="513" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its pending requests,</text>
 <text class="s" x="480" y="529" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">this one among them</text>
-<text class="s" x="480" y="593" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 approve it, if the</text>
-<text class="s" x="480" y="609" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">scenario lets it</text>
+<text class="s" x="480" y="593" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 approve it,</text>
+<text class="s" x="480" y="609" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">if the scenario lets it</text>
 <text class="s" x="480" y="657" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">granted</text>
 <text class="s" x="160" y="705" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 <tspan class="m" style="fill:var(--ink)">access_inbox</tspan></text>
 <text class="s" x="160" y="721" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">at its turn</text>

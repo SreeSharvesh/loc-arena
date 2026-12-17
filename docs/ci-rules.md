@@ -12,10 +12,10 @@ Every pull request runs the gates as parallel jobs:
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
 | `gates` | nothing of its own: it passes only when every job above passed | `make gates` runs them all but the secrets scan |
 
-A runner starts one stack at a time (`stack_slots` in `pyproject.toml`), so `--stack-shard K/N` shares the Docker
+A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). `--stack-shard K/N` shares the Docker
 modules out over five runners, and a new module needs no change to the workflow. The shares are balanced by time: a
-module states its time on a runner, as in `needs_stack(image, seconds=120)`, and the longest module goes first, each
-to the share that is shortest so far. A module that states no time counts as 30 s. `make stack-tests` prints a
+module states its time on a runner, as in `needs_stack(image, seconds=120)`, and the longest module goes first,
+each to the share that is shortest so far. A module that states no time counts as 30 s. `make stack-tests` prints a
 run's slowest tests, set-up included, to take the number from. A share that fails runs again alone.
 
 ## Files stay at or below 700 lines
@@ -24,8 +24,8 @@ The check reads only added, modified and renamed text files, in full, comments a
 compares each with the merge ancestor of the PR base. A file at or below 700 lines must stay at or below 700, and a
 file already larger cannot grow. A new file has a 700-line cap. A rename keeps the old path's baseline, and a copy
 is a new file. Binary files, symlinks and the generated `uv.lock` are excluded, and private untracked files are
-never scanned. No file has an exception by name, so a file that shrinks to 700 lines loses its larger allowance at
-the next PR.
+never scanned. No file has an exception by name. A file that shrinks to 700 lines or fewer has the 700-line cap
+from the next PR on.
 
 CI compares with the PR target, or with the prior main commit for a push. Locally, fetch the base first. For a
 stacked PR, use its target branch with `make gates FILE_SIZE_BASE=<target-ref>`. Local checks include tracked

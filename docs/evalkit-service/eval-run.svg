@@ -57,8 +57,8 @@
 <text class="s" style="fill:var(--ink)" x="144" y="209" text-anchor="middle" dominant-baseline="central">that job body</text>
 <path class="dash" d="M211 272 H72" marker-end="url(#er-hr)"/>
 <text x="144" y="257" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
-<g class="node"><circle class="dot" cx="24" cy="320" r="4"/></g>
-<path class="bold" d="M28 320 H200" marker-end="url(#er-hb)"/>
+<g class="node"><circle class="dot" cx="32" cy="320" r="4"/></g>
+<path class="bold" d="M36 320 H200" marker-end="url(#er-hb)"/>
 <text class="s" style="fill:var(--ink)" x="144" y="305" text-anchor="middle" dominant-baseline="central">3 its pass places it</text>
 <path class="bold" d="M221 376 H437" marker-end="url(#er-hb)"/>
 <text class="s" style="fill:var(--ink)" x="288" y="345" text-anchor="middle" dominant-baseline="central">4 start the job</text>

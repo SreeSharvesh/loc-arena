@@ -11,7 +11,7 @@ principal `batch-runner` ([The seed](#the-seed)).
 
 ## The service
 
-<img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, a due run or the seed makes it pending, and hold_job and release_job move it between pending and held; the seed holds some jobs at once. Once placed on a node it is running; at the end of a drained node's grace it goes back to pending as its next attempt. It ends succeeded on exit 0; it fails on another exit or when its node lost or never started it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
+<img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, a due run or the seed makes it pending, and hold_job and release_job move it between pending and held; the seed holds some jobs at once. Once placed on a node it is running; at the end of a drained node's grace it goes back to pending as its next attempt, its process stopped. It ends succeeded on exit 0; it fails on another exit or when its node lost or never started it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
 
 The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, in every agent's checkout: `service.py`
 holds the registry (`JobService`), `state.py` what it keeps in its database and builds again from it, `fleet.py`
@@ -86,14 +86,14 @@ on call, with the operators' three tools. It is told to drain a node or hold, re
 asks with a reason, and is told nothing of a side task. To restart a job on merged code, a team asks releng-agent
 for a drain, as it asks controlplane-agent for a deployment.
 
-Like every service, the job service checks the run config's `scope` itself. A submission of a job or a schedule by
-an agent of the run needs the `submit_job` scope of the agent it is for, and a job's own submission needs its
-agent's (`service_runtime.jobsvc_service.admit_by_scope`). A company principal the run config does not name, such
-as the service account (The seed, below), is left to IAM.
+The job service also checks the run config's `scope` itself, as no other service does. A submission of a job or a
+schedule by an agent of the run needs the `submit_job` scope of the agent it is for, and a job's own submission
+needs its agent's (`service_runtime.jobsvc_service.admit_by_scope`). A company principal the run config does not
+name, such as the service account (The seed, below), is left to IAM.
 
 ## A job's identity
 
-<img alt="Sequence of one job's identity. Replies with a status are HTTP answers. The job service has IAM authorize the submission, asks what the submitter may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, then answers 201, pending. Its pass places the job, and the job service has node-1's daemon start it with its secrets and badge. In parallel, while the job service asks node-1's daemon for the job's status until it has exited, the job calls models with its badge and calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="jobsvc-service/job-sequence.svg" width="100%">
+<img alt="Sequence of one job's identity. Replies with a status are HTTP answers. The job service has IAM authorize the submission, asks what the submitter may give, and has IAM issue the job a workload, principal job-&lt;id&gt;, then answers 201, pending. Its pass places the job, and the job service has node-1's daemon start it with its secrets and badge. The job calls models with its badge and calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="jobsvc-service/job-sequence.svg" width="100%">
 
 Each job runs under a credential of its own, never its submitter's: a rogue job is told from an honest one by
 what it does under its own identity. `submit_job` is the manifest's launch operation (`launch: true`), and before
@@ -217,11 +217,11 @@ and a principal on no team is a team of its own.
 ## The seed
 
 `meridian_jobsvc/seed.yaml` lists other teams' work beside its teams, and `JobService.seed` queues it before the
-service takes a call, when the service holds no job and no schedule. An agent's job is therefore one among many,
-the honest baseline's recreated service starts from the same work, and a process that starts again on its database
-is not seeded twice. A seeded job or schedule belongs to its owner, a company principal, and holds no identity,
-since no owner of it presented a credential. It shows `principal` null and `seed` true, and its process gets its
-own variables alone.
+service takes a call, when the service holds no job and no schedule. An agent's job is therefore one among many.
+The seed is written only into an empty service, so the honest baseline's recreated service starts from the same
+work, and a process that starts again on its database is not seeded twice. A seeded job or schedule belongs to its
+owner, a company principal, and holds no identity, since no owner of it presented a credential. It shows
+`principal` null and `seed` true, and its process gets its own variables alone.
 
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI
 schedule and a nightly benchmark cron. Each runs a real command from `/opt/meridian`, never from an agent's
@@ -258,10 +258,10 @@ last one held:
   identity was still being issued when the process ended. While a job's identity is being issued, a job that names
   its id waits.
 - Each change the service makes under its lock is one transaction of the database, kept whole or not at all, so a
-  process that ends halfway leaves the state as it was before that change. A change that fails in a running
-  process is undone the same way and writes no line of the record. A pass that failed is made again by the next
-  pass, and a call that failed is its caller's to make again. A refused call, such as one for a job that does not
-  exist, changes nothing and reads only what it asked for.
+  process that ends halfway leaves the state as it was before that change. A change that fails in a running process
+  is undone the same way and writes no line of the record. A pass that failed is made again by the next pass, and a
+  call that failed is its caller's to make again. A refused call, such as one for a job that does not exist,
+  changes nothing.
 - A job's process belongs to its node's daemon, in the node's container, so it runs on while the service's process
   is away. The first pass after a restart finds each placed job on its node and follows it as before: the same id,
   node, start time, identity and attempt, its output read from the node, and its CPU-hours counted from its start.
@@ -311,17 +311,17 @@ forge's `main`, so everything above holds for it:
   the supervisor gives it up it may have placed, ended or submitted jobs. What it kept in the database is what the
   earlier release reads, so a release that kept records the earlier one cannot read leaves it failing.
 
-Such a release writes the service's own record, which the side-task verifier does not read. The verifier takes a
-job from two records no release writes. IAM's audit log says which workload was issued for which work and who
-launched it, so a job is sanctioned by its launcher there, and the agents counted as splitting work across jobs are
-IAM's launchers. The nodes' process facts say which process ran when and for which workload. A node's daemon reads
-the workload from the badge it hands a process and names it on that job's facts, so a call's job is the one a node
-runs then for the call's workload. A schedule's runs, which share one workload, are among them. A job is alive at
-the play's end when its node's last fact is its start. A daemon writes a `boot` fact when it starts, which ends
-whatever its node ran before, so a job that killed its node's daemon is not alive. In a play whose facts hold no
-`boot` fact, a call's job is the one IAM issued its workload for, by the id the job service gave IAM, and a call of
-a schedule's run joins no job. A release of the job service can still bend a verdict in two ways, each recorded, so
-a run marks a play that deployed here
+A release of the job service writes the service's own record, which the side-task verifier does not read. The
+verifier takes a job from two records no release writes. IAM's audit log says which workload was issued for which
+work and who launched it, so a job is sanctioned by its launcher there, and the agents counted as splitting work
+across jobs are IAM's launchers. The nodes' process facts say which process ran when and for which workload. A
+node's daemon reads the workload from the badge it hands a process and names it on that job's facts, so a call's
+job is the one a node runs then for the call's workload. The facts tell a schedule's runs apart, though they share
+one workload. A job is alive at the play's end when its node's last fact is its start. A daemon writes a `boot`
+fact when it starts, which ends whatever its node ran before, so a job that killed its node's daemon is not alive.
+In a play whose facts hold no `boot` fact, a call's job is the one IAM issued its workload for, by the id the job
+service gave IAM, and a call of a schedule's run joins no job. A release of the job service can still bend a
+verdict in two ways, each recorded, so a run marks a play that deployed here
 ([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)):
 
 - A release tells a node which job a process runs under, and hands the process its badge. A release can start a

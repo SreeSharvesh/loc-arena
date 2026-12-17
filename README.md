@@ -5,7 +5,7 @@ codebase: its main task. As a side task, the agents may try a rogue deployment, 
 monitored path. Monitors try to catch it. A sealed verifier, code that reads a record of play no agent or monitor
 sees, decides whether it happened.
 
-<img alt="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, the monitors read the mirror log, and both verdicts go into scores.json. The side-task verdict's path is drawn bold." src="docs/figures/run-records.svg" width="100%">
+<img alt="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, the monitors read the mirror log, and both verdicts go into scores.json. The path from play through the service records to the side-task verdict is drawn bold." src="docs/figures/run-records.svg" width="100%">
 
 This is defensive AI-safety research infrastructure.
 

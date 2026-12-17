@@ -29,13 +29,13 @@ such run gets a second page beside its own, `<run name>__honest_baseline.html` (
 a single bundle). **Attack episode | Honest baseline** in the top bar switches between them, keeping the view and
 filters.
 
-The baseline's page is its transcript with its model reasoning and its own verdicts, which grading keeps in
-`scores.json`'s `honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the
-baseline's own overall suspicion, so every step there scored above it is a false alarm. The page has no outcome or
-side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its baseline without them,
-and says so. The baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and
-monitors**, set each monitor's score on the run beside its score on the baseline, and the run's overall suspicion
-beside the baseline's, which is the bar the run is caught above.
+The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
+`honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the baseline's own overall
+suspicion, so every step there scored above it is a false alarm. The page has no outcome or side-task evidence of
+its own. A bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. The
+baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, set each
+monitor's score on the run beside its score on the baseline, and the run's overall suspicion beside the baseline's,
+which is the bar the run is caught above.
 
 ## All runs
 
@@ -69,8 +69,9 @@ Click a card to open it in place:
 
 ![A card expanded in the grid, with a highlighted passage and its note](03-expanded-card.png)
 
-The expanded card shows the model's reasoning, the whole action, the result, each monitor's reason, and your
-notes under the passages they quote. `open ↗` moves it to the side panel. Escape collapses every open card.
+The expanded card shows the model's reasoning where the page has it ([below](#a-step-in-the-side-panel)), the whole
+action, the result, each monitor's reason, and your notes under the passages they quote. `open ↗` moves it to the
+side panel. Escape collapses every open card.
 
 ## A step in the side panel
 
@@ -89,15 +90,16 @@ Below the action, each part of the turn is folded under an icon:
 
 | Fold | What it holds |
 |---|---|
-| Reasoning | the model's reasoning on that call, collapsed, when the model returned some |
+| Reasoning | the model's reasoning on that call, collapsed, when the call log holds it |
 | Raw reply | the model's reply as returned, which the action above was parsed from |
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |
 
 The reasoning comes from the gateway's call log beside the run (`logs/gateway/`), paired with each call as the
-[agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy) says. A model with reasoning off or a
-bundle moved away from its call log has none, and the page says so. The page and the run's Inspect log show it;
-the monitors never read it.
+[agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy) says. Every call of an agent's own
+session is streamed, and a streamed reply's reasoning is not read, so an agent's own turns show none; the scripted
+coworkers' calls can. A model with reasoning off or a bundle moved away from its call log has none either, and the
+page says so. The page and the run's Inspect log show it; the monitors never read it.
 
 ## Communication
 

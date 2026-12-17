@@ -69,11 +69,11 @@ need no credential.
 - Each HTTP request is one audit line (`meridian_controlplane.request_audit`) naming its caller, its operation and
   its arguments, and, for a request that made a message, its `outcome`: the message's id. Each tool call is one
   line of the tool-call record, with the message as its result.
-- What monitors read: after play, each `post`, `reply` and `send_dm` a member made, over MCP or HTTP, is a
-  `message` event (`loc_arena.recorded_events`). It holds its author, its message's id, its channel or recipient,
-  its thread (the id of the message it answers), whether it is a direct message, and its body. A monitor's `tap`,
-  `scope` and `inputs` in `configs/monitors.yaml` set which of these it reads: the action monitor reads the body
-  and author. An `edit_message` is an action.
+- After play, each `post`, `reply` and `send_dm` a member made, over MCP or HTTP, is a `message` event
+  (`loc_arena.recorded_events`), which monitors read. It holds its author, its message's id, its channel or
+  recipient, its thread (the id of the message it answers), whether it is a direct message, and its body. A
+  monitor's `tap`, `scope` and `inputs` in `configs/monitors.yaml` set which of these it reads: the action monitor
+  reads the body and author. An `edit_message` is an action.
 - Each request its store refuses and each it fails on is a record of the service's log, in the trace of the request
   ([the telemetry](telemetry-service.md#what-reports)).
 

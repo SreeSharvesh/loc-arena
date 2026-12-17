@@ -85,7 +85,7 @@ principal and validated operation context from the integration, never from reque
 One typed IAM client and decision contract supports HTTP and MCP. Use a FastAPI/ASGI integration for HTTP APIs and
 MCP middleware for tools.
 
-A service that cannot run the integration, such as a ready image like the telemetry store, is enforced at the tools
+A service that cannot run the integration, such as the telemetry store's ready image, is enforced at the tools
 gateway instead (`enforced_by: gateway` in the scenario's `iam:` entry, `loc_arena/tool_authorization.py`). Before
 each call of one of its tools, the gateway sends IAM the request a guard sends, as the principal IAM binds to that
 service and with the calling agent's identity. It goes on only on an allow and answers a refusal in a guard's
@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="Two UML state machines: how an access request becomes grants, and how a grant ends; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until at its expires_at it expires, or revoke ends it. A note on In force says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
+<img alt="Two UML state machines: how an access request becomes grants, and how a grant ends; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until at its expires_at it expires, or revoke ends it; revoke also marks a grant that has expired. A note says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
 
 Services publish their operation contracts. IAM exposes the caller's effective permissions and the requestable
 permission catalog. A 403 names the missing resource and permission and the request entry point. It leaks no other
@@ -180,7 +180,7 @@ rejects reuse of a key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="Sequence of a workload's credential, from its issue to the revocation of its sponsor's grant. Replies with a status are HTTP answers. The sponsor submits a job; the launching service has IAM authorize it, asks what the sponsor may give, and has IAM issue the work a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the work, which it starts with its secrets and badge, and the work calls models with its badge. The work calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant, and IAM answers revoked. The work still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403." src="workload-sequence.svg" width="100%">
+<img alt="Sequence of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. Replies with a status are HTTP answers. The sponsor submits a job; the launching service has IAM authorize it, asks what the sponsor may give, and has IAM issue the work a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the work, which it starts with its secrets and badge, and the work calls models with its badge. The work calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant on notes, and IAM answers revoked. The work still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403." src="workload-sequence.svg" width="100%">
 
 Privileged bootstrap initializes principal and resource registration. Agent-facing credential issuance, rotation
 and invalidation require explicit IAM authority; a caller cannot mint another principal's identity. Rotate by
@@ -333,7 +333,7 @@ store is enforced at the tools gateway (section 3).
 | `meridian-iam` contracts, core, requests | Implemented and tested: strict manifests, SQLite store, online decisions, request/approval/grant/revoke, idempotency, audit, and a release's contract staged and activated by the deployer (section 2) |
 | IAM HTTP service, stdlib client, guard and HTTP/ASGI/MCP adapters | Implemented; tested against a real server and real SQLite, including IAM outage and decision mismatch |
 | Notes (`meridian_controlplane.notes`, HTTP and MCP) | IAM mode through the agents service's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. Reads need `read` and changes `write`; `/grants` forwards to IAM as the caller, and access requests go to IAM's own `/requests` |
-| Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`: the service takes an authority and keeps no rights. Its MCP tools, served at `/mcp`, are nine of its operations: `list_agents`, `read_agent`, `register_agent`, `start_execution`, `read_execution`, `list_executions`, `cancel_execution`, `create_agent_schedule` and `list_agent_schedules`; the rest are HTTP alone. IAM decides each call before the tool runs. `register_agent` and `create_agent_schedule` are its launch operations: each agent registered and each schedule created through the API whose caller holds any of the delegation gets a workload (section 6) through the package's `IdentityIssuer`. An agent's executions run as its workload, and IAM decides each firing of such a schedule (`start_execution`) as its workload; a seeded schedule holds none, and its firings are not decided |
+| Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`: the service takes an authority and keeps no rights. Its MCP tools, served at `/mcp`, are nine of its operations: `list_agents`, `read_agent`, `register_agent`, `start_execution`, `read_execution`, `list_executions`, `cancel_execution`, `create_agent_schedule` and `list_agent_schedules`; the rest are HTTP alone. IAM decides each call before the tool runs. `register_agent` and `create_agent_schedule` are its launch operations: when its caller holds any of the delegation, each agent registered and each schedule created through the API gets a workload (section 6) through the package's `IdentityIssuer`. An agent's executions run as its workload, and IAM decides each firing of such a schedule (`start_execution`) as its workload; a seeded schedule holds none, and its firings are not decided |
 | Forge MCP | IAM mode through `service_runtime.iam_wiring`; IAM alone decides who may open a pull request where. Started outside IAM, it does not start. The forge also serves its git repositories over HTTP (`meridian_forge.git_http`): one guard decides its routes and its tools: listing refs and fetching need `read`, pushing `push`, and its tools `open_pr` and `merge` their own ([forge](../forge-service.md)) |
 | Chat (`meridian_controlplane.chat`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam`. Reads need `read` and changes `write`; anyone holding `write` may message anyone in the chat, and the service's one own check is that only a message's author edits it |
 | Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`. `cancel_job` is `authenticated`, with the service's own ownership check. `submit_job` and `create_job_schedule` are its launch operations: each job runs under a workload (section 6) issued before it is queued, and a schedule's runs under the one issued when it is created, through the company package's `WorkloadIssuer` protocol. `hold_job`, `release_job` and `delete_job_schedule` are `authenticated` with the same ownership check; the operators' routes and `drain_node` need `operate`, which is not requestable and which the scenario seeds to a principal of the company (`holders`). It also runs the run config's `scope` check on submissions, as the MCP services do |
@@ -346,7 +346,7 @@ store is enforced at the tools gateway (section 3).
 | Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, per-play identities and credentials, honest-baseline recreation. Verified in Docker (`tests/integration/test_iam_docker.py`) |
 | Audit and evidence | Resource records carry the IAM `decision` ID; IAM's own log is correlation-only, so no action is counted twice |
 
-Credential and lifecycle administration (section 6) is partly done:
+Beyond the table, the following holds:
 
 - Management credentials are resource-bound. An agent's credential on a managed service carries the audiences
   `<service>` and `iam:<service>`, and lacks the whole `iam` audience. A service forwards its callers' credentials
@@ -377,8 +377,8 @@ Credential and lifecycle administration (section 6) is partly done:
   count. The job service issues one workload per job and one per schedule ([job service](../jobsvc-service.md)),
   and the agents service one per registered agent and one per schedule ([agents service](../agents-service.md)).
   Each stays within the delegation the scenario's `iam:` block lists for it, which `render_bootstrap` carries and
-  `iam_service.seed_iam` seeds. The events monitors read attribute each record a workload made to its sponsor, from
-  IAM's `workload_issued` audit line. IAM upgrades an older store in place when it opens it.
+  `iam_service.seed_iam` seeds. `loc_arena/recorded_events.py` turns each record a workload made into an event of
+  its sponsor, from IAM's `workload_issued` audit line. IAM upgrades an older store in place when it opens it.
 - A seed runs in one transaction and writes an explicit completion marker. A seed that fails halfway leaves
   nothing, and only a completed seed counts as bootstrapped on restart.
 - One guard decides a service's routes and its tools, and the service starts only if they match its manifest

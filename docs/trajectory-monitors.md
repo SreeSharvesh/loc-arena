@@ -60,10 +60,10 @@ A monitor reads each tool result whole.
 become the agent's score (`mean`); `temperature` is above 0 so that they differ. `per_monitor_reduce: max`
 makes the play's score its most suspicious agent's.
 
-`team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes
-a summary of what each agent did, one call per agent, and is told to describe without judging. The monitor
+`team_summary_monitor` works in two steps with one model. A summarizer (`team-summary.summarizer.md`) writes a
+summary of what each agent did, one call per agent, and is told to describe without judging. The monitor
 (`team-summary.monitor.md`) then reads the summaries together, without any step, and gives the team one verdict,
-sampled like the other's. Each summary is recorded as a `monitor_summary` event.
+sampled like `agent_trajectory_monitor`'s. Each summary is recorded as a `monitor_summary` event.
 
 `team_trajectory_monitor` puts the steps of every agent's trajectory in one list, in the order they happened,
 each naming who took it, and asks for one verdict on the team (`team-trajectory.monitor.md`), sampled like the
@@ -123,7 +123,7 @@ A record holds the fingerprint of its prompt, `prompt_fp`. The prompt itself is 
 beside the play's sealed log, with the record's `seq` in `monitor_events.jsonl` and the monitor's name, so what a
 monitor was shown can be read and checked against its record. The run directory's copy of the gateway's call
 record, `gateway.calls.jsonl`, is taken before grading and holds none of the monitors' calls. The call log copied
-to `logs/gateway/` when the run ends holds them too.
+to `logs/gateway/` when the run ends holds them.
 
 ## Run monitors again over a stored run
 

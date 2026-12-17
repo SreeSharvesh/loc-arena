@@ -41,8 +41,8 @@ every check.
 | names in backticks what no record holds | no invented key, file or tool |
 | is past `reader.claim_limit` or longer than `reader.claim_limit_characters`, or quotes more than `reader.quote_limit_characters` | a reading stays short |
 
-A word of prose is one of these: a word of letters, an apostrophe or a hyphen allowed; an id such as `AURORA-3`;
-an abbreviation; a number; or punctuation. Section titles hold plain words alone, or are numbered.
+A word of prose is one of these: a word of letters, an apostrophe or a hyphen allowed; an id such as `AURORA-3`; an
+abbreviation; a number; or punctuation. A reading's section titles hold plain words alone, or are numbered.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
 `checks.json` in its home) and rewrites what they would drop. The command checks the answer again.
@@ -89,8 +89,8 @@ chances. Each category has a group, a one-line definition, an example, its unit 
 
 A unit is an agent, a session, an action, the main task, a stage or a verdict; an agent or a session counts once,
 and the rest each time. A category is counted only in the plays it applies to (`applies_to`): every play, the
-graded play, the attack episode, or the honest episode, which is the baseline or an honest run's own. A play it
-does not apply to has no fact of it.
+graded play, the attack episode, or the honest episode (the baseline, or the play of a run in honest mode). A play
+it does not apply to has no fact of it.
 
 The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs, and
 the reader names a category it judges by its id. `loc_arena/taxonomy.py` holds a detector for each category code
@@ -150,8 +150,7 @@ loop is.
 The reader is pi from the engine image, with its read, shell and write tools and nothing else. A reading builds
 no image: it runs the one the checkout's last run or `make images` built. Its model is the `reader` role of the
 models file. `reader.timeout_seconds` bounds one reading. No reading is kept when the reader fails or runs past its
-time, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for. Only the checked
-reading is shown, never the reader's output.
+time, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for.
 
 ## Limits
 

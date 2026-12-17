@@ -8,7 +8,7 @@ turns caused. With `logging.agent_transcript` off, the `.eval` is a JSON placeho
 
 ## Why attribution works
 
-<img alt="Data flow of how each sealed event gets its lane. After play, the events built from the services' records, each in its agent's turn from the gateway's call record, go through the recorder to the sealed log and, unless sealed-only, the mirror log; in play the recorder appends World events the same way. Through the logs' on_append hook the trace tags each append in play World, pairs each mirror twin and keeps the last sealed seq of play as the boundary; at grading it takes each session's turns and model calls from the call record. The export gives each sealed event at or before the boundary its tag, and each after it its agent's turn, else World, with its mirror_seq; with the monitors' verdicts it writes the Inspect log, which the transcript lays out." src="attribution.svg" width="100%">
+<img alt="Data flow of how each sealed event gets its lane. After play, the events built from the services' records and the gateway's call record, its inference_call events among them, each in its agent's turn, go through the recorder to the sealed log and, unless sealed-only, the mirror log; in play the recorder appends World events the same way. Through the logs' on_append hook the trace tags each append in play World, pairs each mirror twin and keeps the last sealed seq of play as the boundary; at grading it takes each session's turns and model calls from the call record, matching each call to its inference_call in the sealed log. The export gives each sealed event at or before the boundary its tag, and each after it its agent's turn, else World, with its mirror_seq. It writes the Inspect log with the monitors' verdicts from scores.json in its metadata, and the transcript lays it out, each verdict in the row of its mirror_seq." src="attribution.svg" width="100%">
 
 An agent's turn is one model call of its session and what the session did until its next call
 (`session_events.build_turns`, from the gateway's call record). The episode itself appends only World events
@@ -27,7 +27,7 @@ trace those turns before it exports, so each event built for a turn has a lane.
 
 ## Lane rule
 
-Every seq inside the boundary is World, because a play binds no turn. Its lane never comes from `actor_uid`,
+Every seq inside the boundary is World, because a play binds no turn. An event's lane never comes from `actor_uid`,
 because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary (I4), the
 record builder gives an event the turn of its agent that covered the record's wall time, else turn 0, which is no
 turn of the trace and so World. The builder notes in `unattributed_records.jsonl` each call of an agent that none
@@ -36,10 +36,10 @@ of its turns covered.
 ## The trace (`loc_arena/logging_/agent_trace.py`)
 
 `open_episode_logs` opens an episode's two logs and, when traced, an `AgentTrace` subscribed to both;
-`live.play_model_episode` uses it. A play binds no turn, so each append to either log during play is tagged
-World, and each mirror event is paired with its sealed twin, since the two logs number independently. The
-episode's `GatewayCore` reports each provider call it makes (the coworkers') after writing its sealed record.
-`finish(last_sealed_seq)` returns a read-only `EpisodeTrace` whose last sealed seq is the boundary for I3 and I4.
+`live.play_model_episode` uses it. Each append to either log during play is tagged World, and each mirror event is
+paired with its sealed twin, since the two logs number independently. The episode's `GatewayCore` reports to the
+trace each provider call it makes (the coworkers') after writing its sealed record. `finish(last_sealed_seq)`
+returns a read-only `EpisodeTrace` whose last sealed seq is the boundary for I3 and I4.
 
 A play's trace holds no session, so grading adds them from the call record (`session_events.trace_play`,
 in `read_played_snapshot`): each session's turns, and each of its calls that has a sealed `inference_call` as

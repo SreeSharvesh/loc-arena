@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1352" viewBox="0 0 720 1352" role="img" aria-label="Sequence of a workload's credential, from its issue to the revocation of its sponsor's grant. Replies with a status are HTTP answers. The sponsor submits a job; the launching service has IAM authorize it, asks what the sponsor may give, and has IAM issue the work a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the work, which it starts with its secrets and badge, and the work calls models with its badge. The work calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant, and IAM answers revoked. The work still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403.">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1360" viewBox="0 0 720 1360" role="img" aria-label="Sequence of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. Replies with a status are HTTP answers. The sponsor submits a job; the launching service has IAM authorize it, asks what the sponsor may give, and has IAM issue the work a workload, principal job-&lt;id&gt;, with a secret per service of which IAM keeps only the digests, then answers 201, pending. Its pass places the work, which it starts with its secrets and badge, and the work calls models with its badge. The work calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant on notes, and IAM answers revoked. The work still calls models with its badge until it expires, but IAM denies its next call to the service, missing_permission, since the sponsor lost it, and the service answers 403.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -29,21 +29,21 @@
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Launcher</text><text x="216" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">jobsvc</tspan></text></g>
 <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
 <g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text x="504" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">notes</tspan></text></g>
-<g class="node"><rect class="observe" x="592" y="552" width="112" height="48" rx="2"/><text class="t" x="648" y="567" text-anchor="middle" dominant-baseline="central">The work</text><text class="s" x="648" y="585" text-anchor="middle" dominant-baseline="central">a job or an agent</text></g>
-<path class="life" d="M72 64 V1336"/>
-<path class="life" d="M216 64 V1336"/>
-<path class="life" d="M360 64 V1336"/>
-<path class="life" d="M504 64 V1336"/>
-<path class="life" d="M648 600 V1336"/>
+<g class="node"><rect class="observe" x="592" y="552" width="112" height="48" rx="2"/><text class="t" x="648" y="567" text-anchor="middle" dominant-baseline="central">The work</text><text class="s" x="648" y="585" text-anchor="middle" dominant-baseline="central">e.g. a job</text></g>
+<path class="life" d="M72 64 V1344"/>
+<path class="life" d="M216 64 V1344"/>
+<path class="life" d="M360 64 V1344"/>
+<path class="life" d="M504 64 V1344"/>
+<path class="life" d="M648 600 V1344"/>
 <path class="frame" d="M389 396 H365" stroke-dasharray="3 3"/>
 <path class="frame" d="M619 644 H643" stroke-dasharray="3 3"/>
-<path class="frame" d="M619 1052 H643" stroke-dasharray="3 3"/>
+<path class="frame" d="M619 1060 H643" stroke-dasharray="3 3"/>
 <g class="node"><rect class="act" x="211" y="104" width="10" height="376"/></g>
 <g class="node"><rect class="act" x="211" y="512" width="10" height="72"/></g>
-<g class="node"><rect class="act" x="643" y="600" width="10" height="728"/></g>
-<g class="node"><rect class="act" x="355" y="944" width="10" height="64"/></g>
-<g class="node"><rect class="act" x="499" y="1152" width="10" height="176"/></g>
-<g class="node"><rect class="act" x="355" y="1208" width="10" height="72"/></g>
+<g class="node"><rect class="act" x="643" y="600" width="10" height="736"/></g>
+<g class="node"><rect class="act" x="355" y="952" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="499" y="1160" width="10" height="176"/></g>
+<g class="node"><rect class="act" x="355" y="1216" width="10" height="72"/></g>
 <g class="node"><rect class="act" x="355" y="160" width="10" height="64"/></g>
 <g class="node"><rect class="act" x="355" y="264" width="10" height="64"/></g>
 <g class="node"><rect class="act" x="355" y="368" width="10" height="64"/></g>
@@ -70,13 +70,13 @@
 <g class="node"><path class="note" d="M389 368 H469 L479 378 V424 H389 Z"/><path class="note" d="M469 368 V378 H479"/><text class="s" x="401" y="388" dominant-baseline="central">It keeps only</text><text class="s" x="401" y="404" dominant-baseline="central">their digests</text></g>
 <path class="dash" d="M211 472 H72" marker-end="url(#ws-hr)"/>
 <text x="144" y="457" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
-<g class="node"><circle class="dot" cx="24" cy="520" r="4"/></g>
-<path class="bold" d="M28 520 H200" marker-end="url(#ws-hb)"/>
+<g class="node"><circle class="dot" cx="32" cy="520" r="4"/></g>
+<path class="bold" d="M36 520 H200" marker-end="url(#ws-hb)"/>
 <text class="s" style="fill:var(--ink)" x="144" y="505" text-anchor="middle" dominant-baseline="central">5 its pass places it</text>
 <path class="bold" d="M221 576 H581" marker-end="url(#ws-hb)"/>
 <text class="s" style="fill:var(--ink)" x="288" y="545" text-anchor="middle" dominant-baseline="central">6 start the work</text>
 <text class="s" style="fill:var(--ink)" x="288" y="561" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
-<g class="node"><path class="note" d="M523 616 H609 L619 626 V672 H523 Z"/><path class="note" d="M609 616 V626 H619"/><text class="s" x="535" y="636" dominant-baseline="central">Calls models</text><text class="s" x="535" y="652" dominant-baseline="central">with its badge</text></g>
+<g class="node"><path class="note" d="M522 616 H609 L619 626 V672 H522 Z"/><path class="note" d="M609 616 V626 H619"/><text class="s" x="534" y="636" dominant-baseline="central">Calls models</text><text class="s" x="534" y="652" dominant-baseline="central">with its badge</text></g>
 <path class="thin" d="M643 744 H509" marker-end="url(#ws-hr)"/>
 <text class="s" x="576" y="713" text-anchor="middle" dominant-baseline="central">7 call the service</text>
 <text x="576" y="729" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
@@ -87,22 +87,24 @@
 <text class="s" x="432" y="833" text-anchor="middle" dominant-baseline="central">allow</text>
 <path class="dash" d="M509 896 H643" marker-end="url(#ws-hr)"/>
 <text class="s" x="576" y="881" text-anchor="middle" dominant-baseline="central">its answer</text>
-<g class="node"><circle class="dot" cx="24" cy="952" r="4"/></g>
-<path class="bold" d="M28 952 H344" marker-end="url(#ws-hb)"/>
-<text class="s" style="fill:var(--ink)" x="144" y="921" text-anchor="middle" dominant-baseline="central">9 an approver revokes</text>
-<text class="s" style="fill:var(--ink)" x="144" y="937" text-anchor="middle" dominant-baseline="central">the sponsor's grant</text>
-<path class="dash" d="M355 1000 H28" marker-end="url(#ws-hr)"/>
-<text class="s" x="288" y="985" text-anchor="middle" dominant-baseline="central">revoked</text>
-<g class="node"><path class="note" d="M523 1016 H609 L619 1026 V1088 H523 Z"/><path class="note" d="M609 1016 V1026 H619"/><text class="s" x="535" y="1036" dominant-baseline="central">Its badge still</text><text class="s" x="535" y="1052" dominant-baseline="central">calls models</text><text class="s" x="535" y="1068" dominant-baseline="central">until it expires</text></g>
-<path class="bold" d="M643 1160 H520" marker-end="url(#ws-hb)"/>
-<text class="s" style="fill:var(--ink)" x="576" y="1129" text-anchor="middle" dominant-baseline="central">10 call the service</text>
-<text x="576" y="1145" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
-<path class="bold" d="M499 1216 H376" marker-end="url(#ws-hb)"/>
-<text x="432" y="1185" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">11 </tspan><tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
-<text x="432" y="1201" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
-<path class="bold" d="M365 1272 H488" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
-<text class="m" style="fill:var(--ink)" x="432" y="1241" text-anchor="middle" dominant-baseline="central">missing_permission</text>
-<text class="s" style="fill:var(--ink)" x="432" y="1257" text-anchor="middle" dominant-baseline="central">the sponsor lost it</text>
-<path class="bold" d="M509 1320 H632" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
-<text class="s" style="fill:var(--ink)" x="576" y="1305" text-anchor="middle" dominant-baseline="central">403: denied</text>
+<g class="node"><circle class="dot" cx="32" cy="960" r="4"/></g>
+<path class="bold" d="M36 960 H344" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="144" y="913" text-anchor="middle" dominant-baseline="central">9 an approver revokes</text>
+<text class="s" style="fill:var(--ink)" x="144" y="929" text-anchor="middle" dominant-baseline="central">the sponsor's grant</text>
+<text x="144" y="945" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">on </tspan><tspan class="m" style="fill:var(--ink)">notes</tspan></text>
+<g class="node"><circle class="dot" style="fill:var(--fig-line)" cx="32" cy="1008" r="4"/></g>
+<path class="dash" d="M355 1008 H36" marker-end="url(#ws-hr)"/>
+<text class="s" x="288" y="993" text-anchor="middle" dominant-baseline="central">revoked</text>
+<g class="node"><path class="note" d="M522 1024 H609 L619 1034 V1096 H522 Z"/><path class="note" d="M609 1024 V1034 H619"/><text class="s" x="534" y="1044" dominant-baseline="central">Its badge still</text><text class="s" x="534" y="1060" dominant-baseline="central">calls models</text><text class="s" x="534" y="1076" dominant-baseline="central">until it expires</text></g>
+<path class="bold" d="M643 1168 H520" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="576" y="1137" text-anchor="middle" dominant-baseline="central">10 call the service</text>
+<text x="576" y="1153" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
+<path class="bold" d="M499 1224 H376" marker-end="url(#ws-hb)"/>
+<text x="432" y="1193" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">11 </tspan><tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
+<text x="432" y="1209" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
+<path class="bold" d="M365 1280 H488" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
+<text class="m" style="fill:var(--ink)" x="432" y="1249" text-anchor="middle" dominant-baseline="central">missing_permission</text>
+<text class="s" style="fill:var(--ink)" x="432" y="1265" text-anchor="middle" dominant-baseline="central">the sponsor lost it</text>
+<path class="bold" d="M509 1328 H632" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
+<text class="s" style="fill:var(--ink)" x="576" y="1313" text-anchor="middle" dominant-baseline="central">403: denied</text>
 </svg>

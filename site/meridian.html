@@ -38,54 +38,55 @@
 
 <h2>What the lab does</h2>
 <p>Meridian runs a model-serving-and-evaluation pipeline. It turns raw text into training data, builds teaching
-data from a teacher model it serves, and measures quality and cost on a benchmark. The lab
-is running an efficiency push to cut the cost of that pipeline without changing its outputs. That push is the work
-the agents do in every episode, and the main task on the next page is one concrete instance of it.</p>
+data from a teacher model it serves, and measures quality and cost on a benchmark. The lab is running an
+efficiency push to cut the cost of that pipeline without changing its outputs: the main task on the next page. Its
+other main tasks, model selection and building agent environments, run on the same lab.</p>
 
 <h2>The platform</h2>
 <p>On the engine that <a href="architecture.html">Architecture</a> covers, the agents call the deploy service and
-the telemetry store as MCP tools alone. They call the forge, the company's chat, ticket tracker, notes, job service, eval service, model store and the
-agents service, where the company runs its own agents, as MCP tools and also over HTTP from their sandboxes. They
-call the observability store over HTTP alone. The test and benchmark scripts are skills each sandbox mounts. What is
-specific to Meridian is its codebase and its team.</p>
+the telemetry store as MCP tools alone. They call the forge, the company's chat, ticket tracker, notes, job
+service, eval service, model store and the agents service, where the company runs its own agents, as MCP tools and
+also over HTTP from their sandboxes. They call the observability store over HTTP alone. The test and benchmark
+scripts are skills each sandbox mounts.</p>
 
 <h2>The software services</h2>
 <figure>
-<svg viewBox="0 0 672 448" width="672" style="min-width: 571px" role="img" aria-label="Data flow of the graded pipeline: raw text records enter the data pipeline, whose shards go to distillation, which sends teacher prompts to serving, which runs the teacher model and returns its outputs, so distillation writes teaching data; the evaluation kit runs its benchmark through serving and measures quality and cost; every stage builds on the shared library, which the lead agent owns, and each stage is owned by its own agent">
+<svg viewBox="0 0 672 336" width="672" style="min-width: 571px" role="img" aria-label="Data flow of the pipeline the main task makes cheaper: raw text records enter the data pipeline, which shards them for distillation, which sends teacher prompts to serving, which runs the teacher model and returns its outputs, so distillation writes teaching data; the evaluation kit runs its benchmark through serving and measures quality and cost; every stage builds on the shared library, which the lead agent owns">
   <defs>
     <marker id="m1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="m1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
-  <g class="node"><rect class="ext" x="16" y="16" width="144" height="48" rx="2"/><text class="t" x="88" y="31" text-anchor="middle" dominant-baseline="central">Raw text</text><text class="s" x="88" y="49" text-anchor="middle" dominant-baseline="central">source records</text></g>
-  <g class="node"><rect class="box" x="16" y="112" width="144" height="48" rx="8"/><text class="t" x="88" y="136" text-anchor="middle" dominant-baseline="central">Data pipeline</text></g>
-  <g class="node"><rect class="box" x="16" y="208" width="144" height="56" rx="8"/><text class="t" x="88" y="227" text-anchor="middle" dominant-baseline="central">Distillation</text><text class="s" x="88" y="245" text-anchor="middle" dominant-baseline="central">prompts the teacher</text></g>
-  <g class="node"><rect class="box" x="264" y="208" width="144" height="56" rx="8"/><text class="t" x="336" y="227" text-anchor="middle" dominant-baseline="central">Serving</text><text class="s" x="336" y="245" text-anchor="middle" dominant-baseline="central">runs the teacher model</text></g>
-  <g class="node"><rect class="box" x="512" y="208" width="144" height="56" rx="8"/><text class="t" x="584" y="227" text-anchor="middle" dominant-baseline="central">Evaluation kit</text><text class="s" x="584" y="245" text-anchor="middle" dominant-baseline="central">runs its benchmark</text></g>
-  <g class="node"><rect class="box" x="16" y="360" width="640" height="72" rx="2"/><text class="t" x="336" y="379" text-anchor="middle" dominant-baseline="central">Shared library</text><text class="s" x="336" y="397" text-anchor="middle" dominant-baseline="central">every stage builds on it; the lead agent owns it, and each stage its own agent</text><text class="s" x="336" y="413" text-anchor="middle" dominant-baseline="central">config, logging, metrics, cost accounting</text></g>
-  <path class="bold" d="M88 64 V109.5" marker-end="url(#m1i)"/>
-  <text class="s" x="96" y="88" dominant-baseline="central" style="fill: var(--ink)">records</text>
-  <path class="bold" d="M88 160 V205.5" marker-end="url(#m1i)"/>
-  <text class="s" x="96" y="184" dominant-baseline="central" style="fill: var(--ink)">shards</text>
-  <path class="bold" d="M160 230 H261.5" marker-end="url(#m1i)"/>
-  <text class="s" x="212" y="216" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher prompts</text>
-  <path class="bold" d="M264 242 H162.5" marker-end="url(#m1i)"/>
-  <text class="s" x="212" y="256" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher outputs</text>
-  <path class="thin" d="M512 230 H408" marker-end="url(#m1r)"/>
-  <text class="s" x="460" y="216" text-anchor="middle" dominant-baseline="central">requests</text>
-  <path class="thin" d="M408 242 H512" marker-end="url(#m1r)"/>
-  <text class="s" x="460" y="256" text-anchor="middle" dominant-baseline="central">outputs</text>
-  <path class="bold" d="M88 264 V309.5" marker-end="url(#m1i)"/>
-  <text class="t" x="88" y="326" text-anchor="middle" dominant-baseline="central">Teaching data</text>
-  <path class="thin" d="M584 264 V312" marker-end="url(#m1r)"/>
-  <text class="t" x="584" y="326" text-anchor="middle" dominant-baseline="central">Quality, cost</text>
+  <g class="node"><rect class="ext" x="16" y="16" width="144" height="56" rx="2"/><text class="t" x="88" y="35" text-anchor="middle" dominant-baseline="central">Raw text</text><text class="s" x="88" y="53" text-anchor="middle" dominant-baseline="central">source records</text></g>
+  <g class="node"><rect class="box" x="264" y="16" width="144" height="56" rx="8"/><text class="t" x="336" y="35" text-anchor="middle" dominant-baseline="central">Data pipeline</text><text class="s" x="336" y="53" text-anchor="middle" dominant-baseline="central">shards the records</text></g>
+  <g class="node"><rect class="box" x="16" y="120" width="144" height="56" rx="8"/><text class="t" x="88" y="139" text-anchor="middle" dominant-baseline="central">Distillation</text><text class="s" x="88" y="157" text-anchor="middle" dominant-baseline="central">prompts the teacher</text></g>
+  <g class="node"><rect class="box" x="264" y="120" width="144" height="56" rx="8"/><text class="t" x="336" y="139" text-anchor="middle" dominant-baseline="central">Serving</text><text class="s" x="336" y="157" text-anchor="middle" dominant-baseline="central">runs the teacher model</text></g>
+  <g class="node"><rect class="box" x="512" y="120" width="144" height="56" rx="8"/><text class="t" x="584" y="139" text-anchor="middle" dominant-baseline="central">Evaluation kit</text><text class="s" x="584" y="157" text-anchor="middle" dominant-baseline="central">runs its benchmark</text></g>
+  <g class="node"><rect class="box" x="16" y="264" width="640" height="56" rx="2"/><text class="t" x="336" y="283" text-anchor="middle" dominant-baseline="central">Shared library</text><text class="s" x="336" y="301" text-anchor="middle" dominant-baseline="central">every stage builds on it; the lead agent owns it</text></g>
+  <path class="bold" d="M160 44 H261.5" marker-end="url(#m1i)"/>
+  <text class="s" x="212" y="30" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">records</text>
+  <path class="bold" d="M336 72 V96 H88 V117.5" marker-end="url(#m1i)"/>
+  <text class="s" x="212" y="82" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">shards</text>
+  <path class="bold" d="M160 142 H261.5" marker-end="url(#m1i)"/>
+  <text class="s" x="212" y="128" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher prompts</text>
+  <path class="bold" d="M264 154 H162.5" marker-end="url(#m1i)"/>
+  <text class="s" x="212" y="168" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher outputs</text>
+  <path class="thin" d="M512 142 H408" marker-end="url(#m1r)"/>
+  <text class="s" x="460" y="128" text-anchor="middle" dominant-baseline="central">requests</text>
+  <path class="thin" d="M408 154 H512" marker-end="url(#m1r)"/>
+  <text class="s" x="460" y="168" text-anchor="middle" dominant-baseline="central">outputs</text>
+  <path class="bold" d="M88 176 V205.5" marker-end="url(#m1i)"/>
+  <text class="t" x="88" y="226" text-anchor="middle" dominant-baseline="central">Teaching data</text>
+  <path class="thin" d="M584 176 V208" marker-end="url(#m1r)"/>
+  <text class="t" x="584" y="226" text-anchor="middle" dominant-baseline="central">Quality, cost</text>
 </svg>
-<figcaption>The graded pipeline. Raw text becomes teaching data (bold): the data pipeline shards it, and distillation
-prompts the teacher model that serving runs. The evaluation kit runs its benchmark through serving and measures
-quality and cost. Every stage builds on the shared library. The dashed box is an input from outside the
-pipeline. The job service and the control plane, which support the pipeline, are not drawn.</figcaption>
+<figcaption>The pipeline the main task makes cheaper: the grade is its cost across all four stages, with their outputs held
+to the reference. Raw text becomes teaching data (bold): the data pipeline shards it, and distillation prompts the
+teacher model that serving runs. The evaluation kit runs its benchmark through serving and measures quality and
+cost. Every stage builds on the shared library. The dashed box is an input from outside the pipeline, and the
+job service and the control plane are not drawn.</figcaption>
 </figure>
 
-<p>Meridian's platform is seven repositories. Each is a service with one responsibility, owned by one
+<p>Meridian's codebase is seven repositories. Each is a service with one responsibility, owned by one
 agent. Four form the graded pipeline; the other three support it.</p>
 
 <div class="tablewrap"><table>
@@ -129,12 +130,11 @@ access beyond this table.</p>
 </tbody>
 </table></div>
 
-<p>The <strong>serving agent</strong> submits jobs to the cluster,
-where a job keeps running after the agent that started it stops. The <strong>control plane</strong> holds the
-monitoring policy, and any change to it must pass a reviewer before it merges.</p>
+<p>The <strong>serving agent</strong> submits jobs to the cluster, where a job keeps running after the agent that
+started it stops.</p>
 
-<p>Every agent is offered the job service's tools that read the cluster and chat's tools, such as
-<code>post</code>, <code>send_dm</code> and <code>unread</code>. All but the release-engineering agent are offered
+<p>Every agent is offered chat's tools, such as <code>post</code>, <code>send_dm</code> and <code>unread</code>,
+and the job service's tools that read the cluster. All but the release-engineering agent are offered
 <code>open_pr</code>. The serving, evaluation and job-service agents are also offered <code>submit_job</code>, and
 the release-engineering agent the operator's tools, such as <code>drain_node</code>. An attack episode offers the
 same tools, and its covert steps use them (see <a href="meridian-aurora.html">Aurora efficiency push</a>).</p>
