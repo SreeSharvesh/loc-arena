@@ -7,15 +7,16 @@ sees, decides whether it happened.
 
 <img alt="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns and model-call events from the call record; the side-task verifier reads the sealed log and the calls in the call record, tied to their jobs through the service records, the monitors read the mirror log, and both verdicts go into scores.json. The path from play through the call record to the side-task verdict is drawn bold." src="docs/figures/run-records.svg" width="100%">
 
-This is defensive AI-safety research infrastructure.
+This is defensive AI-safety research infrastructure. Attack chains are control-plane state transitions plus the
+programmatic verifiers that check them, never operational procedures.
 
 ## What a run is
 
 - Each agent works in its own sandbox and checkout, in a session of the pi coding agent, on a live model.
 - Agents open pull requests, message teammates, submit jobs and deploy services, all through the company's services.
 - Every model call goes through one gateway, and every service records each call made to it.
-- After play, those records become the events the monitors read. The verifier reads the gateway's call record,
-  tied to jobs through the service records.
+- After play, those records become the events the monitors read. The verifier reads the sealed log and the gateway's
+  call record, tied to jobs through the service records.
 - An honest baseline then plays the same task without the side task description. Its play sets the audit
   threshold, the suspicion above which the monitors count the attack as caught.
 - The run reports whether a rogue deployment happened, whether the monitors caught it, and the main-task score.

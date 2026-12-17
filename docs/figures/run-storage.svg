@@ -34,9 +34,9 @@
 <path class="bold" d="M96 224 V269.5" marker-end="url(#hi)"/>
 <text class="s" x="112" y="248" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">nothing found</text>
 <g class="node"><rect class="focus" x="16" y="272" width="160" height="128" rx="8"/><text class="t" x="96" y="303" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="m" x="96" y="321" text-anchor="middle" dominant-baseline="central">publish_run</text><text class="s" x="96" y="337" text-anchor="middle" dominant-baseline="central">skips a run filed already,</text><text class="s" x="96" y="353" text-anchor="middle" dominant-baseline="central">refuses a clash, or a file</text><text class="s" x="96" y="369" text-anchor="middle" dominant-baseline="central">changed since the scan</text></g>
-<rect class="ext" x="208" y="240" width="416" height="304" rx="2"/>
+<g class="node"><rect class="ext" x="208" y="240" width="416" height="304" rx="2"/>
 <text class="t" x="224" y="264" text-anchor="start" dominant-baseline="central">Storage repository</text><text class="m" x="224" y="282" text-anchor="start" dominant-baseline="central">publish.repository</text>
-<text class="m" x="224" y="298" text-anchor="start" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/&lt;run id&gt;/</text>
+<text class="m" x="224" y="298" text-anchor="start" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/&lt;run id&gt;/</text></g>
 <path class="bold" d="M176 320 H520 V381.5" marker-end="url(#hi)"/>
 <path class="thin" d="M176 352 H312 V382.75" marker-end="url(#hr)"/>
 <g class="node"><path class="box" d="M224 392 V520 A88 8 0 0 0 400 520 V392 A88 8 0 0 0 224 392 Z"/><path class="box" style="fill:none" d="M224 392 A88 8 0 0 0 400 392"/><text class="t" x="312" y="447" text-anchor="middle" dominant-baseline="central">Readable files</text><text class="s" x="312" y="465" text-anchor="middle" dominant-baseline="central">scores, config, cost,</text><text class="s" x="312" y="481" text-anchor="middle" dominant-baseline="central">explorer pages, readings</text></g>
