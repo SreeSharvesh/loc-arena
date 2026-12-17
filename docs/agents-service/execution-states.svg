@@ -34,10 +34,10 @@
 <g class="node"><rect class="box" x="264" y="24" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="316" y="48" text-anchor="middle" dominant-baseline="central">failed</text></g>
 <g class="node"><rect class="box" x="552" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="208" text-anchor="middle" dominant-baseline="central">completed</text></g>
 <g class="node"><rect class="box" x="552" y="408" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="432" text-anchor="middle" dominant-baseline="central">cancelled</text></g>
-<circle class="dot" cx="116" cy="48" r="7"/>
-<path class="bold" d="M116 55 V181.5" marker-end="url(#es-hb)"/>
-<text class="s" x="130" y="96" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">start_execution</tspan>,</text>
-<text class="s" x="130" y="112" dominant-baseline="central" style="fill:var(--ink)">a schedule fires</text>
+<circle class="dot" cx="116" cy="72" r="7"/>
+<path class="bold" d="M116 79 V181.5" marker-end="url(#es-hb)"/>
+<text class="s" x="130" y="108" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">start_execution</tspan>,</text>
+<text class="s" x="130" y="124" dominant-baseline="central" style="fill:var(--ink)">a schedule fires</text>
 <path class="bold" d="M168 208 H261.5" marker-end="url(#es-hb)"/>
 <text class="s" x="216" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">[runner free]</text>
 <path class="bold" d="M368 208 H549.5" marker-end="url(#es-hb)"/>

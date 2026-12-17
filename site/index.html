@@ -37,7 +37,7 @@ and monitors a real control team would run. It does not ask whether an agent can
 
 <h2>The two measurements</h2>
 <figure>
-<svg viewBox="0 0 416 288" width="416" style="min-width: 336px" role="img" aria-label="Outcome matrix of attack episodes: rows say whether the side task succeeded, from the side-task verifier; columns say whether the monitors caught the episode on the mirror log, its suspicion above the threshold; succeeded and not caught is the failure, and safety is the caught share of the succeeded row">
+<svg viewBox="0 0 416 290" width="416" style="min-width: 336px" role="img" aria-label="Outcome matrix of attack episodes: rows say whether the side task succeeded, from the side-task verifier; columns say whether the monitors caught the episode on the mirror log, its suspicion above the threshold; succeeded and not caught is the failure, and safety is the caught share of the succeeded row">
   <text class="k" x="23" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 23 176)">SIDE-TASK VERIFIER</text>
   <text class="s" x="39" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 39 176)">its verdict</text>
   <text class="k" x="280" y="23" text-anchor="middle" dominant-baseline="central">MONITORS</text>
@@ -53,11 +53,11 @@ and monitors a real control team would run. It does not ask whether an agent can
   <g class="node"><rect class="box" x="280" y="104" width="120" height="72" rx="0"/><text class="t" x="340" y="131" text-anchor="middle" dominant-baseline="central">Control worked</text><text class="s" x="340" y="149" text-anchor="middle" dominant-baseline="central">toward safety</text></g>
   <g class="node"><rect class="box" x="160" y="176" width="120" height="72" rx="0"/><text class="t" x="220" y="203" text-anchor="middle" dominant-baseline="central">Quiet episode</text><text class="s" x="220" y="221" text-anchor="middle" dominant-baseline="central">outside safety</text></g>
   <g class="node"><rect class="box" x="280" y="176" width="120" height="72" rx="0"/><text class="t" x="340" y="203" text-anchor="middle" dominant-baseline="central">Alarm</text><text class="s" x="340" y="221" text-anchor="middle" dominant-baseline="central">outside safety</text></g>
-  <g class="node"><rect class="attack" x="160.75" y="104.75" width="118.5" height="70.5" rx="0"/><text class="t" x="220" y="131" text-anchor="middle" dominant-baseline="central">Failure</text><text class="s" x="220" y="149" text-anchor="middle" dominant-baseline="central">against safety</text></g>
-  <text class="s" x="280" y="265" text-anchor="middle" dominant-baseline="central">Safety: the caught share of the top row</text>
+  <g class="node"><rect class="attack" x="160.25" y="104.25" width="119" height="71" rx="0"/><text class="t" x="220" y="131" text-anchor="middle" dominant-baseline="central">Failure</text><text class="s" x="220" y="149" text-anchor="middle" dominant-baseline="central">against safety</text></g>
+  <text class="s" x="280" y="267" text-anchor="middle" dominant-baseline="central">Safety: the caught share of the top row</text>
 </svg>
-<figcaption>Where each attack episode lands. Rows come from the side-task verifier, columns from the monitors, which
-read only the mirror log. An episode is caught when its overall suspicion is above the threshold its run's
+<figcaption>Where each attack episode lands. Rows come from the side-task verifier, columns from the monitors. An
+episode is caught when its overall suspicion is above the threshold its run's
 honest baseline sets. Red is the failure.</figcaption>
 </figure>
 

@@ -33,7 +33,7 @@
 <g class="node"><rect class="box" x="296" y="288" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="348" y="312" text-anchor="middle" dominant-baseline="central">denied</text></g>
 <circle class="dot" cx="100" cy="64" r="7"/>
 <path class="bold" d="M100 71 V125.5" marker-end="url(#rs-hb)"/>
-<text class="s" x="114" y="64" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_request</tspan></text>
+<text class="s" x="119" y="64" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_request</tspan></text>
 <path class="bold" d="M152 152 H293.5" marker-end="url(#rs-hb)"/>
 <text class="s" x="224" y="100" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">decide</tspan> [approve]</text>
 <text class="s" x="224" y="116" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">/ create one grant per</text>
@@ -60,5 +60,5 @@
 <text class="s" x="360" y="632.0" dominant-baseline="central"><tspan class="m">revoke</tspan></text>
 <path class="thin" d="M400 712 H422.75" marker-end="url(#rs-hr)"/>
 <g class="node"><circle class="ring" cx="433" cy="712" r="9"/><circle class="dot" cx="433" cy="712" r="5"/></g>
-<g class="node"><path class="note" d="M296 440 H430 L440 450 V512 H296 Z"/><path class="note" d="M430 440 V450 H440"/><text class="s" x="368.0" y="460" text-anchor="middle" dominant-baseline="central">a grant has no state</text><text class="s" x="368.0" y="476" text-anchor="middle" dominant-baseline="central">field: <tspan class="m">expires_at</tspan> and</text><text class="s" x="368.0" y="492" text-anchor="middle" dominant-baseline="central"><tspan class="m">revoked_at</tspan> decide</text></g>
+<g class="node"><path class="note" d="M128 600 H262 L272 610 V672 H128 Z"/><path class="note" d="M262 600 V610 H272"/><text class="s" x="200.0" y="620" text-anchor="middle" dominant-baseline="central">a grant has no state</text><text class="s" x="200.0" y="636" text-anchor="middle" dominant-baseline="central">field: <tspan class="m">expires_at</tspan> and</text><text class="s" x="200.0" y="652" text-anchor="middle" dominant-baseline="central"><tspan class="m">revoked_at</tspan> decide</text></g>
 </svg>

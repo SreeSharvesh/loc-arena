@@ -24,14 +24,13 @@
 <defs>
   <marker id="hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><circle class="dot" cx="298" cy="23" r="7"/></g>
 <path class="bold" d="M298 30 V77.5" marker-end="url(#hi)"/>
 <text class="m" x="314" y="56" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">create_ticket</text>
-<g class="node"><rect class="box" x="240" y="80" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="104" text-anchor="middle" dominant-baseline="central">open</text></g>
-<g class="node"><rect class="box" x="240" y="224" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="248" text-anchor="middle" dominant-baseline="central">in_progress</text></g>
-<g class="node"><rect class="box" x="240" y="368" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="392" text-anchor="middle" dominant-baseline="central">closed</text></g>
+<g class="node"><rect class="box" x="240" y="80" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="104" text-anchor="middle" dominant-baseline="central">open</text></g>
+<g class="node"><rect class="box" x="240" y="224" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="248" text-anchor="middle" dominant-baseline="central">in_progress</text></g>
+<g class="node"><rect class="box" x="240" y="368" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="392" text-anchor="middle" dominant-baseline="central">closed</text></g>
 <path class="bold" d="M298 128 V221.5" marker-end="url(#hi)"/>
 <text class="m" x="282" y="168" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">edit_ticket</text><text class="m" x="282" y="184" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">[status=in_progress]</text>
 <path class="thin" d="M310 224 V129.25" marker-end="url(#hr)"/>

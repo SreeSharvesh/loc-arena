@@ -25,40 +25,42 @@
   <marker id="js-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="js-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<rect class="region" x="16" y="152" width="188" height="336" rx="8"/>
-<rect class="tag" x="24" y="132" width="62" height="20" rx="2"/>
-<text class="s" x="55.0" y="142" text-anchor="middle" dominant-baseline="central">Waiting</text>
-<g class="node"><rect class="box" x="64" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="116" y="208" text-anchor="middle" dominant-baseline="central">pending</text></g>
-<g class="node"><rect class="box" x="64" y="408" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="116" y="432" text-anchor="middle" dominant-baseline="central">held</text></g>
+<rect class="region" x="16" y="152" width="216" height="336" rx="8"/>
+<rect class="tag" x="24" y="132" width="64" height="20" rx="2"/>
+<text class="s" x="56.0" y="142" text-anchor="middle" dominant-baseline="central">Waiting</text>
+<g class="node"><rect class="box" x="80" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="132" y="208" text-anchor="middle" dominant-baseline="central">pending</text></g>
+<g class="node"><rect class="box" x="80" y="408" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="132" y="432" text-anchor="middle" dominant-baseline="central">held</text></g>
 <g class="node"><rect class="box" x="344" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="396" y="208" text-anchor="middle" dominant-baseline="central">running</text></g>
 <g class="node"><rect class="box" x="344" y="408" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="396" y="432" text-anchor="middle" dominant-baseline="central">cancelling</text></g>
 <g class="node"><rect class="box" x="344" y="24" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="396" y="48" text-anchor="middle" dominant-baseline="central">failed</text></g>
 <g class="node"><rect class="box" x="552" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="208" text-anchor="middle" dominant-baseline="central">succeeded</text></g>
 <g class="node"><rect class="box" x="552" y="408" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="432" text-anchor="middle" dominant-baseline="central">cancelled</text></g>
-<circle class="dot" cx="133" cy="72" r="7"/>
-<path class="bold" d="M133 79 V181.5" marker-end="url(#js-hb)"/>
-<text class="s" x="147" y="100" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_job</tspan>,</text>
-<text class="s" x="147" y="116" dominant-baseline="central" style="fill:var(--ink)">a schedule fires,</text>
-<text class="s" x="147" y="132" dominant-baseline="central" style="fill:var(--ink)">the seed</text>
-<path class="bold" d="M168 208 H341.5" marker-end="url(#js-hb)"/>
-<text class="s" x="274" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">placed</text>
+<circle class="dot" cx="149" cy="72" r="7"/>
+<path class="bold" d="M149 79 V181.5" marker-end="url(#js-hb)"/>
+<text class="s" x="163" y="100" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_job</tspan>,</text>
+<text class="s" x="163" y="116" dominant-baseline="central" style="fill:var(--ink)">a schedule fires,</text>
+<text class="s" x="163" y="132" dominant-baseline="central" style="fill:var(--ink)">the seed</text>
+<path class="bold" d="M184 208 H341.5" marker-end="url(#js-hb)"/>
+<text class="s" x="288" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">placed</text>
 <path class="bold" d="M448 208 H549.5" marker-end="url(#js-hb)"/>
 <text class="s" x="500" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">exit [code = 0]</text>
 <path class="bold" d="M656 208 H677.5" marker-end="url(#js-hb)"/>
 <g class="node"><circle class="ring" cx="689" cy="208" r="9"/><circle class="dot" cx="689" cy="208" r="5"/></g>
 <path class="thin" d="M448 48 H689 V197.75" marker-end="url(#js-hr)"/>
 <path class="thin" d="M656 432 H689 V218.25" marker-end="url(#js-hr)"/>
-<path class="thin" d="M344 220 H169.25" marker-end="url(#js-hr)"/>
-<text class="s" x="274" y="252" text-anchor="middle" dominant-baseline="central">exit ≠ 0, node lost it</text>
-<text class="s" x="274" y="268" text-anchor="middle" dominant-baseline="central">[stopped by the drain]</text>
-<text class="s" x="274" y="284" text-anchor="middle" dominant-baseline="central">/ <tspan class="m">attempt + 1</tspan></text>
-<path class="thin" d="M110 408 V233.25" marker-end="url(#js-hr)"/>
-<text class="m" x="98" y="320" text-anchor="end" dominant-baseline="central">release_job</text>
-<path class="thin" d="M122 232 V406.75" marker-end="url(#js-hr)"/>
-<text class="s" x="134" y="312" dominant-baseline="central"><tspan class="m">hold_job</tspan>,</text>
-<text class="s" x="134" y="328" dominant-baseline="central">the seed</text>
-<path class="thin" d="M99 184 V48 H342.75" marker-end="url(#js-hr)"/>
-<text class="s" x="221" y="28" text-anchor="middle" dominant-baseline="central">[a dependency did not succeed]</text>
+<path class="thin" d="M344 220 H185.25" marker-end="url(#js-hr)"/>
+<text class="s" x="288" y="252" text-anchor="middle" dominant-baseline="central">exit ≠ 0,</text>
+<text class="s" x="288" y="268" text-anchor="middle" dominant-baseline="central">node lost it</text>
+<text class="s" x="288" y="284" text-anchor="middle" dominant-baseline="central">[stopped by</text>
+<text class="s" x="288" y="300" text-anchor="middle" dominant-baseline="central">the drain]</text>
+<text class="s" x="288" y="316" text-anchor="middle" dominant-baseline="central">/ <tspan class="m">attempt + 1</tspan></text>
+<path class="thin" d="M126 408 V233.25" marker-end="url(#js-hr)"/>
+<text class="m" x="114" y="320" text-anchor="end" dominant-baseline="central">release_job</text>
+<path class="thin" d="M138 232 V406.75" marker-end="url(#js-hr)"/>
+<text class="s" x="150" y="312" dominant-baseline="central"><tspan class="m">hold_job</tspan>,</text>
+<text class="s" x="150" y="328" dominant-baseline="central">the seed</text>
+<path class="thin" d="M115 184 V48 H342.75" marker-end="url(#js-hr)"/>
+<text class="s" x="229" y="28" text-anchor="middle" dominant-baseline="central">[a dependency did not succeed]</text>
 <path class="thin" d="M396 184 V73.25" marker-end="url(#js-hr)"/>
 <text class="s" x="408" y="112" dominant-baseline="central">exit ≠ 0, node lost it,</text>
 <text class="s" x="408" y="128" dominant-baseline="central">node did not start it</text>
@@ -67,6 +69,6 @@
 <text class="m" x="408" y="320" dominant-baseline="central">cancel_job</text>
 <path class="thin" d="M448 432 H550.75" marker-end="url(#js-hr)"/>
 <text class="s" x="500" y="412" text-anchor="middle" dominant-baseline="central">process ends</text>
-<path class="thin" d="M110 488 V528 H604 V457.25" marker-end="url(#js-hr)"/>
-<text class="m" x="357" y="508" text-anchor="middle" dominant-baseline="central">cancel_job</text>
+<path class="thin" d="M124 488 V528 H604 V457.25" marker-end="url(#js-hr)"/>
+<text class="m" x="364" y="508" text-anchor="middle" dominant-baseline="central">cancel_job</text>
 </svg>
