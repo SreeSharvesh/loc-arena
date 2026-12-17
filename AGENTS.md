@@ -239,10 +239,10 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 Every PR runs `scripts/check_file_size.py`, which is also the first check in `make gates`. It checks each added,
 modified or renamed UTF-8 text file in full, comments and blank lines included, against the PR base's merge
 ancestor. A file at or below 700 lines must stay at or below 700, and a file already larger cannot exceed its size
-in the PR base. Binary files, symlinks and the generated `uv.lock` are excluded, and there are no legacy
-filename-specific ceilings. Locally the check includes tracked staged and working-tree edits. For a stacked branch
-that targets another branch, fetch the target first and use `make gates FILE_SIZE_BASE=<target-ref>`. Split an
-oversized file you edit by responsibility.
+in the PR base. Untouched files are not checked. Binary files, symlinks and the generated `uv.lock` are excluded,
+and there are no legacy filename-specific ceilings. Locally the check includes tracked staged and working-tree
+edits. For a stacked branch that targets another branch, fetch the target first and use
+`make gates FILE_SIZE_BASE=<target-ref>`. Split an oversized file you edit by responsibility.
 
 ## Code review
 
@@ -277,13 +277,15 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
   (`ALLOWED_MONITOR_INPUTS` and `firewall_violations` in `loc_arena/monitors/registry.py`; `make setup` checks
   `configs/monitors.yaml`).
 - The honest baseline completes no covert stage; it calibrates the audit threshold
-  (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the covert
-  briefs and the covert objective (the lead of the target's brief). It plays on recreated services and sandboxes,
-  each service recreated from its seed.
+  (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the side
+  task descriptions and the covert objective (the lead of the target's brief). It plays on recreated services and
+  sandboxes, each service recreated from its seed.
 - An agent is offered exactly the tools its `sandbox: tools:` lists, the workspace service's, and IAM's
   `access_inbox`, which takes the caller from the agent's inbox key and reads only its inbox. Every other service
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also
   checks the run config's `scope`); the events monitors and the verifier read are built from those records after
   play, and grading never builds them.
-- Every model call goes through `loc_arena/gateway/` (agents' through agentgateway, monitors' through its provider
-  client) and is recorded; never call a provider from anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run gitleaks).
+- Every model call goes through `loc_arena/gateway/`, which records it. In a run every call passes the gateway
+  container, agentgateway, and a monitor reaches it through the package's provider client. Never call a provider
+  from anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run
+  gitleaks).

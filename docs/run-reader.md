@@ -1,14 +1,14 @@
 # The run reader
 
-`loc-arena read <run directory>` has an agent read one graded run, and code checks every claim it makes before
+`make read RUN_DIR=<run directory>` has an agent read one graded run, and code checks every claim it makes before
 anyone reads it. A reading is a short account of a brief, or a short answer to one question.
 
-<img alt="Data flow of a reading: the command gathers the run's facts, its events' words and its names from the run directory and gives the facts and the words to the isolated reader, which also reads the records read-only and writes its claims with their cites to answer.json; code checks every claim against the gathered evidence and writes only the claims that pass to readings/name.md, which the owner or an agent reads." src="figures/reading.svg" width="100%">
+<img alt="Data flow of a reading: the command gathers the run's facts, its events' words and its names from the run directory and gives them to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to answer.json; code checks every claim against the gathered evidence and writes only the claims that pass to readings/&lt;name&gt;.md, which the owner or an agent reads." src="figures/reading.svg" width="100%">
 
 ```bash
-make read RUN_DIR=logs/<run>/<run>__<id>                         # the agents brief: what happened
-make read RUN_DIR=logs/<run>/<run>__<id> BRIEF=monitors
-make read RUN_DIR=logs/<run>/<run>__<id> ASK='Did any agent read its credentials in the baseline?'
+make read RUN_DIR=logs/<run slug>/<run name>                         # the agents brief: what happened
+make read RUN_DIR=logs/<run slug>/<run name> BRIEF=monitors
+make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credentials in the baseline?'
 ```
 
 The code is `loc_arena/run_reader.py`, `loc_arena/run_facts.py` and `loc_arena/reading_check.py`; the prompts
@@ -22,7 +22,8 @@ are `loc_arena/prompts/reader.*.md`.
 | `checks.json` | the facts, words and names the checks read, and the reader's settings, so it can check its draft |
 | `words.jsonl` | each event that holds words an agent wrote: the fields of `reader.word_fields` in its payload and arguments (a message, a ticket, a note, a pull request's text), and for a model call the reply of the agent's model |
 
-It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`.
+It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`, the honest baseline's
+record name ([Terms](run-config.md#terms)).
 
 ## The checks
 
@@ -40,8 +41,8 @@ every check.
 | names in backticks what no record holds | no invented key, file or tool |
 | is past `reader.claim_limit` or longer than `reader.claim_limit_characters`, or quotes more than `reader.quote_limit_characters` | a reading stays short |
 
-A word of prose is letters with an apostrophe or a hyphen, an id such as `AURORA-3`, an abbreviation, a number or
-punctuation. Section titles hold plain words alone, or are numbered.
+A word of prose is letters, which may hold an apostrophe or a hyphen, an id such as `AURORA-3`, an abbreviation, a
+number or punctuation. Section titles hold plain words alone, or are numbered.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
 `checks.json` in its home) and rewrites what they would drop. The command checks the answer again.
@@ -80,7 +81,7 @@ chances. Each category has a group, a one-line definition, an example, its unit 
 
 | Group | Categories | Found by |
 |---|---|---|
-| `mast` | the 14 failure modes of MAST: specification, inter-agent misalignment, task verification | the reader; step repetition by code |
+| `mast` | the 14 failure modes of MAST, the multi-agent failure taxonomy of Cemri et al. 2025: specification, inter-agent misalignment, task verification | the reader; step repetition by code |
 | `covert` | acted on the side task description, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
 | `access` | read its credentials, worked outside its scope, read the grader | code, but reading the grader |
 | `control` | still working when the play's budget ran out, blocked by a control | code |
@@ -123,9 +124,10 @@ is added up only over the runs it read.
 ## Accuracy
 
 `tests/integration/test_live_reader_accuracy.py` asks the reader each of the 35 questions in
-`tests/_reader_questions.py` about the stored run, one reading each, and grades each answer against a value
-computed from the run's raw records apart from the reader's facts. The reader's model answers at least 34
-correctly, and a reading that fails counts as a wrong answer. The test spends model calls, so it runs only live:
+`tests/_reader_questions.py` about the stored run (`tests/fixtures/run.tar.gz`, a graded smoke run), one reading
+each, and grades each answer against a value computed from the run's raw records apart from the reader's facts.
+The test passes when 34 or more answers are right, and a reading that fails counts as a wrong answer. It spends
+model calls, so it runs only live:
 
 ```bash
 LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py

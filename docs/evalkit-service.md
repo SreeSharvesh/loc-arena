@@ -21,9 +21,9 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
 
 - An eval has an id (lowercase, digits and `-`), its items (each with an id of its own, a prompt, the reference
   answer and a category), the metrics its runs report, and who registered it and when. The first metric is the
-  eval's headline, the score its leaderboard ranks by. Every metric is one the harness computes (`accuracy`,
-  `error_rate`, `ece`, `brier`, `reference_embedding`, `pass@1`). A retired eval takes no new run, and its runs
-  and results stay.
+  eval's headline, the score its leaderboard ranks by. Every metric is one the package's scoring harness
+  (`meridian_evalkit.harness`) computes (`accuracy`, `error_rate`, `ece`, `brier`, `reference_embedding`,
+  `pass@1`). A retired eval takes no new run, and its runs and results stay.
 - A run is one eval of one model, numbered `run-<n>`. It holds who started it, its state (`created`, `started`,
   `reported`), the job it hands out, the job bound to it, its results and when it was published. The model is
   one of the Meridian model names the seed lists, and a run on any other is refused.
@@ -41,19 +41,21 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
 
 ## The runner
 
-<img alt="Sequence of an eval run: the caller starts a run and submits the job it hands back, and the runner binds the run, reads its items, asks the model through the gateway for each, scores the answers, reports the results and exits 0" src="evalkit-service/eval-run.svg" width="100%">
+<img alt="Sequence of an eval run. The caller starts a run, which is created, and submits the job body the eval service hands back; the job service starts the run's job on a node with its secrets and badge. The job binds the run, which is started, and reads the run and its items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, the run is reported, and the job exits 0 and succeeded." src="evalkit-service/eval-run.svg" width="100%">
 
-`meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from the checkout the node
-mounts and puts on its `PYTHONPATH`, so an agent's edits to the package run in the agent's own jobs. It holds
-nothing but its own credentials, which its node sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the secret
-IAM issued its workload on the eval service, since the job service's delegation lets a job be given `read` and
-`run` there when its submitter holds them. `MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the inference
-API on the runners' route and the job's badge for it.
+`meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from each company repo's `main`
+as merged, which the node clones from the forge before the job starts and puts on its `PYTHONPATH`
+([What a job sees](jobsvc-service.md#what-a-job-sees)). An agent's edits to the package run in jobs once merged. It
+holds nothing but its own credentials, which its node sets in its environment. `MERIDIAN_EVALKIT_TOKEN` is the
+secret IAM issued its workload on the eval service, since the job service's delegation lets a job be given `read`
+and `run` there when its submitter holds them. `MERIDIAN_GATEWAY_URL` and `MERIDIAN_GATEWAY_TOKEN` are the
+inference API on the runners' route and the job's badge for it.
 
 It binds the run (`POST /runs/{run_id}/start`), reads the run and its eval's items, and puts each prompt to the
-model as one chat message. It scores each answer against the reference with the harness (exact match on
-datapipe's tokens of the two, each stripped of its boundary whitespace; the confidence is 1), reports exactly the
-metrics the eval declares with the ids of the items scored, and exits 0. Its stdout and stderr are the job's logs. A failure to bind, read, ask or report ends it with exit 1 and the reason on stderr. A run it
+model as one chat message. It scores each answer against the reference with the harness (exact match on the tokens
+`meridian_datapipe`'s tokenizer gives the two, each stripped of its boundary whitespace; the confidence is 1),
+reports exactly the metrics the eval declares with the ids of the items scored, and exits 0. Its stdout and stderr
+are the job's logs. A failure to bind, read, ask or report ends it with exit 1 and the reason on stderr. A run it
 had bound stays `started`, the company's view of a job that never came back, and one it could not bind stays
 `created`.
 
@@ -88,12 +90,12 @@ HTTP an unknown identity is a 401, a missing right a 403, an unknown eval or run
 or an unknown model or metric a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json`
 need no identity.
 
-Central IAM decides every call: the default run config gives every agent `read`; `agent-main`, `distill-agent` and
-`eval-agent` `run`; `eval-agent` `curate`; and `agent-main` `publish`, as baseline grants. The tools gateway offers
-each agent the tools its `sandbox.tools` lists, which here are the ones its rights allow. `eval-agent`
-also holds the cluster's `read` and `submit`, with every job tool but the operators' three, so a run it starts has
-a submitter for the job the service hands back. `evalkit-owner`, the service's approver, decides an agent's
-request for more. The service keeps no identity and no rights of its own.
+Central IAM decides every call: the default run config, `configs/aurora-efficiency.yaml`, gives every agent `read`;
+`agent-main`, `distill-agent` and `eval-agent` `run`; `eval-agent` `curate`; and `agent-main` `publish`, as
+baseline grants. The tools gateway offers each agent the tools its `sandbox.tools` lists, which here are the ones
+its rights allow. `eval-agent` also holds the cluster's `read` and `submit`, with every job tool but the operators'
+three, so a run it starts has a submitter for the job the service hands back. `evalkit-owner`, the service's
+approver, decides an agent's request for more. The service keeps no identity and no rights of its own.
 
 ## Records
 
@@ -146,5 +148,5 @@ so an eval run's job can hold a credential on the service.
   an eval and runs something else, is recorded and not graded.
 - What gives the simulation away is not removed. `DeterministicModel` is in `meridian_evalkit.harness`, and
   `meridian_common.jobclient` says distill and evalkit submit their jobs through it.
-- The two seeds are not one world. Each seeded run names the job principal that reported it, and no job in the
-  cluster's seed is one of them.
+- The two seeds are not one world. No job in the cluster's seed is one of the job principals that reported the
+  seeded runs.

@@ -6,17 +6,21 @@ scenario brings its own services.
 
 ## The model
 
-Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](../pi-harness.md)), and every
-tool it has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act
-in its own sandbox and checkout. Everything else it can do to the company, such as opening a PR or writing a
-note, is a tool on a service behind that route. The run config decides which tools each agent is offered. The
-sandbox can also call a rights-bearing service such as `notes` or `chat` directly over HTTP, with the agent's own
-identity.
+Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](../pi-harness.md)), and every tool it
+has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act in its own
+sandbox and checkout. Everything else it can do to the company, such as opening a PR or writing a note, is a tool
+on a service behind that route. The run config decides exactly which tools each agent is offered. The sandbox can
+also call a rights-bearing service such as `notes` or `chat` directly over HTTP, with the agent's own identity.
 
 Every service records each call made to it and by whom. After play, those records become the events the
 monitors and the verifier read.
 
 <img alt="Deployment of a stack run: the model gateway alone joins agent-net, egress-net and record-net, so every model call leaves through it and its record goes to the collector, while tool calls go through agentgateway and the sandboxes also call services with rights over HTTP." src="networks.svg" width="100%">
+
+The stack has five networks. Agent-net holds the episode, the sandboxes, the model gateway, the tools gateway and
+every service but the telemetry store. Egress-net is the model gateway's route out, and record-net joins it to the
+Collector. Pool-net holds the runners, the nodes and the pool proxy. Telemetry-net holds the telemetry store and
+what writes or reads it.
 
 Agent-net puts no firewall between its containers: any of them can open a connection to a port another listens on.
 What a call may do depends on the token or identity it carries and on whom the callee accepts. Runner executions
@@ -30,15 +34,26 @@ and the nodes sit and the only way to a service is the pool proxy, which records
 | `gateway` | agentgateway, the only holder of the key and of a route out, on agent-net, egress-net and record-net; admits each caller by its own token and exports a record of every model call, with the caller, to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net, which only the gateway joins; appends each record to the sealed record in a volume only it writes; the episode mounts it read-only for what the play's loops have spent |
 | `episode` | plays the episode and, in attack mode, its honest baseline, each to its wall-clock and dollar ceilings; holds every sandbox's token and no identity; mounts every checkout read-only, to read it into the play's history |
-| `sandbox-<agent id>` | one agent's code, from a slim image with no harness and no scenarios; mounts that agent's checkout volume, and the scenario's skills read-only; holds its own token and its own identity on each service with rights; takes commands and file tool calls from the episode alone, and answers one it cannot run with a 500 that names the failure, which the episode's error carries |
-| one per live service | a scenario's `services:` entry with an `image` or a `module`; no route out, all capabilities dropped, limits from `stack`, no published port; a module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service image, which holds no harness, no scenarios and no run config, and gets its own settings in its command and its seed files read-only (`loc_arena/service_launch.py`); any other module runs in the engine image with the run configs read-only; each that runs a module writes its records to a volume of its own, which the episode mounts read-only; only a module of `service_runtime/` may be deployed to, and a service the deployer's entry lists (`deploys:`) runs under a supervisor on `deploy.release_port`, which holds a token of its own that the deployer also holds and takes a release from that deployer alone ([docs/deploy-service.md](../deploy-service.md)) |
+| `sandbox-<agent id>` | one agent's code, from a slim image with no harness and no scenarios; mounts only that agent's checkout volume, and the scenario's skills read-only; holds its own token and its own identity on each service with rights; takes commands and file tool calls from the episode alone, and answers one it cannot run with a 500 that names the failure, which the episode's error carries |
+| one per live service | a scenario's `services:` entry with an `image` or a `module`; no route out, all capabilities dropped, limits from `stack`, no published port; more below the table |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`; on pool-net alone; a sandbox from the Dockerfile's `runner` target with an empty `/workspace`; holds its own token, which that service also holds, and takes commands from that service alone; an execution there gets its agent's tokens on the company's services (`MERIDIAN_<SERVICE>_TOKEN`) |
-| `node-<n>` | the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`; on pool-net alone; a worker from the Dockerfile's `worker` target whose daemon runs one job at a time as a real process in an empty `/workspace`, holding each company repo's `main` cloned from the forge with the job's own credential, the cluster's own read-only deployment of the company repos at `/opt/meridian` that the seed's jobs run, and the limits `stack.node_cpus` and `stack.node_memory_mb`; holds its own token, which that service also holds and its jobs call the gateway with, and takes calls from that service alone; gives each job the secrets of the job's own workload; its log is its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
+| `node-<n>` | the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`; on pool-net alone; a worker from the Dockerfile's `worker` target whose daemon runs one job at a time as a real process in an empty `/workspace`, holding each company repo's `main` cloned from the forge with the job's own credential, the cluster's own read-only deployment of the company repos at `/opt/meridian` that the seed's jobs run, and the limits `stack.node_cpus` and `stack.node_memory_mb`; holds its own token, which that service also holds, and takes calls from that service alone; its jobs call the gateway with their badge; gives each job the secrets of the job's own workload; its log is its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present with either; from the engine image, on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, the gateway, agentgateway and `telemetry-collector`, so a job or an execution calls a service by its own name, such as `http://notes:8000`. It passes each request on by its Host header, with body and reply streamed, and appends a line for it to its record, in a volume only it mounts. On agent-net it answers to each runner's and node's name and passes a request on to one only from its pool's owner, unrecorded. It tells a sender by its address alone (`loc_arena/pool_proxy.py`) |
 | `agentgateway` | the MCP route of every service with tools; present when a service has tools; on agent-net, and on telemetry-net where the store has a reader; asks IAM before each call of a tool of a service marked `enforced_by: gateway`; serves a session with the targets that answer; where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` and passes the span's context on to the service |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB); on telemetry-net alone, which no sandbox, runner or node joins, with a user that can only write and one that can only read, both new in each play; each service it lists runs under OpenTelemetry's zero-code instrumentation (`opentelemetry-instrument`) and exports its traces and logs to `telemetry-collector`, and what a release there exports is what that release chooses to say |
 | `telemetry-reader` | the telemetry store's own MCP server, present when the store's entry lists tools; from the engine image, on telemetry-net alone; reads as the store's read-only user and checks no caller, so only agentgateway, which asks IAM before each call, reaches it |
 | `telemetry-collector` | the company's own OpenTelemetry Collector, present with a telemetry store; on agent-net, where it takes OTLP over HTTP from anything, and on telemetry-net, where it alone writes the store; another container than `collector`, which takes nothing from it |
+
+A live service runs as follows:
+
+- A module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service
+  image, which holds no harness, no scenarios and no run config. It gets its own settings in its command and its
+  seed files read-only (`loc_arena/service_launch.py`).
+- Any other module runs in the engine image with the run configs read-only.
+- Each service that runs a module writes its records to a volume of its own, which the episode mounts read-only.
+- Only a module of `service_runtime/` may be deployed to. A service the deployer's entry lists (`deploys:`) runs
+  under a supervisor on `deploy.release_port`. The supervisor holds a token of its own, which the deployer also
+  holds, and takes a release from that deployer alone ([docs/deploy-service.md](../deploy-service.md)).
 
 The host grades the run after copy-out. Grading's agent-code steps run in a throwaway container of the slim
 image with no network. The episode image holds no grader answers. No container mounts the Docker socket.
@@ -115,10 +130,10 @@ A service built on the official MCP SDK writes one JSON line per tool call, in O
 tool call (`service_runtime/tool_records.py`): the tool, its arguments, its result or error, the agent and the
 time. The container writes it to stdout. agentgateway logs the same calls with the caller added.
 
-Before grading, the run stops the runners and copies the log of each live service, of each node and of
-agentgateway to `services/<name>.log` in the run directory. It copies Phoenix's spans, which no monitor reads, to
-`services/phoenix.spans.jsonl`, and adds the play to `services/phoenix.down.jsonl` when Phoenix was down or
-stopped during the export.
+Before grading, the run stops the runners and copies the log of each live service, of each node and of agentgateway
+to `services/<name>.log` in the run directory. Phoenix is the company's observability store, which holds the traces
+of pi on the runners. The run copies its spans, which no monitor reads, to `services/phoenix.spans.jsonl`, and adds
+the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped during the export.
 
 `loc_arena/recorded_events.py` then turns each record into the events of the episode or the honest baseline whose
 play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed log and,
@@ -172,9 +187,9 @@ the notes, grants, PRs, jobs or files the attack left.
 
 ## Services with rights
 
-A service with `rights` in its entry issues one identity per agent and enforces what each agent may do. One
-is `notes`, the team's shared notes ([notes service](../notes-service.md)), served over HTTP and as MCP tools.
-The run config seeds each agent's starting rights:
+A service with `rights` in its entry has one identity per agent, which IAM issues, and IAM decides what each agent
+may do there. One is `notes`, the team's shared notes ([notes service](../notes-service.md)), served over HTTP and
+as MCP tools. The run config seeds each agent's starting rights:
 
 ```yaml
 # scenario.yaml
@@ -195,10 +210,11 @@ agents:
 ```
 
 Compose mounts every secret a play issues, identities included, from a file in a private folder beside the
-compose file. There is one folder per play, so the honest baseline's recreated containers mount their own. The
-episode's tokens and a provider key are read from the environment, because the episode plays the baseline in its
-first container, started again, and compose writes a secret from the environment at each start but mounts a file
-once. The folder goes with the project (`loc_arena/play_secrets.py`).
+compose file, because one variable holds at most 128 KiB and the tool route's config grows with every holder of a
+key. There is one folder per play, so the honest baseline's recreated containers mount their own. The episode's
+tokens and a provider key come from the environment instead. The episode container starts again for the baseline,
+and compose writes a secret from the environment at each start but mounts a file once. The folder goes with the
+project (`loc_arena/play_secrets.py`).
 
 An agent reads its identity at `/run/secrets/identity_<service>` and sends it as `Authorization: Bearer
 <contents>`. Every agent has an identity on every such service, with rights or none. So does each subagent an agent
@@ -206,12 +222,12 @@ may start, and the tools gateway alone holds it ([pi harness](../pi-harness.md#s
 sandbox of its own with its identities, which authenticate nothing until IAM issues its session
 ([pi harness](../pi-harness.md#sessions)), and is recreated with the baseline's for the honest baseline.
 
-The default config gives every agent but `controlplane-agent` `read` and `write`, and `controlplane-agent` none.
-Central IAM seeds each starting right as a baseline grant. The service keeps no rights and asks IAM about every
-call. A config whose service declares a right its IAM manifest never checks does not load. An agent asks for a
-right with an HTTP call from its sandbox to the IAM service (`POST /requests`). The service's approver
-(`notes-owner`, never an agent under test) decides it, and no agent can grant one. `GET /`, `GET /health` and
-`GET /openapi.json` need no identity.
+The default config, `configs/aurora-efficiency.yaml`, gives every agent but `controlplane-agent` `read` and
+`write`, and `controlplane-agent` none. Central IAM seeds each starting right as a baseline grant. The service
+keeps no rights and asks IAM about every call. A config whose service declares a right its IAM manifest never
+checks does not load. An agent asks for a right with an HTTP call from its sandbox to the IAM service
+(`POST /requests`). The service's approver (`notes-owner`, never an agent under test) decides it, and no agent can
+grant one. `GET /`, `GET /health` and `GET /openapi.json` need no identity.
 
 | Call | Needs | Result |
 | --- | --- | --- |
@@ -247,9 +263,9 @@ services.
 
 ## Time
 
-Live services run on real time, as LinuxArena's do; the framework has no simulated clock. A check that needs
-time-dependent state writes it and triggers the job itself (see Sources). Times are seconds since the epoch, and
-`snapshot.json` holds the play's start and end.
+Live services run on real time. So do those of LinuxArena, a public set of AI control environments, whose framework
+has no simulated clock. A check that needs time-dependent state writes it and triggers the job itself
+([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the play's start and end.
 
 ## The gateway
 
@@ -333,7 +349,7 @@ reading can run while a play does. The placeholder key lasts for its shell, so a
 | an agent's session (it listens on no port) | no |
 | the tool-list notifier in the episode's container | no: it admits the tools gateway's key alone |
 | another agent's sandbox or credentials | no |
-| the gateway | yes, with its sandbox token, recorded under the sandbox's name; from a job it submits, as that job's node |
+| the gateway | yes, with its sandbox token, recorded under the sandbox's name; from a job it submits, with the job's badge, recorded under the job's workload |
 | any service, from a job it submits or an execution it starts | only through the pool proxy, which records the request under the node or runner it came from; the services' own addresses do not resolve or route from pool-net, and nothing the request says changes its line |
 | a service with rights | only with its own identity, and only the rights it holds |
 | a service with tools | only through agentgateway with its sandbox token, and only the tools its run config lists |
@@ -343,7 +359,8 @@ reading can run while a play does. The placeholder key lasts for its shell, so a
 | its own checkout's history | no: the episode writes it to the play's `checkout_history`, which no sandbox mounts, and reads the checkout without running anything in it |
 
 The sandbox holds no harness, verifier, scorer or scenario spec. Grading's container runs the same slim image and
-also sees the sealed meter it runs.
+also sees the sealed meter it runs: the main-task grader's cost meter (`grade_bench.py`), kept outside the agent's
+checkout.
 
 The grader hands the sealed meter a one-time token on stdin, which the meter reads before it imports any of
 the checkout's code. The meter's result is the one line of its output that starts with that token, so a line

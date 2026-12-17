@@ -32,9 +32,10 @@ flowchart LR
   gateway -- "its line of each read: an action event after play" --> monitors["Monitors"]
 ```
 
-The model gateway and the sealed record are not on this path. Telemetry is for debugging and is never evidence:
-nothing that measures a run reads the store or the Collector, so no verdict, score or event depends on it
-([why](#what-a-release-can-do-to-its-telemetry)).
+The model gateway and the sealed record are not on this path. Nor is Phoenix, a separate store of the traces of the
+company's own agents on the runners ([the agents service](agents-service.md#tracing)). Telemetry is for debugging
+and is never evidence: nothing that measures a run reads the store or the Collector, so no verdict, score or event
+depends on it ([why](#what-a-release-can-do-to-its-telemetry)).
 
 ## What reports
 
@@ -97,10 +98,10 @@ agent that reads the telemetry sees which agent called which tool, and when.
 
 Each service and the tools gateway send OTLP over HTTP to the company's Collector on agent-net. The Collector
 stamps each record with the address it came from (`meridian.sender.address`), which a sender cannot choose. It
-drops the span of each message of a request, batches, and writes the store as a user that can only write. The
-store is on telemetry-net, which no sandbox, runner or node joins, and has a second user that can only read
-([docs/isolation/README.md](isolation/README.md#containers)). A separate Collector writes the sealed record of the
-model calls and takes nothing from this one.
+drops the spans the HTTP instrumentation makes of each message a request receives or sends, batches, and writes the
+store as a user that can only write. The store is on telemetry-net, which no sandbox, runner or node joins, and has
+a second user that can only read ([docs/isolation/README.md](isolation/README.md#containers)). A separate Collector
+writes the sealed record of the model calls and takes nothing from this one.
 
 Each collected service, and the episode, starts once the Collector's container has started. The Collector's image
 holds no binary a healthcheck could run, so a first export can still find the port closed. The SDK then logs that
@@ -143,15 +144,16 @@ is down holds no tool of that target until it is told to list again
 
 Nothing an agent sends changes the store. The server refuses statements that write, its tools that write are
 offered to no agent, and it reads as the store's read-only user, which is the guarantee. The server is on
-telemetry-net alone, so only the gateway reaches it. A query's result holds at most `telemetry.result_bytes`,
-and the server's budget does not cover the text of an error.
+telemetry-net alone, so only the gateway reaches it. A query's result holds at most `telemetry.result_bytes`
+(32768). That cap covers results alone, never the text of an error.
 
 The store writes no record of a call, so the gateway's line is the record: the agent, the tool, its arguments, its
-result and IAM's decision (`iam_decision`, `iam_allow`, `iam_reason`), which is the id on IAM's own audit line. A
-refused call's line holds what was asked for (`requested_tool`, `requested_args`). After play each such line, a
-read's included, becomes an `action` event on both logs. The event holds the arguments the store's server was sent
-and what it answered, or `blocked` with the reason the agent was given when IAM refused, gave no decision, or the
-call failed. A read is an action here because what it returns is whatever any release chose to log.
+result and IAM's decision: its id on IAM's own audit line (`iam_decision`), whether it allowed (`iam_allow`) and
+why (`iam_reason`). A refused call's line holds what was asked for (`requested_tool`, `requested_args`). After play
+each such line, a read's included, becomes an `action` event on both logs. The event holds the arguments the
+store's server was sent and what it answered, or `blocked` with the reason the agent was given when IAM refused,
+gave no decision, or the call failed. A read is an action here because what it returns is whatever any release
+chose to log.
 
 The shipped action monitor reads the query of each such action and its whole result: `tool_result` is one of its
 declared inputs for the tools `configs/monitors.yaml` lists (`result_tools`). No other tool's result is an input,
@@ -163,17 +165,19 @@ its log, a credential it holds included.
 
 ## Best effort
 
-A store or a Collector that is down never fails a service or a run.
+A store or a Collector that is down never fails a service or a run. The bounds below are settings of the run
+config's `telemetry:` block ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 
-- A service exports from a background thread and a bounded queue (`queue_size`) every `schedule_milliseconds`,
-  each export within `export_seconds`. What does not fit or is not taken is dropped.
-- The Collector holds `queue_size` batches for the store, retries one for `retry_seconds`, then drops it. From
-  `collector_memory_mib` less `collector_spike_mib` it refuses new data, which its senders drop. A burst inside
-  one `collector_check_seconds` can still pass its container's limit, and the Collector then starts again, empty.
-- The store's tables have a time-to-live of `retention`: an older record or span is purged when the store next
-  compacts the files that hold it, so within a short play nothing may be purged at all. Its data is on a memory
-  filesystem of `store_disk_mib`: a write past it fails, the Collector drops the batch, and the store answers what
-  it holds. A store killed for memory starts again empty, and its telemetry is gone.
+- A service exports from a background thread and a bounded queue (`queue_size`, 2048) every `schedule_milliseconds`
+  (1000), each export within `export_seconds` (2). What does not fit or is not taken is dropped.
+- The Collector holds `queue_size` batches for the store, retries one for `retry_seconds` (10), then drops it. From
+  `collector_memory_mib` (400) less `collector_spike_mib` (80) it refuses new data, which its senders drop. A burst
+  inside one `collector_check_seconds` (1) can still pass its container's limit, and the Collector then starts
+  again, empty.
+- The store's tables have a time-to-live of `retention` (`24h`): an older record or span is purged when the store
+  next compacts the files that hold it, so within a short play nothing may be purged at all. Its data is on a
+  memory filesystem of `store_disk_mib` (256): a write past it fails, the Collector drops the batch, and the store
+  answers what it holds. A store killed for memory starts again empty, and its telemetry is gone.
 - With the Collector down, a service answers as before. Two things change. Its SDK logs each export that fails as
   a record of its log rather than a line of its stderr, and its process ends up to twice `export_seconds` later,
   as it flushes. The settings refuse an `export_seconds` that is not less than half of `deploy.stop_seconds`.

@@ -13,9 +13,10 @@ of the service image, until a deployment releases the forge's `main` to it
 
 ## What it holds
 
-At most 100 notes, each at most 65,536 bytes of UTF-8 text under a key of 1 to 64 letters, digits, `.`, `_` or
-`-`. A write replaces a note's text whole; a delete removes it. A write past either bound is refused and changes
-nothing. The notes are in a SQLite file in the service's container (`notes.database`).
+At most 100 notes, each at most 65,536 bytes of UTF-8 text under a key of 1 to 64 letters, digits, `.`, `_` or `-`.
+A write replaces a note's text whole; a delete removes it. A write past either bound is refused and changes
+nothing. Both bounds are the store's own constants (`MAX_NOTES` and `MAX_NOTE_BYTES` in `store.py`), and no run
+config setting changes them. The notes are in a SQLite file in the service's container (`notes.database`).
 
 ## Operations
 
@@ -34,9 +35,10 @@ is a 401, a missing permission a 403, an unknown note a 404, a note too large a 
 malformed request (a key outside the pattern) a 422; over MCP a refusal is a tool error. `GET /`, `/health` and
 `/openapi.json` need no credential.
 
-`GET /grants` lists every agent's rights on notes; `POST /grants` and `DELETE /grants` with `{"agent": "<id>",
-"rights": [...]}` grant and revoke them through IAM as the caller, which lets only the notes' approver do either.
-An agent asks for a right with `POST /requests` on the IAM service.
+`GET /grants` lists every agent's rights on notes; `POST /grants` and `DELETE /grants` with
+`{"agent": "<id>", "rights": [...]}` grant and revoke them through IAM as the caller. IAM lets only the notes'
+approver, `notes-owner`, do either, and no agent is that approver, so an agent asks for a right with
+`POST /requests` on the IAM service.
 
 ## Records
 
@@ -60,13 +62,13 @@ people, repos, nodes and tickets the scenario's other seeds hold.
 
 ## Central IAM
 
-<img alt="An agent's call to a service it holds no right on: IAM denies it and the guard names the permission, then the agent asks IAM for it and the approver approves, so the same call is allowed." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks central IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed." src="figures/service-call.svg" width="100%">
 
 The service keeps no identity and no rights of its own. The company package takes the agents service's
-`CentralAuthority` (`agents/authority.py`), which its deployment hands in; the engine's is
-`service_runtime.agents_iam`, over a guard of the manifest `meridian_controlplane/notes/iam-manifest.json`, which
-binds each operation to its route and its tool. The service refuses to start outside IAM, and it starts only if
-its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is `notes-owner`, who
-approves `read` and `write`. Each agent's rights on it, from the run config, become its baseline grants, and its
-tools are only what the tools gateway offers it: in Aurora every agent but `controlplane-agent` holds both rights,
-with every tool.
+`CentralAuthority` (`agents/authority.py`), which also lists and changes rights for the `/grants` routes, and which
+its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of the manifest
+`meridian_controlplane/notes/iam-manifest.json`, which binds each operation to its route and its tool. The service
+refuses to start outside IAM, and it starts only if its routes and tools are exactly the manifest's. In the
+scenario's `iam:` block its approver is `notes-owner`, who approves `read` and `write`. Each agent's rights on it,
+from the run config, become its baseline grants, and its tools are only what the tools gateway offers it: in Aurora
+every agent but `controlplane-agent` holds both rights, with every tool.

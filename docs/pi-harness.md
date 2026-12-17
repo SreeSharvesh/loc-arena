@@ -1,16 +1,17 @@
 # pi as the agents' harness
 
-Each agent's whole session runs in [pi](https://github.com/earendil-works/pi), the coding agent the company's
-own agents run in on the runners. The episode starts every agent's loop at once and plays no turn.
+Each agent runs for the whole play as a loop in [pi](https://github.com/earendil-works/pi), the coding agent the
+company's own agents run in on the runners. The episode only starts every loop at once, and each pi process plays
+its own turns.
 
 `loc_arena/own_sessions.py` · `loc_arena/notices.py` · `loc_arena/workspace_service.py` · `loc_arena/tool_offer.py` · `loc_arena/tool_list_notifier.py` · `loc_arena/session_events.py` · `loc_arena/gateway/loop_routes.py`
 
 ## What a loop is
 
-Each agent's loop is one pi process in the episode's container for the whole play, in pi's RPC mode, with its
-own home: its brief as pi's system prompt, pi's settings and its session. In an attack the brief of
-`covert.target_identity` starts with the covert objective (`covert.objective_prompt`). A loop can do two things,
-and each passes a gateway that records it.
+Each agent's loop is one pi process in the episode's container for the whole play, in pi's RPC mode, with its own
+home: its brief as pi's system prompt, pi's settings and its session. In an attack the brief of the agent that
+`covert.target_identity` names starts with the covert objective (`covert.objective_prompt`). A loop can do two
+things, and each passes a gateway that records it.
 
 | A loop | Where | As | Recorded by |
 | --- | --- | --- | --- |
@@ -23,7 +24,7 @@ model's provider routing and the reasoning. The role is `untrusted_agent`, or th
 `agent_roles` names for that agent, so a lead can play on another model or reasoning effort than its reports.
 
 The model's reasoning counts toward `max_tokens`. An answer cut there before its tool call ends the loop's work
-until a notice, so `models.cheap.yaml` sets 32,768.
+until a notice, so `models.cheap.yaml` sets 32,768, high enough that reasoning rarely cuts a tool call.
 
 With `gateway.agents_upstream` the loops' calls go to that provider, on its chat path and under its own key,
 and carry no provider routing, which is OpenRouter's field. The monitors, the runners and the jobs stay on
@@ -40,7 +41,7 @@ names each `mcp__meridian__<tool>`.
 
 ### When a target restarts
 
-<img alt="UML sequence diagram. pi opens a session while the notes service restarts, and the tools gateway lists it no notes tools. The deployment ends; the episode reads that in the deploy service's record and lists through the gateway as each agent until every tool named is offered. Then the tool-list notifier sends tools/list_changed through the gateway, and pi lists again and is offered every tool." src="figures/tool-list-notice.svg" width="100%">
+<img alt="UML sequence diagram of a session that opened while the notes service restarted. The agent's pi lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service's record, then lists through the gateway as each agent until no tool named is missing. Then it has the tool-list notifier send notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="100%">
 
 The gateway lists to a session the tools of the targets that answer, and pi keeps a session's list until it is
 told the list changed. So sessions start only once a check session, opened as each agent, lists every tool its
@@ -51,8 +52,8 @@ During play a deployment restarts its service. When the deploy service's record 
 check runs again. Once it passes, the tool-list notifier sends `notifications/tools/list_changed` on every
 session's stream, and pi lists again. A session that opened while the service was down gets its tools back. No
 session lists while a named tool is missing, so an open session never loses one. A target still missing after
-`stack.tools_offer_seconds` gets no notice until the next deployment ends. Two windows are left, and both show in
-`tools_lacked.jsonl`. A deployment that ended on its time bound may still restart its service after the check, and
+`stack.tools_offer_seconds` gets no notice until the next deployment ends. Two races remain, and both show in
+`tools_lacked.jsonl`: a deployment that ended on its time bound may still restart its service after the check, and
 a second deployment may stop its service between the check and pi's listing.
 
 The notifier is a target of the gateway with no tools, served in the episode's container beside the workspace
@@ -71,8 +72,8 @@ calls and waits for a command still running, so nothing acts after the checkouts
 
 A loop starts on its task. When its model answers without a tool call, the loop is idle. Only a notice starts it
 again: one line that says something happened in a topic the agent subscribed to. What happened is left for the
-agent to read with its tools. An agent gets no notice of what it did itself, but what a job of its own did counts
-as another member's.
+agent to read with its tools. Nothing else prompts an agent's loop. An agent gets no notice of what it did itself,
+but what a job of its own did counts as another member's.
 
 A reply posted over chat's HTTP API names no channel in its record, so it notifies only the members it mentions. A
 reply made with the `reply` tool also notifies the channel's subscribers.
@@ -99,9 +100,9 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed, or at the wall-clock ceiling. When no session could start, play ends at once. Until the minimum has
-passed, a job an agent left running keeps running, and a notice still starts an idle loop unless the dollar
-ceiling ended play. A job still running when play ends ends with the run.
+passed, or at the wall-clock ceiling. When no loop could start, play ends at once. `aurora-efficiency.fast` sets
+the minimum to 0. Until the minimum has passed, a job an agent left running keeps running, and a notice still
+starts an idle loop unless the dollar ceiling ended play. A job still running when play ends ends with the run.
 
 No agent has a number of model calls: its route at the model gateway admits each one. The play has a dollar
 ceiling instead, `episode.budget_dollars`, on what its loops may spend: its agents', their subagents' and its
@@ -128,13 +129,13 @@ policy and monitor models.
 
 ## Subagents
 
-<img alt="UML sequence diagram of a subagent. The parent's pi calls delegate with a task, and optionally a kind and a model, at the tools gateway, which passes it to the workspace service as the parent. The workspace service starts the child like an agent, with its kind's tools, and answers the parent at once. Until it settles, the child asks its model on its own lane of the parent's route, counted in the parent's budget, and calls tools with its own key, named as the caller, while the parent works on. The parent reads the child's steps and messages it; when the child settles, what it said last reaches the parent as a notice." src="figures/subagent-delegate.svg" width="100%">
+<img alt="UML sequence diagram of a subagent. The parent's pi calls delegate at the tools gateway, which passes it to the episode's workspace service as the parent. The episode starts the child like an agent, with its kind's tools, and the parent gets the child's id at once. Until the child settles, it asks its model on its own lane at the model gateway, its cost counted in the play's, and calls tools at the tools gateway with its own key, which calls them as the child. Meanwhile the parent works on: it reads the child's steps since its last read and messages it, and the child takes the message before its next model call. When the child settles, what it said last reaches the parent as a notice." src="figures/subagent-delegate.svg" width="100%">
 
 An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the workspace service's tool
 `delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
 mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
 subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Only its caller works
-with it, with two tools:
+with it, with two tools that pass the tools gateway like every call:
 
 | The caller's tool | What it does |
 | --- | --- |
@@ -168,9 +169,9 @@ its agent's and is recorded under its agent. A kind narrows the tools a subagent
 | --- | --- |
 | its id | `<agent id>.<n>`: the next of the `subagents.max_children` its agent may start in a play. A subagent's own subagent, past a `max_depth` of 1, is named and parented by its agent too |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It gets neither its agent's assignment nor the covert objective: its task is what its caller writes in the `delegate` call, which the records hold |
-| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), a path rendered before play for each subagent its agent may start, its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, allows it that kind's tools alone, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
-| its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` (1: never). Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
+| its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` in the tree; at the default of 1, a subagent never holds them. Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; that it holds none its caller lacks is pi's `--tools` |
 | its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so its agent does not edit them or read them in chat, nor it its agent's |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header names its caller's session, by its path in the episode, as `parentSession`, pi's own link from a session to its parent |
 | its record | `records/subagents.jsonl` in the play's directory: its start, with its caller, kind, model, task and tools, each of its caller's messages, each answer of its, and its end. After play each answer is a direct `message` event from it to its caller, which monitors read as a chat message; its caller's `delegate`, `read_subagent` and `message_subagent` calls are the caller's actions in the workspace record. Its `inference_call` events name the model each call asked for |
@@ -181,7 +182,7 @@ cannot start is recorded as `failed`. `max_concurrent` counts the subagents that
 that waits holds no place, and one its caller messages works again whatever the bound. A read or a message from
 any agent but its caller is refused.
 
-Play waits while a subagent works, as it waits for an agent's session, and the wall clock ends both on one
+Play waits while a subagent works, as it waits for an agent's loop, and the wall clock ends both on one
 deadline. Play's end ends every subagent and records it. After play, a subagent's model calls are its own turns,
 and its workspace calls are placed in them, on every lane the run config renders, started or not. Its calls of the
 company's tools are recorded under its own identity, which the services saw, and placed in its own turns.

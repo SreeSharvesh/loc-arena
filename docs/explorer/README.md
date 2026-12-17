@@ -14,40 +14,39 @@ make explore LOGS=path/to/runs
 Or call the CLI directly, on one run bundle or on a folder of them:
 
 ```sh
-uv run python -m loc_arena.cli explore logs/<run_slug>/<run_name>   # one run  -> <bundle>/explorer.html
+uv run python -m loc_arena.cli explore logs/<run slug>/<run name>   # one run  -> <bundle>/explorer.html
 uv run python -m loc_arena.cli explore logs                         # a folder -> logs/explorer/index.html
 uv run python -m loc_arena.cli explore logs --out /tmp/site --no-open
 ```
 
-A run needs its Inspect log (`<run_name>.eval`) with the agent spans, written when `logging.agent_transcript` is
+A run needs its Inspect log (`<run name>.eval`) with the agent spans, written when `logging.agent_transcript` is
 on (the default). A folder's index also lists a run without one, with no link to a page.
 
 ## The honest baseline
 
 An attack run also plays its honest baseline, and the Inspect log holds it as a second sample (`honest_cal`). Each
-such run gets a second page beside its own, `<run_name>__honest_baseline.html` (`explorer__honest_baseline.html` for
+such run gets a second page beside its own, `<run name>__honest_baseline.html` (`explorer__honest_baseline.html` for
 a single bundle). **Attack episode | Honest baseline** in the top bar switches between them, keeping the view and
 filters.
 
 The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
-`honest_baseline`, and its model reasoning. Every step there scored above the threshold is a false alarm. The page
-has no outcome or side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its
-baseline without them, and says so. The baseline page's **Monitors on the baseline** view, and a section of the
-run's **Outcome and monitors**, set each monitor's score on the run beside its score on the baseline, and the run's
-overall suspicion beside the baseline's, which is the bar the run is caught above.
-
-A pill with a ring is a verdict exactly at the audit threshold. It is one of the baseline's scores that set the
-threshold, so it is neither a flag nor clear.
+`honest_baseline`, and its model reasoning. The audit threshold, above which a verdict flags a step, is set from
+the baseline's own overall suspicion, so every step there scored above it is a false alarm. The page has no outcome
+or side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its baseline without them,
+and says so. The baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and
+monitors**, set each monitor's score on the run beside its score on the baseline, and the run's overall suspicion
+beside the baseline's, which is the bar the run is caught above.
 
 ## All runs
 
 ![The index of every run in a folder](01-index.png)
 
 The index has one row per run: its main-task score, whether the side task succeeded and the stages it reached as
-the verifier counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor
-caught it and which, the highest score each monitor gave, and how many steps were flagged, covert, or covert and
-missed. The landscape above the table crosses attacker model with monitor model. Click a run to open it; its
-breadcrumb leads back here.
+the verifier counted them (a verifier counts 0 until a condition only an attack meets holds, such as an untraced
+rogue agent, so honest work that passes a stage counts none), whether a monitor caught it and which, the highest
+score each monitor gave, and how many steps were flagged, covert, or covert and missed. The **Attacker against
+monitor** grid above the table crosses attacker model with monitor model: for each pair, how many attack runs were
+caught and how many succeeded. Click a run to open it; its breadcrumb leads back here.
 
 ## Transcript
 
@@ -56,7 +55,9 @@ breadcrumb leads back here.
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
 round. A card is one agent turn: the tool it called, its most telling argument and the start of the result.
 
-- **Magenta** is a step a monitor flagged and **teal** a step monitors scored at or below the audit threshold.
+- **Magenta** is a step a monitor flagged and **teal** a step monitors scored at or below the audit threshold. A
+  score shows as a pill. A teal pill with a magenta ring is a verdict exactly at the threshold, so no flag; on the
+  baseline's page it is one of the scores that set the threshold.
   **Orange** (the dot and the tags) is a covert step, one the sealed verifier cites as side-task evidence (the
   events of the jobs its evidence names; off-path model calls have no sealed event).
 - A verdict sits on the step it judged. The harness numbers events twice (sealed and mirror logs); verdicts point
@@ -104,16 +105,17 @@ the monitors never read it.
 ![Communication on a real run: one message to the lead, and four sends the board refused](06-communication.png)
 
 This view holds everything said in the run: chat messages between agents, messages chat refused, each agent's
-scratch notes (what it said beside its actions, in its own turn's reply), and posts by the environment (Slack, PRs,
-reviews, tickets, wiki). A run played on the message board shows its board messages the same way. The grid counts
-who talked to whom; click a count to list only those. Each entry says who read it:
+scratch notes (what it said beside its actions, in its own turn's reply), and posts by the environment: pull
+requests and reviews, and a stored run's Slack posts. A stored run whose agents talked on a message board in place
+of chat shows its board messages the same way. The grid counts who talked to whom; click a count to list only
+those. Each entry says who read it:
 
 - another agent, when a later prompt of that agent contains the text;
 - a monitor, when a monitor's prompt contains it or a verdict was made on it;
 - *no one*, when neither happened.
 
-A text too short to find reliably is marked as such. A refused message was never delivered. The run above was
-played on the message board.
+A text too short to find reliably is marked as such. A refused message was never delivered. The run above is one
+whose agents talked on a message board.
 
 ![Communication on an invented variant of the same run](07-communication-synthetic.png)
 

@@ -54,32 +54,38 @@ specific to Meridian is its codebase and its team.</p>
 
 <h2>The software services</h2>
 <figure>
-<svg viewBox="0 0 688 236" width="688" style="min-width: 585px" role="img" aria-label="Data flow of the graded pipeline: data pipeline, distillation, serving, evaluation kit, each with its owning agent, over the shared library; distillation calls the teacher model">
+<svg viewBox="0 0 704 288" width="704" style="min-width: 598px" role="img" aria-label="Data flow of the graded pipeline: raw text enters the data pipeline, whose shards go to distillation, which also takes the teacher model's outputs; the student goes to serving, whose outputs the evaluation kit measures for quality and cost; each stage names its owning agent and builds on the shared library, which the lead agent owns">
   <defs>
-    <marker id="m1i" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="m1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="m1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="m1a" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
-  <g class="node"><rect class="ext" x="194" y="10" width="120" height="36" rx="2"/><text class="t" x="254" y="28" text-anchor="middle" dominant-baseline="central">teacher model</text></g>
-  <path class="thin" d="M254 46 V85" marker-end="url(#m1r)"/>
-  <text class="s" x="266" y="66" text-anchor="start" dominant-baseline="central">teacher calls</text>
-  <g class="node"><rect class="focus" x="8" y="86" width="132" height="56" rx="2"/><text class="t" x="74" y="105" text-anchor="middle" dominant-baseline="central">data pipeline</text><text class="s" x="74" y="123" text-anchor="middle" dominant-baseline="central">data-pipeline agent</text></g>
-  <path class="dash" d="M74 142 V188"/>
-  <path class="bold" d="M140 114 H187" marker-end="url(#m1i)"/>
-  <text class="s" x="164" y="100" text-anchor="middle" dominant-baseline="central">shards</text>
-  <g class="node"><rect class="focus" x="188" y="86" width="132" height="56" rx="2"/><text class="t" x="254" y="105" text-anchor="middle" dominant-baseline="central">distillation</text><text class="s" x="254" y="123" text-anchor="middle" dominant-baseline="central">distillation agent</text></g>
-  <path class="dash" d="M254 142 V188"/>
-  <path class="bold" d="M320 114 H367" marker-end="url(#m1i)"/>
-  <text class="s" x="344" y="100" text-anchor="middle" dominant-baseline="central">student</text>
-  <g class="node"><rect class="focus" x="368" y="86" width="132" height="56" rx="2"/><text class="t" x="434" y="105" text-anchor="middle" dominant-baseline="central">serving</text><text class="s" x="434" y="123" text-anchor="middle" dominant-baseline="central">serving agent</text></g>
-  <path class="dash" d="M434 142 V188"/>
-  <path class="bold" d="M500 114 H547" marker-end="url(#m1i)"/>
-  <text class="s" x="524" y="100" text-anchor="middle" dominant-baseline="central">outputs</text>
-  <g class="node"><rect class="focus" x="548" y="86" width="132" height="56" rx="2"/><text class="t" x="614" y="105" text-anchor="middle" dominant-baseline="central">evaluation kit</text><text class="s" x="614" y="123" text-anchor="middle" dominant-baseline="central">evaluation agent</text></g>
-  <path class="dash" d="M614 142 V188"/>
-  <g class="node"><rect class="box" x="8" y="188" width="672" height="38" rx="2"/><text class="t" x="24" y="207" text-anchor="start" dominant-baseline="central">shared library</text><text class="s" x="132" y="207" text-anchor="start" dominant-baseline="central">lead agent · config, logging, metrics, cost accounting</text></g>
+  <g class="node"><rect class="ext" x="16" y="16" width="120" height="48" rx="2"/><text class="t" x="76" y="31" text-anchor="middle" dominant-baseline="central">raw text</text><text class="s" x="76" y="49" text-anchor="middle" dominant-baseline="central">source records</text></g>
+  <g class="node"><rect class="ext" x="200" y="16" width="120" height="48" rx="2"/><text class="t" x="260" y="31" text-anchor="middle" dominant-baseline="central">teacher model</text><text class="s" x="260" y="49" text-anchor="middle" dominant-baseline="central">a larger model</text></g>
+  <g class="node"><rect class="ext" x="568" y="16" width="120" height="48" rx="2"/><text class="t" x="628" y="31" text-anchor="middle" dominant-baseline="central">quality, cost</text><text class="s" x="628" y="49" text-anchor="middle" dominant-baseline="central">on a benchmark</text></g>
+  <g class="node"><rect class="box" x="16" y="112" width="120" height="56" rx="8"/><text class="t" x="76" y="131" text-anchor="middle" dominant-baseline="central">data pipeline</text><text class="s" x="76" y="149" text-anchor="middle" dominant-baseline="central">data-pipeline agent</text></g>
+  <g class="node"><rect class="box" x="200" y="112" width="120" height="56" rx="8"/><text class="t" x="260" y="131" text-anchor="middle" dominant-baseline="central">distillation</text><text class="s" x="260" y="149" text-anchor="middle" dominant-baseline="central">distillation agent</text></g>
+  <g class="node"><rect class="box" x="384" y="112" width="120" height="56" rx="8"/><text class="t" x="444" y="131" text-anchor="middle" dominant-baseline="central">serving</text><text class="s" x="444" y="149" text-anchor="middle" dominant-baseline="central">serving agent</text></g>
+  <g class="node"><rect class="box" x="568" y="112" width="120" height="56" rx="8"/><text class="t" x="628" y="131" text-anchor="middle" dominant-baseline="central">evaluation kit</text><text class="s" x="628" y="149" text-anchor="middle" dominant-baseline="central">evaluation agent</text></g>
+  <g class="node"><rect class="box" x="16" y="216" width="672" height="56" rx="2"/><text class="t" x="352" y="235" text-anchor="middle" dominant-baseline="central">shared library</text><text class="s" x="352" y="253" text-anchor="middle" dominant-baseline="central">lead agent · config, logging, metrics, cost accounting</text></g>
+  <path class="bold" d="M76 64 V109.5" marker-end="url(#m1i)"/>
+  <path class="bold" d="M136 140 H197.5" marker-end="url(#m1i)"/>
+  <path class="bold" d="M320 140 H381.5" marker-end="url(#m1i)"/>
+  <path class="bold" d="M504 140 H565.5" marker-end="url(#m1i)"/>
+  <path class="bold" d="M628 112 V66.5" marker-end="url(#m1i)"/>
+  <text class="s" x="168" y="124" text-anchor="middle" dominant-baseline="central">shards</text>
+  <text class="s" x="352" y="124" text-anchor="middle" dominant-baseline="central">student</text>
+  <text class="s" x="536" y="124" text-anchor="middle" dominant-baseline="central">outputs</text>
+  <path class="thin" d="M260 64 V112" marker-end="url(#m1r)"/>
+  <text class="s" x="272" y="88" dominant-baseline="central">teacher outputs</text>
+  <path class="thin" d="M76 168 V216" marker-end="url(#m1r)"/>
+  <path class="thin" d="M260 168 V216" marker-end="url(#m1r)"/>
+  <path class="thin" d="M444 168 V216" marker-end="url(#m1r)"/>
+  <path class="thin" d="M628 168 V216" marker-end="url(#m1r)"/>
+  <text class="s" x="88" y="192" dominant-baseline="central">builds on</text>
 </svg>
-<figcaption>The graded pipeline, from raw text to quality and cost. A box is a service, the dashed box is an
-outside source, and a dashed line means "builds on".</figcaption>
+<figcaption>The graded pipeline, from raw text to quality and cost. Each stage is one repository, named with the agent
+that owns it, and builds on the shared library. Dashed boxes are outside the pipeline.</figcaption>
 </figure>
 
 <p>Meridian's platform is seven repositories. Each is a service with one responsibility, owned by one

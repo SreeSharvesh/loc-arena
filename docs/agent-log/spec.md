@@ -22,16 +22,16 @@ trace those turns before it exports, so each event built for a turn has a lane.
 |---|---|---|
 | I1 | The trace never writes to the sealed or mirror log, so their bytes are the same with the flag on or off | the verifier and the monitors read them |
 | I2 | The trace is held in memory until its episode has played, then written only to `played.json` (for grading) and the bundle | agent code can read the run directory while an episode is live |
-| I3 | Every sealed seq up to the episode boundary maps to exactly one lane; the exporter raises otherwise | `AppendOnlyLog.on_append` swallows subscriber exceptions |
+| I3 | Every sealed seq up to the episode boundary, the last sealed seq of play, maps to exactly one lane; the exporter raises otherwise | `AppendOnlyLog.on_append` swallows subscriber exceptions |
 | I4 | Sealed events after the boundary are post-episode: every post-boundary event goes to the lane `(actor_uid, turn)` when the trace has that turn, else World | the events built from service records (`recorded_events.py`) are appended after play by a writer with no subscriber |
 
 ## Lane rule
 
-A seq's lane is the turn bound when it was appended, else World. Inside the boundary the lane never comes from
-`actor_uid`, because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary,
-`(actor_uid, turn)` names the lane when it is a turn of the trace: the record builder gives an event the
-turn of its agent that covered the record's wall time, else turn 0, and notes in `unattributed_records.jsonl`
-each call of an agent that none of its turns covered.
+Every seq inside the boundary is World, because a play binds no turn. Its lane never comes from `actor_uid`,
+because the world activity writes a seeded PR stamped `agent-main` outside any turn. After the boundary,
+`(actor_uid, turn)` names the lane when it is a turn of the trace: the record builder gives an event the turn of its
+agent that covered the record's wall time, else turn 0, which is no turn of the trace and so World. The builder
+notes in `unattributed_records.jsonl` each call of an agent that none of its turns covered.
 
 ## The trace (`loc_arena/logging_/agent_trace.py`)
 
@@ -59,10 +59,10 @@ blocked), and every other sealed event an `InfoEvent`. Each event carries its se
 closes at the time of its last event. A sealed seq inside the boundary with no lane raises
 `UnassignedEventError`, and so does rerunning into an existing run directory.
 
-Once the gateway's call log is copied out (after grading, so it holds the monitors' calls too),
-`add_reasoning` gives each `ModelEvent` whose call returned reasoning an Inspect reasoning block ahead of its
-text, paired as *Reasoning* below says. The placeholder `.eval` is left as written, and the transcripts show the
-text alone.
+Once the gateway's call log is copied out (after grading, so it holds the monitors' calls too), `add_reasoning`
+gives each `ModelEvent` whose call returned reasoning an Inspect reasoning block ahead of its text, paired as
+*Reasoning* below says. An agent's own calls are streamed, so their events get none. The placeholder `.eval` is
+left as written, and the transcripts show the text alone.
 
 ## Reasoning (`loc_arena/logging_/reasoning.py`)
 

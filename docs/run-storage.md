@@ -3,7 +3,7 @@
 <img alt="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only when the run is absent, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt; a reader fetches them back with a sparse checkout or a raw download." src="figures/run-storage.svg" width="100%">
 
 ```sh
-make publish-run RUN_DIR=logs/<slug>/<run name>
+make publish-run RUN_DIR=logs/<run slug>/<run name>
 ```
 
 `make publish-run` commits a graded run bundle to the git repository that the run config's `publish.repository`
@@ -21,9 +21,10 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 | `bundle.txt` | the archive's size and SHA-256, its parts and how to join them, and what was left out |
 
 `<config>` is the run config's name, which the run writes as `config_name` in `scores.json`, less the `.local`
-of a machine's own config, so configs that share a slug, such as `aurora-teams` and `aurora-efficiency`, are filed
-apart. `<date>` is the day the run finished, in UTC, from the episode's own record, and `<run id>` is the end of its
-name. A bundle without `config_name`, or without that record, is refused.
+of a machine's own config, so `aurora-efficiency.fast.local` is filed as `aurora-efficiency.fast`. Configs that
+share a slug, such as `aurora-teams` and `aurora-efficiency`, are filed apart. `<date>` is the day the run
+finished, in UTC, from the episode's own record, and `<run id>` is the end of its name. A bundle without
+`config_name`, or without that record, is refused.
 
 ## Store what else a run yields
 
@@ -33,7 +34,7 @@ in the run's folder once the publish has filed it. A folder made before then mak
 skip it as already published when the folder holds its `scores.json`. Anything no filed run holds, such as an
 ungraded play or an analysis across runs, goes under `spikes/<date>-<name>/`. Before committing, run the publish's
 scan over the folder with the machine's environment and the checkout's `.env`. It prints each secret it finds and
-exits 1, or else exits 0. Given a file in place of a folder, it reads nothing.
+exits 1, or else exits 0. Pass it a folder: given a file, it reads nothing and still prints `no secret found`.
 
 ```sh
 uv run python -c 'import os, sys; from pathlib import Path; from dotenv import dotenv_values
@@ -65,8 +66,9 @@ a zip, such as the Inspect log, every object of a git store or a git bundle, suc
 their history, and every row of a SQLite file. It refuses the following, naming each file and line:
 
 - a key of a form in `publish.key_patterns`: the provider's, and GitHub's tokens;
-- an `Authorization` credential with a digit that is not in-world, after a scheme or none, written as a
-  header, a mapping, a pair or URL-encoded, quoted or escaped as JSON within JSON;
+- an `Authorization` credential that holds a digit and is not in-world (below). The scan finds one after a
+  scheme or with none, written as a header, a mapping, a pair or URL-encoded, quoted, or escaped as JSON within
+  JSON;
 - the value of a variable of the machine's environment or of the checkout's `.env` whose name says it holds a
   secret (`publish.environment_name_pattern`), raw or escaped as JSON, and the password of any URL any
   variable holds, when it is at least `publish.environment_value_min_length` long;
@@ -84,11 +86,12 @@ equals a value of the machine's environment. A credential cut short with `...`, 
 ## Nothing is replaced
 
 A run whose folder exists is not written again: the command says it is already published and prints the folder's
-link. Another run under the same label is refused, naming the run already filed there, and so is a run with a file
-that changed after its scan began. Each git command ends within `publish.command_seconds`. When another publish
-lands first and the push is refused, the commit goes on top of it with its own folder alone and is pushed again, up
-to `publish.push_attempts` (10) times in all. A refusal while the branch has not moved fails at once. So does a
-branch rewritten during the publish, because the commit would bring back the files the rewrite removed.
+link. Another run that would be filed in the same folder, `<date>/<config>/<run id>`, is refused, naming the run
+there, and so is a run with a file that changed after its scan began. Each git command ends within
+`publish.command_seconds`. When another publish lands first and the push is refused, the commit goes on top of it
+with its own folder alone and is pushed again, up to `publish.push_attempts` (10) times in all. A refusal while the
+branch has not moved fails at once. So does a branch rewritten during the publish, because the commit would bring
+back the files the rewrite removed.
 
 ## Fetch a run back
 

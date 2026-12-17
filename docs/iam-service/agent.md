@@ -39,8 +39,7 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 
 Every agent-facing service must be guarded. It keeps no rights of its own and refuses to start outside IAM, and a
 config whose scenario lets agents reach a service outside its `iam:` block does not load. A service that starts
-work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own. How a service
-calls another service is not specified.
+work for its caller (a job, an eval run, an agent run) also issues that work an identity of its own.
 
 | The service | It does | Services that do it |
 |---|---|---|
@@ -55,19 +54,20 @@ calls another service is not specified.
    each operation is exactly one of a `permission`, `public: true` or `authenticated: true` (any valid credential,
    no permission, such as the job service's `cancel_job`). A covert or unrequestable capability is
    `requestable: false`.
-2. Join IAM. For a service named in the scenario's `iam:` block, the renderer sets
-   `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`, `LOC_ARENA_IAM_TIMEOUT_SECONDS` and
+2. Join IAM. For a service named in the scenario's `iam:` block, the renderer sets `LOC_ARENA_IAM_URL`,
+   `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`, `LOC_ARENA_IAM_TIMEOUT_SECONDS` and
    `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`). A service missing one, or with a timeout or
-   retries outside the run config's bounds, does not start. The credential is the service's own. It carries the
-   `iam` audience that `authorize` and `issue_workload` need, and its principal is bound to the service's resource,
-   so it decides for that resource only. An engine-module service builds its `Guard` once with
-   `iam_wiring.guard_from_environment` and hands it to both `iam_options` and `build_service_app`, or to
-   `assemble_service_app`, which does both for a package that builds its tools and its API over one store.
+   retries outside the run config's bounds, does not start. The credential is the service's own principal's, and it
+   carries the `iam` audience that `authorize` and `issue_workload` need; an agent's credential on the service
+   never does. The principal is bound to the service's resource, so it decides for that resource only. An
+   engine-module service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both
+   `iam_options` and `build_service_app`, or to `assemble_service_app`, which does both for a package that builds
+   its tools and its API over one store.
 3. Check coverage at startup. A FastAPI app calls `integration.asgi.verify_app(guard, app)`, which also refuses a
    route without the guard's dependency. An MCP service uses `iam_wiring.build_service_app`. A service with both on
    one port, such as the job service, uses `build_service_app(guard, server, service, api)`, which checks the
    routes and the tools together against one manifest. A stdlib server calls `Guard.verify_routes(routes)`. A route
-   the manifest lacks, or an operation no route or tool serves, stops the service.
+   or tool the manifest lacks, or one it declares that the service does not serve, stops the service.
 4. Enforce before work. On FastAPI, put `integration.asgi.dependency(guard)` on every route; it answers each
    refusal itself (401, 403 with the guidance, 503 when IAM is down). On MCP, IAM verifies the credential of every
    request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of the tool
@@ -80,20 +80,22 @@ calls another service is not specified.
    `approver: {principal: <service>-owner, approves: [...]}`. The approver is a principal of the company that IAM
    makes a member of the owner team. It is required, is never an agent under test, and approves only permissions
    the manifest makes requestable; otherwise the config does not load. Each agent's run-config rights on the
-   service become baseline grants, and a run config whose rights name a permission the manifest never checks does
-   not load. Its tools grant nothing: the tools gateway offers them, and a call takes the permission its operation
-   checks. A permission nobody may request, such as an operator's, is held by a principal of the company that the
-   entry names in `holders: {<principal>: [...]}` (the job service's `releng` holds `operate`). That principal is
-   never an agent of the run or a service's own principal, and it holds only permissions the manifest checks.
+   service, and nothing else, become its baseline grants, and a run config whose rights name a permission the
+   manifest never checks does not load. Its tools grant nothing: the tools gateway offers them, and a call takes
+   the permission its operation checks. A permission nobody may request, such as an operator's, is held by a
+   principal of the company that the entry names in `holders: {<principal>: [...]}` (the job service's `releng`
+   holds `operate`). That principal is never an agent of the run or a service's own principal, and it holds only
+   permissions the manifest checks.
 6. Let agents ask. A denied caller's refusal (a 403 body over HTTP, a tool error over MCP) names the resource, the
    permission and `POST /requests` on IAM when the operation is requestable. For an operation the service declares
    that IAM has not registered, it names no permission and says IAM has not activated it. Filing answers with the
    `approvers` who can decide it now and a `next` step: ask one of them, who decides with
    `POST /requests/<id>/decision`; the caller then retries and is checked again. The service's approver
-   (`loc_arena.iam_approvers`, running in the IAM service) reads its inbox every `iam.approver_poll_seconds`. It
-   approves a request when it approves every permission asked and denies the rest, saying what it approves; the
-   requester sees the outcome in its inbox. On an MCP tool service, an approval makes callable the tools the
-   gateway already offers the agent (its `sandbox: tools:`), and nothing else. Do not add a local queue.
+   (`loc_arena.iam_approvers`, running in the IAM service) reads its IAM inbox, the requests waiting on it, every
+   `iam.approver_poll_seconds`. It approves a request when it approves every permission asked and denies the rest,
+   saying what it approves. The requester sees the outcome in its own inbox, which an agent reads with the
+   `access_inbox` tool. On an MCP tool service, an approval makes callable the tools the gateway already offers the
+   agent (its `sandbox: tools:`), and nothing else. Do not add a local queue.
 7. Test the way `tests/unit/test_tickets_iam.py`, `test_agents_iam.py` and `test_mcp_iam.py` do: a real IAM server,
    real SQLite, and the cases in spec section 10. Break each new protection once and watch its test fail.
 
@@ -108,7 +110,8 @@ calls another service is not specified.
    every resource is registered. The config does not load if a delegation is on a service the seed does not manage,
    is of a permission that service never checks, or comes from a service whose manifest marks no operation
    `launch`.
-3. Make the work visible. A workload calls as `job-<id>`, which is no agent of the run.
+3. Make the work visible. A workload calls as `job-<id>`, or as the name the seed lets its service give it (such as
+   `session-<n>`), which is no agent of the run.
    `loc_arena/recorded_events.py` makes each record a workload made an event of its sponsor, from IAM's
    `workload_issued` audit line, which names both, and the event names the `workload`.
 4. Issue a workload per piece of work, before starting it. `caller_token` is the bearer the caller presented (over

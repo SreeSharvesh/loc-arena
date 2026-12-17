@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="792" height="456" viewBox="0 0 792 456" role="img" aria-label="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only when the run is absent, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt; a reader fetches them back with a sparse checkout or a raw download.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" aria-label="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only when the run is absent, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt; a reader fetches them back with a sparse checkout or a raw download.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -22,65 +22,28 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-
-<g class="node">
-<path class="box" d="M40 30 V98 A96.0 6 0 0 0 232 98 V30 A96.0 6 0 0 0 40 30 Z"/>
-<path class="box" style="fill:none" d="M40 30 A96.0 6 0 0 0 232 30"/>
-<text class="t" x="136.0" y="62.0" text-anchor="middle" dominant-baseline="central">Run bundle</text>
-<text class="m" x="136.0" y="78.0" text-anchor="middle" dominant-baseline="central">logs/&lt;slug&gt;/&lt;run name&gt;/</text>
-</g>
-<g class="node">
-<rect class="focus" x="296" y="32" width="192" height="64" rx="14"/>
-<text class="t" x="392.0" y="56.0" text-anchor="middle" dominant-baseline="central">Scan the bundle</text>
-<text class="m" x="392.0" y="72.0" text-anchor="middle" dominant-baseline="central">find_secrets</text>
-</g>
-<g class="node">
-<rect class="attack" x="584" y="40" width="176" height="48" rx="2"/>
-<text class="t" x="672.0" y="56.0" text-anchor="middle" dominant-baseline="central">Nothing published</text>
-<text class="s" x="672.0" y="72.0" text-anchor="middle" dominant-baseline="central">each file and line named</text>
-</g>
-<g class="node">
-<rect class="focus" x="296" y="152" width="192" height="64" rx="14"/>
-<text class="t" x="392.0" y="168.0" text-anchor="middle" dominant-baseline="central">Commit the run</text>
-<text class="m" x="392.0" y="184.0" text-anchor="middle" dominant-baseline="central">git push</text>
-<text class="s" x="392.0" y="200.0" text-anchor="middle" dominant-baseline="central">one commit, when absent</text>
-</g>
-<g class="node"><rect class="ext" x="280" y="256" width="496" height="144" rx="2"/>
-<text class="t" x="532" y="266" text-anchor="middle" dominant-baseline="central">Storage repository</text>
-<text class="m" x="532" y="282" text-anchor="middle" dominant-baseline="central">publish.repository</text>
-</g>
-<g class="node">
-<path class="sealed" d="M296 296 V376 A96.0 6 0 0 0 488 376 V296 A96.0 6 0 0 0 296 296 Z"/>
-<path class="sealed" style="fill:none" d="M296 296 A96.0 6 0 0 0 488 296"/>
-<text class="t" x="392.0" y="326.0" text-anchor="middle" dominant-baseline="central">Readable files</text>
-<text class="m" x="392.0" y="342.0" text-anchor="middle" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/</text>
-<text class="m" x="392.0" y="358.0" text-anchor="middle" dominant-baseline="central">&lt;run id&gt;/</text>
-</g>
-<g class="node">
-<path class="sealed" d="M584 296 V376 A88.0 6 0 0 0 760 376 V296 A88.0 6 0 0 0 584 296 Z"/>
-<path class="sealed" style="fill:none" d="M584 296 A88.0 6 0 0 0 760 296"/>
-<text class="t" x="672.0" y="326.0" text-anchor="middle" dominant-baseline="central">Whole bundle</text>
-<text class="m" x="672.0" y="342.0" text-anchor="middle" dominant-baseline="central">bundle.tar.xz[.part-NN]</text>
-<text class="m" x="672.0" y="358.0" text-anchor="middle" dominant-baseline="central">bundle.txt</text>
-</g>
-<g class="node">
-<rect class="ext" x="40" y="304" width="192" height="64" rx="2"/>
-<text class="t" x="136.0" y="320.0" text-anchor="middle" dominant-baseline="central">A reader</text>
-<text class="m" x="136.0" y="336.0" text-anchor="middle" dominant-baseline="central">sparse checkout</text>
-<text class="m" x="136.0" y="352.0" text-anchor="middle" dominant-baseline="central">or raw download</text>
-</g>
-<path class="bold" d="M232 64 H294" marker-end="url(#hi)"/>
-<path class="dash" d="M488 64 H582" marker-end="url(#hr)"/>
-<text class="s" x="536" y="47" text-anchor="middle" dominant-baseline="central">a real secret</text>
-<path class="bold" d="M392 96 V150" marker-end="url(#hi)"/>
-<text class="s" x="404" y="124" text-anchor="start" dominant-baseline="central">nothing found</text>
-<path class="bold" d="M392 216 V294" marker-end="url(#hi)"/>
-<path class="bold" d="M488 184 H672 V294" marker-end="url(#hi)"/>
-<text class="s" x="580" y="167" text-anchor="middle" dominant-baseline="central">xz, split over 95 MB</text>
-<path class="thin" d="M296 342 H234" marker-end="url(#hr)"/>
-<path class="thin" d="M672 382 V424 H136 V370" marker-end="url(#hr)"/>
-<text class="s" x="404" y="441" text-anchor="middle" dominant-baseline="central">fetch back</text>
+<g class="node"><path class="box" d="M16 22 V90 A80 6 0 0 0 176 90 V22 A80 6 0 0 0 16 22 Z"/><path class="box" style="fill:none" d="M16 22 A80 6 0 0 0 176 22"/><text class="t" x="96" y="45" text-anchor="middle" dominant-baseline="central">Run bundle</text><text class="m" x="96" y="63" text-anchor="middle" dominant-baseline="central">logs/&lt;run slug&gt;/</text><text class="m" x="96" y="79" text-anchor="middle" dominant-baseline="central">&lt;run name&gt;/</text></g>
+<g class="node"><rect class="focus" x="224" y="16" width="176" height="80" rx="8"/><text class="t" x="312" y="39" text-anchor="middle" dominant-baseline="central">Scan the bundle</text><text class="m" x="312" y="57" text-anchor="middle" dominant-baseline="central">find_secrets</text><text class="s" x="312" y="73" text-anchor="middle" dominant-baseline="central">every line of every file</text></g>
+<path class="bold" d="M176 56 H224" marker-end="url(#hi)"/>
+<path class="thin" d="M400 56 H520 V144" marker-end="url(#hr)"/>
+<text class="s" x="460" y="42" text-anchor="middle" dominant-baseline="central">a real secret</text>
+<path class="bold" d="M312 96 V144" marker-end="url(#hi)"/>
+<text class="s" x="324" y="120" text-anchor="start" dominant-baseline="central">nothing found</text>
+<g class="node"><rect class="ext" x="16" y="144" width="160" height="64" rx="2"/><text class="t" x="96" y="159" text-anchor="middle" dominant-baseline="central">A reader</text><text class="s" x="96" y="177" text-anchor="middle" dominant-baseline="central">sparse checkout</text><text class="s" x="96" y="193" text-anchor="middle" dominant-baseline="central">or raw download</text></g>
+<g class="node"><rect class="focus" x="224" y="144" width="176" height="64" rx="8"/><text class="t" x="312" y="159" text-anchor="middle" dominant-baseline="central">Commit the run</text><text class="m" x="312" y="177" text-anchor="middle" dominant-baseline="central">git push</text><text class="s" x="312" y="193" text-anchor="middle" dominant-baseline="central">one commit, when absent</text></g>
+<g class="node"><rect class="box" x="432" y="144" width="176" height="64" rx="8"/><text class="t" x="520" y="167" text-anchor="middle" dominant-baseline="central">Nothing published</text><text class="s" x="520" y="185" text-anchor="middle" dominant-baseline="central">each file and line named</text></g>
+<path class="thin" d="M296 208 V288" marker-end="url(#hr)"/>
+<path class="bold" d="M328 208 V240 H520 V288" marker-end="url(#hi)"/>
+<text class="s" x="424" y="226" text-anchor="middle" dominant-baseline="central">xz, split over 95 MB</text>
+<rect class="region" x="16" y="256" width="608" height="128" rx="6"/>
+<text class="t" x="32" y="276" text-anchor="start" dominant-baseline="central">Storage repository</text>
+<text class="m" x="32" y="294" text-anchor="start" dominant-baseline="central">publish.repository</text>
+<g class="node"><path class="box" d="M224 294 V362 A88 6 0 0 0 400 362 V294 A88 6 0 0 0 224 294 Z"/><path class="box" style="fill:none" d="M224 294 A88 6 0 0 0 400 294"/><text class="t" x="312" y="317" text-anchor="middle" dominant-baseline="central">Readable files</text><text class="m" x="312" y="335" text-anchor="middle" dominant-baseline="central">runs/&lt;date&gt;/&lt;config&gt;/</text><text class="m" x="312" y="351" text-anchor="middle" dominant-baseline="central">&lt;run id&gt;/</text></g>
+<g class="node"><path class="box" d="M432 294 V362 A88 6 0 0 0 608 362 V294 A88 6 0 0 0 432 294 Z"/><path class="box" style="fill:none" d="M432 294 A88 6 0 0 0 608 294"/><text class="t" x="520" y="317" text-anchor="middle" dominant-baseline="central">Whole bundle</text><text class="m" x="520" y="335" text-anchor="middle" dominant-baseline="central">bundle.tar.xz[.part-NN]</text><text class="m" x="520" y="351" text-anchor="middle" dominant-baseline="central">bundle.txt</text></g>
+<path class="thin" d="M96 256 V208" marker-end="url(#hr)"/>
+<text class="s" x="108" y="232" text-anchor="start" dominant-baseline="central">fetch back</text>
 </svg>

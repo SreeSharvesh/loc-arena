@@ -5,8 +5,8 @@ summary. To find what a choice costs, compare a run with it and a run without it
 verifier reads the file, and `scores.json` keeps its keys.
 
 ```sh
-make cost RUN_DIR=logs/<slug>/<run>                          # what one run cost
-make cost RUN_DIR=logs/<slug>/<run> OTHER=logs/<slug>/<run>  # the second run's cost, and how it differs
+make cost RUN_DIR=logs/<run slug>/<run name>                                   # what one run cost
+make cost RUN_DIR=logs/<run slug>/<run name> OTHER=logs/<run slug>/<run name>  # the second run's cost, and how it differs
 ```
 
 ## What the file holds

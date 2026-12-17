@@ -6,7 +6,7 @@ Every pull request runs the gates as parallel jobs:
 |---|---|---|
 | `file size (700 lines)` | the file-size rule below | `python3 scripts/check_file_size.py --base origin/main` |
 | `docs` | the docs check: every link and mapped path resolves, and no page is written as a plan (AGENTS.md, Docs) | `uv run python scripts/check_docs.py` |
-| `ruff, ty, ast-grep` | the file-size check, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check (an inline suppression names a rule `[tool.check-suppressions]` lists, and says why; the per-file ignores and ty overrides in pyproject.toml are outside it), the docs check, Ruff, its formatter, ty, and the repository's ast-grep rules after their own cases pass (`ast-grep/`; a suppression that suppresses nothing fails too) | `make checks` |
+| `ruff, ty, ast-grep` | `make checks`: the file-size and docs checks a second time, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check (an inline suppression names a rule `[tool.check-suppressions]` lists, and says why; the per-file ignores and ty overrides in pyproject.toml are outside it), Ruff, its formatter, ty, and the repository's ast-grep rules after their own cases pass (`ast-grep/`; a suppression that suppresses nothing fails too) | `make checks` |
 | `secrets (gitleaks)` | gitleaks over the pull request's commits, from its base | `make secrets`, with gitleaks installed |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`: those under `tests/integration`, and all the others | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the test modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
@@ -90,9 +90,9 @@ A repository administrator must configure main's branch protection or ruleset to
 - CodeRabbit's approval, and at least one human approval
 - conversation resolution for all review threads, and no bypass if the policy is universal.
 
-Use equivalent requirements on any shipping or release branch. The automation account has push access but no
-admin or maintain access, so it cannot set them. Without required checks, CI reports failures but cannot stop a
-maintainer from merging.
+Use equivalent requirements on any shipping or release branch. Main has no branch protection and no ruleset, so
+none of these is set. The automation account has push access but no admin or maintain access, so it cannot set
+them. Without required checks, CI reports failures but cannot stop a maintainer from merging.
 
 Confirm that the bot's automatic reviews cover the repository. When CodeRabbit pauses reviews, request another
 review instead of bypassing the fresh-review gate.

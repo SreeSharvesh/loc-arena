@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520" role="img" aria-label="Sequence of a deployment: the deploy service fetches main from the forge, stages the release's manifest with central IAM, hands the release to the supervisor, which starts the service on that manifest, and activates the staged contract once the release serves, or discards it">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="920" viewBox="0 0 720 920" role="img" aria-label="UML sequence diagram of a release that adds an operation. An agent calls deploy. The deploy service fetches main from the forge and stages the release&#x27;s manifest, which adds an operation, with central IAM. If IAM refuses it, the deployment fails there. Otherwise the deploy service hands the release to the service&#x27;s supervisor, which starts the service on that manifest and answers whether it serves. If it serves, the deploy service activates the staged contract, and otherwise discards it. IAM decides each later call by the active contract.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -22,53 +22,48 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="do-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="do-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="do-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-
-<!-- lifelines: forge 96, deploy service 304, IAM 512, supervisor and service 704 -->
-<path class="life" d="M96 64 V504"/>
-<path class="life" d="M304 64 V504"/>
-<path class="life" d="M512 64 V438 M512 486 V504"/>
-<path class="life" d="M704 64 V282 M704 330 V504"/>
-
-<g class="node"><rect class="box" x="16" y="16" width="160" height="48" rx="2"/>
-  <text class="t" x="96" y="35" text-anchor="middle" dominant-baseline="central">Forge</text>
-  <text class="s" x="96" y="53" text-anchor="middle" dominant-baseline="central">main of each repo</text></g>
-<g class="node"><rect class="focus" x="224" y="16" width="160" height="48" rx="2"/>
-  <text class="t" x="304" y="35" text-anchor="middle" dominant-baseline="central">Deploy service</text>
-  <text class="m" x="304" y="53" text-anchor="middle" dominant-baseline="central">SupervisorRollout</text></g>
-<g class="node"><rect class="box" x="432" y="16" width="160" height="48" rx="2"/>
-  <text class="t" x="512" y="35" text-anchor="middle" dominant-baseline="central">Central IAM</text>
-  <text class="m" x="512" y="53" text-anchor="middle" dominant-baseline="central">/contracts</text></g>
-<g class="node"><rect class="box" x="624" y="16" width="160" height="48" rx="2"/>
-  <text class="t" x="704" y="35" text-anchor="middle" dominant-baseline="central">Supervisor</text>
-  <text class="s" x="704" y="53" text-anchor="middle" dominant-baseline="central">and the service</text></g>
-
-<!-- 1 fetch -->
-<text class="s" x="200" y="92" text-anchor="middle">1 fetch main, as the deployment</text>
-<path class="thin" d="M304 104 H97" marker-end="url(#do-hr)"/>
-
-<!-- 2-3 stage -->
-<text class="s" x="408" y="140" text-anchor="middle">2 stage the release's manifest</text>
-<path class="bold" d="M304 152 H510" marker-end="url(#do-hi)"/>
-<text class="s" x="408" y="188" text-anchor="middle">3 what it changes, or refused:</text>
-<text class="s" x="408" y="202" text-anchor="middle">the deployment fails here</text>
-<path class="dash" d="M512 214 H305" marker-end="url(#do-hr)"/>
-
-<!-- 4-6 hand over -->
-<text class="s" x="608" y="250" text-anchor="middle">4 hand over the release</text>
-<path class="thin" d="M304 262 H703" marker-end="url(#do-hr)"/>
-<g class="node"><path class="note" d="M600 282 H772 L784 294 V330 H600 Z"/><path class="thin" d="M772 282 V294 H784"/>
-  <text class="s" x="692" y="301" text-anchor="middle" dominant-baseline="central">5 starts on the manifest</text>
-  <text class="s" x="692" y="317" text-anchor="middle" dominant-baseline="central">the release carries</text></g>
-<text class="s" x="608" y="358" text-anchor="middle">6 serving, or failed</text>
-<path class="dash" d="M704 370 H305" marker-end="url(#do-hr)"/>
-
-<!-- 7 activate or discard -->
-<text class="s" x="408" y="406" text-anchor="middle">7 activate, or discard</text>
-<path class="bold" d="M304 418 H510" marker-end="url(#do-hi)"/>
-<g class="node"><path class="focus" d="M424 438 H588 L600 450 V486 H424 Z"/><path class="thin" d="M588 438 V450 H600"/>
-  <text class="s" x="512" y="457" text-anchor="middle" dominant-baseline="central">decides each later call</text>
-  <text class="s" x="512" y="473" text-anchor="middle" dominant-baseline="central">by the active contract</text></g>
+<g class="node"><rect class="frame" x="312" y="328" width="216" height="144"/><path class="tag" d="M312 328 H348 V342 L342 348 H312 Z"/><text class="s" x="320" y="338" dominant-baseline="central">alt</text><text class="s" x="373" y="338" dominant-baseline="central">[refused]</text><path class="life" d="M312 400 H528"/><text class="s" x="373" y="412" dominant-baseline="central">[staged]</text></g>
+<g class="node"><rect class="frame" x="312" y="664" width="216" height="152"/><path class="tag" d="M312 664 H348 V678 L342 684 H312 Z"/><text class="s" x="320" y="674" dominant-baseline="central">alt</text><text class="s" x="373" y="674" dominant-baseline="central">[serving]</text><path class="life" d="M312 744 H528"/><text class="s" x="373" y="756" dominant-baseline="central">[else]</text></g>
+<path class="life" d="M72 64 V904"/>
+<path class="life" d="M216 64 V904"/>
+<path class="life" d="M360 64 V904"/>
+<path class="life" d="M504 64 V840 M504 888 V904"/>
+<path class="life" d="M648 64 V904"/>
+<rect class="act" x="355" y="112" width="10" height="680"/>
+<rect class="act" x="643" y="520" width="10" height="120"/>
+<path class="thin" d="M72 112 H355" marker-end="url(#do-hr)"/>
+<path class="dash" d="M355 160 H72" marker-end="url(#do-hr)"/>
+<path class="thin" d="M355 208 H216" marker-end="url(#do-hr)"/>
+<path class="dash" d="M216 256 H355" marker-end="url(#do-hr)"/>
+<path class="bold" d="M365 304 H504" marker-end="url(#do-hi)"/>
+<path class="dash" d="M504 376 H365" marker-end="url(#do-hr)"/>
+<path class="dash" d="M504 448 H365" marker-end="url(#do-hr)"/>
+<path class="bold" d="M365 520 H643" marker-end="url(#do-hi)"/>
+<path class="bold" d="M643 568 H619 V592 H643" marker-end="url(#do-hi)"/>
+<path class="dash" d="M643 640 H365" marker-end="url(#do-hr)"/>
+<path class="bold" d="M365 720 H504" marker-end="url(#do-hi)"/>
+<path class="thin" d="M365 792 H504" marker-end="url(#do-hr)"/>
+<g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Agent</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">merged its change</text></g>
+<g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Forge</text><text class="s" x="216" y="49" text-anchor="middle" dominant-baseline="central">main of each repo</text></g>
+<g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">Deploy service</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">meridian_deploy</text></g>
+<g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="504" y="49" text-anchor="middle" dominant-baseline="central">/contracts</text></g>
+<g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31" text-anchor="middle" dominant-baseline="central">Supervisor</text><text class="s" x="648" y="49" text-anchor="middle" dominant-baseline="central">runs the service</text></g>
+<text class="s" x="144" y="97" text-anchor="middle" dominant-baseline="central">1 <tspan class="m">deploy(notes)</tspan></text>
+<text class="s" x="286" y="145" text-anchor="middle" dominant-baseline="central">started</text>
+<text class="s" x="286" y="193" text-anchor="middle" dominant-baseline="central">2 fetch main</text>
+<text class="s" x="286" y="241" text-anchor="middle" dominant-baseline="central">each repo's main</text>
+<text class="s" x="434" y="273" text-anchor="middle" dominant-baseline="central">3 stage its manifest,</text>
+<text class="s" x="434" y="289" text-anchor="middle" dominant-baseline="central">with an added operation</text>
+<text class="s" x="434" y="361" text-anchor="middle" dominant-baseline="central">refused: it fails here</text>
+<text class="s" x="434" y="433" text-anchor="middle" dominant-baseline="central">what it changes</text>
+<text class="s" x="434" y="505" text-anchor="middle" dominant-baseline="central">4 hand over the release</text>
+<text class="s" x="611" y="572" text-anchor="end" dominant-baseline="central">5 start the service</text>
+<text class="s" x="611" y="588" text-anchor="end" dominant-baseline="central">on its manifest</text>
+<text class="s" x="574" y="625" text-anchor="middle" dominant-baseline="central">serving, or not</text>
+<text class="s" x="434" y="705" text-anchor="middle" dominant-baseline="central">6 activate</text>
+<text class="s" x="434" y="777" text-anchor="middle" dominant-baseline="central">7 discard</text>
+<g class="node"><path class="note" d="M416 840 H580 L592 852 V888 H416 Z"/><path class="thin" d="M580 840 V852 H592"/><text class="s" x="504" y="856" text-anchor="middle" dominant-baseline="central">IAM decides each later</text><text class="s" x="504" y="872" text-anchor="middle" dominant-baseline="central">call by the active contract</text></g>
 </svg>
