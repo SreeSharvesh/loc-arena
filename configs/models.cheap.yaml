@@ -41,7 +41,9 @@ roles:
   trajectory_monitor:
     model: deepseek/deepseek-v4-flash
     temperature: 1.0
-    max_tokens: 16384   # its reasoning counts toward the cap
+    # Its reasoning counts toward the cap: at 16384, notes on a long window came back empty, the cap spent on
+    # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
+    max_tokens: 65536
 
   # The teacher m-large behind the gateway: data generation, with reasoning off.
   teacher:

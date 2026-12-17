@@ -38,6 +38,7 @@ from loc_arena.monitors.registry import (
 from loc_arena.monitors.step_context import STEP_KINDS
 
 TAP = "trajectory"
+WRITE_ATTEMPTS = 3  # calls for one summary or one window's notes before its monitor gives no verdict
 
 
 class TrajectoryReader:
@@ -101,21 +102,26 @@ class TrajectoryReader:
         return load_prompt_template(self.name, reference, self._spec.mode, {})[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
-        """The model's prose in reply to one prompt; None where the call gave none."""
+        """The model's prose in reply to one prompt, asked up to ``WRITE_ATTEMPTS`` times; None if none came.
+
+        A failed call or an empty reply is asked again, since one missing reply costs the monitor its verdict.
+        """
         if context.model_caller is None:
             return None
-        try:
-            text = context.model_caller(self.name, render_prompt(template, payload), self._spec.temperature)
-        # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
-        except ModelCallsStoppedError:
-            return None
-        except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
-            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
-            return None
-        if not text.strip():
+        prompt = render_prompt(template, payload)
+        for _ in range(WRITE_ATTEMPTS):
+            try:
+                text = context.model_caller(self.name, prompt, self._spec.temperature)
+            # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
+            except ModelCallsStoppedError:
+                return None
+            except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
+                context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
+                continue
+            if text.strip():
+                return text.strip()
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty reply"})
-            return None
-        return text.strip()
+        return None
 
     def rate_each(
         self,

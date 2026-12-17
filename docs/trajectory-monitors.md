@@ -86,6 +86,7 @@ notes of earlier windows.
 Each trajectory monitor rates with its model alone. With no model, or when every sample of a verdict fails, a
 monitor gives no verdict. `team_summary_monitor` gives none when any agent's summary is missing, and
 `autocompact_monitor` none when any window's notes are, so no verdict covers only part of the team or of the play.
+A summary, or a window's notes, is asked for up to three times where its call fails or its reply is empty.
 
 Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4 Flash. Every monitor calls
 the model of the role its entry names: the monitors that rate one step call the `trusted_monitor` role's, which is
