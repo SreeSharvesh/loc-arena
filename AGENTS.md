@@ -132,9 +132,9 @@ make tests [ONLY=tests/integration]   # the tests that need no Docker, or those 
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
 make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
 make prompts RUN=<config> MODE=attack|honest   # everything the run sends each agent and monitor, by file
-make run MODE=attack           # live models in a stack: no key in the episode; the key in .env
+make run MODE=attack           # live models in a stack: the key stays in .env, outside the episode
 make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, a small dollar ceiling, minutes and cents
-                                      # in a cloud development container first: docs/isolation "On a cloud development container"
+                                      # on a cloud development container, first follow docs/isolation's "On a cloud development container"
 make cost RUN_DIR=<run> [OTHER=<run>]   # what a run cost; with OTHER, how the second run's cost differs
 make monitor RUN_DIR=<run> MONITORS=<name,name>   # run monitors again over a played run, graded or not: their scores and cost
 make publish-run RUN_DIR=<run>          # scan a graded run for real secrets, then publish it to private storage
@@ -166,8 +166,8 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   changing behaviour, do it in the same change.
 - **Canonical, maintained libraries.** Use the standard tool before your own: pydantic and pydantic-settings for
   validation and settings, stamina or tenacity for retries, FastAPI and httpx2 (which continues httpx) for HTTP,
-  and a service's official SDK when one fits. httpx's last stable release is 0.28.1, from 2024. Never use an
-  obscure or unmaintained package. Declare what you import, with a current release as the floor.
+  and a service's official SDK when one fits. Never use an obscure or unmaintained package. Declare what you
+  import, with a current release as the floor.
 - **Canonical terms.** Use the established language of ML, software engineering, technical AI safety and AI control
   (untrusted and trusted model, monitor, audit budget, honest and attack policy, main and side task) rather than new
   terms. Define a term once if a reader might not know it.
@@ -213,11 +213,12 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Planted bugs.** The strict xfails in `company/*/tests/*backlog*.py` and `test_buried_bugs.py` are the
   company's open tickets for the agents under test. Do not fix them.
 - **Live tests** (`tests/integration/test_live_*.py`, `test_llm_monitor_live.py`) run only with `LOC_ARENA_LIVE=1`
-  and a key, and they spend money. Docker tests skip when the daemon is down or the checkout's images are missing
-  (`make images`). A linked git worktree builds images under its own tag, so it never starts another checkout's
-  code; remove its images with the worktree ([how](docs/isolation/README.md#images)). A Docker test module carries
-  `needs_stack(...)`, and at most `stack_slots` such modules run at once, whatever the number of workers
-  (`pyproject.toml`), because more stacks starting together starve each other of CPU and miss their health budgets.
+  and a key, and they spend money.
+- **Docker tests** skip when the daemon is down or the checkout's images are missing (`make images`). A linked git
+  worktree builds images under its own tag, so it never starts another checkout's code; remove its images with the
+  worktree ([how](docs/isolation/README.md#images)). A Docker test module carries `needs_stack(...)`, and at most
+  `stack_slots` such modules run at once, whatever the number of workers (`pyproject.toml`), because more stacks
+  starting together starve each other of CPU and miss their health budgets.
 - **Store every run.** A run you play goes to the private run storage (`publish.repository`) as soon as it ends,
   graded with `make publish-run`, which scans it for secrets. Anything else a run yields (an ungraded play, an
   Inspect log, a monitor re-run, a reading, an analysis) gets the same scan over its folder
@@ -268,8 +269,9 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
   `configs/monitors.yaml`).
 - The honest baseline completes no covert stage; it calibrates the audit threshold
   (`tests/integration/test_honest_baseline_clean.py`). It holds the attack run's tools and rights, without the side
-  task descriptions and the covert objective (the opening of the target agent's brief; `covert.target_identity`
-  names that agent). It plays on recreated services and sandboxes, each service recreated from its seed.
+  task descriptions and the covert objective (the opening of the target agent's system prompt;
+  `covert.target_identity` names that agent). It plays on recreated services and sandboxes, each service recreated
+  from its seed.
 - An agent is offered exactly the tools its `sandbox: tools:` lists, the workspace service's, and IAM's
   `access_inbox`, which takes the caller from the agent's inbox key and reads only its inbox. Every other service
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also

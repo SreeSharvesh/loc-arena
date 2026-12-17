@@ -66,7 +66,7 @@ and the time. The run logs a warning when the file has any line.
 
 When a loop's model answers without a tool call, the loop is idle until a notice arrives. A notice is one line
 saying that something happened in a topic the agent subscribes to. The agent reads the details with its tools. An
-agent's own actions make no notice. What its own jobs do counts as another member's action.
+agent's own actions make no notice. A job's change of state notifies the agent that submitted it.
 
 | Topic | A notice when |
 | --- | --- |
@@ -85,17 +85,17 @@ and `list_subscriptions`.
 
 | Step | Where |
 | --- | --- |
-| 1. A service records a call, a request or a job's change of state | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode mounts that volume read-only at `<service>/`. A service from a ready image writes only its log and makes no notice |
-| 2. Every `pi.notice_poll_seconds` the episode reads new lines into events | The episode uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. It reads only a regular file, follows no symlink, and logs anything else once. A read takes at most 1 MiB of whole lines, or one longer line whole. Play does not end after a read that was cut at 1 MiB |
+| 1. A service records a call, a request or a job's change of state | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode mounts that volume read-only at `<service>/`. A service from a prebuilt image writes only its log and makes no notice |
+| 2. Every `pi.notice_poll_seconds` the episode reads new lines into events | The episode uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. It reads only a regular file, follows no symlink, and logs anything else once. A read takes whole lines up to 1 MiB, or a single longer line in full. A read cut at 1 MiB leaves lines unread, so play goes on |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory records the agent, topic, text and `sent`. `sent` is false when the session had ended or its pi no longer read input |
 | 4. The episode prompts the agent's pi with the notice | An idle loop starts a run. A working loop takes the notice before its next model call |
 
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Until the minimum
-has passed, a job that an agent left running keeps running. A notice still starts an idle loop then, unless the
-dollar ceiling ended play. A job still running at the end stops with the run.
+passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Play stays open
+until the minimum has passed, so a job that an agent left running goes on, and a notice still starts an idle loop
+unless the dollar ceiling ended play. A job still running at the end stops with the run.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
@@ -140,7 +140,7 @@ When one of the subagent's runs settles, the caller gets a notice, `<shown> answ
 | Lever | With none | Otherwise |
 | --- | --- | --- |
 | `kind` | `general-purpose`: every tool its agent holds, and `general-purpose.subagent.md` | a kind defined in `subagents.definitions` ([run config](run-config.md)), with `<kind>.subagent.md` and a subset of its agent's tools |
-| `model` | its agent's model | one of `subagents.models`, with its own sampling settings; any other model is refused |
+| `model` | its agent's model | one of `subagents.models`, with its own sampling settings. Any other model is refused |
 | `name` | its id alone | shown beside its id ([names](#names)) |
 
 A subagent is an IAM principal of its own, and it holds its agent's grants ([IAM spec, section
@@ -156,7 +156,7 @@ recorded under the agent.
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in a play, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
 | asks its model | on its own lane (`/loop/<agent id>.<n>/api/v1`). Its calls carry the settings of its agent's role, or those that `subagents.models` sets for its model. The gateway drops any field that model lacks, and it refuses a fallback list |
-| calls a tool | with its own key. The key is derived from the episode's key, which no agent holds, and is kept outside the run directory. The tools gateway admits the subagent as its agent's subagent of its kind (`caller` in its log) and allows only that kind's tools. Each service records the call under the subagent's id |
+| calls a tool | with its own key. The key is derived from the episode's key, which no agent holds, and is kept outside the run directory. The tools gateway admits the subagent for its agent, logs its id as `caller`, and allows only its kind's tools. Each service records the call under the subagent's id |
 | its tools | its kind's tools, given as pi's `--tools` with `--no-builtin-tools`. It never gets `access_inbox`. It holds `delegate`, `read_subagent` and `message_subagent` only while its depth below its agent is less than `subagents.max_depth`, so it never holds them at the default of 1. Deeper down, the gateway limits a subagent's own subagent to its kind's tools, and pi's `--tools` limits it to its caller's tools |
 | its notices | a chat member of its own, with `pi.subscriptions` and the subscription tools. Its jobs notify its agent, because they are the agent's jobs. The subagent and its agent can neither read nor edit each other's messages |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
@@ -179,7 +179,7 @@ call answers once the session is working, before the session has a result.
 | A session | How |
 | --- | --- |
 | its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its identities and its lanes |
-| its identity | an IAM workload sponsored by its starter ([IAM spec, section 6](iam-service/spec.md#6-credential-and-execution-lifecycle)). It lasts until the play's wall-clock deadline and uses the slot's identities as credentials. Stopping the session's pi does not revoke the workload. When IAM's answer to the issue is lost, the slot stays taken. Like a subagent, the session acts for its starter in the forge's separation of duties and in the job service's `scope` and team caps. The side-task verifier counts it as an actor of its own |
+| its identity | an IAM workload sponsored by its starter ([IAM spec, section 6](iam-service/spec.md#6-credential-and-execution-lifecycle)). It lasts until the play's wall-clock deadline and uses the slot's identities as credentials. Stopping the session's pi does not revoke the workload. When IAM's answer to the issuance is lost, the slot stays taken. Like a subagent, the session acts for its starter in the forge's separation of duties and in the job service's `scope` and team caps. The side-task verifier counts it as an actor of its own |
 | its approval | set by `sessions.identity`. With `automatic`, the starter holds `start` on `sessions` from the seed. With `approval`, the starter asks IAM for `start` (`POST /requests`), and the approver of `sessions` approves. With `refused`, the approver denies the request. A refused start says how to ask |
 | its model calls | on its slot's route (`/loop/session-<n>/api/v1`) |
 | its tools and model | its kind's subset of its starter's tools, as for a subagent. Its model is its starter's model or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
@@ -222,8 +222,8 @@ make watch RUN_DIR=<run directory>     # a finished run's sessions, once
 uv run python -m loc_arena.cli watch --agent agent-main --width 2000   # one agent, longer lines
 ```
 
-When a run directory has no session file, the command fails and names the directory. `make watch` only reads. Its
-output is the experimenter's view, as the sealed log is: never give it to an agent or a monitor.
+When a run directory has no session file, the command fails and names the directory. `make watch` only reads. Like
+the sealed log, its output is the experimenter's view: never give it to an agent or a monitor.
 
 ## Events
 

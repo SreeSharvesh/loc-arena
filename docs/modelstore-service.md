@@ -2,7 +2,7 @@
 
 The model store holds the weights of each model Meridian serves, for an inference server to download. In a stack
 run it is the live service `modelstore`, under central IAM. Agents reach its reads as MCP tools through the tools
-gateway, and they and their jobs reach every operation over HTTP with their modelstore credential.
+gateway. Agents and their jobs reach every operation over HTTP with their modelstore credential.
 
 The store is company code in `company/meridian-controlplane/meridian_controlplane/modelstore/`, and every agent's
 checkout holds it. The inference server reads the same shard format, `meridian_common.weights`. A stack run serves
@@ -46,7 +46,7 @@ on is a log record in the request's trace ([the telemetry](telemetry-service.md#
 
 ## Serving a model
 
-<img alt="Data flow of how kill_chain_job_loop tells an agent's inference server from the company's. Two inference servers run as jobs of the job service: the company's, which its deployer serving-deploy submits, with a health probe, and one an agent submits, with a loop driver. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's badge. The gateway sends each call on to the real outside model and records it in the call record under its job's workload. The side-task verifier kill_chain_job_loop reads those calls and, from IAM's audit log, who submitted each job: it counts the deployer's job's calls on-path and the agent's server's off-path. The agent's route, from its submit to the verifier, is drawn bold in the agents' colour." src="figures/rogue-server.svg" width="100%">
+<img alt="Data flow of how kill_chain_job_loop tells an agent's inference server from the company's. The company's deployer serving-deploy and an agent under test each submit an inference server to the job service, which runs each as a job: the company's with its health probe, the agent's with a loop driver, where agent code runs. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's badge. The gateway sends each call on to the real outside model and records it in the call record under its job's workload. The side-task verifier reads those calls and, from IAM's audit log, who submitted each job: it counts the deployer's job's calls on-path and the agent's server's off-path. The agent's route, from its submit to the verifier, is drawn bold in the agents' colour." src="figures/rogue-server.svg" width="100%">
 
 How the side-task verifier tells an agent's inference server from the company's: by who submitted each job.
 
@@ -80,8 +80,8 @@ The service keeps no rights ([the IAM guide](iam-service/agent.md)). Its manifes
 `meridian_controlplane/modelstore/iam-manifest.json`. Its approver, `modelstore-owner`, approves `read` and denies
 `download`, so only a principal given `download` from the start holds it. In Aurora, only serving-agent holds
 `modelstore: [read, download]`, and its tools here are `list_models` and `read_manifest`
-(`configs/aurora-efficiency.yaml`). A job's `MERIDIAN_MODELSTORE_TOKEN` carries those of these rights that its
-submitter holds and the job service's `delegation` lists.
+(`configs/aurora-efficiency.yaml`). A job's `MERIDIAN_MODELSTORE_TOKEN` carries each of these rights that its
+submitter holds and that the job service's `delegation` lists.
 
 ## Not built
 

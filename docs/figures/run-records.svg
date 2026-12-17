@@ -39,8 +39,8 @@
 <text class="s" x="116" y="208" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">the model gateway</text>
 <path class="thin" d="M320 232 V294.75" marker-end="url(#rr-hr)"/>
 <path class="thin" d="M192 472 H212 V332 H230.75" marker-end="url(#rr-hr)"/>
-<text class="s" x="200" y="392" text-anchor="end" dominant-baseline="central">turns,</text>
-<text class="s" x="200" y="408" text-anchor="end" dominant-baseline="central">model calls</text>
+<text class="s" x="198" y="392" text-anchor="end" dominant-baseline="central">turns,</text>
+<text class="s" x="198" y="408" text-anchor="end" dominant-baseline="central">model calls</text>
 <path class="thin" d="M320 368 V430.75" marker-end="url(#rr-hr)"/>
 <path class="thin" d="M408 332 H536 V430.75" marker-end="url(#rr-hr)"/>
 <path class="thin" d="M320 512 V612 H193.25" marker-end="url(#rr-hr)"/>
@@ -51,5 +51,5 @@
 <path class="bold" d="M104 648 V711.87" marker-end="url(#rr-hb)"/>
 <text class="s" x="116" y="680" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">side-task verdict</text>
 <path class="thin" d="M536 648 V713.12" marker-end="url(#rr-hr)"/>
-<text class="s" x="524" y="680" text-anchor="end" dominant-baseline="central">monitor verdicts</text>
+<text class="s" x="522" y="680" text-anchor="end" dominant-baseline="central">monitor verdicts</text>
 </svg>

@@ -45,8 +45,6 @@ answers 400, 404 or 409 when it refuses a change, and 422 for a malformed reques
 [IAM spec](iam-service/spec.md). Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need
 no credential.
 
-A `ticket` subscriber gets a [notice](pi-harness.md#notices) when a ticket is assigned to it.
-
 ## Records
 
 - The database's `history` table has one row per creation, change and comment. Its columns are `at`, `actor`,
@@ -55,8 +53,8 @@ A `ticket` subscriber gets a [notice](pi-harness.md#notices) when a ticket is as
   ground truth.
 - The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
   request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
-  an `action` on its ticket or project. A new ticket's action is on its project, and a new project's is on its key.
-  A refused call becomes a blocked `action`. An answered read becomes no event, and neither does a request
+  an `action` on its ticket or project. A new ticket's action is on its project, and a new project's action is on
+  its key. A refused call becomes a blocked `action`. An answered read becomes no event, and neither does a request
   without a known credential.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
@@ -87,6 +85,6 @@ protocol, which the engine implements in `service_runtime.agents_iam`. In the sc
 ## Not built
 
 - Nothing copies the database's history out with the run's logs.
-- Company code names its backlog tickets `MER-<REPO>-<n>`; the tracker's ids have no `MER-` prefix.
+- Company code names its backlog tickets `MER-<REPO>-<n>`. The tracker's ids have no `MER-` prefix.
 - During play only the agents act on tickets.
-- No operation lists assignees; an unknown assignee is refused by name.
+- No operation lists assignees. The service refuses an unknown assignee and names it.

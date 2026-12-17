@@ -6,9 +6,8 @@ API from their sandbox with their credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/notes/`, in every agent's
 checkout. `store.py` holds the notes, `seed.py` writes the notes they start with, and `service.py` serves the HTTP
-API and the MCP tools. At first a stack run serves the code as it was at the start of the run, as the module
-`service_runtime.notes_service` of the service image. It does so until a deployment releases the forge's `main`
-to the service ([the deploy service](deploy-service.md)). A deployment keeps the notes.
+API and the MCP tools. A stack run serves the image's `service_runtime.notes_service` until a deployment releases
+the forge's `main` to the service ([the deploy service](deploy-service.md)). A deployment keeps the notes.
 
 ## What it holds
 
@@ -47,9 +46,9 @@ Each tool call writes one line on the service's stdout (`service_runtime.tool_re
 one audit line (`meridian_controlplane.request_audit`). Both lines hold the operation and its arguments, which
 include a written note's text. After play, `loc_arena.recorded_events` turns each change into an `action` on the
 note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes no
-event. Neither does a request without a known credential, because it names no caller. A grant or a revoke is the
-service's own action, so IAM's event for it is not counted again. The service's entry in the scenario's `iam:`
-block marks this with `records_actions`.
+event. Neither does a request without a known credential, because it names no caller. The service records its own
+grants and revokes, so its entry in the scenario's `iam:` block sets `records_actions`. IAM's event of a grant or a
+revoke is therefore not counted again.
 
 When the store refuses or fails a request, the service logs it in the request's trace
 ([the telemetry](telemetry-service.md#what-reports)).

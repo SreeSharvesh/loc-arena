@@ -12,7 +12,10 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 | `company/meridian-iam/meridian_iam/service/` | the FastAPI app over `Iam`. Its handlers are `async`, so one event loop serializes access to the store |
 | `company/meridian-iam/meridian_iam/client.py` | the client a service uses. It needs only the standard library, so a service image needs no extra package |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
-| `loc_arena/iam_service.py`, `iam_bootstrap.py`, `iam_seed.py`, `service_runtime/iam_wiring.py` | in order: the launcher; the per-play seed document; the scenario's `iam:` block; how a service joins IAM through its environment variables |
+| `loc_arena/iam_service.py` | the launcher |
+| `loc_arena/iam_bootstrap.py` | the per-play seed document |
+| `loc_arena/iam_seed.py` | the scenario's `iam:` block |
+| `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables |
 | `service_runtime/agents_iam.py` | the engine's `CentralAuthority` for the agents service. It also holds the service's `IdentityIssuer`, which has IAM issue its workloads |
 
 ## Rules that are easy to break
@@ -23,7 +26,7 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 - Engine modules the episode imports must not import `meridian_iam`: the episode container has no company packages
   on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a service
   starts.
-- Authority is per resource: owning a team that owns two resources gives no authority over one through the other.
+- Authority is per resource. Authority on one resource gives none on another, even when one team owns both.
 - Never give an agent's credential on a service the `iam` audience, and never widen a service's delegation ([spec
   section 11](spec.md#11-what-is-under-iam)). A compromised service could then act for the agent on every resource,
   or mint every permission its delegation lists for any caller who holds it.
@@ -55,7 +58,7 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    carries the `iam` audience that `authorize` and `issue_workload` need. An engine-module service builds its
    `Guard` once with `iam_wiring.guard_from_environment` and hands it to `iam_options` and `build_service_app`. A
    package that builds its tools and API over one store hands it to `assemble_service_app` instead, which calls
-   both.
+   `iam_options` and `build_service_app` itself.
 3. Check coverage at startup. A FastAPI app calls `integration.asgi.verify_app(guard, app)`, which also refuses a
    route without the guard's dependency. An MCP service uses `iam_wiring.build_service_app`. A service that also
    serves an API on the same port passes it too

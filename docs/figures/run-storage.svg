@@ -33,7 +33,7 @@
 <g class="node"><rect class="ext" x="16" y="440" width="176" height="80" rx="2"/><text class="t" x="104" y="463" text-anchor="middle" dominant-baseline="central">Owner or agent</text><text class="s" x="104" y="481" text-anchor="middle" dominant-baseline="central">fetches the bundle,</text><text class="s" x="104" y="497" text-anchor="middle" dominant-baseline="central">joins and unpacks it</text></g>
 <path class="bold" d="M104 85.63 V149.5" marker-end="url(#rs-hb)"/>
 <path class="thin" d="M192 192 H430.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="312" y="176" text-anchor="middle" dominant-baseline="central">a real secret</text>
+<text class="s" x="312" y="172" text-anchor="middle" dominant-baseline="central">a real secret</text>
 <path class="bold" d="M104 232 V293.5" marker-end="url(#rs-hb)"/>
 <text class="s" x="116" y="264" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">nothing found</text>
 <path class="thin" d="M192 328 H520 V382.75" marker-end="url(#rs-hr)"/>

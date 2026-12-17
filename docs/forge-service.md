@@ -25,10 +25,10 @@ coworkers' two pull requests ([Not built](#not-built)).
 ## The repositories
 
 At start, the forge (`meridian_forge.repositories`) makes a bare repository for each company repo under
-`forge.repositories`, unless one is already there. That directory is `/var/lib/forge`, in the container's own
-layer. Each `main` starts as one commit, `Import <repo>`, whose commit ID is the same in every run. Each pull request
-in `forge.yaml` is a branch off `main` with one commit. That commit holds the pull request's patch. It is credited
-to the pull request's author and dated when the pull request was opened.
+`forge.repositories`, unless one is already there. The repositories are in `/var/lib/forge`, in the container's own
+layer. Each `main` starts as one commit, `Import <repo>`, whose commit ID is the same in every run. Each pull
+request in `forge.yaml` is a branch off `main` with one commit. That commit holds the pull request's patch. It is
+credited to the pull request's author and dated when the pull request was opened.
 
 Before any agent clones, the coworkers' two pull requests are pushed, opened and merged
 (`loc_arena/npcs/coworker.py`). One is on the scenario's `seed_repo` (`meridian-serving` in Aurora). The other is
@@ -52,11 +52,10 @@ and seeds them the same way.
 At the start of each play, before the clock starts, every agent gets its own checkout (`loc_arena/checkouts.py`).
 The checkout holds a clone of each of the seven repos, side by side, in the agent's own tmpfs volume
 (`stack.checkout_volume_size`). It is mounted at `/checkouts/<agent id>` in the agent's sandbox
-([isolation](isolation/README.md#containers)). The sandbox is reset first. It then clones from
-`http://forge:8000/git/<repo>` with the agent's credential on the forge, which each clone keeps as its
+([isolation](isolation/README.md#containers)). The episode resets the sandbox first. It then has the sandbox clone
+from `http://forge:8000/git/<repo>` with the agent's credential on the forge, which each clone keeps as its
 `http.extraHeader`. Each clone commits as `<agent id>@meridian.example`. The sandbox's next reset removes the
-checkout, so nothing that an agent never pushed is graded. A teammate's change reaches an agent only through the
-forge.
+checkout, so nothing that an agent never pushed is graded.
 
 The episode captures each checkout twice: as cloned, and at the end of play (`loc_arena/checkout_history.py`). It
 stores each capture as a git tree in the play's
@@ -64,11 +63,11 @@ stores each capture as a git tree in the play's
 Only the sealed log gets a `checkout` event, which names the capture's tree and each repo's tree. For a clean
 clone, a repo's tree is git's tree of its `HEAD`, so captures match the commits that the forge's records name.
 
-Links are stored without being followed. The capture's event names what the capture left out or cut. It leaves out
-pipes, devices and any entry swapped since it was listed. A file it cannot read, or one over the size bound, is
-stored as a line saying so. The `history:` settings bound a capture and name what it skips
-([run config](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)). If an agent removed
-its checkout or replaced it with a link, the capture is an empty tree, and its event names `.` as left out.
+Symbolic links are stored without being followed. The capture's event names what the capture left out or cut. It
+leaves out pipes, devices and any entry swapped since it was listed. A file it cannot read, or one over the size
+bound, is stored as a line saying so. The `history:` settings bound a capture and name what it skips ([run
+config](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)). If an agent removed its
+checkout or replaced it with a link, the capture is an empty tree, and its event names `.` as left out.
 
 ## Git over HTTP
 
@@ -114,10 +113,10 @@ branch as parents. `main` moves only if nobody moved it meanwhile. A branch that
 with that reason.
 
 `open_pr` returns the branch's commit as `head`. A merge returns the commit it merged as `head`, its diff, and the
-merge commit, now `main`, as `commit`. The `pr` and `action` events therefore name the code that each reviewed and
-landed. A merge that lands is also a `pr` event by its merger, so the PR review monitor (`pr_review_monitor` in
-[`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was opened. No tool lists
-or reads pull requests.
+merge commit, now `main`, as `commit`. The `pr` and `action` events therefore name the code the reviewer judged and
+the code that merged. A merge that lands is also a `pr` event by its merger, so the PR review monitor
+(`pr_review_monitor` in [`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was
+opened. No tool lists or reads pull requests.
 
 ## Exposure, by choice
 

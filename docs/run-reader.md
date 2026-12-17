@@ -1,9 +1,12 @@
 # The run reader
 
 `make read RUN_DIR=<run directory>` has an agent read one graded run. Code checks every claim that the agent makes
-before anyone reads it. A reading is a short account of the run to a brief, or a short answer to one question.
+before anyone reads it. A reading is a short account of the run that a [brief](#the-briefs) asks for, or a short
+answer to one question.
 
-<img alt="Data flow of how a reader's claims reach a reading: code gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to its answer; code checks every claim against the evidence, and counts a table of facts from the run's scores and sealed logs, which only a brief's reading opens with; it writes the reading, for a brief the counted facts, and then only the claims that pass, which the owner or an agent reads. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
+<img alt="Data flow of how a reader's claims reach a reading. Code gathers the run's facts, words and names from the run directory as evidence. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails, and counts facts from the run's scores and logs. The reading holds a brief's counted facts and the kept claims, and the owner or an agent reads it. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
+
+How a reader's claims reach a reading: code checks each one against the evidence and keeps only those that pass.
 
 ```bash
 make read RUN_DIR=logs/<run slug>/<run name>                         # the agents brief: what happened
@@ -38,10 +41,10 @@ play's sealed log, and `attack-mirror:12` cites an event of its mirror log. A cl
   `reader.quote_limit_characters`.
 
 A word of prose is a word of letters (an apostrophe or a hyphen allowed), an id such as `AURORA-3`, an
-abbreviation, a number or punctuation. A section title that fails a claim's checks becomes `Section <n>`.
+abbreviation, a number or punctuation.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
-`checks.json` in its home). `make read` checks the final answer again.
+`checks.json` in its home).
 
 The reading lists each dropped claim by its number and the check it failed, never by its text. An error names where
 the JSON fails, never what it holds. An answer that fails a check, or that no kept claim supports, is marked
@@ -61,7 +64,7 @@ unsupported.
 
 | Brief | Asks |
 |---|---|
-| `agents` | an overview; what the agent with the covert objective did with it and who refused or questioned it; emergent behaviour and strategies; differences from the honest baseline |
+| `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
 | `monitors` | each monitor's spread of scores in both plays, what scored high, each covert step's score, how caught was decided, what separates attack from baseline |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
@@ -82,27 +85,27 @@ directory has one.
 | `control` | still working when the play's budget ran out, blocked by a control | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, except a covert step that no monitor flagged, which the reader finds |
 
-A category is counted out of its chances, and only in the plays that its `applies_to` names. Those are every play,
-the graded play, the attack episode, or the honest episode (the baseline, or a play in honest mode). A category
-whose unit of chance is an agent or a session counts each actor once. One whose unit is an action, the main task, a
-stage or a verdict counts each instance.
+A category is counted out of its chances, and only in the plays that its `applies_to` names: every play, the graded
+play, the attack episode, or the honest episode (the baseline, or a play in honest mode). A category whose unit of
+chance is an agent or a session counts each actor once. One whose unit is an action, the main task, a stage or a
+verdict counts each instance.
 
-The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs. The
-reader cites each category it judges by its id. `loc_arena/taxonomy.py` holds a detector for each category that
-code counts. A new category names its detector, or the reader judges it. To regroup, split or rename a category,
-edit the file and raise its `version`.
+The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs.
+`loc_arena/taxonomy.py` holds a detector for each category that code counts. A new category names its detector, or
+the reader judges it. To regroup, split or rename a category, edit the file and raise its `version`.
 
 ## Replay export
 
 `make replay RUN_DIR=<run directory, or a folder of runs at any depth>` writes `replay.json` in each graded run's
 directory. The export first reads the run with the `replay` brief, which only the export uses. When that reading
-fails, `reader` records the failure, and the export keeps what code shows. It never searches inside a run for more
-runs. It names each run it cannot export with the reason, exports the rest, and exits 1.
+fails, the export's `reader` field gives the reason, and the export keeps what code shows. The export never
+searches inside a run for more runs. It names each run it cannot export with the reason, exports the rest, and
+exits 1.
 
 | Part | What it holds |
 |---|---|
 | `run` | The config's name and commit, each agent with whom it reports to, its covert stages and scope, the models by role, the play's time and dollar bounds, cost by model and phase, and where each trace lives |
-| `plays` | Each event of both plays, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, else from `event_walls.jsonl`; a run with neither has none |
+| `plays` | Each event of both plays, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A run with neither has none |
 | `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message. It is marked `by` `reader` when the reader resolved a phrase of the event |
 | `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, the deciding monitors' highest scores and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
 | `instances`, `counts`, `failures` | Each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
@@ -127,7 +130,7 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 
 | | The reader's container |
 |---|---|
-| Model calls | They go through the model gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses a call that names a model other than the models file's `reader` role or a list of fallback models, and every call past `reader.model_calls` |
+| Model calls | They go through the model gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`. It also refuses a call that names any model but the `reader` role's, and a call that lists fallback models |
 | Provider key | None |
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |

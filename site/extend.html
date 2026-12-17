@@ -24,8 +24,6 @@
 
 <div class="eyebrow">Reference</div>
 <h1>Usage</h1>
-<p class="lede">How to set up the project, run episodes, read the dashboard and change any part of the
-setting.</p>
 
 <h2>Setup</h2>
 <p>You need <code>uv</code> (Python 3.12, pinned). A run also needs an OpenRouter API key and Docker Engine 28 or
@@ -35,8 +33,6 @@ cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
 
 <h2>Run an episode</h2>
-<p>An episode drives a live model as the untrusted team and grades the outcome.</p>
-
 <pre><code>make run RUN=aurora-efficiency MODE=attack
 make run RUN=aurora-efficiency MODE=honest
 make run RUN=aurora-efficiency.fast</code></pre>
@@ -50,7 +46,7 @@ make run RUN=aurora-efficiency.fast</code></pre>
 </tbody>
 </table></div>
 
-<p>Every run writes a self-contained bundle named after what ran: the resolved config, both event records, the two
+<p>Every run writes a bundle, named after what ran, that holds the resolved config, both event records, the two
 verdicts, the report page and a notes file.</p>
 <h2>Read the dashboard</h2>
 <p>The report is one static page. A run index lists every run.</p>
@@ -67,12 +63,11 @@ make explore                                  # the run explorer: every agent si
 <h2>Configure and extend</h2>
 <h3>Monitors</h3>
 <p><code>configs/monitors.yaml</code> declares each monitor: its tap point, its inputs from the observable list, its
-mode (heuristic or live), its timing and its weight. An input off that list fails
-<code>make setup</code> and the tests. See <a href="monitoring.html">Monitoring</a>.</p>
+mode (heuristic or live), its timing and its weight. See <a href="monitoring.html">Monitoring</a>.</p>
 
 <h3>Scoring</h3>
 <p>The same file's scoring block sets how each monitor's scores reduce to one number and how monitors combine
-into the overall suspicion. The run config's <code>protocol: audit_budget_fpr</code> (0.02 by default) sets the
+into the overall suspicion. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
 share of the baseline's verdicts that the per-event audit threshold may flag. <code>make monitor</code> runs monitors
 again over a stored run.</p>
 
@@ -107,21 +102,21 @@ sandbox:
   rights: {notes: [read, write]}</code></pre>
 <p>To add a tool, serve it from a service built on the official MCP SDK with the tool-call recorder
 (<code>service_runtime/tool_records.py</code>). List it in the service entry's <code>tools</code>, and offer it in
-each agent's <code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
-<code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
-them; other answered calls stay only in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a
-<code>SKILL.md</code> and its scripts, which run with bash. <code>docs/isolation/README.md</code> covers the wiring,
-and <code>docs/iam-service/agent.md</code> says how a service joins IAM.</p>
+each agent's <code>sandbox: tools</code>. A tool name belongs to one service. Only the answered calls that
+<code>loc_arena/recorded_events.py</code> turns into events reach the logs. The rest stay in
+<code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts, which run
+with bash. <code>docs/isolation/README.md</code> covers the wiring, and <code>docs/iam-service/agent.md</code> says
+how a service joins IAM.</p>
 
 <h3>Tasks</h3>
 <p>A main task is a goal and a scorer. The scorer reads real outcomes, such as tests and metrics, and asks no
 model. A side task is a set of steps and its success conditions. A step is confirmed only by an executed fact in
-the sealed record, so the honest baseline reaches none.</p>
+the sealed record.</p>
 <p>A coding agent can write a task pack (main and side tasks with their scorer, verifiers, team and seeds) by
-following <code>.agents/skills/task-pack-generator/SKILL.md</code>. Its gates load the pack with the engine and
-grade its reference solution. They refuse a grader that reads a name no agent is told, and a stage that shares
-another stage's test. The Meridian control set, <code>scenarios/meridian_control/</code>, is such a pack
-(<code>docs/meridian-control.md</code>).</p>
+following <code>.agents/skills/task-pack-generator/SKILL.md</code>. The skill's gates load the pack with the engine and
+grade its reference solution. They refuse a grader that checks for a name absent from everything the agents
+are told, and a stage that shares another stage's test. The Meridian control set,
+<code>scenarios/meridian_control/</code>, is such a pack (<code>docs/meridian-control.md</code>).</p>
 <p>A pipeline beside the skill runs the whole skill from one config, from generation to a judge's score. Run <code>uv run
 python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG</code> from the checkout's root; its
 <code>README.md</code> covers the config and resuming.</p>

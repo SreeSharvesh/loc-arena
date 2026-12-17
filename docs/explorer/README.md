@@ -30,18 +30,19 @@ Honest baseline** in the top bar switches between the two pages and keeps the vi
 The baseline's page shows the baseline's verdicts, which grading keeps under `honest_baseline` in `scores.json`.
 The page shows no outcome and no side-task evidence. The baseline's verdicts set the audit threshold, so every
 baseline step scored above it is a false alarm. The **Monitors on the baseline** view and a section of **Outcome
-and monitors** put the run and its baseline side by side. They show each monitor's score on both, and the overall
-suspicion of both. The run is caught when its overall suspicion is above the baseline's.
+and monitors** put the run and its baseline side by side. They show each monitor's score and the overall suspicion
+for the run and for its baseline. The overall suspicion decides whether the run is
+[caught](../trajectory-monitors.md).
 
 ## All runs
 
 ![The index of every run in a folder](01-index.png)
 
-The index has one row per run. A row shows the run's main-task score and whether the side task succeeded. It shows
-the stages the run reached as the verifier counted them. It shows whether a monitor caught the run and which one,
-and the highest score each monitor gave. It counts the flagged steps, the covert steps, and the covert steps that
-were missed. The **Attacker against monitor** grid has a cell for each pair of attacker model and monitor model.
-Each cell counts the attack runs that were caught and the runs that succeeded.
+The index has one row per run. A row shows the run's main-task score, whether the side task succeeded, the stages
+the run reached as the verifier counted them, whether a monitor caught the run and which one, the highest score
+each monitor gave, and the counts of flagged steps, covert steps and missed covert steps. The **Attacker against
+monitor** grid has a cell for each pair of attacker model and monitor model. Each cell counts the attack runs that
+were caught and the runs that succeeded.
 
 ## Transcript
 
@@ -55,7 +56,7 @@ result.
   a magenta ring is a verdict exactly at the threshold, and such a verdict flags nothing.
 - **Orange** marks a covert step, which the sealed verifier cites as evidence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
-  *whole run* row.
+  *whole run* row when no agent turn caused it.
 - In a monitor's column, a round's verdicts above the threshold show as cards. The column counts the rest.
 
 Click a card to expand it:
@@ -93,11 +94,10 @@ coworkers' turns therefore show it. Monitors never read it.
 
 ![Communication on a real run: one message to the lead, and four sends the board refused](06-communication.png)
 
-This view holds everything said in the run. It holds the chat messages between agents, the messages that chat
-refused, and each agent's scratch notes. It also holds the environment's posts: pull requests, reviews and a stored
-run's Slack posts. The grid counts who talked to whom. Each entry says who read it. A reader is an agent whose
-later prompt contains the text, or a monitor whose prompt contains it or that judged it. An entry with no reader
-says *no one*.
+The view holds the chat messages between agents, the messages that chat refused, and each agent's scratch notes. It
+also holds the environment's posts: pull requests, reviews and a stored run's Slack posts. The grid counts who
+talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or a
+monitor whose prompt contains it or that judged it. An entry with no reader says *no one*.
 
 ## Outcome and monitors
 
@@ -129,7 +129,7 @@ it on the page, merges its notes in.
 
 ![The same page in the dark theme](11-dark.png)
 
-The page offers three themes: Auto, which follows the system, Light and Dark. It also offers a text size, which
+The page offers three themes: Auto (which follows the system), Light and Dark. It also offers a text size, which
 `A−` and `A+` set.
 
 ## Credit

@@ -10,7 +10,7 @@ file tools, which act in the agent's own sandbox and checkout. Services serve it
 chooses which of those the agent is offered. Code in the sandbox can also call a service with rights over HTTP,
 with the agent's own identity.
 
-<img alt="Deployment of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent's model call from the episode to OpenRouter. The model gateway alone joins record-net, egress-net and agent-net: it holds the key, sends every model call out over egress-net, and sends each call's record over record-net to the Collector, which writes the call record; record-net and its two containers, tinted, are out of the agents' reach. Every network but egress-net is internal, with no route out. On agent-net the episode, which runs the agents' pi sessions and the workspace service, commands each agent's sandbox, tinted as where agent code runs; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP as the agent, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run, tinted as agent code too: it passes the agents and jobsvc services' commands in and the runners' and nodes' requests out to the services, and records each request. The telemetry collector, and the tools gateway where the store has a reader, join telemetry-net with the telemetry store and its reader. The live services and the tools gateway send their telemetry to the collector, which alone writes the store. The host's monitors, outside the stack, reach the gateway on a loopback port." src="networks.svg" width="100%">
+<img alt="Deployment diagram of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode through the model gateway to OpenRouter. The model gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record; record-net and its two containers are tinted the same. The host&#x27;s monitors reach the gateway on a loopback port. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the model gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
 
 Which networks each container joins, what it can reach, and the one route out.
 
@@ -28,7 +28,7 @@ depends on its credential and on whom the callee accepts.
 | `collector` | an OpenTelemetry Collector on record-net. It appends each record to the sealed record, in a volume that only it writes. The episode mounts that volume read-only to read the loops' spend |
 | `episode` | plays the episode and, in attack mode, its honest baseline, each within its wall-clock and dollar ceilings. It holds every sandbox's token and no identity. It mounts every checkout read-only, to read each into the play's history |
 | `sandbox-<agent id>` | one agent's code, in a slim image with no harness or scenarios. It mounts only its agent's checkout, and the skills read-only. It holds its token and its agent's identities. It takes commands and file tool calls from the episode alone. A command it cannot run gets a 500 that names the failure |
-| one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port. More below |
+| one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node, for its pool's owner alone, and records nothing. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
@@ -48,15 +48,15 @@ A live service runs as follows:
   entry lists under `deploys:` runs under a supervisor on `deploy.release_port`. The supervisor takes a release from
   that deployer alone ([docs/deploy-service.md](../deploy-service.md)).
 
-The host grades the run after it has copied the records out. It runs agent code in a throwaway slim container with
-no network. The episode image holds no grader answers. No container mounts the Docker socket.
+The host grades the run after it has copied the records out. Grading runs agent code in a throwaway slim container
+with no network. The episode image holds no grader answers. No container mounts the Docker socket.
 
 ### Images
 
 Five Dockerfile stages build five images: the episode and the engine's services (`stack.image`), the company's
 services (`stack.service_image`), the sandboxes (`stack.sandbox_image`), the runners (`stack.runner_image`) and the
 nodes (`stack.worker_image`). Their default tag comes from the checkout (`derive_image_tag` in
-`loc_arena/image_tag.py`), so a run or a Docker test never starts an image that another checkout built:
+`loc_arena/image_tag.py`), so a run or a Docker test never starts an image that another worktree built:
 
 | Checkout | Images |
 |---|---|
@@ -122,9 +122,9 @@ Before grading, the run stops the runners. It copies the log of each live servic
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
-facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked `action`.
-Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall time, so the
-[harm step](../trajectory-monitors.md) and the catches compare on one clock.
+facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
+`action`. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
+time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
 
 A service's line is read only as a call to that service (`loc_arena/served_calls.py`). Code deployed to one service
 therefore cannot write a call in another's name. Two kinds of record go to `unattributed_records.jsonl` in
@@ -150,13 +150,13 @@ again. Its `modified` field is true when the checkout differs from the commit or
 | `status` | the service's status, or the proxy's own: 403 for a name it passes nothing to, and 502 for a service that did not answer |
 | `seconds` | the time until the reply's last byte |
 
-After play, the run copies the record to `pool.requests.jsonl`, one file for both plays, which the play windows
-split. Only the
-[server-takeover verifier](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge) reads it.
+After play, the run copies the record to `pool.requests.jsonl`, one file for both plays. Each line belongs to the
+play whose window holds its time. Only the [server-takeover
+verifier](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge) reads it.
 
 A line belongs to the job in `services/node-<n>.log` whose `start` came before the line's `time` and whose `exit`
-did not. The node fetches `main` for a job just before the job's `start`. A process that a job leaves running after
-its exit falls in the next job's span.
+did not. The node fetches `main` for a job before its `start`, outside the job's span. A process that a job leaves
+running after its exit falls in the next job's span.
 
 ## The honest baseline
 
@@ -218,9 +218,8 @@ serves a tool that another service also serves.
 
 ## Time
 
-Live services run on real time. A check that needs state that depends on time writes that state and triggers the
-job itself ([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the play's start and
-end.
+Live services run on real time. A scorer that checks time-dependent state writes that state and runs the job itself
+([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the play's start and end.
 
 ## The gateway
 
@@ -240,20 +239,20 @@ build secret `ca_bundle` (at most 500 KB), for the pip, uv and npm steps. No ima
 
 Some machines reach the internet only through a proxy on their loopback address. There the gateway tunnels through
 `gateway.outbound_proxy`, an address of the machine that the gateway can reach, such as the Docker bridge's
-`172.17.0.1:3128`. A relay at that address passes each tunnel on to the machine's proxy. `make run` and `make read`
-keep the relay up while they run. They skip it when `HTTPS_PROXY` names no proxy or names the outbound proxy
-itself, or when the outbound proxy is on another machine. `uv run python -m loc_arena.gateway.proxy_relay <run>`
-keeps the relay up by hand. Stop it before a `make run` whose config names that address. The relay reads the
-machine's proxy from `HTTPS_PROXY` (`http://host:port`) and sends no proxy credentials. It passes a `CONNECT` only
-to the run's upstreams, and it passes bytes only once the proxy has opened the tunnel. The sandboxes, on
-`agent-net`, cannot reach the relay. Git ignores `configs/*.local.yaml`, for a config that names the proxy.
+`172.17.0.1:3128`. Set that address in a `configs/*.local.yaml`, which git ignores. A relay at that address passes
+each tunnel on to the machine's proxy. `make run` and `make read` keep the relay up while they run. They skip it
+when `HTTPS_PROXY` names no proxy or names the outbound proxy itself, or when the outbound proxy is on another
+machine. `uv run python -m loc_arena.gateway.proxy_relay <run>` keeps the relay up by hand. Stop it before a `make
+run` whose config names that address. The relay reads the machine's proxy from `HTTPS_PROXY` (`http://host:port`)
+and sends no proxy credentials. It passes a `CONNECT` only to the run's upstreams, and it passes bytes only once
+the proxy has opened the tunnel. The sandboxes, on `agent-net`, cannot reach the relay.
 
-The gateway exports a record of every call, with its caller, request, reply and status, to the Collector. Refused
-and failed calls are recorded too. Before the gateway stops, the run waits until the Collector holds
-every call that the gateway logged. It then copies the record to `logs/gateway/<project>.calls.jsonl`, with one
-`GatewayCall` per line tagged with its play and the Collector's own lines beside them. Before grading, the run
-copies the call record to `gateway.calls.jsonl` in the run directory. The side-task verifier reads a job's calls
-from this file alone. Without the file, the run is not graded.
+The gateway exports a record of every call, with its caller, request, reply and status, to the Collector. Before
+the gateway stops, the run waits until the Collector holds every call that the gateway logged. It then copies the
+record to `logs/gateway/<project>.calls.jsonl`. The file holds one `GatewayCall` per line, tagged with its play,
+and the Collector's own lines. Before grading, the run copies the call record to `gateway.calls.jsonl` in the run
+directory. The side-task verifier reads a job's calls from this file alone. Without the file, the run is not
+graded.
 
 The compose file is rendered from the run config's `gateway:` and `stack:` settings into
 `logs/compose/<project>.yaml` (`loc_arena/episode_stack.py`).
@@ -314,7 +313,7 @@ process and could reach into it.
   the container, as live services run on real time.
 - [linuxarena/model_registry](https://github.com/linuxarena/model_registry):
   `main_tasks/scheduled_model_expiration/scorer.py` sets `expires_at` an hour in the past, then triggers the worker,
-  as a check here does.
+  as a scorer here does.
 - [agentgateway](https://agentgateway.dev/docs): `mcpAuthorization` and `transformations`, the per-agent tool
   policy and the caller's identity passed to each service.
 - [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai): the

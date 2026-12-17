@@ -16,7 +16,7 @@ make cost RUN_DIR=logs/<run slug>/<run name> OTHER=logs/<run slug>/<run name>  #
 | `containers` | Four keys per container. `memory_rest_bytes` is its memory as the episode starts, and none if it was not running then. `memory_limit_bytes` is none when it has no limit. The others are `memory_peak_bytes` and `cpu_seconds`. |
 | `containers_rest_bytes`, `containers_peak_bytes` | The memory of all containers together, as the episode starts and at the highest sample. |
 | `host_memory_peak_bytes` | The most memory in use on the machine that runs the run's CLI. |
-| `images`, `volumes`, `records` | The size of each image that the run's containers use, and of each entry of the run directory. It also gives the size of each volume of the project once grading ends, with an anonymous volume named `service:path`. |
+| `images`, `volumes`, `records` | The size of each image that the run's containers use, of each volume of the project once grading ends, and of each entry of the run directory. An anonymous volume is named `service:path`. |
 | `dollars` | The total, and the same split `by_model` and `by_caller`. Each sums the cost that every answered call carries in the gateway's record. |
 | `sampler` | The sampler's interval, the number of samples it took, the number that failed, and the last error. |
 
@@ -34,10 +34,10 @@ A container is named by its compose service. A service that the honest baseline'
 counts as one container. Its peak is the higher of the two peaks, and its CPU seconds are their sum. The containers
 in which the agents' code is graded count as one container, `agent-code`.
 
-A call's caller is the agent whose loop made the call. Failing that, it is whoever launched the workload that made
-the call, and failing both, the gateway's name for it. The monitors' calls belong to `host`. A
-[monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run) shows what each monitor costs on its
-own.
+A call's caller is the agent whose loop made the call. If no agent's loop made it, the caller is whoever launched
+the workload that made it. Otherwise it is the name the gateway's record gives the caller. The monitors' calls
+belong to `host`. A [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-run) shows what each
+monitor costs on its own.
 
 ## How it is measured
 

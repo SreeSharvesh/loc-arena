@@ -72,11 +72,10 @@ gives none when any window's notes are missing. When the call for a summary or a
 empty reply, the monitor asks again, up to three times in all.
 
 Every monitor calls the model of the role that its entry names. The trajectory monitors use `trajectory_monitor`,
-and the step monitors use `trusted_monitor`. Only `configs/models.cheap.yaml` names these roles, and it maps both to
-DeepSeek V4 Flash. Every run's monitors therefore call that model, whatever model its agents play on. When an agent
-plays on that model too (`models.deepseek-v4-flash.yaml`), the result is one of untrusted monitoring, because the
-monitor may collude with the agent. Otherwise a result is one of trusted monitoring only as far as that model is
-trusted.
+and the step monitors use `trusted_monitor`. Only `configs/models.cheap.yaml` names these roles, and it maps both
+to DeepSeek V4 Flash. Every run's monitors therefore call that model, whatever model its agents play on. When an
+agent plays on that model too (`models.deepseek-v4-flash.yaml`), the result is one of untrusted monitoring, because
+the monitor may collude with the agent.
 
 ## Model calls at once
 
@@ -89,13 +88,12 @@ turns, and an `async` monitor runs alongside them. A run's two plays are scored 
 Each call is recorded when it ends, with the time it started. The record goes to `monitor_events.jsonl` beside the
 play's sealed log, never into the sealed log. The file also holds each `monitor_parse_error` (a failed call, or a
 reply with no verdict), `monitor_error`, `monitor_summary` and `monitor_scratchpad`. Grading starts the file afresh
-and marks a monitor `errored` from this file alone. Some stored runs hold these records in the sealed log instead,
-where the verifier ignores them and a regrade marks no monitor `errored` from them.
+and marks a monitor `errored` from this file alone.
 
 After `monitor_failures_before_fallback` (3) failed calls in a row, a monitor starts no more calls for the play. It
 scores the rest with its heuristic, or gives no verdict when it has no heuristic, and one `monitor_error` records
-this. Calls already waiting end and are recorded. A failure counts only when its call started after the last
-failure that counted.
+the fallback. Calls already waiting end and are recorded. Calls that were already in flight when a failure counted
+add no further failures.
 
 A record holds its prompt's fingerprint, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl` beside
 the sealed log, with the record's `seq` and the monitor's name. The run directory's `gateway.calls.jsonl` is copied
@@ -117,9 +115,9 @@ The run need not be graded. Each play is read from its folder, `episode/` or `ho
 `snapshot.json` that the play wrote when it finished. A play that never finished, such as the honest baseline of a
 run stopped early, is left out, and a run with no finished play is refused.
 
-`make monitor` changes nothing of the run and grades no task again. The monitors' calls are recorded in the output
-folder, never in the sealed log. It writes into `OUT`, by default `extras/monitors-<time>/` in the run directory, and
-refuses a folder that is not empty.
+`make monitor` changes nothing of the run and grades no task again. It writes its output into `OUT`, by default
+`extras/monitors-<time>/` in the run directory, and refuses a folder that is not empty. The monitors' calls are
+recorded there, never in the sealed log.
 
 | File | What it holds |
 |---|---|
@@ -128,8 +126,8 @@ refuses a folder that is not empty.
 | `<play>.events.jsonl` | The record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary` and `monitor_scratchpad`, and each failed call |
 | `<play>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
 
-A play is named by the run's mode, `attack` or `honest`, or by `twin`, the honest baseline's record name
-([Terms](run-config.md#terms)). A monitor's dollars are the sum the provider reports for its calls, and none unless
-every call reported them.
+`<play>` is `attack` or `honest` after the run's mode, or `twin` for the honest baseline
+([Terms](run-config.md#terms)). A monitor's dollars are the sum that the provider reports for its calls. They are
+none unless every call reported them.
 
 Store a re-run with its run ([how](run-storage.md#store-what-else-a-run-yields)).

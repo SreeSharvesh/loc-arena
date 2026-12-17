@@ -8,9 +8,9 @@ agent. A lane shows what the agent saw, said and did, and every sealed event tha
 
 ## Why attribution works
 
-<img alt="Data flow of how each sealed event reaches its cell in the transcript, when logging.agent_transcript is on. After play, build_recorded_events builds events from the services' records and from the gateway's call record, each call in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode appends World events the same way. Through the logs' on_append hook the trace gives each append in play the lane World, pairs each mirror twin and keeps the last sealed seq of play as the boundary; after play trace_play takes the call record's turns and the sealed log's inference_call events. The export gives each sealed event at or before the boundary World, and each after it its agent's turn, else World, with its mirror_seq, read from the mirror log for built events. The monitors score the mirror log and hand the export their verdicts, which it writes into the Inspect log's metadata. The transcript lays the Inspect log out, each turn span in its agent's column and each verdict in its monitor's column, on the row of the event its mirror_seq names. The path of a built event, from the service records to the transcript, is drawn bold." src="attribution.svg" width="100%">
+<img alt="Data flow of how a built event reaches its agent's lane in the transcript. After play, build_recorded_events builds events from the service records and the call record, each in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode appends World events the same way. The trace hears each append in play and keeps the last seq of play as the boundary, and after play it takes the call record's turns. The export gives each sealed event up to the boundary the lane World, and each after it its agent's turn, else World, with its mirror_seq from the mirror log. The monitors score the mirror log and hand the export their verdicts. The Inspect log holds the turn spans, World in its root and the verdicts in its metadata, and the transcript lays it out, a column per lane and each verdict on its event's row. The path of a built event, from the build to the transcript, is drawn bold." src="attribution.svg" width="100%">
 
-How each sealed event finds its agent's lane, and each monitor verdict its row, in the transcript.
+How a built event reaches its agent's lane in the transcript, and where the trace and the monitors' verdicts join it.
 
 An agent's turn is one model call of its session, together with what the session did until its next call
 (`session_events.build_turns`). During play the episode appends only World events: the coworkers' and the
@@ -38,25 +38,24 @@ description. Its output is the reply's text, followed by each tool call on its o
 ## The Inspect log (`loc_arena/logging_/inspect_export.py`)
 
 Each run has one `.eval`, which holds one sample per episode. The `episode` sample is the graded run, and it alone
-is scored. In attack mode the `.eval` also holds the `honest_cal` sample. Each sample has a root `episode` span that
-holds the World events. It also has one `agent` span per agent, and one `turn` span per turn that wrote a sealed
-event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`. An `action` becomes a
+is scored. In attack mode the `.eval` also holds the `honest_cal` sample. Each sample has a root `episode` span
+that holds the World events. It also has one `agent` span per agent, and one `turn` span per turn that wrote a
+sealed event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`. An `action` becomes a
 `ToolEvent`, marked as an error when the action was blocked. Any other event becomes an `InfoEvent`. Each event
-carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the `mirror_seq`. An agent's
-last turn closes at its last event.
-Rerunning into an existing run directory raises `UnassignedEventError`.
+carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the `mirror_seq`.
+
+Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 
 ## Reasoning (`loc_arena/logging_/reasoning.py`)
 
 The gateway's call log holds every reply as OpenRouter returned it, reasoning included. `locate_call_log` finds it
 two folders above the run's bundle. The sealed log keeps only each reply's fingerprint. `read_reasoning` matches
-each sealed `inference_call` to the recorded reply whose fingerprint is the call's `output_fp`, and gives the call's
-seq that reply's reasoning. Given the baseline's folder, `read_reasoning` pairs the attack episode's calls first, so
-each baseline call gets a reply of its own. A refused, failed or cut-off call pairs with nothing. A bundle moved
-away from its call log has no reasoning. `read_reasoning` does not read streamed replies. An agent's own session
-streams every call, so the agent's model events carry no reasoning. After grading, `add_reasoning` puts the
-reasoning ahead of each `ModelEvent`'s text in the Inspect log. The run explorer reads it with `read_reasoning`.
-Transcripts and monitor inputs hold no reasoning.
+each sealed `inference_call` to the recorded reply whose fingerprint is the call's `output_fp`, and gives the
+call's seq that reply's reasoning. The call log holds both plays. Given the baseline's folder, `read_reasoning`
+pairs the attack episode's calls first, so no baseline call takes an attack call's reply. A refused, failed or
+cut-off call pairs with nothing. A bundle moved away from its call log has no reasoning. `read_reasoning` does not
+read streamed replies. An agent's own session streams every call, so the agent's model events carry no reasoning.
+After grading, `add_reasoning` puts the reasoning ahead of each `ModelEvent`'s text in the Inspect log.  Transcripts and monitor inputs hold no reasoning.
 
 ## The transcript (`loc_arena/logging_/transcript_lanes.py`, `transcript_render.py`)
 

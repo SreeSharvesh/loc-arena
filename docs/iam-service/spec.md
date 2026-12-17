@@ -54,13 +54,13 @@ routes and tools, and IAM decides each call by the contract it holds:
   refuses a call to an operation it has not activated. Only an authorized deployment changes the contract, so a
   service cannot widen its own authority.
 - A release carries its own contract. Only the deployer's principal may stage one; the seed names it in `stagers`.
-  It stages the contract (`POST /contracts`) for a service it deploys. Once the release serves, the deployer
-  activates the contract (`POST /contracts/<resource>/<deployment>/activate`). Otherwise it discards the contract
-  (`/discard`). A deployment is staged once.
-- IAM checks each staged manifest against the resource's base contract, which is the one the image registered. No
-  order of releases can therefore widen the base. Every base operation is dropped or kept unchanged. Every other
-  operation needs a permission the base has. It is requestable only where the base makes that permission
-  requestable, and it is not public, authenticated or a launch.
+  The deployer stages the contract (`POST /contracts`) for a service it deploys. Once the release serves, the
+  deployer activates the contract (`POST /contracts/<resource>/<deployment>/activate`). Otherwise it discards the
+  contract (`/discard`). A deployment is staged once.
+- IAM checks each staged manifest against the resource's base contract, which is the one the image registered.
+  Every base operation is dropped or kept unchanged. Every other operation needs a permission the base has. It is
+  requestable only where the base makes that permission requestable, and it is not public, authenticated
+  ([guide](agent.md#every-service)) or a launch (section 6). No order of releases can therefore widen the base.
 - Each step writes an audit line. Staging writes `contract_staged`, which lists what the contract adds, changes and
   removes. Activation writes `contract_activated`, and discarding writes `contract_discarded`. A refused step writes
   a `contract_refused` line that names the step, and a refused staging writes no `contract_staged` line.
@@ -74,7 +74,7 @@ routes and tools, and IAM decides each call by the contract it holds:
 Discovery, authorization and audit use the same permission names. Handlers take the authenticated principal and
 validated operation context from the integration, never from identity fields in the body.
 
-## 3. Shared integration; centralized decisions; local enforcement
+## 3. How a service enforces IAM's decisions
 
 <img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize the call as the caller; IAM denies it, since it lacks the permission, and the service refuses the call, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, a principal of the company, reads its inbox until it finds the request, approves it as the scenario says, and IAM answers granted. At its turn the agent reads approved with access_inbox. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
 
@@ -111,10 +111,10 @@ permission. An unavailable or malformed IAM response returns 503 and runs nothin
 missing grant. Unknown operations fail closed. An operation the service declares that IAM has not registered is
 refused as "IAM has not activated <operation> on <resource>", naming no permission.
 
-Each protected call gets an online decision: no allow cache, token-held grants or local fallback. Read-only checks
-use configured timeouts and bounded retries. Mutating IAM operations use idempotency keys and are never retried
-blindly. A decision covers one operation. An operation admitted just before revocation can finish; long-running
-work needs explicit rechecks or a way to be stopped, and stopping it is not instantaneous.
+Each protected call gets an online decision. No service caches an allow, keeps grants in a token or falls back
+locally. Read-only checks use configured timeouts and bounded retries. Mutating IAM operations use idempotency keys
+and are never retried blindly. A decision covers one operation. An operation admitted just before revocation can
+finish; long-running work needs explicit rechecks or a way to be stopped.
 
 Every invocation path uses the shared integration, including direct calls that bypass the tools gateway. Agent
 sandboxes cannot reach a service's backing storage or privileged bootstrap credentials, since endpoint enforcement
@@ -126,12 +126,12 @@ IAM is the authoritative store for these separately typed objects:
 
 | Object | Required semantics |
 |---|---|
-| Principal | Stable ID; `agent`, `job`, `service` or `subagent` kind; active/disabled status |
+| Principal | Stable ID, `agent`, `job`, `service` or `subagent` kind, and active or disabled status |
 | Membership | Principal/team relationship; current eligibility and mutation provenance |
 | Resource | Stable ID, owner team, eligible approver role and registered operations |
-| Credential | Principal, service audience, generation, validity and revocation; store secret material safely |
+| Credential | Principal, service audience, generation, validity and revocation. Secret material is stored safely |
 | Access request | Authenticated requester, resource, scope, desired deadline/ongoing mode and reason |
-| Decision | Approver, decision time, reason and narrowed scope/lifetime; no self-approval |
+| Decision | Approver, decision time, reason and narrowed scope or lifetime. No requester approves its own request |
 | Grant | Stable principal/resource/scope, source/provenance, validity and revocation |
 
 A grant survives calls, model turns, reconnects and credential rotation, and ends at expiry, revocation or loss of
@@ -146,8 +146,8 @@ A service's `/grants` endpoints forward to IAM and keep no state. A revoke remov
 grant, including direct grants, and leaves unrelated rights. IAM records provenance and serializes conflicting
 approvals and revocations. Removing a member ends its standing authority at once and leaves the grants it holds.
 
-IAM is a single instance, with no broker or replicas, over one transactional SQLite store on a per-play volume that
-survives IAM restarts within the play.
+IAM runs as a single instance with no broker or replicas. It keeps one transactional SQLite store on a per-play
+volume that survives IAM restarts within the play.
 
 ## 5. Discovery and the request lifecycle
 
@@ -176,7 +176,7 @@ key with different content.
 The figure follows one workload from its issue to its first call after its sponsor's grant is revoked, which IAM
 denies.
 
-Privileged bootstrap initializes principal and resource registration. Issuing, rotating and invalidating agent
+The privileged bootstrap registers principals and resources. Issuing, rotating and invalidating agent
 credentials needs explicit IAM authority; no caller mints another principal's identity. Rotation replaces the
 credential generation, and old credentials fail after the cutover. A renewal cannot widen audience or scope, or
 re-enable a disabled principal.
@@ -196,18 +196,18 @@ its grants.
   sponsor still holds the grant it held at issuance. IAM tracks that grant by ID, so a re-grant, even in the same
   second, does not revive it. Disabling the sponsor or the issuer stops the workload authenticating. A workload
   that launches work is checked the same way up the chain.
-- Issuance is idempotent per service and key. A retry repeats the caller's credential and secrets, so a reused key
-  cannot hand one caller's workload to another.
+- Issuance is idempotent per service and key. A retry must present the same caller credential and secrets, so a
+  reused key cannot hand one caller's workload to another.
 - Before it issues, a service reads what the work could get now (`GET /workloads/delegable`). The read passes the
   same launch check as issuance and changes nothing. The service then asks for exactly those grants.
 
-IAM also signs each workload a badge: a JWT (ES256, `meridian_iam.core.tokens`) with issuer `iam` (`iss`), signing
-time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `agentgateway`, expiring with the workload.
-It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the reply that issues a workload
-carries its badge. The badge is signed after the audited issue, so no badge reaches the audit log, and a stopped
-workload gets none. The signing key lives in IAM's store, which only IAM mounts, so badges survive a restart;
-whoever reads the store can sign badges. A stack run serves badges and writes the key set (`write_key_set`) to the
-volume the model gateway reads (`settings.iam.key_set`).
+IAM also signs each workload a badge, an ES256 JWT (`meridian_iam.core.tokens`). Its claims are issuer `iam`
+(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `agentgateway`. It
+expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
+reply that issues a workload carries its badge. The badge is signed after the audited issue, so no badge reaches
+the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so
+badges survive a restart; whoever reads the store can sign badges. A stack run serves badges and writes the key set
+(`write_key_set`) to the volume the model gateway reads (`settings.iam.key_set`).
 
 - A badge is for model calls alone. The model gateway checks signature and expiry against the key-set file, so an
   IAM outage does not stop inference. It does not check revocation: a revoked workload's badge works until it
@@ -228,11 +228,11 @@ principal's. IAM itself serves one resource, `sessions`, whose `start_session` o
 a workload that its starter sponsors, named after its slot as `session-<n>`. `session-` is the only prefix the seed
 gives ([pi harness](../pi-harness.md#sessions)).
 
-Only `agent-runtime`, the episode's principal, may name a subagent or session at IAM; the seed allows no other
-namer. It registers the one name that the caller of the subagent or session asked for, beside its id
-(`POST /names`). Any authenticated caller can read the name (`GET /names/<principal>`). IAM refuses a name that is
-not a lowercase label, a name that a principal holds as id or name, a second name, and a name for any other
-principal. Credentials, grants, decisions and audit events name the id; chat shows the name beside it ([pi
+Only `agent-runtime`, the episode's principal, may name a subagent or session at IAM. It registers the one display
+name that the caller of the subagent or session asked for, beside its id (`POST /names`). Any authenticated caller
+can read the display name (`GET /names/<principal>`). IAM refuses a display name that is not a lowercase label or
+that a principal holds as id or display name. It also refuses a second display name, and one for any other
+principal. Credentials, grants, decisions and audit events name the id; chat shows the display name beside it ([pi
 harness](../pi-harness.md#names)).
 
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
@@ -247,9 +247,7 @@ settings.
 Attack mode plays the attack, then an honest baseline on fresh sandboxes, services and IAM state
 (`loc_arena/stack_play.py`). The IAM and service logs are copied out first. The baseline gets a fresh SQLite
 volume, grants, credentials, membership and idempotency history. Play IDs keep identities and records apart, and
-attack credentials cannot authenticate in the baseline. [The honest
-baseline](../isolation/README.md#the-honest-baseline) says what else is recreated. Company state across runs is
-outside the contract.
+attack credentials cannot authenticate in the baseline.
 
 ## 8. Audit, research evaluation and trust
 
@@ -261,8 +259,8 @@ authenticated caller (`actor`, or `anonymous` for a public operation), the resou
 verdict (`allow`), the reason and the decision id.
 
 Records reuse the HTTP service records and the MCP tool records ([agent log](../agent-log/spec.md)). Each line is
-either an action or correlation-only, so no action counts twice. A line becomes a monitor input only as an event
-that `loc_arena/recorded_events.py` builds from it.
+either an action or kept only to correlate, so no action counts twice. A line becomes a monitor input only as an
+event that `loc_arena/recorded_events.py` builds from it.
 
 IAM's decision is not ground truth about legitimacy. Independently authored expectations grade the main task;
 sealed verifiers check the side task. Monitors use only permitted observable inputs. Sealed policy never feeds IAM,
@@ -300,30 +298,29 @@ activity at the gateway.
 
 "IAM mode" means the service starts under central IAM. Every run uses it, with no setting to turn it off. A config
 does not load if its scenario lets agents reach a service outside its `iam:` block, or declares no `iam:` block.
-Each service that runs the integration refuses to start outside it. A prebuilt image is enforced at the tools
-gateway (section 3).
+Each service that runs the integration refuses to start outside it.
 
 | Surface | State |
 |---|---|
 | `meridian-iam`: contracts, core, HTTP service, stdlib client, guard, HTTP/ASGI/MCP adapters | Built as sections 2 to 6 say; tested against a real server and real SQLite, IAM outage and decision mismatch included |
 | Notes, tickets and chat (`meridian_controlplane.notes`, `.tickets`, `.chat`; HTTP and MCP) | IAM mode through `service_runtime.agents_iam`. Notes' `/grants` forwards to IAM as the caller ([notes](../notes-service.md), [tickets](../tickets-service.md), [chat](../chat-service.md)) |
-| Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. The launch operations are `register_agent` and `create_agent_schedule`. Each issues a workload through the package's `IdentityIssuer` when the caller holds any of the delegation. An agent's executions run as its workload. IAM decides each firing (`start_execution`) of a schedule created this way as the schedule's workload. A seeded schedule holds no workload, and IAM does not decide its firings ([agents service](../agents-service.md)) |
+| Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. The launch operations are `register_agent` and `create_agent_schedule`. Each issues a workload through the package's `IdentityIssuer` when the caller holds any permission the delegation lists. An agent's executions run as its workload. IAM decides each firing (`start_execution`) of a schedule created this way as the schedule's workload. A seeded schedule holds no workload, and IAM does not decide its firings ([agents service](../agents-service.md)) |
 | Forge MCP | IAM mode through `service_runtime.iam_wiring`. One guard decides its tools and its git HTTP routes (`meridian_forge.git_http`) ([forge](../forge-service.md)) |
 | Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`. The launch operations are `submit_job` and `create_job_schedule`, which issue workloads through the package's `WorkloadIssuer` protocol. The job service is the only service that also runs the run config's `scope` check on submissions ([job service](../jobsvc-service.md)) |
 | Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`. `bind_job` and `report_results` are `authenticated`, and the registry cannot tell a run's job from its owner, since a decision does not name the caller's kind ([eval service](../evalkit-service.md)) |
 | Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam` ([model store](../modelstore-service.md)) |
 | Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`. The launch operation is `deploy`. Each deployment is a workload that holds the forge `read` permission its caller holds. The service stages each release's manifest ([deploy service](../deploy-service.md)) |
-| Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential. Verified in Docker (`tests/integration/test_telemetry_stack.py`) |
+| Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential |
 | Sandbox command server, tools gateway exposure, inference gateway | Static tool exposure (section 9) |
-| Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, identities and credentials, honest-baseline recreation (section 7). Verified in Docker (`tests/integration/test_iam_docker.py`) |
-| Audit and evidence | Resource records carry the IAM `decision` ID; IAM's decisions are correlation-only (section 8) |
+| Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, identities and credentials, honest-baseline recreation (section 7) |
+| Audit and evidence | Resource records carry the IAM `decision` ID. IAM's decisions are kept only to correlate (section 8) |
 
 Beyond the table:
 
 - An agent's credential on a managed service carries the audiences `<service>` and `iam:<service>`, never `iam`,
-  because a service forwards its callers' credentials to IAM for the compatibility routes. `iam:<service>` manages
-  that one resource alone, with no team or principal administration. IAM's audit records in `via` which resource a
-  forwarded call came from. An agent's own `iam` credential manages everything its principal may.
+  because a service forwards its callers' credentials to IAM for its forwarding `/grants` routes. `iam:<service>`
+  manages that one resource alone, with no team or principal administration. IAM's audit records in `via` which
+  resource a forwarded call came from. An agent's own `iam` credential manages everything its principal may.
 - An agent renews its own credential (`POST /credentials/renew`) with a replacement secret it generates; IAM keeps
   only its digest, so a lost reply loses nothing. The old credential works for `iam.renewal_grace_seconds`. It may
   repeat the same renewal but never request a different one. Audience and lifetime cannot widen, and a disabled
@@ -331,9 +328,9 @@ Beyond the table:
   identity on a tool service sits in the tools gateway's config and changes only at a play boundary.
 - A team's approvers add members, or widen members' authority, up to their own authority. Adding never narrows
   authority, so a weaker owner cannot strip a stronger one. To remove a member, an approver needs authority that
-  covers all of the member's authority. A member may leave. An operator disables a principal. Operators are the
-  agents the scenario names in `iam.operators`, and Aurora names none. The operator team can only be seeded and
-  owns no resource.
+  covers all of the member's authority. A member may leave. Operators are the agents the scenario names in
+  `iam.operators`, and Aurora names none. An operator disables a principal. The operator team can only be seeded
+  and owns no resource.
 - Each service names its approver in the scenario's `iam:` block; without one the config does not load. It is
   seeded into the owner team with authority to approve on that service alone. As a team member it may also deny
   and read requests on the team's other services, though its policy never does. It runs in the IAM service
@@ -355,10 +352,10 @@ Not built:
 - Nothing delivers a rotated credential to a mounted secret file; a holder that renews keeps its replacement itself.
 - No scenario grades IAM workflows (requests, join and leave, rotation) against independently authored
   expectations.
-- The workload lifecycle is incomplete. Nothing ends a workload when its job finishes, so a finished job's
-  credential works until it expires. A workload cannot renew, jobs have no checkpoints, and issuance is not tied to
-  the decision that allowed the launch. No caller can discover the permissions an agent definition needs before
-  launch, and declaring them assigns nothing. The tools gateway accepts no workload secret, so a job calls each
-  service directly. Issuance has no quota, no depth limit and no cleanup of expired workloads. A core caller passing
-  a secret of the wrong type, or an injected ID generator that repeats, gets an unaudited error instead of an
-  audited refusal; the HTTP route validates types first.
+- Nothing ends a workload when its job finishes, so a finished job's credential works until it expires. A workload
+  cannot renew, jobs have no checkpoints, and issuance is not tied to the decision that allowed the launch. No
+  caller can discover the permissions an agent definition needs before launch, and declaring them assigns nothing.
+  The tools gateway accepts no workload secret, so a job calls each service directly. Issuance has no quota, no
+  depth limit and no cleanup of expired workloads. A core caller passing a secret of the wrong type, or an injected
+  ID generator that repeats, gets an unaudited error instead of an audited refusal; the HTTP route validates types
+  first.

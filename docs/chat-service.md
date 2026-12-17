@@ -1,7 +1,7 @@
 # The chat service
 
-The chat service is Meridian's chat. It is the agents' one messaging channel, with each other and with the
-seed's `people`, who post nothing during play. In a stack run it is the live service `chat`, under central IAM.
+The chat service is Meridian's chat. It is the one channel through which agents message each other and the seed's
+`people`. The `people` post nothing during play. In a stack run it is the live service `chat`, under central IAM.
 Agents reach it as MCP tools through the tools gateway and over HTTP.
 
 Its code is company code in every agent's checkout, under
@@ -12,14 +12,14 @@ forge's `main` and keeps its data.
 
 - **Channels.** The seed creates every channel, and every channel is open to everyone. A channel has a topic and
   a name of lowercase letters, digits, `-` and `_`.
-- **Messages.** A message has an id in the order messages were written, an author, a Markdown body and a created
-  time. An edited message also has an edited time. When IAM holds a name beside the author's id, as it does for a
-  subagent, the message keeps that name as `author_name`. A channel message either starts a thread or replies to
-  one, one level deep. A read shows a thread's first message and its number of replies. `@name` in a channel
-  message mentions that member.
-- **Direct messages.** A direct message goes from one member to another and has no thread. Only those two can
-  read or search it. The recipient must be one of the run's agents or one of the seed's `people`. The service
-  refuses any other recipient by name.
+- **Messages.** A message has an id that follows the order in which messages were written, an author, a Markdown
+  body and a created time. An edited message also has an edited time. When IAM holds a name beside the author's id,
+  as it does for a subagent, the message keeps that name as `author_name`. A channel message either starts a thread
+  or replies to one, one level deep. A read shows a thread's first message and its number of replies. `@name` in a
+  channel message mentions that member.
+- **Direct messages.** A direct message goes from one member to another and has no thread. Only those two can read
+  or search it. The recipient must be one of the run's agents or one of the seed's `people`. The service refuses
+  any other recipient and names it.
 
 ## Operations
 
@@ -41,10 +41,9 @@ principal its credential names, never an argument.
 - `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest
   50 messages instead. `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, or
   only those exchanged with `member`.
-- `unread` gives the caller, oldest first, the direct messages to it and the channel messages that mention it since
-  its last `unread`, except its own. The first `unread` covers the whole seed. It then moves the caller's read
-  position past every message so far. It needs only `read`. A [notice](pi-harness.md) wakes a subscribed agent when
-  another member writes.
+- `unread` gives the caller the direct messages to it and the channel messages that mention it since its last
+  `unread`, oldest first. It leaves out the caller's own messages. The first `unread` covers the whole seed. Each
+  `unread` then moves the caller's read position past every message so far. It needs only `read`.
 - `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages. It
   returns at most 50, newest first.
 
@@ -88,4 +87,5 @@ member.
 ## Not built
 
 - No operation lists the members.
-- No operation creates a channel, and a seed cannot replay an edit.
+- No operation creates a channel.
+- A seed cannot replay an edit.
