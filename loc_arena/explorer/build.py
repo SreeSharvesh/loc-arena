@@ -75,6 +75,7 @@ from loc_arena.run_directory import (
     RUN_PAGE,
     SCORES_FILE,
     SEALED_LOG,
+    find_graded_runs,
     find_transcript_log,
 )
 
@@ -425,11 +426,10 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
     (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
     rows: list[RunRow] = []
-    for scores_path in sorted(root.rglob(SCORES_FILE)):
-        bundle = scores_path.parent
+    for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = load_scores(scores_path)
+        scores = load_scores(bundle / SCORES_FILE)
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue

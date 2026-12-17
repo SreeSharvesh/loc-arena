@@ -40,6 +40,7 @@ from loc_arena.run_directory import (
     SPANS_FILE,
     TRANSCRIPT_HTML,
     TRANSCRIPT_TEXT,
+    find_graded_runs,
     list_plays,
     read_snapshot_file,
 )
@@ -500,17 +501,14 @@ def export_runs(path: Path, config: RunConfig) -> tuple[list[Path], dict[Path, s
     path = path.resolve()  # a run is named after its directory, the current one too
     if not path.is_dir():
         raise ValueError(f"{path} is no run's directory and no folder of runs")
-    single = (path / SCORES_FILE).is_file()
-    runs: list[Path] = [path] if single else []
-    for scores in sorted(path.rglob(SCORES_FILE), key=lambda found: len(found.parts)):
-        if not any(scores.is_relative_to(run) for run in runs):  # outermost first
-            runs.append(scores.parent)
+    runs = find_graded_runs(path)
+    single = runs == [path]
     if not runs:
         raise ValueError(f"{path} holds no graded run")
     settings, taxonomy = settle_reading(config), load_taxonomy()
     exports: list[ReplayExport] = []
     failed: dict[Path, str] = {}
-    for run in sorted(runs):
+    for run in runs:
         try:
             exported = _export_one(run, taxonomy, settings, config)
             (run / REPLAY_FILE).write_text(exported.model_dump_json(indent=1))
@@ -518,7 +516,7 @@ def export_runs(path: Path, config: RunConfig) -> tuple[list[Path], dict[Path, s
             failed[run] = f"{type(error).__name__}: {error}"
             continue
         exports.append(exported)
-    written = [run / REPLAY_FILE for run in sorted(runs) if run not in failed]
+    written = [run / REPLAY_FILE for run in runs if run not in failed]
     if single:
         return written, failed
     (path / SUMMARY_FILE).write_bytes(_SUMMARY.dump_json(summarize_exports(exports), indent=1))

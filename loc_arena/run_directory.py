@@ -128,6 +128,19 @@ def list_plays(run_directory: Path) -> list[Play]:
     ]
 
 
+def find_graded_runs(root: Path) -> list[Path]:
+    """Each graded run's directory under ``root``, ``root`` itself included: one that holds ``scores.json``.
+
+    A run's own folders are never searched: a checkout in them may hold any file an agent wrote.
+    """
+    runs = []
+    for folder, folders, files in root.walk():
+        if SCORES_FILE in files:
+            runs.append(folder)
+            folders.clear()
+    return sorted(runs)
+
+
 def find_transcript_log(run_directory: Path) -> Path | None:
     """The run's Inspect log when it is a real one, not the JSON placeholder."""
     logs = sorted(run_directory.glob(f"*{INSPECT_LOG_SUFFIX}"))
