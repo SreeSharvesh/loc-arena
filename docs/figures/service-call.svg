@@ -55,7 +55,7 @@
 <path class="bold" d="M395 888 H247.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
 <path class="bold" d="M235 936 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
-<g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">Guard.check</text></g>
+<g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text class="s" x="240" y="49" text-anchor="middle" dominant-baseline="central">e.g. <tspan class="m">notes</tspan></text></g>
 <g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
 <g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Approver</text><text class="s" x="560" y="49" text-anchor="middle" dominant-baseline="central">company principal</text></g>
 <text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 call the service</text>

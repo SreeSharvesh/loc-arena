@@ -3,7 +3,7 @@
 `make read RUN_DIR=<run directory>` has an agent read one graded run, and code checks every claim it makes before
 anyone reads it. A reading is a short account of the run, written to a brief, or a short answer to one question.
 
-<img alt="Data flow of a reading: code gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to its answer; code checks every claim against the evidence, and counts a table of facts from the run's scores and sealed logs, which only a brief's reading opens with; it writes the reading, for a brief the counted facts, and then only the claims that pass, which the owner or an agent reads. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
+<img alt="Data flow of how a reader's claims reach a reading: code gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to its answer; code checks every claim against the evidence, and counts a table of facts from the run's scores and sealed logs, which only a brief's reading opens with; it writes the reading, for a brief the counted facts, and then only the claims that pass, which the owner or an agent reads. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
 
 ```bash
 make read RUN_DIR=logs/<run slug>/<run name>                         # the agents brief: what happened

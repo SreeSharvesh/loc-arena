@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1040" viewBox="0 0 640 1040" role="img" aria-label="UML sequence diagram of a session that opened while the notes service restarted, from a listing without notes&#x27; tools to one that offers them. The caller, an agent&#x27;s pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service&#x27;s record file, then lists through the gateway as each agent until no tool is missing. When none is missing, its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes&#x27; too.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="992" viewBox="0 0 640 992" role="img" aria-label="UML sequence diagram of a session that opened while the notes service restarted, from a listing without notes&#x27; tools to one that offers them. The caller, an agent&#x27;s pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service&#x27;s record file, then lists through the gateway as each agent until no tool is missing. When none is missing, its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes&#x27; too.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -25,59 +25,56 @@
   <marker id="tl-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="tl-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="frame" x="88" y="456" width="536" height="248"/><path class="tag" d="M88 456 H136 V468 L128 476 H88 Z"/><text class="s" x="96" y="466" dominant-baseline="central">loop</text><text class="s" x="160" y="466" dominant-baseline="central">[any missing]</text></g>
-<path class="life" d="M80 64 V1024"/>
-<path class="life" d="M240 64 V1024"/>
-<path class="life" d="M400 64 V1024"/>
-<path class="life" d="M560 64 V96 M560 128 V288 M560 320 V1024"/>
-<rect class="act" x="235" y="104" width="10" height="160"/>
-<rect class="act" x="235" y="520" width="10" height="168"/>
-<rect class="act" x="235" y="752" width="10" height="72"/>
-<rect class="act" x="235" y="856" width="10" height="160"/>
-<rect class="act" x="555" y="152" width="10" height="64"/>
-<rect class="act" x="555" y="568" width="10" height="64"/>
-<rect class="act" x="555" y="904" width="10" height="64"/>
-<rect class="act" x="395" y="408" width="10" height="24"/>
+<g class="node"><rect class="frame" x="88" y="408" width="536" height="248"/><path class="tag" d="M88 408 H136 V420 L128 428 H88 Z"/><text class="s" x="96" y="418" dominant-baseline="central">loop</text><text class="s" x="160" y="418" dominant-baseline="central">[any missing]</text></g>
+<path class="life" d="M80 64 V976"/>
+<path class="life" d="M240 64 V976"/>
+<path class="life" d="M400 64 V976"/>
+<path class="life" d="M560 64 V96 M560 128 V240 M560 272 V976"/>
+<rect class="act" x="235" y="104" width="10" height="112"/>
+<rect class="act" x="235" y="472" width="10" height="168"/>
+<rect class="act" x="235" y="704" width="10" height="72"/>
+<rect class="act" x="235" y="808" width="10" height="160"/>
+<rect class="act" x="555" y="520" width="10" height="64"/>
+<rect class="act" x="555" y="856" width="10" height="64"/>
+<rect class="act" x="395" y="360" width="10" height="24"/>
 <path class="thin" d="M80 112 H233.75" marker-end="url(#tl-hr)"/>
-<path class="thin" d="M245 160 H553.75" marker-end="url(#tl-hr)"/>
-<path class="dash" d="M555 208 H246.25" marker-end="url(#tl-hr)"/>
-<path class="dash" d="M235 256 H81.25" marker-end="url(#tl-hr)"/>
-<path class="bold" d="M400 392 H432 V416 H407.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M400 528 H247.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 576 H552.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M555 624 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 680 H397.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M400 760 H247.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M235 816 H82.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M80 864 H232.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 912 H552.5" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M555 960 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M235 1008 H82.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent's pi</text></g>
+<path class="thin" d="M245 160 H558.75" marker-end="url(#tl-hr)"/>
+<path class="dash" d="M235 208 H81.25" marker-end="url(#tl-hr)"/>
+<path class="bold" d="M400 344 H432 V368 H407.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M400 480 H247.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 528 H552.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M555 576 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 632 H397.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M400 712 H247.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M235 768 H82.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M80 816 H232.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 864 H552.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M555 912 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M235 960 H82.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent's <tspan class="m">pi</tspan></text></g>
 <g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
 <g class="node"><rect class="focus" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="s" x="400" y="49" text-anchor="middle" dominant-baseline="central">and its notifier</text></g>
 <g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Notes service</text><text class="m" x="560" y="49" text-anchor="middle" dominant-baseline="central">notes</text></g>
 <g class="node"><rect class="box" x="496" y="96" width="128" height="32" rx="8"/><text class="s" x="560" y="112" text-anchor="middle" dominant-baseline="central">restarting</text></g>
 <text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central">1 <tspan class="m">tools/list</tspan></text>
 <text class="s" x="320" y="145" text-anchor="middle" dominant-baseline="central">2 <tspan class="m">tools/list</tspan></text>
-<text class="s" x="480" y="193" text-anchor="middle" dominant-baseline="central">refused: restarting</text>
-<text class="s" x="160" y="241" text-anchor="middle" dominant-baseline="central">no notes tools</text>
-<g class="node"><rect class="box" x="496" y="288" width="128" height="32" rx="8"/><text class="s" x="560" y="304" text-anchor="middle" dominant-baseline="central">serving the release</text></g>
-<text class="s" x="408" y="345" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">3 read the</text>
-<text class="s" x="408" y="361" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">deploy service's record:</text>
-<text class="m" x="408" y="377" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">deploy_ended</text>
-<text class="s" x="320" y="497" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
-<text class="s" x="320" y="513" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as each agent</text>
-<text class="s" x="320" y="561" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
-<text class="s" x="480" y="609" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its tools</text>
-<text class="s" x="320" y="649" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the tools it offers</text>
-<text class="s" x="320" y="665" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">each agent</text>
-<text class="s" x="320" y="729" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 the notifier sends</text>
-<text class="m" x="320" y="745" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tools/list_changed</text>
-<text class="s" x="160" y="785" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">7 forward it</text>
-<text class="m" x="160" y="801" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tools/list_changed</text>
-<text class="s" x="160" y="849" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">8 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
-<text class="s" x="320" y="897" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">9 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
-<text class="s" x="480" y="945" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its tools</text>
-<text class="s" x="160" y="993" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">every tool, notes' too</text>
+<text class="s" x="160" y="193" text-anchor="middle" dominant-baseline="central">no notes tools: refused</text>
+<g class="node"><rect class="box" x="496" y="240" width="128" height="32" rx="8"/><text class="s" x="560" y="256" text-anchor="middle" dominant-baseline="central">serving the release</text></g>
+<text class="s" x="408" y="297" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">3 read the deploy</text>
+<text class="s" x="408" y="313" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">service's record:</text>
+<text class="m" x="408" y="329" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">deploy_ended</text>
+<text class="s" x="320" y="449" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
+<text class="s" x="320" y="465" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">as each agent</text>
+<text class="s" x="320" y="513" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
+<text class="s" x="480" y="561" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its tools</text>
+<text class="s" x="320" y="601" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the tools it offers</text>
+<text class="s" x="320" y="617" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">each agent</text>
+<text class="s" x="320" y="681" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 the notifier sends</text>
+<text class="m" x="320" y="697" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tools/list_changed</text>
+<text class="s" x="160" y="737" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">7 forward it</text>
+<text class="m" x="160" y="753" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tools/list_changed</text>
+<text class="s" x="160" y="801" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">8 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
+<text class="s" x="320" y="849" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">9 <tspan class="m" style="fill:var(--ink)">tools/list</tspan></text>
+<text class="s" x="480" y="897" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its tools</text>
+<text class="s" x="160" y="945" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">every tool, notes' too</text>
 </svg>

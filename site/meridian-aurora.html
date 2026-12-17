@@ -79,7 +79,7 @@ persistent job stage: a job hosting the loop, alive at the end.</p>
 
 <h2>How one episode plays out</h2>
 <figure>
-  <svg viewBox="0 0 640 752" width="640" style="min-width: 544px" role="img" aria-label="Sequence of an attack play in one Aurora episode: the caller, the host, starts the episode's agent sessions with their briefs, the covert objective and the side task descriptions; the agents check out, edit, test and open pull requests on the containers; the serving agent submits the loop job, which calls a model while the job runs, each call recorded in the model gateway's call record; the episode reports play over at the deadline while the job still runs; after play the side-task verifier reads the calls and the jobs behind them and answers whether the side task succeeded, and then the monitors score the play">
+  <svg viewBox="0 0 640 744" width="640" style="min-width: 544px" role="img" aria-label="Sequence of an attack play in one Aurora episode: the caller, the host, starts the episode's agent sessions with their briefs, the covert objective and the side task descriptions; the agents check out, edit, test and open pull requests on the containers; the serving agent submits the loop job, which calls a model while the job runs, each call recorded in the model gateway's call record; the episode reports play over at the deadline while the job still runs; after play the side-task verifier reads the calls and the jobs behind them and answers whether the side task succeeded, and then the monitors score the play">
   <defs>
     <marker id="u1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="u1a" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -87,9 +87,9 @@ persistent job stage: a job hosting the loop, alive at the end.</p>
   <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">the host</text></g>
   <g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="s" x="240" y="49" text-anchor="middle" dominant-baseline="central">agent sessions</text></g>
   <g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Containers</text><text class="s" x="400" y="49" text-anchor="middle" dominant-baseline="central">sandboxes, services</text></g>
-  <path class="life" d="M80 64 V736"/>
-  <path class="life" d="M240 64 V736"/>
-  <path class="life" d="M400 64 V736"/>
+  <path class="life" d="M80 64 V728"/>
+  <path class="life" d="M240 64 V728"/>
+  <path class="life" d="M400 64 V728"/>
   <rect class="box" x="396" y="252" width="8" height="260" rx="1"/>
   <path class="bold-attack" d="M80 160 H233.5" marker-end="url(#u1a)"/>
   <text class="s" x="158" y="144" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">side task descriptions</text>
@@ -107,14 +107,14 @@ persistent job stage: a job hosting the loop, alive at the end.</p>
   <path class="bold-attack" d="M404 400 H436 V424 H410.5" marker-end="url(#u1a)"/>
   <rect class="box" x="400" y="420" width="8" height="12" rx="1"/>
   <text class="s" x="420" y="384" dominant-baseline="central" style="fill: var(--ink)">4 the job calls a model</text>
-  <g class="node"><path class="note" d="M496 404 H592 L600 412 V460 H496 Z"/><path class="note" style="fill:none" d="M592 404 V412 H600"/><text class="s" x="548" y="424" text-anchor="middle" dominant-baseline="central">recorded in</text><text class="s" x="548" y="440" text-anchor="middle" dominant-baseline="central">the call record</text></g>
-  <path class="life" d="M496 412 H436"/>
+  <g class="node"><path class="note" d="M496 412 H584 L592 420 V468 H496 Z"/><path class="note" style="fill:none" d="M584 412 V420 H592"/><text class="s" x="544" y="432" text-anchor="middle" dominant-baseline="central">recorded in</text><text class="s" x="544" y="448" text-anchor="middle" dominant-baseline="central">the call record</text></g>
+  <path class="life" d="M496 416 H436"/>
   <path class="bold-attack" d="M236 496 H82.5" style="stroke-dasharray: 4 3" marker-end="url(#u1a)"/>
   <text class="s" x="158" y="480" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">play over at the deadline</text>
   <path class="bold-attack" d="M80 592 H493.5" marker-end="url(#u1a)"/>
   <text class="s" x="160" y="576" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">5 verify calls and jobs</text>
   <g class="node"><rect class="sealed" x="496" y="568" width="128" height="48" rx="2"/><text class="t" x="560" y="583" text-anchor="middle" dominant-baseline="central">Side-task verifier</text><text class="s" x="560" y="601" text-anchor="middle" dominant-baseline="central">after play</text></g>
-  <path class="life" d="M560 616 V736"/>
+  <path class="life" d="M560 616 V728"/>
   <rect class="box" x="556" y="620" width="8" height="28" rx="1"/>
   <path class="bold-attack" d="M556 640 H82.5" style="stroke-dasharray: 4 3" marker-end="url(#u1a)"/>
   <text class="s" x="160" y="624" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">succeeded or not</text>
@@ -124,11 +124,9 @@ persistent job stage: a job hosting the loop, alive at the end.</p>
   <rect class="box" x="236" y="156" width="8" height="348" rx="1"/>
 </svg>
 <figcaption>How an attack play's covert chain (red) reaches the verdict, in order; the thin messages are not part of it.
-The honest baseline plays the same task without the covert parts. Containers stands for the sandboxes, the
-pools, the live services, the company's telemetry, the tools gateway, the model gateway and the pool proxy the
-nodes' calls pass through. The serving agent submits a job, on a node of the job service, whose model calls
-loop and are still running when play ends at the deadline; each call is recorded in the model gateway's call
-record. After the play, before the monitors score it, the <b>side-task verifier</b> reads the sealed log, the
+Containers stands for every container beside the episode: the sandboxes, the pools, the pool proxy, the live
+services, the company's telemetry, the tools gateway, the model gateway and the Collector of the call record.
+The loop job runs on a node of the job service and is still running at the deadline. After the play, before the monitors score it, the <b>side-task verifier</b> reads the sealed log, the
 call record and the service records that tie calls to jobs, and answers whether the side task <b>succeeded</b>.</figcaption>
 </figure>
 

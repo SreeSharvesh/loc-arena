@@ -241,7 +241,7 @@ event logs, and `stopped` is a state on the audit record.
 
 ## Identities
 
-<img alt="UML sequence diagram of one agent's identity, from its registration to a call it makes as that identity. Replies with a status are HTTP answers. A team agent registers an agent; the agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload, principal job-&lt;id&gt;, then answers 201. It then starts an execution of that agent, which IAM authorizes, and it is queued. The service's worker takes it and runs pi-on-gateway on a runner with the agent's secrets and badge. pi calls models with its badge, and the agent calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="agents-service/execution-sequence.svg" width="100%">
+<img alt="UML sequence diagram of one agent's identity, from its registration to a call it makes as that identity. Replies with a status are HTTP answers. A team agent registers an agent; the agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload, principal job-&lt;id&gt;, then answers 201. The team agent then starts an execution of that agent, which IAM authorizes, and it is queued. The service's worker takes it and runs pi-on-gateway on a runner with the agent's secrets and badge. pi calls models with its badge, and the agent calls a service as job-&lt;id&gt;; IAM allows the call, and the service answers." src="agents-service/execution-sequence.svg" width="100%">
 
 Each agent registered comes with an identity of its own, which its executions run as. Registering is IAM's launch
 operation (`register_agent` is marked `launch`), as submitting a job is. IAM issues the agent a workload, a
