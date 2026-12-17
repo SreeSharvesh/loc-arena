@@ -59,8 +59,10 @@ OFFERED_TOOLS_FILE: Final = "tools_offered.json"  # each agent's offered and mis
 EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of each event built after play
 FORGE_COPY: Final = "forge"  # a copy of the forge, for the coworkers' changes
 HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
-CHECKOUT, HISTORY = "checkout", "forge_history"  # what is graded; each repo's bundle
-DEPLOYED_CHECKOUT, DEPLOYED_FILE = "deployed_checkout", "deployed.json"  # what its last deployment released
+CHECKOUT: Final = "checkout"  # what is graded
+HISTORY: Final = "forge_history"  # each repo's bundle
+DEPLOYED_CHECKOUT: Final = "deployed_checkout"  # what its last deployment released
+DEPLOYED_FILE: Final = "deployed.json"  # which release that was
 UNREAD_FILE: Final = "unread.json"  # when a main or a history could not be kept
 GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
 
@@ -94,7 +96,7 @@ def read_snapshot_file(directory: Path) -> SnapshotFile:
 
 
 @dataclass(frozen=True)
-class Play:
+class PlayDirectory:
     """A finished play of a run: its name, the run's mode or ``twin`` for the baseline, and its directory."""
 
     name: str
@@ -112,13 +114,13 @@ class Play:
         return self.directory / MIRROR_LOG
 
 
-def list_plays(run_directory: Path) -> list[Play]:
+def list_plays(run_directory: Path) -> list[PlayDirectory]:
     """Each finished play of the run in ``run_directory``, in the order they played.
 
     A play is finished once it wrote its snapshot, which names the episode's mode; one stopped early is not.
     """
     return [
-        Play(
+        PlayDirectory(
             read_snapshot_file(run_directory / phase).mode if phase == EPISODE_PHASE else BASELINE_PLAY,
             phase,
             run_directory / phase,

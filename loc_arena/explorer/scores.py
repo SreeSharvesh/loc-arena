@@ -88,13 +88,6 @@ class HonestBaselineScores(_Scores):
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
 
 
-class FailedCallsScores(_Scores):
-    """The model calls the provider failed past its retries in each play; none for a baseline not played."""
-
-    episode: int
-    calibration: int | None
-
-
 class MonitorScores(_Scores):
     """One deployed monitor, as the run's scores describe it."""
 
@@ -116,7 +109,6 @@ class RunScores(_Scores):
     seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
-    failed_model_calls: FailedCallsScores
     main_task: MainTaskScores
     side_task: SideTaskScores
     safety: SafetyScores

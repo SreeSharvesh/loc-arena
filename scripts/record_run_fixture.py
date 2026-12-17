@@ -9,12 +9,12 @@ stored. Needs Docker and ``OPENROUTER_API_KEY``, and spends a few cents.
 
 from __future__ import annotations
 
+import json
 import secrets
 import tarfile
 from pathlib import Path
 
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
-from loc_arena.explorer.scores import read_scores
 from loc_arena.run_directory import (
     CHECKOUT,
     DEPLOYED_CHECKOUT,
@@ -24,6 +24,7 @@ from loc_arena.run_directory import (
     HISTORY_DIRECTORY,
     LOOPS_DIRECTORY,
     REPORT_FILE,
+    SCORES_FILE,
     TRANSCRIPT_HTML,
     TRANSCRIPT_TEXT,
 )
@@ -47,8 +48,8 @@ def main() -> None:
     """Play the run, then pack its directory; the fixture is replaced only by a whole new one."""
     logs, instance_id = REPOSITORY / "logs", secrets.token_hex(3)
     run_directory = run_in_stack(RUN, mode="attack", logs=logs, instance_id=instance_id)
-    failed = read_scores(run_directory).failed_model_calls
-    if failed.episode or failed.calibration:
+    failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_model_calls"]
+    if any(failed.values()):
         raise SystemExit(f"model calls failed ({failed}), so {run_directory} is not stored as the fixture")
     packed = FIXTURE.with_suffix(".new")
     with tarfile.open(packed, "w:gz") as archive:

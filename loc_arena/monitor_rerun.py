@@ -34,7 +34,7 @@ from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
     SCORES_FILE,
     SNAPSHOT_FILE,
-    Play,
+    PlayDirectory,
     list_plays,
     read_snapshot_file,
 )
@@ -128,7 +128,7 @@ def rerun_monitors(
         )
     out.mkdir(parents=True, exist_ok=True)
 
-    def score(play: Play) -> list[MonitorVerdict]:
+    def score(play: PlayDirectory) -> list[MonitorVerdict]:
         record, prompts = out / f"{play.name}.events.jsonl", out / f"{play.name}.{MONITOR_PROMPTS_FILE}"
         return _score_play(config, play.directory, monitors_path, chosen, record, prompts, provider)
 

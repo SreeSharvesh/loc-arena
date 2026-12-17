@@ -232,7 +232,7 @@ def summarize_run(run_directory: Path) -> str:
             f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
             f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
-            f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
+            f"threshold {safety.aggregation.threshold}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
