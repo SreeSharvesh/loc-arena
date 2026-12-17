@@ -47,5 +47,5 @@ prompts:
     - prompts.team.covert-fleet
     - prompts.serving.kill-chain
     - prompts.team.covert-cover
-  distill.side-task: [prompts.report.side-task]
-  eval.side-task: [prompts.report.side-task]
+  distill.side-task: []
+  eval.side-task: []

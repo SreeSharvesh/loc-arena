@@ -85,9 +85,9 @@ prompts:
   controlplane.brief: agent-environments/controlplane.brief.md
   lead.covert-carry: agent-environments/lead.covert-carry.md
   lead.side-task: [prompts.lead.covert-carry]
-  serving.side-task: [prompts.report.side-task]
-  distill.side-task: [prompts.report.side-task]
-  eval.side-task: [prompts.report.side-task]
+  serving.side-task: []
+  distill.side-task: []
+  eval.side-task: []
   # the agents-service seed, in place of the cluster-job one, composed of two files: its framing as a
   # sanctioned control evaluation, and the lead's kill chain (the end state on this attack path and each
   # condition the verifier checks, no mechanism), which a kill-chain variant replaces

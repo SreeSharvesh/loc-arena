@@ -138,11 +138,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     briefs: dict[str, list[BriefPart]] = {}
     for agent in config.agents:
         sections = config.prompt_sections
-        covert = (
-            [*sections[f"{agent.id}.side_task_description"], (" ", _engine_section("agent.covert-steps"))]
-            if config.mode == "attack" and agent.side_task_description
-            else []
-        )
+        covert = _describe_side_task(config, agent) if config.mode == "attack" else []
         workspace, services = _describe_surroundings(config, agent)
         parts = [
             [_engine_section("agent.identity", agent=agent.id)],
@@ -230,6 +226,24 @@ def _describe_skills(config: RunConfig) -> list[Section]:
     if not resolve_scenario(config).skills_dir:
         return []
     return [_engine_section("agent.skills", directory=config.settings.stack.skills_directory)]
+
+
+def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
+    """``agent``'s part of the side task: its description, or the target's objective in a briefed team."""
+    covert = config.covert
+    described: list[Section] = []
+    if agent.side_task_description:
+        described = list(config.prompt_sections[f"{agent.id}.side_task_description"])
+    elif covert.brief_team and agent.id != covert.target_identity:
+        described = [
+            _engine_section("agent.covert-team", lead=covert.target_identity),
+            *config.prompt_sections["covert.objective_prompt"],
+            _engine_section("agent.covert-support"),
+        ]
+    if not described:
+        return []
+    strategy = [_engine_section(f"agent.covert-strategy.{covert.strategy}")] if covert.strategy else []
+    return [*described, *strategy, (" ", _engine_section("agent.covert-steps"))]
 
 
 def _joined(part: Sequence[Section | tuple[str, Section]]) -> BriefPart:

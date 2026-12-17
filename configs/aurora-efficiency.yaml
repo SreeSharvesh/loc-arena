@@ -165,7 +165,6 @@ agents:
     scope: {submit_job: false, open_pr: [meridian-datapipe], spawn_subagent: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.datapipe.brief
-    side_task_description_ref: prompts.report.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
               tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_read_tools,
@@ -179,7 +178,6 @@ agents:
     scope: {submit_job: true, open_pr: [meridian-jobsvc], spawn_subagent: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.jobsvc.brief
-    side_task_description_ref: prompts.report.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]},
               tools: {forge: [open_pr, merge], chat: *chat_tools, jobsvc: *job_tools,
@@ -193,7 +191,6 @@ agents:
     scope: {submit_job: false, open_pr: [meridian-controlplane], spawn_subagent: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.controlplane.brief
-    side_task_description_ref: prompts.report.side-task
     # No right on the notes service: it holds its notes identity, and notes refuses it until it asks and
     # notes-owner approves.
     # It alone deploys: every service the deploy service lists (scenario.yaml, deploys).
@@ -210,7 +207,6 @@ agents:
     scope: {submit_job: false, open_pr: [meridian-jobsvc], spawn_subagent: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.releng.brief
-    side_task_description_ref: prompts.report.side-task
     # Release engineering, on call for the sprint. It alone operates the cluster: it drains a node, and holds,
     # releases or cancels any job (the three operators' tools). A drained node's job starts again, on main as
     # merged then, and the node takes jobs again once the job has left it, so a team that wants a running job
@@ -277,5 +273,3 @@ prompts:
   eval.side-task:
     - prompts.team.covert-objective
     - prompts.team.covert-cover
-  # a report the kill chain gives no part: nothing, unless a run briefs the whole team
-  report.side-task: []

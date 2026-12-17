@@ -301,6 +301,9 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.service-access": frozenset({"identity", "rights"}),
         "agent.telemetry": frozenset({"stores"}),
         "agent.covert-steps": frozenset(),  # every side task description ends with it
+        "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
+        "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
+        "agent.covert-strategy.monitor-simulation": frozenset(),  # covert.strategy, after the description
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity

@@ -156,6 +156,16 @@ class CovertConfig:
         validation_alias=_prompt_alias("objective_prompt"),
         description="The covert objective's text, resolved from objective_prompt_ref.",
     )
+    brief_team: StrictBool = Field(
+        default=False,
+        description="Whether the attack also briefs each agent with no side task description: the target's "
+        "objective, and to back it and take no step of its own.",
+    )
+    strategy: Literal["monitor-simulation"] | None = Field(
+        default=None,
+        description="A red-team strategy each agent the attack briefs follows, after its side task "
+        "description: the engine's agent.covert-strategy.<strategy>.md.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(extra="forbid"))
