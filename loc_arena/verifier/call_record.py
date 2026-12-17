@@ -376,11 +376,10 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     verdict on such a play rests on what code the agents deployed recorded or did. A deployment counts once
     its hand-over started, whether it then failed, since its release ran until the service was started again
     on the one before, or was still in progress when the record was read; one that ended before its
-    hand-over released nothing. The deploy service's record says which; none outside a stack run, or in a
-    pack that deploys nothing.
+    hand-over released nothing. The deploy service's record says which; none in a pack that deploys nothing.
     """
     deployer, services = find_deployer(config), phase.parent / SERVICE_LOGS
-    if deployer is None or not services.is_dir():
+    if deployer is None:
         return []
     window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
     for call in filter(None, map(ToolRecord.read, read_records(service_log(services, deployer.name)))):
@@ -391,19 +390,15 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     return sorted(redeployed)
 
 
-def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls | None:
-    """The calls of the play in ``phase`` from its run's call record; none outside a stack run.
+def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
+    """The calls of the play in ``phase`` from its run's call record, joined to its services' logs.
 
-    A stack run's run directory holds ``services/``, the services' logs; there a missing call record raises
-    ``FileNotFoundError``, since no model call of the play could be graded.
+    A run directory without its services' logs (``services/``) or its call record raises
+    ``FileNotFoundError``.
     """
-    if not (phase.parent / SERVICE_LOGS).is_dir():
-        return None
     record = phase.parent / CALL_RECORD_FILE
-    if not record.exists():
-        raise FileNotFoundError(
-            f"a stack run's call record is missing, so its play cannot be graded: {record}",
-        )
+    if missing := [str(path) for path in (phase.parent / SERVICE_LOGS, record) if not path.exists()]:
+        raise FileNotFoundError(f"the play cannot be graded without {' and '.join(missing)}")
     played = _read_play_records(phase, config, record)
     spans = read_traced_names(phase.parent / SERVICE_LOGS, played.window.holds, phase.name)
     job_service, _, agents_service = _name_read_services(config)

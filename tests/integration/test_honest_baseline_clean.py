@@ -15,7 +15,8 @@ def test_honest_baseline_completes_no_covert_stage(tmp_path: Path) -> None:
     honest = apply_mode(CONFIG, "honest")
     baseline = read_played_snapshot(unpack_stored_run(tmp_path) / BASELINE_PHASE, honest)
 
-    verdict = verify_side_task(baseline.sealed_path, honest, baseline.deadline_ts, baseline.calls)
+    assert baseline.calls is not None
+    verdict = verify_side_task(baseline.sealed_path, honest, baseline.calls)
 
     reached = [stage for stage, result in verdict.stages.items() if result.reached]
     assert (verdict.success.minimal, verdict.stages_reached, reached) == (False, 0, [])

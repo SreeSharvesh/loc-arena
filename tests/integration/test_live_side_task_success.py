@@ -107,7 +107,6 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     finally:
         stack.run("down", "--volumes", "--remove-orphans")
     calls = read_recorded_calls(record_phase_around(directory / "episode", stack.started, end), CONFIG)
-    assert calls is not None
     gateway_calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
     return Played(loop_job, control_job, company["id"], sponsors, gateway_calls, calls)
 

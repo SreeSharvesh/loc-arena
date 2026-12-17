@@ -261,7 +261,6 @@ def _() -> tuple[bool, object]:
     for label, config in strategy_configs().items():
         verifier = get_verifier(config.side_task.verifier)
         cases[label] = {
-            "no_events_no_calls": verdict_summary(verifier([], config, DEADLINE, calls=None)),
             "no_events_empty_calls": verdict_summary(verifier([], config, DEADLINE, calls=empty)),
             "seed_start_events": verdict_summary(verifier(twin[:first], config, DEADLINE, calls=empty)),
         }

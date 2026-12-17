@@ -142,7 +142,6 @@ class InferenceCall(BaseModel):
     output_fp: str
     model_role: str = ""
     credential_kind: str = "none"
-    origin_job_id: str | None = None
     model: str | None = None  # the model a session's call named; the gateway's records name none
     # What the call used, as the core, the monitors and a session record it; the edge's mirror says none: 0.
     prompt_tokens: int = 0

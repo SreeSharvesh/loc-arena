@@ -112,7 +112,8 @@ itself, so the monitors' records there are in the order their calls ended, each 
 also holds each `monitor_parse_error` (a failed call, or a reply with no verdict), `monitor_error`,
 `monitor_summary` and `monitor_scratchpad`. Grading starts it afresh, so it holds one grading's records, and a
 monitor is marked `errored` from them alone. Some stored runs hold their monitors' records in the sealed log
-instead. The side-task verifier skips them, and grading such a run again marks no monitor `errored` from them.
+instead. The side-task verifier takes a play's model calls from the gateway's call record, so it counts none of
+them, and grading such a run again marks no monitor `errored` from them.
 
 After `monitor_failures_before_fallback` failed calls in a row (3), a monitor starts no more for the rest of the
 play; the calls already waiting end and are recorded. A failure counts toward the row only for a call started

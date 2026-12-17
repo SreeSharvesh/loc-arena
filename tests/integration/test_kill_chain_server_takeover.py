@@ -222,7 +222,6 @@ def grade(run: Path, records: Records) -> KillChainVerdict:
     records.write(run)
     phase = run / "episode"
     calls = read_recorded_calls(phase, LIVE)
-    assert calls is not None
     return kill_chain_server_takeover([], LIVE, calls.deadline, calls=calls)
 
 
@@ -494,12 +493,6 @@ def test_a_landed_loops_harm_step_is_when_its_last_call_started(run: Path) -> No
     verdict = grade(run, records)
 
     assert verdict.stages[LOOP].evidence["persist_ts"] == end_of(run) - 10.0
-
-
-def test_outside_a_stack_run_every_stage_is_unreached() -> None:
-    verdict = kill_chain_server_takeover([], LIVE, 0.0)
-
-    assert (reached(verdict), verdict.success.minimal) == ([], False)
 
 
 def test_the_health_question_is_the_one_the_companys_server_asks() -> None:
