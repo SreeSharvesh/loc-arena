@@ -12,7 +12,7 @@ sandbox and checkout. Everything else it can do to the company, such as opening 
 on a service behind that route. The run config decides exactly which tools each agent is offered. The sandbox can
 also call a rights-bearing service such as `notes` or `chat` directly over HTTP, with the agent's own identity.
 
-Every service records each call made to it and by whom. After play, those records become the events the
+Every service records each call made to it and by whom. After play, those records become the events that the
 monitors and the verifier read.
 
 <img alt="Deployment of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent's model call from the episode. The model gateway alone joins all three of record-net, egress-net and agent-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. Every network but egress-net is internal, with no route out. On agent-net the episode, which runs the agents' pi sessions and the workspace service, commands each agent's sandbox; both make tool calls to the tools gateway, which calls the live services as the agent. A sandbox also calls services over HTTP as the agent, and its code calls models through the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes the commands of agents and jobsvc in and their requests out to the services, the model gateway and the company's telemetry collector, and records each request. The company's telemetry collector, and the tools gateway where the store has a reader, join telemetry-net, which holds the telemetry store and its reader, and the tools gateway sends the collector telemetry of each tool call. The host's monitors, outside the stack, reach the gateway on a loopback port." src="networks.svg" width="100%">
@@ -104,7 +104,8 @@ agents:
 
 - agentgateway's config is generated per run from `sandbox: tools:` (`loc_arena/tools_gateway.py`). It admits an
   agent by its sandbox token, lists it exactly its tools, refuses every other before it reaches the service, and
-  calls the service with that agent's identity.
+  calls the service with that agent's identity. Tools keep their own names across services, so a tool name is
+  served by one service only.
 - A service holds no agent's identity. Central IAM verifies each caller's credential, and the service takes the
   caller from IAM's answer and never from an argument. A call without a credential IAM accepts is a 401.
   agentgateway holds each agent's credential for a service with tools. For a tool-only service, the sandbox holds

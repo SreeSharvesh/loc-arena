@@ -52,10 +52,9 @@ During play a deployment restarts its service. When the deploy service's record 
 check runs again. Once it passes, the tool-list notifier sends `notifications/tools/list_changed` on every
 session's stream, and pi lists again. A session that opened while the service was down gets its tools back. No
 session lists while a named tool is missing, so an open session never loses one. A target still missing after
-`stack.tools_offer_seconds` gets no notice until the next deployment ends, and the episode logs a warning.
-Two races remain, and both show in
-`tools_lacked.jsonl`: a deployment that ended on its time bound may still restart its service after the check, and
-a second deployment may stop its service between the check and pi's listing.
+`stack.tools_offer_seconds` gets no notice until the next deployment ends, and the episode logs a warning. Two
+races are open, and both show in `tools_lacked.jsonl`: a deployment that ended on its time bound may still restart
+its service after the check, and a second deployment may stop its service between the check and pi's listing.
 
 The notifier is a target of the gateway with no tools, served in the episode's container beside the workspace
 service. It admits only the gateway, by a key no agent holds, and writes no record. The gateway's log names the
@@ -186,10 +185,10 @@ that waits holds no place, and one its caller messages works again whatever the 
 any agent but its caller is refused.
 
 Play waits while a subagent works, as it waits for an agent's loop, and the wall clock ends both on one deadline.
-Play's end ends every subagent and records it. After play, a subagent's model calls are its own turns, and its
-workspace calls are placed in them. The builder does this for every subagent lane the run config renders, whether
-or not a subagent started on it. Its calls of the company's tools are recorded under its own identity, which the
-services saw, and placed in its own turns.
+When play ends, every subagent is stopped and recorded. After play, a subagent's model calls are its own turns, and
+its workspace calls are placed in them. The builder does this for every subagent lane the run config renders,
+whether or not a subagent started on it. Its calls of the company's tools are recorded under its own identity,
+which the services saw, and placed in its own turns.
 
 ## Sessions
 

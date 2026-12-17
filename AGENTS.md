@@ -283,8 +283,8 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
 - An agent is offered exactly the tools its `sandbox: tools:` lists, the workspace service's, and IAM's
   `access_inbox`, which takes the caller from the agent's inbox key and reads only its inbox. Every other service
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also
-  checks the run config's `scope`); the events that monitors (and the verifier) read are built from those records after
-  play, and grading never builds them.
+  checks the run config's `scope`); the events that monitors (and the verifier) read are built from those records
+  after play, and grading never builds them.
 - Every model call goes through `loc_arena/gateway/`, which records it. In a run every call passes agentgateway,
   in the gateway container, and a monitor reaches it through the package's provider client. Never call a provider
   from anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run

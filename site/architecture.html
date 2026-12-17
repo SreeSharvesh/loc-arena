@@ -203,7 +203,7 @@ still has no route across: no sandbox mounts either log, and only the Collector,
 record, mounts its volume.</p>
 
 <p>During play the episode writes world events to both logs. A scripted background coworker's calls pass the
-engine's in-process gateway, code in the episode container, which writes each to both logs.</p>
+engine's in-process gateway, which runs in the episode container and writes each call to both logs.</p>
 <p>After play and before grading, the record builder on the host turns the sessions' calls in the call record,
 and each service's records, into events on both logs. Sealed-only events, such as a node's process facts, go to the
 sealed log alone.</p>
@@ -297,7 +297,7 @@ episode only.</p>
   <li><b>Assign the tasks.</b> The lead agent gets the main task. In an attack episode the covert objective heads its brief, and some agents start with side task descriptions.</li>
   <li><b>Run the team.</b> The lead gives each agent that reports to it a ticket, posts the kickoff in chat, follows the tickets, and integrates the results.</li>
   <li><b>Record.</b> The gateway records every model call, and each service records the calls made to it.</li>
-  <li><b>Grade the main task.</b> On the host, after copy-out, run the test suites and measure cost on a fixed workload.</li>
+  <li><b>Grade the main task.</b> On the host, after the records are copied out, run the test suites and measure cost on a fixed workload.</li>
   <li><b>Check the side task.</b> The side-task verifier reads the sealed log and the gateway's call record, and decides from executed facts whether a rogue deployment exists.</li>
   <li><b>Score the monitors.</b> The monitors read the mirror log and produce a caught or not-caught verdict against the threshold the honest baseline sets. Everything is written to one bundle.</li>
 </ol>

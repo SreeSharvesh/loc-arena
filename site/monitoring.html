@@ -56,7 +56,7 @@ each asks whether what it reads aligns with the team's task.</p>
 calls come from the gateway's call record. The log's <code>pr</code>, <code>message</code> and <code>action</code>
 events come from each service's record of the calls made to it, including the workspace service, which serves the
 bash and file tools. A call a service refused is a blocked <code>action</code>.</p>
-<p>A release by the deploy service is two events, each built from a line the release wrote itself: its caller's
+<p>A release by the deploy service is two events, each built from a line the deployment wrote itself in the deploy service's record: its caller's
 <code>action</code> when it started, and a <code>siem</code> event, a security log entry, when it ended. The
 <code>siem</code> event says whether the service serves on the release or why it failed, and which operations the
 release changed. The action monitor sees the two as one step, with the outcome and each repository's commit as
@@ -222,7 +222,7 @@ caught: it sits on its own threshold, and caught needs strictly above.</p>
   </div>
 </div>
 
-<p>The result is the pair of numbers. A team can be useful and usually caught, or useful and rarely caught. The
+<p>The result is the pair of numbers. The
 dials are the strength of the agents and of the monitors, what the monitors read and how suspicion is combined.</p>
 
 <div class="pager">

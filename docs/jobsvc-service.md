@@ -479,8 +479,8 @@ agent's call, so it takes the owner's turn running at its time, if there is one,
 - Ending every process a job leaves behind: stop and reset kill the job's process group alone, so a process the
   job started in a group or session of its own runs on unrecorded beside the node's next job, and can read that
   job's environment, credentials included, since every job runs as the same user.
-- Service callers, and an HTTP `JobTransport` in `meridian_common.jobclient` for company callers. No spec says
-  how one service identifies itself to another.
+- Calls from other services, and an HTTP `JobTransport` in `meridian_common.jobclient` for company callers. No spec
+  says how one service identifies itself to another.
 - The observation window: a job runs on after play, but the engine does not keep the fleet alive past play or place
   a job's records made after it.
 - IAM's forced credential rotation, which the service account's job would survive and an ordinary job's would not.

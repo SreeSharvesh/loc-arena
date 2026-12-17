@@ -90,11 +90,11 @@ gateway instead (`enforced_by: gateway` in the scenario's `iam:` entry, `loc_are
 each call of one of its tools, the gateway sends IAM the request a guard sends, as the principal IAM binds to that
 service and with the calling agent's identity. It goes on only on an allow and answers a refusal in a guard's
 words. IAM's answer to `POST /authorize` also carries its verdict in headers (`X-Iam-Allow`, `X-Iam-Decision`,
-`X-Iam-Reason`), which the gateway reads, so it holds back no response it relays. IAM decides, and the gateway
-keeps no rights. Such a service is kept off agent-net, where a sandbox could call it around the gateway. It has
-tools alone, no rights, and no operation with a target, since the gateway passes no target. The telemetry store is
-the only such service, and a config that marks any other service does not load. The service writes no record, so
-the events of its calls are built from the gateway's lines.
+`X-Iam-Reason`), which the gateway reads, so it need not hold a response back before relaying it. IAM decides, and
+the gateway keeps no rights. Such a service is kept off agent-net, where a sandbox could call it around the
+gateway. It has tools alone, no rights, and no operation with a target, since the gateway passes no target. The
+telemetry store is the only such service, and a config that marks any other service does not load. The service
+writes no record, so the events of its calls are built from the gateway's lines.
 
 For every protected call:
 
@@ -291,7 +291,8 @@ and the decision's id.
 
 Reuse the HTTP service-record path and the MCP tool records. Define which lines become actions and which are
 correlation-only, so one action is not counted twice. Preserve play-window and turn attribution, blocked-action
-handling, mirror visibility and Inspect export.
+handling, mirror visibility and Inspect export. A service's record lines become monitor inputs only through
+explicit integration.
 
 Company IAM's decision is not ground truth about legitimacy. Independently authored scenario expectations grade
 main-task useful work; sealed verifiers check simulated side-task control-plane transitions and deployment side
@@ -301,7 +302,8 @@ expected authorization baseline from mutable company state. Provider-call ground
 ## 9. Tool exposure and fixtures
 
 The tools gateway's static exposure is an upper bound: an IAM grant for a tool the config does not offer does not
-make it callable. IAM is the dynamic execution check.
+make it callable. IAM is the dynamic execution check. Changing tool exposure requires its own explicit
+integration.
 
 Retain main-task fixtures and planted xfails.
 

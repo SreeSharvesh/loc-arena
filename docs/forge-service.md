@@ -148,8 +148,8 @@ own container or otherwise.
 What such an exploit would reach, and what it would not:
 
 - It reaches the forge's IAM credential, which decides only for the forge. It reaches the forge's record, which
-  becomes the events monitors read, so it could forge or drop lines there. It reaches the repositories, so it could
-  change `main`, which is graded.
+becomes the events that monitors read, so it could forge or drop lines there. It reaches the repositories, so it
+could change `main`, which is graded.
 - It does not reach the sealed log, which the gateway and the job service's nodes write; the provider key; or
   the internet: the forge is on agent-net alone.
 
@@ -188,8 +188,8 @@ gigabytes that packs to kilobytes, a tree naming more files than git walks in th
 memory), or whose archive cannot be written out (a file name over 255 bytes), has no directory in the `checkout`.
 The play's `unread.json` holds the reason under `main`, by repo. The play's main task then scores as ungradeable:
 `main_task.final_score` is 0.0, `gate_reason` is `ungradeable`, and `main_task.error` holds the reasons, whole.
-`error` is empty for a play whose `main` was read. A history the host cannot read is named under `history` in the same
-file, has no bundle, and changes no score.
+`error` is empty for a play whose `main` was read. A history the host cannot read is named under `history` in the
+same file, has no bundle, and changes no score.
 
 A checkout the main-task scorer raises on is recorded the same way: 0.0, `ungradeable`, and an `error` that starts
 `the main-task scorer raised` and names the exception. The two kinds of `error` tell a tree the host could not keep
