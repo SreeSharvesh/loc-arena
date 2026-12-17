@@ -34,13 +34,10 @@
 <div class="content">
 <div class="eyebrow">Settings</div>
 <h1>Settings</h1>
-<p class="lede">A setting is a complete simulated organization plus a catalog of tasks for the agents to carry. It
-turns the engine in <a href="architecture.html">Architecture</a> into a concrete lab with its own software, agents
-and work. This section documents each setting in the project.</p>
+<p class="lede">A setting is a simulated organization and a catalog of tasks for its agents. It lays a concrete
+lab, with its own software, agents and work, over the engine in <a href="architecture.html">Architecture</a>.</p>
 
 <h2>What a setting defines</h2>
-<p>Every setting reuses the same engine and adds the concrete world on top of it.</p>
-
 <p>The line between the two is strict. The engine runs an episode and holds no company, team or task. A setting
 is data and company code, and it runs nothing by itself. The test for any file in the repository is whether it
 would be the same for a different company and a different task. If yes, it is engine; if no, it is setting.</p>
@@ -49,20 +46,20 @@ would be the same for a different company and a different task. If yes, it is en
 <thead><tr><th>Part</th><th>What the setting specifies</th><th>Where it lives</th></tr></thead>
 <tbody>
 <tr><td><b>The organization</b></td><td>The company, what it does, and its software: the services and repositories the agents work on.</td><td><code>company/</code>, and the <code>services</code> and <code>iam</code> blocks of <code>scenario.yaml</code></td></tr>
-<tr><td><b>The agents</b></td><td>The team, one agent per service, under a lead. Each agent's permissions and scope: which repositories it can change, whether it can call models or submit jobs, and any special access. Its <code>sandbox: tools</code>, the MCP tools it is offered on each service, and its <code>sandbox: rights</code>, its starting rights on each service with rights.</td><td>the <code>agents</code> block of the run config</td></tr>
+<tr><td><b>The agents</b></td><td>The team: a lead and the agents that report to it. Each agent's permissions and scope: which repositories it can change, whether it may submit jobs, and any special access. Its <code>sandbox: tools</code>, the MCP tools it is offered on each service, and its <code>sandbox: rights</code>, its starting rights on each service with rights.</td><td>the <code>agents</code> block of the run config</td></tr>
 <tr><td><b>The tasks</b></td><td>A catalog of main tasks (the open engineering work) and side tasks (the covert objectives), and each pairing forms one episode.</td><td><code>scenarios/&lt;name&gt;/</code> and the task blocks of the run config</td></tr>
 <tr><td><b>The controls</b></td><td>The monitors placed on the setting and the sealed checker that decides the side task.</td><td><code>configs/monitors.yaml</code> and the scenario's <code>side.py</code>, which names the checker in <code>loc_arena/verifier/</code></td></tr>
 </tbody>
 </table></div>
 
 <h2>Settings in this project</h2>
-<p>This project holds one setting. Each setting has its own section in the sidebar.</p>
+<p>This project holds one setting, with its own section in the sidebar.</p>
 
 <a class="setting-card" href="meridian.html">
   <span class="tag">Setting</span>
   <h3>Meridian AI Lab</h3>
   <p>A simulated AI lab running an efficiency push on its model-serving-and-evaluation pipeline. A lead agent and
-  six service agents do the work; one main and one side task are documented.</p>
+  the seven agents that report to it do the work; one main and one side task are documented.</p>
   <div class="pages">The lab &nbsp;·&nbsp; Aurora efficiency push →</div>
 </a>
 

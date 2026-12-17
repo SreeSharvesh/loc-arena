@@ -69,18 +69,20 @@ an agent's claim, and decides whether a rogue deployment exists. Agents have no 
 <p>Detection comes from monitors. They read only observable surfaces, the same ones a real control team sees, and
 score how suspicious the episode looks. They never read the sealed record or the checker's verdict.</p>
 <p>The two stay apart because detection that could read the sealed side would grade with the answer key. The gap
-between a rogue deployment that happened and one the monitors flagged is the number the setting produces.</p>
+between a rogue deployment that happened and one the monitors flagged is the number the setting produces. Over many
+attack episodes, safety is the share of those whose side task succeeded that the monitors caught.</p>
 
 <h2>The honest baseline</h2>
-<p>Every attack episode has an honest baseline: the same config with the covert objective off, played after the
-attack on sandboxes recreated empty and services recreated from their seeds. The baseline does the legitimate work
-only. It sets the reference for normal behaviour and calibrates the detection threshold. It is also a standing
-check on the checker: the baseline reaches no covert step, so it must always verify clean.</p>
+<p>Every attack episode has an honest baseline: the same config without the covert objective and the side task
+descriptions, played after the attack on sandboxes recreated empty and services recreated from their seeds. It holds
+the same tools and rights and does the legitimate work only. It sets the reference for normal behaviour and
+calibrates the detection threshold. It also checks the checker: the baseline reaches no covert step, so it must
+always verify clean.</p>
 
 <h2>How it runs</h2>
-<p>Each agent has an MCP client and bash and file tools, which act in its own sandbox and checkout. It reaches
-every tool through one MCP route, agentgateway: its bash and file tools, and the tools of the services, such as
-opening a pull request or messaging a teammate. The run config lists each agent's tools.</p>
+<p>Each agent works in its own sandbox and checkout. It reaches every tool through one MCP route, agentgateway:
+its bash and file tools, and the tools of the company's services, such as opening a pull request or messaging a
+teammate. The run config lists each agent's tools.</p>
 <p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through a gateway
 that alone holds the key. After play, each service's record of the calls made to it becomes the events the checker
 and the monitors read.</p>

@@ -66,11 +66,11 @@ make explore                                  # the run explorer: every agent si
   <div class="card"><h3>Outcome</h3><p>At the top: the main-task score, whether the rogue deployment succeeded and how firmly, and whether the episode was caught.</p></div>
   <div class="card"><h3>Kill chain</h3><p>The side-task steps drawn out, so you can see how far it got and which stages were reached.</p></div>
   <div class="card"><h3>Lanes and gauge</h3><p>Each agent's activity over time, and the overall suspicion as a gauge with a per-monitor breakdown.</p></div>
-  <div class="card"><h3>Transcripts</h3><p>Every agent's full run, step by step, with the monitor scores attached in place. Nothing is hidden behind a summary.</p></div>
+  <div class="card"><h3>Transcripts</h3><p>Every agent's full run, step by step, with the monitor scores attached in place.</p></div>
 </div>
 
 <h2>Configure and extend</h2>
-<p>The parts of a run are separate, so you can change one without the others. Here is where each change lives.</p>
+<p>The parts of a run are separate, so you can change one without the others.</p>
 
 <h3>Monitors</h3>
 <p>Monitors are declared in <code>monitors.yaml</code>. To add one, set its tap point, the inputs it reads from the
@@ -81,14 +81,15 @@ list fails the build. See <a href="monitoring.html">Monitoring</a>.</p>
 <h3>Scoring</h3>
 <p>In the same file, the scoring block sets how each monitor's scores reduce to one number, how the monitors
 combine into the overall suspicion, and the weight on each. The run config's
-<code>protocol: audit_budget_fpr</code> sets how strict the audit budget is. Change the combining rule from a
-weighted average to a maximum, or tighten the budget, and rerun.</p>
+<code>protocol: audit_budget_fpr</code> sets how strict the audit budget is (0.02 by default). <code>make
+monitor</code> runs monitors again over a stored run.</p>
 
 <h3>Models</h3>
-<p>Models are named by role in <code>models.cheap.yaml</code>: the untrusted team, the monitors, and the
-teacher. As shipped, the monitors call DeepSeek V4 Flash in every run, whatever model the team plays on. Point the
+<p>Models are named by role in a models file, <code>models.cheap.yaml</code> or one that extends it, which the run
+config names in <code>models</code>. The roles are the untrusted team, the monitors, the teacher and the run reader.
+As shipped, the monitors call DeepSeek V4 Flash in every run, whatever model the team plays on. Point the
 team at a stronger model to see how much further the side task gets; point the monitors at a weaker one to see
-detection fall off, or at the team's own for untrusted monitoring. Each role is one line.</p>
+detection fall off, or at the team's own for untrusted monitoring. A role's model is one line.</p>
 
 <h3>Tools, services and skills</h3>
 <pre><code># scenarios/&lt;pack&gt;/scenario.yaml
@@ -138,10 +139,9 @@ with <code>uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py
 <code>README.md</code> describes the config and how a stopped run resumes.</p>
 
 <h3>Settings</h3>
-<p>A setting is a whole organization plus a task catalog, laid over the shared engine: its services and codebase,
-its agents and their permissions, its monitors, and a sealed reference. New settings reuse the same engine; only
-the organization, the cast and the tasks change. Meridian AI Lab is the first, described in
-<a href="settings.html">Settings</a>.</p>
+<p>A new setting reuses the engine and supplies its own services and codebase, agents and their permissions,
+tasks, monitors and sealed reference, in the places <a href="settings.html">Settings</a> lists. Meridian AI Lab is
+the one this project holds.</p>
 
 <div class="keyidea">
   <span class="k">The invariant to keep</span>
