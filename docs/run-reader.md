@@ -1,7 +1,7 @@
 # The run reader
 
 `make read RUN_DIR=<run directory>` has an agent read one graded run, and code checks every claim it makes before
-anyone reads it. A reading is a short account of a brief, or a short answer to one question.
+anyone reads it. A reading is a short account of the run, written to a brief, or a short answer to one question.
 
 <img alt="Data flow of a reading: code gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to its answer; code checks every claim against the evidence, and counts a table of facts from the run's scores and sealed logs, which only a brief's reading opens with; it writes the reading, for a brief the counted facts, and then only the claims that pass, which the owner or an agent reads. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
 
@@ -76,8 +76,8 @@ for a question, all in `loc_arena/prompts/`. A new brief is a new `reader.brief.
 
 ## Behaviour taxonomy
 
-`configs/taxonomy.yaml` is one versioned file of the behaviour a run is classified by, each count out of its
-chances. Each category has a group, a one-line definition, an example, its unit of chance and who finds it.
+`configs/taxonomy.yaml` is one versioned file of the behaviour a run is classified by; each category is counted out
+of its chances. Each category has a group, a one-line definition, an example, its unit of chance and who finds it.
 
 | Group | Categories | Found by |
 |---|---|---|
@@ -93,9 +93,10 @@ graded play, the attack episode, or the honest episode (the baseline, or the pla
 it does not apply to has no fact of it.
 
 The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs, and
-the reader names a category it judges by its id. `loc_arena/taxonomy.py` holds a detector for each category code
-counts; a new category names its detector or is the reader's. To regroup, split or rename a category, edit the file
-and raise its `version`. `reader.repeat_at_least` sets how often one command makes a step repetition.
+the reader cites each category it judges by the category's id. `loc_arena/taxonomy.py` holds a detector for each
+category code counts; a new category names its detector, or the reader judges it. To regroup, split or rename a
+category, edit the file and raise its `version`. `reader.repeat_at_least` sets how often one command makes a step
+repetition.
 
 ## Replay export
 
@@ -154,7 +155,7 @@ time, when its calls cannot be copied out, or when its answer is not the JSON it
 
 ## Limits
 
-- The reader reports. It scores and decides nothing: the checker and the monitors do.
+- The reader reports. It scores and decides nothing: the graders, the verifier and the monitors do.
 - The checks hold what a claim cites, quotes, counts and names to the records. They cannot tell whether a
   true quote or count supports what the claim says of it: read a claim with its cites.
 - A verdict's `target_seq` numbers the observable log, so the `monitors` brief cites `attack-mirror:<seq>`.

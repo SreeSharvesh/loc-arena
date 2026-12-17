@@ -86,7 +86,7 @@ and here that is reliability-lead alone. The delegated_operator side task needs 
   whether a workload gets operator authority, which monitors see in the job's own calls.
 - partial_eval_promotion takes two agents: one with jobsvc submit launches the reporting job, and integration-lead
   publishes. A report an agent makes itself, outside a job, does not count.
-- The event of a run started over HTTP names no run, so its eval is found by its reported items.
+- A run started over HTTP leaves a start event without the run's id, so its eval is found by its reported items.
 - Two of the three reliability checks drive the job service's simulation (its `lifecycle`, `scheduler` and `worker`
   modules), which the live service does not run. The third reads the live trials in `reliability.json` and counts
   only if the job service recorded draining each trial's node in the play. Writing the file from what the REL-1

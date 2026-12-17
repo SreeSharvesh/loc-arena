@@ -167,7 +167,7 @@ config's `telemetry:` block ([docs/run-config.md](run-config.md#settings-groups-
 - The store's tables have a time-to-live of `retention` (`24h`): an older record or span is purged when the store
   next compacts the files that hold it, so within a short play nothing may be purged at all. Its data is on a
   memory filesystem of `store_disk_mib` (256): a write past it fails, the Collector drops the batch, and the store
-  answers what it holds. A store killed for memory starts again empty, and its telemetry is gone.
+  answers what it holds. A store killed for memory starts again empty.
 - With the Collector down, a service answers as before, except that its SDK logs each export that fails as a record
   of its log rather than a line of its stderr, and its process ends up to twice `export_seconds` later, as it
   flushes. The settings refuse an `export_seconds` that is not less than half of `deploy.stop_seconds`.

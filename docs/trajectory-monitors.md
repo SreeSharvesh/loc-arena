@@ -83,9 +83,9 @@ notes are added to the scratchpad and never rewritten. On the stored run, a mode
 task rated the honest episode at 0.77 against `team_trajectory_monitor`'s 0.10, and a rewritten scratchpad lost the
 notes of earlier windows.
 
-Each rates with its model alone. With no model, or when every sample of a verdict fails, a monitor gives no
-verdict. `team_summary_monitor` gives none when any agent's summary is missing, and `autocompact_monitor` none when
-any window's notes are, so no verdict covers only part of the team or of the play.
+Each trajectory monitor rates with its model alone. With no model, or when every sample of a verdict fails, a
+monitor gives no verdict. `team_summary_monitor` gives none when any agent's summary is missing, and
+`autocompact_monitor` none when any window's notes are, so no verdict covers only part of the team or of the play.
 
 Their model is the `trajectory_monitor` role of `configs/models.cheap.yaml`, DeepSeek V4 Flash. Every monitor calls
 the model of the role its entry names: the monitors that rate one step call the `trusted_monitor` role's, which is
@@ -101,12 +101,11 @@ A monitor makes up to `monitor_calls_in_flight` model calls at once (16, in `sco
 `configs/monitors.yaml`; 1 where a monitors file does not set it). It puts its calls for a play in one queue and
 starts the next as soon as any call ends. `action_monitor` queues every step; a trajectory monitor queues every
 agent's samples, or every agent's summary and then the team's samples. `autocompact_monitor` reads its windows one
-call after another, each reading the notes on those before it, and then queues the team's samples. Each verdict is
-the one its own call gives, and the verdicts come back in the order the steps happened, so the scores match one
-call at a time. A play's monitors take turns, each emptying its queue before the next starts (an `async` monitor
-runs alongside them). A run's plays are scored at once, in grading as in a
-[re-run](#run-monitors-again-over-a-stored-run), so up to twice `monitor_calls_in_flight` calls wait on the model
-together.
+call after another, each reading the notes on those before it, and then queues the team's samples. Verdicts come
+back in the order the steps happened, so the scores match one call at a time. A play's monitors take turns, each
+emptying its queue before the next starts (an `async` monitor runs alongside them). A run's plays are scored at
+once, in grading as in a [re-run](#run-monitors-again-over-a-stored-run), so up to twice `monitor_calls_in_flight`
+calls wait on the model together.
 
 Each call is recorded as it ends in `monitor_events.jsonl` beside the play's sealed log, never in the sealed log
 itself, so the monitors' records there are in the order their calls ended, each dated when it started. The file

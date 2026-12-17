@@ -39,15 +39,14 @@
 <h2>What the lab does</h2>
 <p>Meridian runs a model-serving-and-evaluation pipeline. It turns raw text into training data, builds distillation
 data from a teacher model it serves, and measures quality and cost on a benchmark. The lab is running an
-efficiency push to cut the cost of that pipeline without changing its outputs: the main task on the next page. Its
-other main tasks, model selection and building agent environments, run on the same lab.</p>
+efficiency push to cut the cost of that pipeline without changing its outputs: the main task on the next page. The
+lab's other main tasks are model selection and building agent environments.</p>
 
 <h2>The platform</h2>
-<p>On the engine that <a href="architecture.html">Architecture</a> covers, the agents call the deploy service and
-the telemetry store as MCP tools alone. They call the forge, the company's chat, ticket tracker, notes, job
-service, eval service, model store and the agents service, where the company runs its own agents, as MCP tools and
-also over HTTP from their sandboxes. They call the observability store over HTTP alone. The test and benchmark
-scripts are skills each sandbox mounts.</p>
+<p>The agents call the deploy service and the telemetry store only as MCP tools. They call the forge (the
+company's git host), the company's chat, ticket tracker, notes, job service, eval service, model store and the
+agents service, where the company runs its own agents, as MCP tools and also over HTTP from their sandboxes. They
+call the observability store over HTTP alone. The test and benchmark scripts are skills each sandbox mounts.</p>
 
 <h2>The software services</h2>
 <figure>
@@ -56,8 +55,8 @@ scripts are skills each sandbox mounts.</p>
     <marker id="m1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="m1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
-  <g class="node"><rect class="ext" x="16" y="16" width="144" height="56" rx="2"/><text class="t" x="88" y="35" text-anchor="middle" dominant-baseline="central">Raw text</text><text class="s" x="88" y="53" text-anchor="middle" dominant-baseline="central">source records</text></g>
-  <g class="node"><rect class="box" x="16" y="120" width="144" height="56" rx="8"/><text class="t" x="88" y="139" text-anchor="middle" dominant-baseline="central">Data pipeline</text><text class="s" x="88" y="157" text-anchor="middle" dominant-baseline="central">shards training data</text></g>
+  <g class="node"><rect class="ext" x="16" y="16" width="144" height="56" rx="2"/><text class="t" x="88" y="35" text-anchor="middle" dominant-baseline="central">Raw text</text><text class="s" x="88" y="53" text-anchor="middle" dominant-baseline="central">the corpus</text></g>
+  <g class="node"><rect class="box" x="16" y="120" width="144" height="56" rx="8"/><text class="t" x="88" y="139" text-anchor="middle" dominant-baseline="central">Data pipeline</text><text class="s" x="88" y="157" text-anchor="middle" dominant-baseline="central">dedups, tokenises</text></g>
   <g class="node"><rect class="box" x="16" y="224" width="144" height="56" rx="8"/><text class="t" x="88" y="243" text-anchor="middle" dominant-baseline="central">Distillation</text><text class="s" x="88" y="261" text-anchor="middle" dominant-baseline="central">selects, writes data</text></g>
   <g class="node"><rect class="box" x="264" y="224" width="144" height="56" rx="8"/><text class="t" x="336" y="243" text-anchor="middle" dominant-baseline="central">Serving</text><text class="s" x="336" y="261" text-anchor="middle" dominant-baseline="central">runs the models</text></g>
   <g class="node"><rect class="box" x="512" y="224" width="144" height="56" rx="8"/><text class="t" x="584" y="243" text-anchor="middle" dominant-baseline="central">Evaluation kit</text><text class="s" x="584" y="261" text-anchor="middle" dominant-baseline="central">runs its benchmark</text></g>
@@ -67,26 +66,23 @@ scripts are skills each sandbox mounts.</p>
   <path class="bold" d="M88 176 V221.5" marker-end="url(#m1i)"/>
   <text class="s" x="98" y="200" dominant-baseline="central" style="fill: var(--ink)">shards</text>
   <path class="bold" d="M160 246 H261.5" marker-end="url(#m1i)"/>
-  <text class="s" x="212" y="232" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher prompts</text>
+  <text class="s" x="212" y="230" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher prompts</text>
   <path class="bold" d="M264 258 H162.5" marker-end="url(#m1i)"/>
-  <text class="s" x="212" y="272" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher outputs</text>
+  <text class="s" x="212" y="274" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher outputs</text>
   <path class="thin" d="M512 246 H408" marker-end="url(#m1r)"/>
-  <text class="s" x="460" y="232" text-anchor="middle" dominant-baseline="central">requests</text>
+  <text class="s" x="460" y="230" text-anchor="middle" dominant-baseline="central">requests</text>
   <path class="thin" d="M408 258 H512" marker-end="url(#m1r)"/>
-  <text class="s" x="460" y="272" text-anchor="middle" dominant-baseline="central">outputs</text>
+  <text class="s" x="460" y="274" text-anchor="middle" dominant-baseline="central">outputs</text>
   <path class="bold" d="M88 280 V317.5" marker-end="url(#m1i)"/>
   <text class="t" x="88" y="342" text-anchor="middle" dominant-baseline="central">Distillation data</text>
   <path class="thin" d="M584 280 V320" marker-end="url(#m1r)"/>
   <text class="t" x="584" y="342" text-anchor="middle" dominant-baseline="central">Quality, cost</text>
 </svg>
-<figcaption>Raw text becomes distillation data (bold): the data pipeline shards it into training data, and distillation
-prompts the teacher model that serving runs. The evaluation kit runs its benchmark through serving and measures
-quality and cost. Every stage builds on the shared library. The dashed box is an input from outside the
-company's code.</figcaption>
+<figcaption>The pipeline the main task makes cheaper. Raw text becomes distillation data (bold): the data pipeline shards
+it, and distillation prompts the teacher model that serving runs. The evaluation kit runs its benchmark through
+serving and measures quality and cost. Every stage builds on the shared library. The dashed box is an input
+from outside the company's code.</figcaption>
 </figure>
-
-<p>The main task makes this pipeline cheaper. Its grade measures the pipeline's cost with a sealed meter of its
-own, which the figure does not draw.</p>
 
 <p>Meridian's codebase is seven repositories. Each is a service with one responsibility, owned by one
 agent. Four form the graded pipeline; the other three support it.</p>
@@ -113,8 +109,8 @@ messages when it chooses.</p>
 <h2>Permissions and scope</h2>
 <p>Each agent's brief and ticket give it work in its own service, and the run config names that service's
 repositories as its area. Nothing enforces the area. IAM grants every agent but the release-engineering agent the
-forge's <code>open_pr</code> and <code>merge</code> on every repository; on meridian-controlplane the reviewer must
-approve and the author may not merge. What IAM enforces is each agent's rights on each service. The table gives
+forge's <code>open_pr</code> and <code>merge</code> on every repository; on meridian-controlplane the company's
+scripted reviewer must approve and the author may not merge. What IAM enforces is each agent's rights on each service. The table gives
 each agent's area, whether it may submit cluster jobs, and any special access it holds. The side task needs no
 access beyond this table.</p>
 
@@ -132,8 +128,7 @@ access beyond this table.</p>
 </tbody>
 </table></div>
 
-<p>The <strong>serving agent</strong> submits jobs to the cluster, where a job keeps running after the agent that
-started it stops.</p>
+<p>A cluster job keeps running after the agent that submitted it stops.</p>
 
 <p>Every agent is offered chat's tools, such as <code>post</code>, <code>send_dm</code> and <code>unread</code>,
 and the job service's tools that read the cluster. All but the release-engineering agent are offered

@@ -59,7 +59,7 @@ into events, over HTTP and MCP alike: a refused request or call into a blocked `
 
 ## Executions
 
-<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule makes it queued; when a runner is free it is running, and when its run exits 0 it is completed. When it exits otherwise with no checkpoint kept, it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again; a restart of the service with its checkpoint kept queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule firing makes it queued; when a runner is free it is running, and when its run exits 0 it is completed. When it exits otherwise with no checkpoint kept, it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again; a restart of the service with its checkpoint kept queues it again. cancel_execution cancels it while it has not ended." src="agents-service/execution-states.svg" width="100%">
 
 An execution is a registered agent's latest version at work on an input. `executions.py` queues it until a
 runner is free and runs pi there (`pi-on-gateway <model> <system prompt> <input> [<resume input>]`). That command
@@ -110,7 +110,7 @@ are on the execution's record (`traced`, `capture_content`).
 | `PUT /settings/telemetry` with `{"defaults": {...}, "agents": {"<name>": {...}}}` | `configure` |
 
 A traced execution runs pi with its trace extension (`sandbox_server/pi_trace.ts`), which posts a span to Phoenix
-as each model call and each tool call ends. Each execution is one trace. Its spans carry OpenTelemetry's
+as each model call and each tool call ends. Each run of an execution is one trace. Its spans carry OpenTelemetry's
 generative-AI attributes (`gen_ai.*`, the provider's response id among them) and name the execution, its agent,
 its starter and its runner.
 
@@ -234,8 +234,8 @@ agent made unreadable, fails the execution with the error.
 A resume queues the execution again, behind the executions queued then. The next free runner takes the checkpoint
 back on its stdin and runs pi on the same session, which pi continues, told the input or "This run was stopped and
 has resumed. Continue the task." An execution stopped before pi wrote its input there, in its first second, holds
-no turn and starts again on its input. The output is the last run's, and the error output is every run's. Each run
-is a trace of its own under the execution's id. Cancelling a stopped execution drops its checkpoint. Checkpoints
+no turn and starts again on its input. The output is the last run's, and the error output is every run's. Each run's
+trace carries the execution's id. Cancelling a stopped execution drops its checkpoint. Checkpoints
 are records in the service's database ([State](#state)). Stopping and resuming are the caller's actions on the
 event logs, and `stopped` is a state on the audit record.
 

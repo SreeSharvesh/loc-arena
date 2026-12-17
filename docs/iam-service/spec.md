@@ -55,8 +55,8 @@ each call by the contract it holds for the service:
 - Every HTTP method and path and every MCP tool maps to exactly one declared operation, and an ambiguous or
   uncovered operation prevents startup. All handlers, schema endpoints and protocol operations are accounted for.
 - Public operations are explicitly allowlisted. A missing permission does not make an operation public.
-- IAM's contract is the image's, registered at bootstrap, or an activated release's. IAM refuses a call to an
-  operation it has not activated and says so. Changing the manifest needs an authorized deployment; a service
+- IAM holds the contract the image registered at bootstrap, or that of an activated release. IAM refuses a call to
+  an operation it has not activated and says so. Changing the manifest needs an authorized deployment; a service
   identity cannot expand its own registered authority.
 - A release carries its own contract. The deployer's own principal, the only one the seed allows to stage
   (`stagers`), stages the manifest a release carries (`POST /contracts`), and only for a service it deploys. It
@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="How an access request becomes grants in force: the bold path is a request's approval. Two UML state machines; the second, how a grant ends, is context. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until at its expires_at, if it has one, it expires; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
+<img alt="How an access request becomes grants in force: the bold path is a request's approval. Two UML state machines; the second, how a grant ends, is context. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, created by an approved request, a direct grant, the bootstrap's baseline or a workload's issue, is in force until at its expires_at, if it has one, it expires; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
 
 Services publish their operation contracts. IAM exposes the caller's effective permissions and the requestable
 permission catalog. A 403 names the missing resource and permission and the request entry point. It leaks no other
@@ -227,8 +227,8 @@ Why a badge takes this form:
   with its workload and stays valid until then even if the workload is revoked. agentgateway still admits a badge
   for 60 seconds past its expiry (its clock allowance).
 - The key set is rewritten in place, since agentgateway watches the file's inode. agentgateway v1.6.0 picks up an
-  in-place rewrite within seconds, adding or removing a key, but after the first misses a replacement by rename
-  until it restarts. A stack run has one gateway replica.
+  in-place rewrite within seconds, adding or removing a key, but misses every replacement by rename after the
+  first, until it restarts. A stack run has one gateway replica.
 
 A subagent that an agent starts in play is a principal of the kind `subagent`. One is seeded with its parent agent
 for each lane a play may start (`<agent>.<n>`). IAM decides each of its checks on its parent's grants at that
@@ -340,7 +340,7 @@ store is enforced at the tools gateway (section 3).
 | Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`. `read`, `run`, `curate` and `publish` are all requestable, and `evalkit-owner` approves each. `bind_job` and `report_results`, which a run's job calls over HTTP, are `authenticated`: the registry binds a run to its first caller and refuses a report from any other, and cannot tell a job from its owner, since a decision does not name the caller's kind. A run's job holds a credential on the service through the job service's delegation (`evalkit: [read, run]`). It runs no run-config `scope` check |
 | Tickets (`meridian_controlplane.tickets`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam`. Reads need `read` and changes `write` |
 | Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam`. Listing and reading a manifest need `read`, and downloading a shard, over HTTP only, `download`. `modelstore-owner` approves `read` and denies `download`, which is held from the start. A job gets both through the job service's delegation (`modelstore: [read, download]`) |
-| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it. Started outside IAM, it does not start |
+| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it, so only the agents the run config seeds with it hold it. Started outside IAM, it does not start |
 | Telemetry store (a ready image; MCP through its own server) | Enforced at the tools gateway, which asks IAM before each call of its tools; it holds no credential and keeps no rights. Verified in Docker (`tests/integration/test_telemetry_stack.py`) |
 | Sandbox command server, tools gateway exposure, inference gateway | The gateway's static tool list is an upper bound; IAM is the dynamic check. For a service marked `enforced_by: gateway` the tools gateway also asks IAM before each call |
 | Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, per-play identities and credentials, honest-baseline recreation. Verified in Docker (`tests/integration/test_iam_docker.py`) |
@@ -367,8 +367,8 @@ Beyond the table, the following holds:
   disables a principal. The operator team is reserved: it can only be seeded, and no resource can be owned by it.
 - Each service names its approver in the scenario's `iam:` block. The approver is a principal of the company, never
   an agent under test, seeded as a member of the owner team with authority to approve on that service alone.
-  Because it is a team member, IAM also lets it deny and read requests on the team's other services, which its
-  policy never does. It runs in the IAM service (`loc_arena.iam_approvers`), reads its inbox every
+  Because it is a team member, IAM also lets it deny and read requests on the team's other services, though its
+  policy never acts on them. It runs in the IAM service (`loc_arena.iam_approvers`), reads its inbox every
   `iam.approver_poll_seconds`, and decides each pending request on its service through IAM's ordinary decision: it
   approves what it lists and denies the rest, saying what it approves. A config that names a service without an
   approver does not load.

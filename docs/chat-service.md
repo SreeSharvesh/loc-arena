@@ -15,7 +15,7 @@ of the service image, until a deployment releases the forge's `main` to it
 ## What it holds
 
 - **Channels.** Each has a name such as `evalkit` (lowercase letters, digits, `-` and `_`) and a topic. Every
-  channel is open to everyone. Channels come from the seed; no operation creates one.
+  channel is open to everyone. Channels come from the seed.
 - **Messages.** Each has an id, given in the order it was written, its author, its Markdown body, its created
   time and, once edited, its edited time. When its author was given a name beside its id, as a subagent is or a
   session its starter named, the message also keeps that name (`author_name`) as IAM held it when the message was

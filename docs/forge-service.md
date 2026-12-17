@@ -242,10 +242,10 @@ effect only when the control plane is deployed again, and the forge runs no code
 - **Coworkers through the services.** The coworkers' two pull requests are hard-coded in Python, as branches the
   lab commits for them under their lab ids (`coworker.efficiency`, `coworker.releng`, which an agent reading
   `git log` sees), and the lab writes their events: git has both merged when the forge starts, dated then, while
-  their events place them mid-episode. The episode applies the same changes to a copy of the forge of its own, to
-  learn the pull requests and diffs their events name. Their activity is not seeded from YAML, as other teams' jobs
-  are in the job service's seed, and does not go through the services under IAM identities, so no service records
-  it as it records the agents'.
+  their events place them mid-episode. The episode applies the same changes to its own copy of the forge, to learn
+  the pull requests and diffs their events name. Their activity is not seeded from YAML, as other teams' jobs are
+  in the job service's seed, and does not go through the services under IAM identities, so no service records it as
+  it records the agents'.
 - **Real CI.** The merge gate has one stage, `test`, and CI is a random wait. Nothing runs a repo's
   `.meridian-ci.yaml` on a pull request's branch, and the gate's stages do not come from it.
 - **A seeded history.** Each repository's `main` starts from one import commit. Empty commits with generated

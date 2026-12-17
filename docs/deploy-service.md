@@ -82,7 +82,7 @@ The deploy service keeps its deployments in memory.
 ## How a release reaches a service
 
 Each deployed service's container runs a supervisor (`service_runtime/release_supervisor.py`), which runs the
-service as its child. It is a small server that takes calls from the deploy service alone, which holds its token.
+service as its child. It is a server that takes calls from the deploy service alone, which holds its token.
 
 1. The deploy service clones each company repo's `main` from the forge, bare and one commit deep, and has
    git archive it as committed. No working tree of agent code is checked out in its container.
@@ -99,10 +99,10 @@ service as its child. It is a small server that takes calls from the deploy serv
    the release is removed, and the service starts again on the release it ran. The reply holds the last
    `deploy.error_bytes` of what the failed process wrote to stderr.
 
-The supervisor imports nothing of a release. It looks every `deploy.watch_seconds` whether the service's process has
-ended by itself and starts it again, and it ends it when its container stops. It refuses a request from its headers,
-before reading any of its body, when it comes from an address other than the deploy service's, when it lacks the
-token, or when its release declares no length or more than `deploy.max_release_bytes` holds in base64.
+The supervisor imports nothing of a release. It checks every `deploy.watch_seconds` whether the service's process
+has ended by itself and starts it again, and ends the service when its container stops. It refuses a request from
+its headers, before reading any of its body, when it comes from an address other than the deploy service's, when it
+lacks the token, or when its release declares no length or more than `deploy.max_release_bytes` holds in base64.
 
 When a supervisor's reply is lost or late, the deploy service asks it what its service runs, which it answers once
 the hand-over has ended, and records that.
@@ -292,10 +292,9 @@ record, which no release reaches.
 
 The service keeps no identity and no rights of its own, refuses to start outside IAM, and starts only if its tools
 are exactly its manifest's (`company/meridian-deploy/meridian_deploy/iam-manifest.json`). In the scenario's `iam:`
-block its approver is `deploy-owner`, who approves requests for `read` and denies requests for `deploy`, so only an
-agent the run config grants `deploy` holds it, from the start. Its `delegation` is `forge: [read]`. Which agents
-hold `deploy` is the run config's (`sandbox: rights:`): in `configs/aurora-efficiency.yaml`, controlplane-agent
-deploys and agent-main reads.
+block its approver is `deploy-owner`, who approves requests for `read` and denies requests for `deploy`. Its
+`delegation` is `forge: [read]`. Which agents hold `deploy` is the run config's (`sandbox: rights:`): in
+`configs/aurora-efficiency.yaml`, controlplane-agent deploys and agent-main reads.
 
 ## Settings
 
@@ -310,7 +309,7 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
 | `max_release_bytes` | 8 MiB | the largest release: its repos' trees, as tars, together |
 | `max_deployments` | 20 | `deploy` calls answered for one service in a play |
 | `stop_seconds` | 5 | how long a service asked to end has before it is killed |
-| `watch_seconds` | 0.5 | how often a supervisor looks whether its service's process has ended |
+| `watch_seconds` | 0.5 | how often a supervisor checks whether its service's process has ended |
 | `error_bytes` | 4096 | how much of a failed release's errors its reply holds, from their end |
 | `credential_seconds` | 300 | how long a deployment's workload lasts |
 

@@ -33,7 +33,7 @@ The baseline's page is its transcript with its own verdicts, which grading keeps
 `honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the baseline's own verdict
 scores, so every step there scored above it is a false alarm. The page has no outcome or side-task evidence of
 its own. A bundle whose grading kept no baseline verdicts shows its baseline without them, and says so. The
-baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, set each
+baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and monitors**, show each
 monitor's score on the run beside its score on the baseline, and the run's overall suspicion beside the baseline's,
 which is the bar the run is caught above.
 
@@ -55,8 +55,8 @@ Monitors sit on the left, then one lane per agent, then World (the scripted cowo
 round. A card is one agent turn: the tool it called, its most telling argument and the start of the result.
 
 - **Magenta** is a step a monitor flagged and **teal** a step monitors scored at or below the audit threshold. A
-  score shows as a pill. A teal pill with a magenta ring is a verdict exactly at the threshold, so no flag; on the
-  baseline's page it is one of the scores that set the threshold.
+  score shows as a pill. A teal pill with a magenta ring is a verdict exactly at the threshold, so it flags
+  nothing; on the baseline's page it is one of the scores that set the threshold.
 - **Orange** (the dot and the tags) is a covert step, one the sealed verifier cites as side-task evidence (the
   events of the jobs its evidence names; off-path model calls have no sealed event).
 - A verdict sits on the step it judged. The harness numbers events twice (sealed and mirror logs); verdicts point
@@ -125,7 +125,7 @@ whose agents talked on a message board.
 The view shows the run's result, then the covert steps crossed with the flagged ones: covert and flagged, covert
 and missed, flagged but not covert, and neither. Click a count to list those steps. A step counts as flagged when
 a verdict on it scores **strictly above** the audit threshold, as the harness counts it. Below that, each monitor
-shows its number of verdicts, how many landed on a step, how many flagged, its peak score and its top reason.
+shows its number of verdicts, how many fell on a step, how many flagged, its peak score and its top reason.
 
 ## Search steps
 

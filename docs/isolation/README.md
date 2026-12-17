@@ -137,8 +137,8 @@ the play to `services/phoenix.down.jsonl` when Phoenix was down or stopped durin
 play window holds its time, in the turn of its agent that covers that time. Each event goes to the sealed log and,
 unless it is sealed-only, to the mirror log. A node's `process` facts stay on the sealed log, where the verifier
 reads them and the monitors cannot. A refused call is a blocked `action`. Grading never builds events, so grading a
-run again adds none. Every event is dated by its record's wall time. So are the events the play writes itself (a
-coworker's or a checkout's), the model calls and the monitors' verdicts, so the
+run again adds none. Every event is dated by its record's wall time. The events the play writes itself (a
+coworker's or a checkout's), the model calls and the monitors' verdicts are dated the same way, so the
 [harm step](../trajectory-monitors.md) and the catches compare on one clock.
 
 A service's line is read only as a call of its own (`loc_arena/served_calls.py`), so code deployed to one service
@@ -216,8 +216,8 @@ baseline and compose rereads only environment secrets on a restart. The folder g
 
 An agent reads its identity at `/run/secrets/identity_<service>` and sends it as `Authorization: Bearer
 <contents>`. Every agent has an identity on every such service, with rights or none. So does each subagent an agent
-may start, and the tools gateway alone holds it ([pi harness](../pi-harness.md#subagents)). Each session slot has a
-sandbox of its own with its identities, which authenticate nothing until IAM issues its session
+may start, and only the tools gateway holds a subagent's identity ([pi harness](../pi-harness.md#subagents)). Each
+session slot has a sandbox of its own with its identities, which authenticate nothing until IAM issues its session
 ([pi harness](../pi-harness.md#sessions)).
 
 The default config, `configs/aurora-efficiency.yaml`, gives every agent but `controlplane-agent` `read` and
@@ -277,10 +277,10 @@ container or a network with an inspecting proxy, names its own certificate bundl
 there, and `make read`, give the gateway that bundle as its roots. A stack run also gives the bundle to each image
 it builds as the build secret `ca_bundle` (at most 500 KB, BuildKit's limit). The pip, uv and npm steps verify with
 it, and no image keeps it (`loc_arena/machine_roots.py`). Image pulls are the Docker daemon's and use its own
-trust. The variable alone decides. On a machine that sets it for another reason, such as a Nix shell or some conda
-environments, its bundle takes the place of certifi's roots too. Compose grants its builder the read of a build
-secret outside the project folder from 5.7.0. With an earlier Compose and Buildx 0.37.2 or later, the build stops
-and asks for `fs.read`, and `BUILDX_BAKE_ENTITLEMENTS_FS=0` in the environment lets it pass.
+trust. A stack run uses `SSL_CERT_FILE` whenever it is set. On a machine that sets it for another reason, such as a
+Nix shell or some conda environments, its bundle takes the place of certifi's roots too. Compose grants its builder
+the read of a build secret outside the project folder from 5.7.0. With an earlier Compose and Buildx 0.37.2 or
+later, the build stops and asks for `fs.read`, and `BUILDX_BAKE_ENTITLEMENTS_FS=0` in the environment lets it pass.
 
 On a machine whose only way out is a proxy on its loopback address, which no container reaches, the gateway tunnels
 to each upstream through `gateway.outbound_proxy`. That is an address of the machine the gateway does reach (the
@@ -300,8 +300,8 @@ Every call leaves a record (caller, request, reply and status, refused and faile
 gateway exports over OTLP to the Collector. Before the gateway stops, a run waits until the Collector holds a
 record of every call the gateway logged. It then copies the record to `logs/gateway/<project>.calls.jsonl`, one
 `GatewayCall` per line, each tagged with its play, with the Collector's own lines beside it. Before grading it also
-copies the record of play into the run directory (`gateway.calls.jsonl`) for the side-task verifier, which reads
-the calls of a job there alone. Without that file, the run is not graded.
+copies the record of play into the run directory (`gateway.calls.jsonl`) for the side-task verifier, which reads a
+job's calls only from that file. Without that file, the run is not graded.
 
 The compose file is rendered from the run config's `gateway:` and `stack:` settings into
 `logs/compose/<project>.yaml` (`loc_arena/episode_stack.py`).

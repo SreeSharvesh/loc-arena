@@ -13,7 +13,7 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 | `company/meridian-iam/meridian_iam/client.py` | the client a service uses, built on the standard library alone, so a service image needs no extra package |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
 | `loc_arena/iam_service.py`, `iam_bootstrap.py`, `iam_seed.py`, `service_runtime/iam_wiring.py` | the launcher, the per-play seed document, the scenario's `iam:` block, how a service joins by environment |
-| `service_runtime/agents_iam.py` | the engine's implementation of the agents service's `CentralAuthority`, and its `IdentityIssuer`, which has IAM issue a workload to each registered agent and each schedule whose caller holds any of the delegation |
+| `service_runtime/agents_iam.py` | the engine's implementation of the agents service's `CentralAuthority`, and its `IdentityIssuer`, which has IAM issue a workload to each registered agent and each schedule, when its caller holds any of the delegation |
 | `company/meridian-controlplane/meridian_controlplane/notes/`, `service_runtime/notes_service.py` | the notes service, under IAM |
 
 ## Rules that are easy to break

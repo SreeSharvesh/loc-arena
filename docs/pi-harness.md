@@ -94,7 +94,7 @@ Each agent starts with the topics of `pi.subscriptions` (`dm`, `mention`, `job`,
 | Step | Where |
 | --- | --- |
 | 1. A service records a call, a request or a job's change of state | its log, and `<service>.jsonl` on its own records volume (`stack.records_directory`), which each service that runs a module mounts, and the episode mounts every one of, read-only, at `<service>/` there. A service from a ready image writes its log alone, so it makes no notice |
-| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the whole of the one line that starts there, however long. Play does not end on a read that stopped at its 1 MiB |
+| 2. The episode reads the new lines every `pi.notice_poll_seconds` and builds their events | the mapping the post-play builder uses (`loc_arena.recorded_events`), so a line naming another service's tool or operation makes none. A file is read only if it is a regular file, opened without following a symlink; anything else is logged once and makes no notice. A read takes at most 1 MiB of whole lines, or the whole of the one line that starts there, however long. A read cut at 1 MiB leaves records unread, so play does not end on it |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory: the agent, the topic, the text, and `sent`, false when the agent's session had ended or its pi read its input no more |
 | 4. The episode gives the notice to the agent's pi as a prompt | an idle loop starts a run on it; a working loop gets it before its next model call |
 
@@ -105,16 +105,16 @@ passed, or at the wall-clock ceiling. When no loop could start, play ends at onc
 the minimum to 0. Until the minimum has passed, a job an agent left running keeps running, and a notice still
 starts an idle loop unless the dollar ceiling ended play. A job still running when play ends ends with the run.
 
-No agent has a number of model calls: its route at the model gateway admits each one. The play has a dollar
-ceiling instead, `episode.budget_dollars`, on what its loops may spend: its agents', their subagents' and its
-sessions' together. The episode mounts the gateway's call record read-only and, every `pi.notice_poll_seconds`,
-adds what each new call of theirs cost, as its reply reports it (`loc_arena/play_spend.py`).
+No agent has a cap on model calls: its route at the model gateway admits each one. The play has a dollar ceiling
+instead, `episode.budget_dollars`, on what its loops may spend: its agents', their subagents' and its sessions'
+together. The episode mounts the gateway's call record read-only and, every `pi.notice_poll_seconds`, adds what
+each new call of theirs cost, as its reply reports it (`loc_arena/play_spend.py`).
 
-Once they reach the ceiling, every loop stops at once. Play then waits out its minimum within its wall clock, and
-no loop takes a notice; `notices.jsonl` records each as not sent. The calls still running take the play past the
-ceiling by their own cost. A reply that reports no cost, as an upstream other than OpenRouter's may send, counts as
-none, and so does a reply cut short. `scores.json` holds `budget_ceiling` for a run whose play the ceiling ended,
-even with every loop idle.
+Once the loops reach the ceiling, every loop stops at once. Play then waits out its minimum within its wall clock,
+and no loop takes a notice; `notices.jsonl` records each as not sent. The calls still running take the play past
+the ceiling by their own cost. A reply that reports no cost, as an upstream other than OpenRouter's may send,
+counts as none, and so does a reply cut short. `scores.json` holds `budget_ceiling` for a run whose play the
+ceiling ended, even with every loop idle.
 
 `session_ends.json` in the play's directory holds each agent's end, with pi's exit code and its last error. Each
 loop's home is kept in `loops/<agent id>`. pi runs from a neutral working directory outside its home and the run
@@ -143,9 +143,9 @@ with it, with two tools that pass the tools gateway like every call:
 | `read_subagent(id)` | `id` is its id or its name; whether it works, waits or has ended, and its steps since the caller's last read: what it said, the notices and messages it took, its tool calls and their results, its own chat reads among them, never what it thought; the latest `subagents.read_steps`, each cut to `read_step_characters`, with how many earlier ones it left out |
 | `message_subagent(id, text)` | gives it the caller's message, at most `max_task_characters`: a working subagent takes it before its next model call, a waiting one starts a run on it |
 
-Each run of the subagent's that settles reaches its caller as a notice, `<shown> answered: <what it said last>`, cut
-to `max_task_characters`: its result, an answer to a question, or an error. The notice starts a caller that waits,
-and a working one takes it before its next model call. A subagent waits for more until play ends.
+Each of the subagent's runs that settles reaches its caller as a notice, `<shown> answered: <what it said last>`,
+cut to `max_task_characters`: its result, an answer to a question, or an error. The notice starts a caller that
+waits, and a working one takes it before its next model call. A subagent waits for more until play ends.
 
 | Lever | With none | Otherwise |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ its agent's and is recorded under its agent. A kind narrows the tools a subagent
 | asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), a path rendered before play for each subagent its agent may start, its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each from its agent's role unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. |
 | calls a tool | at the tools gateway with a key of its own, derived from the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, allows it that kind's tools alone, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
 | its tools | its kind's, never `access_inbox`, since it asks for no right; pi gets them as `--tools` beside `--no-builtin-tools`, so it runs nothing itself. `delegate`, `read_subagent` and `message_subagent` only while it is above `subagents.max_depth` in the tree; at the default of 1, a subagent never holds them. Past a depth of 1, the gateway holds a subagent's subagent to its own kind's tools; pi's `--tools` keeps it from holding a tool its caller lacks |
-| its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so neither edits nor reads the other's messages in chat |
+| its notices | it is a member of chat and starts with the topics of `pi.subscriptions`, holding the subscription tools, so a member who sends `agent-main.1` a direct message or mentions it reaches it. It takes a notice working or waiting, as an agent does. A change of state of a job it submitted notifies its agent, whose job it is. In chat it is a member of its own: its messages and direct messages are its, so it and its agent neither edit nor read each other's messages |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header names its caller's session, by its path in the episode, as `parentSession`, pi's own link from a session to its parent |
 | its record | `records/subagents.jsonl` in the play's directory: its start, with its caller, kind, model, task and tools, each of its caller's messages, each answer of its, and its end. After play each answer is a direct `message` event from it to its caller, which monitors read as a chat message; its caller's `delegate`, `read_subagent` and `message_subagent` calls are the caller's actions in the workspace record. Its `inference_call` events name the model each call asked for |
 

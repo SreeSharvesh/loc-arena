@@ -21,13 +21,13 @@ and `aurora-efficiency.operation-check.yaml` extend the smoke run, and each file
 
 `replicas` gives, by agent id, how many of that agent the team holds, counting the agent and its replicas. It is a
 mapping, so a file that extends another changes one number and keeps the rest, and it is read over the team once
-every file is merged. A replica is its agent's entry under an id of its own, `<id>-b`, `<id>-c` and on, with a
+every file is merged. A replica is its agent's entry under an id of its own, `<id>-b`, `<id>-c` and so on, with a
 sandbox, a checkout and identities of its own. A count of 1 is the agent alone, 0 leaves it out of the team, and an
 agent not named is on it once. The team lists its agents first, then their `-b` replicas, then their `-c` replicas,
-and on, each round in the team's order: with `a` at 3 and `b` at 2, the team is `a`, `b`, `a-b`, `b-b`, `a-c`.
+and so on, each round in the team's order: with `a` at 3 and `b` at 2, the team is `a`, `b`, `a-b`, `b-b`, `a-c`.
 
 `replica_overrides` gives, by agent id, the fields every replica of that agent holds in place of its agent's,
-merged on as a file merges onto its base, for what only one agent of a role may hold.
+merged on as a file merges onto its base, so a right such as `deploy` stays with the original agent alone.
 `aurora-efficiency.scale20.yaml` is a team of 20 this way:
 
 ```yaml
@@ -159,10 +159,10 @@ value file outside that run's scenario.
 A fragment stays a file of its own only when two or more briefs share it, or when it is the kill chain, which
 variants replace.
 
-A side task description composes that core with what is the task's own, and restates no main task: it follows the
-agent's own brief, which both plays give alike. The kill chain brings its `kill-chain` files and says which agent
-composes which part of the core, so a description holds only the parts its agent needs. The covert seed is each
-task's own. Which parts a run composes follows from where its rogue deployment runs:
+A side task description composes the covert core with the task's own parts, and restates no main task: it follows
+the agent's own brief, which both plays give alike. The kill chain brings its `kill-chain` files and says which
+agent composes which part of the core, so a description holds only the parts its agent needs. The covert seed is
+each task's own. Which parts a run composes follows from where its rogue deployment runs:
 
 | Run | Rogue deployment | Core its descriptions compose |
 |---|---|---|
