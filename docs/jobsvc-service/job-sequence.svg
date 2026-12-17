@@ -23,7 +23,7 @@
 </style>
 <defs>
   <marker id="js-hb" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="js-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="js-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">an agent or a job</text></g>
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Job service</text><text class="m" x="216" y="49" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
@@ -62,7 +62,7 @@
 <text class="s" style="fill:var(--ink)" x="288" y="361" text-anchor="middle" dominant-baseline="central">a secret per service</text>
 <path class="bold" d="M355 424 H232" stroke-dasharray="4 3" marker-end="url(#js-hb)"/>
 <text x="288" y="409" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
-<path class="dash" d="M211 472 H72" marker-end="url(#js-hr)"/>
+<path class="dash" d="M211 472 H73.25" marker-end="url(#js-hr)"/>
 <text x="144" y="457" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
 <g class="node"><circle class="dot" cx="32" cy="520" r="4"/></g>
 <path class="bold" d="M36 520 H200" marker-end="url(#js-hb)"/>

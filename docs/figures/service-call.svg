@@ -22,8 +22,8 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="sc-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="sc-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sc-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sc-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="frame" x="248" y="440" width="376" height="112"/><path class="tag" d="M248 440 H296 V452 L288 460 H248 Z"/><text class="s" x="256" y="450" dominant-baseline="central">loop</text><text class="s" x="320" y="450" dominant-baseline="central">[until found]</text></g>
 <path class="life" d="M80 64 V976"/>
@@ -38,22 +38,22 @@
 <rect class="act" x="395" y="712" width="10" height="64"/>
 <rect class="act" x="395" y="856" width="10" height="64"/>
 <rect class="act" x="235" y="808" width="10" height="160"/>
-<path class="bold" d="M80 112 H235" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M245 176 H395" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 240 H245" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M235 304 H80" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 368 H395" marker-end="url(#sc-hi)"/>
-<path class="dash" d="M395 416 H80" marker-end="url(#sc-hr)"/>
-<path class="bold" d="M560 480 H405" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M405 528 H560" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M560 608 H405" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M405 656 H560" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 720 H395" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 768 H80" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 816 H235" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M245 864 H395" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 912 H245" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M235 960 H80" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M80 112 H232.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M245 176 H392.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M395 240 H247.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M235 304 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M80 368 H392.5" marker-end="url(#sc-hi)"/>
+<path class="dash" d="M395 416 H81.25" marker-end="url(#sc-hr)"/>
+<path class="bold" d="M560 480 H407.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M405 528 H557.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M560 608 H407.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M405 656 H557.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M80 720 H392.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M395 768 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M80 816 H232.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M245 864 H392.5" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M395 912 H247.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
+<path class="bold" d="M235 960 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
 <g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">Guard.check</text></g>
 <g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>

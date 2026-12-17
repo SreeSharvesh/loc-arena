@@ -22,8 +22,8 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="sd-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="sd-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sd-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sd-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="frame" x="16" y="360" width="608" height="952"/><path class="tag" d="M16 360 H64 V372 L56 380 H16 Z"/><text class="s" x="24" y="370" dominant-baseline="central">par</text><path class="life" d="M16 760 H624"/><path class="life" d="M16 1016 H624"/></g>
 <g class="node"><rect class="frame" x="88" y="392" width="520" height="352"/><path class="tag" d="M88 392 H136 V404 L128 412 H88 Z"/><text class="s" x="96" y="402" dominant-baseline="central">loop</text><text class="s" x="160" y="402" dominant-baseline="central">[not settled]</text></g>
@@ -41,27 +41,27 @@
 <rect class="act" x="395" y="1120" width="10" height="128"/>
 <rect class="act" x="395" y="1368" width="10" height="80"/>
 <rect class="act" x="555" y="264" width="10" height="1120"/>
-<path class="bold" d="M80 112 H235" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M245 176 H395" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M405 240 H496" marker-end="url(#sd-hi)"/>
-<path class="dash" d="M395 288 H245" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M235 336 H80" marker-end="url(#sd-hr)"/>
+<path class="bold" d="M80 112 H232.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M245 176 H392.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M405 240 H493.5" marker-end="url(#sd-hi)"/>
+<path class="dash" d="M395 288 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 336 H81.25" marker-end="url(#sd-hr)"/>
 <path class="frame" d="M528 460 H555" stroke-dasharray="3 3"/>
-<path class="thin" d="M555 560 H245" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M245 624 H395" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M395 672 H245" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M245 720 H555" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M80 816 H235" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M245 880 H395" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M395 944 H245" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M235 992 H80" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M80 1064 H235" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M245 1128 H395" marker-end="url(#sd-hr)"/>
-<path class="thin" d="M405 1192 H555" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M395 1240 H245" marker-end="url(#sd-hr)"/>
-<path class="dash" d="M235 1288 H80" marker-end="url(#sd-hr)"/>
-<path class="bold" d="M555 1376 H405" marker-end="url(#sd-hi)"/>
-<path class="bold" d="M395 1440 H80" marker-end="url(#sd-hi)"/>
+<path class="thin" d="M555 560 H246.25" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 624 H393.75" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 672 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M245 720 H553.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M80 816 H233.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 880 H393.75" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 944 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 992 H81.25" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M80 1064 H233.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M245 1128 H393.75" marker-end="url(#sd-hr)"/>
+<path class="thin" d="M405 1192 H553.75" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M395 1240 H246.25" marker-end="url(#sd-hr)"/>
+<path class="dash" d="M235 1288 H81.25" marker-end="url(#sd-hr)"/>
+<path class="bold" d="M555 1376 H407.5" marker-end="url(#sd-hi)"/>
+<path class="bold" d="M395 1440 H82.5" marker-end="url(#sd-hi)"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text x="80" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="m">agent-main</tspan><tspan class="s">'s pi</tspan></text></g>
 <g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
 <g class="node"><rect class="focus" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">workspace</text></g>

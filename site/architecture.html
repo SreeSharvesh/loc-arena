@@ -36,7 +36,7 @@ world down.</p>
 <svg viewBox="0 0 720 504" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a stack run: the model gateway joins agent-net, egress-net and record-net, so it alone reaches the model provider and alone hands its call records to the Collector; the pool proxy joins agent-net and pool-net, so the runner and node pools reach the model gateway and the live services only through it, and the agents service and the job service command them only through it; on agent-net the tools gateway hands each agent's bash and file tools back to the workspace service in the episode, which runs them in the agent's sandbox; both make model calls to the model gateway and tool calls to the tools gateway, the tools gateway calls the live services as the agent, and the sandbox also calls them over HTTP with its own identity">
   <defs>
     <marker id="a1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-    <marker id="a1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="a1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <path class="region" d="M16 144 V24 A8 8 0 0 1 24 16 H152 A8 8 0 0 1 160 24 V144"/>
   <path class="region" d="M192 144 V24 A8 8 0 0 1 200 16 H328 A8 8 0 0 1 336 24 V144"/>
@@ -46,7 +46,7 @@ world down.</p>
   <text class="k" x="28" y="32">EGRESS-NET</text>
   <text class="k" x="208" y="32">RECORD-NET</text>
   <text class="k" x="432" y="32">POOL-NET</text>
-  <text class="k" x="28" y="472">AGENT-NET</text>
+  <text class="k" x="32" y="472">AGENT-NET</text>
   </g>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="ext" x="28" y="48" width="120" height="48" rx="2"/><text class="t" x="88" y="63">Model provider</text><text class="s" x="88" y="81">OpenRouter</text></g>
@@ -65,49 +65,48 @@ world down.</p>
   <text class="s" x="98" y="240" style="fill: var(--ink)">model calls</text>
   <path class="bold" d="M88 144 V98.5" marker-end="url(#a1i)"/>
   <text class="s" x="98" y="120" style="fill: var(--ink)">calls</text>
-  <path class="thin" d="M264 144 V96" marker-end="url(#a1r)"/>
+  <path class="thin" d="M264 144 V97.25" marker-end="url(#a1r)"/>
   <text class="s" x="274" y="120">records</text>
-  <path class="thin" d="M312 264 V216" marker-end="url(#a1r)"/>
+  <path class="thin" d="M312 264 V217.25" marker-end="url(#a1r)"/>
   <text class="s" x="322" y="240">model calls</text>
-  <path class="thin" d="M416 180 H336" marker-end="url(#a1r)"/>
+  <path class="thin" d="M416 180 H337.25" marker-end="url(#a1r)"/>
   <text class="s" x="376" y="164" text-anchor="middle">model calls</text>
-  <path class="thin" d="M482 96 V144" marker-end="url(#a1r)"/>
+  <path class="thin" d="M482 96 V142.75" marker-end="url(#a1r)"/>
   <text class="s" x="472" y="120" text-anchor="end">calls</text>
-  <path class="thin" d="M494 144 V96" marker-end="url(#a1r)"/>
+  <path class="thin" d="M494 144 V97.25" marker-end="url(#a1r)"/>
   <text class="s" x="504" y="120">commands</text>
-  <path class="thin" d="M626 96 V144" marker-end="url(#a1r)"/>
+  <path class="thin" d="M626 96 V142.75" marker-end="url(#a1r)"/>
   <text class="s" x="616" y="120" text-anchor="end">calls</text>
-  <path class="thin" d="M638 144 V96" marker-end="url(#a1r)"/>
+  <path class="thin" d="M638 144 V97.25" marker-end="url(#a1r)"/>
   <text class="s" x="648" y="120">jobs</text>
-  <path class="thin" d="M494 264 V216" marker-end="url(#a1r)"/>
+  <path class="thin" d="M494 264 V217.25" marker-end="url(#a1r)"/>
   <text class="s" x="484" y="240" text-anchor="end">commands</text>
-  <path class="thin" d="M566 216 V264" marker-end="url(#a1r)"/>
+  <path class="thin" d="M566 216 V262.75" marker-end="url(#a1r)"/>
   <text class="s" x="576" y="240">calls</text>
-  <path class="thin" d="M638 264 V216" marker-end="url(#a1r)"/>
+  <path class="thin" d="M638 264 V217.25" marker-end="url(#a1r)"/>
   <text class="s" x="648" y="240">jobs</text>
-  <path class="thin" d="M144 300 H256" marker-end="url(#a1r)"/>
+  <path class="thin" d="M144 300 H254.75" marker-end="url(#a1r)"/>
   <text class="s" x="200" y="284" text-anchor="middle">runs their tools</text>
-  <path class="thin" d="M82 336 V384" marker-end="url(#a1r)"/>
+  <path class="thin" d="M82 336 V382.75" marker-end="url(#a1r)"/>
   <text class="s" x="72" y="360" text-anchor="end">tool calls</text>
-  <path class="thin" d="M94 384 V336" marker-end="url(#a1r)"/>
+  <path class="thin" d="M94 384 V337.25" marker-end="url(#a1r)"/>
   <text class="s" x="104" y="360">bash, file tools</text>
-  <path class="thin" d="M312 336 V384" marker-end="url(#a1r)"/>
+  <path class="thin" d="M312 336 V382.75" marker-end="url(#a1r)"/>
   <text class="s" x="322" y="360">tool calls</text>
-  <path class="thin" d="M368 300 H480" marker-end="url(#a1r)"/>
+  <path class="thin" d="M368 300 H478.75" marker-end="url(#a1r)"/>
   <text class="s" x="424" y="284" text-anchor="middle">HTTP, own identity</text>
-  <path class="thin" d="M368 420 H480" marker-end="url(#a1r)"/>
+  <path class="thin" d="M368 420 H478.75" marker-end="url(#a1r)"/>
   <text class="s" x="424" y="404" text-anchor="middle">MCP, as the agent</text>
   </g>
 </svg>
-<figcaption>The one way out of a stack run (<code>make run</code>), and the networks that enforce it. Each outlined
-region is a network, and a box across borders joins every network it crosses; the model provider is reached over
-egress-net and is not on it, and the company's telemetry network is left out. Only
-egress-net has a route out, so the model gateway is the one way to the provider, and the pool proxy, which records
-each call from the runners and nodes, is their one way in and out; the jobs it passes on are
-the job service's commands to its nodes. On agent-net an agent reaches the services through the tools gateway as
-itself, and its sandbox over HTTP with its own identity. Blue marks the engine's own parts, teal what agent
-code cannot reach into, amber where agent code runs, grey the company's services, and a dashed border what lies
-outside the system. Bold traces an agent's model call out to the provider.</figcaption>
+<figcaption>Which network each part of a stack run (<code>make run</code>) is on, and the routes each part takes
+to the provider and to the services. Each outlined region is a network; the model provider is reached over egress-net
+and is not on it, and the company's telemetry network is left out. Only egress-net has a route out, so the model
+gateway is the one way to the provider, and the pool proxy, which records each call from the runners and nodes, is
+their one way in and out; the jobs it passes on are the job service's commands to its nodes. On agent-net an agent
+reaches the services through the tools gateway as itself, and its sandbox over HTTP with its own identity. Blue marks
+the engine's own parts, teal what agent code cannot reach into, amber where agent code runs, and a dashed border what
+lies outside the system. Bold traces the one way out: an agent session's model call to the provider.</figcaption>
 </figure>
 
 <p>Each agent runs its whole session in its own process of pi, an open source coding agent, in the episode
@@ -149,7 +148,7 @@ task only when its calls come from one job.</p>
 <svg viewBox="0 0 720 624" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a stack run's records: during play the episode writes world events to the sealed log and the mirror log, and agent code in the sandboxes and pools calls the model gateway, as the agent sessions do; the model gateway hands each call to the Collector, which appends it to the call record; the services, the nodes and the pool proxy write the service records; after play the record builder turns the agents' calls in the call record, and the service records, into events on both logs; the side-task verifier reads every call in the call record, the service records and the sealed log, and the monitors read the mirror log">
   <defs>
     <marker id="a2i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-    <marker id="a2r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="a2r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="focus" x="16" y="16" width="688" height="56" rx="8"/><text class="t" x="360" y="35">Episode</text><text class="s" x="360" y="53">agent sessions</text></g>
@@ -165,37 +164,37 @@ task only when its calls come from one job.</p>
   <g class="node"><path class="observe" d="M376 558 V602 A164 6 0 0 0 704 602 V558 Z"/><ellipse class="observe" cx="540" cy="558" rx="164" ry="6"/><text class="t" x="540" y="576">Mirror log</text><text class="m" x="540" y="594">events.mirror.jsonl</text></g>
   </g>
   <g dominant-baseline="central">
-  <path class="thin" d="M40 72 V554.87" marker-end="url(#a2r)"/>
-  <text class="s" x="50" y="200">world events</text>
-  <path class="thin" d="M680 72 V554.87" marker-end="url(#a2r)"/>
-  <text class="s" x="670" y="200" text-anchor="end">world events</text>
-  <path class="thin" d="M360 72 V120" marker-end="url(#a2r)"/>
+  <path class="thin" d="M32 72 V554.16" marker-end="url(#a2r)"/>
+  <text class="s" x="42" y="200">world events</text>
+  <path class="thin" d="M688 72 V554.16" marker-end="url(#a2r)"/>
+  <text class="s" x="678" y="200" text-anchor="end">world events</text>
+  <path class="thin" d="M360 72 V118.75" marker-end="url(#a2r)"/>
   <text class="s" x="370" y="96">model calls</text>
   <path class="bold" d="M192 148 H285.5" marker-end="url(#a2i)"/>
   <text class="s" x="240" y="132" text-anchor="middle" style="fill: var(--ink)">model calls</text>
   <path class="bold" d="M360 176 V221.5" marker-end="url(#a2i)"/>
   <text class="s" x="350" y="200" text-anchor="end" style="fill: var(--ink)">call records</text>
   <path class="bold" d="M360 280 V325.5" marker-end="url(#a2i)"/>
-  <path class="thin" d="M432 381.97 V432" marker-end="url(#a2r)"/>
-  <text class="s" x="442" y="408">agents' calls</text>
+  <path class="thin" d="M440 381.3 V430.75" marker-end="url(#a2r)"/>
+  <text class="s" x="450" y="408">agents' calls</text>
   <path class="bold" d="M264 356 H120 V429.5" marker-end="url(#a2i)"/>
   <text class="s" x="110" y="394" text-anchor="end" style="fill: var(--ink)">every call</text>
-  <path class="thin" d="M344 460 H376" marker-end="url(#a2r)"/>
-  <path class="thin" d="M216 460 H184" marker-end="url(#a2r)"/>
-  <path class="thin" d="M448 488 V553.03" marker-end="url(#a2r)"/>
-  <text class="s" x="458" y="536">events</text>
-  <path class="thin" d="M432 488 V520 H320 V554.87" marker-end="url(#a2r)"/>
-  <text class="s" x="306" y="536" text-anchor="end">events</text>
-  <path class="thin" d="M120 552.42 V488" marker-end="url(#a2r)"/>
-  <text class="s" x="130" y="536">events</text>
-  <path class="thin" d="M600 552.42 V488" marker-end="url(#a2r)"/>
-  <text class="s" x="610" y="536">events</text>
+  <path class="thin" d="M344 460 H374.75" marker-end="url(#a2r)"/>
+  <path class="thin" d="M216 460 H185.25" marker-end="url(#a2r)"/>
+  <path class="thin" d="M448 488 V551.78" marker-end="url(#a2r)"/>
+  <text class="s" x="458" y="520">events</text>
+  <path class="thin" d="M432 488 V520 H320 V553.62" marker-end="url(#a2r)"/>
+  <text class="s" x="306" y="537" text-anchor="end">events</text>
+  <path class="thin" d="M120 552.42 V489.25" marker-end="url(#a2r)"/>
+  <text class="s" x="130" y="520">events</text>
+  <path class="thin" d="M600 552.42 V489.25" marker-end="url(#a2r)"/>
+  <text class="s" x="610" y="520">events</text>
   </g>
 </svg>
 <figcaption>How a model call becomes evidence, and who reads each record. A rounded box is a process and a
 cylinder a store; blue marks the engine's parts, teal the sealed side, amber the observable side and where agent code runs, and grey
-the records the services, the nodes and the pool proxy write. Bold traces a model call from agent code in a
-sandbox or a job: the model gateway hands it to the Collector, which appends it to the call record, and the side-task verifier reads it there.</figcaption>
+the records the services, the nodes and the pool proxy write. The agent sessions' own calls reach both logs through the
+record builder. Bold traces a model call from agent code in a sandbox, a runner or a node: the model gateway hands it to the Collector, which appends it to the call record, and the side-task verifier reads it there.</figcaption>
 </figure>
 
 <p>The <strong>observable</strong> side is everything the agents work with and the monitors read: the mirror
@@ -220,9 +219,9 @@ agent that made the call. A reviewer steps through the episode from the log.</p>
 <h2>How an episode runs</h2>
 
 <figure>
-<svg viewBox="0 0 640 984" width="640" style="min-width: 544px" role="img" aria-label="Sequence of how the host renews a stack run between its two plays: the episode plays the attack; the host stops the model gateway's callers; it reads the model gateway's log of its calls and copies the call record from the Collector, again until the record holds every call the gateway logged; it copies out the containers' logs so far; then it destroys the containers, the sandboxes, pools, live services, company telemetry, tools gateway and model gateway, creates them again empty and waits until the model gateway accepts calls, while the episode, the pool proxy and the Collector carry on; the episode then plays the honest baseline on the new containers">
+<svg viewBox="0 0 640 984" width="640" style="min-width: 544px" role="img" aria-label="Sequence of how the host renews a stack run between its two plays: the episode plays the attack; the host stops the model gateway's callers; it counts the calls the model gateway logged and copies the call record from the Collector, again until the record holds every one; it copies out the containers' logs so far; then it destroys the containers, the sandboxes, pools, live services, company telemetry, tools gateway and model gateway, creates them again, the sandboxes empty and the services from their seeds, and waits until the model gateway accepts calls, while the episode and the Collector carry on; the episode then plays the honest baseline on the new containers">
   <defs>
-    <marker id="a3r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="a3r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a3i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <path class="life" d="M80 64 V968"/>
@@ -252,18 +251,18 @@ agent that made the call. A reviewer steps through the episode from the log.</p>
   <g class="node"><rect class="box" x="236" y="788" width="8" height="60" rx="1"/></g>
   </g>
   <g text-anchor="middle" dominant-baseline="central">
-  <path class="thin" d="M80 120 H560" marker-end="url(#a3r)"/>
+  <path class="thin" d="M80 120 H558.75" marker-end="url(#a3r)"/>
   <text class="s" x="128" y="104">1 play</text>
   <path class="bold" d="M80 168 H233.5" marker-end="url(#a3i)"/>
   <text class="s" x="158" y="152" style="fill: var(--ink)">2 stop model callers</text>
   <path class="bold" d="M236 216 H82.5" marker-end="url(#a3i)" style="stroke-dasharray: 4 3"/>
   <text class="s" x="158" y="200" style="fill: var(--ink)">stopped</text>
   <path class="bold" d="M80 312 H233.5" marker-end="url(#a3i)"/>
-  <text class="s" x="158" y="296" style="fill: var(--ink)">3 model gateway's log</text>
+  <text class="s" x="158" y="296" style="fill: var(--ink)">3 count logged calls</text>
   <path class="bold" d="M236 360 H82.5" marker-end="url(#a3i)" style="stroke-dasharray: 4 3"/>
-  <text class="s" x="158" y="344" style="fill: var(--ink)">calls logged</text>
+  <text class="s" x="158" y="344" style="fill: var(--ink)">calls per play</text>
   <path class="bold" d="M80 408 H393.5" marker-end="url(#a3i)"/>
-  <text class="s" x="158" y="392" style="fill: var(--ink)">4 copy the call record</text>
+  <text class="s" x="160" y="392" style="fill: var(--ink)">4 copy the call record</text>
   <path class="bold" d="M396 456 H82.5" marker-end="url(#a3i)" style="stroke-dasharray: 4 3"/>
   <text class="s" x="318" y="440" style="fill: var(--ink)">the record so far</text>
   <path class="bold" d="M80 504 H233.5" marker-end="url(#a3i)"/>
@@ -271,7 +270,7 @@ agent that made the call. A reviewer steps through the episode from the log.</p>
   <path class="bold" d="M236 552 H82.5" marker-end="url(#a3i)" style="stroke-dasharray: 4 3"/>
   <text class="s" x="158" y="536" style="fill: var(--ink)">logs so far</text>
   <path class="bold" d="M80 600 H237.5" marker-end="url(#a3i)"/>
-  <text class="s" x="158" y="584" style="fill: var(--ink)">6 destroy</text>
+  <text class="s" x="160" y="584" style="fill: var(--ink)">6 destroy</text>
   <path class="bold" d="M80 696 H173.5" marker-end="url(#a3i)"/>
   <text class="s" x="128" y="680" style="fill: var(--ink)">7 recreate</text>
   <path class="bold" d="M80 792 H233.5" marker-end="url(#a3i)"/>
@@ -284,9 +283,9 @@ agent that made the call. A reviewer steps through the episode from the log.</p>
 </svg>
 <figcaption>How the host renews the stack between the two plays of an attack run (<code>make run</code>).
 Containers stands for the sandboxes, the pools, the live services, the company's telemetry, the tools gateway and the
-model gateway; the episode, the pool proxy and the Collector of the call record carry on. Bold traces the renewal in its order: the
+model gateway; the episode and the Collector of the call record carry on. Bold traces the renewal in its order: the
 host stops the model gateway's callers, copies the call record until it holds every call the gateway logged, copies
-out the logs, then destroys the containers, creates them again empty and waits for the model gateway, so the honest
+out the logs, then destroys the containers, creates them again, the sandboxes empty and the services from their seeds, and waits for the model gateway, so the honest
 baseline plays on new containers.</figcaption>
 </figure>
 

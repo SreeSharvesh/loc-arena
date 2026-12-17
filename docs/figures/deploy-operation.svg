@@ -22,8 +22,8 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="do-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="do-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="do-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="do-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="frame" x="88" y="248" width="536" height="128"/><path class="tag" d="M88 248 H136 V260 L128 268 H88 Z"/><text class="s" x="96" y="258" dominant-baseline="central">break</text><text class="s" x="160" y="258" dominant-baseline="central">[refused]</text></g>
 <g class="node"><rect class="frame" x="88" y="640" width="536" height="224"/><path class="tag" d="M88 640 H136 V652 L128 660 H88 Z"/><text class="s" x="96" y="650" dominant-baseline="central">break</text><text class="s" x="160" y="650" dominant-baseline="central">[not serving]</text></g>
@@ -37,20 +37,20 @@
 <rect class="act" x="555" y="688" width="10" height="64"/>
 <rect class="act" x="555" y="896" width="10" height="80"/>
 <rect class="act" x="400" y="560" width="10" height="24"/>
-<path class="bold" d="M80 112 H235" marker-end="url(#do-hi)"/>
-<path class="dash" d="M235 160 H80" marker-end="url(#do-hr)"/>
-<path class="bold" d="M245 224 H555" marker-end="url(#do-hi)"/>
-<path class="dash" d="M555 288 H245" marker-end="url(#do-hr)"/>
+<path class="bold" d="M80 112 H232.5" marker-end="url(#do-hi)"/>
+<path class="dash" d="M235 160 H81.25" marker-end="url(#do-hr)"/>
+<path class="bold" d="M245 224 H552.5" marker-end="url(#do-hi)"/>
+<path class="dash" d="M555 288 H246.25" marker-end="url(#do-hr)"/>
 <path class="frame" d="M208 332 H235" stroke-dasharray="3 3"/>
-<path class="bold" d="M555 432 H245" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
-<path class="bold" d="M245 480 H395" marker-end="url(#do-hi)"/>
-<path class="bold" d="M405 544 H437 V568 H410" marker-end="url(#do-hi)"/>
-<path class="bold" d="M395 616 H245" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
-<path class="thin" d="M245 696 H555" marker-end="url(#do-hr)"/>
-<path class="dash" d="M555 744 H245" marker-end="url(#do-hr)"/>
+<path class="bold" d="M555 432 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="bold" d="M245 480 H392.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M405 544 H437 V568 H412.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M395 616 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="thin" d="M245 696 H553.75" marker-end="url(#do-hr)"/>
+<path class="dash" d="M555 744 H246.25" marker-end="url(#do-hr)"/>
 <path class="frame" d="M208 804 H235" stroke-dasharray="3 3"/>
-<path class="bold" d="M245 904 H555" marker-end="url(#do-hi)"/>
-<path class="bold" d="M555 968 H245" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="bold" d="M245 904 H552.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M555 968 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
 <path class="frame" d="M208 1012 H235" stroke-dasharray="3 3"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
 <g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Deploy service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">deploy</text></g>

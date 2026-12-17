@@ -160,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="How an access request becomes grants in force: the bold path is a request's approval. Two UML state machines; the second, how a grant ends, is context. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, created by an approved request, a direct grant, the bootstrap's baseline or a workload's issue, is in force until at its expires_at, if it has one, it expires; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
+<img alt="How an access request becomes grants in force: the bold path is a request's approval. Two UML state machines; the second, how a grant ends, is context. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, created by an approved request, a direct grant, the bootstrap's baseline or a workload's issue, is in force until it expires at its expires_at, if it has one; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide. The frames separate the two machines." src="request-states.svg" width="100%">
 
 Services publish their operation contracts. IAM exposes the caller's effective permissions and the requestable
 permission catalog. A 403 names the missing resource and permission and the request entry point. It leaks no other

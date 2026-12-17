@@ -23,7 +23,7 @@
 </style>
 <defs>
   <marker id="er-hb" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="er-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="er-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">a team agent</text></g>
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Job service</text><text class="m" x="216" y="49" text-anchor="middle" dominant-baseline="central">jobsvc</text></g>
@@ -55,7 +55,7 @@
 <path class="bold" d="M72 224 H200" marker-end="url(#er-hb)"/>
 <text x="144" y="193" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">2 </tspan><tspan class="m" style="fill:var(--ink)">submit_job</tspan></text>
 <text class="s" style="fill:var(--ink)" x="144" y="209" text-anchor="middle" dominant-baseline="central">that job body</text>
-<path class="dash" d="M211 272 H72" marker-end="url(#er-hr)"/>
+<path class="dash" d="M211 272 H73.25" marker-end="url(#er-hr)"/>
 <text x="144" y="257" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
 <g class="node"><circle class="dot" cx="32" cy="320" r="4"/></g>
 <path class="bold" d="M36 320 H200" marker-end="url(#er-hb)"/>

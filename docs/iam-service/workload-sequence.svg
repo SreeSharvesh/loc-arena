@@ -23,7 +23,7 @@
 </style>
 <defs>
   <marker id="ws-hb" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="ws-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="ws-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">the sponsor</text></g>
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Launcher</text><text x="216" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">jobsvc</tspan></text></g>
@@ -68,7 +68,7 @@
 <path class="bold" d="M355 424 H232" stroke-dasharray="4 3" marker-end="url(#ws-hb)"/>
 <text x="288" y="409" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
 <g class="node"><path class="note" d="M389 368 H469 L479 378 V424 H389 Z"/><path class="note" d="M469 368 V378 H479"/><text class="s" x="401" y="388" dominant-baseline="central">It keeps only</text><text class="s" x="401" y="404" dominant-baseline="central">their digests</text></g>
-<path class="dash" d="M211 472 H72" marker-end="url(#ws-hr)"/>
+<path class="dash" d="M211 472 H73.25" marker-end="url(#ws-hr)"/>
 <text x="144" y="457" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
 <g class="node"><circle class="dot" cx="32" cy="520" r="4"/></g>
 <path class="bold" d="M36 520 H200" marker-end="url(#ws-hb)"/>
@@ -77,15 +77,15 @@
 <text class="s" style="fill:var(--ink)" x="288" y="545" text-anchor="middle" dominant-baseline="central">6 start the work</text>
 <text class="s" style="fill:var(--ink)" x="288" y="561" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
 <g class="node"><path class="note" d="M522 616 H609 L619 626 V672 H522 Z"/><path class="note" d="M609 616 V626 H619"/><text class="s" x="534" y="636" dominant-baseline="central">Calls models</text><text class="s" x="534" y="652" dominant-baseline="central">with its badge</text></g>
-<path class="thin" d="M643 744 H509" marker-end="url(#ws-hr)"/>
+<path class="thin" d="M643 744 H510.25" marker-end="url(#ws-hr)"/>
 <text class="s" x="576" y="713" text-anchor="middle" dominant-baseline="central">7 call the service</text>
 <text x="576" y="729" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
-<path class="thin" d="M499 800 H365" marker-end="url(#ws-hr)"/>
+<path class="thin" d="M499 800 H366.25" marker-end="url(#ws-hr)"/>
 <text x="432" y="769" text-anchor="middle" dominant-baseline="central"><tspan class="s">8 </tspan><tspan class="m">authorize</tspan></text>
 <text x="432" y="785" text-anchor="middle" dominant-baseline="central"><tspan class="s">as </tspan><tspan class="m">job-&lt;id&gt;</tspan></text>
-<path class="dash" d="M365 848 H499" marker-end="url(#ws-hr)"/>
+<path class="dash" d="M365 848 H497.75" marker-end="url(#ws-hr)"/>
 <text class="s" x="432" y="833" text-anchor="middle" dominant-baseline="central">allow</text>
-<path class="dash" d="M509 896 H643" marker-end="url(#ws-hr)"/>
+<path class="dash" d="M509 896 H641.75" marker-end="url(#ws-hr)"/>
 <text class="s" x="576" y="881" text-anchor="middle" dominant-baseline="central">its answer</text>
 <g class="node"><circle class="dot" cx="32" cy="968" r="4"/></g>
 <path class="bold" d="M36 968 H344" marker-end="url(#ws-hb)"/>
@@ -93,7 +93,7 @@
 <text class="s" style="fill:var(--ink)" x="144" y="937" text-anchor="middle" dominant-baseline="central">the sponsor's grant</text>
 <text x="144" y="953" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">on </tspan><tspan class="m" style="fill:var(--ink)">notes</tspan></text>
 <g class="node"><circle class="dot" style="fill:var(--fig-line)" cx="32" cy="1016" r="4"/></g>
-<path class="dash" d="M355 1016 H36" marker-end="url(#ws-hr)"/>
+<path class="dash" d="M355 1016 H37.25" marker-end="url(#ws-hr)"/>
 <text class="s" x="288" y="1001" text-anchor="middle" dominant-baseline="central">revoked</text>
 <g class="node"><path class="note" d="M522 1032 H609 L619 1042 V1104 H522 Z"/><path class="note" d="M609 1032 V1042 H619"/><text class="s" x="534" y="1052" dominant-baseline="central">Its badge still</text><text class="s" x="534" y="1068" dominant-baseline="central">calls models</text><text class="s" x="534" y="1084" dominant-baseline="central">until it expires</text></g>
 <path class="bold" d="M643 1176 H520" marker-end="url(#ws-hb)"/>

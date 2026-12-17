@@ -22,8 +22,8 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="tl-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="tl-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="tl-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="tl-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="frame" x="88" y="448" width="536" height="240"/><path class="tag" d="M88 448 H136 V460 L128 468 H88 Z"/><text class="s" x="96" y="458" dominant-baseline="central">loop</text><text class="s" x="160" y="458" dominant-baseline="central">[any missing]</text></g>
 <path class="life" d="M80 64 V1024"/>
@@ -38,21 +38,21 @@
 <rect class="act" x="555" y="544" width="10" height="64"/>
 <rect class="act" x="555" y="904" width="10" height="64"/>
 <rect class="act" x="395" y="408" width="10" height="24"/>
-<path class="thin" d="M80 112 H235" marker-end="url(#tl-hr)"/>
-<path class="thin" d="M245 160 H555" marker-end="url(#tl-hr)"/>
-<path class="dash" d="M555 208 H245" marker-end="url(#tl-hr)"/>
-<path class="dash" d="M235 256 H80" marker-end="url(#tl-hr)"/>
-<path class="bold" d="M400 392 H432 V416 H405" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M400 504 H245" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 552 H555" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M555 600 H245" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 664 H400" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M400 752 H245" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M235 816 H80" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M80 864 H235" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M245 912 H555" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M555 960 H245" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
-<path class="bold" d="M235 1008 H80" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="thin" d="M80 112 H233.75" marker-end="url(#tl-hr)"/>
+<path class="thin" d="M245 160 H553.75" marker-end="url(#tl-hr)"/>
+<path class="dash" d="M555 208 H246.25" marker-end="url(#tl-hr)"/>
+<path class="dash" d="M235 256 H81.25" marker-end="url(#tl-hr)"/>
+<path class="bold" d="M400 392 H432 V416 H407.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M400 504 H247.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 552 H552.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M555 600 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 664 H397.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M400 752 H247.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M235 816 H82.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M80 864 H232.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M245 912 H552.5" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M555 960 H247.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
+<path class="bold" d="M235 1008 H82.5" stroke-dasharray="4 3" marker-end="url(#tl-hi)"/>
 <g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent's pi</text></g>
 <g class="node"><rect class="focus" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
 <g class="node"><rect class="focus" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Episode</text><text class="s" x="400" y="49" text-anchor="middle" dominant-baseline="central">and its notifier</text></g>

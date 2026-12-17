@@ -22,27 +22,27 @@
   .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><circle class="dot" cx="298" cy="23" r="7"/></g>
-<path class="bold" d="M298 30 V80" marker-end="url(#hi)"/>
+<path class="bold" d="M298 30 V77.5" marker-end="url(#hi)"/>
 <text class="m" x="314" y="56" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">create_ticket</text>
 <g class="node"><rect class="box" x="240" y="80" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="104" text-anchor="middle" dominant-baseline="central">open</text></g>
 <g class="node"><rect class="box" x="240" y="224" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="248" text-anchor="middle" dominant-baseline="central">in_progress</text></g>
 <g class="node"><rect class="box" x="240" y="368" width="128" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px" x="304" y="392" text-anchor="middle" dominant-baseline="central">closed</text></g>
-<path class="bold" d="M298 128 V224" marker-end="url(#hi)"/>
+<path class="bold" d="M298 128 V221.5" marker-end="url(#hi)"/>
 <text class="m" x="282" y="168" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">edit_ticket</text><text class="m" x="282" y="184" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">[status=in_progress]</text>
-<path class="thin" d="M310 224 V128" marker-end="url(#hr)"/>
+<path class="thin" d="M310 224 V129.25" marker-end="url(#hr)"/>
 <text class="m" x="326" y="168" text-anchor="start" dominant-baseline="central">edit_ticket</text><text class="m" x="326" y="184" text-anchor="start" dominant-baseline="central">[status=open]</text>
-<path class="bold" d="M298 272 V368" marker-end="url(#hi)"/>
+<path class="bold" d="M298 272 V365.5" marker-end="url(#hi)"/>
 <text class="m" x="282" y="312" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">edit_ticket</text><text class="m" x="282" y="328" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">[status=closed]</text>
-<path class="thin" d="M310 368 V272" marker-end="url(#hr)"/>
+<path class="thin" d="M310 368 V273.25" marker-end="url(#hr)"/>
 <text class="m" x="326" y="312" text-anchor="start" dominant-baseline="central">edit_ticket</text><text class="m" x="326" y="328" text-anchor="start" dominant-baseline="central">[status=in_progress]</text>
-<path class="thin" d="M240 104 H136 V392 H240" marker-end="url(#hr)"/>
+<path class="thin" d="M240 104 H136 V392 H238.75" marker-end="url(#hr)"/>
 <text class="m" x="120" y="240" text-anchor="end" dominant-baseline="central">edit_ticket</text><text class="m" x="120" y="256" text-anchor="end" dominant-baseline="central">[status=closed]</text>
-<path class="thin" d="M368 392 H472 V104 H368" marker-end="url(#hr)"/>
+<path class="thin" d="M368 392 H472 V104 H369.25" marker-end="url(#hr)"/>
 <text class="m" x="488" y="240" text-anchor="start" dominant-baseline="central">edit_ticket</text><text class="m" x="488" y="256" text-anchor="start" dominant-baseline="central">[status=open]</text>
 <path class="frame" style="stroke-dasharray:3 3" d="M304 416 V440"/>
 <g class="node"><path class="note" d="M224 440 H374 L384 450 V496 H224 Z"/><path class="note" d="M374 440 V450 H384"/><text class="s" x="304" y="460" text-anchor="middle" dominant-baseline="central">no final state:</text><text class="s" x="304" y="476" text-anchor="middle" dominant-baseline="central">a ticket is never deleted</text></g>

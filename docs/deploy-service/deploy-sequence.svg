@@ -23,7 +23,7 @@
 </style>
 <defs>
   <marker id="ds-hb" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="ds-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="ds-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="72" y="49" text-anchor="middle" dominant-baseline="central">a team agent</text></g>
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Deploy service</text><text class="m" x="216" y="49" text-anchor="middle" dominant-baseline="central">deploy</text></g>
@@ -63,7 +63,7 @@
 <text class="s" style="fill:var(--ink)" x="288" y="361" text-anchor="middle" dominant-baseline="central">the forge's secret</text>
 <path class="bold" d="M355 424 H232" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
 <text x="288" y="409" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
-<path class="dash" d="M211 472 H72" marker-end="url(#ds-hr)"/>
+<path class="dash" d="M211 472 H73.25" marker-end="url(#ds-hr)"/>
 <text x="144" y="457" text-anchor="middle" dominant-baseline="central"><tspan class="s">its number, </tspan><tspan class="m">started</tspan></text>
 <text class="s" x="232" y="530" dominant-baseline="central">[each repo]</text>
 <path class="bold" d="M221 592 H632" marker-end="url(#ds-hb)"/>

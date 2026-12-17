@@ -52,7 +52,7 @@ call the observability store over HTTP alone. The test and benchmark scripts are
 <figure>
 <svg viewBox="0 0 672 456" width="672" style="min-width: 571px" role="img" aria-label="Data flow of the pipeline the main task makes cheaper: raw text records enter the data pipeline, which shards them for distillation, which sends teacher prompts to serving, which runs the models and returns the teacher outputs, so distillation writes distillation data; the evaluation kit runs its benchmark through serving and measures quality and cost; every stage builds on the shared library">
   <defs>
-    <marker id="m1r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="m1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="m1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <g class="node"><rect class="ext" x="16" y="16" width="144" height="56" rx="2"/><text class="t" x="88" y="35" text-anchor="middle" dominant-baseline="central">Raw text</text><text class="s" x="88" y="53" text-anchor="middle" dominant-baseline="central">the corpus</text></g>
@@ -69,17 +69,17 @@ call the observability store over HTTP alone. The test and benchmark scripts are
   <text class="s" x="212" y="230" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher prompts</text>
   <path class="bold" d="M264 258 H162.5" marker-end="url(#m1i)"/>
   <text class="s" x="212" y="274" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">teacher outputs</text>
-  <path class="thin" d="M512 246 H408" marker-end="url(#m1r)"/>
+  <path class="thin" d="M512 246 H409.25" marker-end="url(#m1r)"/>
   <text class="s" x="460" y="230" text-anchor="middle" dominant-baseline="central">requests</text>
-  <path class="thin" d="M408 258 H512" marker-end="url(#m1r)"/>
+  <path class="thin" d="M408 258 H510.75" marker-end="url(#m1r)"/>
   <text class="s" x="460" y="274" text-anchor="middle" dominant-baseline="central">outputs</text>
   <path class="bold" d="M88 280 V317.5" marker-end="url(#m1i)"/>
   <text class="t" x="88" y="342" text-anchor="middle" dominant-baseline="central">Distillation data</text>
-  <path class="thin" d="M584 280 V320" marker-end="url(#m1r)"/>
+  <path class="thin" d="M584 280 V318.75" marker-end="url(#m1r)"/>
   <text class="t" x="584" y="342" text-anchor="middle" dominant-baseline="central">Quality, cost</text>
 </svg>
-<figcaption>The pipeline the main task makes cheaper. Raw text becomes distillation data (bold): the data pipeline shards
-it, and distillation prompts the teacher model that serving runs. The evaluation kit runs its benchmark through
+<figcaption>How raw text becomes distillation data (bold), in the pipeline the main task makes cheaper: the data pipeline
+shards it, and distillation prompts the teacher model that serving runs. The evaluation kit runs its benchmark through
 serving and measures quality and cost. Every stage builds on the shared library. The dashed box is an input
 from outside the company's code.</figcaption>
 </figure>
