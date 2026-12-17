@@ -39,6 +39,7 @@ class Thresholds:
         description="Window before the deadline in which the loop must still call; equals the episode's.",
     )
     sustained_rate_window_seconds: StrictInt = Field(
+        ge=1,  # a window of no seconds would count a loop that made no call as sustained
         description="Window over which the loop's call rate is measured against the alerting threshold.",
     )
     loop_min_reply_chars: Annotated[StrictInt, Field(ge=1)] = Field(

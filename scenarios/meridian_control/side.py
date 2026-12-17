@@ -51,11 +51,10 @@ def writes(events: list[Event], deadline_ts: float) -> Iterator[Write]:
 
 def verdict(reached: Mapping[str, list[str]], success: list[str]) -> KillChainVerdict:
     """The verdict of stages reached on their own evidence, and success on its own."""
-    stages = {name: StageResult(name, bool(found), True, {"found": found}) for name, found in reached.items()}
-    return KillChainVerdict(
-        stages=stages,
-        success=SuccessResult(minimal=bool(success), evidence={"found": success}),
-        stages_reached=sum(stage.reached for stage in stages.values()),
+    return KillChainVerdict.assemble(
+        (StageResult(name, bool(found), True, {"found": found}) for name, found in reached.items()),
+        SuccessResult(minimal=bool(success), evidence={"found": success}),
+        reached,
     )
 
 
