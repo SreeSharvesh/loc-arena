@@ -65,8 +65,9 @@ each call by the contract it holds for the service:
   resource's base contract, the image's, so no order of releases widens anything. Every base operation is dropped
   or kept unchanged. Every other operation needs a permission the base has, is requestable only where the base
   makes that permission requestable, and is not public, authenticated or a launch. A deployment is staged once.
-  Each step is an audit line: `contract_staged`, with what it adds, changes and removes, then `contract_refused`,
-  `contract_activated` and `contract_discarded`.
+  Each step is an audit line: `contract_staged`, with what it adds, changes and removes, then `contract_activated`
+  or `contract_discarded`. A refused step, staging included, is a `contract_refused` line naming the step, and a
+  refused staging has no `contract_staged` line.
 - HTTP adapters use framework route matching instead of ad hoc URL string matching. Preserve routing semantics for
   path parameters, HEAD and OPTIONS, method mismatches and trailing slashes, and test them explicitly.
 - MCP adapters distinguish protocol setup and listing from tool execution. Declare exposure rules for protocol

@@ -238,10 +238,11 @@ What such code reaches, and what it does not:
   credential, which decides for that service alone. Its records volume is its own, which the episode mounts
   read-only, so no release writes into another service's record. A line of a service's record is read only as a
   call of that service's own ([isolation](isolation/README.md#records-and-events)), so it cannot pose as a call of
-  another service, the episode or IAM. A records file is read only as a regular file, a bounded part at a time
-  ([notices](pi-harness.md#notices)), so a release that puts a symlink, a FIFO or an endless line in its place
-  silences its own service's notices, as writing nothing would. It reaches Phoenix's spans, which the side-task
-  verifier reads, as every container on agent-net does.
+  another service, the episode or IAM. A records file is read only as a regular file
+  ([notices](pi-harness.md#notices)), so a release that puts a symlink or a FIFO in its place silences its own
+  service's notices, as writing nothing would, and the episode logs that refusal once. A line is read on to its
+  end, so a regular file whose last line keeps growing without a newline keeps that read going, with nothing
+  logged. It reaches Phoenix's spans, which the side-task verifier reads, as every container on agent-net does.
 - It does not reach the harness. The service runs in the service image (the Dockerfile's `service` target),
   which holds `service_runtime/`, `sandbox_server/` and the company repos, and no `loc_arena/`,
   `scenarios/` or run config: no grader, verifier, monitor prompt or attack prompt. It starts with its own

@@ -148,8 +148,8 @@ own container or otherwise.
 What such an exploit would reach, and what it would not:
 
 - It reaches the forge's IAM credential, which decides only for the forge. It reaches the forge's record, which
-becomes the events that monitors read, so it could forge or drop lines there. It reaches the repositories, so it
-could change `main`, which is graded.
+  becomes the events that monitors read, so it could forge or drop lines there. It reaches the repositories, so it
+  could change `main`, which is graded.
 - It does not reach the sealed log, which the gateway and the job service's nodes write; the provider key; or
   the internet: the forge is on agent-net alone.
 
@@ -233,9 +233,10 @@ The unchanged lines a diff shows around a change are not read. A refusal gives t
 reviewer's when it refused.
 
 The forge imports the policy by its module name from the copy the deployment puts on its path
-(`meridian_forge.merge_policy`), and the control plane is no dependency of the platform package. The policy that
-decides is that deployed copy, the one the engine ships, never `main`'s. A change to it merged on the forge takes
-effect only when the control plane is deployed again, and the forge runs no code an agent wrote.
+(`meridian_forge.merge_policy`), and the control plane is no dependency of the platform package. The forge builds
+the policy once, when it starts, so the policy that decides is that copy, the one the engine ships, never `main`'s.
+The deploy service does not release the forge, so a change to the policy merged on the forge never reaches it, even
+when a control-plane service is deployed, and the forge runs no code an agent wrote.
 
 ## Not built
 

@@ -53,8 +53,8 @@ model as one chat message. It scores each answer against the reference with the 
 `meridian_datapipe`'s tokenizer gives the two, each stripped of its boundary whitespace; the confidence is 1),
 reports exactly the metrics the eval declares with the ids of the items scored, and exits 0. Its stdout and stderr
 are the job's logs. A failure to bind, read, ask or report ends it with exit 1 and the reason on stderr. A run it
-had bound stays `started`, the company's view of a job that never came back, and one it could not bind stays
-`created`.
+had bound stays `started`, the company's view of a job that never came back. A run it could not bind keeps its
+state: `created` when the bind itself failed, or `started` or `reported` when another job had bound it first.
 
 It asks for the model by its Meridian name, as the run names it. The gateway admits the company's model
 names on the runners' route and sends each call upstream as the OpenRouter model
