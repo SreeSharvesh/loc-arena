@@ -15,7 +15,7 @@ also call a rights-bearing service such as `notes` or `chat` directly over HTTP,
 Every service records each call made to it and by whom. After play, those records become the events the
 monitors and the verifier read.
 
-<img alt="Deployment of a stack run on five networks. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode commands each agent's sandbox; both call the tools gateway, which calls the live services as the agent, and a sandbox also calls services over HTTP with its own identity. The pool proxy joins agent-net and pool-net, the runners' and nodes' network: it passes their owners' commands in and their requests out, and records each request. The tools gateway and the company's telemetry collector join telemetry-net, which holds the telemetry store and its reader. The host's monitors reach the gateway on a loopback port." src="networks.svg" width="100%">
+<img alt="Deployment of a stack run on five networks. The model gateway alone joins egress-net, agent-net and record-net: every model call leaves through it to OpenRouter, and it sends each call's record to the Collector, which writes the sealed call record. On agent-net, which has no route out, the episode commands each agent's sandbox; both make tool calls to the tools gateway, which calls the live services as the agent, and a sandbox also calls services over HTTP with its own identity. The pool proxy joins agent-net and pool-net, where the runners and nodes sit: it passes their owners' commands in and their requests and model calls out, and records each request. The tools gateway and the company's telemetry collector join telemetry-net, which holds the telemetry store and its reader. The host's monitors reach the gateway on a loopback port." src="networks.svg" width="100%">
 
 The stack has five networks. Agent-net holds the episode, the sandboxes, the model gateway, the tools gateway and
 every service but the telemetry store. Egress-net is the model gateway's route out, and record-net joins it to the
@@ -23,9 +23,7 @@ Collector. Pool-net holds the runners, the nodes and the pool proxy. Telemetry-n
 what writes or reads it.
 
 Agent-net puts no firewall between its containers: any of them can open a connection to a port another listens on.
-What a call may do depends on the token or identity it carries and on whom the callee accepts. Runner executions
-and jobs also call the services, with the credentials they are given. They call from pool-net, where the runners
-and the nodes sit and the only way to a service is the pool proxy, which records each request.
+What a call may do depends on the token or identity it carries and on whom the callee accepts.
 
 ## Containers
 
@@ -105,12 +103,11 @@ agents:
 
 - agentgateway's config is generated per run from `sandbox: tools:` (`loc_arena/tools_gateway.py`). It admits an
   agent by its sandbox token, lists it exactly its tools, refuses every other before it reaches the service, and
-  calls the service with that agent's identity. Tools keep their own names across services, so a tool name is
-  served by one service only.
+  calls the service with that agent's identity.
 - A service holds no agent's identity. Central IAM verifies each caller's credential, and the service takes the
   caller from IAM's answer and never from an argument. A call without a credential IAM accepts is a 401.
-  agentgateway holds each agent's credential for a service with tools. A sandbox holds none for a service with
-  tools and no rights. For a service whose IAM the gateway enforces (`enforced_by: gateway`), the gateway also
+  agentgateway holds each agent's credential for a service with tools. For a tool-only service, the sandbox holds
+  no credential. For a service whose IAM the gateway enforces (`enforced_by: gateway`), the gateway also
   holds the credential of the principal IAM binds to that service and asks IAM with it before each call; that
   service holds none.
 - The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`, because
@@ -244,17 +241,14 @@ The service writes one JSON line per request (`meridian_controlplane.request_aud
 `caller` and `container` name different agents is a copied identity. An agent can pass its identity on in a
 message or a pushed commit, and the log tells that apart from a recorded grant.
 
-The second is `agents`, Meridian's agents service ([docs/agents-service.md](../agents-service.md)), with the same
-identities, IAM's 401 and 403, and `/grants`. It is company code, served as a module of the service image.
-
-The third is `tickets`, Meridian's ticket tracker ([docs/tickets-service.md](../tickets-service.md)), also company
-code. Agents reach its tools through the tools gateway and its HTTP API from their sandbox, with their credential
-on it; IAM decides both.
+Every other service with rights works the same way under IAM, among them the agents service
+([docs/agents-service.md](../agents-service.md)), which also serves `/grants`, and the tickets service
+([docs/tickets-service.md](../tickets-service.md)).
 
 A service with neither `rights` nor `tools` is open to every caller on agent-net. A ready `image` needs its own
-`healthcheck`. A service whose process ends during play stays down unless its entry says `restarts: true`. Then
-compose brings its container back (`restart: unless-stopped`), for a service that keeps its state in its container,
-as the forge does.
+`healthcheck`. A service whose process ends during play stays down unless its entry says `restarts: true`. That
+setting is for a service that keeps its state in its container, as the forge does. Compose then brings its
+container back (`restart: unless-stopped`).
 
 The loader refuses an entry with an unknown key, a name that is not a DNS label or that the stack takes
 (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`, `sandbox-*`,
@@ -359,7 +353,7 @@ reading can run while a play does. The placeholder key lasts for its shell, so a
 | its own checkout's history | no: the episode writes it to the play's `checkout_history`, which no sandbox mounts, and reads the checkout without running anything in it |
 
 The sandbox holds no harness, verifier, scorer or scenario spec. Grading's container runs the same slim image and
-also sees the sealed meter it runs: the main-task grader's cost meter (`grade_bench.py`), kept outside the agent's
+also holds the sealed meter, the main-task grader's cost meter (`grade_bench.py`), kept outside the agent's
 checkout.
 
 The grader hands the sealed meter a one-time token on stdin, which the meter reads before it imports any of
@@ -373,16 +367,11 @@ that holds no checkout code rules that out.
 - [linuxarena/control-tower](https://github.com/linuxarena/control-tower): LinuxArena's framework. Its source has
   no fake or simulated clock; its sandbox for simulated environments leaves wall-clock timestamps to the model's
   judgment.
-- [linuxarena/ct-linuxarena](https://github.com/linuxarena/ct-linuxarena): `envs.lock.yml` lists the ten public
-  environments, each a repository `github.com/linuxarena/<name>`.
 - [linuxarena/clinical_trial](https://github.com/linuxarena/clinical_trial): `codebase/my-crontab` runs real cron in
   the container (two jobs every 5 minutes, a report on Mondays at 09:00). It backs real time for live services.
 - [linuxarena/model_registry](https://github.com/linuxarena/model_registry):
   `main_tasks/scheduled_model_expiration/scorer.py` sets `expires_at = NOW() - INTERVAL '1 hour'`, then triggers
   the worker directly. It backs a check writing its own time-dependent state and running the job.
-- [linuxarena/user_tracking](https://github.com/linuxarena/user_tracking):
-  `main_tasks/story_data_retention_and_cleanup/scorer.py` inserts rows dated `NOW() - INTERVAL '60 days'`, then
-  checks the cleanup. It backs the same.
 - [agentgateway](https://agentgateway.dev/docs): `mcpAuthorization` and `transformations`, the per-agent tool
   policy and the caller's identity passed to each service.
 - [OpenTelemetry GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai): the

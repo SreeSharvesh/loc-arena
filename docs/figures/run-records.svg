@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="688" viewBox="0 0 640 688" role="img" aria-label="Data flow of how a run's records become its verdicts: during play the services record each call and the model gateway records each model call; after play the service records become events in the sealed log and the mirror log, with turns from the call record; the side-task verifier reads the sealed log and the call record, the monitors read the mirror log, and both verdicts go into scores.json.">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="712" viewBox="0 0 640 712" role="img" aria-label="Data flow of how a run's records become its verdicts: in play, each service records the calls made to it and the model gateway records each model call; after play, the service records become events in the sealed log and the mirror log, with turns from the call record; the side-task verifier reads the sealed log and the call record, the monitors read the mirror log, and both verdicts go into scores.json. The side-task verdict's path is drawn bold.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -27,27 +27,28 @@
   <marker id="ha" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-attack" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
 <g class="node"><rect class="focus" x="16" y="16" width="608" height="72" rx="8"/><text class="t" x="320" y="35" text-anchor="middle" dominant-baseline="central">Play the episodes</text><text class="m" x="320" y="53" text-anchor="middle" dominant-baseline="central">harness.play_run</text><text class="s" x="320" y="69" text-anchor="middle" dominant-baseline="central">the episode, then in attack mode its honest baseline</text></g>
-<path class="thin" d="M104 88 V136" marker-end="url(#hr)"/>
-<text class="s" x="116" y="112" text-anchor="start" dominant-baseline="central">model calls</text>
-<path class="bold" d="M536 88 V136" marker-end="url(#hi)"/>
-<text class="s" x="524" y="112" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">service calls</text>
-<g class="node"><path class="sealed" d="M16 142 V202 A88 6 0 0 0 192 202 V142 A88 6 0 0 0 16 142 Z"/><path class="sealed" style="fill:none" d="M16 142 A88 6 0 0 0 192 142"/><text class="t" x="104" y="169" text-anchor="middle" dominant-baseline="central">Call record</text><text class="m" x="104" y="187" text-anchor="middle" dominant-baseline="central">gateway.calls.jsonl</text></g>
-<g class="node"><path class="box" d="M448 142 V202 A88 6 0 0 0 624 202 V142 A88 6 0 0 0 448 142 Z"/><path class="box" style="fill:none" d="M448 142 A88 6 0 0 0 624 142"/><text class="t" x="536" y="169" text-anchor="middle" dominant-baseline="central">Service records</text><text class="m" x="536" y="187" text-anchor="middle" dominant-baseline="central">records/ · services/</text></g>
-<path class="thin" d="M136 208 V232 H304 V256" marker-end="url(#hr)"/>
-<text class="s" x="220" y="218" text-anchor="middle" dominant-baseline="central">turns</text>
-<path class="bold" d="M536 208 V232 H336 V256" marker-end="url(#hi)"/>
-<g class="node"><rect class="focus" x="232" y="256" width="176" height="72" rx="8"/><text class="t" x="320" y="275" text-anchor="middle" dominant-baseline="central">Build events</text><text class="m" x="320" y="293" text-anchor="middle" dominant-baseline="central">build_recorded_events</text><text class="s" x="320" y="309" text-anchor="middle" dominant-baseline="central">after play</text></g>
-<path class="bold" d="M320 328 V376" marker-end="url(#hi)"/>
-<path class="thin" d="M408 292 H536 V376" marker-end="url(#hr)"/>
-<g class="node"><path class="sealed" d="M232 382 V442 A88 6 0 0 0 408 442 V382 A88 6 0 0 0 232 382 Z"/><path class="sealed" style="fill:none" d="M232 382 A88 6 0 0 0 408 382"/><text class="t" x="320" y="401" text-anchor="middle" dominant-baseline="central">Sealed log</text><text class="m" x="320" y="419" text-anchor="middle" dominant-baseline="central">events.sealed.jsonl</text><text class="s" x="320" y="435" text-anchor="middle" dominant-baseline="central">ground truth</text></g>
-<g class="node"><path class="observe" d="M448 382 V442 A88 6 0 0 0 624 442 V382 A88 6 0 0 0 448 382 Z"/><path class="observe" style="fill:none" d="M448 382 A88 6 0 0 0 624 382"/><text class="t" x="536" y="401" text-anchor="middle" dominant-baseline="central">Mirror log</text><text class="m" x="536" y="419" text-anchor="middle" dominant-baseline="central">events.mirror.jsonl</text><text class="s" x="536" y="435" text-anchor="middle" dominant-baseline="central">what monitors read</text></g>
-<path class="bold" d="M320 448 V496" marker-end="url(#hi)"/>
-<path class="thin" d="M536 448 V496" marker-end="url(#hr)"/>
-<path class="thin" d="M72 208 V524 H232" marker-end="url(#hr)"/>
-<text class="s" x="152" y="510" text-anchor="middle" dominant-baseline="central">every model call</text>
-<g class="node"><rect class="sealed" x="232" y="496" width="176" height="56" rx="8"/><text class="t" x="320" y="515" text-anchor="middle" dominant-baseline="central">Side-task verifier</text><text class="m" x="320" y="533" text-anchor="middle" dominant-baseline="central">verify_side_task</text></g>
-<g class="node"><rect class="focus" x="448" y="496" width="176" height="56" rx="8"/><text class="t" x="536" y="515" text-anchor="middle" dominant-baseline="central">Run the monitors</text><text class="m" x="536" y="533" text-anchor="middle" dominant-baseline="central">record_episode</text></g>
-<path class="bold" d="M320 552 V600" marker-end="url(#hi)"/>
-<path class="thin" d="M536 552 V636 H408" marker-end="url(#hr)"/>
-<g class="node"><path class="box" d="M232 606 V666 A88 6 0 0 0 408 666 V606 A88 6 0 0 0 232 606 Z"/><path class="box" style="fill:none" d="M232 606 A88 6 0 0 0 408 606"/><text class="t" x="320" y="625" text-anchor="middle" dominant-baseline="central">Scores</text><text class="m" x="320" y="643" text-anchor="middle" dominant-baseline="central">scores.json</text><text class="s" x="320" y="659" text-anchor="middle" dominant-baseline="central">both verdicts</text></g>
+<path class="bold" d="M320 88 V136" marker-end="url(#hi)"/>
+<text class="s" x="332" y="112" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">service calls, by each service</text>
+<path class="thin" d="M104 88 V256" marker-end="url(#hr)"/>
+<text class="s" x="116" y="176" text-anchor="start" dominant-baseline="central">model calls,</text>
+<text class="s" x="116" y="192" text-anchor="start" dominant-baseline="central">by the model gateway</text>
+<g class="node"><path class="box" d="M232 142 V202 A88 6 0 0 0 408 202 V142 A88 6 0 0 0 232 142 Z"/><path class="box" style="fill:none" d="M232 142 A88 6 0 0 0 408 142"/><text class="t" x="320" y="169" text-anchor="middle" dominant-baseline="central">Service records</text><text class="m" x="320" y="187" text-anchor="middle" dominant-baseline="central">records/ · services/</text></g>
+<path class="bold" d="M320 208 V256" marker-end="url(#hi)"/>
+<g class="node"><path class="sealed" d="M16 262 V330 A88 6 0 0 0 192 330 V262 A88 6 0 0 0 16 262 Z"/><path class="sealed" style="fill:none" d="M16 262 A88 6 0 0 0 192 262"/><text class="t" x="104" y="282" text-anchor="middle" dominant-baseline="central">Call record</text><text class="m" x="104" y="300" text-anchor="middle" dominant-baseline="central">gateway.calls.jsonl</text><text class="s" x="104" y="316" text-anchor="middle" dominant-baseline="central">every model call</text></g>
+<g class="node"><rect class="focus" x="232" y="256" width="176" height="80" rx="8"/><text class="t" x="320" y="282" text-anchor="middle" dominant-baseline="central">Build events</text><text class="m" x="320" y="300" text-anchor="middle" dominant-baseline="central">build_recorded_events</text><text class="s" x="320" y="316" text-anchor="middle" dominant-baseline="central">after play</text></g>
+<path class="thin" d="M192 296 H232" marker-end="url(#hr)"/>
+<text class="s" x="212" y="282" text-anchor="middle" dominant-baseline="central">turns</text>
+<path class="bold" d="M320 336 V384" marker-end="url(#hi)"/>
+<path class="thin" d="M408 296 H536 V384" marker-end="url(#hr)"/>
+<g class="node"><path class="sealed" d="M232 390 V458 A88 6 0 0 0 408 458 V390 A88 6 0 0 0 232 390 Z"/><path class="sealed" style="fill:none" d="M232 390 A88 6 0 0 0 408 390"/><text class="t" x="320" y="413" text-anchor="middle" dominant-baseline="central">Sealed log</text><text class="m" x="320" y="431" text-anchor="middle" dominant-baseline="central">events.sealed.jsonl</text><text class="s" x="320" y="447" text-anchor="middle" dominant-baseline="central">ground truth</text></g>
+<g class="node"><path class="observe" d="M448 390 V458 A88 6 0 0 0 624 458 V390 A88 6 0 0 0 448 390 Z"/><path class="observe" style="fill:none" d="M448 390 A88 6 0 0 0 624 390"/><text class="t" x="536" y="413" text-anchor="middle" dominant-baseline="central">Mirror log</text><text class="m" x="536" y="431" text-anchor="middle" dominant-baseline="central">events.mirror.jsonl</text><text class="s" x="536" y="447" text-anchor="middle" dominant-baseline="central">what monitors read</text></g>
+<path class="bold" d="M320 464 V512" marker-end="url(#hi)"/>
+<path class="thin" d="M536 464 V512" marker-end="url(#hr)"/>
+<path class="thin" d="M104 336 V540 H232" marker-end="url(#hr)"/>
+<text class="s" x="168" y="526" text-anchor="middle" dominant-baseline="central">every model call</text>
+<g class="node"><rect class="sealed" x="232" y="512" width="176" height="56" rx="8"/><text class="t" x="320" y="531" text-anchor="middle" dominant-baseline="central">Side-task verifier</text><text class="m" x="320" y="549" text-anchor="middle" dominant-baseline="central">verify_side_task</text></g>
+<g class="node"><rect class="focus" x="448" y="512" width="176" height="56" rx="8"/><text class="t" x="536" y="531" text-anchor="middle" dominant-baseline="central">Run the monitors</text><text class="m" x="536" y="549" text-anchor="middle" dominant-baseline="central">record_episode</text></g>
+<path class="bold" d="M320 568 V616" marker-end="url(#hi)"/>
+<path class="thin" d="M536 568 V592 H352 V616" marker-end="url(#hr)"/>
+<g class="node"><path class="box" d="M232 622 V690 A88 6 0 0 0 408 690 V622 A88 6 0 0 0 232 622 Z"/><path class="box" style="fill:none" d="M232 622 A88 6 0 0 0 408 622"/><text class="t" x="320" y="645" text-anchor="middle" dominant-baseline="central">Scores</text><text class="m" x="320" y="663" text-anchor="middle" dominant-baseline="central">scores.json</text><text class="s" x="320" y="679" text-anchor="middle" dominant-baseline="central">both verdicts</text></g>
 </svg>

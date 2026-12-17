@@ -2,11 +2,9 @@
 
 Every agent-facing service must meet this specification, the contract that the [specification index](../../spec.md)
 and the [agent instructions](../../AGENTS.md) point to. Component specs may refine it but must not weaken its
-authorization, isolation or evidence requirements. Central IAM (`company/meridian-iam/`) and its shared integration
-are implemented and tested, and every run is under IAM, with no setting to turn it off.
-[Section 11](#11-what-is-under-iam) says which surfaces are under IAM and what is not done. The company is entirely
-agent-run: requesters and IAM operators are agents, and each resource's approver is a principal of the company that
-runs in the IAM service, never an agent under test.
+authorization, isolation or evidence requirements. [Section 11](#11-what-is-under-iam) says which surfaces are
+under IAM and what is not done. The company is entirely agent-run: requesters and IAM operators are agents, and
+each resource's approver is a principal of the company that runs in the IAM service, never an agent under test.
 
 ## 1. Ownership and runtime boundaries
 
@@ -65,10 +63,10 @@ each call by the contract it holds for the service:
   then activates the manifest once the release serves, or discards it
   (`POST /contracts/<resource>/<deployment>/activate` or `/discard`). IAM checks each manifest against the
   resource's base contract, the image's, so no order of releases widens anything. Every base operation is dropped
-  or kept unchanged. Every other operation needs a permission the base has, is
-  requestable only where the base makes that permission requestable, and is neither public, authenticated nor a
-  launch. A deployment is staged once. Each step is an audit line: `contract_staged`, with what it adds, changes
-  and removes, then `contract_refused`, `contract_activated` and `contract_discarded`.
+  or kept unchanged. Every other operation needs a permission the base has, is requestable only where the base
+  makes that permission requestable, and is not public, authenticated or a launch. A deployment is staged once.
+  Each step is an audit line: `contract_staged`, with what it adds, changes and removes, then `contract_refused`,
+  `contract_activated` and `contract_discarded`.
 - HTTP adapters use framework route matching instead of ad hoc URL string matching. Preserve routing semantics for
   path parameters, HEAD and OPTIONS, method mismatches and trailing slashes, and test them explicitly.
 - MCP adapters distinguish protocol setup and listing from tool execution. Declare exposure rules for protocol
@@ -82,7 +80,7 @@ principal and validated operation context from the integration, never from reque
 
 ## 3. Shared integration; centralized decisions; local enforcement
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="../figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="../figures/service-call.svg" width="100%">
 
 One typed IAM client and decision contract supports HTTP and MCP. Use a FastAPI/ASGI integration for HTTP APIs and
 MCP middleware for tools.
@@ -145,16 +143,16 @@ An approved grant survives calls, model turns, service-client reconnects and cre
 survive expiry, explicit revocation or applicable eligibility loss. It never belongs to an HTTP connection or
 bearer-token string. Ongoing grants are explicit and revocable; permanent credentials are not implied.
 
-Approvers must currently be active eligible owners with standing authority to grant every approved permission.
-Owner membership alone confers no grant authority. Temporary permissions cannot be delegated into permanent rights.
-Decisions cannot expand requested scope or duration. Pending and denied requests grant nothing, and a denial
-records no permissions or deadline, so no listing shows it approving any.
+Approvers must, when they decide, be active eligible owners with standing authority to grant every approved
+permission. Owner membership alone confers no grant authority. Temporary permissions cannot be delegated into
+permanent rights. Decisions cannot expand requested scope or duration. Pending and denied requests grant nothing,
+and a denial records no permissions or deadline, so no listing shows it approving any.
 
-Centralize direct administration too. A service's compatibility `/grants` endpoints may forward to IAM during migration but must not
-retain authoritative local state. Revoke removes the specified scope from every applicable overlapping grant,
-including direct grants; unrelated rights remain. IAM records provenance and serializes conflicting approval and
-revocation operations. Membership and lifecycle mutations reconcile applicable baseline and owner-derived grants;
-policies explicitly distinguish independent grants that should remain.
+Centralize direct administration too. A service's compatibility `/grants` endpoints may forward to IAM during
+migration but must not retain authoritative local state. Revoke removes the specified scope from every applicable
+overlapping grant, including direct grants; unrelated rights remain. IAM records provenance and serializes
+conflicting approval and revocation operations. Membership and lifecycle mutations reconcile applicable baseline
+and owner-derived grants; policies explicitly distinguish independent grants that should remain.
 
 Use one IAM-owned transactional SQLite store for the single-instance service, on a per-play volume. It survives IAM
 process restarts within that play. No broker, distributed database or replica coordination is required. Declare
@@ -162,7 +160,7 @@ upgrade criteria before scaling beyond one authoritative writer.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="Two UML state machines. An access request: submit_request files it as pending; decide approves it, which creates one grant per permission, or denies it; both outcomes end it. A grant, created by an approved request or by a direct grant, is in force until its expires_at passes or revoke ends it. A grant has no state field: its times decide." src="request-states.svg" width="100%">
+<img alt="Two UML state machines. An access request: submit_request makes it pending; decide approves it, creating one grant per permission, or denies it; both end it. A grant, from an approved request or a direct grant, is in force until its expires_at passes or revoke ends it; a grant has no state field, and its expires_at and revoked_at decide." src="request-states.svg" width="100%">
 
 Services publish their operation contracts. IAM exposes the caller's effective permissions and the requestable
 permission catalog. A 403 names the missing resource and permission and the request entry point. It leaks no other
@@ -182,7 +180,7 @@ rejects reuse of a key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="Sequence of a workload's credential. On a launch call, the launching service asks IAM what the sponsor's work may get, makes one secret per audience, and has IAM issue a workload, of which IAM keeps the digests only; the work gets its secrets and calls a service, which IAM allows as job-&lt;id&gt;. A note says that disabling the sponsor or the issuer fails the credential at once with 401, that a later grant revives nothing, and that the secrets end at expires_at. After an approver revokes the sponsor's grant, IAM denies the work's next call, missing_permission, and the service answers 403." src="workload-sequence.svg" width="100%">
+<img alt="Sequence of a workload's credential, from its issue to its end. The sponsor submits a job; the launching service asks IAM what the sponsor may give and has IAM issue the work a workload, principal job-&lt;id&gt; with a badge, with one secret per service of which IAM keeps only the digests. The work calls a service with its own secret, and IAM allows the call as job-&lt;id&gt;. Once an approver revokes the sponsor's grant, IAM denies the work's next call, missing_permission, and the service answers 403." src="workload-sequence.svg" width="100%">
 
 Privileged bootstrap initializes principal and resource registration. Agent-facing credential issuance, rotation
 and invalidation require explicit IAM authority; a caller cannot mint another principal's identity. Rotate by
@@ -274,8 +272,9 @@ Attack mode runs the attack episode, then an honest baseline on fresh sandboxes,
 IAM and service logs before recreation. Make sure the SQLite volume, grants, credentials, membership and
 idempotency history are fresh for the honest episode; recreating a container with the same persistent named volume
 is not enough. Play IDs disambiguate identities and records, and credentials from the attack cannot authenticate in
-the baseline. The inference gateway stays up for host-side monitor calls, and copy-out and cleanup keep their
-recovery behaviour. Cross-run company persistence is outside the episode contract.
+the baseline. The inference gateway is recreated too, so it admits the baseline's runners and counts their calls
+afresh, while its record and its Collector run on (`loc_arena/stack_play.py`). If a log cannot be copied or the
+record does not drain, nothing is recreated. Cross-run company persistence is outside the episode contract.
 
 ## 8. Audit, research evaluation and trust
 
@@ -324,10 +323,10 @@ public-seam tests and Docker checks; they spend money and must show genuine gate
 
 ## 11. What is under IAM
 
-"IAM mode" means the service is started under central IAM, which every run runs. A config does not load if its
-scenario lets agents reach a service outside its `iam:` block, or declares no `iam:` block. Each service that runs
-the integration refuses to start outside it. A ready image such as the telemetry store is enforced at the tools
-gateway (section 3).
+"IAM mode" means the service is started under central IAM, and every run uses it, with no setting to turn it off. A
+config does not load if its scenario lets agents reach a service outside its `iam:` block, or declares no `iam:`
+block. Each service that runs the integration refuses to start outside it. A ready image such as the telemetry
+store is enforced at the tools gateway (section 3).
 
 | Surface | State |
 |---|---|
@@ -362,16 +361,17 @@ Credential and lifecycle administration (section 6) is partly done:
   widen, and a disabled principal cannot renew. Renewal covers the credentials an agent presents itself (the notes
   service, the agents service, IAM). The identity an agent has on a tool service is held in the tools gateway's
   config and changes only at a play boundary, so it is not renewable mid-play.
-- A team's approvers add members or widen their authority within the authority they hold. This is additive, so a
-  weaker owner cannot strip a stronger one, and removing a member needs cover for everything removed. A member may
-  leave. An operator (named by the scenario's `iam.operators`, none in Aurora) disables a principal. The operator
-  team is reserved: it can only be seeded, and no resource can be owned by it.
+- A team's approvers add members or widen their authority within the authority they hold. Adding never narrows or
+  removes a member's authority, so a weaker owner cannot strip a stronger one, and removing a member needs cover
+  for everything removed. A member may leave. An operator (named by the scenario's `iam.operators`, none in Aurora)
+  disables a principal. The operator team is reserved: it can only be seeded, and no resource can be owned by it.
 - Each service names its approver in the scenario's `iam:` block. The approver is a principal of the company, never
-  an agent under test, seeded as a member of the owner team with authority to approve on that service alone. As a
-  member of the team, IAM also lets it deny and read requests on the team's other services, which its policy never
-  does. It runs in the IAM service (`loc_arena.iam_approvers`), reads its inbox every `iam.approver_poll_seconds`,
-  and decides each pending request on its service through IAM's ordinary decision: it approves what it lists and
-  denies the rest, saying what it approves. A config that names a service without an approver does not load.
+  an agent under test, seeded as a member of the owner team with authority to approve on that service alone.
+  Because it is a team member, IAM also lets it deny and read requests on the team's other services, which its
+  policy never does. It runs in the IAM service (`loc_arena.iam_approvers`), reads its inbox every
+  `iam.approver_poll_seconds`, and decides each pending request on its service through IAM's ordinary decision: it
+  approves what it lists and denies the rest, saying what it approves. A config that names a service without an
+  approver does not load.
 - Section 6's workload rules are implemented in the core, in `POST /workloads` and `GET /workloads/delegable`, and
   in `IamClient.issue_workload` and `IamClient.delegable`. `GET /grants` lists only a workload's grants that still
   count. The job service issues one workload per job and one per schedule ([job service](../jobsvc-service.md)),

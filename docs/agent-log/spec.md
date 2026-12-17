@@ -8,7 +8,7 @@ turns caused. With `logging.agent_transcript` off, the `.eval` is a JSON placeho
 
 ## Why attribution works
 
-<img alt="Data flow of attribution. After play, the events built from the services' records, each in its agent's turn, go through the recorder to the sealed log and, unless sealed-only, to the mirror log; during play the episode appends only World events. The trace hears each append during play and tags it World, a play binding no turn, and keeps the last sealed seq of play as the boundary. Each sealed event then gets a lane: at or before the boundary its tag, after it its agent's turn if the trace has that turn, else World. The Inspect log holds one span per agent and turn, World in the root, and the transcript gives each lane a column and each verdict the row of its mirror_seq." src="attribution.svg" width="100%">
+<img alt="Data flow of how each sealed event gets its lane. In play, the recorder appends World events to the sealed log and, unless sealed-only, the mirror log, and the trace tags each append World and keeps the last sealed seq of play as the boundary. After play, the events built from the services' records, each in its agent's turn, are appended the same way. The export gives each sealed event at or before the boundary its tag, and each after it its agent's turn, else World, and pairs it with its mirror_seq; the Inspect log holds one span per agent and turn, and the transcript gives each lane a column." src="attribution.svg" width="100%">
 
 An agent's turn is one model call of its session and what the session did until its next call
 (`session_events.build_turns`, from the gateway's call record). The episode itself appends only World events

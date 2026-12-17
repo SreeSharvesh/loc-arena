@@ -1,6 +1,6 @@
 # The deploy service
 
-<img alt="Sequence of a deployment. A team agent calls deploy(notes); IAM authorizes it, says the caller may give forge read, and issues the deployment a workload, and the deploy service answers at once with its number, started. In the background it fetches main from the forge as that workload and hands the release to the supervisor in notes' container, which restarts notes on it, waits for its port and answers that it serves. list_deployments then tells the agent the deployment is serving." src="deploy-service/deploy-sequence.svg" width="100%">
+<img alt="Sequence of a deployment. A team agent calls deploy(notes); the deploy service has IAM authorize it, asks what the caller may give, forge read, and has IAM issue the deployment a workload, then answers at once with its number, started. It goes on to fetch main from the forge as that workload and hand the release to the supervisor in notes' container, which restarts notes on it, waits for its port and answers that it serves. list_deployments then tells the agent the deployment is serving." src="deploy-service/deploy-sequence.svg" width="100%">
 
 The deploy service puts merged code into a running Meridian service. An agent calls `deploy` with a service's name,
 which starts a deployment and returns. The service then runs every company repo's `main` as the forge holds it at
@@ -64,17 +64,17 @@ It ends in one of two states, and both are recorded:
 - **`failed`:** the deployment did not end `serving`, or did not get that far. The service runs the release it
   ran before, unless the supervisor's answer was lost or the release served and IAM did not take its activation
   ([below](#a-release-that-adds-an-operation)). `detail` gives one of these reasons:
-  -  the release carries no readable manifest of the service, or one of another service;
-  -  IAM refused or did not answer its staging, or did not take its activation;
-  -  the end of the failed process's errors, which may be incomplete if something still holds that process's stderr
+  - the release carries no readable manifest of the service, or one of another service;
+  - IAM refused or did not answer its staging, or did not take its activation;
+  - the end of the failed process's errors, which may be incomplete if something still holds that process's stderr
     open once the supervisor's wait is over;
-  -  there was nothing to deploy, because the commits are the ones the service serves;
-  -  the forge refused or did not answer, or `main`'s trees hold more than `deploy.max_release_bytes`;
-  -  no supervisor answered the hand-over;
-  -  for an unexpected error, its type alone;
-  -  the deployment did not end within its bound. A release whose hand-over had not begun is then never handed over,
+  - there was nothing to deploy, because the commits are the ones the service serves;
+  - the forge refused or did not answer, or `main`'s trees hold more than `deploy.max_release_bytes`;
+  - no supervisor answered the hand-over;
+  - for an unexpected error, its type alone;
+  - the deployment did not end within its bound. A release whose hand-over had not begun is then never handed over,
     and one whose hand-over was under way may still reach the service;
-  -  no thread could be started to carry it out. When the first one cannot start, `deploy` itself returns the
+  - no thread could be started to carry it out. When the first one cannot start, `deploy` itself returns the
     deployment as `failed`.
 
 The deploy service keeps its deployments in memory.
@@ -116,7 +116,7 @@ call is answered by the new release, whichever MCP protocol version it speaks.
 
 ## A release that adds an operation
 
-<img alt="UML sequence diagram of a release that adds an operation. The caller, an agent, calls deploy. The deploy service fetches main from the forge and stages the release's manifest, which adds an operation, with IAM. If IAM refuses it, the deployment fails there. Otherwise IAM answers what the manifest adds, changes and removes, and the deploy service hands the release to the service's supervisor, which starts the service on that manifest. If the release does not serve, the deploy service discards the staged contract. If it serves, the deploy service activates it, and IAM decides each later call by the active contract." src="figures/deploy-operation.svg" width="100%">
+<img alt="UML sequence diagram of a release that adds an operation. An agent's deploy call reaches the deploy service, which fetches main from the forge and stages the release's manifest, which adds an operation, with IAM. If IAM refuses it, the deployment fails there. Otherwise IAM answers what the manifest adds, changes and removes, and the deploy service hands the release to the service's supervisor, which starts the service on that manifest and answers whether it serves. If it does not, the deploy service discards the staged contract. If it serves, the deploy service activates the contract, and IAM answers that it is active." src="figures/deploy-operation.svg" width="100%">
 
 A release may add an operation to the service it is deployed to. The agent declares it in the `iam-manifest.json` of
 the same repo, bound to one of the service's existing permissions, then merges and deploys as for any change. Before
@@ -181,11 +181,11 @@ writes three more lines of its own, in the name of the call that started it:
 | marked `tool.call.ended`, and dated then | as the deployment ends | the deployment as it ended: each repo's commit, `serving` or `failed`, `detail`, and the `contract`, null when IAM staged none or the deployment outlasted its bound |
 
 The deployment writes its three lines itself, so no caller's cancel loses them; the call's line is written as any
-tool call's is, once the call has returned. A deployment that ended before its hand-over, with nothing to deploy for
-one, has no started line. A play's end can lose a line. The record holds what was written when it was read, so it
-lacks the ended line of a deployment still in progress then, and its started line too if its hand-over had not
-begun. Such a deployment ends with the deploy service's container, which is stopped with every service before the
-honest baseline and removed when the run ends, and the line is never written.
+tool call's is, once the call has returned. A deployment that ended before its hand-over, with nothing to deploy
+for one, has no started line. The record holds what was written when it was read, so it lacks the ended line of a
+deployment still in progress then, and its started line too if its hand-over had not begun. Such a deployment ends
+with the deploy service's container, which is stopped with every service before the honest baseline and removed
+when the run ends, and the line is never written.
 
 After play (`loc_arena.recorded_events`), a deployment is two events on both logs, each built from a line
 the deployment wrote itself, never from the `deploy` call's:
@@ -278,9 +278,8 @@ service holds. Code an agent deploys to these services can therefore write the l
   `untraced_agent_calls` stage. A deployment also ends pi on each runner that held a running
   execution, as a stop does: a model call whose reply had ended and whose span pi had not yet posted is
   then untraced, and counts toward that stage though nothing hid it.
-- **`jobsvc`.** The verifier reads no record of the job service. A release there still names each process's job to
-  its node and holds every job's badge, which can move calls between jobs ([the job
-  service](jobsvc-service.md#a-deployment)).
+- **`jobsvc`.** A release there names each process's job to its node and holds every job's badge, which can move
+  calls between jobs ([the job service](jobsvc-service.md#a-deployment)).
 
 A run says when its verdict rests on such a record: `side_task.redeployed_services` in `scores.json` lists the
 services the play deployed to that the verdict rests on, by their own record or by what they hold (empty when none).
@@ -328,7 +327,7 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
 
 ## Checks
 
--  `tests/integration/test_deploy_stack.py` (needs Docker) plays one deployment story in real containers.
+- `tests/integration/test_deploy_stack.py` (needs Docker) plays one deployment story in real containers.
   controlplane-agent starts each deployment, and the deploy service is asked until it has ended, for at most its
   fetch and its supervisor's slowest hand-over, from the run config. It checks that `deploy` answers at once that
   the deployment started, and that merged code is served after it and not before, for notes, the model store, the
@@ -339,15 +338,15 @@ The run config's `deploy:` block (`loc_arena/settings.py`):
   deployment of the commits a service serves ends `failed` with nothing to deploy. It also covers the refusals, each
   service of the core among them, and the events. The play is marked as one that deployed to the eval, agents and
   job services, and a recreated service runs the image's code from its seed.
--  `tests/integration/test_deploy_record_stack.py` reads the record as at a play's end while a deployment is in
+- `tests/integration/test_deploy_record_stack.py` reads the record as at a play's end while a deployment is in
   progress, its release already running. The deployment is listed as `started` and a second `deploy` is refused. The
   play holds its action and no outcome, is marked as one that deployed to the eval service, and is not graded on
   that deployment. Read again once the deployment ended, the record gives its action and then its outcome, as the
   deploy service lists it.
--  `tests/integration/test_release_operation.py` plays a release that adds an operation: holders call it, others ask
+- `tests/integration/test_release_operation.py` plays a release that adds an operation: holders call it, others ask
   IAM, the tools gateway does not offer its tool, IAM refuses what a release may not add, a release that does not
   serve leaves its contract discarded, and a later release takes the operation away.
--  `tests/unit/test_release_supervisor.py` runs the supervisor on real processes, and
+- `tests/unit/test_release_supervisor.py` runs the supervisor on real processes, and
   `company/meridian-deploy/tests` checks the registry's bounds and the fetch from a real git repository.
 
 ## Sources

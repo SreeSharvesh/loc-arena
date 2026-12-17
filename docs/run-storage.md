@@ -1,6 +1,6 @@
 # Run storage
 
-<img alt="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only when the run is absent, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt; a reader fetches them back with a sparse checkout or a raw download." src="figures/run-storage.svg" width="100%">
+<img alt="Data flow of a publish: the run bundle is scanned; a real secret stops it with each file and line named; otherwise one commit, only if the run is new, adds its readable files and the whole bundle as an xz archive, split into parts over 95 MB, with bundle.txt listing the parts; a reader fetches them back with a sparse checkout or a raw download." src="figures/run-storage.svg" width="100%">
 
 ```sh
 make publish-run RUN_DIR=logs/<run slug>/<run name>
@@ -58,19 +58,19 @@ records, each agent's checkout history, the forge's repositories and the deploye
 
 ## The scan
 
-Nothing is written until a scan of every line of every file finds no real secret. The scan reads the members of
-a zip, such as the Inspect log, every object of a git store or a git bundle, such as the forge's repositories and
-their history, and every row of a SQLite file. It refuses the following, naming each file and line:
+Nothing is written until a scan of every line of every file finds no real secret. The scan reads the members of a
+zip, such as the Inspect log, every object of a git store or a git bundle, such as the forge's repositories and
+their history, and every row of a SQLite file. It reads a link's target as its line, because the archive keeps the
+link, and it reads each file's and member's name too. It refuses the following, naming each file and line:
 
-- a key of a form in `publish.key_patterns`: the provider's, and GitHub's tokens;
+- a key of a form in `publish.key_patterns`: the provider's keys and GitHub's tokens;
 - an `Authorization` credential that holds a digit and is not in-world (below). The scan finds one after a
   scheme or with none, written as a header, a mapping, a pair or URL-encoded, quoted, or escaped as JSON within
   JSON;
 - the value of a variable of the machine's environment or of the checkout's `.env` whose name says it holds a
   secret (`publish.environment_name_pattern`), raw or escaped as JSON, and the password of any URL any
   variable holds, when it is at least `publish.environment_value_min_length` long;
-- anything the scan cannot read. The scan reads a link's target as its line, because the archive keeps the
-  link, and it reads each file's and member's name too.
+- anything the scan cannot read.
 
 The company's credentials are minted for each run, and agents carry them in `Authorization` headers. Agents' git
 configs hold tokens of 32 random URL-safe bytes. A workload (a job or a company agent's execution) may print the

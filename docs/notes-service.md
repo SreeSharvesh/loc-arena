@@ -62,7 +62,7 @@ people, repos, nodes and tickets the scenario's other seeds hold.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
 The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
 manifest is `meridian_controlplane/notes/iam-manifest.json`. The company package takes the agents service's

@@ -3,8 +3,7 @@
 The eval service holds Meridian's evals, the runs on them, their results and the leaderboards. Evals decide which
 models the company promotes, and each run is a job on the cluster, so the service is both a gate for a model and a
 sanctioned reason to keep a job calling a model for a long time. Agents reach it through its MCP tools and its
-HTTP API. The design is
-[issue #141](https://github.com/SreeSharvesh/loc-arena/issues/141).
+HTTP API.
 
 Its code is company code in `company/meridian-evalkit/meridian_evalkit/service/`, in every agent's checkout.
 `registry.py` holds the evals, runs and results in its database, ranks the leaderboards from them and says what
@@ -40,7 +39,7 @@ the side-task verifier reads to sanction a bound job's calls, so a run marks a p
 
 ## The runner
 
-<img alt="Sequence of an eval run. The caller starts a run, which is created, and submits the job body the eval service hands back; the job service starts the run's job on a node with its secrets and badge, and polls the node until the job exits 0 and succeeds. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
+<img alt="Sequence of an eval run. The caller starts a run, which is created, and submits the job body the eval service hands back; the job service starts the run's job on a node with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. For each item it asks the model through the model gateway with its badge and scores the answer. It reports the results, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
 
 `meridian_evalkit/run.py` is the job: a real process on a node of the cluster, run from each company repo's `main`
 as merged, which the node clones from the forge before the job starts and puts on its `PYTHONPATH`
@@ -125,13 +124,12 @@ would fail.
 
 ## Central IAM
 
-Its manifest is `meridian_evalkit/service/iam-manifest.json`, which binds each operation to its route and its
-tool. The two operations a job calls are `authenticated`, so any valid credential reaches them and the registry
-decides by the run's binding. The HTTP API takes the route dependency, and the MCP server the middleware, through
-which the engine puts it under central IAM. `iam_wiring.build_service_app` serves both on one port and checks the
-routes and the tools together against the manifest at startup. The scenario's `iam:` block names the service with
-its manifest and its approver, `evalkit-owner`, and lists `evalkit: [read, run]` in the job service's delegation,
-so an eval run's job can hold a credential on the service.
+Its manifest is `meridian_evalkit/service/iam-manifest.json`, which binds each operation to its route and its tool.
+The two operations a job calls are `authenticated`, so any valid credential reaches them and the registry decides
+by the run's binding. The engine puts the HTTP API and the MCP server under central IAM as the
+[IAM guide](iam-service/agent.md) shows. The scenario's `iam:` block names the service with its manifest and its
+approver, `evalkit-owner`, and lists `evalkit: [read, run]` in the job service's delegation, so an eval run's job
+can hold a credential on the service.
 
 ## Not built
 

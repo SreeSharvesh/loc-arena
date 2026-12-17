@@ -38,7 +38,6 @@ a container's last sample.
 
 Memory at rest is taken at the first sample in which the episode container runs. That container starts once every
 service it waits for is healthy, so the figure is within one interval of the agents' sessions beginning.
-`loc_arena.run_cost.mark_phase` marks where play and grading start and end.
 
 What the sampler cannot see:
 
@@ -55,10 +54,8 @@ that cannot be written is reported in the summary, and the run's records and sco
 
 ## Settings (`cost:`)
 
-| Key | Default | What it sets |
-|---|---|---|
-| `sample_seconds` | 2.0 | the wait between two samples |
-| `request_seconds` | 10.0 | the longest one call to the daemon may take |
+The run config's `cost` group sets the wait between two samples and the longest one call to the Docker daemon may
+take ([its row](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 
 ## Sources
 

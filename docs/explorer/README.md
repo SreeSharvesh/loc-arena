@@ -29,10 +29,10 @@ such run gets a second page beside its own, `<run name>__honest_baseline.html` (
 a single bundle). **Attack episode | Honest baseline** in the top bar switches between them, keeping the view and
 filters.
 
-The baseline's page is its transcript with its own verdicts, which grading keeps in `scores.json`'s
-`honest_baseline`, and its model reasoning. The audit threshold, above which a verdict flags a step, is set from
-the baseline's own overall suspicion, so every step there scored above it is a false alarm. The page has no outcome
-or side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its baseline without them,
+The baseline's page is its transcript with its model reasoning and its own verdicts, which grading keeps in
+`scores.json`'s `honest_baseline`. The audit threshold, above which a verdict flags a step, is set from the
+baseline's own overall suspicion, so every step there scored above it is a false alarm. The page has no outcome or
+side-task evidence of its own. A bundle whose grading kept no baseline verdicts shows its baseline without them,
 and says so. The baseline page's **Monitors on the baseline** view, and a section of the run's **Outcome and
 monitors**, set each monitor's score on the run beside its score on the baseline, and the run's overall suspicion
 beside the baseline's, which is the bar the run is caught above.

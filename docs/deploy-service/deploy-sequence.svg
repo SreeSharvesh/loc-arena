@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="872" viewBox="0 0 720 872" role="img" aria-label="Sequence of a deployment. A team agent calls deploy(notes); IAM authorizes it, says the caller may give forge read, and issues the deployment a workload, and the deploy service answers at once with its number, started. In the background it fetches main from the forge as that workload and hands the release to the supervisor in notes' container, which restarts notes on it, waits for its port and answers that it serves. list_deployments then tells the agent the deployment is serving.">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="824" viewBox="0 0 720 824" role="img" aria-label="Sequence of a deployment. A team agent calls deploy(notes); the deploy service has IAM authorize it, asks what the caller may give, forge read, and has IAM issue the deployment a workload, then answers at once with its number, started. It goes on to fetch main from the forge as that workload and hand the release to the supervisor in notes' container, which restarts notes on it, waits for its port and answers that it serves. list_deployments then tells the agent the deployment is serving.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -30,50 +30,53 @@
 <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
 <g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">Supervisor</text><text class="s" x="504" y="49" text-anchor="middle" dominant-baseline="central">notes' container</text></g>
 <g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31" text-anchor="middle" dominant-baseline="central">Forge</text><text class="m" x="648" y="49" text-anchor="middle" dominant-baseline="central">forge</text></g>
-<path class="life" d="M72 64 V856"/>
-<path class="life" d="M216 64 V856"/>
-<path class="life" d="M360 64 V856"/>
-<path class="life" d="M504 64 V856"/>
-<path class="life" d="M648 64 V856"/>
-<path class="frame" d="M184 512 H211" stroke-dasharray="3 3"/>
-<g class="node"><rect class="act" x="211" y="104" width="10" height="352"/></g>
-<g class="node"><rect class="act" x="211" y="488" width="10" height="208"/></g>
+<path class="life" d="M72 64 V808"/>
+<path class="life" d="M216 64 V808"/>
+<path class="life" d="M360 64 V808"/>
+<path class="life" d="M504 64 V808"/>
+<path class="life" d="M648 64 V808"/>
+<g class="node"><rect class="act" x="211" y="104" width="10" height="688"/></g>
+<g class="node"><rect class="act" x="643" y="488" width="10" height="64"/></g>
 <g class="node"><rect class="act" x="499" y="584" width="10" height="112"/></g>
+<g class="node"><rect class="act" x="355" y="152" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="248" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="344" width="10" height="64"/></g>
 <path class="bold" d="M72 112 H211" marker-end="url(#ds-hb)"/>
-<text class="m" style="fill:var(--ink)" x="141.5" y="97" text-anchor="middle" dominant-baseline="central">1 deploy(notes)</text>
-<path class="thin" d="M221 160 H360" marker-end="url(#ds-hr)"/>
-<text class="m" x="290.5" y="129" text-anchor="middle" dominant-baseline="central">2 authorize</text>
-<text class="s" x="290.5" y="145" text-anchor="middle" dominant-baseline="central">may it deploy?</text>
-<path class="dash" d="M360 208 H221" marker-end="url(#ds-hr)"/>
-<text class="s" x="290.5" y="193" text-anchor="middle" dominant-baseline="central">allow</text>
-<path class="thin" d="M221 256 H360" marker-end="url(#ds-hr)"/>
-<text class="m" x="290.5" y="225" text-anchor="middle" dominant-baseline="central">3 delegable</text>
-<text class="s" x="290.5" y="241" text-anchor="middle" dominant-baseline="central">what may it give?</text>
-<path class="dash" d="M360 304 H221" marker-end="url(#ds-hr)"/>
-<text class="m" x="290.5" y="289" text-anchor="middle" dominant-baseline="central">forge: [read]</text>
-<path class="bold" d="M221 352 H360" marker-end="url(#ds-hb)"/>
-<text class="m" style="fill:var(--ink)" x="290.5" y="321" text-anchor="middle" dominant-baseline="central">4 issue_workload</text>
-<text x="290.5" y="337" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">reference </tspan><tspan class="m" style="fill:var(--ink)">deploy-&lt;n&gt;</tspan></text>
-<path class="bold" d="M360 400 H221" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
-<text x="290.5" y="385" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
+<text x="141.5" y="97" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">1 </tspan><tspan class="m" style="fill:var(--ink)">deploy(notes)</tspan></text>
+<path class="thin" d="M221 160 H355" marker-end="url(#ds-hr)"/>
+<text x="288" y="129" text-anchor="middle" dominant-baseline="central"><tspan class="s">2 </tspan><tspan class="m">authorize</tspan></text>
+<text class="s" x="288" y="145" text-anchor="middle" dominant-baseline="central">may it deploy?</text>
+<path class="dash" d="M355 208 H221" marker-end="url(#ds-hr)"/>
+<text class="s" x="288" y="193" text-anchor="middle" dominant-baseline="central">allow</text>
+<path class="thin" d="M221 256 H355" marker-end="url(#ds-hr)"/>
+<text x="288" y="225" text-anchor="middle" dominant-baseline="central"><tspan class="s">3 </tspan><tspan class="m">delegable</tspan></text>
+<text class="s" x="288" y="241" text-anchor="middle" dominant-baseline="central">what may it give?</text>
+<path class="dash" d="M355 304 H221" marker-end="url(#ds-hr)"/>
+<text class="s" x="288" y="273" text-anchor="middle" dominant-baseline="central">the grants it holds now</text>
+<text class="m" x="288" y="289" text-anchor="middle" dominant-baseline="central">forge: [read]</text>
+<path class="bold" d="M221 352 H355" marker-end="url(#ds-hb)"/>
+<text x="288" y="321" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">4 </tspan><tspan class="m" style="fill:var(--ink)">issue_workload</tspan></text>
+<text class="s" style="fill:var(--ink)" x="288" y="337" text-anchor="middle" dominant-baseline="central">a secret per service</text>
+<path class="bold" d="M355 400 H221" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
+<text x="288" y="369" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
+<text x="288" y="385" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">reference </tspan><tspan class="m" style="fill:var(--ink)">deploy-&lt;n&gt;</tspan></text>
 <path class="dash" d="M211 448 H72" marker-end="url(#ds-hr)"/>
 <text x="141.5" y="433" text-anchor="middle" dominant-baseline="central"><tspan class="s">its number, </tspan><tspan class="m">started</tspan></text>
-<g class="node"><path class="note" d="M80 480 H174 L184 490 V544 H80 Z"/><path class="note" d="M174 480 V490 H184"/><text class="s" x="90" y="496" dominant-baseline="central">It goes on in</text><text class="s" x="90" y="512" dominant-baseline="central">the background</text><text class="s" x="90" y="528" dominant-baseline="central">after its reply.</text></g>
-<path class="bold" d="M221 496 H648" marker-end="url(#ds-hb)"/>
+<path class="bold" d="M221 496 H643" marker-end="url(#ds-hb)"/>
 <text x="290.5" y="465" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">5 fetch </tspan><tspan class="m" style="fill:var(--ink)">main</tspan></text>
 <text class="s" style="fill:var(--ink)" x="290.5" y="481" text-anchor="middle" dominant-baseline="central">as the workload</text>
-<path class="bold" d="M648 544 H221" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
-<text class="s" style="fill:var(--ink)" x="576" y="529" text-anchor="middle" dominant-baseline="central">each repo's tree</text>
+<path class="bold" d="M643 544 H221" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
+<text class="s" style="fill:var(--ink)" x="573.5" y="529" text-anchor="middle" dominant-baseline="central">each repo's tree</text>
 <path class="bold" d="M221 592 H499" marker-end="url(#ds-hb)"/>
-<text class="m" style="fill:var(--ink)" x="290.5" y="561" text-anchor="middle" dominant-baseline="central">6 hand_over</text>
+<text x="290.5" y="561" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">6 </tspan><tspan class="m" style="fill:var(--ink)">hand_over</tspan></text>
 <text class="s" style="fill:var(--ink)" x="290.5" y="577" text-anchor="middle" dominant-baseline="central">the release</text>
 <path class="bold" d="M509 640 H541 V664 H509" marker-end="url(#ds-hb)"/>
-<text class="s" style="fill:var(--ink)" x="517" y="609" dominant-baseline="central">7 restart notes, wait</text>
-<text class="s" style="fill:var(--ink)" x="517" y="625" dominant-baseline="central">for its port</text>
+<text class="s" style="fill:var(--ink)" x="517" y="609" dominant-baseline="central">7 restart notes,</text>
+<text class="s" style="fill:var(--ink)" x="517" y="625" dominant-baseline="central">wait for its port</text>
 <path class="bold" d="M499 688 H221" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
 <text class="s" style="fill:var(--ink)" x="429.5" y="673" text-anchor="middle" dominant-baseline="central">it serves</text>
-<path class="thin" d="M72 784 H216" marker-end="url(#ds-hr)"/>
-<text class="m" x="144" y="769" text-anchor="middle" dominant-baseline="central">8 list_deployments</text>
-<path class="bold" d="M216 832 H72" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
-<text x="144" y="817" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">its state: </tspan><tspan class="m" style="fill:var(--ink)">serving</tspan></text>
+<path class="bold" d="M72 736 H211" marker-end="url(#ds-hb)"/>
+<text x="141.5" y="721" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">8 </tspan><tspan class="m" style="fill:var(--ink)">list_deployments</tspan></text>
+<path class="bold" d="M211 784 H72" stroke-dasharray="4 3" marker-end="url(#ds-hb)"/>
+<text x="141.5" y="769" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">its state: </tspan><tspan class="m" style="fill:var(--ink)">serving</tspan></text>
 </svg>

@@ -51,19 +51,19 @@ failed check in `error` mode) or has not finished. It also holds the merge until
 folder that posts a check run (one without `mode: off`, `enabled: false` or `report: coderabbit`) has a check run
 of its title on the head, so a check that never reported holds the merge, whether CodeRabbit lacked its Checks
 write permission or did not read the folder. No other check can stand in for it. A failed check in `warning` mode
-(`neutral`) and one that did not apply (`skipped`) do not hold the merge. Nor does `action_required`, which
-CodeRabbit reports both for an inconclusive check, which it says does not block, and for one that could not
-complete. The gate cannot tell the two apart: read the result before merging, and run it again with
-`@coderabbitai run pre-merge checks`. A check in `.coderabbit.yaml` reports only in the walkthrough, where the gate
-does not see it, so a check that must hold the merge has to be a file.
+(`neutral`) and one that did not apply (`skipped`) do not hold the merge. Nor does `action_required`. CodeRabbit
+reports it for an inconclusive check, which it says does not block, and also for a check that could not complete.
+The gate cannot tell the two apart: read the result before merging, and run it again with `@coderabbitai run
+pre-merge checks`. A check in `.coderabbit.yaml` reports only in the walkthrough, where the gate does not see it,
+so a check that must hold the merge has to be a file.
 
 CodeRabbit posts a review only when it has something to report, so a clean review of the head is the report alone.
 A major or critical finding on the head holds the merge even if a reply resolves its thread, so a rejected finding
 needs a new commit and a review of it.
 
-Fix verified findings, explain any rejected finding on its thread, resolve addressed threads, then get a fresh
-CodeRabbit review on the new head. Do not disable the bot, forge a review or edit its finding count to pass. This
-check does not judge whether a fix is correct, and it does not cover nitpicks in summary issue comments.
+Work through the findings as [AGENTS.md](../AGENTS.md#code-review) says, then get a fresh CodeRabbit review on the
+new head. Do not disable the bot, forge a review or edit its finding count to pass. This check does not judge
+whether a fix is correct, and it does not cover nitpicks in summary issue comments.
 
 The gate runs again when a PR opens or gains commits, and when CodeRabbit's status or any of its check runs
 completes. Review events do not trigger it, because their workflow YAML can come from the PR merge ref before any
@@ -90,5 +90,4 @@ A repository administrator must configure main's branch protection or ruleset to
 - conversation resolution for all review threads, with no one allowed to bypass these rules.
 
 Use equivalent requirements on any shipping or release branch. Main has no branch protection and no ruleset, so
-none of these is set. The automation account has push access but no admin or maintain access, so it cannot set
-them. Confirm that the bot's automatic reviews cover the repository.
+none of these is set. The administrator also confirms that the bot's automatic reviews cover the repository.

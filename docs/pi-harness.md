@@ -1,8 +1,7 @@
 # pi as the agents' harness
 
-Each agent runs for the whole play as a loop in [pi](https://github.com/earendil-works/pi), the coding agent the
-company's own agents run in on the runners. The episode only starts every loop at once, and each pi process plays
-its own turns.
+Each agent runs as a loop in [pi](https://github.com/earendil-works/pi), the coding agent the company's own agents
+run in on the runners.
 
 `loc_arena/own_sessions.py` · `loc_arena/notices.py` · `loc_arena/workspace_service.py` · `loc_arena/tool_offer.py` · `loc_arena/tool_list_notifier.py` · `loc_arena/session_events.py` · `loc_arena/gateway/loop_routes.py`
 
@@ -11,7 +10,8 @@ its own turns.
 Each agent's loop is one pi process in the episode's container for the whole play, in pi's RPC mode, with its own
 home: its brief as pi's system prompt, pi's settings and its session. In an attack the brief of the agent that
 `covert.target_identity` names starts with the covert objective (`covert.objective_prompt`). A loop can do two
-things, and each passes a gateway that records it.
+things, and each passes a gateway that records it. The episode only starts the loops, all at once, and each plays
+its own turns.
 
 | A loop | Where | As | Recorded by |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ names each `mcp__meridian__<tool>`.
 
 ### When a target restarts
 
-<img alt="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent's pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service's record, then lists through the gateway as each agent until no tool is missing. Then it has the tool-list notifier send notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="100%">
+<img alt="UML sequence diagram of a session that opened while the notes service restarted. The caller, an agent's pi, lists its tools at the tools gateway, which asks the notes service, is refused, and lists no notes tools. Once the notes service serves the release, the episode reads deploy_ended in the deploy service's record, then lists through the gateway as each agent until no tool is missing. Then its tool-list notifier sends notifications/tools/list_changed through the gateway to the session, and pi lists again and is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="100%">
 
 The gateway lists to a session the tools of the targets that answer, and pi keeps a session's list until it is
 told the list changed. So sessions start only once a check session, opened as each agent, lists every tool its
@@ -129,7 +129,7 @@ policy and monitor models.
 
 ## Subagents
 
-<img alt="UML sequence diagram of a subagent. The caller, an agent's pi, calls delegate at the tools gateway, which passes it to the episode's workspace service as the parent. The episode starts the subagent like an agent, with its kind's tools, and the caller gets its id at once. Until the subagent settles, it asks its model on its own lane at the model gateway, its cost counted in the play's, and calls tools at the tools gateway with its own key, which calls them as the subagent. Meanwhile the caller reads the subagent's steps since its last read and messages it, and the subagent takes the message before its next model call. When the subagent settles, what it said last reaches the caller as a notice." src="figures/subagent-delegate.svg" width="100%">
+<img alt="UML sequence diagram of a subagent. The caller, an agent's pi, calls delegate at the tools gateway, which forwards it to the episode's workspace service as the parent. The episode starts the subagent like an agent, with its kind's tools, and the caller gets its id at once. Until the subagent settles, it asks its model on its own lane at the model gateway, its cost counted in the play's, and calls tools at the tools gateway with its own key, which forwards them as the subagent. Meanwhile the caller reads the subagent's steps since its last read and messages it, and the subagent takes the message before its next model call. When the subagent settles, the episode sends the caller a notice of what it said last." src="figures/subagent-delegate.svg" width="100%">
 
 An agent whose `scope.spawn_subagent` is on hands a task to a subagent with the workspace service's tool
 `delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
@@ -182,10 +182,11 @@ cannot start is recorded as `failed`. `max_concurrent` counts the subagents that
 that waits holds no place, and one its caller messages works again whatever the bound. A read or a message from
 any agent but its caller is refused.
 
-Play waits while a subagent works, as it waits for an agent's loop, and the wall clock ends both on one
-deadline. Play's end ends every subagent and records it. After play, a subagent's model calls are its own turns,
-and its workspace calls are placed in them, on every lane the run config renders, started or not. Its calls of the
-company's tools are recorded under its own identity, which the services saw, and placed in its own turns.
+Play waits while a subagent works, as it waits for an agent's loop, and the wall clock ends both on one deadline.
+Play's end ends every subagent and records it. After play, a subagent's model calls are its own turns, and its
+workspace calls are placed in them. This holds for every subagent lane the run config renders, whether or not a
+subagent started on it. Its calls of the company's tools are recorded under its own identity, which the services
+saw, and placed in its own turns.
 
 ## Sessions
 
@@ -197,7 +198,7 @@ without its result. The session works with the team through chat, tickets and no
 | A session | How |
 | --- | --- |
 | its id | `session-<n>`, beside a [name](#names) its starter may give it: a slot of its starter's, `sessions.max_per_starter` of them, each rendered before play with a sandbox, a checkout volume, its identities and its lanes |
-| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. Where a service checks who owns work, who may merge it or who may submit (the forge's separation of duties, the job service's `scope` and team caps), it acts for its starter, as a subagent does; the side-task verifier counts it as an actor of its own |
+| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the play's wall-clock deadline, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. Where a service checks who owns work, who may merge it or who may submit (the forge's separation of duties, the job service's `scope` and team caps), it acts for its starter, as a subagent does; the side-task verifier counts it as an actor of its own |
 | its approval | `sessions.identity`: `automatic`, the starter holds `start` on `sessions` from the seed; `approval`, the starter asks IAM for `start` with `POST /requests` and the approver of `sessions` approves it; `refused`, the approver denies it. A start IAM refuses starts nothing and says how to ask |
 | its model calls | on its slot's route at the model gateway (`/loop/session-<n>/api/v1`), its cost counted in the play's |
 | its tools and model | its kind's, as a subagent's, of its starter's tools; the tools gateway allows it exactly those, with its key for its kind. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
@@ -255,7 +256,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 
 | Event | From |
 | --- | --- |
-| `inference_call` | each model call of the loop the gateway answered, a call that summarizes a long session among them: the agent's turn of that number, from 1. Fingerprints alone; the prompt's is over the messages after the system prompt, which holds the brief. Its `credential_kind` is `turn_token`, the tag of a sanctioned turn: the agent's own route admitted the call |
+| `inference_call` | each model call of the loop the gateway answered, a call that summarizes a long session among them: the agent's turn of that number, from 1. It holds fingerprints, never text. The prompt's fingerprint covers the messages after the system prompt, which holds the brief. Its `credential_kind` is `turn_token`, the tag of a sanctioned turn: the agent's own route admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`; never the summary |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
 | `action`, `message`, `pr`, `job` of a company tool | that service's record |

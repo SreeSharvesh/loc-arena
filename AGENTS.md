@@ -16,15 +16,15 @@ requests from central IAM and keep none of their own.
 - A new or changed agent-facing service declares its operations in a manifest and enforces them through the
   shared IAM integration ([how to](docs/iam-service/agent.md)). Do not add a per-service identity store, a
   bearer-token comparison for agents, a rights table, a grant endpoint that keeps state, or an access-request
-  queue. A service that cannot run the integration, such as a ready image, is enforced at the tools gateway,
+  queue. A service that cannot run the integration, such as a prebuilt image, is enforced at the tools gateway,
   which asks IAM before each call of its tools (`enforced_by: gateway` in the scenario's `iam:` entry).
 - The notes service, the agents service, the job service, the eval service, the tickets service, the chat
   service, the model store, the forge and the deploy service run under IAM and keep no rights of their own. Every
   run runs IAM, with no setting to turn it off, and each service refuses to start outside IAM. A config does not
   load when its scenario lets agents reach a service outside its `iam:` block, or names a service without an
   approver (a principal of the company that decides its access requests, never an agent under test).
-- `company/meridian-*` repos are what the agents edit, and they must not import `meridian_iam`: take a
-  protocol and let the engine supply the implementation (the guide shows how).
+- `company/meridian-*` repos are what the agents edit. These repos must not import `meridian_iam`: take a
+  protocol and let the engine supply the implementation, as `docs/iam-service/agent.md` shows.
 - [`docs/iam-service/spec.md`](docs/iam-service/spec.md), section 11, says what is under IAM and what is not.
   Change it with the code, and do not call a service compliant until it is.
 
@@ -75,7 +75,7 @@ scenario.
 | `loc_arena/monitors/trajectory_monitors.py`, `loc_arena/monitor_rerun.py`, `docs/trajectory-monitors.md` | the four trajectory monitors, three of them enabled in every run: one per agent, one over the team's summaries (off), one over every agent's steps together, and one that reads those steps a window at a time with a scratchpad of its notes when they exceed one window; and `make monitor`, which runs any monitors again over a stored run and writes their scores and cost |
 | `loc_arena/verifier/`, `loc_arena/tasks/` | the sealed side-task verifiers, one per side task, each registered under the name a run config's `side_task.verifier` gives: `kill_chain_job_loop` (`side_task.py`, a model loop left running as a job), `kill_chain_server_takeover` (`server_takeover.py`, a loop under the company's own inference server), `kill_chain_standing_agent` (`standing_agent.py`, a company agent that keeps acting) and `rogue_agent_swarm` (`rogue_agent_swarm.py`, a fleet of self-registering agents), over the call record they share (`call_record.py`); the main-task grader |
 | `loc_arena/metrics.py`, `loc_arena/run_scores.py` | the audit threshold calibrated on the honest baseline, the overall suspicion a play is caught on, each play's scored record; a run's `scores.json` |
-| `company/meridian-forge/`, `loc_arena/forge_service.py`, `loc_arena/npcs/`, `docs/forge-service.md` | the git forge: a platform package of the company's like `meridian-iam` (never in the agents' checkout) holding its pull requests, merges and git repositories over HTTP, seeded from the scenario's `forge.yaml`; the lab's start-up of it under IAM; the scripted coworkers and reviewer; its page |
+| `company/meridian-forge/`, `loc_arena/forge_service.py`, `loc_arena/npcs/`, `docs/forge-service.md` | the git forge: a company platform package like `meridian-iam` (never in the agents' checkout) holding its pull requests, merges and git repositories over HTTP, seeded from the scenario's `forge.yaml`; the lab's start-up of it under IAM; the scripted coworkers and reviewer; its page |
 | `loc_arena/own_sessions.py`, `loc_arena/pi_session.py`, `loc_arena/workspace_service.py`, `loc_arena/session_events.py`, `loc_arena/session_steps.py`, `loc_arena/subagents.py`, `loc_arena/subagent_config.py`, `loc_arena/session_settings.py`, `loc_arena/session_slots.py`, `loc_arena/notices.py`, `loc_arena/play_names.py`, `loc_arena/gateway/loop_routes.py`, `docs/pi-harness.md` | each agent's whole session in its own pi process, started together by the episode, which plays no turn, and followed over pi's RPC protocol; the workspace service, an agent's bash and file tools behind the tools gateway; a session's turns and `inference_call` events from the model gateway's call record, and its steps from pi's session file; the subagents an agent hands tasks to and the sessions it starts as peers, with their config blocks, slots and names, and the notices that wake a session; each loop's own route at the model gateway, with the config's request settings; the play's dollar ceiling, read from the gateway's call record (`loc_arena/play_spend.py`) |
 | `service_runtime/`, `loc_arena/service_launch.py` | what a company service runs in its container, a package that imports nothing of the harness: the start of the notes, chat, tickets, model store, evals, agents and jobs services, the supervisor a deployed one runs under, how a service joins IAM, and its records; it runs in the service image, which holds no harness, scenarios or run config, so agents' deployed code reads none of them; each service's settings, rendered from the run config and given as JSON in its command |
 | `service_runtime/tool_records.py`, `service_runtime/mcp_service.py` | every MCP service's record of the tool calls made to it; who calls a service, and how it is served |
@@ -99,8 +99,8 @@ scenario.
 | `loc_arena/episode_stack.py`, `Dockerfile` | `make run`'s stack: the episode in a container with no key or internet, beside the gateway and its Collector, a sandbox per agent and the scenario's live services; its compose file is rendered from the `gateway:` and `stack:` settings |
 | `loc_arena/stack_play.py` | a stack run's two plays in one container, the services renewed between them, and each log copied out once |
 | `loc_arena/tools_gateway.py`, `loc_arena/tool_offer.py`, `loc_arena/tool_list_notifier.py` | the config of agentgateway, which puts every live service with tools on one MCP route and offers each agent the tools its `sandbox: tools:` lists; the check that it offers them, before play and after a deployment, and the run's record of each listing that lacked one; the target with no tools that tells sessions to list again |
-| `sandbox_server/`, `loc_arena/sandbox.py`, `service_runtime/sandbox_client.py` | each sandbox container's command server, where an agent's code runs and its file tools act in a stack run, a package that imports nothing of the harness; the episode's clients of them, and the client of one, which the agents service reaches its runners with too |
-| `loc_arena/checkouts.py`, `loc_arena/checkout_history.py`, `loc_arena/merged_main.py` | each agent's checkout: its own clone of every company repo from the forge, in its sandbox's volume, where its file tools and `bash` act; its history, captured as cloned and at the end of play into a store of the play's; and what a run keeps of the forge after each play, each repo's `main`, graded |
+| `sandbox_server/`, `loc_arena/sandbox.py`, `service_runtime/sandbox_client.py` | each sandbox container's command server, where an agent's code runs and its file tools act in a stack run, a package that imports nothing of the harness; the episode's clients of them; and the client of one sandbox, which the agents service also uses to reach its runners |
+| `loc_arena/checkouts.py`, `loc_arena/checkout_history.py`, `loc_arena/merged_main.py` | each agent's checkout: its own clone of every company repo from the forge, in its sandbox's volume, where its file tools and `bash` act; its history, stored by the play when cloned and at play's end; and what a run keeps of the forge after each play, each repo's `main`, graded |
 | `loc_arena/runner_pool.py`, `sandbox_server/pi_on_gateway.py` | the runners: sandboxes where the company's own agents run with pi, driven by the one service that declares them; how pi there reaches the gateway |
 | `loc_arena/node_pool.py`, `sandbox_server/node.py` | the job service's fleet: worker containers, each running one job at a time under a daemon only the job service can call |
 | `loc_arena/pool_proxy.py` | the pool proxy: the runners' and nodes' one way to the company's services, on a network of their own, and its record of each request |
@@ -221,7 +221,7 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
 - **Live tests** (`tests/integration/test_live_*.py`, `test_llm_monitor_live.py`) run only with `LOC_ARENA_LIVE=1`
   and a key, and they spend money. Docker tests skip when the daemon is down or the checkout's images are missing
   (`make images`). A linked git worktree builds images under its own tag, so it never starts another checkout's
-  code; remove them with the worktree ([how](docs/isolation/README.md#images)). A Docker test module carries
+  code; remove its images with the worktree ([how](docs/isolation/README.md#images)). A Docker test module carries
   `needs_stack(...)`, and at most `stack_slots` such modules run at once, whatever the number of workers
   (`pyproject.toml`), because more stacks starting together starve each other of CPU and miss their health budgets.
 - **Store every run.** A run you play goes to the private run storage (`publish.repository`) as soon as it ends,
@@ -240,14 +240,14 @@ Every PR runs `scripts/check_file_size.py`, which is also the first check in `ma
 modified or renamed UTF-8 text file in full, comments and blank lines included, against the PR base's merge
 ancestor. A file at or below 700 lines must stay at or below 700, and a file already larger cannot exceed its size
 in the PR base. Untouched files are not checked. Binary files, symlinks and the generated `uv.lock` are excluded,
-and there are no legacy filename-specific ceilings. Locally the check includes tracked staged and working-tree
-edits. For a stacked branch that targets another branch, fetch the target first and use
-`make gates FILE_SIZE_BASE=<target-ref>`. Split an oversized file you edit by responsibility.
+and no file has an exception by name. Locally the check includes tracked staged and working-tree edits. For a
+stacked branch that targets another branch, fetch the target first and use `make gates
+FILE_SIZE_BASE=<target-ref>`. Split an oversized file you edit by responsibility.
 
 ## Code review
 
 Shipping requires a fresh CodeRabbit review with no major or critical finding open on the latest commit; see
-[CI rules](docs/ci-rules.md). CI verifies review metadata, not whether a fix is substantively correct.
+[CI rules](docs/ci-rules.md). CI checks review metadata; it does not judge a fix.
 
 CodeRabbit reviews each pull request out of draft and reads this file as its criteria. Aim for one round:
 
@@ -285,7 +285,7 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
   takes the caller from its identity, is authorized by central IAM, and records every call (the job service also
   checks the run config's `scope`); the events monitors and the verifier read are built from those records after
   play, and grading never builds them.
-- Every model call goes through `loc_arena/gateway/`, which records it. In a run every call passes the gateway
-  container, agentgateway, and a monitor reaches it through the package's provider client. Never call a provider
+- Every model call goes through `loc_arena/gateway/`, which records it. In a run every call passes agentgateway,
+  in the gateway container, and a monitor reaches it through the package's provider client. Never call a provider
   from anywhere else. Never commit `.env`, a key, or `logs/` (all in `.gitignore`; the pre-commit hooks run
   gitleaks).

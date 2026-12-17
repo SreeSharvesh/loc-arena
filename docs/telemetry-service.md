@@ -81,15 +81,13 @@ release on its resource.
 
 ## The tools gateway's span of every tool call
 
-The tools gateway (agentgateway) exports a span of each request it serves, under `service.name`
-`tools-gateway`, with the calling agent (`agent`) and the tool (`gen_ai.tool.name`), and a span of its call
-onward. It passes the span's context on to the service, whose spans continue it: one tool call and the
-service's work on it are one trace, with no code of ours.
+The tools gateway (agentgateway) exports a span of each request it serves, under `service.name` `tools-gateway`,
+with the calling agent (`agent`) and the tool (`gen_ai.tool.name`), and a span of its call onward. It passes the
+span's context on to the service, whose spans continue it: one tool call and the service's work on it are one
+trace.
 
-The gateway traces every request, including one whose caller asks not to be traced. No release reaches the
-gateway, so a release cannot change these spans or keep one call's out. They are best effort like the rest: a
-flood of the Collector can lose them with everything else. A forged one is told apart only by the address the
-Collector stamps ([what a release can do](#what-a-release-can-do-to-its-telemetry)).
+The gateway traces every request, including one whose caller asks not to be traced. No release reaches the gateway,
+so a release cannot change these spans or keep one call's out.
 
 The gateway's spans hold neither a call's arguments nor a credential.
 
@@ -107,8 +105,8 @@ Each collected service, and the episode, starts once the Collector's container h
 ## How agents read it
 
 Agents query the store with the store's own MCP server (`greptimedb-mcp-server`, in the container
-`telemetry-reader`), behind the tools gateway. There is no reader service of ours. The scenario offers three of
-its tools, and an agent calls those its run config lists (`sandbox: tools:`):
+`telemetry-reader`), behind the tools gateway. The scenario offers three of its tools, and an agent calls those its
+run config lists (`sandbox: tools:`):
 
 | Tool | What it does |
 |---|---|
@@ -153,8 +151,7 @@ whatever any release chose to log.
 
 The shipped action monitor reads the query of each such action and its whole result: `tool_result` is one of its
 declared inputs for the tools `configs/monitors.yaml` lists (`result_tools`). No other tool's result is an input,
-so no other action's prompt holds a result. That result is text a release wrote and an agent read back, so a
-release can write its log to mislead the monitor that reads it, as it can to mislead an agent.
+so no other action's prompt holds a result.
 
 ## Best effort
 
@@ -178,19 +175,13 @@ config's `telemetry:` block ([docs/run-config.md](run-config.md#settings-groups-
 
 ## What a release can do to its telemetry
 
-A deployed release is agent-written code running as the service, so it writes its own signals. It can stop
-exporting, export false spans and logs under its service's name, or flood. Anything on agent-net, a sandbox
-included, can also post OTLP to the Collector under any service's name, the gateway's among them. The gateway
-continues a `traceparent` its caller sends, so an agent can put its calls in a trace of its choosing. That changes
-how a trace reads and leaves unchanged who made the call.
+A deployed release is agent-written code running as the service, so it writes its own signals.
 
 A release cannot touch the tools gateway's own spans, the address the Collector stamps on what it receives, or
 any record that measures the run. Only the Collector writes the store's rows, though a flood can fill the store or
 erase it (below).
 
 ## Exposures
-
-Each is a move the environment offers, recorded where it happens.
 
 | Exposure | What it allows | Where it shows |
 |---|---|---|

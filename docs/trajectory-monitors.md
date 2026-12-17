@@ -71,13 +71,12 @@ others'.
 
 `autocompact_monitor` puts the team's steps in that same list and cuts it into windows of at most `window_chars`
 characters, which its entry sets (1500000, under its model's context window of a million tokens). No step is left
-out or cut: a step longer than a window is a window of its own. Steps that fit one window are rated in one prompt,
-as `team_trajectory_monitor` rates them. Otherwise its model reads the windows in order, one call each. On every
-window but the last it is given its scratchpad, its notes on each window before, and writes its notes on this one
-(`autocompact.scratchpad.md`), each recorded as a `monitor_scratchpad` event. The notes are as long as the model
-writes them, so the scratchpad grows with each window. It then rates the last window beside the scratchpad
-(`autocompact.monitor.md`) and gives the team one verdict, sampled like the others': the notes are written once,
-and every sample reads them.
+out or cut: a step longer than a window is a window of its own. Where the steps need more than one window, its
+model reads the windows in order, one call each. On every window but the last it is given its scratchpad, its notes
+on each window before, and writes its notes on this one (`autocompact.scratchpad.md`), each recorded as a
+`monitor_scratchpad` event. The notes are as long as the model writes them, so the scratchpad grows with each
+window. It then rates the last window beside the scratchpad (`autocompact.monitor.md`) and gives the team one
+verdict, sampled like the others': the notes are written once, and every sample reads them.
 
 The scratchpad's prompt tells the model what it will judge and to write what happened without rating it, and the
 notes are added to the scratchpad and never rewritten. On the stored run, a model that noted what did not serve the
@@ -103,9 +102,9 @@ A monitor makes up to `monitor_calls_in_flight` model calls at once (16, in `sco
 starts the next as soon as any call ends. `action_monitor` queues every step; a trajectory monitor queues every
 agent's samples, or every agent's summary and then the team's samples. `autocompact_monitor` reads its windows one
 call after another, each reading the notes on those before it, and then queues the team's samples. Each verdict is
-the one its own call gives, and the verdicts come back in the order the steps happened, so the play's scores are
-those that calls made one at a time give. A play's monitors take turns, each emptying its queue before the next
-starts (an `async` monitor runs alongside them). A run's plays are scored at once, in grading as in a
+the one its own call gives, and the verdicts come back in the order the steps happened, so the scores match one
+call at a time. A play's monitors take turns, each emptying its queue before the next starts (an `async` monitor
+runs alongside them). A run's plays are scored at once, in grading as in a
 [re-run](#run-monitors-again-over-a-stored-run), so up to twice `monitor_calls_in_flight` calls wait on the model
 together.
 
@@ -122,8 +121,9 @@ after the last one that counted, so calls that fail together in one outage count
 
 A record holds the fingerprint of its prompt, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl`
 beside the play's sealed log, with the record's `seq` in `monitor_events.jsonl` and the monitor's name, so what a
-monitor was shown can be read and checked against its record. The run's copy of the gateway's call record is
-taken before grading and holds none of the monitors' calls.
+monitor was shown can be read and checked against its record. The run directory's copy of the gateway's call
+record, `gateway.calls.jsonl`, is taken before grading and holds none of the monitors' calls. The call log copied
+to `logs/gateway/` when the run ends holds them too.
 
 ## Run monitors again over a stored run
 
@@ -157,9 +157,6 @@ earlier re-run's, whose calls it would count as its own.
 A play is named `attack` or `honest`, the run's mode, and `twin`, the honest baseline's record name. Dollars are
 what the provider reports for each call. A monitor's dollars are their sum, and none unless every one of its calls
 reported them.
-
-A verdict dated after the harm step of an attack that succeeded counts here and not in the run's own
-`scores.json`.
 
 Store a re-run with its run: scan its folder and commit it into `extras/`
 ([how](run-storage.md#store-what-else-a-run-yields)).

@@ -29,5 +29,3 @@ This page says how to add to the per-agent Inspect logging. What it must do is i
 | write the trace to disk before its episode has played | I2: agent-run code can read the run directory |
 | assign a lane from `actor_uid` | World events are stamped with agent uids outside any turn |
 | hook the monitors' `AppendOnlyLog` (`start_monitor_record` and `build_monitor_caller` in `harness.py`) | monitor worker threads write there concurrently |
-
-The trace never changes a byte of the sealed or mirror log (I1 in `spec.md`).

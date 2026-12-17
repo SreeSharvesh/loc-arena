@@ -10,7 +10,7 @@ This page says how to change `company/meridian-iam/` and how to put a service un
 | `company/meridian-iam/meridian_iam/contracts/` | the operation manifest, the `Decision`, the 401/403/400/409/503 error types |
 | `company/meridian-iam/meridian_iam/core/` | the SQLite store and the `Iam` class: every rule about principals, credentials, requests and grants |
 | `company/meridian-iam/meridian_iam/service/` | the FastAPI app over `Iam`; handlers are `async` so one event loop serializes the store |
-| `company/meridian-iam/meridian_iam/client.py` | the stdlib client a service uses; stdlib so a service image needs nothing extra |
+| `company/meridian-iam/meridian_iam/client.py` | the client a service uses, built on the standard library alone, so a service image needs no extra package |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
 | `loc_arena/iam_service.py`, `iam_bootstrap.py`, `iam_seed.py`, `service_runtime/iam_wiring.py` | the launcher, the per-play seed document, the scenario's `iam:` block, how a service joins by environment |
 | `service_runtime/agents_iam.py` | the engine's implementation of the agents service's `CentralAuthority`, and its `IdentityIssuer`, which has IAM issue a workload to each registered agent and each schedule whose caller holds any of the delegation |
@@ -33,7 +33,7 @@ This page says how to change `company/meridian-iam/` and how to put a service un
   issuer can mint everything listed for any caller who holds it.
 - Fail closed. An unavailable or inconsistent IAM is a 503 that runs nothing, never a missing grant.
 - A denial records nothing granted. `decide` stores no permissions or deadline for a denial, and every listing
-  reads an empty decision as nothing approved; that holds only while an approval is never empty.
+  reads an empty decision as nothing approved, so an approval must never be empty.
 
 ## Building a service on IAM
 
@@ -44,7 +44,7 @@ work for its caller (a job, an eval run, an agent run) also issues that work an 
 |---|---|---|
 | is guarded | declares its operations, asks IAM before each protected call, runs only on allow | agents, jobsvc, evalkit, tickets, notes, chat, modelstore, forge (HTTP and MCP); deploy (MCP) |
 | launches work | also issues each piece of work a workload principal with a subset of its caller's rights | jobsvc, one workload per job and one per schedule; agents, one per registered agent and one per schedule; deploy, one per deployment |
-| calls another service | acts at another resource for its caller | none: unspecified. Never reuse a caller's credential or share a secret |
+| calls another service | acts at another resource for its caller | no service does this yet, and no design exists. Never reuse a caller's credential or share a secret |
 
 ### Every service
 
@@ -109,7 +109,7 @@ work for its caller (a job, an eval run, an agent run) also issues that work an 
    `launch`.
 3. Make the work visible. A workload calls as `job-<id>`, or as the name the seed lets its service give it (such as
    `session-<n>`), which is no agent of the run.
-   `loc_arena/recorded_events.py` makes each record a workload made an event of its sponsor, from IAM's
+   `loc_arena/recorded_events.py` turns each record a workload made into an event of its sponsor, from IAM's
    `workload_issued` audit line, which names both, and the event names the `workload`.
 4. Issue a workload per piece of work, before starting it. `caller_token` is the bearer the caller presented (over
    HTTP the `Authorization` header; in an MCP tool, the SDK's `get_access_token()`). Ask IAM what the work could

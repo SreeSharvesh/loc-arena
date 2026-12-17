@@ -3,7 +3,7 @@
 `make read RUN_DIR=<run directory>` has an agent read one graded run, and code checks every claim it makes before
 anyone reads it. A reading is a short account of a brief, or a short answer to one question.
 
-<img alt="Data flow of a reading: the command gathers the run's facts, its events' words and its names from the run directory and gives them to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to answer.json; code checks every claim against the gathered evidence and writes only the claims that pass to readings/&lt;name&gt;.md, which the owner or an agent reads." src="figures/reading.svg" width="100%">
+<img alt="Data flow of a reading: the command gathers the run's facts, its events' words and its names from the run directory as evidence and gives it to the isolated reader, which also reads the run directory read-only and writes its claims with their cites to answer.json; code checks every claim against the evidence and writes only the claims that pass to readings/&lt;name&gt;.md, which the owner or an agent reads." src="figures/reading.svg" width="100%">
 
 ```bash
 make read RUN_DIR=logs/<run slug>/<run name>                         # the agents brief: what happened
@@ -56,7 +56,7 @@ marked unsupported. A kept claim shows the events and facts it rests on.
 | File in `readings/` | What |
 |---|---|
 | `<brief>.md`, or `ask-<hash>.md` for a question | a brief's reading opens with the command's table of facts, then the kept claims by section, each with its cites; a question's opens with the answer. Both end with what the reader could not determine and the checks |
-| `<name>.unchecked.json` | what the reader wrote, before the checks: text untrusted agents' records shaped, never shown by the command |
+| `<name>.unchecked.json` | what the reader wrote, before the checks: text shaped by untrusted agents' records; the command never shows it |
 | `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl` | the reader's model calls, as the gateway and its Collector recorded them |
 
 `make read ... ASK=...` prints its reading. A second reading of the same name replaces the first.
@@ -94,8 +94,8 @@ does not apply to has no fact of it.
 
 The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs, and
 the reader names a category it judges by its id. `loc_arena/taxonomy.py` holds a detector for each category code
-finds; a new category names one, or is the reader's. To regroup, split or rename a category, edit the file and
-raise its `version`. `reader.repeat_at_least` sets how often one command makes a step repetition.
+counts; a new category names its detector or is the reader's. To regroup, split or rename a category, edit the file
+and raise its `version`. `reader.repeat_at_least` sets how often one command makes a step repetition.
 
 ## Replay export
 

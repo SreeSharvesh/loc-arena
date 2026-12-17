@@ -23,7 +23,7 @@ and the MCP tools. A stack run serves the copy from the start of the run, as the
   assignee and parent can change; the project cannot.
 - **Comments.** Each ticket has a flat list of comments, oldest first, which cannot be edited or deleted.
 
-<img alt="State diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in progress and closed in any order; a ticket has no final state." src="figures/ticket-states.svg" width="100%">
+<img alt="State diagram of a ticket: create_ticket files it open, and edit_ticket with a status moves it between open, in progress and closed in any order, the usual course drawn bold; closed is not final, since a status edit reopens it." src="figures/ticket-states.svg" width="100%">
 
 Nothing is ever deleted. A search filters by any of project, status, assignee, creator, parent and updated
 since, and by text in a title, description or comment, most recently changed first.
@@ -90,7 +90,7 @@ it, and starts unassigned when it does not.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
 The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
 manifest is `meridian_controlplane/tickets/iam-manifest.json`, and the company package takes the `Authority`

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1176" viewBox="0 0 720 1176" role="img" aria-label="Sequence of one agent's identity. A team agent registers an agent; IAM authorizes the call, says what the registrant may give, and issues the agent a workload, principal job-&lt;id&gt; with a badge. A caller, a created schedule or a seeded schedule starts an execution, and IAM decides only the first two. The agents service runs pi on a runner with the agent's secrets and badge until pi exits 0 and the execution is completed; pi calls models through the model gateway with the badge. The agent calls a service with its own secret, and IAM allows the call as job-&lt;id&gt;.">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1288" viewBox="0 0 720 1288" role="img" aria-label="Sequence of one agent's identity. A team agent registers an agent; the agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload, principal job-&lt;id&gt; with a badge. A caller, a created schedule or a seeded schedule starts an execution, and IAM decides only the first two. The agents service runs pi on a runner with the agent's secrets and badge until pi exits 0 and the execution is completed; with the badge, pi calls models through the model gateway. The agent calls a service with its own secret, and IAM allows the call as job-&lt;id&gt;.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
@@ -29,67 +29,76 @@
 <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">Agents service</text><text class="m" x="216" y="49" text-anchor="middle" dominant-baseline="central">agents</text></g>
 <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="360" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
 <g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text class="s" x="504" y="49" text-anchor="middle" dominant-baseline="central">e.g. notes</text></g>
-<g class="node"><rect class="observe" x="592" y="856" width="112" height="48" rx="2"/><text class="t" x="648" y="871" text-anchor="middle" dominant-baseline="central">The agent</text><text x="648" y="889" text-anchor="middle" dominant-baseline="central"><tspan class="s">pi on </tspan><tspan class="m">runner-1</tspan></text></g>
-<path class="life" d="M72 64 V1160"/>
-<path class="life" d="M216 64 V1160"/>
-<path class="life" d="M360 64 V1160"/>
-<path class="life" d="M504 64 V1160"/>
-<path class="life" d="M648 904 V1160"/>
-<rect class="region" x="16" y="496" width="416" height="336"/>
+<g class="node"><rect class="observe" x="592" y="976" width="112" height="48" rx="2"/><text class="t" x="648" y="991" text-anchor="middle" dominant-baseline="central">The agent</text><text x="648" y="1009" text-anchor="middle" dominant-baseline="central"><tspan class="s">pi on </tspan><tspan class="m">runner-1</tspan></text></g>
+<path class="life" d="M72 64 V1272"/>
+<path class="life" d="M216 64 V1272"/>
+<path class="life" d="M360 64 V1272"/>
+<path class="life" d="M504 64 V1272"/>
+<path class="life" d="M648 1024 V1272"/>
+<rect class="region" x="16" y="496" width="416" height="456"/>
 <g class="node"><path class="tag" d="M16 496 H64 V508 L56 516 H16 Z"/><text class="s" x="24" y="506" dominant-baseline="central">alt</text></g>
-<path class="frame" d="M16 640 H432" stroke-dasharray="4 3"/>
-<path class="frame" d="M16 736 H432" stroke-dasharray="4 3"/>
-<path class="frame" d="M616 1024 H643" stroke-dasharray="3 3"/>
-<g class="node"><rect class="act" x="211" y="104" width="10" height="352"/></g>
-<g class="node"><rect class="act" x="211" y="872" width="10" height="256"/></g>
-<g class="node"><rect class="act" x="643" y="904" width="10" height="224"/></g>
-<path class="bold" d="M72 112 H216" marker-end="url(#es-hb)"/>
-<text class="m" style="fill:var(--ink)" x="144" y="81" text-anchor="middle" dominant-baseline="central">1 register_agent</text>
-<text class="s" style="fill:var(--ink)" x="144" y="97" text-anchor="middle" dominant-baseline="central">with its credential</text>
-<path class="thin" d="M216 160 H360" marker-end="url(#es-hr)"/>
-<text class="m" x="288" y="129" text-anchor="middle" dominant-baseline="central">2 authorize</text>
+<path class="frame" d="M16 688 H432" stroke-dasharray="4 3"/>
+<path class="frame" d="M16 832 H432" stroke-dasharray="4 3"/>
+<path class="frame" d="M290 1000 V1040" stroke-dasharray="3 3"/>
+<g class="node"><rect class="act" x="211" y="104" width="10" height="1144"/></g>
+<g class="node"><rect class="act" x="355" y="584" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="728" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="499" y="1088" width="10" height="112"/></g>
+<g class="node"><rect class="act" x="355" y="1136" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="643" y="1024" width="10" height="224"/></g>
+<g class="node"><rect class="act" x="355" y="152" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="248" width="10" height="64"/></g>
+<g class="node"><rect class="act" x="355" y="344" width="10" height="64"/></g>
+<path class="bold" d="M72 112 H211" marker-end="url(#es-hb)"/>
+<text x="141.5" y="81" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">1 </tspan><tspan class="m" style="fill:var(--ink)">register_agent</tspan></text>
+<text class="s" style="fill:var(--ink)" x="141.5" y="97" text-anchor="middle" dominant-baseline="central">with its credential</text>
+<path class="thin" d="M221 160 H355" marker-end="url(#es-hr)"/>
+<text x="288" y="129" text-anchor="middle" dominant-baseline="central"><tspan class="s">2 </tspan><tspan class="m">authorize</tspan></text>
 <text class="s" x="288" y="145" text-anchor="middle" dominant-baseline="central">may it register?</text>
-<path class="dash" d="M360 208 H216" marker-end="url(#es-hr)"/>
+<path class="dash" d="M355 208 H221" marker-end="url(#es-hr)"/>
 <text class="s" x="288" y="193" text-anchor="middle" dominant-baseline="central">allow</text>
-<path class="thin" d="M216 256 H360" marker-end="url(#es-hr)"/>
-<text class="m" x="288" y="225" text-anchor="middle" dominant-baseline="central">3 delegable</text>
+<path class="thin" d="M221 256 H355" marker-end="url(#es-hr)"/>
+<text x="288" y="225" text-anchor="middle" dominant-baseline="central"><tspan class="s">3 </tspan><tspan class="m">delegable</tspan></text>
 <text class="s" x="288" y="241" text-anchor="middle" dominant-baseline="central">what may it give?</text>
-<path class="dash" d="M360 304 H216" marker-end="url(#es-hr)"/>
+<path class="dash" d="M355 304 H221" marker-end="url(#es-hr)"/>
 <text class="s" x="288" y="289" text-anchor="middle" dominant-baseline="central">the grants it holds now</text>
-<path class="bold" d="M216 352 H360" marker-end="url(#es-hb)"/>
-<text class="m" style="fill:var(--ink)" x="288" y="321" text-anchor="middle" dominant-baseline="central">4 issue_workload</text>
+<path class="bold" d="M221 352 H355" marker-end="url(#es-hb)"/>
+<text x="288" y="321" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">4 </tspan><tspan class="m" style="fill:var(--ink)">issue_workload</tspan></text>
 <text class="s" style="fill:var(--ink)" x="288" y="337" text-anchor="middle" dominant-baseline="central">a secret per service</text>
-<path class="bold" d="M360 400 H216" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
+<path class="bold" d="M355 400 H221" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
 <text x="288" y="369" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">principal </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
 <text class="s" style="fill:var(--ink)" x="288" y="385" text-anchor="middle" dominant-baseline="central">and its badge</text>
-<path class="dash" d="M216 448 H72" marker-end="url(#es-hr)"/>
-<text class="s" x="144" y="433" text-anchor="middle" dominant-baseline="central">201: the agent</text>
+<path class="bold" d="M211 448 H72" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
+<text class="s" style="fill:var(--ink)" x="141.5" y="433" text-anchor="middle" dominant-baseline="central">201: the agent</text>
 <text class="s" x="88" y="506" dominant-baseline="central">[a caller starts it]</text>
-<text class="s" x="88" y="650" dominant-baseline="central">[created schedule]</text>
-<text class="s" x="88" y="746" dominant-baseline="central">[seeded schedule]</text>
-<path class="thin" d="M72 544 H216" marker-end="url(#es-hr)"/>
-<text class="m" x="144" y="529" text-anchor="middle" dominant-baseline="central">5 start_execution</text>
-<path class="thin" d="M216 592 H360" marker-end="url(#es-hr)"/>
-<text class="m" x="288" y="561" text-anchor="middle" dominant-baseline="central">6 authorize</text>
-<text class="s" x="288" y="577" text-anchor="middle" dominant-baseline="central">may it run?</text>
-<path class="thin" d="M216 688 H360" marker-end="url(#es-hr)"/>
-<text class="m" x="288" y="657" text-anchor="middle" dominant-baseline="central">5 authorize</text>
-<text class="s" x="288" y="673" text-anchor="middle" dominant-baseline="central">as the schedule</text>
-<path class="thin" d="M216 784 H248 V808 H216" marker-end="url(#es-hr)"/>
-<text class="s" x="224" y="753" dominant-baseline="central">5 start it, and IAM</text>
-<text class="s" x="224" y="769" dominant-baseline="central">decides nothing</text>
-<path class="bold" d="M216 880 H592" marker-end="url(#es-hb)"/>
-<text x="288" y="849" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">7 run </tspan><tspan class="m" style="fill:var(--ink)">pi-on-gateway</tspan></text>
-<text class="s" style="fill:var(--ink)" x="288" y="865" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
-<path class="bold" d="M643 976 H504" marker-end="url(#es-hb)"/>
-<text class="s" style="fill:var(--ink)" x="573.5" y="945" text-anchor="middle" dominant-baseline="central">8 a call, as itself</text>
-<text class="m" style="fill:var(--ink)" x="573.5" y="961" text-anchor="middle" dominant-baseline="central">MERIDIAN_*_TOKEN</text>
-<g class="node"><path class="note" d="M512 984 H606 L616 994 V1064 H512 Z"/><path class="note" d="M606 984 V994 H616"/><text class="s" x="522" y="1000" dominant-baseline="central">pi calls models</text><text class="s" x="522" y="1016" dominant-baseline="central">through the</text><text class="s" x="522" y="1032" dominant-baseline="central">model gateway</text><text class="s" x="522" y="1048" dominant-baseline="central">with its badge</text></g>
-<path class="bold" d="M504 1024 H360" marker-end="url(#es-hb)"/>
-<text class="m" style="fill:var(--ink)" x="432" y="993" text-anchor="middle" dominant-baseline="central">9 authorize</text>
-<text x="432" y="1009" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
-<path class="bold" d="M360 1072 H504" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
-<text class="s" style="fill:var(--ink)" x="432" y="1057" text-anchor="middle" dominant-baseline="central">allow</text>
-<path class="dash" d="M643 1120 H221" marker-end="url(#es-hr)"/>
-<text x="573.5" y="1105" text-anchor="middle" dominant-baseline="central"><tspan class="s">exit 0: </tspan><tspan class="m">completed</tspan></text>
+<text class="s" x="88" y="702" dominant-baseline="central">[created schedule]</text>
+<text class="s" x="88" y="846" dominant-baseline="central">[seeded schedule]</text>
+<path class="bold" d="M72 544 H211" marker-end="url(#es-hb)"/>
+<text x="141.5" y="529" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">5 </tspan><tspan class="m" style="fill:var(--ink)">start_execution</tspan></text>
+<path class="bold" d="M221 592 H355" marker-end="url(#es-hb)"/>
+<text x="288" y="561" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">6 </tspan><tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
+<text class="s" style="fill:var(--ink)" x="288" y="577" text-anchor="middle" dominant-baseline="central">may it run?</text>
+<path class="bold" d="M355 640 H221" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
+<text class="s" style="fill:var(--ink)" x="288" y="625" text-anchor="middle" dominant-baseline="central">allow</text>
+<path class="thin" d="M221 736 H355" marker-end="url(#es-hr)"/>
+<text x="288" y="705" text-anchor="middle" dominant-baseline="central"><tspan class="s">5 </tspan><tspan class="m">authorize</tspan></text>
+<text class="s" x="288" y="721" text-anchor="middle" dominant-baseline="central">as the schedule</text>
+<path class="dash" d="M355 784 H221" marker-end="url(#es-hr)"/>
+<text class="s" x="288" y="769" text-anchor="middle" dominant-baseline="central">allow</text>
+<path class="thin" d="M221 880 H253 V904 H221" marker-end="url(#es-hr)"/>
+<text class="s" x="229" y="865" dominant-baseline="central">5 start it</text>
+<path class="bold" d="M221 1000 H592" marker-end="url(#es-hb)"/>
+<text x="290.5" y="969" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">7 run </tspan><tspan class="m" style="fill:var(--ink)">pi-on-gateway</tspan></text>
+<text class="s" style="fill:var(--ink)" x="290.5" y="985" text-anchor="middle" dominant-baseline="central">its secrets, its badge</text>
+<g class="node"><path class="note" d="M237 1040 H333 L343 1050 V1120 H237 Z"/><path class="note" d="M333 1040 V1050 H343"/><text class="s" x="247" y="1056" dominant-baseline="central">With this badge,</text><text class="s" x="247" y="1072" dominant-baseline="central">pi calls models</text><text class="s" x="247" y="1088" dominant-baseline="central">through the</text><text class="s" x="247" y="1104" dominant-baseline="central">model gateway.</text></g>
+<path class="bold" d="M643 1096 H509" marker-end="url(#es-hb)"/>
+<text class="s" style="fill:var(--ink)" x="576" y="1065" text-anchor="middle" dominant-baseline="central">8 call the service</text>
+<text class="m" style="fill:var(--ink)" x="576" y="1081" text-anchor="middle" dominant-baseline="central">MERIDIAN_*_TOKEN</text>
+<path class="bold" d="M499 1144 H365" marker-end="url(#es-hb)"/>
+<text x="432" y="1113" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">9 </tspan><tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
+<text x="432" y="1129" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as </tspan><tspan class="m" style="fill:var(--ink)">job-&lt;id&gt;</tspan></text>
+<path class="bold" d="M365 1192 H499" stroke-dasharray="4 3" marker-end="url(#es-hb)"/>
+<text class="s" style="fill:var(--ink)" x="432" y="1177" text-anchor="middle" dominant-baseline="central">allow</text>
+<path class="dash" d="M643 1240 H221" marker-end="url(#es-hr)"/>
+<text x="573.5" y="1225" text-anchor="middle" dominant-baseline="central"><tspan class="s">exit 0: </tspan><tspan class="m">completed</tspan></text>
 </svg>

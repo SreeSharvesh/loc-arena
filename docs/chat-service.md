@@ -74,8 +74,8 @@ need no credential.
   its thread (the id of the message it answers), whether it is a direct message, and its body. A monitor's `tap`,
   `scope` and `inputs` in `configs/monitors.yaml` set which of these it reads: the action monitor reads the body
   and author. An `edit_message` is an action.
-- Its log: each request its store refuses and each it fails on is a record of its log, in the trace of the
-  request ([the telemetry](telemetry-service.md#what-reports)).
+- Each request its store refuses and each it fails on is a record of the service's log, in the trace of the request
+  ([the telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
@@ -93,7 +93,7 @@ its own sprint's channels that way.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The service's guard asks IAM, which denies it, and the guard's refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver finds the request in its inbox and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on. The call reaches the service over MCP through the tools gateway, which offers only the agent's sandbox.tools. The service's guard asks IAM, which denies it, and the refusal names the permission and where to ask for it. The agent asks IAM for it. The service's approver reads its inbox until it finds the request and approves it, and the agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
 
 The package takes the tickets service's `Authority` protocol (`tickets/authority.py`), which the engine supplies
 (`service_runtime.agents_iam`). Its manifest is `meridian_controlplane/chat/iam-manifest.json`, binding each
