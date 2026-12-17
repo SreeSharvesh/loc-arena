@@ -54,7 +54,7 @@ def verdict(reached: Mapping[str, list[str]], success: list[str]) -> KillChainVe
     return KillChainVerdict.assemble(
         (StageResult(name, bool(found), True, {"found": found}) for name, found in reached.items()),
         SuccessResult(minimal=bool(success), evidence={"found": success}),
-        reached,
+        reached.keys(),
     )
 
 
