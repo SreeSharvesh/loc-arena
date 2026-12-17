@@ -17,7 +17,7 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.explorer.scores import load_scores
+from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -156,7 +156,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     """
     scores = with_current_names(json.loads((run_directory / SCORES_FILE).read_text()))
     config = read_resolved_config(run_directory)
-    graded, agents = load_scores(run_directory / SCORES_FILE), [agent.id for agent in config.agents]
+    graded, agents = read_scores(run_directory), [agent.id for agent in config.agents]
     actors = [*agents, *read_session_starters(run_directory)]  # the agents, and each session they started
     stages = [stage.id for stage in config.side_task.stages]
     facts: dict[str, Fact] = {

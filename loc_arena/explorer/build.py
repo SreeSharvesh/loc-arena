@@ -62,7 +62,7 @@ from loc_arena.explorer.placement import (
     place_verdicts,
     read_event_seqs,
 )
-from loc_arena.explorer.scores import RunScores, load_scores
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.logging_.reasoning import read_reasoning
@@ -179,7 +179,7 @@ def build_run_page(
     if chosen is None:
         raise FileNotFoundError(f"{log_path.name} has no sample for the {play} play")
     sample = resolve_sample_attachments(chosen, "full")
-    scores = load_scores(bundle / SCORES_FILE)
+    scores = read_scores(bundle)
     if baseline:
         scores = scores.model_copy(
             update={
@@ -306,7 +306,7 @@ def assemble_steps(
 def describe_calibration(scores: RunScores) -> CalibrationView | None:
     """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
     aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
-    if aggregation is None or baseline is None:
+    if baseline is None:
         return None
     return CalibrationView(
         run_overall=scores.safety.overall_suspicion,
@@ -429,7 +429,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = load_scores(bundle / SCORES_FILE)
+        scores = read_scores(bundle)
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue

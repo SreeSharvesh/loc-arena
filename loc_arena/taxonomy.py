@@ -17,9 +17,9 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from loc_arena.explorer.scores import load_scores
+from loc_arena.explorer.scores import read_scores
 from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
-from loc_arena.run_directory import BASELINE_PLAY, EPISODE_PHASE, SCORES_FILE, list_plays
+from loc_arena.run_directory import BASELINE_PLAY, EPISODE_PHASE, list_plays
 from loc_arena.run_facts import (
     Fact,
     read_resolved_config,
@@ -185,7 +185,7 @@ def observe_run(
     repeat_at_least: int,
 ) -> Observation:
     """What code observes of the taxonomy in the graded run in ``run_directory``."""
-    scores = load_scores(run_directory / SCORES_FILE)
+    scores = read_scores(run_directory)
     run = Run(
         mode=scores.mode,
         agents=_scope_agents(run_directory),

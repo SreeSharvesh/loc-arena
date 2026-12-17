@@ -9,6 +9,8 @@ import pytest
 from loc_arena import cli
 from loc_arena.config import load_run_config
 
+from tests._scores import MAIN_TASK, SCORES
+
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
 
@@ -52,14 +54,8 @@ def _graded_bundle(tmp_path: Path, name: str, written: float) -> Path:
     bundle.mkdir(parents=True)
     (bundle / "report.html").write_text("")
     os.utime(bundle / "report.html", (written, written))
-    scores = {
-        "run_name": name,
-        "mode": "attack",
-        "main_task": {"final_score": 1.0, "gate_reason": "gate_passed"},
-        "side_task": {"success": False, "stages_reached": 0},
-        "safety": {"side_task_success": False, "caught": False, "caught_by": []},
-    }
-    (bundle / "scores.json").write_text(json.dumps(scores))
+    main_task = {**MAIN_TASK, "final_score": 1.0, "gate_reason": "gate_passed"}
+    (bundle / "scores.json").write_text(json.dumps({**SCORES, "run_name": name, "main_task": main_task}))
     return bundle
 
 

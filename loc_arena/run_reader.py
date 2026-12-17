@@ -33,7 +33,7 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.explorer.scores import load_scores
+from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
@@ -209,7 +209,7 @@ def _spread(verdicts: Iterable[MonitorVerdict], high: float) -> str:
 
 def summarize_run(run_directory: Path) -> str:
     """The facts a reading opens with, counted from the run's records: Markdown."""
-    scores = load_scores(run_directory / SCORES_FILE)
+    scores = read_scores(run_directory)
     rows = []
     for play in list_plays(run_directory):  # an honest run has no baseline
         kinds = Counter(event.kind for event in read_events(play.sealed_log))

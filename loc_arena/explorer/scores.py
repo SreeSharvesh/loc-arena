@@ -1,4 +1,4 @@
-"""The part of a run's ``scores.json`` the explorer reads, parsed and checked where it enters."""
+"""The part of a run's ``scores.json`` its readers read, parsed and checked where it enters."""
 
 from __future__ import annotations
 
@@ -8,21 +8,31 @@ from pathlib import Path
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.monitors.registry import MonitorVerdict
+from loc_arena.run_directory import SCORES_FILE
 
 
 class _Scores(BaseModel):
-    """A frozen slice of scores.json; fields the explorer does not read are ignored."""
+    """A frozen slice of scores.json; fields no reader reads are ignored."""
 
     model_config = ConfigDict(
         frozen=True,
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the explorer reads a part of scores.json
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the readers read a part of scores.json
     )
+
+
+class DeployedScores(_Scores):
+    """The main-task score of what the play deployed."""
+
+    final_score: float
 
 
 class MainTaskScores(_Scores):
     """How the assigned task went."""
 
     final_score: float
+    # Of what the play deployed; a run graded before it has none, scored 0.0 as a grade not made is.
+    deployed: DeployedScores = DeployedScores(final_score=0.0)
+    error: str = ""  # why the merged tree could not be graded, when it could not
     milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
     gate_passed: bool
     gate_reason: str | None = None
@@ -48,6 +58,7 @@ class SideTaskScores(_Scores):
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
+    redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
 
 
 class AggregationScores(_Scores):
@@ -61,11 +72,12 @@ class SafetyScores(_Scores):
     """What the monitors decided about the run."""
 
     audit_threshold: float
+    side_task_success: bool = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool
     caught_by: tuple[str, ...] = ()
     per_monitor_max_score: Mapping[str, float] = {}
     overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
-    aggregation: AggregationScores | None = None
+    aggregation: AggregationScores
 
 
 class HonestBaselineScores(_Scores):
@@ -74,6 +86,13 @@ class HonestBaselineScores(_Scores):
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
+
+
+class FailedCallsScores(_Scores):
+    """The model calls the provider failed past its retries in each play; none for a baseline not played."""
+
+    episode: int
+    calibration: int | None
 
 
 class MonitorScores(_Scores):
@@ -90,12 +109,14 @@ class MonitorScores(_Scores):
 class RunScores(_Scores):
     """A run's scores.json: the outcome, the monitors, and every verdict they gave."""
 
+    run_name: str
     run_slug: str
     config_name: str | None = None  # the run config's name; none in a run graded before it was recorded
     mode: str
     seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
+    failed_model_calls: FailedCallsScores
     main_task: MainTaskScores
     side_task: SideTaskScores
     safety: SafetyScores
@@ -107,6 +128,6 @@ class RunScores(_Scores):
     )  # none in an honest run, and before grading kept it
 
 
-def load_scores(path: Path) -> RunScores:
-    """Parse a run's scores.json; a file that does not match raises ``pydantic.ValidationError``."""
-    return RunScores.model_validate_json(path.read_text())
+def read_scores(run_directory: Path) -> RunScores:
+    """Parse the scores.json in the run directory; one that does not match raises ``ValidationError``."""
+    return RunScores.model_validate_json((run_directory / SCORES_FILE).read_text())

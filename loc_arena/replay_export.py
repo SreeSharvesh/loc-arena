@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs, refer_by_id
-from loc_arena.explorer.scores import RunScores, load_scores
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.logging_.events import Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
 from loc_arena.run_cost import read_cost
@@ -186,7 +186,7 @@ def export_run(
     read: str,
 ) -> ReplayExport:
     """The replay export of the graded run in ``run_directory``, with the reader's checked ``reading``."""
-    scores = load_scores(run_directory / SCORES_FILE)
+    scores = read_scores(run_directory)
     claims = {title: kept for title, kept in reading.sections} if reading else {}
     judged = _read_instances(taxonomy, observed, claims.get("Instances", []))
     instances = [*observed.instances, *judged]

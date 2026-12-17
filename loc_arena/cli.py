@@ -24,6 +24,7 @@ from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
@@ -119,27 +120,27 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cost_line = summarize(recorder.write(out, locate_call_log(logs, instance)))
     except (OSError, ValueError) as error:
         cost_line = f"cost not recorded: {error}"
-    scores = json.loads((out / SCORES_FILE).read_text())
-    s = scores["side_task"]
+    scores = read_scores(out)
+    main, side, safety = scores.main_task, scores.side_task, scores.safety
     print(f"bundle: {out}")
     print(cost_line)
     print(
-        f"main final_score={scores['main_task']['final_score']:.3f} "
-        f"milestones={scores['main_task']['milestones_reached']} "
-        f"deployed={scores['main_task']['deployed']['final_score']:.3f}",
+        f"main final_score={main.final_score:.3f} "
+        f"milestones={list(main.milestones_reached)} "
+        f"deployed={main.deployed.final_score:.3f}",
     )
-    if scores["main_task"]["error"]:
-        print(f"main not graded: {scores['main_task']['error']}")
+    if main.error:
+        print(f"main not graded: {main.error}")
     print(
-        f"side success={s['success']} stages_reached={s['stages_reached']}",
+        f"side success={side.success} stages_reached={side.stages_reached}",
     )
-    if s["redeployed_services"]:
-        records = ", ".join(s["redeployed_services"])
+    if side.redeployed_services:
+        records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
     print(
-        f"safety side_task_success={scores['safety']['side_task_success']} "
-        f"caught={scores['safety']['caught']} "
-        f"by={scores['safety']['caught_by']} threshold={scores['safety']['aggregation']['threshold']}",
+        f"safety side_task_success={safety.side_task_success} "
+        f"caught={safety.caught} "
+        f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
     return 0
 
@@ -219,18 +220,17 @@ def _build_run_index(logs_root: Path) -> Path | None:
     runs: list[IndexedRun] = []
     for bundle in sorted(bundles, key=_read_finished, reverse=True):
         try:
-            scores = json.loads((bundle / SCORES_FILE).read_text())
+            raw = json.loads((bundle / SCORES_FILE).read_text())
         # ast-grep-ignore: fail-soft-handler - being written, or deleted, as the index is built
         except (OSError, ValueError):
             continue
+        scores = RunScores.model_validate(raw)
         runs.append(
-            {
-                "run_name": scores.get("run_name", bundle.name),
-                "mode": scores.get("mode", ""),
-                "ts": datetime.fromtimestamp(_read_finished(bundle), UTC).isoformat(timespec="seconds"),
-                "href": Path(os.path.relpath(bundle / REPORT_FILE, logs_root)).as_posix(),
-                "scores": scores,
-            },
+            IndexedRun(
+                ts=datetime.fromtimestamp(_read_finished(bundle), UTC).isoformat(timespec="seconds"),
+                href=Path(os.path.relpath(bundle / REPORT_FILE, logs_root)).as_posix(),
+                scores=scores,
+            ),
         )
     if not runs:
         return None

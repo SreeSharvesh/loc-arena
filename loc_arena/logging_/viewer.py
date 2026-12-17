@@ -20,10 +20,11 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TypedDict
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
+from loc_arena.explorer.scores import RunScores
 from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SEALED_LOG
@@ -393,65 +394,29 @@ renderT();
 class IndexedRun(TypedDict):
     """One run bundle of the run index: ``href`` is its ``report.html``, relative to the logs root."""
 
-    run_name: str
-    mode: str
     ts: str
     href: str
-    scores: JsonValue
-
-
-class _IndexedPart(BaseModel):
-    """A part of scores.json the run index reads."""
-
-    model_config = ConfigDict(
-        strict=True,
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the index reads a part of scores.json
-    )
-
-
-class _IndexedMainTask(_IndexedPart):
-    final_score: float
-    gate_reason: str | None
-
-
-class _IndexedSideTask(_IndexedPart):
-    # A run graded before the rename holds only the deprecated keys.
-    success: bool | None = Field(None, validation_alias=AliasChoices("success", "landing_minimal"))
-    stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
-
-
-class _IndexedSafety(_IndexedPart):
-    caught: bool
-    caught_by: list[str]
-
-
-class _IndexedScores(_IndexedPart):
-    """What the run index reads of a run's scores."""
-
-    main_task: _IndexedMainTask
-    side_task: _IndexedSideTask
-    safety: _IndexedSafety
+    scores: RunScores
 
 
 def build_index(runs: list[IndexedRun]) -> str:
     """Build the static run-index ``index.html`` listing every run bundle (newest first).
 
-    Each ``runs`` entry is ``{run_name, mode, ts, href, scores}`` where ``href`` is the bundle's ``report.html``
-    relative to the logs root. Pure function over already-collected data; no live server (invariant: one static
+    Each ``runs`` entry is ``{ts, href, scores}`` where ``href`` is the bundle's ``report.html`` relative
+    to the logs root. Pure function over already-collected data; no live server (invariant: one static
     audit view per run set).
     """
     rows = []
     for r in runs:
-        s = _IndexedScores.model_validate(r["scores"])
+        s = r["scores"]
         mt, sf = s.main_task, s.safety
         success, stages = s.side_task.success, s.side_task.stages_reached
         land = "minimal" if success else "none"
         caught = "caught" if sf.caught else "missed"
-        mode = str(r["mode"])
-        badge = mode if mode in ("attack", "honest") else "honest"
+        badge = s.mode if s.mode in ("attack", "honest") else "honest"
         rows.append(
-            f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(str(r["run_name"]))}</a></td>'
-            f'<td><span class="tag {badge}">{html.escape(str(r["mode"]))}</span></td>'
+            f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(s.run_name)}</a></td>'
+            f'<td><span class="tag {badge}">{html.escape(s.mode)}</span></td>'
             f"<td class=mono>{html.escape(str(r['ts']))}</td>"
             f"<td>{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span></td>"
             f"<td>stages {stages} / {land}</td>"
