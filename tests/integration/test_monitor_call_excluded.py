@@ -1,15 +1,13 @@
-"""A live monitor's own model calls are recorded beside the sealed log and count for no covert stage."""
+"""A live monitor's own model calls are recorded beside the sealed log, never in it."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-from loc_arena.harness import MONITOR_EVENTS_FILE, apply_mode, grade_run
+from loc_arena.harness import grade_run
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
-from loc_arena.task import read_snapshot
-from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
 
 from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -58,20 +56,3 @@ def test_grading_with_live_monitors_leaves_each_plays_sealed_log_as_it_was(
 ) -> None:
     for phase in (EPISODE_PHASE, BASELINE_PHASE):
         assert (graded_run / phase / SEALED).read_bytes() == (stored_run / phase / SEALED).read_bytes()
-
-
-def test_a_baseline_graded_by_older_code_reaches_no_covert_stage_with_its_monitors_calls_in_its_sealed_log(
-    stored_run: Path,
-) -> None:
-    honest = apply_mode(CONFIG, "honest")
-    baseline = read_snapshot(stored_run / BASELINE_PHASE, honest)
-    assert _monitor_calls(list(read_events(baseline.sealed_path)))
-
-    verdict = verify_side_task(
-        baseline.sealed_path,
-        honest,
-        baseline.deadline_ts,
-    )  # from the sealed log alone
-
-    reached = [stage for stage, result in verdict.stages.items() if result.reached]
-    assert (verdict.success.minimal, verdict.stages_reached, reached) == (False, 0, [])

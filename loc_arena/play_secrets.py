@@ -23,9 +23,9 @@ from loc_arena.iam_bootstrap import (
     render_credentials,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots

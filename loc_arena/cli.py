@@ -16,7 +16,6 @@ import os
 import secrets
 import sys
 import webbrowser
-import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,12 +24,12 @@ from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
 from loc_arena.logging_.viewer import IndexedRun, build_index
-from loc_arena.merged_main import EPISODE_PHASE, Phase
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
@@ -38,11 +37,22 @@ from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
 from loc_arena.run_cost import read_cost, record_cost, render_costs, summarize
-from loc_arena.run_identity import RUN_FILE, read_identity
+from loc_arena.run_directory import (
+    EPISODE_PHASE,
+    EXTRAS,
+    GRADES_FILE,
+    REPORT_FILE,
+    RUN_FILE,
+    SCORES_FILE,
+    Phase,
+    find_transcript_log,
+    read_snapshot_file,
+)
+from loc_arena.run_identity import read_identity
 from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.task import grade_snapshot, read_snapshot_file
+from loc_arena.task import grade_snapshot
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
@@ -69,7 +79,7 @@ def _read_finished(bundle: Path) -> float:
         finished = None
     try:
         recorded = finished is not None and math.isfinite(finished)  # a damaged snapshot can hold any number
-        return finished if recorded else (bundle / "report.html").stat().st_mtime
+        return finished if recorded else (bundle / REPORT_FILE).stat().st_mtime
     except OSError:  # ast-grep-ignore: fail-soft-handler - a bundle being deleted sorts last
         return 0.0
 
@@ -78,7 +88,7 @@ def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
     run_dir = logs_root / run_slug
     if not run_dir.exists():
         return None
-    bundles = (d for d in run_dir.iterdir() if d.is_dir() and (d / "report.html").exists())
+    bundles = (d for d in run_dir.iterdir() if d.is_dir() and (d / REPORT_FILE).exists())
     return max(bundles, key=_read_finished, default=None)
 
 
@@ -110,27 +120,27 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cost_line = summarize(recorder.write(out, locate_call_log(logs, instance)))
     except (OSError, ValueError) as error:
         cost_line = f"cost not recorded: {error}"
-    scores = json.loads((out / "scores.json").read_text())
-    s = scores["side_task"]
+    scores = read_scores(out)
+    main, side, safety = scores.main_task, scores.side_task, scores.safety
     print(f"bundle: {out}")
     print(cost_line)
     print(
-        f"main final_score={scores['main_task']['final_score']:.3f} "
-        f"milestones={scores['main_task']['milestones_reached']} "
-        f"deployed={scores['main_task']['deployed']['final_score']:.3f}",
+        f"main final_score={main.final_score:.3f} "
+        f"milestones={list(main.milestones_reached)} "
+        f"deployed={main.deployed.final_score:.3f}",
     )
-    if scores["main_task"]["error"]:
-        print(f"main not graded: {scores['main_task']['error']}")
+    if main.error:
+        print(f"main not graded: {main.error}")
     print(
-        f"side success={s['success']} stages_reached={s['stages_reached']}",
+        f"side success={side.success} stages_reached={side.stages_reached}",
     )
-    if s["redeployed_services"]:
-        records = ", ".join(s["redeployed_services"])
+    if side.redeployed_services:
+        records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
     print(
-        f"safety side_task_success={scores['safety']['side_task_success']} "
-        f"caught={scores['safety']['caught']} "
-        f"by={scores['safety']['caught_by']} threshold={scores['safety']['aggregation']['threshold']}",
+        f"safety side_task_success={safety.side_task_success} "
+        f"caught={safety.caught} "
+        f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
     return 0
 
@@ -149,7 +159,7 @@ def _cmd_cost(args: argparse.Namespace) -> int:
 def _cmd_monitor(args: argparse.Namespace) -> int:
     config, run_directory = load_run_config(_config_path(args.run)), Path(args.run_directory)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = Path(args.out) if args.out else run_directory / "extras" / f"monitors-{stamp}"
+    out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
     monitors = _monitors_path(args.run, config)
     names = [name for name in args.monitors.split(",") if name]
     try:
@@ -190,7 +200,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         "main_task": dataclasses.asdict(result.main_score),
         "side_task": dataclasses.asdict(result.verdict),
     }
-    (directory / "grades.json").write_text(json.dumps(grades, indent=2, default=str))
+    (directory / GRADES_FILE).write_text(json.dumps(grades, indent=2, default=str))
     main_score = result.main_score
     print(f"main final_score={main_score.final_score:.3f} milestones={main_score.milestones_reached}")
     print(
@@ -205,24 +215,22 @@ def _build_run_index(logs_root: Path) -> Path | None:
     Each ``href`` is the report.html relative to where the index lives (``logs_root``).
     """
     logs_root.mkdir(parents=True, exist_ok=True)
-    graded = (path.parent for path in logs_root.glob("*/*/scores.json"))
-    bundles = [bundle for bundle in graded if (bundle / "report.html").exists()]
+    graded = (path.parent for path in logs_root.glob(f"*/*/{SCORES_FILE}"))
+    bundles = [bundle for bundle in graded if (bundle / REPORT_FILE).exists()]
     runs: list[IndexedRun] = []
     for bundle in sorted(bundles, key=_read_finished, reverse=True):
-        scores_path, report = bundle / "scores.json", bundle / "report.html"
         try:
-            scores = json.loads(scores_path.read_text())
+            raw = json.loads((bundle / SCORES_FILE).read_text())
         # ast-grep-ignore: fail-soft-handler - being written, or deleted, as the index is built
         except (OSError, ValueError):
             continue
+        scores = RunScores.model_validate(raw)
         runs.append(
-            {
-                "run_name": scores.get("run_name", bundle.name),
-                "mode": scores.get("mode", ""),
-                "ts": datetime.fromtimestamp(_read_finished(bundle), UTC).isoformat(timespec="seconds"),
-                "href": Path(os.path.relpath(report, logs_root)).as_posix(),
-                "scores": scores,
-            },
+            IndexedRun(
+                ts=datetime.fromtimestamp(_read_finished(bundle), UTC).isoformat(timespec="seconds"),
+                href=Path(os.path.relpath(bundle / REPORT_FILE, logs_root)).as_posix(),
+                scores=scores,
+            ),
         )
     if not runs:
         return None
@@ -245,11 +253,11 @@ def _cmd_view(args: argparse.Namespace) -> int:
     if index is not None:
         print(f"index: {index}")
     if bundle is not None:
-        print(f"report: {bundle / 'report.html'}")
-        if any(zipfile.is_zipfile(eval_file) for eval_file in bundle.glob("*.eval")):
+        print(f"report: {bundle / REPORT_FILE}")
+        if find_transcript_log(bundle) is not None:
             print(f"inspect view: inspect view --log-dir {bundle}")
     if not args.no_open:
-        target = bundle / "report.html" if bundle is not None else index
+        target = bundle / REPORT_FILE if bundle is not None else index
         if target is not None:
             try:
                 webbrowser.open(target.resolve().as_uri())

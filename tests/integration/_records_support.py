@@ -10,12 +10,19 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config import load_run_config
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
-from loc_arena.harness import PLAYED_FILE, PlayedRun
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
-from loc_arena.recorded_events import UNATTRIBUTED_FILE
-from loc_arena.task import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    CALL_RECORD_FILE,
+    EPISODE_PHASE,
+    PLAYED_FILE,
+    SNAPSHOT_FILE,
+    UNATTRIBUTED_FILE,
+    SnapshotFile,
+    read_snapshot_file,
+)
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 SEALED, MIRROR = "events.sealed.jsonl", "events.mirror.jsonl"

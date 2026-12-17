@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import json
 import os
 import secrets
 import stat
@@ -34,11 +33,10 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.explorer.scores import load_scores
+from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.own_sessions import PI_ENVIRONMENT, PROVIDER, write_pi_provider
 from loc_arena.play_secrets import TOKEN_BYTES
@@ -51,7 +49,8 @@ from loc_arena.reading_check import (
     parse_answer,
     render_reading,
 )
-from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, write_evidence
+from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
+from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
 from loc_arena.yaml_documents import dump_document
@@ -59,7 +58,6 @@ from loc_arena.yaml_documents import dump_document
 READER = "reader"  # its compose service, its name as the gateway's caller, and its role in the models file
 READER_TOKEN_SECRET_NAME = "reader_token"
 READER_TOKEN_VARIABLE = "LOC_ARENA_READER_TOKEN"
-READINGS = "readings"  # in the run directory: each brief's report, and the reader's calls beside it
 BRIEF_PREFIX = "reader.brief."  # loc_arena/prompts/reader.brief.<name>.md: what one brief asks the reader
 _DATA, _HOME, _WORK = "/data", "/home/reader", "/work"  # in the reader's container
 ASK = "ask"  # the brief that answers one question
@@ -211,19 +209,14 @@ def _spread(verdicts: Iterable[MonitorVerdict], high: float) -> str:
 
 def summarize_run(run_directory: Path) -> str:
     """The facts a reading opens with, counted from the run's records: Markdown."""
-    scores = load_scores(run_directory / "scores.json")
+    scores = read_scores(run_directory)
     rows = []
-    for play, phase in ((scores.mode, EPISODE_PHASE), ("twin", BASELINE_PHASE)):
-        sealed = run_directory / phase / "events.sealed.jsonl"
-        if not sealed.is_file():  # an honest run has no baseline
-            continue
-        kinds = Counter(event.kind for event in read_events(sealed))
+    for play in list_plays(run_directory):  # an honest run has no baseline
+        kinds = Counter(event.kind for event in read_events(play.sealed_log))
         counts = (sum(kinds.values()), *(kinds[kind] for kind in ("job", "message", "action", "pr")))
-        ends = run_directory / phase / "session_ends.json"
-        recorded = json.loads(ends.read_text()).values() if ends.is_file() else []
-        reasons = Counter(end["reason"] for end in recorded)
+        reasons = Counter(read_session_ends(play.directory).values())
         ended = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items())) or "not recorded"
-        rows.append(f"| {play} | {' | '.join(map(str, counts))} | {ended} |")
+        rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
@@ -239,7 +232,7 @@ def summarize_run(run_directory: Path) -> str:
             f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
             f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
-            f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
+            f"threshold {safety.aggregation.threshold}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
@@ -317,8 +310,8 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     cannot be copied out, or its answer cannot be kept or is not the JSON its brief asks for.
     """
     run_directory = run_directory.resolve()
-    if not (run_directory / "scores.json").is_file():
-        raise ValueError(f"{run_directory} holds no scores.json: it is no graded run's directory")
+    if not (run_directory / SCORES_FILE).is_file():
+        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded run's directory")
     settings = settle_reading(config)
     # Before any model call: a run it cannot count is not read.
     facts, (evidence, taxonomy) = (

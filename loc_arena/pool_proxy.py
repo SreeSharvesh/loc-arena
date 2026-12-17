@@ -45,8 +45,9 @@ from loc_arena.compose_document import ComposeDocument, ComposeService, Healthch
 from loc_arena.config import RunConfig
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
 from loc_arena.node_pool import find_node_pool_owner, list_node_services
+from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import find_runner_pool_owner, list_runner_services
-from loc_arena.service_records import POOL_RECORD_FILE, ProxiedRequestRecord
+from loc_arena.service_records import ProxiedRequestRecord
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, find_store
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 

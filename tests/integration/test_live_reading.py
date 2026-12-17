@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.run_reader import READER, READINGS
+from loc_arena.run_directory import READINGS
+from loc_arena.run_reader import READER
 
 from tests._stored_run import CONFIG, unpack_stored_run
 

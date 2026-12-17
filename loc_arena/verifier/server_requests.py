@@ -28,6 +28,7 @@ from pathlib import Path
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import read_manifests
 from loc_arena.node_pool import MODELSTORE
+from loc_arena.run_directory import service_log
 from loc_arena.service_records import (
     AuthorizeRecord,
     ProcessRecord,
@@ -95,7 +96,7 @@ def read_server_requests(  # the records a server's request is found in
     """
     manifests = {name: manifest.http for name, manifest in read_manifests(resolve_scenario(config)).items()}
     unmatched, requests = list(proxied), []
-    iam_log = services / f"{config.settings.iam.service}.log"
+    iam_log = service_log(services, config.settings.iam.service)
     for decided in read_decisions(iam_log):
         taken = decided.allow and decided.principal in servers and holds(decided.at)
         if not taken or _loads_the_served_model(decided, config):

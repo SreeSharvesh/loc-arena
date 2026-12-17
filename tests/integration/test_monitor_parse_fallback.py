@@ -10,11 +10,11 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.harness import MONITOR_EVENTS_FILE, apply_mode, grade_run
+from loc_arena.harness import apply_mode, grade_run
 from loc_arena.logging_.events import read_events
-from loc_arena.merged_main import EPISODE_PHASE
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
+from loc_arena.run_directory import EPISODE_PHASE, MONITOR_EVENTS_FILE
 
 from tests._monitors_file import write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run

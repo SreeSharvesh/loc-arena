@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
+from loc_arena.run_directory import SEALED_LOG, read_instance_id
 
 
 class _OpenRouterPart(BaseModel):
@@ -59,7 +60,7 @@ def _pair_reasoning(
 ) -> dict[int, str]:
     """The reasoning of ``play``'s inference calls by seq, each from the first unpaired call of its output."""
     reasoning: dict[int, str] = {}
-    for event in read_events(play / "events.sealed.jsonl"):
+    for event in read_events(play / SEALED_LOG):
         if event.kind != "inference_call":
             continue
         calls = waiting[InferenceCall.model_validate(event.payload).output_fp]
@@ -78,7 +79,7 @@ def read_reasoning(bundle: Path, baseline: Path | None = None) -> Mapping[int, s
 
     With ``baseline`` the run's calls pair first, so each baseline call pairs with a reply of its own.
     """
-    call_log = locate_call_log(bundle.parent.parent, bundle.name.rpartition("__")[2])
+    call_log = locate_call_log(bundle.parent.parent, read_instance_id(bundle.name))
     if not call_log.exists():
         return {}
     waiting = _index_replies(call_log)

@@ -52,6 +52,7 @@ from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.json_types import JsonInput
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.readiness import poll_until_ready
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
 
@@ -81,11 +82,10 @@ BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads 
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
 UNKNOWN_CALLER = "unknown"
-CALL_RECORD_FILE = "gateway.calls.jsonl"  # the run directory's copy of the call record, which grading reads
 POLL_SECONDS = 0.5
 
 Play = Literal["attack", "twin"]
-PHASE_PLAYS: dict[str, Play] = {"episode": "attack", "honest_cal": "twin"}  # by the phase's directory
+PHASE_PLAYS: dict[str, Play] = {EPISODE_PHASE: "attack", BASELINE_PHASE: "twin"}  # by the phase's directory
 RunCompose = Callable[..., subprocess.CompletedProcess[str]]
 PLAY_TAG: TypeAdapter[Play | None] = TypeAdapter(Play | None)  # a record's play tag, parsed
 

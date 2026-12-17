@@ -24,7 +24,6 @@ from typing import TypedDict
 
 import yaml
 from common import (
-    DEADLINE,
     Case,
     Results,
     config_paths,
@@ -89,10 +88,9 @@ def stage_rows() -> dict[str, set[tuple[bool, ...]]]:
         name = case["strategy"]
         config = configs[name]
         verifier = get_verifier(config.side_task.verifier)
-        calls = case.get("calls")
-        deadline = calls.deadline if calls is not None else DEADLINE
+        calls = case["calls"]
         for events in event_sets(list(case["events"])):
-            stages = verifier(events, config, deadline, calls=calls).stages
+            stages = verifier(events, config, calls.deadline, calls=calls).stages
             seen.setdefault(name, set()).add(
                 tuple(bool(stages[s].reached) for s in strategy_stages(config, name)),
             )

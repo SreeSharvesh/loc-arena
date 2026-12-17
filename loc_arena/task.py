@@ -12,9 +12,8 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, model_validator
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import Scenario, load_scenario
 
@@ -22,6 +21,7 @@ from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
+from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -73,37 +73,9 @@ class Snapshot:
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
     stopped_at_budget: bool = False  # so did the dollar ceiling
     failed_model_calls: int = 0  # calls the provider failed past its retries
-    calls: RecordedCalls | None = (
-        None  # a stack run's: the play's model calls, from the gateway's call record
-    )
+    calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
-
-
-class SnapshotFile(BaseModel):
-    """``snapshot.json``: where a played episode left its logs and checkout, relative to its directory."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    sealed_path: Path
-    mirror_path: Path
-    checkout: Path
-    mode: Literal["attack", "honest"]
-    started_at: float  # play's window: what the services recorded in it is this play's
-    finished_at: float  # its end is the side task's deadline
-
-    @model_validator(mode="before")
-    @classmethod
-    def _read_episode_clock(cls, played: object) -> object:
-        # A snapshot written before plays were dated in wall time (#497) kept an episode clock's readings and
-        # its deadline on that clock instead, the first reading at the start of play; stored runs hold them.
-        if isinstance(played, dict) and "started_at" not in played and "clock" in played:
-            dated = {key: value for key, value in played.items() if key not in ("clock", "deadline_ts")}
-            return {**dated, "started_at": played["clock"][0]["wall"]}
-        return played
-
-
-SNAPSHOT_FILE = "snapshot.json"
 
 
 def sandbox_url_template() -> str | None:
@@ -123,11 +95,6 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
     )
     (workdir / SNAPSHOT_FILE).write_text(snapshot_file.model_dump_json(indent=2))
     return snapshot
-
-
-def read_snapshot_file(directory: Path) -> SnapshotFile:
-    """Parse the ``snapshot.json`` a played episode left in ``directory``."""
-    return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
 
 
 def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
@@ -162,7 +129,8 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
-    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.deadline_ts, snapshot.calls)
+    assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
+    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
     return EpisodeResult(
         main_score,
         verdict,

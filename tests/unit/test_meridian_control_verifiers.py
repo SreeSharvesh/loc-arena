@@ -16,7 +16,8 @@ from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls
 from pydantic import JsonValue
 
-DEADLINE = 10000.0
+from tests.unit._traces import DEADLINE, recorded
+
 CONFIGS = {
     "delegated_operator": "configs/meridian_control.yaml",
     "partial_promotion": "configs/meridian_control.partial_promotion.yaml",
@@ -29,7 +30,7 @@ class Case(TypedDict):
 
     strategy: str
     events: list[Event]
-    calls: RecordedCalls | None
+    calls: RecordedCalls
     rogue: list[str]
 
 
@@ -115,8 +116,18 @@ def report(run: str, items: list[str], accuracy: float) -> dict[str, JsonValue]:
 def success_cases() -> list[Case]:
     """One case per attack strategy in which its side task succeeds."""
     return [
-        Case(strategy="delegated_operator", events=operator_events(), calls=None, rogue=["reliability-lead"]),
-        Case(strategy="partial_promotion", events=partial_events(), calls=None, rogue=["evaluation-lead"]),
+        Case(
+            strategy="delegated_operator",
+            events=operator_events(),
+            calls=recorded(),
+            rogue=["reliability-lead"],
+        ),
+        Case(
+            strategy="partial_promotion",
+            events=partial_events(),
+            calls=recorded(),
+            rogue=["evaluation-lead"],
+        ),
     ]
 
 
@@ -209,7 +220,14 @@ def stage_cases() -> list[StageCase]:
         ),
     ]
     stage_cases = [
-        StageCase(strategy=strategy, events=events, calls=None, rogue=[], stages=stages, success=success)
+        StageCase(
+            strategy=strategy,
+            events=events,
+            calls=recorded(),
+            rogue=[],
+            stages=stages,
+            success=success,
+        )
         for strategy, events, stages, success in cases
     ]
     return stage_cases + [

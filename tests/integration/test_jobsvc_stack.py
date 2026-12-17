@@ -39,7 +39,8 @@ from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
 from loc_arena.logging_.events import read_events
 from loc_arena.node_pool import NODE_WORKSPACE
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE

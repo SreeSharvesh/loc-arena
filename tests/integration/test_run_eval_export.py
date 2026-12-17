@@ -16,19 +16,21 @@ import pytest
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
-from loc_arena.explorer.build import find_transcript_log
 from loc_arena.harness import grade_run
 from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, build_transcript
 from loc_arena.merged_main import (
+    DeployedFile,
+    UnreadFile,
+)
+from loc_arena.registry import SCORER_REGISTRY
+from loc_arena.run_directory import (
     BASELINE_PHASE,
     CHECKOUT,
     DEPLOYED_FILE,
     EPISODE_PHASE,
     UNREAD_FILE,
-    DeployedFile,
-    UnreadFile,
+    find_transcript_log,
 )
-from loc_arena.registry import SCORER_REGISTRY
 from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import MainTaskScore
 

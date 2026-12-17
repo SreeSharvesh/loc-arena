@@ -19,8 +19,9 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from service_runtime.tool_records import ToolRecord
 
+from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
+
 _LOGGER = logging.getLogger(__name__)
-POOL_RECORD_FILE = "pool.requests.jsonl"  # the run directory's copy of the pool proxy's record
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
@@ -105,11 +106,11 @@ class PlayRecords:
     @classmethod
     def of_reference(cls, reference_dir: Path) -> PlayRecords:
         """What the services record when a scenario's reference solution is played: its ``records/``."""
-        return cls(reference_dir / "records", -math.inf, math.inf)
+        return cls(reference_dir / RECORDS, -math.inf, math.inf)
 
     def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
         """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
-        records = read_records(self.services / f"{service}.log")
+        records = read_records(service_log(self.services, service))
         for request in filter(None, map(ServiceRequestRecord.read, records)):
             if self.started_at <= request.time.timestamp() <= self.finished_at:
                 yield request

@@ -10,8 +10,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-RUN_FILE = "run.json"  # in the run directory
-
 
 class RunIdentity(BaseModel):
     """The engine's commit a run played on, and whether its checkout differed from it, as ``run.json``."""

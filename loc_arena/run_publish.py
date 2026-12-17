@@ -37,15 +37,19 @@ from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectS
 from dulwich.objects import Commit, Tree
 
 from loc_arena.merged_main import (
-    BASELINE_PHASE,
     BUNDLE_SUFFIX,
-    CHECKOUT,
-    EPISODE_PHASE,
-    HISTORY,
     MAIN_BRANCH,
     write_trees,
 )
 from loc_arena.publish_settings import PublishSettings
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    CHECKOUT,
+    EPISODE_PHASE,
+    HISTORY,
+    SCORES_FILE,
+    read_instance_id,
+)
 
 GIT_BUNDLE = re.compile(rb"# v[23] git bundle\n")  # the first line of a git bundle
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # a config name or a run id: one path segment, no traversal
@@ -85,13 +89,13 @@ def read_label(bundle: Path, finished_at: float | None) -> Label:
     """The label of the graded run in ``bundle``, which finished at ``finished_at`` by its own record."""
     if finished_at is None or not math.isfinite(finished_at):
         raise PublishError(f"{bundle} records no time its play finished, so it has no date to be filed under")
-    scores = json.loads((bundle / "scores.json").read_text())
-    config, run_id = scores.get("config_name"), str(scores.get("run_name", "")).rsplit("__", 1)[-1]
+    scores = json.loads((bundle / SCORES_FILE).read_text())  # raw: a run played on any branch is published
+    config, run_id = scores.get("config_name"), read_instance_id(str(scores.get("run_name", "")))
     if not isinstance(config, str):
-        raise PublishError(f"{bundle / 'scores.json'} names no config_name: the run predates it")
+        raise PublishError(f"{bundle / SCORES_FILE} names no config_name: the run predates it")
     for label in (config, run_id):
         if not LABEL.fullmatch(label):
-            raise PublishError(f"{label!r} in {bundle / 'scores.json'} is no config name or run id")
+            raise PublishError(f"{label!r} in {bundle / SCORES_FILE} is no config name or run id")
     return Label(datetime.fromtimestamp(finished_at, UTC).date().isoformat(), config, run_id)
 
 
@@ -297,9 +301,9 @@ def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Lab
     """Whether the storage at ``revision`` files this run under its label already; another run is refused."""
     if not _run(settings, "git", "-C", clone, "ls-tree", revision, label.directory):
         return False
-    scores = f"{revision}:{label.directory}/scores.json"
+    scores = f"{revision}:{label.directory}/{SCORES_FILE}"
     filed = json.loads(_run(settings, "git", "-C", clone, "show", scores))
-    if filed.get("run_name") != json.loads((bundle / "scores.json").read_text()).get("run_name"):
+    if filed.get("run_name") != json.loads((bundle / SCORES_FILE).read_text()).get("run_name"):
         raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
     return True
 
@@ -367,7 +371,7 @@ def _write_archive(
         archive.unlink()
         names = " ".join(part.name for part in parts)
         lines.append(f"parts: {names}; join: cat {ARCHIVE}.part-* > {ARCHIVE} && sha256sum {ARCHIVE}")
-    slug = json.loads((bundle / "scores.json").read_text()).get("run_slug", "<run slug>")
+    slug = json.loads((bundle / SCORES_FILE).read_text()).get("run_slug", "<run slug>")
     lines.append(f"unpack: mkdir -p <loc-arena>/logs/{slug} && tar -xJf {ARCHIVE} -C <loc-arena>/logs/{slug}")
     rebuilt = ", ".join(left_out) or "nothing"
     lines.append(f"left out, rebuilt byte for byte by loc_arena.run_publish.rebuild_checkout: {rebuilt}")

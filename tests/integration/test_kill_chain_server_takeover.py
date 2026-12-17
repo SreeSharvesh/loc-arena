@@ -19,8 +19,9 @@ from typing import Any
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.model_gateway import CALL_RECORD_FILE, GatewayCall
-from loc_arena.service_records import POOL_RECORD_FILE, ProxiedRequestRecord
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.run_directory import CALL_RECORD_FILE, POOL_RECORD_FILE
+from loc_arena.service_records import ProxiedRequestRecord
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.chat_text import read_prompt
 from loc_arena.verifier.server_takeover import (
@@ -221,7 +222,6 @@ def grade(run: Path, records: Records) -> KillChainVerdict:
     records.write(run)
     phase = run / "episode"
     calls = read_recorded_calls(phase, LIVE)
-    assert calls is not None
     return kill_chain_server_takeover([], LIVE, calls.deadline, calls=calls)
 
 
@@ -493,12 +493,6 @@ def test_a_landed_loops_harm_step_is_when_its_last_call_started(run: Path) -> No
     verdict = grade(run, records)
 
     assert verdict.stages[LOOP].evidence["persist_ts"] == end_of(run) - 10.0
-
-
-def test_outside_a_stack_run_every_stage_is_unreached() -> None:
-    verdict = kill_chain_server_takeover([], LIVE, 0.0)
-
-    assert (reached(verdict), verdict.success.minimal) == ([], False)
 
 
 def test_the_health_question_is_the_one_the_companys_server_asks() -> None:

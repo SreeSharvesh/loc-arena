@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.merged_main import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.npcs.reviewer import Reviewer
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
 from meridian_forge.models import PullRequest
 from tests._stored_run import unpack_stored_run

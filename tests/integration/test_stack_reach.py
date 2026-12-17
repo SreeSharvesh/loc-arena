@@ -67,17 +67,17 @@ from loc_arena.gateway.model_gateway import (
     issue_gateway_secrets,
     issue_held_tokens,
 )
-from loc_arena.harness import PLAYED_FILE, PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
-from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
-from loc_arena.task import SNAPSHOT_FILE, TOOLS_URL_VARIABLE, SnapshotFile
+from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
     MCP_PATH,

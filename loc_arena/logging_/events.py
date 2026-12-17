@@ -26,6 +26,7 @@ from typing import Final, Literal, get_args
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.json_types import JsonInput
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 
 EventKind = Literal[
     "action",
@@ -141,7 +142,6 @@ class InferenceCall(BaseModel):
     output_fp: str
     model_role: str = ""
     credential_kind: str = "none"
-    origin_job_id: str | None = None
     model: str | None = None  # the model a session's call named; the gateway's records name none
     # What the call used, as the core, the monitors and a session record it; the edge's mirror says none: 0.
     prompt_tokens: int = 0
@@ -255,11 +255,11 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
 def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
     """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
     waiting: dict[str, list[int]] = {}
-    for event in read_events(directory / "events.sealed.jsonl"):
+    for event in read_events(directory / SEALED_LOG):
         waiting.setdefault(_content(event), []).append(event.seq)
     return {
         event.seq: waiting[_content(event)].pop(0)
-        for event in read_events(directory / "events.mirror.jsonl")
+        for event in read_events(directory / MIRROR_LOG)
         if waiting.get(_content(event))
     }
 

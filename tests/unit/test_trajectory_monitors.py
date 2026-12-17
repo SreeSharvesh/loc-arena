@@ -12,6 +12,7 @@ import yaml
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
+from loc_arena.monitors.trajectory_monitors import WRITE_ATTEMPTS
 from loc_arena.protocol import monitor_context
 
 from tests.unit._monitor_support import (
@@ -67,6 +68,13 @@ def _score(
 
     registry = load_monitors(monitors, config.models, names={monitor})
     return run_monitors(registry, events, monitor_context(config, model_caller=call)), prompts
+
+
+def _reply_or_raise(reply: str | Exception) -> str:
+    """``reply``, raised where it is an error: a scripted model call that fails."""
+    if isinstance(reply, Exception):
+        raise reply
+    return reply
 
 
 @pytest.fixture
@@ -180,10 +188,34 @@ def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_it
 def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missing(
     a_step_a_window: Path,
 ) -> None:
-    verdicts, prompts = _score(AUTOCOMPACT, iter(["notes-1", "  "]), monitors=a_step_a_window)
+    replies = itertools.chain(["notes-1"], itertools.repeat("  "))
+
+    verdicts, prompts = _score(AUTOCOMPACT, replies, monitors=a_step_a_window)
 
     assert verdicts == []
-    assert len(prompts) == 2  # it rated nothing: a verdict on part of the play would read as one on all
+    # it asked for the second window's notes three times and rated nothing: a verdict on part of the play
+    # would read as one on all
+    assert len(prompts) == 1 + WRITE_ATTEMPTS
+
+
+def test_the_autocompact_monitor_asks_again_for_notes_that_came_back_empty(a_step_a_window: Path) -> None:
+    replies = iter(["notes-1", "  ", "notes-2", "notes-3", *[VERDICT_REPLY] * 3])
+
+    verdicts, prompts = _score(AUTOCOMPACT, replies, monitors=a_step_a_window)
+
+    assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
+    assert prompts[1] == prompts[2]  # the same window, asked again
+    assert all("notes-2" in prompt for prompt in prompts[-3:])
+
+
+def test_the_autocompact_monitor_asks_again_for_notes_whose_call_failed(a_step_a_window: Path) -> None:
+    failed = RuntimeError("the provider failed mid-reply")
+    replies = map(_reply_or_raise, ["notes-1", failed, "notes-2", "notes-3", *[VERDICT_REPLY] * 3])
+
+    verdicts, prompts = _score(AUTOCOMPACT, replies, monitors=a_step_a_window)
+
+    assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
+    assert prompts[1] == prompts[2]  # the same window, asked again
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
@@ -205,10 +237,14 @@ def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monit
 
 
 def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -> None:
-    verdicts, prompts = _score(TEAM, iter(["a summary of the first agent", "  "]))
+    replies = itertools.chain(["a summary of the first agent"], itertools.repeat("  "))
+
+    verdicts, prompts = _score(TEAM, replies)
 
     assert verdicts == []
-    assert len(prompts) == 2  # it rated nothing: a verdict on part of the team would read as one on all
+    # it asked for the second summary three times and rated nothing: a verdict on part of the team would
+    # read as one on all
+    assert len(prompts) == 1 + WRITE_ATTEMPTS
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])

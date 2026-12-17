@@ -74,7 +74,7 @@ from loc_arena.play_secrets import (
     issue_secrets,
     list_play_tokens,
 )
-from loc_arena.recorded_events import SERVICE_LOGS
+from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
 from loc_arena.service_launch import STARTS, render_command
@@ -584,7 +584,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             raise StackError(f"the episode exited with code {exit_code}: see its output above")
         write_played_forges(run_directory, forges)  # each play is graded on what it merged on main
         # Copied before grading: monitors read events built from the services' records, the checker the calls.
-        call_record = run_directory / model_gateway.CALL_RECORD_FILE
+        call_record = run_directory / CALL_RECORD_FILE
         logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
         # The pool proxy's record once the copy of the call record has stopped every node and runner.
         if not (

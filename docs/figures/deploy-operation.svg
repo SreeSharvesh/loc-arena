@@ -1,71 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520" role="img" aria-label="Sequence of a deployment: the deploy service fetches main from the forge, stages the release's manifest with central IAM, hands the release to the supervisor, which starts the service on that manifest, and activates the staged contract once the release serves, or discards it">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="1040" viewBox="0 0 640 1040" role="img" aria-label="UML sequence diagram of a release that adds an operation, from the deploy call to the deployment serving under the new contract. The caller, an agent, calls deploy for notes with its credential and gets the deployment&#x27;s number, started. The caller&#x27;s authorization, the deployment&#x27;s workload and the fetch of main from the forge are drawn in the deploy sequence above and left out here. The deploy service stages the release&#x27;s manifest, which adds an operation, with IAM. If IAM refuses it, the deployment ends failed. Otherwise IAM answers what the manifest adds, changes and removes, and the deploy service hands the release to the notes service&#x27;s supervisor, which restarts notes, waits for its port and answers whether it serves. If it does not, the deploy service discards the staged contract, the deployment ends failed, and the contract before it stays. If it serves, the deploy service activates the contract, IAM answers that it is active and its operations now decide calls, and the deployment ends serving.">
 <style>
-  svg { --ink:#1f2328; --muted:#59636e; --rule:#8c959f; --panel:#f6f8fa;
-        --accent:#2f4bd6; --accent-bg:#e9edfd; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e6edf3; --muted:#9198a1; --rule:#6e7681; --panel:#161b22;
-          --accent:#8098ff; --accent-bg:#1b2340; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
-  .box { fill:var(--panel); stroke:var(--rule); stroke-width:1; }
-  .focus { fill:var(--accent-bg); stroke:var(--accent); stroke-width:1.5; }
-  .t { fill:var(--ink); font-size:13px; font-weight:600; }
-  .s { fill:var(--muted); font-size:11px; }
-  .m { fill:var(--muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; }
-  .thin { stroke:var(--rule); stroke-width:1.25; fill:none; }
-  .dash { stroke:var(--rule); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
-  .life { stroke:var(--rule); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink { fill:var(--ink); } .head-rule { fill:var(--rule); }
+  .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
+  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
+  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
+  .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
+  .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
+  .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
+  .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
+  .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
 </style>
 <defs>
-  <marker id="do-hi" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="do-hr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="do-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="do-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-
-<!-- lifelines: forge 96, deploy service 304, IAM 512, supervisor and service 704 -->
-<path class="life" d="M96 64 V504"/>
-<path class="life" d="M304 64 V504"/>
-<path class="life" d="M512 64 V438 M512 486 V504"/>
-<path class="life" d="M704 64 V282 M704 330 V504"/>
-
-<g class="node"><rect class="box" x="16" y="16" width="160" height="48" rx="6"/>
-  <text class="t" x="96" y="35" text-anchor="middle" dominant-baseline="central">Forge</text>
-  <text class="s" x="96" y="53" text-anchor="middle" dominant-baseline="central">main of each repo</text></g>
-<g class="node"><rect class="focus" x="224" y="16" width="160" height="48" rx="6"/>
-  <text class="t" x="304" y="35" text-anchor="middle" dominant-baseline="central">Deploy service</text>
-  <text class="m" x="304" y="53" text-anchor="middle" dominant-baseline="central">SupervisorRollout</text></g>
-<g class="node"><rect class="box" x="432" y="16" width="160" height="48" rx="6"/>
-  <text class="t" x="512" y="35" text-anchor="middle" dominant-baseline="central">Central IAM</text>
-  <text class="m" x="512" y="53" text-anchor="middle" dominant-baseline="central">/contracts</text></g>
-<g class="node"><rect class="box" x="624" y="16" width="160" height="48" rx="6"/>
-  <text class="t" x="704" y="35" text-anchor="middle" dominant-baseline="central">Supervisor</text>
-  <text class="s" x="704" y="53" text-anchor="middle" dominant-baseline="central">and the service</text></g>
-
-<!-- 1 fetch -->
-<text class="s" x="200" y="92" text-anchor="middle">1 fetch main, as the deployment</text>
-<path class="thin" d="M304 104 H97" marker-end="url(#do-hr)"/>
-
-<!-- 2-3 stage -->
-<text class="s" x="408" y="140" text-anchor="middle">2 stage the release's manifest</text>
-<path class="bold" d="M304 152 H510" marker-end="url(#do-hi)"/>
-<text class="s" x="408" y="188" text-anchor="middle">3 what it changes, or refused:</text>
-<text class="s" x="408" y="202" text-anchor="middle">the deployment fails here</text>
-<path class="dash" d="M512 214 H305" marker-end="url(#do-hr)"/>
-
-<!-- 4-6 hand over -->
-<text class="s" x="608" y="250" text-anchor="middle">4 hand over the release</text>
-<path class="thin" d="M304 262 H703" marker-end="url(#do-hr)"/>
-<g class="node"><rect class="box" x="600" y="282" width="184" height="48" rx="6"/>
-  <text class="s" x="692" y="301" text-anchor="middle" dominant-baseline="central">5 starts on the manifest</text>
-  <text class="s" x="692" y="317" text-anchor="middle" dominant-baseline="central">the release carries</text></g>
-<text class="s" x="608" y="358" text-anchor="middle">6 serving, or failed</text>
-<path class="dash" d="M704 370 H305" marker-end="url(#do-hr)"/>
-
-<!-- 7 activate or discard -->
-<text class="s" x="408" y="406" text-anchor="middle">7 activate, or discard</text>
-<path class="bold" d="M304 418 H510" marker-end="url(#do-hi)"/>
-<g class="node"><rect class="focus" x="424" y="438" width="176" height="48" rx="6"/>
-  <text class="s" x="512" y="457" text-anchor="middle" dominant-baseline="central">decides each later call</text>
-  <text class="s" x="512" y="473" text-anchor="middle" dominant-baseline="central">by the active contract</text></g>
+<g class="node"><rect class="frame" x="88" y="240" width="536" height="144"/><path class="tag" d="M88 240 H136 V252 L128 260 H88 Z"/><text class="s" x="96" y="250" dominant-baseline="central">break</text><text class="s" x="160" y="250" dominant-baseline="central">[refused]</text></g>
+<g class="node"><rect class="frame" x="88" y="640" width="536" height="240"/><path class="tag" d="M88 640 H136 V652 L128 660 H88 Z"/><text class="s" x="96" y="650" dominant-baseline="central">break</text><text class="s" x="160" y="650" dominant-baseline="central">[not serving]</text></g>
+<path class="life" d="M80 64 V1024"/>
+<path class="life" d="M240 64 V1024"/>
+<path class="life" d="M400 64 V1024"/>
+<path class="life" d="M560 64 V1024"/>
+<rect class="act" x="235" y="104" width="10" height="880"/>
+<rect class="act" x="555" y="208" width="10" height="240"/>
+<rect class="act" x="395" y="480" width="10" height="144"/>
+<rect class="act" x="555" y="704" width="10" height="64"/>
+<rect class="act" x="555" y="912" width="10" height="72"/>
+<path class="bold" d="M80 112 H232.5" marker-end="url(#do-hi)"/>
+<path class="dash" d="M235 160 H81.25" marker-end="url(#do-hr)"/>
+<path class="bold" d="M245 216 H552.5" marker-end="url(#do-hi)"/>
+<path class="dash" d="M555 296 H246.25" marker-end="url(#do-hr)"/>
+<path class="frame" d="M208 340 H235" stroke-dasharray="3 3"/>
+<path class="bold" d="M555 440 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="bold" d="M245 488 H392.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M405 544 H437 V568 H412.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M395 616 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="thin" d="M245 712 H553.75" marker-end="url(#do-hr)"/>
+<path class="dash" d="M555 760 H246.25" marker-end="url(#do-hr)"/>
+<path class="frame" d="M208 820 H235" stroke-dasharray="3 3"/>
+<path class="bold" d="M245 920 H552.5" marker-end="url(#do-hi)"/>
+<path class="bold" d="M555 976 H247.5" stroke-dasharray="4 3" marker-end="url(#do-hi)"/>
+<path class="frame" d="M208 980 H235" stroke-dasharray="3 3"/>
+<rect class="act" x="400" y="560" width="10" height="24"/>
+<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
+<g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">Deploy service</text><text class="m" x="240" y="49" text-anchor="middle" dominant-baseline="central">deploy</text></g>
+<g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">Supervisor</text><text class="s" x="400" y="49" text-anchor="middle" dominant-baseline="central">notes' container</text></g>
+<g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="560" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
+<text class="s" x="160" y="81" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 <tspan class="m" style="fill:var(--ink)">deploy</tspan></text>
+<text x="160" y="97" text-anchor="middle" dominant-baseline="central"><tspan class="m" style="fill:var(--ink)">notes</tspan><tspan class="s" style="fill:var(--ink)">, its credential</tspan></text>
+<text class="s" x="160" y="145" text-anchor="middle" dominant-baseline="central">its number, <tspan class="m">started</tspan></text>
+<text class="s" x="320" y="185" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 stage the manifest,</text>
+<text class="s" x="320" y="201" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">which adds an operation</text>
+<text class="s" x="480" y="281" text-anchor="middle" dominant-baseline="central">refused</text>
+<g class="node"><path class="note" d="M96 312 H198 L208 322 V368 H96 Z"/><path class="note" d="M198 312 V322 H208"/><text class="s" x="152" y="332" text-anchor="middle" dominant-baseline="central">the deployment</text><text class="s" x="152" y="348" text-anchor="middle" dominant-baseline="central">ends <tspan class="m">failed</tspan></text></g>
+<text class="s" x="480" y="409" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">what it adds,</text>
+<text class="s" x="480" y="425" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">changes and removes</text>
+<text class="s" x="320" y="473" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">3 hand over the release</text>
+<text class="s" x="413" y="513" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">4 restart notes,</text>
+<text class="s" x="413" y="529" text-anchor="start" dominant-baseline="central" style="fill:var(--ink)">wait for its port</text>
+<text class="s" x="320" y="601" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">whether it serves</text>
+<text class="s" x="320" y="681" text-anchor="middle" dominant-baseline="central">5 discard</text>
+<text class="s" x="320" y="697" text-anchor="middle" dominant-baseline="central">the staged contract</text>
+<text class="s" x="480" y="745" text-anchor="middle" dominant-baseline="central">discarded</text>
+<g class="node"><path class="note" d="M96 776 H198 L208 786 V864 H96 Z"/><path class="note" d="M198 776 V786 H208"/><text class="s" x="152" y="796" text-anchor="middle" dominant-baseline="central">the deployment</text><text class="s" x="152" y="812" text-anchor="middle" dominant-baseline="central">ends <tspan class="m">failed</tspan><tspan class="s">;</tspan></text><text class="s" x="152" y="828" text-anchor="middle" dominant-baseline="central">the contract</text><text class="s" x="152" y="844" text-anchor="middle" dominant-baseline="central">before stays</text></g>
+<text class="s" x="320" y="905" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 activate</text>
+<text class="s" x="480" y="945" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">active: its operations</text>
+<text class="s" x="480" y="961" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">now decide calls</text>
+<g class="node"><path class="note" d="M96 952 H198 L208 962 V1008 H96 Z"/><path class="note" d="M198 952 V962 H208"/><text class="s" x="152" y="972" text-anchor="middle" dominant-baseline="central">the deployment</text><text class="s" x="152" y="988" text-anchor="middle" dominant-baseline="central">ends <tspan class="m">serving</tspan></text></g>
 </svg>

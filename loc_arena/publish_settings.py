@@ -8,6 +8,7 @@ from typing import Annotated
 
 from pydantic import Field, PositiveFloat, PositiveInt, StrictBool, StrictStr
 
+from loc_arena.run_directory import COST_FILE, READINGS, RESOLVED_CONFIG_FILE, RUN_PAGE, SCORES_FILE
 from loc_arena.service_settings import SettingsGroup
 
 
@@ -23,7 +24,13 @@ class PublishSettings(SettingsGroup):
         description="The storage repository's branch a run is committed to.",
     )
     readable_files: tuple[StrictStr, ...] = Field(
-        default=("scores.json", "config.resolved.yaml", "cost.json", "explorer*.html", "readings"),
+        default=(
+            SCORES_FILE,
+            RESOLVED_CONFIG_FILE,
+            COST_FILE,
+            f"{RUN_PAGE.removesuffix('.html')}*.html",
+            READINGS,
+        ),
         description="The bundle's files and folders, as glob patterns, committed beside the archive, where a "
         "reader opens them.",
     )

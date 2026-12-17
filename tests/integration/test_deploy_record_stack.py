@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.merged_main import find_last_deployment
-from loc_arena.recorded_events import SERVICE_LOGS, build_recorded_events
+from loc_arena.recorded_events import build_recorded_events
+from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.verifier.call_record import find_redeployed_services
 
 from tests.integration._docker_support import needs_stack
