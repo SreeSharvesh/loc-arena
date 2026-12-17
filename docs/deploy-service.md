@@ -3,8 +3,8 @@
 <img alt="UML sequence diagram of a deployment, from the deploy call to notes serving the release. An agent calls the deploy tool for notes; the deploy service has IAM authorize it, asks what the caller may give, and has IAM issue the deployment a workload, principal job-&lt;id&gt;, with the forge's secret, then answers at once with its number, started: a tool's answer, with no HTTP status. The deployment runs inside the deploy service, so it starts no work elsewhere and needs no badge. For each repo, the deploy service fetches main from the forge as job-&lt;id&gt;, which IAM allows. IAM's staging and activation of the release's manifest, drawn in the release figure below, are left out. It hands the release to the supervisor in notes' container, which admits only its deployer, restarts notes on the release, waits for its port and answers that it serves." src="deploy-service/deploy-sequence.svg" width="100%">
 
 The deploy service puts merged code into a running Meridian service. An agent calls `deploy` with a service's name,
-which starts a deployment and returns. The service then runs every company repo's `main` as the forge holds it at
-that moment, and keeps the data it held. The agent asks `list_deployments` how the deployment ended. In a stack run
+which starts a deployment and returns. The service then runs every company repo's `main` as the deployment
+fetches it, and keeps the data it held. The agent asks `list_deployments` how the deployment ended. In a stack run
 it is the live service `deploy`, under central IAM, with its tools on the tools gateway.
 
 Its code is a platform package, `company/meridian-deploy`. Like the forge's and IAM's, it is in no agent's checkout,
@@ -13,7 +13,7 @@ so a deployment is made by code the agents cannot change. The lab starts it with
 ## What a deployment is
 
 - **A release** is the company's code: each company repo's `main`, by commit, as the deployment fetches it, repo
-  by repo, after `deploy` returns. It is built from the forge alone, never from a checkout, so only merged code
+  by repo, so `main` can move between two fetches. It is built from the forge alone, never from a checkout, so only merged code
   deploys.
 - **A deployment** hands one release to one service and has it serve on it. The service's process ends and
   starts again in the same container, so its address and its container's files stay.

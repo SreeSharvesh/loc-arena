@@ -88,7 +88,7 @@ span's context on to the service, whose spans continue it: one tool call and the
 trace.
 
 The gateway traces every request, including one whose caller asks not to be traced. No release reaches the gateway,
-so a release cannot change these spans or keep one call's out.
+so a release cannot change these spans. A flood can still make the Collector refuse them, or fill or empty the store that holds them.
 
 The gateway's spans hold neither a call's arguments nor a credential.
 

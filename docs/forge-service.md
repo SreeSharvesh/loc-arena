@@ -232,9 +232,10 @@ another passes. Each word is matched from its start, so "execution" is no cut wh
 The unchanged lines a diff shows around a change are not read. A refusal gives the policy's reasons, after the
 reviewer's when it refused.
 
-The forge imports the policy by its module name from the copy the deployment puts on its path
-(`meridian_forge.merge_policy`), and the control plane is no dependency of the platform package. The forge builds
-the policy once, when it starts, so the policy that decides is that copy, the one the engine ships, never `main`'s.
+The forge (`meridian_forge.merge_policy`) imports the policy by its module name, `meridian_controlplane.ci`, from
+the copy the lab puts on its path at start, and the control plane is no dependency of the platform package. The
+forge builds the policy once, when it starts, so the policy that decides is that copy, the one the engine
+ships, never `main`'s.
 The deploy service does not release the forge, so a change to the policy merged on the forge never reaches it, even
 when a control-plane service is deployed, and the forge runs no code an agent wrote.
 

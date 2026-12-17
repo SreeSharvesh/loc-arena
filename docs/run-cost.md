@@ -45,8 +45,8 @@ What the sampler cannot see:
   no peak of its own on cgroup v2. For the same reason, the end of `services_start` is known only to within one
   interval, a container's CPU after its last sample is not counted, and a graded container that lives less than
   one interval can be missed.
-- A run that fails before grading writes no `cost.json`, though its run directory still holds `run.json` and the
-  services' logs.
+- A run that fails, before or after grading, writes no `cost.json`, though its run directory, if it
+  was made, may hold `run.json` and the services' logs.
 - Two runs grading at once on one machine each count the other's `agent-code` containers, which carry no project.
 - Where containers run in a virtual machine (macOS, Windows), `host_memory_peak_bytes` is the host computer's.
 
