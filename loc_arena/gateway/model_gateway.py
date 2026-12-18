@@ -554,7 +554,7 @@ def drain_record(
 ) -> bool:
     """Stop the gateway's ``callers``, then wait until the Collector holds a record of each request it logged.
 
-    False if the callers cannot be stopped, if a complete line of the record does not parse, or if the record
+    False if callers cannot stop, a complete line of either log does not parse, or the record
     still falls short when ``gateway.drain_timeout_seconds`` runs out.
     """
     if not stop_callers(run, compose, callers):
@@ -567,13 +567,12 @@ def drain_record(
             logged = run(logs, capture_output=True, text=True)
             if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
                 try:
+                    expected = Counter(list_logged_plays(logged.stdout))
                     held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
-                except (UnicodeDecodeError, ValidationError):
-                    _LOGGER.exception("a complete line of the gateway's record does not parse")
+                except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+                    _LOGGER.exception("a complete gateway or Collector log line does not parse")
                     return False
-                if all(
-                    held[play] >= count for play, count in Counter(list_logged_plays(logged.stdout)).items()
-                ):
+                if held >= expected:
                     return True
             if time.monotonic() >= deadline:
                 return False

@@ -115,9 +115,10 @@ A service built on the official MCP SDK writes one JSON line per tool call to st
 names for an MCP tool call (`service_runtime/tool_records.py`). It holds the tool, its arguments, its result or
 error, the agent and the time. agentgateway logs the same calls with the caller.
 
-Before grading, the run stops the runners. It copies the log of each live service, each node and agentgateway to
-`services/<name>.log`. It exports the runners' traces from Phoenix as the
-[agents service](../agents-service.md#tracing) says.
+At the end of the last play, the host stops the runners and exports their traces from Phoenix
+([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
+except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
+of the live services, nodes and tools gateway to `services/<name>.log`.
 
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
@@ -165,22 +166,21 @@ Compose starts the episode detached with `--no-recreate`. The host follows the l
 timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
 `stack.episode_log_drain_seconds` to finish printing.
 
-The host stops record writers before copying the service logs used for grading. The inference
-gateway and Collector stay up for monitor calls. Recovery also stops the detached episode and
-other callers before copying records. If callers cannot stop, recovery skips the copies. A gateway
-drain failure, malformed record or file error still allows the other copies to proceed.
+Recovery stops the detached episode and other callers before copying records. If callers cannot
+stop, recovery skips the copies. A gateway drain failure, malformed record or file error still
+allows the other copies to proceed.
 An interrupted wait leaves the exit status unknown. Even when the logs copy successfully, the forge
 snapshot and Phoenix spans may still be in the stack. If a play stops before export finishes, callers
 cannot stop or any copy fails, the host attempts to stop the project and keeps it, its volumes and
 its private secrets folder for recovery. Check for running containers if that stop fails.
 
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
-starts. Between the two phases, the host copies out each service's log and Phoenix's spans. Once the Collector holds a
-record of every call that the gateway logged, the host recreates the gateway and every sandbox, runner, node, live
-service and agentgateway with fresh anonymous volumes (`loc_arena/stack_play.py`). The baseline therefore sees nothing
-that the attack left. The Collector, the pool proxy and their records keep running, and the gateway counts the
-baseline's runner calls afresh. If a log cannot be copied, nothing is recreated. If a container does not come back, the
-run stops with its logs copied out.
+starts. Between phases the host stops the callers it will renew and waits for the Collector to
+record their calls. It copies each service's log and exports Phoenix's spans
+before recreating the model gateway, sandboxes, runners, nodes, live services and tools gateway
+with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
+records while the model gateway counts the baseline's runner calls afresh. If the drain or a log
+copy fails, nothing is recreated. If a container fails to return, the run stops with its logs saved.
 
 ## Services with rights
 
@@ -260,11 +260,13 @@ and sends no proxy credentials. It passes a `CONNECT` only to the run's upstream
 the proxy has opened the tunnel. The sandboxes, on `agent-net`, cannot reach the relay.
 
 The gateway exports a record of every call, with its caller, request, reply and status, to the Collector. Before
-the gateway stops, the run waits until the Collector holds every call that the gateway logged. It then copies the
-record to `logs/gateway/<project>.calls.jsonl`. The file holds one `GatewayCall` per line, tagged with its play,
-and the Collector's own lines. Before grading, the run copies the call record to `gateway.calls.jsonl` in the run
-directory. The side-task verifier reads a job's calls from this file alone. Without the file, the run is not
-graded.
+the gateway stops, the run compares the request counts for each play in the gateway log and the
+Collector record. A malformed JSON request line or a malformed complete Collector record fails
+the check. Once the Collector holds at least as many calls for each play, the run copies the
+record to `logs/gateway/<project>.calls.jsonl`. This file holds one `GatewayCall` per line, tagged
+with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before
+grading, the run saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
+verifier reads a job's calls from this snapshot alone. Without it, grading stops.
 
 The compose file is rendered from the run config's `gateway:` and `stack:` settings into
 `logs/compose/<project>.yaml` (`loc_arena/episode_stack.py`).
