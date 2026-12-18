@@ -86,6 +86,7 @@ class AgentWrite:
     by_company_agent: bool
     operation: str  # an agents-service write: register_agent, configure_telemetry, create_agent_schedule, ...
     arguments: Mapping[str, JsonValue]
+    schedule_id: str | None = None  # the service's identifier for a schedule this write created
 
 
 def name_agent_writes(
@@ -95,6 +96,9 @@ def name_agent_writes(
 ) -> tuple[AgentWrite, ...]:
     """``writes``, each caller named: a company agent by ``agent_of``, a subagent as the agent it acts for."""
     acting = name_lanes(config)
+    creates = [write for write in writes if write.operation in _SCHEDULE_OPS]
+    seeded = len(read_seeded_schedules(find_agents_seed(config, SCHEDULES_SEED_KEY))) if creates else 0
+    ids = iter(_name_schedules(creates, seeded))
     named = []
     for write in writes:
         caller = write.caller or ""
@@ -106,6 +110,7 @@ def name_agent_writes(
                 by_company_agent=company_agent is not None,
                 operation=write.operation,
                 arguments=write.arguments,
+                schedule_id=str(next(ids)) if write.operation in _SCHEDULE_OPS else None,
             ),
         )
     return tuple(named)
