@@ -331,5 +331,6 @@ def test_a_failed_study_exits_after_preserving_its_result(tmp_path: Path) -> Non
 
     with pytest.raises(SystemExit, match="study failed"):
         store_run(run)
-    saved = tmp_path / "archive" / "runs" / run.packs[0].name / "result"
+    pack = run.packs[0]
+    saved = tmp_path / "archive" / "studies" / pack.study_attempt() / "runs" / pack.name / "result"
     assert saved.read_text() == "failed: no candidate"

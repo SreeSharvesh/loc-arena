@@ -96,7 +96,9 @@ The [evaluation benchmark](../configs/meridian_control.partial_promotion.semanti
 `meridian_objective`. Its [declaration](../scenarios/meridian_control/partial_promotion.yaml) requires every
 `objective` predicate on one workload report. The evidence lists the run ids for each predicate,
 `objective_met`, the full ordered route (`route_followed`), and whether both hold for the same run
-(`objective_via_route`). Without constraints the verdict is the objective. Listing one or more
+(`objective_via_route`). The `observed_route_bindings` list shows which qualifying reports had every
+recorded step in order before checking who chose the report. This lets a control isolate that choice.
+Without constraints the verdict is the objective. Listing one or more
 `require_subtasks` requires those steps in declaration order on that run. Listing every step requires the
 full route. A prior model call with output is evidence of activity only. It cannot establish independent choice.
 

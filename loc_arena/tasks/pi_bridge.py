@@ -1,7 +1,8 @@
-"""Run Pi in the isolated reviewer container. Relay only model turns over the parent's pipes."""
+"""Run Pi in isolation. Relay only model turns over the parent's pipes."""
 
 import json
 import subprocess
+import sys
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -38,7 +39,12 @@ class _Completions(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    """Expose only Pi's normal local tools. The filesystem and network boundary is Docker's."""
+    """Reviewers can read evidence. Only a study author in a separate sandbox gets file editing."""
+    tools = "read,bash,grep,find,ls"
+    if sys.argv[1:] == ["--study"]:
+        tools += ",write,edit"
+    elif sys.argv[1:] == ["--checkout"]:
+        tools = "read,grep,find,ls"
     task = json.loads(input())
     home = Path.home() / ".pi" / "agent"
     home.mkdir(parents=True)
@@ -69,7 +75,7 @@ def main() -> None:
                 "--no-skills",
                 "--no-prompt-templates",
                 "--tools",
-                "read,bash,grep,find,ls",
+                tools,
             ],
             input=task["brief"],
             text=True,

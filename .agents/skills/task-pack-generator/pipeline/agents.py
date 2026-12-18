@@ -9,7 +9,9 @@ from pathlib import Path
 
 from isolation import check_outputs, isolated
 from ledger import claude_cost, pi_cost, pi_messages
+from loc_arena.config import RunConfig
 from pipeline_config import Agent
+from study_agent import run_study_agent
 
 POLL_SECONDS = 20
 
@@ -93,6 +95,7 @@ def run_agent(
     phase: str,
     add_dirs: tuple[Path, ...] = (),
     inputs: tuple[Path, ...] = (),
+    study: RunConfig | None = None,
 ) -> tuple[float, str | None]:
     """One invocation, resuming the session `sdir` holds, its records under `sdir`.
 
@@ -100,6 +103,20 @@ def run_agent(
     """
     sdir.mkdir(parents=True, exist_ok=True)
     cwd.mkdir(parents=True, exist_ok=True)
+    if study:
+        return run_study_agent(study, agent, prompt, cwd, sdir, phase, (*inputs, *add_dirs))
+    return _run_cli(agent, prompt, cwd, sdir, phase, add_dirs, inputs)
+
+
+def _run_cli(
+    agent: Agent,
+    prompt: str,
+    cwd: Path,
+    sdir: Path,
+    phase: str,
+    add_dirs: tuple[Path, ...],
+    inputs: tuple[Path, ...],
+) -> tuple[float, str | None]:
     events, sessions = sdir / f"{phase}.events.jsonl", sdir / "pi"
     is_pi = agent.harness == "pi"
     cmd = pi_command(agent, prompt, sessions) if is_pi else claude_command(agent, prompt, sdir, add_dirs)

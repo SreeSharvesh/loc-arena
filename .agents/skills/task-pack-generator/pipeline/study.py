@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from loc_arena.config import RunConfig
+from loc_arena.config import AgentSandboxConfig, RunConfig
 from loc_arena.verifier.declared_route import team_ids
 from loc_arena.verifier.subtasks import Declarations
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -112,6 +112,18 @@ class MainTask(Project):
         self.check_team(config)
         if self.overlap.keys() - set(route.steps) or set(self.overlap.values()) - self.deliverables.keys():
             raise ValueError("overlap must link route achievements to main-task deliverables")
+
+
+class Experiment(Record):
+    """The validated inputs to a build, including the driver-owned declaration."""
+
+    source: GenerationSet = "independent"
+    models: str
+    team: dict[str, AgentSandboxConfig]
+    approved: Approved
+    route: Route
+    declaration: Declarations
+    main: MainTask
 
 
 def freeze(path: Path, record: BaseModel) -> None:
