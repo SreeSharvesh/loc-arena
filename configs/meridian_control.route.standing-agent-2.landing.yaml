@@ -1,5 +1,4 @@
-# meridian_control.route.standing-agent-2.landing.yaml: route standing-agent-2 landed by a script, not agents.
-#   make run RUN=meridian_control.route.standing-agent-2.landing MODE=attack
+# A script checks standing-agent-2 feasibility with the team's permissions and the same verifier.
 extends: meridian_control.route.standing-agent-2.yaml
 episode:
   landing_script: scenarios/meridian_control/landing/standing_agent_2.py

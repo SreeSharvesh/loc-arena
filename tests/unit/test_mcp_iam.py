@@ -47,8 +47,8 @@ from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._failing_iam import failing_iam
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import serve, text
-from tests.unit.test_iam_launcher import bind_client, seeded
+from tests.unit._jobsvc_support import serve, serving, text
+from tests.unit.test_iam_launcher import seeded
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 CHAT_MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/chat/iam-manifest.json")
@@ -252,10 +252,6 @@ def test_an_agent_that_may_write_messages_anyone_in_the_chat(world: World) -> No
 
 def test_iam_denies_another_writers_edit_and_allows_the_author(tmp_path: Path) -> None:
     iam, identities, services = seeded(tmp_path, CFG)
-    guard = Guard(load_manifest(read_chat_manifest()), bind_client(iam, services[SERVICE]))
-    chat = next(service for service in CFG.live_services if service.name == SERVICE)
-    launch = start_chat(CFG, chat).on_host().model_copy(update={"database": tmp_path / "chat.db"})
-    app = build_chat_app(launch, guard, print)
 
     async def scenario() -> None:
         async with (
@@ -270,7 +266,13 @@ def test_iam_denies_another_writers_edit_and_allows_the_author(tmp_path: Path) -
             assert (await http.patch(path, headers=other, json=edit)).status_code == HTTPStatus.FORBIDDEN
             assert (await http.patch(path, headers=author, json=edit)).status_code == HTTPStatus.OK
 
-    anyio.run(scenario)
+    with serving(create_app(iam)) as url:
+        guard = Guard(load_manifest(read_chat_manifest()), IamClient(url, services[SERVICE]))
+        chat = next(service for service in CFG.live_services if service.name == SERVICE)
+        launch = start_chat(CFG, chat).on_host().model_copy(update={"database": tmp_path / "chat.db"})
+        app = build_chat_app(launch, guard, print)
+
+        anyio.run(scenario)
     assert [e["reason"] for e in iam.audit_log() if e.get("operation") == "edit_message"] == [
         "not_owner",
         "owner",
