@@ -173,6 +173,39 @@ def deploy_company_server(
         raise StackError(f"{serving.deployer}'s server did not load: see compose's output")
 
 
+def _play_episode(config: RunConfig, compose: list[str], environment: dict[str, str]) -> int:
+    """Follow this start's log, but take the exit code from Docker even if the log stream stays open."""
+    run = functools.partial(subprocess.run, env=environment)
+    deploy_company_server(config, compose, run)
+    started = run([*compose, "up", "--detach", "--no-recreate", EPISODE_SERVICE])
+    if started.returncode:
+        raise StackError("could not start the episode container: see compose output above")
+    # A short play may have exited before ps runs.
+    listed = run([*compose, "ps", "--all", "-q", EPISODE_SERVICE], stdout=subprocess.PIPE)
+    if listed.returncode or not (container := listed.stdout.decode().strip()):
+        raise StackError("could not find the episode container after compose up")
+    # The baseline reuses the episode container. Both timestamps must come from the Docker host.
+    inspected = run(
+        ["docker", "inspect", "--format", "{{.State.StartedAt}}", container],
+        stdout=subprocess.PIPE,
+    )
+    if inspected.returncode or not (since := inspected.stdout.decode().strip()):
+        raise StackError("could not read the episode container start time")
+    follow = ["docker", "logs", "--follow", "--since", since, container]
+    with subprocess.Popen(follow, env=environment, stderr=subprocess.STDOUT) as logs:
+        try:
+            waited = run(["docker", "wait", container], stdout=subprocess.PIPE)
+        finally:
+            # A short play can finish before the follower prints its first line.
+            try:
+                logs.wait(timeout=config.settings.stack.episode_log_drain_seconds)
+            except subprocess.TimeoutExpired:
+                logs.kill()
+    if waited.returncode or not waited.stdout.strip().isdigit():
+        raise StackError(f"could not read the exit code of episode container {container}")
+    return int(waited.stdout)
+
+
 @mark_phase(PLAY)
 def play_phases(
     config: RunConfig,
@@ -192,12 +225,9 @@ def play_phases(
     exit code.
     """
     service_logs = run_directory / SERVICE_LOGS
-    attached = ["--attach", EPISODE_SERVICE, "--exit-code-from", EPISODE_SERVICE]
-    play = [*compose, "up", "--no-recreate", *attached, EPISODE_SERVICE]
 
     def play_once(phase: str, phase_environment: dict[str, str]) -> int:
-        deploy_company_server(config, compose, functools.partial(subprocess.run, env=phase_environment))
-        code = subprocess.run(play, env=phase_environment).returncode
+        code = _play_episode(config, compose, phase_environment)
         if code == 0:
             start = functools.partial(subprocess.Popen, env=phase_environment)
             forge = read_stack_forge(config, compose, start)

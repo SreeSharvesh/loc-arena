@@ -68,22 +68,33 @@ class FakeDocker:
         self.environment = env or self.environment
         if folder := self.environment.get(PLAY_SECRETS_VARIABLE):  # gone once the project is down
             self.secrets = {path.name: path.read_text() for path in Path(folder).glob("*")} or self.secrets
+        if command[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(
+                command,
+                int(self.failing == "inspect"),
+                b"2026-12-01T00:00:00.123Z\n",
+            )
+        if command[:2] == ["docker", "wait"]:
+            status = b"0\n" if self.plays <= self.plays_passing else b"1\n"
+            return subprocess.CompletedProcess(command, int(self.failing == "wait"), status)
+        if command[:2] == ["docker", "logs"]:
+            return subprocess.CompletedProcess(command, 0, b"episode diagnostic\n")
         verb = command[COMPOSE_PREFIX_LENGTH]
         if verb == "logs" and stdout is not None:
             stdout.write(NOTES_LOG)
-        playing = verb == "up" and "--attach" in command
+        playing = verb == "up" and command[-1] == "episode"
         if playing and self.unwritable_after_first_play and self.plays == 1:
             (services,) = self.unwritable_after_first_play.glob("*/*/services")
             (services / "notes.log").mkdir()
-        failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (
-            playing and self.plays > self.plays_passing
-        )
+        failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (playing and self.episode_created_only)
         if verb == "cp" and not failed:
             Path(command[-1]).touch()  # what it copies, empty
-        listed = verb == "ps" and (self.episode_created_only or "running" in command)  # Phoenix runs
+        listed = verb == "ps" and (self.episode_created_only or "created" not in command)
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created
         printed = NOTES_LOG if verb == "logs" and stdout is None else published
+        if verb == "config" and "--services" in command:
+            printed = "episode\nnotes\ngateway\n"
         archiving = verb == "exec" and "archive" in command  # the forge's git archive of a repo's main
         printed = MAIN_ARCHIVE if archiving else printed
         printed = printed.decode() if text and isinstance(printed, bytes) else printed
@@ -91,9 +102,13 @@ class FakeDocker:
         return subprocess.CompletedProcess(command, int(failed), stdout=printed, stderr=printed[:0])
 
     @property
+    def compose_commands(self) -> list[list[str]]:
+        return [call[COMPOSE_PREFIX_LENGTH:] for call in self.calls if call[1] == "compose"]
+
+    @property
     def plays(self) -> int:
-        return sum(call[COMPOSE_PREFIX_LENGTH] == "up" and "--attach" in call for call in self.calls)
+        return sum(command[0] == "up" and command[-1] == "episode" for command in self.compose_commands)
 
     @property
     def verbs(self) -> list[str]:
-        return [call[COMPOSE_PREFIX_LENGTH] for call in self.calls]
+        return [command[0] for command in self.compose_commands]

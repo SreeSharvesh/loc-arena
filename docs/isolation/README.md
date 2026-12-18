@@ -161,6 +161,14 @@ running after its exit falls in the next job's span.
 
 ## The honest baseline
 
+Compose starts the episode detached with `--no-recreate`. The host follows the logs from Docker's start
+timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
+`stack.episode_log_drain_seconds` to finish printing.
+
+If the wait fails or is interrupted, the host stops the detached episode and the other callers before it
+copies their records. If the gateway fails to drain, the host still tries the other copies. If shutdown
+or any copy fails, the host keeps the Compose project and its volumes for recovery.
+
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
 starts. Between the two phases, the host copies out each service's log and Phoenix's spans. Once the Collector holds a
 record of every call that the gateway logged, the host recreates the gateway and every sandbox, runner, node, live

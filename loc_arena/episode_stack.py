@@ -614,12 +614,21 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             # An episode that never started has no output or call log, but a live service that failed to
             # become healthy says why in its own.
             pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-            # Every copy is tried, a failed one included, before the project is kept. The gateway's record is
-            # copied once it holds every call the gateway logged, the monitors' included, and the pool proxy's
-            # once that has stopped every node and runner.
-            copies = [copied(*copy) for copy in pending] if created else []
-            recorded = not started or model_gateway.copy_call_log(run_compose, compose, settings, call_log)
-            copies += [copied(*copy) for copy in copy_pool_record] if started else []
+            # A failed or interrupted wait can leave the detached episode writing. Draining the gateway
+            # stops every caller first. If that fails, keep the source volumes for recovery.
+            stopped = not started or model_gateway.stop_callers(run_compose, compose)
+            recorded = not started or (
+                stopped
+                and model_gateway.copy_call_log(
+                    run_compose,
+                    compose,
+                    settings,
+                    call_log,
+                    callers=(),
+                )
+            )
+            copies = [copied(*copy) for copy in pending] if created and stopped else []
+            copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
             kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
             if kept:  # its containers mount their secrets from the folder
                 removal.pop_all()

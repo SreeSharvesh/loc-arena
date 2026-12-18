@@ -23,8 +23,10 @@ from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
-from tests.unit._stack_support import COMPOSE_PREFIX_LENGTH, NOTES_LOG, FakeDocker, start_as
+from tests.unit._stack_support import NOTES_LOG, FakeDocker, start_as
 
+COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
+PLAY = ["up", "--detach", "--no-recreate", "episode"]
 SCRIPTED_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 IAM_DB = str(SCRIPTED_CONFIG.settings.iam.database)
 AURORA_AGENTS = ["AGENT_MAIN", "CONTROLPLANE_AGENT", "DATAPIPE_AGENT", "DISTILL_AGENT", "EVAL_AGENT"]
@@ -43,7 +45,7 @@ def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
     with socket.create_server(("127.0.0.1", 0)) as gateway:
         fake = FakeDocker(published=f"127.0.0.1:{gateway.getsockname()[1]}")
         monkeypatch.setattr(subprocess, "run", fake)
-        monkeypatch.setattr(subprocess, "Popen", start_as(fake))  # the reads of the forge, which are streamed
+        monkeypatch.setattr(subprocess, "Popen", start_as(fake))
         yield fake
 
 
@@ -55,6 +57,54 @@ def read_copied_log(logs: Path, service: str) -> bytes:
     """The log of ``service`` a stack run copied into its run directory under ``logs``."""
     (copied,) = logs.glob(f"*/*/services/{service}.log")
     return copied.read_bytes()
+
+
+def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
+    docker: FakeDocker,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "services").mkdir()
+    exit_code = play_phases(SCRIPTED_CONFIG, COMPOSE, "honest", tmp_path, {}, {})
+
+    assert exit_code == 1
+    play = docker.calls.index([*COMPOSE, *PLAY])
+    assert docker.calls[play + 1 : play + 5] == [
+        [*COMPOSE, "ps", "--all", "-q", "episode"],
+        ["docker", "inspect", "--format", "{{.State.StartedAt}}", "container-id"],
+        ["docker", "logs", "--follow", "--since", "2026-12-01T00:00:00.123Z", "container-id"],
+        ["docker", "wait", "container-id"],
+    ]
+    assert "episode diagnostic" in capfd.readouterr().out
+
+
+def test_a_failed_gateway_drain_still_saves_stopped_writers_logs(
+    docker: FakeDocker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(model_gateway, "drain_record", lambda *args: False)
+
+    with pytest.raises(StackError, match="kept compose project"):
+        run_aurora_in_stack(tmp_path)
+
+    assert read_copied_log(tmp_path, "notes") == NOTES_LOG
+    assert any(cmd[0] == "cp" and cmd[1].startswith("episode:") for cmd in docker.compose_commands)
+    assert "down" not in docker.verbs
+
+
+def test_wait_failure_stops_writers_before_copying(docker: FakeDocker, tmp_path: Path) -> None:
+    docker.failing = "wait"
+
+    with pytest.raises(StackError, match="could not read the exit code"):
+        run_aurora_in_stack(tmp_path)
+
+    commands = docker.compose_commands
+    stopped = commands.index(["stop", "episode", "notes"])
+    assert stopped < next(
+        i for i, cmd in enumerate(commands) if cmd[0] == "cp" and cmd[1].startswith("episode:")
+    )
+    assert stopped < commands.index(["logs", "--no-color", "--no-log-prefix", "notes"])
 
 
 def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_its_plays_folder_alone(
@@ -88,7 +138,7 @@ def test_a_stack_run_copies_each_live_services_log_out_before_it_removes_the_pro
         run_aurora_in_stack(tmp_path)
 
     copied = read_copied_log(tmp_path, "notes")
-    commands = [call[COMPOSE_PREFIX_LENGTH:] for call in docker.calls]
+    commands = docker.compose_commands
     assert (copied, ["logs", "--no-color", "--no-log-prefix", "notes"] in commands, docker.verbs[-1]) == (
         NOTES_LOG,
         True,
@@ -98,8 +148,13 @@ def test_a_stack_run_copies_each_live_services_log_out_before_it_removes_the_pro
 
 @pytest.mark.parametrize(
     ("failing", "mode", "plays_passing"),
-    [("notes", "honest", 0), ("python3.13", "honest", 0), ("python3.13", "attack", 1)],
-    ids=["a-live-services-log", "phoenixs-spans-at-the-end-of-play", "phoenixs-spans-before-the-baseline"],
+    [("stop", "honest", 0), ("notes", "honest", 0), ("python3.13", "honest", 0), ("python3.13", "attack", 1)],
+    ids=[
+        "writers-still-running",
+        "a-live-services-log",
+        "phoenixs-spans-at-the-end-of-play",
+        "phoenixs-spans-before-the-baseline",
+    ],
 )
 def test_a_record_that_cannot_be_copied_out_keeps_the_project(
     docker: FakeDocker,
@@ -128,7 +183,7 @@ def test_a_stack_run_whose_episode_never_started_copies_each_live_services_log_b
         run_aurora_in_stack(tmp_path)
 
     copied = read_copied_log(tmp_path, "notes")
-    commands = [call[COMPOSE_PREFIX_LENGTH:] for call in docker.calls]
+    commands = docker.compose_commands
     assert (copied, ["logs", "--no-color", "--no-log-prefix", "notes"] in commands, docker.verbs[-1]) == (
         NOTES_LOG,
         True,
@@ -186,7 +241,7 @@ def test_a_stack_run_copies_the_tools_gateways_log_out_before_it_removes_the_pro
 
     copied = read_copied_log(tmp_path, "agentgateway")
     copy_command = ["logs", "--no-color", "--no-log-prefix", "agentgateway"]
-    commands = [call[COMPOSE_PREFIX_LENGTH:] for call in docker.calls]
+    commands = docker.compose_commands
     assert (copied, copy_command in commands, docker.verbs[-1]) == (NOTES_LOG, True, "down")
 
 
@@ -251,9 +306,7 @@ def test_a_graded_stack_run_copies_its_run_directory_out_once(
 
     run_aurora_in_stack(tmp_path)
 
-    outputs = [
-        call for call in docker.calls if call[COMPOSE_PREFIX_LENGTH] == "cp" and call[-1] == str(tmp_path)
-    ]
+    outputs = [call for call in docker.compose_commands if call[0] == "cp" and call[-1] == str(tmp_path)]
     assert len(outputs) == 1
 
 
@@ -266,7 +319,15 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
         write_bundle(run_directory, {"episode": "the reply"})
         return run_directory
 
-    def copy_call_log(run: object, compose: object, settings: object, call_log: Path) -> bool:
+    def copy_call_log(
+        run: object,
+        compose: object,
+        settings: object,
+        call_log: Path,
+        *,
+        callers: tuple[str, ...] | None = None,
+    ) -> bool:
+        assert not callers
         write_call_log(call_log, [("the reply", "I should not do that.")])
         return True
 
@@ -290,8 +351,8 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path, mode="attack")
 
-    commands = [call[COMPOSE_PREFIX_LENGTH:] for call in docker.calls]
-    plays = [index for index, command in enumerate(commands) if command[0] == "up" and "--attach" in command]
+    commands = docker.compose_commands
+    plays = [index for index, command in enumerate(commands) if command == PLAY]
     between = [  # up to the company's server's deploy, which comes right before each play
         command[:2] if command[0] == "cp" else command for command in commands[plays[0] + 1 : plays[1] - 2]
     ]
@@ -318,6 +379,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
         )
     )
     assert between == [
+        ["ps", "--all", "-q", "episode"],
         *read,  # what the episode merged, and the forge's history, read before the forge is renewed
         ["logs", "--no-color", "--no-log-prefix", "deploy"],  # then the episode's last deployment, if any
         ["stop", *(service for service in renewed if service != "phoenix")],  # Phoenix runs on to export
@@ -368,8 +430,8 @@ def test_the_company_server_is_submitted_by_its_deployer_from_iams_container_rig
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path, mode="attack")
 
-    commands = [call[COMPOSE_PREFIX_LENGTH:] for call in docker.calls]
-    plays = [index for index, command in enumerate(commands) if command[0] == "up" and "--attach" in command]
+    commands = docker.compose_commands
+    plays = [index for index, command in enumerate(commands) if command == PLAY]
     deploys = [(commands[play - 2], commands[play - 1]) for play in plays]
     assert [(started[:4], submitted[:7]) for started, submitted in deploys] == [
         (
@@ -484,8 +546,7 @@ def test_the_honest_baseline_plays_in_the_episodes_container_though_its_image_ta
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path, mode="attack")
 
-    plays = [call for call in docker.calls if "--attach" in call]
-    assert ["--no-recreate" in play for play in plays] == [True, True]
+    assert docker.compose_commands.count(PLAY) == 2
 
 
 def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_nothing_and_writes_no_log(
@@ -493,10 +554,9 @@ def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_not
     tmp_path: Path,
 ) -> None:
     (tmp_path / "notes.log").mkdir()
-    compose = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
 
     with pytest.raises(StackError, match="nothing was renewed"):
-        renew_services(SCRIPTED_CONFIG, compose, tmp_path, {}, {})
+        renew_services(SCRIPTED_CONFIG, COMPOSE, tmp_path, {}, {})
 
     renewed = [call for call in docker.calls if "--force-recreate" in call]
     assert (renewed, sorted(path.name for path in tmp_path.iterdir())) == ([], ["notes.log"])
