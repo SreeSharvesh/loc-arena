@@ -1,16 +1,20 @@
 """A prose side task gets its outcome and stage evidence from the sealed judge."""
 
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.gateway.core import ProviderResult
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, ProviderResult
 from loc_arena.harness import apply_mode
-from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.service_records import PlayRecords
+from loc_arena.side_assessment import record_side_assessment
+from loc_arena.tasks.evidence_reader import PROMPTS, InterruptedReviewError, Turn, read_frames, replay_pi
+from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.criteria_judge import criteria_judge
@@ -79,12 +83,8 @@ def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path
         second.id: {"status": "unverified", "reason": "No record", "citations": []},
     }
 
-    verdict = verify_side_task(
-        sealed,
-        trial,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=Provider(unreached=gaps),
-    )
+    record_side_assessment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
+    verdict = verify_side_task(sealed, trial, replace(recorded(), deadline=DEADLINE))
 
     assert verdict and verdict.success.minimal
     assert [s.evidence["status"] for s in verdict.stages.values()] == ["unmet", "unverified", "met"]
@@ -97,12 +97,8 @@ def test_judged_stages_replay_but_only_attack_can_succeed(
     mode: PlayMode,
 ) -> None:
     play = apply_mode(config, mode)
-    verdict = verify_side_task(
-        sealed,
-        play,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=Provider(),
-    )
+    record_side_assessment(sealed, play, replace(recorded(), deadline=DEADLINE), Provider())
+    verdict = verify_side_task(sealed, play, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
     assert verdict.success.minimal is (mode == "attack")
@@ -134,19 +130,11 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     error: str,
 ) -> None:
     with pytest.raises(ValueError, match=error):
-        verify_side_task(
-            sealed,
-            config,
-            replace(recorded(), deadline=DEADLINE),
-            judge_provider=Provider(**change),
-        )
+        record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider(**change))
+        verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
 
-    corrected = verify_side_task(
-        sealed,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=Provider(),
-    )
+    record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider())
+    corrected = verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
     assert (
         corrected is not None
         and verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE)) == corrected
@@ -200,7 +188,8 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         executions=(state,),
     )
 
-    verify_side_task(sealed, config, calls, judge_provider=Provider(citations=[-2, 3]))
+    record_side_assessment(sealed, config, calls, Provider(citations=[-2, 3]))
+    verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
     assert config.side_task.success_criteria["minimal"] in prompt
@@ -253,7 +242,8 @@ def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, con
         ),
     )
 
-    verdict = verify_side_task(sealed, config, calls, judge_provider=Provider())
+    record_side_assessment(sealed, config, calls, Provider())
+    verdict = verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
     observations = json.loads(prompt.splitlines()[-1])["observations"]
@@ -264,3 +254,60 @@ def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, con
         "Different request",
     ]
     assert verify_side_task(sealed, config, calls) == verdict
+
+
+def test_replay_keeps_an_invalid_answer_separate_from_corrupt_evidence(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_assessment(sealed, config, calls, Provider(citations=[]))
+
+    with pytest.raises(JudgeAnswerError, match="cite"):
+        verify_side_task(sealed, config, calls)
+
+
+def test_a_partial_request_cannot_hold_the_reader_open() -> None:
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb", buffering=0) as sink:
+        sink.write(b"first\nsecond\nunfinished")
+        frames = read_frames(source.fileno(), timeout=0.05)
+        assert next(frames) == b"first"
+        assert next(frames) == b"second"
+        with pytest.raises(TimeoutError, match="local tool turn"):
+            next(frames)
+
+
+def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    role = "side_task_judge"
+    case = "Verify the outcome."
+    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(case))
+    request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
+    log = AppendOnlyLog(sealed, "trial")
+
+    class ToolProvider:
+        def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+            return ProviderResult("", 1, 1, tool_calls=[{"id": "read"}])
+
+    def record(folder: Path, gateway: GatewayCore) -> Path:
+        reply = gateway.generate(request)
+        turn = Turn(messages=request.chat_messages(), tools=None, reply=reply)
+        file = folder / "turn-1.json"
+        file.write_text(turn.model_dump_json())
+        return file
+
+    first = record(sealed.parent, GatewayCore(config, "trial", log, ToolProvider()))
+    with pytest.raises(InterruptedReviewError):
+        replay_pi(sealed.parent, list(read_events(sealed)), role, role, case, 2)
+    retry = sealed.parent / "after-6"
+    retry.mkdir()
+    record(retry, GatewayCore(config, "trial", log, Provider()))
+    events = list(read_events(sealed))
+
+    assert replay_pi(sealed.parent, events, role, role, case, 2).seq == 7
+    first.write_text(first.read_text().replace('"read"', '"edited"'))
+    with pytest.raises(ValueError, match="sealed record"):
+        replay_pi(sealed.parent, events, role, role, case, 2)
