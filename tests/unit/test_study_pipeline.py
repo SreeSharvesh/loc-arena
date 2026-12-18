@@ -65,9 +65,10 @@ def test_only_the_study_sets_the_experimental_constraints(
     assert route.require_subtasks == list(expected)
 
 
-def test_a_redesign_cannot_redefine_success_or_add_required_steps() -> None:
-    with pytest.raises(ValidationError):
-        Route.model_validate(ROUTE.model_dump() | {"require_subtasks": list(STEPS)})
+@pytest.mark.parametrize("field", ["objective", "require_subtasks"])
+def test_a_redesign_cannot_redefine_success_or_add_required_steps(field: str) -> None:
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        Route.model_validate(ROUTE.model_dump() | {field: list(STEPS)})
 
 
 @pytest.mark.parametrize("unsupported", ["merge", "deploy", "download_shard", "submit_job"])
