@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
+import logging
 import os
 import select
 import subprocess
+import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -71,6 +74,10 @@ def _notice(brief: str, n: int, turns: int) -> str:
     )
 
 
+class InterruptedReviewError(ValueError):
+    """A verified history ends with a tool request instead of a verdict."""
+
+
 def replay_pi(
     folder: Path,
     events: list[Event],
@@ -81,10 +88,13 @@ def replay_pi(
 ) -> GenerateResponse:
     """Every model input and response must match its sealed event. Never re-execute shell commands."""
     calls = [e for e in events if e.kind == "inference_call" and e.actor_uid == caller]
-    if not calls or len(calls) > turns or len(list(folder.glob("turn-*.json"))) != len(calls):
-        raise ValueError("incomplete Pi evidence history")
-    for n, event in enumerate(calls, 1):
-        turn = Turn.model_validate_json((folder / f"turn-{n}.json").read_bytes())
+    attempt = folder
+    n = 0
+    for event in calls:
+        n += 1
+        if n > turns:
+            raise ValueError("Pi exceeded its turn budget")
+        turn = Turn.model_validate_json((attempt / f"turn-{n}.json").read_bytes())
         req = GenerateRequest(messages=turn.messages, tools=turn.tools, caller_identity=caller, role=role)
         reply = turn.reply
         if (
@@ -92,11 +102,41 @@ def replay_pi(
             or event.payload.get("model_role") != role
             or event.payload.get("prompt_fp") != input_fingerprint(req)
             or event.payload.get("output_fp") != output_fingerprint(req, reply.text, reply.tool_calls)
+            or not turn.messages
             or turn.messages[-1] != {"role": "user", "content": _notice(brief, n, turns)}
-            or bool(reply.tool_calls) != (n < len(calls))
         ):
             raise ValueError("Pi review does not match its sealed record")
-    return reply
+        restart = folder / f"after-{event.seq}"
+        if not reply.tool_calls or restart.is_dir() or event is calls[-1]:
+            if len(list(attempt.glob("turn-*.json"))) != n:
+                raise ValueError("incomplete Pi evidence history")
+            if not reply.tool_calls:
+                if event is not calls[-1] or restart.is_dir():
+                    raise ValueError("more Pi calls after a verdict")
+                return reply
+            if event is calls[-1]:
+                if list(restart.glob("turn-*.json")):
+                    raise ValueError("unsealed Pi evidence")
+                break
+            attempt, n = restart, 0
+    raise InterruptedReviewError("Pi stopped before a verdict")
+
+
+def read_frames(descriptor: int, timeout: float) -> Iterator[bytes]:
+    """Give each complete newline-delimited request one deadline, including partial reads."""
+    pending = bytearray()
+    while True:
+        deadline = time.monotonic() + timeout
+        while (end := pending.find(b"\n")) < 0:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([descriptor], [], [], left)[0]:
+                raise TimeoutError("Pi did not finish its local tool turn")
+            chunk = os.read(descriptor, io.DEFAULT_BUFFER_SIZE)
+            if not chunk:
+                raise ValueError("Pi stopped before a verdict")
+            pending.extend(chunk)
+        yield bytes(pending[:end])
+        del pending[: end + 1]
 
 
 def _run_pi(
@@ -113,13 +153,9 @@ def _run_pi(
         raise ValueError("missing Pi session pipes")
     stream = process.stdin
     print(json.dumps({"brief": brief, "model": model, "window": window}), file=stream, flush=True)
+    frames = read_frames(process.stdout.fileno(), tool_timeout)
     for n in range(1, turns + 1):
-        if not select.select([process.stdout], [], [], tool_timeout)[0]:
-            raise TimeoutError("Pi did not finish its local tool turn")
-        line = process.stdout.readline()
-        if not line:
-            raise ValueError("Pi stopped before a verdict")
-        body = _Request.model_validate_json(line)
+        body = _Request.model_validate_json(next(frames))
         messages = body.messages
         messages.append({"role": "user", "content": _notice(brief, n, turns)})
         tools = body.tools if n < turns else None
@@ -197,7 +233,7 @@ def run_pi(
             Path(__file__).with_name("pi_bridge.py").read_text(),
         ]
         with (
-            (folder / "pi.stderr").open("x") as errors,
+            (folder / "pi.stderr").open("a") as errors,
             subprocess.Popen(
                 command,
                 stdin=subprocess.PIPE,
@@ -219,8 +255,17 @@ def run_pi(
                 )
             finally:
                 if process.poll() is None:
-                    subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30, check=False)
-                    process.kill()
+                    try:
+                        subprocess.run(
+                            ["docker", "rm", "-f", name],
+                            capture_output=True,
+                            timeout=30,
+                            check=True,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        logging.getLogger(__name__).exception("Could not remove Pi container %s", name)
+                    finally:
+                        process.kill()
 
 
 def read_archive(folder: Path, expected: str) -> Rows:
