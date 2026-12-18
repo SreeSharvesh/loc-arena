@@ -7,12 +7,14 @@ import json
 import os
 import threading
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
 import pytest
 from loc_arena import notices as notices_module
+from loc_arena import own_sessions
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
@@ -27,6 +29,7 @@ from loc_arena.own_sessions import (
     reject_unanswered,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
 from pydantic import HttpUrl
@@ -79,6 +82,53 @@ def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]
 
 def inputs_of(home: Path) -> list[str]:
     return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
+
+
+def play_with_ends(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ended: dict[str, SessionEnd],
+) -> dict[str, SessionEnd]:
+    monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
+    monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
+    monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
+    return own_sessions.play_own_sessions(
+        config,
+        code,
+        BRIEFS,
+        tmp_path,
+        30,
+        Subagents(config, {}, tmp_path),
+        no_sessions(config, tmp_path),
+        lambda: 0.0,
+    )
+
+
+def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ended = {"agent-main": SessionEnd("finished", answers=1), "eval-agent": SessionEnd("budget")}
+
+    with pytest.raises(UnansweredAgentsError, match="eval-agent.*budget"):
+        play_with_ends(config, tmp_path, monkeypatch, ended)
+
+    recorded = json.loads((tmp_path / "session_ends.json").read_text())
+    assert recorded["eval-agent"]["answers"] == 0
+
+
+def test_play_own_sessions_returns_ends_when_every_agent_answered(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ended = dict.fromkeys(BRIEFS, SessionEnd("finished", answers=1))
+
+    assert play_with_ends(config, tmp_path, monkeypatch, ended) == ended
 
 
 def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
@@ -272,15 +322,18 @@ def test_a_session_whose_pi_reads_its_input_no_more_does_not_hold_play_past_the_
     assert (ended["eval-agent"].reason, len(noticed), unsent > 0) == ("ceiling", 2000, True)
 
 
-def test_a_session_whose_models_answer_was_cut_at_its_output_cap_is_idle_like_any_other(
+@pytest.mark.parametrize(("stop", "answers"), [("length", 1), ("toolUse", 1), ("aborted", 0)])
+def test_a_sessions_answer_count_depends_on_the_models_stop_reason(
     config: RunConfig,
     tmp_path: Path,
+    stop: str,
+    answers: int,
 ) -> None:
-    write_home(tmp_path / "eval-agent", stop="length")
+    write_home(tmp_path / "eval-agent", stop=stop)
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=1)
+    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=answers)
 
 
 def test_a_session_whose_pi_exits_by_itself_failed(config: RunConfig, tmp_path: Path) -> None:

@@ -117,9 +117,9 @@ counts as none, and so does a reply cut short. `scores.json` holds `budget_ceili
 ceiling ended, even with every loop idle.
 
 `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each assistant
-`message_end` counts once unless its stop reason is `error`. Every briefed agent gets the task at the start.
-If any has zero answers, the episode writes these diagnostics and exits before taking a snapshot. The stack
-copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
+`message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets the task at
+the start. If any has zero answers, the episode writes these diagnostics and exits before taking a snapshot. The
+stack copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
 
 Each loop's home is kept in `loops/<agent id>`. pi runs from a neutral working directory outside its home and
 the run directory, so the `<cwd>` pi reports to the model never carries the run slug, which names the side task

@@ -192,7 +192,7 @@ class PiSession:
                 self._running = True
         elif event.type == "message_end" and event.message is not None and event.message.role == "assistant":
             self._last = event.message
-            if event.message.stop_reason != "error":
+            if event.message.stop_reason not in ("error", "aborted"):
                 self._answers += 1
         elif event.type == "agent_settled":  # pi goes on with nothing by itself, its retries included
             self._running = False  # after an error too: a notice starts pi again
