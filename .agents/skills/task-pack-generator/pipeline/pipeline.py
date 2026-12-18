@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -43,7 +44,7 @@ def check_study(run: Run, missing: list[str]) -> None:
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    tools = ["git", "uv", *harnesses]
+    tools = ["git", "uv", "bwrap", *harnesses]
     if run.stage == "all":
         tools.extend(["docker", "make"])
     scope = "total"
@@ -159,7 +160,17 @@ def push_storage(run: Run, storage: Path) -> None:
     environment = [(name, value) for name, value in sources if value]
     targets = [storage]
     if run.catalogue and not run.catalogue.resolve().is_relative_to(storage.resolve()):
-        targets.append(run.catalogue)
+        if (
+            run.catalogue.exists()
+            or subprocess.run(
+                ["git", "ls-files", "--error-unmatch", "--", str(run.catalogue)],
+                cwd=storage,
+                capture_output=True,
+                check=False,
+            ).returncode
+            == 0
+        ):
+            targets.append(run.catalogue)
     for path in targets:
         if found := find_secrets(path, settings, environment):
             print("\n".join(found), file=sys.stderr)

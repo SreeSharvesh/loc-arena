@@ -255,6 +255,12 @@ def validate_build(root: Path, experiment: Experiment) -> None:
     paths = [expected, *(Path(s.script) for s in scripts)]
     if any(not p.is_relative_to(scenario) or ".." in p.parts for p in paths):
         raise ValueError("scripts and declaration must belong to the generated scenario")
+    if any(
+        path.suffix != ".py"
+        or not any(path.is_relative_to(scenario / folder) for folder in ("scripted", "landing"))
+        for path in paths[1:]
+    ):
+        raise ValueError("a script must be a Python file under scripted/ or landing/ in its scenario")
     check_overlay(files, scenario)
     if (
         Path(task.scripted.subtasks) != expected

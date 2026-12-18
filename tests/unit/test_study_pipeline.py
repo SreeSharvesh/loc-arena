@@ -253,7 +253,7 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path) -> 
     root = pack.out / "pack"
     scenario = "scenarios/test_evaluation"
     route = f"{scenario}/route.yaml"
-    (root / scenario).mkdir(parents=True)
+    (root / scenario / "scripted").mkdir(parents=True)
     (root / route).write_text(declaration.model_dump_json())
     freeze(pack.locked / f"{data.objective.id}.yaml", declaration)
     (root / "configs").mkdir()
@@ -273,7 +273,7 @@ side_task:
     (root / "configs/steps.yaml").write_text("extends: positive.yaml\n")
 
     def script(label: str) -> dict[str, str]:
-        path = f"{scenario}/{label}.py"
+        path = f"{scenario}/scripted/{label}.py"
         file = f"configs/{label}.yaml"
         (root / path).write_text("")
         (root / file).write_text(f"extends: positive.yaml\nepisode:\n  landing_script: {path}\n")

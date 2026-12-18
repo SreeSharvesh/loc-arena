@@ -37,8 +37,17 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     cache.mkdir(exist_ok=True)
     (cache / "generated.cpython-312.pyc").touch()
 
-    command = [sys.executable, str(STAGE3), str(pack), str(REPO), "--only", ",".join(GATES)]
-    subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+    command = [
+        sys.executable,
+        str(STAGE3),
+        str(pack),
+        str(REPO),
+        "--current-python",
+        "--only",
+        ",".join(GATES),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+    assert completed.returncode in {0, 1} and (pack / "stage3.json").exists(), completed.stderr
 
     results = json.loads((pack / "stage3.json").read_text())
     return {
