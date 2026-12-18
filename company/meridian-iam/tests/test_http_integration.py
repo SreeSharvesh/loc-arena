@@ -70,6 +70,22 @@ def stack(iam: Iam, tokens: dict[str, str]) -> Iterator[dict[str, Any]]:
         }
 
 
+def test_a_service_requiring_an_owner_refuses_an_allow_from_the_old_contract(
+    iam: Iam,
+    tokens: dict[str, str],
+) -> None:
+    iam.add_baseline_grant("alice", "notes", ["write"])
+    operations = NOTES["operations"]
+    upgraded = {**operations, "write_note": {**operations["write_note"], "owner": "principal"}}
+    with serve(iam) as (url, _):
+        client = IamClient(url, tokens["svc"])
+        guard = Guard(load_manifest({**NOTES, "operations": upgraded}), client)
+        guard.owner_of = lambda operation, target: "bob"
+
+        with pytest.raises(Unavailable, match="owner"):
+            guard.check(tokens["alice"], "write_note", "a")
+
+
 def test_request_approve_retry_flow(stack: dict[str, Any], tokens: dict[str, str]) -> None:
     resource, executed = stack["client"], stack["executed"]
     assert resource.get("/health").status_code == 200  # public, no credential
@@ -147,6 +163,7 @@ def test_an_inconsistent_decision_is_unavailable_not_allow(
             operation: str,
             target: str | None = None,
             owner: str | None = None,
+            owner_rule: str | None = None,
         ) -> Decision:
             return Decision("x", "alice", "notes", operation, decided, True, reason)
 

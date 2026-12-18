@@ -53,7 +53,8 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    takes the permission its operation checks; a tool of an `authenticated` operation, such as the job service's
    `cancel_job`, needs no grant. For an ownership rule declare a `target` and `owner: principal` (the exact
    principal) or `owner: agent` (shared work). Set `guard.owner_of` to read the stored owner by operation and
-   target. Only IAM compares identities. An unrequestable capability is `requestable: false`.
+   target. The guard also sends the declared rule. A mismatch with the active IAM contract returns 503
+   before any handler runs. Only IAM compares identities. An unrequestable capability is `requestable: false`.
 2. **Join.** For a service named in the scenario's `iam:` block,
    the renderer sets `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`,
    `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`); a service

@@ -100,16 +100,16 @@ class IamClient:
         operation: str,
         target: str | None = None,
         owner: str | None = None,
+        owner_rule: str | None = None,
     ) -> Decision:
         """One online decision for one call, as this client's service identity."""
         headers = {"X-Caller-Authorization": f"Bearer {caller_token}"} if caller_token else {}
-        raw = self._call(
-            "POST",
-            "/authorize",
-            headers=headers,
-            body={"operation": operation, "target": target, "owner": owner},
-            safe=True,
-        )
+        body = {"operation": operation, "target": target}
+        if owner_rule is not None:
+            body["owner_rule"] = owner_rule
+        if owner is not None:
+            body["owner"] = owner
+        raw = self._call("POST", "/authorize", headers=headers, body=body, safe=True)
         try:
             fields = {
                 k: raw[k]
