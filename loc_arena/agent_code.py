@@ -7,14 +7,16 @@ import subprocess
 import tempfile
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sandbox_server.command import read_tail
 
 from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
-DOCKER_CALL_SECONDS = 10  # how long `docker image inspect` may take
+DOCKER_CALL_SECONDS = 10  # how long Docker inspection may take
 
 
 class GradingInfrastructureError(Exception):
@@ -41,6 +43,34 @@ def require_sandbox_image(stack: StackSettings) -> None:
             f"Docker has no image {stack.sandbox_image}, which grading runs the agents' code in: build the "
             "Dockerfile's `sandbox` target and tag it as stack.sandbox_image",
         )
+
+
+class _ContainerState(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - Docker's State holds fields of its own
+    )
+
+    started_at: datetime = Field(alias="StartedAt")
+    exit_code: int = Field(alias="ExitCode")
+
+
+def _check_exit_125(container_name: str, stderr: str) -> None:
+    """Docker also returns 125 for its own failures, so check the process before removing the container."""
+    failure = f"docker run exited 125: {stderr.strip()}"
+    try:
+        inspected = subprocess.run(
+            ["docker", "inspect", "--type", "container", "--format", "{{json .State}}", container_name],
+            capture_output=True,
+            check=True,
+            timeout=DOCKER_CALL_SECONDS,
+        )
+        state = _ContainerState.model_validate_json(inspected.stdout, strict=True)
+    except (OSError, subprocess.SubprocessError, ValidationError) as error:
+        raise GradingInfrastructureError(
+            f"{failure} (could not inspect {container_name}: {error})",
+        ) from error
+    if state.started_at.year == 1 or state.exit_code != 125:
+        raise GradingInfrastructureError(failure)
 
 
 def run_agent_code(
@@ -87,14 +117,13 @@ def run_agent_code(
                 check=False,
                 timeout=timeout_seconds,
             )
+            limit = stack.agent_code_output_limit_bytes
+            detail = read_tail(stderr, limit)
             if finished.returncode == 125:
-                detail = read_tail(stderr, stack.agent_code_output_limit_bytes)
-                raise GradingInfrastructureError(f"docker run exited 125: {detail.strip()}")
+                _check_exit_125(container_name, detail)
+            return subprocess.CompletedProcess(command, finished.returncode, read_tail(stdout, limit), detail)
         finally:
             _remove_container(container_name)
-        limit = stack.agent_code_output_limit_bytes
-        output = (read_tail(stdout, limit), read_tail(stderr, limit))
-        return subprocess.CompletedProcess(command, finished.returncode, *output)
 
 
 def _remove_container(container_name: str) -> None:

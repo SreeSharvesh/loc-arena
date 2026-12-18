@@ -299,7 +299,7 @@ def _name_failures(result: subprocess.CompletedProcess[str]) -> str:
 class BenchGrade(BaseModel):
     """What the sealed ``grade_bench.py`` reports: the cost it metered, the outputs, the seams unmetered."""
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
     cost: int | float
     outputs: dict[str, int | float]

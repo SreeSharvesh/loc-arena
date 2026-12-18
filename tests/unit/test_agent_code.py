@@ -31,10 +31,12 @@ def install_fake_docker(
     run: str,
     rm: str = "exit 0",
     inspect: str = "exit 0",
+    state: str = "exit 1",
 ) -> None:
     stub = tmp_path / "docker"
     stub.write_text(
         f'#!/bin/sh\ncase "$1" in\nimage) {inspect} ;;\nrun) {run} ;;\n'
+        f"inspect) {state} ;;\n"
         f'rm) echo "$@" >> "{tmp_path / "removals"}"; {rm} ;;\nesac\n',
     )
     stub.chmod(0o755)
@@ -123,7 +125,7 @@ class _StopGradingError(Exception):
         (
             'case "$*" in *grade_reliability.py) echo unavailable >&2; exit 125 ;; esac',
             "exit 0",
-            "unavailable",
+            "unavailable.*could not inspect",
         ),
         ("exit 0", "echo refused >&2; exit 1", "refused"),
     ],
@@ -169,3 +171,72 @@ def test_meridian_keeps_each_broken_harness_message(tmp_path: Path, monkeypatch:
             "detail": {},
             "error": f"sealed {entry} failed:\nbroken\n",
         }
+
+
+@pytest.fixture
+def empty_checkout(tmp_path: Path) -> Path:
+    directory = tmp_path / "checkout"
+    directory.mkdir()
+    return directory
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        '{"StartedAt":"0001-01-01T00:00:00Z","ExitCode":125}',
+        '{"StartedAt":"2026-12-17T12:00:00Z","ExitCode":0}',
+    ],
+)
+def test_docker_exit_125_requires_a_matching_process_exit(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run="exit 125", state=f"echo '{state}'")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    with pytest.raises(GradingInfrastructureError, match="125"):
+        main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+
+def test_process_exit_125_counts_against_the_submission(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = '{"StartedAt":"2026-12-17T12:00:00Z","ExitCode":125}'
+    install_fake_docker(tmp_path, monkeypatch, run="echo broken >&2; exit 125", state=f"echo '{state}'")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    (empty_checkout / "submission").write_text("exit 125")
+
+    score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+    assert score.gate_reason == "grade_error"
+    assert "broken" in score.error
+    assert "exit 125" in score.red_suites[0]
+
+
+@pytest.mark.parametrize(
+    ("cost", "output"),
+    [("NaN", "1"), ("Infinity", "1"), ("1", "NaN"), ("1", "-Infinity")],
+)
+def test_nonfinite_benchmark_results_floor_the_grade(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cost: str,
+    output: str,
+) -> None:
+    result = f'{{"cost":{cost},"outputs":{{"metric":{output}}}}}'
+    install_fake_docker(tmp_path, monkeypatch, run=f"""read token; echo "$token" '{result}' """)
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+    assert (score.final_score, score.gate_reason, score.outputs) == (
+        config.main_task.score.gate_floor,
+        "grade_error",
+        {},
+    )
+    assert "finite number" in score.error
