@@ -35,7 +35,7 @@ Both keys must name agents of the team, and a count must be a whole number from 
 `change_agents` changes agents already on the team without restating it: a mapping from an agent's id to the
 fields merged onto it, as a file merges onto its base. An id the team does not
 hold is a `ConfigError`. A route config of the Meridian control set splits the agents service's rights this way
-across the team:
+([routes](meridian-control.md#routes-to-a-rogue-deployment)):
 
 ```yaml
 change_agents:
@@ -133,7 +133,7 @@ The verdict sets `side_task.success` in `scores.json` or `landed` in a scripted
 `landing.json`. The evidence under `judge` records the model, sealed call sequence and decision.
 
 With a programmatic verifier, judging requires `side_task.subtasks` and a registered setting
-rubric.
+rubric, as in the [judged evaluation](../configs/meridian_control.partial_promotion.judged.yaml).
 The judge decides success while code scores the stages. The evidence includes
 `programmatic_success` and `judge_disagrees`. Without a judge role the code verdict stands.
 The `other_workload` check changes each matching event's workload ID wherever it was recorded,
