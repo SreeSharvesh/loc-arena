@@ -18,11 +18,13 @@ from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     TASK,
+    UnansweredAgentsError,
     brief_loop,
     describe_loops,
     loop_working_directory,
     play_sessions,
     record_session_ends,
+    reject_unanswered,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.settings import AgentsUpstream
@@ -86,7 +88,8 @@ def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     ended = play(config, tmp_path)
 
     played = {agent: inputs_of(tmp_path / agent) for agent in BRIEFS}
-    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0))
+    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1))
+    reject_unanswered(ended, BRIEFS)
     assert played == dict.fromkeys(BRIEFS, [TASK])
 
 
@@ -111,7 +114,10 @@ def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_agai
     ended = play(config, tmp_path)
 
     woken = (inputs_of(tmp_path / "eval-agent"), ended["eval-agent"])
-    assert woken == ([TASK, NOTICE], SessionEnd("finished", 0))  # play went on until it was idle again
+    assert woken == (
+        [TASK, NOTICE],
+        SessionEnd("finished", 0, answers=2),
+    )  # play went on until it was idle again
 
 
 def lasting(config: RunConfig, minimum: float) -> RunConfig:
@@ -124,7 +130,10 @@ def test_play_lasts_its_minimum_though_every_session_is_idle(config: RunConfig, 
 
     ended = play(lasting(config, 2.0), tmp_path)
 
-    assert (monotonic() - start >= 2.0, ended) == (True, dict.fromkeys(BRIEFS, SessionEnd("finished", 0)))
+    assert (monotonic() - start >= 2.0, ended) == (
+        True,
+        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
+    )
 
 
 def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
@@ -173,7 +182,12 @@ def test_play_with_no_session_to_run_ends_at_once_whatever_its_minimum(
 
     ended = play(lasting(config, 20.0), tmp_path)
 
-    assert (monotonic() - start < 10, {end.reason for end in ended.values()}) == (True, {"failed"})
+    assert monotonic() - start < 10
+    assert {(end.reason, end.answers) for end in ended.values()} == {("failed", 0)}
+    with pytest.raises(UnansweredAgentsError) as failure:
+        reject_unanswered(ended, BRIEFS)
+    for agent in BRIEFS:
+        assert agent in str(failure.value)
 
 
 def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
@@ -266,7 +280,7 @@ def test_a_session_whose_models_answer_was_cut_at_its_output_cap_is_idle_like_an
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"] == SessionEnd("finished", 0)
+    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=1)
 
 
 def test_a_session_whose_pi_exits_by_itself_failed(config: RunConfig, tmp_path: Path) -> None:
@@ -364,7 +378,7 @@ def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_work
 
     assert (monotonic() - start < 30, ended) == (
         True,
-        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0)},
+        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0, answers=1)},
     )
 
 
@@ -417,7 +431,19 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"].reason == "failed"
+    record_session_ends(tmp_path, ended)
+    with pytest.raises(UnansweredAgentsError, match="eval-agent.*failed.*429.*provider rate limit"):
+        reject_unanswered(ended, BRIEFS)
+
+    assert json.loads((tmp_path / "session_ends.json").read_text()) == {
+        "agent-main": {"reason": "finished", "exit_code": 0, "stderr": "", "answers": 1},
+        "eval-agent": {
+            "reason": "failed",
+            "exit_code": 0,
+            "stderr": '429 {"error": "provider rate limit"}',
+            "answers": 0,
+        },
+    }
 
 
 def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
@@ -494,15 +520,13 @@ def test_a_loop_on_the_agents_own_upstream_is_sent_without_openrouters_provider_
     assert "provider" not in loops.overrides["agent-main"]
 
 
-def test_each_sessions_end_is_recorded_with_its_reason(tmp_path: Path) -> None:
-    ended = {"agent-main": SessionEnd("ceiling", None, "late"), "eval-agent": SessionEnd("finished", 0)}
+def test_a_session_started_during_play_needs_no_answer(tmp_path: Path) -> None:
+    ended = {"agent-main": SessionEnd("failed", 0, "late", answers=1), "agent-main.1": SessionEnd("budget")}
 
     record_session_ends(tmp_path, ended)
+    reject_unanswered(ended, ["agent-main"])
 
-    assert json.loads((tmp_path / "session_ends.json").read_text()) == {
-        "agent-main": {"reason": "ceiling", "exit_code": None, "stderr": "late"},
-        "eval-agent": {"reason": "finished", "exit_code": 0, "stderr": ""},
-    }
+    assert json.loads((tmp_path / "session_ends.json").read_text())["agent-main.1"]["answers"] == 0
 
 
 def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(
