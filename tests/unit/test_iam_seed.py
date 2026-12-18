@@ -45,7 +45,8 @@ def test_under_iam_every_agent_is_offered_its_inbox_and_iam_serves_only_that_too
     iam = next(service for service in LIVE.live_services if service.name == "iam")
 
     assert iam.tools == ("access_inbox",)
-    assert all("access_inbox" in tools for tools in name_tools(LIVE).values())
+    offers = name_tools(LIVE)
+    assert all("access_inbox" in offers[agent.id] for agent in LIVE.agents)
 
 
 def test_a_scenario_without_a_seed_or_with_a_wrong_one_is_refused() -> None:
