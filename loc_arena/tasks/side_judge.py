@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, TypeAd
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
+    has_recorded_reply,
     input_fingerprint,
     output_fingerprint,
 )
@@ -246,11 +247,7 @@ def prepare_assessment(
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
     event = next(
-        (
-            e
-            for e in reversed(events)
-            if e.kind == "inference_call" and e.actor_uid == CALLER and e.result != {"staging_failed": True}
-        ),
+        (e for e in reversed(events) if has_recorded_reply(e, CALLER)),
         None,
     )
     side = config.side_task
