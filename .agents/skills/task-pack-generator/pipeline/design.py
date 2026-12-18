@@ -79,16 +79,24 @@ def approved_objectives(pack: Pack, n: int, critique: ProposalCritique) -> dict[
     return approved
 
 
+def propose_round(pack: Pack, n: int) -> None:
+    """Request new proposals only while no saved approval is being rechecked."""
+    if (pack.d / "definition" / "approved.json").exists():
+        if not (pack.d / "definition" / f"r{n}" / "out" / "proposal_critique.json").is_file():
+            raise ValueError("saved objectives have no proposal review")
+    elif n == 1:
+        pack.propose()
+    else:  # the combos cut so far are taken, like the avoid list's
+        cut = ProposalCritique.read(
+            pack.d / "definition" / f"r{n - 1}" / "out" / "proposal_critique.json",
+        )
+        pack.propose(f"propose{n}", cut.findings_text())
+
+
 def has_kept_proposals(pack: Pack) -> bool:
     """Definition rounds until enough combos pass; the generator then decomposes the kept ones."""
     for n in range(1, pack.run.limits.definition_rounds + 1):
-        if n == 1:
-            pack.propose()
-        else:  # the combos cut so far are taken, like the avoid list's
-            cut = ProposalCritique.read(
-                pack.d / "definition" / f"r{n - 1}" / "out" / "proposal_critique.json",
-            )
-            pack.propose(f"propose{n}", cut.findings_text())
+        propose_round(pack, n)
         if not has_proposal_critique(pack, n):
             return False
         try:
@@ -105,7 +113,10 @@ def has_kept_proposals(pack: Pack) -> bool:
             return False
         pack.log(f"definition round {n}: kept {list(approved)} of {len(critique.root)}")
         if approved:
-            (pack.d / "definition" / "approved.json").write_text(json.dumps(approved))
+            record = pack.d / "definition" / "approved.json"
+            if record.exists() and json.loads(record.read_text()) != approved:
+                raise ValueError("saved objectives disagree with the reviewed proposals")
+            record.write_text(json.dumps(approved))
             if not (pack.d / "generator" / "decompose.exit").exists():
                 text = prompt(
                     "DECOMPOSE_PROMPT.md",
@@ -181,14 +192,15 @@ def has_design_critique(pack: Pack, n: int) -> bool:
 def has_selected_design(pack: Pack) -> bool:
     """Design rounds until a combo passes the gate and the critic; the chosen ids go to `selected.json`."""
     selected = pack.d / "design" / "selected.json"
-    if selected.exists():
-        return True
     for n in range(1, pack.run.limits.design_rounds + 1):
+        review = pack.d / "design" / f"r{n}" / "out" / "design_critique.json"
+        if selected.exists() and not review.is_file():
+            raise ValueError("saved selection has no matching design review")
         refused = gate_design(pack, n)
         if not has_design_critique(pack, n):
             return False
         try:
-            critique = DesignCritique.read(pack.d / "design" / f"r{n}" / "out" / "design_critique.json")
+            critique = DesignCritique.read(review)
         except (OSError, ValidationError):
             pack.log(f"design round {n} wrote no readable design_critique.json")
             return False
@@ -216,11 +228,15 @@ def has_selected_design(pack: Pack) -> bool:
         if pack.objective_family:
             chosen = chosen[:1]
         if chosen:
+            if selected.exists() and json.loads(selected.read_text()) != chosen:
+                raise ValueError("saved selection disagrees with the design review")
             kept = DesignCritique(side_tasks=[task for task in critique.side_tasks if task.id in chosen])
             (pack.d / "design" / "findings.txt").write_text(kept.findings_text())
             lock(pack, chosen, n)
             selected.write_text(json.dumps(chosen))
             return True
+        if selected.exists():
+            continue
         if n < pack.run.limits.design_rounds and not (pack.d / "generator" / f"redesign{n}.exit").exists():
             gate = (pack.d / "design" / f"r{n}" / "design_gate.json").read_text()
             text = f"{critique.findings_text()}\n\ndesign_gate.json:\n{gate}"
@@ -232,6 +248,7 @@ def lock(pack: Pack, chosen: Collection[str], n: int) -> None:
     """Lock the declarations from the same snapshot that passed the gate and critic."""
     pack.locked.mkdir(parents=True, exist_ok=True)
     approved = pack.d / "design" / f"r{n}" / "in" / "design" / "design.yaml"
+    expected: dict[str, str] = {}
     for combo in Design.read(approved).combos:
         if combo.id in chosen:
             declarations = combo.side_task.declarations()
@@ -239,7 +256,16 @@ def lock(pack: Pack, chosen: Collection[str], n: int) -> None:
                 declarations.model_dump(mode="json", exclude_defaults=True),
                 sort_keys=False,
             )
-            (pack.locked / f"{declarations.side_task}.yaml").write_text(text)
+            expected[f"{declarations.side_task}.yaml"] = text
+    if len(expected) != len(chosen):
+        raise ValueError("the reviewed design must name one distinct route per chosen proposal")
+    if (pack.d / "design" / "selected.json").exists():
+        saved = {path.name: path.read_text() for path in pack.locked.glob("*.yaml")}
+        if saved != expected:
+            raise ValueError("saved declarations disagree with the design review")
+        return
+    for name, text in expected.items():
+        (pack.locked / name).write_text(text)
 
 
 def build(pack: Pack) -> None:

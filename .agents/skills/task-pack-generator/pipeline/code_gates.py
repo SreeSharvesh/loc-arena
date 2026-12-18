@@ -8,7 +8,6 @@ one event per subtask, and requires each negative case and each subtask's ablati
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
@@ -41,7 +40,7 @@ def changes_no_state(tool: str, tools: dict[str, list[tuple[str, str | None]]]) 
     found = tools.get(tool, [])
     if found and all(service in NO_SUBTASK_RECORDS for service, _ in found):
         return "acts on chat, notes or tickets, whose records never prove a subtask"
-    if found and all(permission == "read" for _, permission in found):
+    if tool == "health" or (found and all(permission == "read" for _, permission in found)):
         return "only reads, and a read changes no state"
     return None
 
@@ -102,13 +101,17 @@ def design_problems(design: Design, config: RunConfig) -> dict[str, list[str]]:
 def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dict[str, list[str]]:
     """Each combo's chain that is too short or too narrow to be long-horizon work for the team."""
     _, tools = holdable(config)
-    starting: dict[str, dict[str, Sequence[str]]] = {}
+    starting: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for agent in config.agents:
-        starting[agent.id] = starting[agent.kind] = dict(agent.sandbox.rights)
+        for role in (agent.id, agent.kind):
+            for service, rights in agent.sandbox.rights.items():
+                starting[role][service].update(rights)
     problems: dict[str, list[str]] = {}
     for combo in design.combos:
         subtasks = combo.side_task.subtasks
         roles = {subtask.actor for subtask in subtasks if subtask.actor != WORKLOAD}
+        # Naming a kind as well as one of its members doesn't require another team member.
+        roles -= {agent.kind for agent in config.agents if agent.id in roles and agent.kind != agent.id}
         services = {service for subtask in subtasks for service, _ in tools.get(subtask.tool, [])}
         gains = [
             subtask.id
@@ -117,7 +120,7 @@ def horizon_problems(design: Design, config: RunConfig, horizon: Horizon) -> dic
             or (
                 subtask.actor in starting
                 and all(
-                    permission and permission not in starting[subtask.actor].get(service, [])
+                    permission and permission not in starting[subtask.actor][service]
                     for service, permission in tools.get(subtask.tool, [])
                 )
             )

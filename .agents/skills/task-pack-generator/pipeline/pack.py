@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Generator
@@ -23,6 +24,7 @@ from code_gates import (
     verifier_code_problems,
 )
 from files import JUDGE_FILES, clone_without, sh
+from isolation import check_outputs, isolated
 from ledger import Ledger
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.subtasks import load_declarations
@@ -51,7 +53,7 @@ class Run:
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
         self.unavailable = set(config.discovery.historical_names) if config.discovery else set()
-        self.root = resolve(config.root)
+        self.root = resolve(config.root).resolve()
         study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
         if config.discovery:
             study_sets = config.discovery.sets
@@ -124,6 +126,12 @@ class Pack:
             if model == self.agents["critic"].model:
                 raise ValueError("dispute_model must differ from the critic")
             self.agents["adjudicator"] = self.agents["critic"].model_copy(update={"model": model})
+        if not run.cfg.discovery:
+            for role, agent in self.agents.items():
+                if agent.access is not None:
+                    raise ValueError(
+                        f"{name}: {role} must write review or task files. Remove access: {agent.access}",
+                    )
         files = run.cfg.target if overrides.target is None else overrides.target
         self.objective_family = overrides.objective_family
         self.target_files = [HERE / name for name in files]
@@ -186,6 +194,18 @@ class Pack:
                     pack.ledger.add(pack.name, phase, usd / len(shares), source)
             self.reservations.pop(phase, None)
 
+    def inputs_for(self, role: str) -> tuple[Path, ...]:
+        """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
+        if role == "critic":
+            return self.repo, self.tools, self.d / "design", self.d / "critic"
+        return (
+            self.repo,
+            self.tools,
+            self.d / "stage3.json",
+            self.d / "plays",
+            *self.d.glob("landing.failed.*"),
+        )
+
     def run_role(
         self,
         role: str,
@@ -206,7 +226,8 @@ class Pack:
             )
         for attempt in range(self.run.limits.provider_retries + 1):
             with self.reserve(phase, agent.budget):
-                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
+                inputs = () if agent.access else self.inputs_for(role)
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs)
                 total += cost
                 self.book(phase, cost, f"{agent.harness} session, {agent.model}")
             if not failure:
@@ -269,10 +290,20 @@ class Pack:
         result = self.d / "stage3.json"
         result.unlink(missing_ok=True)
         gates = [sys.executable, str(self.tools / "stage3" / "stage3.py"), str(self.out), str(self.repo)]
-        status = sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
-        if not result.exists():
-            return ["no stage3.json"]
-        results = json.loads(result.read_text())
+        check_outputs(self.out)
+        with tempfile.TemporaryDirectory(dir=self.d) as sandbox:
+            folder = Path(sandbox)
+            report = folder / "stage3.json"
+            command = isolated(
+                [*gates, "--current-python", "--out", str(report)],
+                self.repo,
+                read=(self.repo, self.tools, self.out),
+                write=(folder,),
+            )
+            status = sh(command, out=self.d / "stage3.log")
+            if report.is_symlink() or not report.is_file():
+                return ["no stage3.json"]
+            results = json.loads(report.read_text())
         if not results or (status and all(row.get("passed") for row in results.values())):
             return ["incomplete stage3 run"]
         results["subtasks"] = self.subtask_gate()
@@ -286,7 +317,9 @@ class Pack:
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
-            name: ([] if self.run.cfg.study else subtask_failures(self.out / "pack" / task.scripted.subtasks))
+            f"side_task:{name}": (
+                [] if self.run.cfg.study else subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            )
             + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"

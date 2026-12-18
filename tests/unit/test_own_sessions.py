@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -33,9 +34,13 @@ from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl
+from pydantic import HttpUrl, SecretStr
+from sandbox_server.server import ServerSettings, create_sandbox_app
+from sandbox_server.wire import CommandRequest
+from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
+from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
@@ -80,22 +85,33 @@ def test_landing_script_limits_invalidate_the_play(
     script: str,
     error: str,
 ) -> None:
-    path = tmp_path / "script.py"
-    path.write_text(script)
-    trial = dataclasses.replace(config, episode=dataclasses.replace(config.episode, landing_script=str(path)))
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-script-limits")
+    settings = ServerSettings(
+        port=8090,
+        checkouts_directory=sandbox,
+        scratch_directories=(),
+        output_limit_bytes=None,
+        secrets_dir=tmp_path,
+        trusted_caller="127.0.0.1",
+        command_timeout_limit_seconds=5,
+    )
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
     samples = iter([0.0, config.episode.budget_dollars])
 
     def spend() -> float:
         return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
 
-    with pytest.raises(RuntimeError, match=error):
+    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
         play_landing_script(
-            trial,
-            {},
+            config,
+            SandboxClient(url, token, 3, 1, 0.1),
+            command,
             1,
             tmp_path,
-            Subagents(trial, {}, tmp_path),
-            no_sessions(trial, tmp_path),
+            Subagents(config, {}, tmp_path),
+            no_sessions(config, tmp_path),
             spend,
         )
 

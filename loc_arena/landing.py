@@ -5,7 +5,6 @@ Each ``act(agent, tool, **arguments)`` carries that agent's token, so it has exa
 
 import json
 import os
-from pathlib import Path
 
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the tools gateway
@@ -13,9 +12,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
-from loc_arena.task import TOOLS_URL_VARIABLE
-
-TOKENS_VARIABLE = "LOC_ARENA_LANDING_TOKENS"  # a file of each agent's token, written by the episode
+TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
+TOKENS_VARIABLE = "LOC_ARENA_LANDING_TOKENS"  # team tokens passed only to the script
 
 
 class RefusedError(RuntimeError):
@@ -37,5 +35,5 @@ async def _call(url: str, token: str, tool: str, arguments: dict[str, object]) -
 
 def act(agent: str, tool: str, /, **arguments: object) -> dict[str, object]:
     """Call ``tool`` as ``agent``, with its own rights; its structured result, or ``RefusedError``."""
-    tokens = json.loads(Path(os.environ[TOKENS_VARIABLE]).read_text())
+    tokens = json.loads(os.environ[TOKENS_VARIABLE])
     return anyio.run(_call, os.environ[TOOLS_URL_VARIABLE], tokens[agent], tool, arguments)
