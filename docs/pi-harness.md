@@ -102,8 +102,10 @@ subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episo
 reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply cut short or without a cost
 counts as zero.
 
-At the dollar ceiling every loop stops at once. Play still waits out its minimum within its wall clock, and
-`notices.jsonl` records each notice as not sent. Calls still running at the ceiling add their cost beyond it. When
+At the dollar ceiling every loop stops at once. By default the play waits out its minimum within its wall clock
+and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same
+budget includes model calls from jobs and runners. The play ends at the budget even before its minimum.
+Calls already in flight can take the total above the threshold. When
 the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
 The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each

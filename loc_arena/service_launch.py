@@ -27,7 +27,7 @@ from service_runtime.settings import (
     TicketsLaunch,
 )
 
-from loc_arena.config import RunConfig
+from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_seed import load_seed
 from loc_arena.node_pool import list_node_services, node_token_secret
@@ -174,6 +174,9 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             **_common(config, service),
             database=config.settings.agents_service.database,
             seed_registry=not stack.team_only,
+            registration_model=(
+                config.models[AGENT_ROLE].model if config.settings.agents_service.match_team_model else None
+            ),
             runners=[
                 Peer(
                     name=runner,

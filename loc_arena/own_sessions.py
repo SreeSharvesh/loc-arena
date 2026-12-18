@@ -13,8 +13,8 @@ whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its
 call it is idle, and stays so until a notice of a topic the agent subscribed to arrives
 (``loc_arena.notices``): the episode gives it the notice as a prompt, which starts an idle loop and reaches a
 working one before its next model call. Nothing else prompts a loop. Play ends when every loop is idle and
-the services' records hold nothing new, or at the episode's wall-clock ceiling. Once the loops' model calls
-have cost its dollar ceiling (``loc_arena.play_spend``) every loop stops, and play lasts out its minimum.
+the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling every loop
+stops. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
 """
 
 from __future__ import annotations
@@ -309,7 +309,7 @@ def play_sessions(
     when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
     nothing new, once the config's minimum has passed, or after ``seconds``. Once ``spend``, the dollars the
     loops have spent, reaches the config's ceiling, every session stops, one still working on ``budget``, and
-    play lasts out the minimum, within ``seconds``. With no session to run, the minimum does not hold it.
+    play waits out the minimum only if workload calls are outside that budget.
     """
     start = monotonic()
     ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
@@ -354,7 +354,11 @@ def play_sessions(
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(deadline - monotonic())
         sessions.wait(deadline - monotonic())
-    while unfinished == "budget" and (left := min(floor, ceiling) - monotonic()) > 0:
+    while (
+        unfinished == "budget"
+        and not config.episode.include_workload_spend
+        and (left := min(floor, ceiling) - monotonic()) > 0
+    ):
         # What the agents left running gets the minimum, as when all are idle; no session takes a notice.
         for notice in notices.read():
             _record_notice(record, notice, False)

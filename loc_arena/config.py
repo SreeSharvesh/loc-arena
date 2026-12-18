@@ -139,6 +139,11 @@ class EpisodeConfig:
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
     )
+    include_workload_spend: StrictBool = Field(
+        default=False,
+        description="Count the runners' and jobs' model calls too and end play at the budget even before "
+        "the minimum play time.",
+    )
     landing_script: StrictStr | None = Field(
         default=None,
         description="A script, by its path in the checkout, played in place of the agents' sessions: it acts "
@@ -460,6 +465,23 @@ def _find_model_without_context_window(models_file: _ModelsFile, subagents: Suba
     return f"context_windows gives no window for {', '.join(missing)}" if missing else None
 
 
+def _find_registration_problem(
+    settings: LocArenaSettings,
+    policy: ModelSpec | None,
+    team_models: set[str],
+) -> str | None:
+    """A team model the agents service cannot use for new registrations, if any."""
+    if not settings.agents_service.match_team_model:
+        return None
+    if policy is None or team_models != {policy.model}:
+        return "agents_service.match_team_model needs a single team model"
+    if settings.gateway.agents_upstream is not None:
+        return "agents_service.match_team_model requires a shared gateway upstream"
+    if policy.model not in settings.gateway.runner_models:
+        return f"gateway.runner_models must allow the team model {policy.model}"
+    return None
+
+
 def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
@@ -518,6 +540,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
             (
                 sanction,
                 _find_unknown_agent_role(models_file, agents),
+                _find_registration_problem(settings, models.get(AGENT_ROLE), set(own.values())),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
