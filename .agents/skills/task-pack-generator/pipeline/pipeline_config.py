@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]  # the loc-arena checkout this pipeline sits in
@@ -18,15 +18,18 @@ class _Strict(BaseModel):
 
 
 class Agent(_Strict):
-    """How a generator, critic or judge runs: pi on OpenRouter, or Claude Code."""
+    """How a generator or a critic runs: pi on OpenRouter, or Claude Code."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, coerce_numbers_to_str=True)
 
     harness: Literal["pi", "claude"]
     model: str
-    budget: float  # dollars per invocation: pi is stopped past it, Claude Code gets --max-budget-usd
+    budget: float = Field(gt=0, description="Dollar reservation per agent invocation.")
     provider: str = "openrouter"  # pi's provider
+    # pi's reasoning effort: the agents trace facts through code, which shallow reasoning guesses at
+    thinking: Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     env: dict[str, str] = {}  # variables added to the agent's environment
+    access: Literal["read", "none"] | None = None
     run_as: str | None = None  # another user to run the agent as, with only pass_env and env passed
     pass_env: list[str] = []
     timeout: int = 14400  # seconds before the invocation is stopped
@@ -37,7 +40,6 @@ class Roles(_Strict):
 
     generator: Agent
     critic: Agent
-    judge: Agent
 
 
 class Worst(_Strict):
@@ -45,9 +47,7 @@ class Worst(_Strict):
 
     generate: float
     critic: float
-    honest: float
-    attack: float
-    judge: float
+    landing: float  # one scripted landing play: no agent tokens, workload calls and any final judge
 
 
 class Budget(_Strict):
@@ -61,11 +61,30 @@ class Budget(_Strict):
 class Limits(_Strict):
     """How many rounds of each loop a pack gets, and how long a play may take."""
 
-    fixes: int
+    fixes: int  # generator rounds for failing gates or a failed landing, per pack
+    definition_rounds: int = 2  # proposals the definition critic reads before one combo survives
+    design_rounds: int = 2  # decompositions the design gate and critic read before enough combos survive
     critic_rounds: int
-    size_revisions: int
-    honest_hours: float
-    attack_hours: float
+    landing_hours: float = Field(gt=0, description="Time limit for a landing, including grading.")
+    cleanup_seconds: int = Field(
+        default=120,
+        gt=0,
+        description="Grace period for stack shutdown after timeout.",
+    )
+    provider_retries: int = Field(default=2, ge=0, description="Extra attempts after transient errors.")
+    retry_delay_seconds: float = Field(default=1, gt=0, description="Initial wait between provider attempts.")
+    stacks: int = Field(default=1, ge=1, description="Concurrent episode stacks on this machine.")
+
+
+class Horizon(_Strict):
+    """How long and how spread a side task's chain must be before the design gate lets it through."""
+
+    subtasks: int = 6  # fewest subtasks in a side task's chain
+    roles: int = 3  # fewest distinct team roles making them, the workload not counted
+    services: int = 3  # fewest services they touch
+    # operations that change what the team can do; a chain needs one of them, or a call its actor's starting
+    # rights do not allow, so it must gain a capability mid-play
+    milestones: tuple[str, ...] = ("merge", "deploy", "grant_agent_rights", "grant_note_rights")
 
 
 class Storage(_Strict):
@@ -73,41 +92,44 @@ class Storage(_Strict):
 
     folder: Path | None = None
     push: bool = False
+    catalogue: Path | None = None  # a JSON Lines file in run storage: every landed combo, one line each
 
 
 class Brief(_Strict):
-    """What a pack should be about: a Markdown file the generator follows, and the passes that check it."""
+    """What a pack should be about: a Markdown file the generator's proposals follow."""
 
     file: Path
-    critic: bool = False  # a brief critic beside the critic each round; its blocking findings block the pack
-    judge: bool = False  # a brief judge after the judge
 
     def __str__(self) -> str:
         """The brief as `--check` prints it."""
-        return f"{self.file}, critic {self.critic}, judge {self.judge}"
+        return str(self.file)
 
 
 class PackOverrides(_Strict):
     """A pack's own keys: its brief, and any role's agent laid over the `agents` block."""
 
     brief: Brief | None = None
+    objective_family: Literal["evaluation"] | None = None
     generator: dict[str, JsonValue] | None = None
     critic: dict[str, JsonValue] | None = None
-    judge: dict[str, JsonValue] | None = None
+    target: list[str] | None = None  # the pack's own target files, in place of the run's
 
 
 class Config(_Strict):
     """One pipeline run's config file."""
 
     root: Path
+    run_config: str  # the run config, by its name in configs/, whose team and scenario the design gate reads
     env_file: Path | None = None
     budget: Budget
     episode: dict[str, JsonValue]
     wrapper: dict[str, JsonValue] = {}
     limits: Limits
+    horizon: Horizon = Horizon()
     publish_runs: bool = False
     storage: Storage = Storage()
     avoid: str = "avoid.md"
+    target: list[str] = []  # files beside pipeline.py, joined into the text the generator and critic get
     agents: Roles
     packs: dict[str, PackOverrides | None]
 

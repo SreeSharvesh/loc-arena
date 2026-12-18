@@ -19,6 +19,7 @@ from scenarios.loader import Scenario, load_scenario
 
 from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig
+from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
@@ -37,9 +38,6 @@ _LOGGER = logging.getLogger(__name__)
 # compose file in the episode container alone. There the checkout plays in the volume the episode shares with
 # every sandbox, and each agent's code runs in its own sandbox.
 SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
-# The tools gateway's MCP route, set by the rendered compose file in the episode container when the scenario
-# has a service with tools; each agent's client sends its own sandbox token there as its key.
-TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
 
 
 def resolve_scenario(config: RunConfig) -> Scenario:

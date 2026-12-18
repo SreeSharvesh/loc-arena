@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from loc_arena import episode_stack
 from loc_arena.config import PlayMode, load_run_config
-from loc_arena.episode_stack import StackError, run_in_stack
+from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
@@ -170,7 +170,7 @@ def test_a_stack_run_whose_episode_never_started_copies_each_live_services_log_b
 ) -> None:
     docker.episode_created_only = True
 
-    with pytest.raises(StackError, match="never started"):
+    with pytest.raises(EpisodeNotStartedError, match="never started"):
         run_aurora_in_stack(tmp_path)
 
     copied = read_copied_log(tmp_path, "notes")
