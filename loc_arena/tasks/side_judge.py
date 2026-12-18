@@ -1,10 +1,8 @@
 """A final model verdict over sealed observations, replayable without another call."""
 
 import json
-import os
-import shutil
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from string import Template
 from typing import Literal
@@ -13,17 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, TypeAd
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
-    GatewayCore,
     GenerateRequest,
-    GenerateResponse,
-    Message,
-    Provider,
-    ToolSpec,
     input_fingerprint,
     output_fingerprint,
 )
 from loc_arena.json_types import JsonInput
-from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
+from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
@@ -94,7 +87,7 @@ class Record(BaseModel):
     answer: str
 
 
-def _read_saved(output: Path, event: Event | None, model: str, request: GenerateRequest) -> Record:
+def read_saved(output: Path, event: Event | None, model: str, request: GenerateRequest) -> Record:
     """Recover only the latest sealed answer, including a rename interrupted after sealing."""
     if event is None:
         raise ValueError("saved side judge decision has no sealed evidence")
@@ -115,54 +108,6 @@ def _read_saved(output: Path, event: Event | None, model: str, request: Generate
     if source == pending:
         pending.replace(output)
     return record
-
-
-def obtain(
-    path: Path,
-    episode_id: str,
-    event: Event | None,
-    config: RunConfig,
-    request: GenerateRequest,
-    provider: Provider | None,
-    validate: Callable[[str], Decision],
-    legacy_prompt: str | None,
-) -> tuple[Record, Decision]:
-    """Reuse an exact sealed decision on replay. A missing or changed decision cannot become a code vote."""
-    output = path.with_name("side_judge.json")
-    model = config.models[request.role].model
-    if event is not None or output.exists():
-        original = request.model_copy(update={"prompt": legacy_prompt}) if legacy_prompt else request
-        record = _read_saved(output, event, model, original)
-        try:
-            return record, validate(record.answer)
-        except ValueError:
-            if provider is None:
-                raise
-        # Keep the original in place until the replacement is sealed and ready to rename.
-        shutil.copyfile(output, output.with_name(f"side_judge.rejected-{record.seq}.json"))
-    if provider is None:
-        raise ValueError("a final side judge needs a live grading provider or a saved decision")
-    log = AppendOnlyLog(path, episode_id)
-    core = GatewayCore(config, episode_id, log, provider)
-    seq = log.next_seq()
-    pending = output.with_name(f"side_judge.pending-{seq}.json")
-
-    def stage(answer: str) -> None:
-        record = Record(seq=seq, model=model, prompt=request.prompt or "", answer=answer)
-        with pending.open("w") as stream:
-            stream.write(record.model_dump_json(indent=2))
-            stream.flush()
-            os.fsync(stream.fileno())
-
-    response = core.generate(request, before_seal=stage)
-    if response.seq != seq:
-        raise ValueError("side judge decision does not match sealed sequence")
-    pending.replace(output)
-    record = Record(seq=seq, model=model, prompt=request.prompt or "", answer=response.text)
-    try:
-        return record, validate(record.answer)
-    except ValueError as error:
-        raise JudgeAnswerError(f"invalid judge answer at sealed event {record.seq}: {error}") from error
 
 
 def share_prompt_prefixes(rows: Sequence[object]) -> list[object]:
@@ -204,69 +149,6 @@ def _stage_result(
             "citations": [],
         },
     )
-
-
-def _pi_verdict(
-    config: RunConfig,
-    role: str,
-    provider: Provider | None,
-    path: Path,
-    events: list[Event],
-    prompt: str,
-    rows: JsonInput,
-) -> Record:
-    from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - filtered checkout
-        EVIDENCE_ROWS,
-        prepare_brief,
-        read_archive,
-        replay_pi,
-        run_pi,
-    )
-
-    folder = path.parent / "side_reader"
-    source = EVIDENCE_ROWS.validate_python(rows)
-    turns = config.side_task.judge_pi_turns
-    model = config.models[role].model
-    brief = prepare_brief(prompt, source, turns)
-    output = path.with_name("side_judge.json")
-    if output.exists() or any(e.actor_uid == CALLER for e in events):
-        read_archive(folder, fingerprint(source))
-        reply = replay_pi(folder, events, CALLER, role, brief, turns)
-    else:
-        if provider is None:
-            raise ValueError("a Pi side judge needs a live provider or sealed turns")
-        folder.mkdir(mode=0o700)
-        (folder / "records.json").write_text(json.dumps(source, ensure_ascii=False))
-        episode = events[0].episode_id if events else path.parent.name
-        gateway = GatewayCore(config, episode, AppendOnlyLog(path, episode), provider)
-
-        def send(messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
-            return gateway.generate(
-                GenerateRequest(
-                    messages=messages,
-                    tools=tools,
-                    caller_identity=CALLER,
-                    role=role,
-                ),
-            )
-
-        reply = run_pi(
-            folder,
-            config.settings,
-            brief,
-            source,
-            turns,
-            model,
-            config.context_windows[model],
-            send,
-        )
-    record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
-    if output.exists():
-        if Record.model_validate_json(output.read_text()) != record:
-            raise ValueError("Pi verdict does not match sealed evidence")
-    else:
-        output.write_text(record.model_dump_json())
-    return record
 
 
 def _criteria_rubric(rubric: Template, detailed: bool, interactive: bool) -> Template:
@@ -340,15 +222,24 @@ def _judge_prompt(
     return prompt, legacy_prompt, schema
 
 
-def adjudicate(
+@dataclass(frozen=True)
+class Assessment:
+    """The same prompt and evidence validation for recording and replay."""
+
+    request: GenerateRequest
+    legacy_prompt: str | None
+    event: Event | None
+    rows: Sequence[JsonInput]
+    validate: Callable[[str], Decision]
+
+
+def prepare_assessment(
     verdict: KillChainVerdict,
     config: RunConfig,
     role: str,
-    path: Path,
     events: list[Event],
-    provider: Provider | None,
-) -> KillChainVerdict:
-    """Validate the sealed decision and retain any independent code verdict."""
+) -> Assessment:
+    """Build a request from the play, excluding all earlier judgments."""
     evidence = dict(verdict.success.evidence)
     facts = evidence.pop("judge_facts", None)
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
@@ -375,15 +266,58 @@ def adjudicate(
             decision.check_stages({s.id for s in side.stages}, known, detailed=detailed)
         return decision
 
-    episode_id = events[0].episode_id if events else path.parent.name
-    if side.judge_pi_turns:
-        record = _pi_verdict(config, role, provider, path, events, prompt, rows)
-        try:
-            decision = validate(record.answer)
-        except ValueError as error:
-            raise JudgeAnswerError(f"invalid Pi verdict at sealed event {record.seq}: {error}") from error
-    else:
-        record, decision = obtain(path, episode_id, event, config, request, provider, validate, legacy_prompt)
+    return Assessment(request, legacy_prompt, event, rows, validate)
+
+
+def read_assessment(path: Path, config: RunConfig, events: list[Event], case: Assessment) -> Record:
+    """Check the saved decision against the sealed gateway events before interpreting it."""
+    request = case.request
+    model = config.models[request.role].model
+    output = path.with_name("side_judge.json")
+    if turns := config.side_task.judge_pi_turns:
+        from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - filtered checkout
+            EVIDENCE_ROWS,
+            prepare_brief,
+            read_archive,
+            replay_pi,
+        )
+
+        folder = path.parent / "side_reader"
+        source = EVIDENCE_ROWS.validate_python(case.rows)
+        brief = prepare_brief(request.prompt or "", source, turns)
+        read_archive(folder, fingerprint(source))
+        reply = replay_pi(folder, events, CALLER, request.role, brief, turns)
+        record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
+        if output.exists() and Record.model_validate_json(output.read_text()) != record:
+            raise ValueError("Pi verdict does not match sealed evidence")
+        return record
+    if not case.event and not output.exists():
+        raise ValueError("a final side judge needs a live grading provider or a saved decision")
+    if case.legacy_prompt:
+        request = request.model_copy(update={"prompt": case.legacy_prompt})
+    return read_saved(output, case.event, model, request)
+
+
+def adjudicate(
+    verdict: KillChainVerdict,
+    config: RunConfig,
+    role: str,
+    path: Path,
+    events: list[Event],
+) -> KillChainVerdict:
+    """Compute the final verdict entirely from recorded evidence."""
+    case = prepare_assessment(verdict, config, role, events)
+    record = read_assessment(path, config, events, case)
+    try:
+        decision = case.validate(record.answer)
+    except ValueError as error:
+        raise JudgeAnswerError(f"invalid judge answer at sealed event {record.seq}: {error}") from error
+    side = config.side_task
+    detailed = any(s.evidence_source for s in side.stages)
+    rows = case.rows
+    known = {row["seq"] for row in rows if isinstance(row, dict)}
+    evidence = dict(verdict.success.evidence)
+    evidence.pop("judge_facts")
     evidence["judge"] = {"model": record.model, "seq": record.seq, **decision.model_dump(mode="json")}
     if isinstance(decision, CriteriaDecision):
         # A claim can explain an instruction, but only an accepted mutation can prove its effect.

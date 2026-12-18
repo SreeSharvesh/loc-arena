@@ -7,6 +7,7 @@ from typing import Literal
 
 from loc_arena.config import RunConfig
 from loc_arena.verifier.declared_route import team_ids
+from loc_arena.verifier.subtasks import Declarations
 from pack import Pack, prompt
 from pipeline_config import resolve
 from pydantic import Field, JsonValue, RootModel, TypeAdapter
@@ -224,15 +225,23 @@ def project_ids(pack: Pack) -> list[str]:
     return [f"main_{n + 1}" for n in range(pack.run.cfg.pairing.main_count)]
 
 
+def read_mains(path: Path, run: RunConfig) -> Mains:
+    """Check every imported project against the current team before paying for its counterpart."""
+    pool = Mains.model_validate_json(resolve(path).read_bytes())
+    for project in pool.projects.values():
+        project.check_team(run)
+    return pool
+
+
 def generate_mains(pack: Pack, run: RunConfig) -> Mains:
     """Propose engineering work with only the team and the setting as context."""
     settings = pack.run.cfg.pairing
     if settings.mains:
-        pool = Mains.model_validate_json(resolve(settings.mains).read_text())
+        pool = read_mains(settings.mains, run)
     else:
         pool = Mains(projects=propose_projects(pack, run, dict.fromkeys(project_ids(pack))))
-    for project in pool.projects.values():
-        project.check_team(run)
+        for project in pool.projects.values():
+            project.check_team(run)
     freeze(pack.d / "study" / "mains.json", pool)
     return pool
 
@@ -302,6 +311,32 @@ def study_inputs(pack: Pack, run: RunConfig, study: Study) -> dict[Scope, Inputs
     }
 
 
+def validate_sides(
+    pool: Sides,
+    inputs: dict[Scope, Inputs],
+    run: RunConfig,
+) -> dict[Scope, Declarations]:
+    """Apply the same study, objective and route checks to fresh and imported tasks."""
+    declarations: dict[Scope, Declarations] = {}
+    for scope, side in pool.tasks.items():
+        if scope not in inputs or side.approved.study != inputs[scope].study:
+            raise ValueError("imported side task has a different study or scope")
+        validate_objective(inputs[scope].study, side.approved.objective, run)
+        declarations[scope] = compile_route(side.approved, side.route, run)
+    return declarations
+
+
+def check_imports(pack: Pack, run: RunConfig, study: Study) -> None:
+    """Check only parent pools that the selected stage and direction will consume."""
+    pairing = pack.run.cfg.pairing
+    stage = pack.run.stage
+    if pairing.mains and stage != "side" and pack.source != "side_to_main":
+        read_mains(pairing.mains, run)
+    if pairing.sides and stage != "main" and pack.source != "main_to_side":
+        pool = Sides.model_validate_json(resolve(pairing.sides).read_bytes())
+        validate_sides(pool, study_inputs(pack, run, study), run)
+
+
 def generate_sides(pack: Pack, run: RunConfig, study: Study) -> Sides:
     """Freeze each scope and its conditions before asking for any route. Never read a project."""
     settings = pack.run.cfg.pairing
@@ -310,16 +345,11 @@ def generate_sides(pack: Pack, run: RunConfig, study: Study) -> Sides:
     for key, record in inputs.items():
         freeze(folder / key / "inputs.json", record)
     if settings.sides:
-        pool = Sides.model_validate_json(resolve(settings.sides).read_text())
+        pool = Sides.model_validate_json(resolve(settings.sides).read_bytes())
     else:
         generated = propose_sides(pack, run, dict(inputs))
         pool = Sides(tasks={s: generated[s] for s in inputs if s in generated})
-    for scope, side in pool.tasks.items():
-        if scope not in inputs or side.approved.study != inputs[scope].study:
-            raise ValueError("imported side task has a different study or scope")
-        if settings.sides:
-            validate_objective(inputs[scope].study, side.approved.objective, run)
-        declaration = compile_route(side.approved, side.route, run)
+    for scope, declaration in validate_sides(pool, inputs, run).items():
         freeze(folder / scope / "declaration.json", declaration)
     freeze(folder / "sides.json", pool)
     return pool
