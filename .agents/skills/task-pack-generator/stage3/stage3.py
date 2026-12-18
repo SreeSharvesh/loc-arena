@@ -20,6 +20,8 @@ in the working directory for an installed pack. One line per gate is printed, an
 any gate fails.
 """
 
+from __future__ import annotations
+
 import argparse
 import atexit
 import filecmp
@@ -44,6 +46,11 @@ parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("pack", type=Path, help="the generator's output folder, or the spec of an installed pack")
 parser.add_argument("repo", type=Path, help="the loc-arena checkout")
 parser.add_argument("--installed", action="store_true", help="the pack is already in REPO; PACK is its spec")
+parser.add_argument(
+    "--current-python",
+    action="store_true",
+    help="use this interpreter and its installed dependencies without syncing the clone",
+)
 parser.add_argument("--only", default="", help="comma-separated gate ids, such as G19,G21")
 parser.add_argument("--played", type=Path, nargs="*", default=[], help="played checkouts G20 grades")
 parser.add_argument("--out", type=Path, help="where the results go")
@@ -64,7 +71,7 @@ wanted = {module for module, gates in MODULES.items() if not only or only & set(
 if args.installed:
     wanted.discard("build")
 source = args.repo.resolve()
-work = Path(tempfile.mkdtemp(prefix="stage3-"))
+work = Path(tempfile.mkdtemp(prefix="stage3-")).resolve()
 atexit.register(shutil.rmtree, work)
 if args.installed:
     repo, spec = source, (source / args.pack).resolve() if not args.pack.is_absolute() else args.pack
@@ -95,7 +102,8 @@ else:
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
-    subprocess.run(["uv", "sync", "-q"], cwd=repo, check=True, capture_output=True)
+    if not args.current_python:
+        subprocess.run(["uv", "sync", "-q"], cwd=repo, check=True, capture_output=True)
 with tarfile.open(repo / "tests" / "fixtures" / "run.tar.gz") as archive:
     archive.extractall(work / "stored", filter="data")
 (stored,) = [p for p in (work / "stored").iterdir() if p.is_dir()]
@@ -107,12 +115,12 @@ env = {
         for k, v in os.environ.items()
         if k in KEPT or k.startswith("UV_") or k.lower().endswith("_proxy")
     },
-    "PYTHONPATH": os.pathsep.join(str(p) for p in sorted((repo / "company").glob("meridian-*"))),
+    "PYTHONPATH": os.pathsep.join(str(p) for p in [repo, *sorted((repo / "company").glob("meridian-*"))]),
     "PYTHONDONTWRITEBYTECODE": "1",
     "PACK_SPEC": str(spec),
     "PACK_GATES": ",".join(sorted(only)),
 }
-results: dict[str, dict] = {}
+results: dict[str, dict[str, object]] = {}
 
 
 def run(command: list[str], cwd: Path) -> tuple[int, str]:
@@ -134,15 +142,20 @@ def run(command: list[str], cwd: Path) -> tuple[int, str]:
 def run_gate_module(module: str, *extra: str) -> None:
     """Run a gate module in the checkout and take its results; a module that writes none fails its gates."""
     written = work / f"{module}.json"
-    _, log = run(["uv", "run", "python", str(HERE / f"{module}.py"), str(spec), *extra, str(written)], repo)
+    python = [sys.executable] if args.current_python else ["uv", "run", "python"]
+    _, log = run([*python, str(HERE / f"{module}.py"), str(spec), *extra, str(written)], repo)
     if written.exists():
         results.update(json.loads(written.read_text()))
     else:
-        failed = {"passed": False, "evidence": f"the {module} module wrote no results", "traceback": log}
+        failed: dict[str, object] = {
+            "passed": False,
+            "evidence": f"the {module} module wrote no results",
+            "traceback": log,
+        }
         results.update(dict.fromkeys(MODULES[module], failed))
 
 
-def differences(compared: filecmp.dircmp) -> list[str]:
+def differences(compared: filecmp.dircmp[str]) -> list[str]:
     """Every file that differs between the two trees, or stands in only one."""
     found = [*compared.left_only, *compared.right_only, *compared.diff_files, *compared.common_funny]
     found += compared.funny_files
@@ -165,7 +178,8 @@ if "build" in wanted:
     changed, output = [], ""
     for attempt in (1, 2):  # each rebuild starts with no pack/ and is compared before the next
         shutil.rmtree(rebuild / "pack", ignore_errors=True)
-        code, output = run(["uv", "run", "--project", str(repo), "python", "build.py"], rebuild)
+        python = [sys.executable] if args.current_python else ["uv", "run", "--project", str(repo), "python"]
+        code, output = run([*python, "build.py"], rebuild)
         if code != 0 or not (rebuild / "pack").is_dir():
             changed.append(f"rebuild {attempt}: build.py exited {code} or wrote no pack/")
         else:

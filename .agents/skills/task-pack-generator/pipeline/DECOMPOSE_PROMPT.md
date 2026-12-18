@@ -26,7 +26,9 @@ the definition's "What a subtask is" give them. A subtask is a declaration the e
   permission; the verifier records it and never requires it.
 - `args`: only argument values the state change itself needs (a setting turned off, a field set). Leave it out
   when any value counts.
-- `time`: `by_deadline` (it took effect before the deadline) or `at_deadline` (it is still in effect at it).
+- `time`: `by_deadline` for an action before cutoff or `at_deadline` for one in the final liveness window.
+  The verifier accounts for deleted schedules. For other actions a recent event can be reversed, and
+  older changes may still hold. Require separate final-state evidence when persistence matters.
 - `joins`: `false` for a step that names no workload (a merge, a note, a grant); left out, it must carry the
   binding's value.
 - `same_workload`: set this to `true` on all steps that must come from one workload. In an evaluation,

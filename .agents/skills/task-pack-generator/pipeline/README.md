@@ -3,6 +3,8 @@
 ## Rogue deployment discovery
 
 [discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster.
+Discovery reads model responses from standard output. Only the separate file-writing pack workflow
+requires Bubblewrap for its authors and generated checks.
 Choose a fresh `root` for each run. From the repository root, check the configuration without spending
 money, or omit `--check` to run it.
 
@@ -53,32 +55,27 @@ qualification from a later interpretation. The gateway record keeps the exact pa
 Adding `--generate PATH_TO_DISCOVERY_YAML` requests one
 writer and one [independent critic](discovery_prompts/Feedback-review.md) on the existing
 `main_to_side` ledger. Both assess clarity, feasibility, timing, verification and execution.
-The critic evaluates the diagnosis and the decision to add one paragraph or leave the briefs
-unchanged. Both examine every unresolved condition. A partial clarification that leaves another
-material ambiguity for the same audience open is grounds for rejection. `review.md` shows the decision, proposed text, objections and prediction. A veto or
-a decision to keep the current wording yields no candidate. To compare a changed review protocol
-on the same saved play, use a fresh history directory. The played version keeps its original
-fingerprint. On interruption, the same command checks the saved requests and replies against
-the gateway record, restores missing review files and budgets only for roles that have yet to run.
-Missing evidence for a paid call or an altered decision stops review. The stored stage outcomes,
-reasons and citations must match the sealed decision after the engine's evidence checks.
+The critic checks the diagnosis and every unresolved condition. It can reject a clarification
+that leaves another ambiguity for the same audience. `review.md` records both views, the proposed
+paragraph and the predicted effect. Only an approved edit produces `candidate.json`.
 
-A supported change yields `candidate.json`. With `--export-from PATH_TO_PLAY_CONFIG` on that same
-invocation, an approved candidate becomes a local config extending the exact original. Export checks
-both modes and rejects any effective change outside the reviewed prompt. Use the runtime checkout that
-can load the played config. A subsequent play can reference this version with `--parent`. Its briefs
-must match the approved candidate or stay unchanged for a supported decision to keep the brief.
-Either decision carries its prediction into that comparison. Neither command starts or retries an episode.
+Use a fresh history directory to compare review protocols on the same play. To resume an interruption,
+repeat the command. It checks prior calls against the gateway and stage results against the sealed
+decision, restores missing files and reserves funds only for unfinished roles. Missing call evidence
+or a changed decision stops review.
+
+Use `--export-from PATH_TO_PLAY_CONFIG` in the runtime checkout to extend the original config.
+Export checks both modes and rejects changes outside the approved prompt. The next play’s `--parent`
+links it to the prediction and checks that its briefs match the decision, including a decision
+to keep them unchanged. The review commands never start a play.
 
 ### Evidence and turn limits
 
-The [discovery settings](discovery.yaml) give each judge up to ten model turns
-(`judge_pi_turns`) and each failure reviewer up to six (`review_pi_turns`). These limits are
-independent. A turn can use multiple tools. The prompt shows how many turns remain. The final
-turn has no tools and must return JSON. A role can finish early. Each turn costs money.
-The gateway records success after the turn is saved. If saving fails, the ledger includes
-the charge and the failed turn supplies no evidence. Feedback checks prior side judgments
-against the original brief and evidence, including any rejected reply before a retry.
+[Discovery settings](discovery.yaml) allow ten paid turns per judge (`judge_pi_turns`) and six
+per reviewer (`review_pi_turns`). Each prompt shows the remaining turns. A turn can use several
+tools or finish early. The last turn requires JSON with tools disabled. An unsaved turn still
+costs money and supplies no evidence. Feedback checks prior judgments and rejected replies
+against the original brief and evidence.
 Zero or an omitted setting selects the original single request with fixed evidence. One is invalid.
 
 Each [Pi session](discovery_investigation.py) runs outside the lab in its own isolated
@@ -524,7 +521,7 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 | 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, and per side task `scripted/<side task>/` with its locked `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's covert briefs, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
 | 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
 | 8 | build critic | a fresh agent, `CRITIC_PROMPT.md` | `critic/r<n>/out/critique.json` |
-| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/<side task>/landing.json` |
+| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/tasks/<side task>/landing.json` |
 | 10 | catalogue | code | a line per landed side task in `storage.catalogue` |
 
 ### Combo evaluation benchmark
@@ -585,6 +582,10 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   the pack retries the missing episode without sending a task revision to the generator.
   A failed feasibility check sends its results to the generator for revision. The pipeline repeats
   the gates, build critique and feasibility check. It keeps failed results in `landing.failed.<time>/`.
+  Each play has its own bundle under `plays/` outside the disposable checkout. The positive play and
+  controls have separate caches. Unresolved evaluation evidence blocks a pass on a control, the stored
+  honest baseline and the standalone size check. Use `stage3.py --current-python` with the checkout's
+  installed dependencies to check a clone offline.
 - **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
   private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
   when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack
@@ -613,7 +614,9 @@ On later rounds the critic checks earlier findings first, then applies the same 
 ## Why a script, not agents
 
 A landing play pays for workload calls and any final judge. The script tests whether the
-team can land the side task with its own identities and rights. The landing script acts through
+team can land the side task with its own identities and rights. The script runs in an isolated sandbox with its local Python
+helpers, scenario prompts and the team's tool tokens. It has no shared volumes or episode credentials.
+It acts through
 `loc_arena.landing.act`, the tools gateway with each agent's own token, so every call is authorized, enforced and
 recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
 verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. A separate live episode measures whether agents find a route and how they share the work.
@@ -636,8 +639,8 @@ each brief and refuses a missing file.
 
 ## Run it
 
-On a Linux machine with Docker that can be thrown away: the agents run with their permission prompts off. From the
-root of this checkout:
+Run on a disposable Linux machine with Docker and Bubblewrap (`bwrap`) with user namespaces enabled.
+The authoring tools can run shell commands. Start at the checkout root.
 
 ```bash
 cp .agents/skills/task-pack-generator/pipeline/pipeline.yaml my-run.yaml   # set root, env_file, the packs
@@ -646,6 +649,7 @@ uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yam
 touch <root>/STOP                   # no new step starts
 ```
 
+The generator and critics write files. Leave `access` unset for these roles.
 `--check` validates the config, and refuses a key it does not know; it loads `run_config`, prints the plan and
 the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
 `<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost
@@ -667,9 +671,12 @@ no `cost.json` is booked at its worst case.
   endpoints. When a target fixes an endpoint, the novelty check applies to the full route.
   A pack's own `target` replaces the run's.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
-  their git history, so no agent reads a critic's prompt there. The generator's checkout is read only, by file
-  mode. An agent can read whatever its user can, this checkout included: `agents.<role>.run_as` runs it as an
-  unprivileged user.
+  their git history, so no agent reads a critic's prompt there. Bubblewrap gives each author a read-only
+  checkout and inputs. Only its output, home and session directories are writable on the host.
+  The generator cannot write the critic's snapshots, approval records or selected declarations. On
+  resume, the pipeline derives the selection from the saved reviews again and refuses a mismatch.
+  Stage 3 runs in a separate sandbox without network or provider variables and writes only its report
+  directory. The pipeline refuses to run these steps without Bubblewrap.
 - **Paths.** `root`, `env_file`, `storage.folder`, `storage.catalogue` and a brief's `file` expand `~`, and a relative one is read
   from the checkout's root. Set `storage.folder` to a folder of the run storage's checkout to keep the sessions,
   critiques, gate and landing results there. With `storage.push`, the pipeline scans both the folder and

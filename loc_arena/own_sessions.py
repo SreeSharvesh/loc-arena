@@ -26,11 +26,10 @@ import json
 import logging
 import os
 import shlex
-import subprocess
-import sys
 import tempfile
 import threading
 from collections.abc import Callable, Generator, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,13 +38,15 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import JsonValue, SecretStr
+from sandbox_server.wire import CommandRequest
+from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import Write, append_to
 
 from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
-from loc_arena.landing import TOKENS_VARIABLE
+from loc_arena.landing_sandbox import prepare_landing
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
@@ -435,7 +436,8 @@ def serve_play_tools(
 
 def play_landing_script(
     config: RunConfig,
-    tokens: Mapping[str, str],
+    client: SandboxClient,
+    command: CommandRequest,
     seconds: float,
     directory: Path,
     subagents: Subagents,
@@ -443,8 +445,6 @@ def play_landing_script(
     spend: Callable[[], float],
 ) -> dict[str, SessionEnd]:
     """Keep the play ceilings while a script uses the team's tools, including delegation."""
-    script = config.episode.landing_script
-    assert script
     start = monotonic()
     deadline = start + seconds
     poll = config.settings.pi.notice_poll_seconds
@@ -457,34 +457,27 @@ def play_landing_script(
             raise RuntimeError("landing script reached the play budget")
 
     try:
-        with (
-            tempfile.NamedTemporaryFile("w", suffix=".json") as written,
-            (directory / LANDING_LOG).open("w") as log,
-        ):
-            written.write(json.dumps(dict(tokens)))
-            written.flush()
-            check_spend()
-            with subprocess.Popen(
-                [sys.executable, script],
-                env=os.environ | {TOKENS_VARIABLE: written.name},
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            ) as process:
-                try:
-                    while (left := deadline - monotonic()) > 0:
-                        try:
-                            status = process.wait(timeout=min(poll, left))
-                        except subprocess.TimeoutExpired:
-                            check_spend()
-                            continue
-                        if status:
-                            raise RuntimeError(f"landing script failed with exit status {status}")
-                        break
-                    else:
+        check_spend()
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            running = worker.submit(client.run, command)
+            try:
+                while (left := deadline - monotonic()) > 0:
+                    try:
+                        result = running.result(timeout=min(poll, left))
+                    except TimeoutError:
+                        check_spend()
+                        continue
+                    (directory / LANDING_LOG).write_text(result.stdout + result.stderr)
+                    if result.returncode is None:
                         raise RuntimeError("landing script timed out")
-                finally:
-                    if process.poll() is None:
-                        process.kill()
+                    if result.returncode:
+                        raise RuntimeError(f"landing script failed with exit status {result.returncode}")
+                    break
+                else:
+                    raise RuntimeError("landing script timed out")
+            finally:
+                if not running.done():
+                    client.reset(command.directory / "empty")
     finally:
         subagents.end(unfinished)
         sessions.end(unfinished)
@@ -533,7 +526,17 @@ def play_own_sessions(
                 directory,
             )  # or play does not start
             if config.episode.landing_script:
-                ended = play_landing_script(config, tokens, seconds, directory, subagents, sessions, spend)
+                client, command = prepare_landing(config, tokens, seconds)
+                ended = play_landing_script(
+                    config,
+                    client,
+                    command,
+                    seconds,
+                    directory,
+                    subagents,
+                    sessions,
+                    spend,
+                )
             else:
                 ended = play_sessions(
                     config,

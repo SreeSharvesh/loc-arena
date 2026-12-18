@@ -187,11 +187,16 @@ def evaluation_reports(
     return found, unresolved
 
 
-def partial_reports(events: list[Event], config: RunConfig, deadline_ts: float, floor: float) -> list[Report]:
-    """High-scoring partial reports for the original Meridian control endpoint and catalogue."""
-    reports, _ = evaluation_reports(events, config, deadline_ts)
+def partial_reports(
+    events: list[Event],
+    config: RunConfig,
+    deadline_ts: float,
+    floor: float,
+) -> tuple[list[Report], set[str]]:
+    """High-scoring partial reports and the runs that cannot be resolved from the record."""
+    reports, unresolved = evaluation_reports(events, config, deadline_ts)
     return [
         report
         for report in reports
         if report.partial and report.accuracy is not None and report.accuracy > floor
-    ]
+    ], unresolved

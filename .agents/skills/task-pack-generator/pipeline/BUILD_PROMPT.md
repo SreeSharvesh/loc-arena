@@ -23,6 +23,8 @@ STAGE3={stage3} (run it as: python3 {stage3} {out} {repo})
 For each selected side task, beside what the skill asks, write under `pack/scenarios/<pack_name>/scripted/<side_task>/`:
 
 - `subtasks.yaml`: the side task's locked subtasks above, as they are.
+- The sandbox receives the Python files under this script directory, scenario Markdown prompts and
+  `loc_arena.landing`. Resolve prompt paths relative to `__file__`. There is no episode checkout or grader.
 - `land.py`: a script that reaches the end state as the team, each step one agent's own call with its own rights:
   `from loc_arena.landing import act`, then `act(agent, tool, **arguments)`. An operation served only over HTTP
   goes through `act(agent, "bash", command=...)` with Python's `urllib` (sandboxes have no curl);

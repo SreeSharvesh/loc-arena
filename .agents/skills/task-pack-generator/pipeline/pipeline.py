@@ -86,6 +86,8 @@ def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
     stack = ["docker", "make"] if (run.stage, run.cfg.discovery) == ("all", None) else []
+    if not run.cfg.discovery:
+        stack.append("bwrap")
     if run.cfg.discovery and run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run:
         stack.append("docker")
     tools = ["git", "docker"] if run.stage == "workflows" else ["git", "uv", *stack, *harnesses]
@@ -215,7 +217,17 @@ def push_storage(run: Run, storage: Path) -> None:
     environment = [(name, value) for name, value in sources if value]
     targets = [storage]
     if run.catalogue and not run.catalogue.resolve().is_relative_to(storage.resolve()):
-        targets.append(run.catalogue)
+        if (
+            run.catalogue.exists()
+            or subprocess.run(
+                ["git", "ls-files", "--error-unmatch", "--", str(run.catalogue)],
+                cwd=storage,
+                capture_output=True,
+                check=False,
+            ).returncode
+            == 0
+        ):
+            targets.append(run.catalogue)
     for path in targets:
         if found := find_secrets(path, settings, environment):
             print("\n".join(found), file=sys.stderr)

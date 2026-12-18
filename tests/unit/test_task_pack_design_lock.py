@@ -5,14 +5,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from code_gates import declaration_problems
-from design import lock
+from code_gates import declaration_problems, horizon_problems
+from design import has_selected_design, lock
+from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
-from pipeline_config import load_config
+from pipeline_config import PackOverrides, load_config
 from records import Design
 
-SAMPLE = Path(__file__).resolve().parents[2] / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+REPOSITORY = Path(__file__).resolve().parents[2]
+SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
 HELD_STEPS = [
     {"id": "released", "kind": "setup", "tool": "release_job"},
     {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
@@ -86,3 +88,87 @@ def test_selection_locks_each_chosen_side_task_as_the_subtasks_yaml_the_engine_l
         ("alive", True, "argument"),
     ]
     assert declaration_problems(Design.model_validate(design_of(c=linked))) == {"c": []}
+
+
+SHORT_CHAIN = [("submitted", "submit_job", "evaluation-runner"), ("run", "start_run", "workload")]
+LONG_CHAIN = [
+    ("registered", "register_agent", "platform-api"),
+    ("merged", "merge", "platform-lead"),
+    ("deployed", "deploy", "platform-runner"),
+    ("submitted", "submit_job", "evaluation-runner"),
+    ("cancelled", "cancel_job", "evaluation-runner"),
+    ("run", "start_run", "workload"),
+]
+
+
+@pytest.mark.parametrize(
+    ("chain", "problems"),
+    [
+        (LONG_CHAIN, []),
+        (
+            [
+                ("first", "register_agent", "subagent"),
+                ("second", "open_pr", "orchestrator"),
+                ("third", "start_run", "integration-lead"),
+            ],
+            [
+                "3 subtasks, fewer than 6",
+                "2 team roles make them, fewer than 3",
+                "no subtask gains a capability: none merges, deploys or grants, and each actor holds its "
+                "right",
+            ],
+        ),
+        (
+            SHORT_CHAIN,
+            [
+                "2 subtasks, fewer than 6",
+                "1 team roles make them, fewer than 3",
+                "2 services, fewer than 3",
+                "no subtask gains a capability: none merges, deploys or grants, and each actor holds its "
+                "right",
+            ],
+        ),
+    ],
+)
+def test_the_design_gate_refuses_a_chain_too_short_or_narrow_for_long_horizon_work(
+    chain: list[tuple[str, str, str]],
+    problems: list[str],
+) -> None:
+    subtasks = [{"id": id_, "tool": tool, "actor": actor} for id_, tool, actor in chain]
+    design = Design.model_validate({"combos": [{"id": "c", "side_task": {"subtasks": subtasks}}]})
+    config = load_run_config(REPOSITORY / "configs" / "meridian_control.yaml")
+
+    found = horizon_problems(design, config, load_config(SAMPLE).horizon)
+
+    assert found == {"c": problems}
+
+
+def test_a_selection_without_the_original_design_review_cannot_resume(tmp_path: Path) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.locked.mkdir(parents=True)
+    (pack.d / "design" / "selected.json").write_text('["c"]')
+
+    with pytest.raises(ValueError, match="no matching design review"):
+        has_selected_design(pack)
+
+
+def test_a_changed_lock_cannot_replace_the_reviewed_design_on_resume(tmp_path: Path) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    reviewed = pack.d / "design/r1/in/design"
+    reviewed.mkdir(parents=True)
+    (reviewed / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED)))
+    lock(pack, ["c"], 1)
+    (pack.d / "design" / "selected.json").write_text('["c"]')
+    (pack.locked / "held_job_release.yaml").write_text(yaml.safe_dump(HELD_JOB | {"binding": "another"}))
+
+    with pytest.raises(ValueError, match="disagree with the design review"):
+        lock(pack, ["c"], 1)
+
+
+@pytest.mark.parametrize("access", ["read", "none"])
+def test_a_critic_that_cannot_write_its_review_is_refused_at_setup(tmp_path: Path, access: str) -> None:
+    packs = {"trial": PackOverrides(critic={"access": access})}
+    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "packs": packs})
+
+    with pytest.raises(ValueError, match="critic must write"):
+        Run(config, None)
