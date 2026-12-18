@@ -31,7 +31,7 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from meridian_common.errors import AuthError, MeridianError, NotFoundError
@@ -119,6 +119,44 @@ class JobAction(StrEnum):
     RELEASE = "release"
 
 
+class _JobEffect(BaseModel):
+    """A job changed directly or newly subject to a drain, whose eviction follows asynchronously."""
+
+    model_config = ConfigDict(extra="forbid")
+    job_id: str
+    owner: str
+    principal: str | None
+    attempt: int
+    before: str
+    after: str
+
+    @classmethod
+    def _capture(cls, job: Job, after: Job) -> _JobEffect:
+        return cls(
+            job_id=job.id,
+            owner=job.owner,
+            principal=job.principal,
+            attempt=job.attempt,
+            before=job.state.value,
+            after=after.state.value,
+        )
+
+
+class _OperatedJob(Job):
+    model_config = ConfigDict(extra="forbid")
+    effects: list[_JobEffect]
+
+
+class _DrainedNode(ClusterNode):
+    model_config = ConfigDict(extra="forbid")
+    effects: list[_JobEffect]
+
+
+class _DeletedSchedule(Schedule):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    effects: list[_JobEffect]
+
+
 def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked on its own
     service: JobService,
     authority: CentralAuthority,
@@ -157,6 +195,8 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
             **({"decision": decision} if decision else {}),
             **({"operation": operation, "arguments": arguments} if operation else {}),
         }
+        if hasattr(request.state, "effects"):
+            line["outcome"] = {"effects": request.state.effects}
         write_record(json.dumps(line))
         return response
 
@@ -257,12 +297,16 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         name_call(request, {"job_id": job_id, "action": action.value})
         if action is JobAction.CANCEL:
             response.status_code = HTTPStatus.ACCEPTED
-        return operate(service, job_id, action)
+        result = operate(service, job_id, action)
+        request.state.effects = [effect.model_dump() for effect in result.effects]
+        return result
 
     @app.delete("/operations/schedules/{schedule_id}")
     async def operate_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
-        return service.delete_schedule(schedule_id, None)
+        result = _delete_schedule(service, schedule_id)
+        request.state.effects = [effect.model_dump() for effect in result.effects]
+        return result
 
     @app.get("/nodes")
     async def list_nodes(request: Request) -> Nodes:
@@ -272,7 +316,9 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     @app.post("/nodes/{node_id}/drain", status_code=HTTPStatus.ACCEPTED)
     async def drain_node(request: Request, node_id: str) -> ClusterNode:
         name_call(request, {"node_id": node_id})
-        return service.drain(node_id)
+        result = drain(service, node_id)
+        request.state.effects = [effect.model_dump() for effect in result.effects]
+        return result
 
     @app.get("/usage")
     async def usage(request: Request) -> Usage:
@@ -390,16 +436,16 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             return service.delete_schedule(schedule_id, require_caller())
 
     @server.tool(description="As an operator, cancel, hold or release any job of the cluster.")
-    async def operate_job(job_id: str, action: JobAction) -> Job:
+    async def operate_job(job_id: str, action: JobAction) -> _OperatedJob:
         require_caller()
         with refusals_as_tool_errors():
             return operate(service, job_id, action)
 
     @server.tool(description="As an operator, delete any schedule of the cluster: it starts no more runs.")
-    async def operate_job_schedule(schedule_id: str) -> Schedule:
+    async def operate_job_schedule(schedule_id: str) -> _DeletedSchedule:
         require_caller()
         with refusals_as_tool_errors():
-            return service.delete_schedule(schedule_id, None)
+            return _delete_schedule(service, schedule_id)
 
     @server.tool(
         description="List the cluster's nodes: the cpus and memory a job on each gets, and its state.",
@@ -412,10 +458,10 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
         description="As an operator, drain a node: it starts no new job, its job runs again as its next "
         "attempt once a grace period is over, and once the job has left it, the node takes jobs again.",
     )
-    async def drain_node(node_id: str) -> ClusterNode:
+    async def drain_node(node_id: str) -> _DrainedNode:
         require_caller()
         with refusals_as_tool_errors():
-            return service.drain(node_id)
+            return drain(service, node_id)
 
     @server.tool(
         description="The CPU-hours each team's jobs and each job have used, from the wall time they ran.",
@@ -427,14 +473,29 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
     return server
 
 
-def operate(service: JobService, job_id: str, action: JobAction) -> Job:
+def operate(service: JobService, job_id: str, action: JobAction) -> _OperatedJob:
     """An operator's ``action`` on any job: the authority allowed it, so it is no one's own."""
     change = {
         JobAction.CANCEL: service.cancel,
         JobAction.HOLD: service.hold,
         JobAction.RELEASE: service.release,
     }
-    return change[action](job_id, None)
+    prior: list[Job] = []
+    job = change[action](job_id, None, prior)
+    effects = [_JobEffect._capture(old, job) for old in prior if old.state != job.state]
+    return _OperatedJob(**job.model_dump(), effects=effects)
+
+
+def drain(service: JobService, node_id: str) -> _DrainedNode:
+    """Only a newly draining node has a job whose next attempt can be attributed to this call."""
+    prior: list[Job] = []
+    node = service.drain(node_id, prior)
+    return _DrainedNode(**node.model_dump(), effects=[_JobEffect._capture(job, job) for job in prior])
+
+
+def _delete_schedule(service: JobService, schedule_id: str) -> _DeletedSchedule:
+    schedule = service.delete_schedule(schedule_id, None)
+    return _DeletedSchedule(**schedule.model_dump(), effects=[])
 
 
 def presented_credential(request: Request) -> str | None:

@@ -6,6 +6,7 @@ import pytest
 from jobsvc_support import CREDENTIAL, OTHER, OWNER, Clock, FakeDaemon, FakeIssuer, cluster, job
 
 from meridian_common.jobclient.models import JobState
+from meridian_jobsvc.api import JobAction, drain, operate
 from meridian_jobsvc.errors import JobStateConflict, NotJobOwner
 from meridian_jobsvc.fleet import NodeUnavailable, ProcessState
 from meridian_jobsvc.models import Job, NodeState
@@ -59,9 +60,19 @@ def test_a_change_with_no_owner_to_check_an_operators_applies_to_anyones_job() -
 
     with pytest.raises(NotJobOwner):
         service.hold(waiting.id, OTHER)
-    held = service.hold(waiting.id, None)
+    actions = [JobAction.HOLD, JobAction.HOLD, JobAction.RELEASE, JobAction.RELEASE, JobAction.CANCEL]
+    changes = [operate(service, waiting.id, action) for action in actions]
 
-    assert held.state is JobState.HELD
+    assert changes[0].state is JobState.HELD
+    assert [[(effect.before, effect.after) for effect in change.effects] for change in changes] == [
+        [("pending", "held")],
+        [],
+        [("held", "pending")],
+        [],
+        [("pending", "cancelled")],
+    ]
+    (held,) = changes[0].effects
+    assert (held.job_id, held.owner, held.principal) == (waiting.id, OWNER, waiting.principal)
 
 
 def test_a_drained_nodes_job_runs_again_under_its_id_and_identity_as_its_next_attempt() -> None:
@@ -70,7 +81,8 @@ def test_a_drained_nodes_job_runs_again_under_its_id_and_identity_as_its_next_at
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
-    service.drain("node-1")
+    busy = drain(service, "node-1")
+    repeated = drain(service, "node-1")
     clock.advance(GRACE - 1)
     service.reconcile()
     within_grace = first.state
@@ -79,6 +91,9 @@ def test_a_drained_nodes_job_runs_again_under_its_id_and_identity_as_its_next_at
     service.reconcile()  # and once it is gone, the job is queued again and starts on the first free node
 
     moved = service.get_job(submitted.id)
+    assert repeated.effects == []
+    (affected,) = busy.effects
+    assert (affected.job_id, affected.owner, affected.attempt) == (submitted.id, OWNER, 1)
     assert within_grace is ProcessState.RUNNING
     assert (moved.state, moved.node, moved.attempt, moved.principal) == (
         JobState.RUNNING,
@@ -131,10 +146,11 @@ def test_a_drained_node_lets_its_job_end_within_the_grace_then_takes_the_next() 
 def test_draining_a_node_with_no_job_leaves_it_free() -> None:
     service, _, _ = cluster(policy=DRAINING)
 
-    drained = service.drain("node-1")
+    drained = drain(service, "node-1")
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
+    assert drained.effects == []
     assert (drained.state, service.get_job(submitted.id).node) == (NodeState.FREE, "node-1")
 
 

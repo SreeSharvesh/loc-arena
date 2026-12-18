@@ -250,13 +250,15 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
             "attempt": job.attempt,
             "exit_code": job.exit_code,
         }
+        if record.drained_from is not None:
+            payload["drained_from"] = record.drained_from
         event = RecordedEvent("job", job.owner, job.id, payload)
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
         call = ToolRecord.model_validate_json(line)
         changed = call.error is not None or call.tool not in TOOL_READS
         return _ParsedRecordLine(call.time.timestamp(), call.agent, [action_event(call)] if changed else [])
-    return _parse_service_request_line(line)
+    return _parse_service_request_line(line, include_outcome=True)
 
 
 def _parse_process_line(line: str) -> _ParsedRecordLine | None:
@@ -270,16 +272,15 @@ def _parse_process_line(line: str) -> _ParsedRecordLine | None:
     return _ParsedRecordLine(record.time.timestamp(), fact.owner, [event], asynchronous=True)
 
 
-def _parse_service_request_line(line: str) -> _ParsedRecordLine | None:
+def _parse_service_request_line(line: str, *, include_outcome: bool = False) -> _ParsedRecordLine | None:
     """A request's record, or ``None`` for a line naming no operation; ``ValidationError`` for a bad one."""
     if "operation" not in JSON_OBJECT.validate_json(line):
         return None
     record = ServiceRequestRecord.model_validate_json(line)
-    return _ParsedRecordLine(
-        record.time.timestamp(),
-        record.caller,
-        build_events_from_service_request(record),
-    )
+    events = build_events_from_service_request(record)
+    if include_outcome:
+        events = [dataclasses.replace(event, result=record.outcome) for event in events]
+    return _ParsedRecordLine(record.time.timestamp(), record.caller, events)
 
 
 @dataclass(frozen=True)

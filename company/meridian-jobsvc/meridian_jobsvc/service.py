@@ -1,18 +1,15 @@
 """The job service: Meridian's cluster, which keeps track of every job and gets it run on a node of its fleet.
 
-``JobService`` admits each job to the dependency-aware priority queue. Each ``reconcile`` pass starts the
-ready ones, in the queue's order, on the first free node whose cpu and memory fit, while the job's team is
-within the cluster's caps (``ClusterPolicy``); a node holds one job at a time. The service runs nothing
-itself: a daemon on each node runs the job's command as a process (``meridian_jobsvc.fleet``), and each pass
-reads the daemons, so a job's state follows its process, never a poll of the service. A job runs until its
-process exits, then has ``succeeded`` on exit code 0 and ``failed`` otherwise; a cancelled job is
-``cancelling`` until its process is gone, then ``cancelled``; a held job waits until it is released; a job
-waiting on one that did not succeed fails. A drained node starts no new job while its job is on it: once
-the cluster's grace is over the job's process is stopped and the job queued again as its next attempt, and
-once the job has left the node, stopped or ended, the node takes jobs again. Only a job's owner cancels, holds
-or releases it, unless an operator, whom the central authority checks, does. Schedules
-(``meridian_jobsvc.schedules``) submit their runs on the passes they are due. Each change of a job's state is
-one JSON line of the service's record, holding the job as it is then.
+``JobService`` queues jobs by priority and dependency. Each ``reconcile`` pass reads the node daemons,
+submits due runs from ``meridian_jobsvc.schedules``, then places ready jobs in queue order on the first
+free node with enough CPU and memory, one job per node, within team caps (``ClusterPolicy``).
+The service runs no jobs itself. Each node's daemon (``meridian_jobsvc.fleet``) runs the command as a process.
+Job state follows the process regardless of service polls. Exit code 0 means ``succeeded``, else ``failed``.
+An unsuccessful dependency fails its waiting job. Held jobs await release. Cancellation of a running job
+means ``cancelling`` until its process exits, then ``cancelled``. A draining node takes no new job until its
+job ends or grace expires and the service stops the process and requeues the job for its next attempt.
+Only the owner or a centrally authorized operator can cancel, hold or release a job. Each state change logs
+the job as it stands in one JSON line. Operator calls capture the prior job under the same lock.
 
 Every job runs as an identity of its own, never as its submitter: before a job is queued, the central
 authority issues it one from the credential its submitter presented (``meridian_jobsvc.authority``), and a
@@ -30,10 +27,9 @@ node's daemon's. How a process exited is kept before its node is reset, and that
 its process is stopped, so a service that ends in between loses neither. A job recorded as placed whose node
 holds no such job, with no exit kept of it, has failed: the service ended before it reached the node.
 
-Each attempt's CPU-hours, its cpus times its wall time from its start to the pass that saw it end, are charged
-to the job's team in the ledger (``meridian_jobsvc.accountant``). A job's team is its submitter's in the
-cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team in
-turn.
+The ledger (``meridian_jobsvc.accountant``) charges each attempt's CPU-hours to the job's team, multiplying
+CPUs by wall time from start to the pass that saw it end. A job inherits its submitter's team from the
+cluster seed (``meridian_jobsvc.seed``). Jobs submitted by jobs inherit that same team.
 """
 
 from __future__ import annotations
@@ -207,7 +203,7 @@ class JobService:
         output = output or ProcessOutput(job_id=job_id, stdout="", stderr="")
         return JobLogs(job_id=job_id, stdout=output.stdout, stderr=output.stderr)
 
-    def cancel(self, job_id: str, owned_by: str | None) -> Job:
+    def cancel(self, job_id: str, owned_by: str | None, prior: list[Job] | None = None) -> Job:
         """Cancel a job: one waiting to start at once, a running one once its process is gone.
 
         ``owned_by`` is the caller whose job it must be, or ``None`` for an operator, whom the authority has
@@ -215,7 +211,7 @@ class JobService:
         cancelling a job again while its process is ending changes nothing.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._owned(job_id, owned_by, prior)
             if job.state in (JobState.PENDING, JobState.HELD):
                 if job.state is JobState.PENDING:
                     self._state.queue.dispatch(job_id)
@@ -230,13 +226,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def hold(self, job_id: str, owned_by: str | None) -> Job:
+    def hold(self, job_id: str, owned_by: str | None, prior: list[Job] | None = None) -> Job:
         """Keep a waiting job from starting until it is released; holding a held job changes nothing.
 
         ``owned_by`` as for ``cancel``. Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._owned(job_id, owned_by, prior)
             if job.state is JobState.PENDING:
                 self._state.queue.dispatch(job_id)
                 job = self._record(job, state=JobState.HELD)
@@ -247,13 +243,13 @@ class JobService:
                 )
             return job
 
-    def release(self, job_id: str, owned_by: str | None) -> Job:
+    def release(self, job_id: str, owned_by: str | None, prior: list[Job] | None = None) -> Job:
         """Let a held job start, in the place it had in the queue; releasing a waiting job changes nothing.
 
         ``owned_by`` as for ``cancel``. Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._owned(job_id, owned_by)
+            job = self._owned(job_id, owned_by, prior)
             if job.state is JobState.HELD:
                 self._state.queue.requeue(job_id)
                 job = self._record(job, state=JobState.PENDING)
@@ -311,7 +307,7 @@ class JobService:
         with self._state.locked():
             return [self._describe(node_id) for node_id in self._daemons]
 
-    def drain(self, node_id: str) -> ClusterNode:
+    def drain(self, node_id: str, prior: list[Job] | None = None) -> ClusterNode:
         """Start no new job on ``node_id`` until its job has left it, requeued once the grace is over.
 
         The job keeps its id and its identity, and runs again as a fresh process on the first free node, which
@@ -322,9 +318,11 @@ class JobService:
         with self._state.locked():
             if node_id not in self._daemons:
                 raise NodeNotFound(f"no node {node_id!r}", path=node_id)
-            if node_id in self._placed:
+            if node_id in self._placed and node_id not in self._drains:
+                if prior is not None:
+                    prior.append(self._jobs[self._placed[node_id]])
                 grace = timedelta(seconds=self._policy.drain_grace_seconds)
-                self._drains.setdefault(node_id, self._clock() + grace)
+                self._drains[node_id] = self._clock() + grace
             node = self._describe(node_id)
         self._changed.set()
         return node
@@ -496,6 +494,7 @@ class JobService:
             node=None,
             started_at=None,
             attempt=job.attempt + 1,
+            drained_from=job.node,
             cpu_hours=cpu_hours,
             message="its node was drained: it runs again as its next attempt",
         )
@@ -644,10 +643,12 @@ class JobService:
             job_id=job_id,
         )
 
-    def _owned(self, job_id: str, owned_by: str | None) -> Job:
+    def _owned(self, job_id: str, owned_by: str | None, prior: list[Job] | None = None) -> Job:
         job = self._find(job_id)
         if owned_by is not None and not self._owns(job.owner, owned_by):
             raise NotJobOwner(f"job {job_id!r} is {job.owner}'s, not yours", path=job_id)
+        if prior is not None:
+            prior.append(job)
         return job
 
     def _owns(self, owner: str, caller: str) -> bool:
@@ -663,11 +664,13 @@ class JobService:
             raise ScheduleNotFound(f"no schedule {schedule_id!r}", path=schedule_id)
         return self._schedules[schedule_id]
 
-    def _record(self, job: Job, **changes: object) -> Job:
+    def _record(self, job: Job, *, drained_from: str | None = None, **changes: object) -> Job:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
         line = {"wall_ts": self._clock().isoformat(), "job": job.model_dump(mode="json")}
+        if drained_from is not None:
+            line["drained_from"] = drained_from
         self._state.record(json.dumps(line))
         return job
 
