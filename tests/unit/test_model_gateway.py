@@ -437,9 +437,20 @@ def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Pa
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("record", "logged"),
+    [
+        pytest.param(RECORD + "not json\n", "", id="collector"),
+        pytest.param(RECORD, gateway_records("") + '{"scope":\n', id="gateway"),
+    ],
+)
+def test_a_record_with_a_line_that_does_not_parse_is_not_copied(
+    tmp_path: Path,
+    record: str,
+    logged: str,
+) -> None:
     call_log = tmp_path / "locarena-abc123.calls.jsonl"
 
-    copied = copy_call_log(fake_compose(RECORD + "not json\n", ""), [], LocArenaSettings(), call_log)
+    copied = copy_call_log(fake_compose(record, logged), [], LocArenaSettings(), call_log)
 
     assert (copied, call_log.exists()) == (False, False)

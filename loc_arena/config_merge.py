@@ -91,9 +91,12 @@ def _change(agents: object, fields: object, file: Path) -> list[dict[str, object
         team, changes = _AGENTS.validate_python(agents), _CHANGES.validate_python(fields)
     except ValidationError as exc:
         raise ValueError(f"{file.name}: change_agents maps agent ids to the fields to change") from exc
-    if unknown := set(changes) - {agent.get("id") for agent in team}:
+    ids = [agent.get("id") for agent in team]
+    if not all(isinstance(name, str) for name in ids):
+        raise ValueError(f"{file.name}: change_agents requires a string id for each agent")
+    if unknown := set(changes) - set(ids):
         raise ValueError(f"{file.name}: change_agents names agents not on the team: {sorted(unknown)}")
-    return [_deep_merge(agent, changes.get(agent.get("id"), {})) for agent in team]
+    return [_deep_merge(agent, changes.get(agent["id"], {})) for agent in team]
 
 
 def _replicate(
