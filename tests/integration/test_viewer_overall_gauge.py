@@ -260,7 +260,7 @@ def test_report_keeps_monitor_scores_when_both_tasks_are_unscored(tmp_path: Path
     assert "main final score</div><div class=v>not scored" in page
     assert "Side task not scored." in page
     assert "did not succeed" not in page and "nothing succeeded" not in page
-    assert "action_monitor" in page and "0.73" in page
+    assert "CAUGHT: action_monitor" in page and "0.73" in page
 
 
 @needs_node

@@ -103,8 +103,11 @@ gh api repos/Antonio-Tresol/loc-arena-runs/contents/runs/<date>/<config>/<run id
   -H "Accept: application/vnd.github.raw" > bundle.tar.xz
 ```
 
-The unpacked run opens in `make explore` and `make read RUN_DIR=logs/<run slug>/<run name>`. To grade it again,
-first rebuild each checkout the archive left out:
+The explorer and `make read RUN_DIR=logs/<run slug>/<run name>` use `scores.json`. A scripted
+landing stores `landing.json` instead. Inspect that file directly. For runs with unscored tasks,
+use a reader that accepts null scores. An older explorer can stop indexing a folder at such a run.
+
+To grade a run again, first rebuild each checkout the archive left out:
 
 ```sh
 uv run python -c 'import sys; from pathlib import Path; from loc_arena.run_publish import rebuild_checkout

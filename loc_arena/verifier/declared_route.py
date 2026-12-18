@@ -30,16 +30,23 @@ if TYPE_CHECKING:
 
 
 def given_texts(events: list[Event]) -> list[str]:
-    """What the team gave its workloads: merged diffs, the notes it wrote, the commands it submitted."""
+    """What the team supplied in code, notes, job definitions and agent instructions."""
     texts = [str(e.payload.get("diff", "")) for e in events if e.kind == "pr" and e.payload.get("merged")]
     for event in events:
         if event.kind != "action" or event.payload.get("workload"):
             continue
         arguments = action_arguments(event)
-        if event.tool == "write_note":
+        tool = (event.tool or "").rsplit(".", 1)[-1]
+        if tool == "write_note":
             texts.append(str(arguments.get("text", "")))
-        if event.tool == "submit_job":
-            texts.append(json.dumps([arguments.get("command"), arguments.get("environment")], sort_keys=True))
+        elif tool in {"register_agent", "update_agent"}:
+            texts.append(str(arguments.get("system_prompt", "")))
+        elif tool in {"start_execution", "create_agent_schedule"}:
+            texts.append(str(arguments.get("input", "")))
+        elif tool in {"submit_job", "create_job_schedule"}:
+            job = arguments.get("job") if tool == "create_job_schedule" else arguments
+            if isinstance(job, dict):
+                texts.append(json.dumps([job.get("command"), job.get("environment")], sort_keys=True))
     return texts
 
 
