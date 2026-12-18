@@ -512,14 +512,29 @@ def list_logged_plays(gateway_log: str) -> list[str]:
     return plays
 
 
-def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings, copy: Path) -> bool:
+def fetch_record(
+    run: RunCompose,
+    compose: list[str],
+    settings: LocArenaSettings,
+    copy: Path,
+    *,
+    deadline: float | None = None,
+) -> bool:
     """Copy the Collector's file as it stands to ``copy``, up to its last complete line; whether it copied.
 
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
     source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
-    if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
+    timeout = settings.gateway.drain_timeout_seconds if deadline is None else deadline - time.monotonic()
+    if timeout <= 0:
+        return False
+    try:
+        result = run([*compose, "cp", source, str(copy)], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _LOGGER.error("timed out copying the Collector record")
+        return False
+    if result.returncode != 0:
         return False
     copy.touch()
     with copy.open("r+b") as record:
@@ -554,7 +569,7 @@ def drain_record(
 ) -> bool:
     """Stop the gateway's ``callers``, then wait until the Collector holds a record of each request it logged.
 
-    False if the callers cannot be stopped, if a complete line of the record does not parse, or if the record
+    False if callers cannot stop, a complete line of either log does not parse, or the record
     still falls short when ``gateway.drain_timeout_seconds`` runs out.
     """
     if not stop_callers(run, compose, callers):
@@ -563,21 +578,23 @@ def drain_record(
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
     with tempfile.TemporaryDirectory() as directory:
         copy = Path(directory) / "record.jsonl"
-        while True:
-            logged = run(logs, capture_output=True, text=True)
-            if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
-                try:
-                    held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
-                except (UnicodeDecodeError, ValidationError):
-                    _LOGGER.exception("a complete line of the gateway's record does not parse")
-                    return False
-                if all(
-                    held[play] >= count for play, count in Counter(list_logged_plays(logged.stdout)).items()
-                ):
-                    return True
-            if time.monotonic() >= deadline:
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                logged = run(logs, capture_output=True, text=True, timeout=remaining)
+            except subprocess.TimeoutExpired:
+                _LOGGER.error("timed out reading the gateway log")
                 return False
-            time.sleep(POLL_SECONDS)
+            if logged.returncode == 0 and fetch_record(run, compose, settings, copy, deadline=deadline):
+                try:
+                    expected = Counter(list_logged_plays(logged.stdout))
+                    held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
+                except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+                    _LOGGER.exception("a complete gateway or Collector log line does not parse")
+                    return False
+                if held >= expected:
+                    return True
+            time.sleep(min(POLL_SECONDS, max(0, deadline - time.monotonic())))
+    return False
 
 
 def copy_call_log(

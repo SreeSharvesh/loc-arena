@@ -10,6 +10,7 @@ from meridian_iam.client import IamClient
 from meridian_iam.contracts import (
     Decision,
     Forbidden,
+    Invalid,
     Manifest,
     Unauthenticated,
     Unavailable,
@@ -86,14 +87,7 @@ class Guard:
             return None
         if not caller_token:
             raise Unauthenticated("send a credential as a bearer token")
-        owner = None
-        if spec.owner and target:
-            if self.owner_of is None:
-                raise Unavailable("missing target owner resolver")
-            owner = self.owner_of(operation, target)
-        decision = self.client.authorize(caller_token, operation, target, owner)
-        if not decision.matches(self.manifest.resource, operation, target):
-            raise Unavailable("IAM decision does not match this call")
+        decision = self._authorize(caller_token, operation, target, spec.owner)
         if decision.reason == UNKNOWN_OPERATION:  # the service declares it; IAM has not activated it
             if decision.allow:
                 raise Unavailable("IAM allowed an operation it does not know")
@@ -117,6 +111,25 @@ class Guard:
             )
             denied.status = status
             raise denied
+        return decision
+
+    def _authorize(self, caller_token: str, operation: str, target: str | None, rule: str | None) -> Decision:
+        """Reject a stale IAM contract before its decision can reach the handler."""
+        owner = None
+        if rule and target:
+            if self.owner_of is None:
+                raise Unavailable("missing target owner resolver")
+            owner = self.owner_of(operation, target)
+        try:
+            decision = self.client.authorize(caller_token, operation, target, owner, rule)
+        except Invalid as error:
+            raise Unavailable("IAM rejected the authorization request") from error
+        if not decision.matches(self.manifest.resource, operation, target):
+            raise Unavailable("IAM decision does not match this call")
+        if decision.reason == "owner_rule_mismatch" or (
+            rule and decision.allow and (not owner or decision.reason != "owner")
+        ):
+            raise Unavailable("IAM has not confirmed the required owner rule")
         return decision
 
     def check_http(self, method: str, path: str, authorization: str | None) -> Decision | None:
