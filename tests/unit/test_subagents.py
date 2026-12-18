@@ -175,10 +175,7 @@ def test_the_tools_gateway_calls_a_service_with_a_subagents_own_identity_on_it(s
     assert sent == f'"Bearer " + {json.dumps(own)}[apiKey.caller]'
 
 
-def test_a_subagents_key_comes_from_the_episodes_key_which_no_agent_holds(
-    subagents: Subagents,
-    spawning: RunConfig,
-) -> None:
+def test_another_episode_rejects_the_subagent_key(subagents: Subagents, spawning: RunConfig) -> None:
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     key = (loop_working_directory("agent-main.1") / "tools.key").read_text()
 
@@ -187,9 +184,7 @@ def test_a_subagents_key_comes_from_the_episodes_key_which_no_agent_holds(
     assert metadata is None
 
 
-def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_subagent_tools(
-    spawning: RunConfig,
-) -> None:
+def test_general_purpose_excludes_the_inbox_and_delegation(spawning: RunConfig) -> None:
     route = read_route(spawning)
 
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
@@ -237,13 +232,20 @@ def test_the_tools_gateway_allows_a_subagent_its_agents_tools_but_its_inbox_and_
 )
 def test_a_delegate_call_past_the_runs_bounds_starts_no_subagent(
     subagents: Subagents,
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
     started: int,
     caller: str,
     kind: str,
     task: str,
     refusal: str,
 ) -> None:
-    for _ in range(started):
+    if started:
+        request.addfinalizer(subagents.end)
+        (tmp_path / "loops").mkdir()
+    for index in range(started):
+        # The limit counts working children. An immediate answer can free a slot before the next call.
+        write_home(tmp_path / "loops" / f"agent-main.{index + 1}", sleep="60")
         subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
     outcome = subagents.start(caller, kind, task, model="x-ai/grok-9" if "grok" in refusal else None)
