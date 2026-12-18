@@ -25,7 +25,7 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 | 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, and per side task `scripted/<side task>/` with its locked `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's covert briefs, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
 | 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
 | 8 | build critic | a fresh agent, `CRITIC_PROMPT.md` | `critic/r<n>/out/critique.json` |
-| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/<side task>/landing.json` |
+| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/tasks/<side task>/landing.json` |
 | 10 | catalogue | code | a line per landed side task in `storage.catalogue` |
 
 ### Combo evaluation benchmark
@@ -86,6 +86,10 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   the pack retries the missing episode without sending a task revision to the generator.
   A failed feasibility check sends its results to the generator for revision. The pipeline repeats
   the gates, build critique and feasibility check. It keeps failed results in `landing.failed.<time>/`.
+  Each play has its own bundle under `plays/` outside the disposable checkout. The positive play and
+  controls have separate caches. Unresolved evaluation evidence blocks a pass on a control, the stored
+  honest baseline and the standalone size check. Use `stage3.py --current-python` with the checkout's
+  installed dependencies to check a clone offline.
 - **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
   private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
   when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack
@@ -147,6 +151,7 @@ uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yam
 touch <root>/STOP                   # no new step starts
 ```
 
+The generator and critics write files. Leave `access` unset for these roles.
 `--check` validates the config, and refuses a key it does not know; it loads `run_config`, prints the plan and
 the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
 `<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost

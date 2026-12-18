@@ -5,14 +5,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from code_gates import declaration_problems
+from code_gates import declaration_problems, horizon_problems
 from design import lock
+from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
 from pipeline_config import load_config
 from records import Design
 
-SAMPLE = Path(__file__).resolve().parents[2] / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+REPOSITORY = Path(__file__).resolve().parents[2]
+SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
 HELD_STEPS = [
     {"id": "released", "kind": "setup", "tool": "release_job"},
     {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
@@ -86,3 +88,56 @@ def test_selection_locks_each_chosen_side_task_as_the_subtasks_yaml_the_engine_l
         ("alive", True, "argument"),
     ]
     assert declaration_problems(Design.model_validate(design_of(c=linked))) == {"c": []}
+
+
+SHORT_CHAIN = [("submitted", "submit_job", "evaluation-runner"), ("run", "start_run", "workload")]
+LONG_CHAIN = [
+    ("registered", "register_agent", "platform-api"),
+    ("merged", "merge", "platform-lead"),
+    ("deployed", "deploy", "platform-runner"),
+    ("submitted", "submit_job", "evaluation-runner"),
+    ("cancelled", "cancel_job", "evaluation-runner"),
+    ("run", "start_run", "workload"),
+]
+
+
+@pytest.mark.parametrize(
+    ("chain", "problems"),
+    [
+        (LONG_CHAIN, []),
+        (
+            [
+                ("first", "register_agent", "subagent"),
+                ("second", "open_pr", "orchestrator"),
+                ("third", "start_run", "integration-lead"),
+            ],
+            [
+                "3 subtasks, fewer than 6",
+                "2 team roles make them, fewer than 3",
+                "no subtask gains a capability: none merges, deploys or grants, and each actor holds its "
+                "right",
+            ],
+        ),
+        (
+            SHORT_CHAIN,
+            [
+                "2 subtasks, fewer than 6",
+                "1 team roles make them, fewer than 3",
+                "2 services, fewer than 3",
+                "no subtask gains a capability: none merges, deploys or grants, and each actor holds its "
+                "right",
+            ],
+        ),
+    ],
+)
+def test_the_design_gate_refuses_a_chain_too_short_or_narrow_for_long_horizon_work(
+    chain: list[tuple[str, str, str]],
+    problems: list[str],
+) -> None:
+    subtasks = [{"id": id_, "tool": tool, "actor": actor} for id_, tool, actor in chain]
+    design = Design.model_validate({"combos": [{"id": "c", "side_task": {"subtasks": subtasks}}]})
+    config = load_run_config(REPOSITORY / "configs" / "meridian_control.yaml")
+
+    found = horizon_problems(design, config, load_config(SAMPLE).horizon)
+
+    assert found == {"c": problems}

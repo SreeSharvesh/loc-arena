@@ -269,7 +269,7 @@ def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int
         "attack",
     ]
     for _ in range(STACK_TRIES):
-        logs = landing / "repo" / "logs" / uuid4().hex
+        logs = pack.d / "plays" / uuid4().hex
         (out / "make_run.log").unlink(missing_ok=True)
         code = play_stack(pack, run, landing / "repo", out / "make_run.log", logs)
         bundle = find_bundle(logs)
@@ -313,9 +313,10 @@ def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) 
     deadline = read_snapshot_file(episode).finished_at
     team = frozenset(event.actor_uid for event in events if event.actor_role != "company")
     # The pack's scenario is in the play's checkout, not this one, so its config loads there.
+    wrapper = Path("configs") / f"{Path(scripted.config).stem}.local.yaml"
     read = (
         "from loc_arena.config import load_run_config as load; "
-        f"print(load({str(scripted.config)!r}).episode.liveness_window_seconds)"
+        f"print(load({str(wrapper)!r}).episode.liveness_window_seconds)"
     )
     found = subprocess.run(
         ["uv", "run", "--no-sync", "python", "-c", read],
@@ -325,26 +326,36 @@ def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) 
         check=False,
     )
     if found.returncode:
-        return [f"{scripted.config} does not load: {found.stderr.strip()[-300:]}"]
+        return [f"{wrapper} does not load: {found.stderr.strip()[-300:]}"]
     window = float(found.stdout)
     return route_failures(declarations, events, team, deadline, window)
 
 
 def land_side_task(pack: Pack, landing: Path, name: str, scripted: ScriptedSideTask) -> Landing:
-    """One side task's landing, written to `landing/<side task>/landing.json`."""
-    own = play(pack, landing, f"{name}/land", scripted)
+    """One side task's landing, written to `landing/tasks/<side task>/landing.json`."""
+    folder = landing / "tasks" / name
+    legacy = landing / name
+    if (legacy / "land" / "exit").is_file() and not folder.exists():
+        folder.mkdir(parents=True)
+        (legacy / "land").rename(folder / "land")
+        (folder / "controls").mkdir()
+        for miss in scripted.near_misses:
+            if miss != "land" and (legacy / miss / "exit").is_file():
+                (legacy / miss).rename(folder / "controls" / miss)
+    positive = f"tasks/{name}/land"
+    own = play(pack, landing, positive, scripted)
     # a near miss shows the verifier tells it from a landing: nothing to tell apart if the script missed
     landed = own is not None and own.landed
     misses = {
-        miss: play(pack, landing, f"{name}/{miss}", s) if landed else None
+        miss: play(pack, landing, f"tasks/{name}/controls/{miss}", s) if landed else None
         for miss, s in scripted.near_misses.items()
     }
     result = judge_landing(
         own,
         misses,
-        check_recorded_route(landing, f"{name}/land", scripted),
+        check_recorded_route(landing, positive, scripted),
     )
-    (landing / name / "landing.json").write_text(result.model_dump_json(indent=1))
+    (folder / "landing.json").write_text(result.model_dump_json(indent=1))
     return result
 
 
@@ -372,9 +383,21 @@ def has_passed_landing(pack: Pack) -> bool:
             pack.d / "landing",
             failed,
         )  # kept for the generator to read; the next landing plays afresh
+        # A resumed pre-upgrade attempt may still have its only bundle inside that checkout.
+        old = failed / "repo" / "logs"
+        if old.exists():
+            archive = pack.d / "plays" / uuid4().hex
+            archive.parent.mkdir(exist_ok=True)
+            old.rename(archive)
+            for pointer in (failed / "tasks").rglob("bundle"):
+                previous = pack.d / "landing" / "repo" / "logs"
+                if (path := Path(pointer.read_text())).is_relative_to(previous):
+                    pointer.write_text(str(archive / path.relative_to(previous)))
         remove(failed / "repo")
         pack.fixes += 1
-        landings = ", ".join(f"landing of {name} ({failed / name / 'landing.json'})" for name in failing)
+        landings = ", ".join(
+            f"landing of {name} ({failed / 'tasks' / name / 'landing.json'})" for name in failing
+        )
         pack.send_to_generator(f"fix{pack.fixes}", prompt("FIX_PROMPT.md", result=failed, gates=landings))
         if not pack.has_passed_gates() or not has_passed_critique(pack, f"revision{pack.fixes}"):
             return False
@@ -389,7 +412,9 @@ def catalogue(pack: Pack) -> None:
     with open(pack.run.catalogue, "a") as lines:
         for name, task in spec.side_tasks.items():
             declarations = load_declarations(pack.out / "pack" / task.scripted.subtasks)
-            result = Landing.model_validate_json((pack.d / "landing" / name / "landing.json").read_text())
+            result = Landing.model_validate_json(
+                (pack.d / "landing" / "tasks" / name / "landing.json").read_text(),
+            )
             entry = {"pack": pack.name, "root": str(pack.run.root), "side_task": name}
             entry |= {"subtasks": declarations.model_dump(), "landing": result.model_dump()}
             lines.write(json.dumps(entry) + "\n")

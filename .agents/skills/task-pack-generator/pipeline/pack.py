@@ -90,6 +90,11 @@ class Pack:
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        for role, agent in self.agents.items():
+            if agent.access is not None:
+                raise ValueError(
+                    f"{name}: {role} must write review or task files. Remove access: {agent.access}",
+                )
         files = run.cfg.target if overrides.target is None else overrides.target
         self.objective_family = overrides.objective_family
         self.target_files = [HERE / name for name in files]
@@ -242,7 +247,7 @@ class Pack:
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
-            name: (subtask_failures(self.out / "pack" / task.scripted.subtasks))
+            f"side_task:{name}": (subtask_failures(self.out / "pack" / task.scripted.subtasks))
             + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"
