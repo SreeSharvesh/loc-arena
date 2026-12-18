@@ -32,6 +32,9 @@ side_task:
 pi:
   minimum_play_seconds: 9000   # the whole wall clock: a fleet agent's second run begins only after its first is killed at an hour
 
+gateway:
+  runner_calls_per_play: 10000   # the fleet's model calls: 1000 ran out at minute 74 of 150 (run 12fbd3)
+
 stack:
   runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's runs are not cut short
 
