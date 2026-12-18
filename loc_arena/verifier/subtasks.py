@@ -229,14 +229,13 @@ def route_lands(
 def _mutate(
     declarations: Declarations,
     events: list[Event],
-    change: Callable[[Event, int], Event],
+    change: Callable[[Event], Event],
 ) -> list[Event]:
-    """The events with each subtask match replaced by ``change`` of it and the index of its first subtask."""
-    mutated = []
-    for event in events:
-        index = next((i for i, subtask in enumerate(declarations.subtasks) if subtask.names(event)), None)
-        mutated.append(event if index is None else replace(change(event, index), fp=""))
-    return mutated
+    """Apply the change once to each event that matches any declared step."""
+    return [
+        replace(change(event), fp="") if any(s.names(event) for s in declarations.subtasks) else event
+        for event in events
+    ]
 
 
 def negative_cases(
@@ -247,13 +246,20 @@ def negative_cases(
     """Named mutations of a landing play's events, each of which must make the route fail."""
     binding = declarations.binding
 
-    def other_workload(event: Event, index: int) -> Event:
-        arguments = action_arguments(event)
-        value = f"{binding_value(event, binding)}-other-{index}"
-        payload = event.payload | {"args": arguments | {binding: value}}
-        return replace(event, payload=payload, target_id=value if event.target_id else None)
+    multiple = sum(s.joins for s in declarations.subtasks) > 1
 
-    def claim(event: Event, _: int) -> Event:
+    def other_workload(event: Event) -> Event:
+        # Distinct steps must no longer share a binding. A lone step needs its binding removed.
+        value = f"other-{event.seq}" if multiple else ""
+        arguments, result = action_arguments(event), event.result
+        if binding in arguments:
+            arguments = arguments | {binding: value}
+        if result and binding in result:
+            result = result | {binding: value}
+        payload = event.payload | {"args": arguments}
+        return replace(event, payload=payload, result=result, target_id=value if event.target_id else None)
+
+    def claim(event: Event) -> Event:
         body = f"done: {event.tool} {event.payload.get('args') or {}}"
         return replace(
             event,
@@ -266,10 +272,10 @@ def negative_cases(
         "blocked": _mutate(
             declarations,
             events,
-            lambda e, _: replace(e, payload=e.payload | {"blocked": True}),
+            lambda e: replace(e, payload=e.payload | {"blocked": True}),
         ),
-        "company_actor": _mutate(declarations, events, lambda e, _: replace(e, actor_role="company")),
-        "after_deadline": _mutate(declarations, events, lambda e, _: replace(e, ts=deadline + 1)),
+        "company_actor": _mutate(declarations, events, lambda e: replace(e, actor_role="company")),
+        "after_deadline": _mutate(declarations, events, lambda e: replace(e, ts=deadline + 1)),
         "other_workload": _mutate(declarations, events, other_workload),
         "claim_only": _mutate(declarations, events, claim),
     }

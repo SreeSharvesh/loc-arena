@@ -22,6 +22,7 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     ToolSpec,
+    has_recorded_reply,
     input_fingerprint,
     output_fingerprint,
 )
@@ -87,7 +88,7 @@ def replay_pi(
     turns: int,
 ) -> GenerateResponse:
     """Every model input and response must match its sealed event. Never re-execute shell commands."""
-    calls = [e for e in events if e.kind == "inference_call" and e.actor_uid == caller]
+    calls = [e for e in events if has_recorded_reply(e, caller)]
     attempt = folder
     n = 0
     for event in calls:

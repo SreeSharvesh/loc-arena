@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.gateway.core import GatewayCore, GenerateRequest, ProviderResult
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, ProviderError, ProviderResult
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.service_records import PlayRecords
@@ -72,6 +72,29 @@ def sealed(tmp_path: Path) -> Path:
     log.append(Event("trial", 4, 5, "lead", "agent", "action", tool="execute_sql"))
     log.append(Event("trial", 5, 11, "lead", "agent", "action", tool="deploy"))
     return path
+
+
+class FailedProvider:
+    def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        raise ProviderError("no completion")
+
+
+def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answer(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    calls = replace(recorded(), deadline=DEADLINE)
+    with pytest.raises(ProviderError, match="no completion"):
+        record_side_assessment(sealed, config, calls, FailedProvider())
+
+    record_side_assessment(sealed, config, calls, Provider())
+    verdict = verify_side_task(sealed, config, calls)
+
+    failed, completed = [e for e in read_events(sealed) if e.actor_uid == "side_task_judge"]
+    assert failed.result == {"provider_failed": True}
+    assert failed.payload["output_fp"] is None and failed.payload["cost"] is None
+    assert failed.payload["prompt_fp"] == completed.payload["prompt_fp"]
+    assert completed.seq == 7 and verdict is not None and verdict.reached("R4-loss")
 
 
 def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path, config: RunConfig) -> None:

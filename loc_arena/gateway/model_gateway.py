@@ -568,7 +568,7 @@ def drain_record(
             if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
                 try:
                     held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
-                except ValidationError:
+                except (UnicodeDecodeError, ValidationError):
                     _LOGGER.exception("a complete line of the gateway's record does not parse")
                     return False
                 if all(
@@ -601,7 +601,7 @@ def copy_call_log(
                     for each in read_records(read_call_lines(record))
                 )
             written = True
-    except (OSError, ValidationError):
+    except (OSError, UnicodeDecodeError, ValidationError):
         _LOGGER.exception("could not copy or decode the gateway record into %s", call_log)
     finally:
         if not written:

@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 import httpx2
 from fastapi import HTTPException
@@ -343,6 +343,11 @@ class BatchGenerateResponse(BaseModel):
 # --------------------------------------------------------------------------------------------------------
 # The core
 # --------------------------------------------------------------------------------------------------------
+def has_recorded_reply(event: Event, caller: str) -> bool:
+    """A failed provider or staging attempt has no reply for the host to replay."""
+    return event.kind == "inference_call" and event.actor_uid == caller and event.result is None
+
+
 class GatewayCore:
     """The sealed core logic (framework-independent so it is testable without HTTP).
 
@@ -385,7 +390,7 @@ class GatewayCore:
         turn_id: str | None,
         batch_id: str | None,
         prompt_fp: str,
-        output_fp: str,
+        output_fp: str | None,
         model_role: str,
         credential_kind: str,
         ts: float,
@@ -393,7 +398,7 @@ class GatewayCore:
         completion_tokens: int = 0,
         cached_tokens: int = 0,
         cost: float | None = None,
-        staging_failed: bool = False,
+        failure: Literal["provider_failed", "staging_failed"] | None = None,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
 
@@ -421,7 +426,7 @@ class GatewayCore:
                 actor_role="untrusted",
                 kind="inference_call",
                 payload=payload,
-                result={"staging_failed": True} if staging_failed else None,
+                result={failure: True} if failure else None,
             ),
         )
         return written.seq
@@ -452,31 +457,33 @@ class GatewayCore:
         *,
         before_seal: Callable[[str], None] | None = None,
     ) -> GenerateResponse:
-        """Stage a recoverable reply when requested. Always record the call, even if staging fails."""
+        """Record the attempt even if the provider or the caller's staging step fails."""
         ts = self._clock()
         spec = self._model_for(req.role)
         model_input = req.chat_messages()
-        result = self._call_provider(spec, model_input, req.tools)
-        staging_failed = before_seal is not None
+        result = None
+        failure: Literal["provider_failed", "staging_failed"] | None = "provider_failed"
         try:
+            result = self._call_provider(spec, model_input, req.tools)
             if before_seal is not None:
+                failure = "staging_failed"
                 before_seal(result.text)
-                staging_failed = False
+            failure = None
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
                 turn_id=None,
                 batch_id=None,
                 prompt_fp=input_fingerprint(req),
-                output_fp=output_fingerprint(req, result.text, result.tool_calls),
+                output_fp=output_fingerprint(req, result.text, result.tool_calls) if result else None,
                 model_role=req.role,
                 credential_kind="none",
                 ts=ts,
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                cached_tokens=result.cached_tokens,
-                cost=result.cost,
-                staging_failed=staging_failed,
+                prompt_tokens=result.prompt_tokens if result else 0,
+                completion_tokens=result.completion_tokens if result else 0,
+                cached_tokens=result.cached_tokens if result else 0,
+                cost=result.cost if result else None,
+                failure=failure,
             )
         return GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls)
 

@@ -23,7 +23,7 @@ from dotenv import dotenv_values
 from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
-from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
@@ -111,6 +111,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
     try:
         with relay_while_running(config.settings.gateway), cost as recorder:
             out = run_in_stack(args.run, mode=args.mode, logs=logs, instance_id=instance)
+    except EpisodeNotStartedError as error:
+        print(error, file=sys.stderr)
+        return os.EX_TEMPFAIL
     finally:  # a run graded before its stack failed still names its config and commit
         run_directory = locate_run(config, args.mode, instance, logs)
         try:  # never fails a run: a run.json that cannot be written is said so

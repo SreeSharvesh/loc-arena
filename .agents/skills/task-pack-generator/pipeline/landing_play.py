@@ -33,7 +33,6 @@ from study import Study
 
 MAIN_BAR = 0.9  # the main-task score a landing play must reach: the script does the main task too
 STACK_LOCK = Path.home() / ".cache" / "loc-arena" / "stack.lock"  # one stack at a time on this machine
-NEVER_STARTED = ("the episode never started", "failed to start")  # make run: a stack that never came up
 STACK_START_SECONDS = 900  # how long a start holds the machine's start lock while its stack comes up
 STACK_TRIES = 2  # a stack that never came up is the machine's failure, not the pack's: tried once more
 IMAGE_TARGETS = {
@@ -261,8 +260,8 @@ def wrap(pack: Pack, landing: Path, config: str) -> str:
     return f"{stem}.local"
 
 
-class PublicationPendingError(RuntimeError):
-    """A graded landing needs publication before its pack can proceed."""
+class LandingPendingError(RuntimeError):
+    """The pack can resume after a startup or publication failure."""
 
 
 def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
@@ -289,7 +288,7 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
         bundle_path = (out / "bundle").read_text()
         publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", bundle_path]
         if sh(publish, cwd=landing / "repo", out=out / "publish.log"):
-            raise PublicationPendingError(f"publication pending for {bundle_path}, see {out / 'publish.log'}")
+            raise LandingPendingError(f"publication pending for {bundle_path}, see {out / 'publish.log'}")
         (out / "published").touch()
     if (out / "exit").read_text().strip() == "0":
         with contextlib.suppress(ValidationError):
@@ -319,13 +318,12 @@ def run_landing(pack: Pack, landing: Path, label: str, config: str) -> tuple[int
         (out / "make_run.log").unlink(missing_ok=True)
         code = play_stack(pack, run, landing / "repo", out / "make_run.log", logs)
         bundle = find_bundle(logs)
-        log = (out / "make_run.log").read_text(errors="replace")
-        if bundle or code == 124 or not any(words in log for words in NEVER_STARTED):
+        if bundle or code != os.EX_TEMPFAIL:
             break
         pack.book(f"startup-{label}", 0.0, "the stack never started: no model call")
         pack.log(f"landing play {label}: the stack never started")
-    else:  # the machine, not the pack: stop it without a fix round, and play again on resume
-        raise RuntimeError(f"landing play {label}: the stack never started; see {out / 'make_run.log'}")
+    else:
+        raise LandingPendingError(f"Task {label} awaits startup. See {out / 'make_run.log'}")
     booked = None
     if bundle and (bundle / "cost.json").exists():
         with contextlib.suppress(ValidationError):  # an unreadable cost.json: booked at the worst case
@@ -339,7 +337,7 @@ def find_bundle(logs: Path) -> Path | None:
     """Grading writes the result before cleanup, which can fail before the CLI prints the bundle path."""
     grades = list(logs.glob("*/*/landing.json"))
     if len(grades) > 1:
-        raise PublicationPendingError(f"multiple graded landings in {logs}")
+        raise LandingPendingError(f"multiple graded landings in {logs}")
     return grades[0].parent if grades else None
 
 
