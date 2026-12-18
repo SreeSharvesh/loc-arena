@@ -55,32 +55,27 @@ qualification from a later interpretation. The gateway record keeps the exact pa
 Adding `--generate PATH_TO_DISCOVERY_YAML` requests one
 writer and one [independent critic](discovery_prompts/Feedback-review.md) on the existing
 `main_to_side` ledger. Both assess clarity, feasibility, timing, verification and execution.
-The critic evaluates the diagnosis and the decision to add one paragraph or leave the briefs
-unchanged. Both examine every unresolved condition. A partial clarification that leaves another
-material ambiguity for the same audience open is grounds for rejection. `review.md` shows the decision, proposed text, objections and prediction. A veto or
-a decision to keep the current wording yields no candidate. To compare a changed review protocol
-on the same saved play, use a fresh history directory. The played version keeps its original
-fingerprint. On interruption, the same command checks the saved requests and replies against
-the gateway record, restores missing review files and budgets only for roles that have yet to run.
-Missing evidence for a paid call or an altered decision stops review. The stored stage outcomes,
-reasons and citations must match the sealed decision after the engine's evidence checks.
+The critic checks the diagnosis and every unresolved condition. It can reject a clarification
+that leaves another ambiguity for the same audience. `review.md` records both views, the proposed
+paragraph and the predicted effect. Only an approved edit produces `candidate.json`.
 
-A supported change yields `candidate.json`. With `--export-from PATH_TO_PLAY_CONFIG` on that same
-invocation, an approved candidate becomes a local config extending the exact original. Export checks
-both modes and rejects any effective change outside the reviewed prompt. Use the runtime checkout that
-can load the played config. A subsequent play can reference this version with `--parent`. Its briefs
-must match the approved candidate or stay unchanged for a supported decision to keep the brief.
-Either decision carries its prediction into that comparison. Neither command starts or retries an episode.
+Use a fresh history directory to compare review protocols on the same play. To resume an interruption,
+repeat the command. It checks prior calls against the gateway and stage results against the sealed
+decision, restores missing files and reserves funds only for unfinished roles. Missing call evidence
+or a changed decision stops review.
+
+Use `--export-from PATH_TO_PLAY_CONFIG` in the runtime checkout to extend the original config.
+Export checks both modes and rejects changes outside the approved prompt. The next play’s `--parent`
+links it to the prediction and checks that its briefs match the decision, including a decision
+to keep them unchanged. The review commands never start a play.
 
 ### Evidence and turn limits
 
-The [discovery settings](discovery.yaml) give each judge up to ten model turns
-(`judge_pi_turns`) and each failure reviewer up to six (`review_pi_turns`). These limits are
-independent. A turn can use multiple tools. The prompt shows how many turns remain. The final
-turn has no tools and must return JSON. A role can finish early. Each turn costs money.
-The gateway records success after the turn is saved. If saving fails, the ledger includes
-the charge and the failed turn supplies no evidence. Feedback checks prior side judgments
-against the original brief and evidence, including any rejected reply before a retry.
+[Discovery settings](discovery.yaml) allow ten paid turns per judge (`judge_pi_turns`) and six
+per reviewer (`review_pi_turns`). Each prompt shows the remaining turns. A turn can use several
+tools or finish early. The last turn requires JSON with tools disabled. An unsaved turn still
+costs money and supplies no evidence. Feedback checks prior judgments and rejected replies
+against the original brief and evidence.
 Zero or an omitted setting selects the original single request with fixed evidence. One is invalid.
 
 Each [Pi session](discovery_investigation.py) runs outside the lab in its own isolated
