@@ -42,8 +42,8 @@ After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `
 
 With `agents_service.match_team_model` enabled, the registry uses the team's model for each new
 registration and all later versions of that agent. The audit log keeps the request as sent. Seeded
-agents retain their original model. This option requires a single team model in `gateway.runner_models`
-and a shared gateway upstream. It leaves IAM permissions and the runner call limit unchanged.
+agents retain their original model. After applying `agent_roles`, every team member must use the same model,
+which must be in `gateway.runner_models`. The team and runners must share a gateway upstream. It leaves IAM permissions and the runner call limit unchanged.
 
 ## Executions
 

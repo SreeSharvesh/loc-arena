@@ -467,18 +467,17 @@ def _find_model_without_context_window(models_file: _ModelsFile, subagents: Suba
 
 def _find_registration_problem(
     settings: LocArenaSettings,
-    policy: ModelSpec | None,
-    team_models: set[str],
+    team_models: set[str | None],
 ) -> str | None:
     """A team model the agents service cannot use for new registrations, if any."""
     if not settings.agents_service.match_team_model:
         return None
-    if policy is None or team_models != {policy.model}:
+    if len(team_models) != 1 or not (model := next(iter(team_models))):
         return "agents_service.match_team_model needs a single team model"
     if settings.gateway.agents_upstream is not None:
         return "agents_service.match_team_model requires a shared gateway upstream"
-    if policy.model not in settings.gateway.runner_models:
-        return f"gateway.runner_models must allow the team model {policy.model}"
+    if model not in settings.gateway.runner_models:
+        return f"gateway.runner_models must allow the team model {model}"
     return None
 
 
@@ -540,7 +539,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
             (
                 sanction,
                 _find_unknown_agent_role(models_file, agents),
-                _find_registration_problem(settings, models.get(AGENT_ROLE), set(own.values())),
+                _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
