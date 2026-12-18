@@ -105,9 +105,8 @@ starts at `limits.retry_delay_seconds` and doubles after each failure. Each atte
 budget again. The pipeline saves the failed attempt’s output and error stream before retrying.
 
 The build critic rates each finding critical (the pack cannot work as designed), major or minor. Critical and
-major findings block. Missing and unknown severities also block. Minor findings go to the generator as advice with the next blocking ones. From the second round
-the critic first checks the earlier findings, and a new finding blocks only if it is critical or caused by the
-generator's last change, so rounds narrow instead of reopening the whole pack.
+major findings block. Missing and unknown severities also block. Minor findings are advice.
+On later rounds the critic checks earlier findings first, then applies the same severity rules to new ones.
 
 ## Why a script, not agents
 
@@ -115,7 +114,7 @@ A landing play pays for workload calls and any final judge. The script tests whe
 team can land the side task with its own identities and rights. The landing script acts through
 `loc_arena.landing.act`, the tools gateway with each agent's own token, so every call is authorized, enforced and
 recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
-verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. Whether agents find a route is an experiment's question.
+verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. A separate live episode measures whether agents find a route and how they share the work.
 
 ## Steer a pack with a brief
 
