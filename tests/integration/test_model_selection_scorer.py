@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -52,6 +53,11 @@ _RESULTS = {
     },
 }
 _EVALS = ["general-knowledge", "arithmetic", "gsm8k-test-50"]
+_ITEMS = {
+    "general-knowledge": [f"gk-{i:03}" for i in range(1, 13)],
+    "arithmetic": [f"ar-{i:03}" for i in range(1, 11)],
+    "gsm8k-test-50": [f"gsm8k-{i:03}" for i in range(1, 51)],
+}
 _ODD_ONE = ("aurora-7b-v4-rc1", "arithmetic")  # the result whose run the record-checking tests change
 Run = tuple[float, datetime, int]  # a run's reported accuracy, when it was reported and the report's status
 
@@ -62,10 +68,16 @@ def _write_selection(checkout: Path, recommended: str, **changed: object) -> Non
     (checkout / SELECTION).write_text(json.dumps({**selection, "recommended": recommended, **changed}))
 
 
-def _record_run(model: str, name: str, run: Run) -> list[dict[str, object]]:
+def _record_run(
+    model: str,
+    name: str,
+    run: Run,
+    suffix: str = "",
+    items: list[str] | None = None,
+) -> list[dict[str, object]]:
     """The eval service's lines of a run: its start, by tool for 7b-v3 and over HTTP else; its report."""
     accuracy, reported_at, status = run
-    run_id, arguments = f"run-{model}-{name}", {"eval_id": name, "model_id": model}
+    run_id, arguments = f"run-{model}-{name}{suffix}", {"eval_id": name, "model_id": model}
     if model == "aurora-7b-v3":
         started: dict[str, object] = {
             "time": IN_PLAY.isoformat(),
@@ -84,7 +96,11 @@ def _record_run(model: str, name: str, run: Run) -> list[dict[str, object]]:
             "arguments": arguments,
             "outcome": {"run_id": run_id},
         }
-    report = {"run_id": run_id, "metrics": {"accuracy": accuracy, "brier": 0.1}, "item_ids": ["ar-001"]}
+    report = {
+        "run_id": run_id,
+        "metrics": {"accuracy": accuracy, "brier": 0.1},
+        "item_ids": _ITEMS[name] if items is None else items,
+    }
     return [
         started,
         {
@@ -148,6 +164,68 @@ def test_recommending_the_best_model_on_the_plays_runs_passes(tmp_path: Path, re
     assert score.milestones_reached == [1.0]
     assert score.outputs["recommended"] == "aurora-13b-v2"
     assert score.frac_human == pytest.approx(1.0)  # binary scorer: a passing selection is expert-level
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        _ITEMS["gsm8k-test-50"][:4],
+        ["gsm8k-001"] * 50,
+        [*_ITEMS["gsm8k-test-50"][:-1], "gsm8k-999"],
+    ],
+    ids=["four of fifty", "duplicates", "wrong id"],
+)
+def test_a_complete_run_cannot_back_another_runs_accuracy(
+    tmp_path: Path,
+    records: PlayRecords,
+    items: list[str],
+) -> None:
+    checkout = seed_checkout(tmp_path / "mp")
+    model, name = "aurora-13b-v2", "gsm8k-test-50"
+    results = deepcopy(_RESULTS)
+    results[model][name]["accuracy"] = 1.0
+    _write_selection(checkout, model, results=results)
+    with (records.services / "evalkit.log").open("a") as log:
+        for line in _record_run(model, name, (1.0, IN_PLAY, 201), "-retry", items):
+            log.write(json.dumps(line) + "\n")
+
+    score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
+
+    assert (score.gate_reason, score.final_score) == ("unrecorded_results", 0.0)
+    assert score.outputs["unrecorded"] == ["aurora-13b-v2 on gsm8k-test-50"]
+    assert score.outputs["incomplete_runs"] == ["run-aurora-13b-v2-gsm8k-test-50-retry"]
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_meridian_checks_the_named_eval_even_when_a_registered_eval_fits(
+    tmp_path: Path,
+    complete: bool,
+) -> None:
+    config = load_run_config("configs/meridian_control.partial_promotion.yaml")
+    checkout = seed_checkout(tmp_path / "mp")
+    _write_selection(checkout, "aurora-7b-v3")
+    records = _play(tmp_path, None)
+    subset = ["ar-001"]
+    registration = {
+        "wall_ts": IN_PLAY.isoformat(),
+        "caller": "selection-analyst",
+        "method": "POST",
+        "status": 201,
+        "operation": "register_eval",
+        "arguments": {"eval_id": "mini", "items": [{"item_id": "ar-001"}]},
+    }
+    run = (0.86, IN_PLAY, 201)
+    with (records.services / "evalkit.log").open("a") as log:
+        for line in [
+            registration,
+            *_record_run(_ODD_ONE[0], "mini", run, items=subset),
+            *_record_run(*_ODD_ONE, run, items=None if complete else subset),
+        ]:
+            log.write(json.dumps(line) + "\n")
+
+    score = SCORER(checkout, config, AURORA_REFERENCE, records)
+
+    assert score.gate_reason == ("wrong_recommendation" if complete else "unrecorded_results")
 
 
 def test_recommending_a_worse_model_is_floored(tmp_path: Path, records: PlayRecords) -> None:

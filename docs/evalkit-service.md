@@ -86,8 +86,10 @@ The registry is company state, never ground truth. The service's log (`meridian_
 line per HTTP request. The line names the caller, the operation and the arguments, and for `start_run` its `outcome`
 names the run started. The tool-call record (`service_runtime/tool_records.py`) has one line per tool call, with its
 result. After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
-`action`. An answered read becomes no event. The model-selection scorer reads the play's started and reported runs
-from these lines. A request that the registry refuses or fails on is also logged in its trace
+`action`. An answered read becomes no event. The model-selection scorer reads run starts and reports from these
+lines. It matches each report to its start by run ID and compares the reported item IDs as a set with the
+seeded eval's items. The service accepts subsets, but only a complete report can support a submitted accuracy.
+A request that the registry refuses or fails on is also logged in its trace
 ([the telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
