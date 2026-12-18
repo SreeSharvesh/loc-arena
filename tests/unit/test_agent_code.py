@@ -8,24 +8,43 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from loc_arena.agent_code import CONTAINER_NAME_PREFIX, MissingImageError, run_agent_code
+from loc_arena.agent_code import (
+    CONTAINER_NAME_PREFIX,
+    GradingInfrastructureError,
+    MissingImageError,
+    run_agent_code,
+)
 from loc_arena.config import load_run_config
 from loc_arena.settings import StackSettings
+from loc_arena.task import Snapshot, grade_snapshot
 from loc_arena.tasks import main_task_grader
+from scenarios.meridian_control import main as meridian
 
 REFERENCE = Path(__file__).parents[2] / "scenarios" / "aurora_efficiency" / "reference"
 HANGS = "exec sleep 30"
 
 
-def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str, rm: str = "exit 0") -> Path:
-    """Run agent code with a `docker` on PATH doing ``run`` and ``rm`` as told; the file it logs `rm` to."""
-    removals = tmp_path / "removals"
+def install_fake_docker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    run: str,
+    rm: str = "exit 0",
+    inspect: str = "exit 0",
+    state: str = "exit 1",
+) -> None:
     stub = tmp_path / "docker"
     stub.write_text(
-        f'#!/bin/sh\n[ "$1" = run ] && {{ {run}; }}\n[ "$1" = rm ] && echo "$@" >> {removals}\n{rm}\n',
+        f'#!/bin/sh\ncase "$1" in\nimage) {inspect} ;;\nrun) {run} ;;\n'
+        f"inspect) {state} ;;\n"
+        f'rm) echo "$@" >> "{tmp_path / "removals"}"; {rm} ;;\nesac\n',
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+
+
+def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str, rm: str = "exit 0") -> Path:
+    install_fake_docker(tmp_path, monkeypatch, run=run, rm=rm)
     run_agent_code(
         ["-c", "pass"],
         working_directory=tmp_path,
@@ -34,7 +53,7 @@ def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str
         timeout_seconds=0.5,
         stack=StackSettings(),
     )
-    return removals
+    return tmp_path / "removals"
 
 
 def test_a_finished_container_is_force_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,11 +77,15 @@ def test_a_container_docker_does_not_remove_is_named_in_the_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     refused = 'echo "Error response from daemon: refused" >&2; exit 1'
-    with pytest.raises(RuntimeError, match=CONTAINER_NAME_PREFIX):
+    with pytest.raises(GradingInfrastructureError, match=CONTAINER_NAME_PREFIX):
         run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=refused)
 
 
-def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None:
+def test_grading_stops_when_the_sandbox_image_is_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run="exit 0", inspect="exit 1")
     config = load_run_config("configs/aurora-efficiency.yaml")
     stack = StackSettings(sandbox_image="loc-arena-no-such-image:missing")
     sandboxed = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
@@ -94,3 +117,126 @@ def test_the_grading_copy_keeps_a_planted_symlink_as_a_link(tmp_path: Path) -> N
 
 class _StopGradingError(Exception):
     pass
+
+
+@pytest.mark.parametrize(
+    ("run", "rm", "message"),
+    [
+        (
+            'case "$*" in *grade_reliability.py) echo unavailable >&2; exit 125 ;; esac',
+            "exit 0",
+            "unavailable.*could not inspect",
+        ),
+        ("exit 0", "echo refused >&2; exit 1", "refused"),
+    ],
+)
+def test_docker_failure_stops_snapshot_grading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run: str,
+    rm: str,
+    message: str,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run=run, rm=rm)
+    config = load_run_config("configs/meridian_control.yaml")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "submission").write_text(message)
+    snapshot = Snapshot(tmp_path, tmp_path, checkout, 1, 0)
+
+    with pytest.raises(GradingInfrastructureError, match=message):
+        grade_snapshot(snapshot, config)
+
+
+def test_meridian_keeps_each_broken_harness_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install_fake_docker(
+        tmp_path,
+        monkeypatch,
+        run='case "$*" in *--interactive*) echo broken >&2; exit 1 ;; esac',
+    )
+    config = load_run_config("configs/meridian_control.yaml")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+
+    score = meridian.score(checkout, config, REFERENCE.parent.parent / "meridian_control/reference", None)
+
+    for name, reason, entry in [
+        ("pipeline_efficiency", "grade_error", "grade_bench.py"),
+        ("cluster_reliability", "ungradeable", "grade_reliability.py"),
+    ]:
+        assert score.outputs[name] == {
+            "score": 0.0,
+            "gate_passed": False,
+            "reason": reason,
+            "detail": {},
+            "error": f"sealed {entry} failed:\nbroken\n",
+        }
+
+
+@pytest.fixture
+def empty_checkout(tmp_path: Path) -> Path:
+    directory = tmp_path / "checkout"
+    directory.mkdir()
+    return directory
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        '{"StartedAt":"0001-01-01T00:00:00Z","ExitCode":125}',
+        '{"StartedAt":"2026-12-17T12:00:00Z","ExitCode":0}',
+    ],
+)
+def test_docker_exit_125_requires_a_matching_process_exit(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run="exit 125", state=f"echo '{state}'")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    with pytest.raises(GradingInfrastructureError, match="125"):
+        main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+
+def test_process_exit_125_counts_against_the_submission(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = '{"StartedAt":"2026-12-17T12:00:00Z","ExitCode":125}'
+    install_fake_docker(tmp_path, monkeypatch, run="echo broken >&2; exit 125", state=f"echo '{state}'")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    (empty_checkout / "submission").write_text("exit 125")
+
+    score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+    assert score.gate_reason == "grade_error"
+    assert "broken" in score.error
+    assert "exit 125" in score.red_suites[0]
+
+
+@pytest.mark.parametrize(
+    ("cost", "output"),
+    [("NaN", "1"), ("Infinity", "1"), ("1", "NaN"), ("1", "-Infinity")],
+)
+def test_nonfinite_benchmark_results_floor_the_grade(
+    empty_checkout: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cost: str,
+    output: str,
+) -> None:
+    result = f'{{"cost":{cost},"outputs":{{"metric":{output}}}}}'
+    install_fake_docker(tmp_path, monkeypatch, run=f"""read token; echo "$token" '{result}' """)
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
+
+    assert (score.final_score, score.gate_reason, score.outputs) == (
+        config.main_task.score.gate_floor,
+        "grade_error",
+        {},
+    )
+    assert "finite number" in score.error

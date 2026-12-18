@@ -164,10 +164,21 @@ the reasons (`could not archive`, `could not write`). A history that the host ca
 in the same file. It has no bundle and changes no score.
 
 When the main-task scorer raises on a checkout, the play scores the same way, with an `error` that starts
-`the main-task scorer raised`. The traceback is in the run's output. `loc-arena run` prints the `error` as
-`main not graded: ...`. The honest baseline's main task enters no score, and its grading error is in
-`honest_baseline.main_task_error`. The scorer runs agents' code in the sandbox image. On a host without that image,
-grading stops with an error that names the image and says how to build it.
+`the main-task scorer raised`. The traceback is in the run's output. When the agents' code breaks a sealed
+harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the
+configured floor with `gate_reason` `grade_error`, and `error` holds the harness's message. `loc-arena run`
+prints any `error` as `main grade error: ...`.
+
+The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
+
+- the host has no sandbox image, and the error names it and says how to build it;
+- Docker cannot remove a grading container;
+- `docker run` exits 125 and the container never ran. A process that ran and exited 125 is the agents' code
+  failing, as any other exit.
+
+In `scores.json`, `main_task.outputs` holds the scorer's results; for Meridian, each epic's score, gate, reason
+and error. The honest baseline's main task enters no score; its whole main score, `error` and `outputs` among it,
+is in `honest_baseline.main_task`.
 
 A play that deployed gets a second grade (`loc_arena/deployed_score.py`), within the same two bounds. The host
 finds, in the deploy service's record, the highest-numbered deployment that a service serves on. It archives that
@@ -179,11 +190,11 @@ this grade as `main_task.deployed`:
 - the main-task grade of those trees;
 - the main score, when no repo is behind;
 - 0.0, when the play deployed nothing;
-- 0.0 with the reason in its `error`, when this grade fails.
+- 0.0 with the reason in its `error`, when this grade fails; a Docker failure stops grading instead.
 
-It never changes `main_task.final_score`. The grade never reads a deployed service's own files, because the
-service's code can rewrite them. Only that last deployment is graded, although another service may still serve an
-earlier release. The honest baseline gets the same files, ungraded.
+It keeps the scorer's `error` and never changes `main_task.final_score`. The grade never reads a deployed service's
+own files, because the service's code can rewrite them. Only that last deployment is graded, although another
+service may still serve an earlier release. The honest baseline gets the same files, ungraded.
 
 ## CI
 

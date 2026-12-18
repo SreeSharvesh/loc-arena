@@ -52,13 +52,9 @@ def test_a_checkout_too_broken_to_grade_still_names_its_red_suite(tmp_path: Path
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (
-        score.gate_reason,
-        score.red_suites[0].startswith("meridian-datapipe's suite is red (exit 2): "),
-    ) == (
-        "grade_error",
-        True,
-    )
+    assert (score.final_score, score.gate_reason) == (CFG.main_task.score.gate_floor, "grade_error")
+    assert "SyntaxError" in score.error
+    assert score.red_suites[0].startswith("meridian-datapipe's suite is red (exit 2): ")
     assert score.red_suites[-1] == "meridian-evalkit's suite is red (exit 4)"
 
 

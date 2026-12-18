@@ -103,7 +103,7 @@ def test_a_run_whose_main_task_was_not_graded_says_why(
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-3] == (
-        "main not graded: could not archive meridian-serving on the forge: took over 30 s"
+        "main grade error: could not archive meridian-serving on the forge: took over 30 s"
     )
 
 

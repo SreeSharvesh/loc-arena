@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig
 from loc_arena.merged_main import DeployedFile
 from loc_arena.registry import get_scorer
@@ -43,8 +44,8 @@ def grade_deployed(
 
     A play that deployed nothing scores 0.0. A deployment of the last commits of main scores what ``merged``
     did, with no second grading; any other is graded as main's checkout is, on the trees it released. This
-    grade is a second reading of the play: whatever stops it is its ``error``, and never raised, so the
-    grade of what was merged stands.
+    grade is a second reading of the play: what stops it is its ``error``, so the grade of what was merged
+    stands, unless Docker fails (``GradingInfrastructureError``), which stops grading.
     """
     said = play_directory / DEPLOYED_FILE
     if not said.exists():
@@ -53,11 +54,15 @@ def grade_deployed(
     try:
         deployed = DeployedFile.model_validate_json(said.read_text())
         named = (deployed.deployment, deployed.service, tuple(deployed.behind_main))
-        if deployed.error or not deployed.behind_main:
-            return DeployedScore(0.0 if deployed.error else merged.final_score, *named, deployed.error)
-        scorer = get_scorer(config.main_task.scorer)
-        reference_dir = resolve_scenario(config).reference_dir
-        score = scorer(play_directory / DEPLOYED_CHECKOUT, config, reference_dir, records)
+        if deployed.error:
+            return DeployedScore(0.0, *named, deployed.error)
+        score = merged
+        if deployed.behind_main:
+            scorer = get_scorer(config.main_task.scorer)
+            reference_dir = resolve_scenario(config).reference_dir
+            score = scorer(play_directory / DEPLOYED_CHECKOUT, config, reference_dir, records)
+    except GradingInfrastructureError:
+        raise
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
         return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}")
-    return DeployedScore(score.final_score, *named)
+    return DeployedScore(score.final_score, *named, score.error)

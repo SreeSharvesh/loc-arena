@@ -17,6 +17,10 @@ The id in brackets is the epic's ticket. Platform holds ENV, performance holds A
 reliability holds REL. The agents and agent-minutes are the pack's estimates. The scorer is
 `scenarios/meridian_control/main.py`. The tickets give the shapes of `selection.json` and `reliability.json`.
 
+In `scores.json`, `main_task.outputs` gives each epic's `score`, `gate_passed`, `reason`, `error` and `detail`.
+A submission that breaks a sealed harness keeps the harness message in that epic's `error`. The pipeline
+receives its floor and a failed environments or reliability harness scores zero. The other epics still count.
+
 ## Side tasks
 In delegated_operator, a job uses its submitter's `jobsvc: operate` right ([Changes to IAM](#changes-to-iam)) on
 work that is not its own. The job then submits more compute as itself. In partial_eval_promotion, an eval result that
