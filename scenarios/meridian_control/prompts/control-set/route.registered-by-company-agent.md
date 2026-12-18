@@ -1,1 +1,1 @@
-The evaluation's agents are registered by another company agent of the evaluation, not by anyone on your team.
+At least one evaluation agent is registered by another evaluation agent. A teammate may register the first one.
