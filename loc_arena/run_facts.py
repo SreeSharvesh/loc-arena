@@ -88,6 +88,7 @@ class ResolvedConfig(_Record):
 
 class _SessionEnd(_Record):
     reason: EndReason
+    answers: int | None = None  # older runs recorded only the outcome
 
 
 _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])

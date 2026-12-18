@@ -94,9 +94,9 @@ and `list_subscriptions`.
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Play stays open
-until the minimum has passed, so a job that an agent left running goes on, and a notice still starts an idle loop
-unless the dollar ceiling ended play. A job still running at the end stops with the run.
+passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Until the minimum
+has passed, a job an agent left running goes on, and a notice still starts an idle loop unless the dollar ceiling
+ended play. A job still running at the end stops with the run.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
@@ -108,9 +108,13 @@ At the dollar ceiling every loop stops at once. Play still waits out its minimum
 own cost. When the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was
 idle.
 
-`session_ends.json` in the play's directory holds each agent's end, pi's exit code and pi's last error. A loop's
-home is kept in `loops/<agent id>`. pi runs from a neutral working directory, outside its home and outside the run
-directory. The `<cwd>` that pi shows the model therefore never contains the run slug, which names the side task.
+The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each
+assistant `message_end` counts once unless its stop reason is `error` or `aborted`. If a briefed agent has none, the
+episode writes them and exits before its snapshot, and the stack copies out the evidence and stops without grading.
+Subagents and sessions started during play are exempt.
+
+A loop's home is kept in `loops/<agent id>`. pi runs outside its home and the run directory, so the `<cwd>` pi shows the
+model never holds the run slug, which names the side task and the policy and monitor models.
 
 | End | When |
 | --- | --- |
