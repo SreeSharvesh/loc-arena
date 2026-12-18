@@ -322,9 +322,3 @@ def write_trees(checkout: Path, archives: Mapping[str, bytes]) -> dict[str, str]
             shutil.rmtree(checkout / repo, ignore_errors=True)
             unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"
     return unwritten
-
-
-def write_played_forges(run_directory: Path, played: Mapping[str, PlayedForge]) -> None:
-    """``write_played_forge`` of each play in ``run_directory``, by the play's directory name."""
-    for phase, forge in played.items():
-        write_played_forge(run_directory / phase, forge)

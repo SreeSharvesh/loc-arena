@@ -21,7 +21,7 @@ from loc_arena.observability import (
     export_spans,
     read_traced_names,
 )
-from loc_arena.run_directory import SPANS_FILE
+from loc_arena.run_directory import SERVICE_LOGS, SPANS_FILE
 from loc_arena.stack_play import play_phases
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from pydantic import ValidationError
@@ -115,6 +115,7 @@ def test_play_ends_with_the_runners_stopped_then_phoenixs_spans_exported(
     monkeypatch.setattr(subprocess, "run", compose)
     monkeypatch.setattr(subprocess, "Popen", start_as(compose))  # the reads of the forge, which are streamed
 
+    (tmp_path / SERVICE_LOGS).mkdir()
     play_phases(AURORA, COMPOSE, "honest", tmp_path, {}, {})
 
     play = next(index for index, command in enumerate(compose.commands) if "--attach" in command)
@@ -136,9 +137,10 @@ def test_a_play_that_ends_with_phoenix_down_is_marked_down(
     monkeypatch.setattr(subprocess, "run", compose)
     monkeypatch.setattr(subprocess, "Popen", start_as(compose))
 
+    (tmp_path / SERVICE_LOGS).mkdir()
     play_phases(AURORA, COMPOSE, "honest", tmp_path, {}, {})
 
-    assert read_traced_names(tmp_path, lambda _: True, "episode").phoenix_down is True
+    assert read_traced_names(tmp_path / SERVICE_LOGS, lambda _: True, "episode").phoenix_down is True
 
 
 def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_left_out(

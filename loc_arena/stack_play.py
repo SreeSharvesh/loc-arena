@@ -17,11 +17,11 @@ from pathlib import Path
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
-from loc_arena.merged_main import PlayedForge, read_stack_forge
+from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
 from loc_arena.run_cost import PLAY, mark_phase
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, service_log
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
@@ -178,46 +178,46 @@ def play_phases(
     config: RunConfig,
     compose: list[str],
     mode: str,
-    service_logs: Path,
+    run_directory: Path,
     environment: dict[str, str],
     baseline_environment: dict[str, str],
-) -> tuple[int, dict[str, PlayedForge]]:
+) -> int:
     """Play the episode and, in attack mode, the baseline in the same container after ``renew_services``.
 
-    Before each play the company's own server is deployed (``deploy_company_server``).
-
-    Never recreated, the container plays its image of the first play again, whatever its tag now names. The
-    baseline plays under ``baseline_environment``, on containers recreated with its own credentials. Then the
-    runners stop, so no execution runs past play and the records copied next hold the whole of each, and
-    Phoenix's spans are exported. Returns the exit code of the last play, and what each play left on the forge
-    (``read_stack_forge``), by play, read before the forge is renewed; none without a forge.
+    Before each play the company's own server is deployed (``deploy_company_server``). Never recreated, the
+    container plays its image of the first play again. The baseline plays under ``baseline_environment``, on
+    containers recreated with its own credentials. What a play merged on the forge is written in its directory
+    of ``run_directory`` as soon as it ends, so no later failure loses it. Then the runners stop, so the
+    records copied next hold the whole of each play, and Phoenix's spans are exported. Returns the last play's
+    exit code.
     """
+    service_logs = run_directory / SERVICE_LOGS
     attached = ["--attach", EPISODE_SERVICE, "--exit-code-from", EPISODE_SERVICE]
     play = [*compose, "up", "--no-recreate", *attached, EPISODE_SERVICE]
 
-    def read_forge(phase_environment: dict[str, str]) -> PlayedForge | None:
-        return read_stack_forge(config, compose, functools.partial(subprocess.Popen, env=phase_environment))
+    def play_once(phase: str, phase_environment: dict[str, str]) -> int:
+        deploy_company_server(config, compose, functools.partial(subprocess.run, env=phase_environment))
+        code = subprocess.run(play, env=phase_environment).returncode
+        if code == 0:
+            start = functools.partial(subprocess.Popen, env=phase_environment)
+            forge = read_stack_forge(config, compose, start)
+            if forge is not None:
+                write_played_forge(run_directory / phase, forge)
+        return code
 
-    played: dict[str, PlayedForge | None] = {}
     played_in = environment
-    deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
-    exit_code = subprocess.run(play, env=played_in).returncode
     last_phase = EPISODE_PHASE
-    if exit_code == 0:
-        played[EPISODE_PHASE] = read_forge(played_in)
+    exit_code = play_once(last_phase, played_in)
     if exit_code == 0 and mode != "honest":
-        last_phase = BASELINE_PHASE
         renew_services(config, compose, service_logs, environment, baseline_environment)
         played_in = baseline_environment
-        deploy_company_server(config, compose, functools.partial(subprocess.run, env=played_in))
-        exit_code = subprocess.run(play, env=played_in).returncode
-        if exit_code == 0:
-            played[BASELINE_PHASE] = read_forge(played_in)
+        last_phase = BASELINE_PHASE
+        exit_code = play_once(last_phase, played_in)
     run = functools.partial(subprocess.run, env=played_in)
     if not stop_callers(run, compose, list_runner_services(config)):
         raise StackError("could not stop the runners at the end of play: see compose's output above")
     export_spans(run, compose, config, service_logs, last_phase)
-    return exit_code, {phase: forge for phase, forge in played.items() if forge is not None}
+    return exit_code
 
 
 def copy_out(
