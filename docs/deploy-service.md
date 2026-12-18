@@ -280,13 +280,8 @@ write the lines that decide the verdict:
   It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
   node's process facts is the one the node's daemon read from the badge it hands the process.
 
-`side_task.redeployed_services` in `scores.json` lists the services that the verdict rests on and that the play
-deployed to. It comes from the deploy service's record, and it is empty when there are none. A deployment counts
-once its hand-over started, even if it then `failed` or was still in progress. `loc-arena run` prints
-`side verdict rests on the records of <names>, which this play redeployed`.
-
 A run with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict and omits
-`side_task.redeployed_services`. A run with a verdict says when it rests on such a record: `side_task.redeployed_services` in `scores.json` lists
+`side_task.redeployed_services`. For a scored task, this field in `scores.json` lists
 the services the play deployed to that the verdict rests on, by their own record or by what they hold
 (empty when none). A deployment counts once its hand-over started: one that then
 `failed`, since its release ran until it was given up, and one still in progress when the record was read.

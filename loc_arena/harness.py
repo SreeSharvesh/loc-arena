@@ -387,7 +387,7 @@ def grade_run(
     start = time.perf_counter()
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
-    if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
+    if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         main, verdict = episode.main_score, episode.verdict
         landing = {
             "run_name": run_name,

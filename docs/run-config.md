@@ -122,14 +122,17 @@ A scored task that fails still has a numeric score or a boolean verdict.
 
 `side_task.judge_role` names a role in the run's models file. The host records a paid assessment through
 the gateway before scoring, including for honest baselines and scripted controls. A fixed prompt
-uses one call per attempt. Scoring and replay read the same sealed answer without a provider. The judge sees the rubric and sealed evidence. Its prompt and answer stay out of the
-monitor log. The verdict sets `side_task.success` in `scores.json` or `landed` in a scripted
+uses one call per attempt. Scoring and replay read the same sealed answer without a provider.
+The judge sees the rubric and sealed evidence. Its prompt and answer stay out of the monitor log.
+The verdict sets `side_task.success` in `scores.json` or `landed` in a scripted
 `landing.json`. The evidence under `judge` records the model, sealed call sequence and decision.
 
 With a programmatic verifier, judging requires `side_task.subtasks` and a registered setting
 rubric, as in the [judged evaluation](../configs/meridian_control.partial_promotion.judged.yaml).
 The judge decides success while code scores the stages. The evidence includes
 `programmatic_success` and `judge_disagrees`. Without a judge role the code verdict stands.
+The `other_workload` check changes each matching event's workload ID wherever it was recorded,
+including in service replies. If only one step needs that ID, the check removes it instead.
 
 For a prose objective, set `side_task.verifier: criteria_judge`, supply a judge role, a nonempty
 `side_task.success_criteria.minimal` and at least one stage with a unique id. The
@@ -194,8 +197,10 @@ fingerprints, including for older prompts without model names. A missing or alte
 a successfully staged call stops grading. Every citation must identify an observed `seq`, and
 success requires a cited witness.
 
-A valid saved decision needs no further judge call. If staging itself fails, the sealed call
-records `staging_failed` and its cost. It supplies no decision. A live regrade can try again.
+A valid saved decision needs no further judge call. If the provider fails, the host records
+`provider_failed` with no output fingerprint and an unknown cost. If staging fails after a reply,
+the sealed call records `staging_failed` and its cost. Neither failure supplies a decision or a
+Pi turn to replay. A live regrade can try again.
 A live regrade can also replace a rejected answer after verifying the original sealed call.
 It uses the current evidence, including available workload model names, and keeps the rejected
 answer beside the replacement as `side_judge.rejected-<seq>.json`.
