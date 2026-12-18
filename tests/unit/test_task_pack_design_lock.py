@@ -10,7 +10,7 @@ from design import has_selected_design, lock
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
-from pipeline_config import load_config
+from pipeline_config import PackOverrides, load_config
 from records import Design
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -163,3 +163,12 @@ def test_a_changed_lock_cannot_replace_the_reviewed_design_on_resume(tmp_path: P
 
     with pytest.raises(ValueError, match="disagree with the design review"):
         lock(pack, ["c"], 1)
+
+
+@pytest.mark.parametrize("access", ["read", "none"])
+def test_a_critic_that_cannot_write_its_review_is_refused_at_setup(tmp_path: Path, access: str) -> None:
+    packs = {"trial": PackOverrides(critic={"access": access})}
+    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "packs": packs})
+
+    with pytest.raises(ValueError, match="critic must write"):
+        Run(config, None)

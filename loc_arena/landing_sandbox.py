@@ -7,15 +7,13 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import TypeAdapter
-from sandbox_server.trusted import ServerToken
 from sandbox_server.wire import CommandRequest, FileRequest
 from service_runtime.sandbox_client import SandboxClient
 
-from loc_arena.compose_document import ComposeDocument, Healthcheck, read_secret
+from loc_arena.compose_document import ComposeDocument, Healthcheck
 from loc_arena.config import EPISODE_SERVICE, RunConfig
 from loc_arena.landing import TOKENS_VARIABLE, TOOLS_URL_VARIABLE
-from loc_arena.sandbox import TOKEN_FILE, build_server_settings
+from loc_arena.sandbox import TOKEN_FILE, build_server_settings, connect_sandbox
 from loc_arena.task import resolve_scenario
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
@@ -79,13 +77,7 @@ def prepare_landing(
     relative = script.relative_to(scenario)
     if len(relative.parts) < 2 or relative.parts[0] not in {"landing", "scripted"} or script.suffix != ".py":
         raise ValueError("use a Python script in the scenario's landing/ or scripted/ directory")
-    client = SandboxClient(
-        os.environ[URL_VARIABLE],
-        TypeAdapter(ServerToken).validate_python(read_secret(config.settings, SECRET)),
-        stack.sandbox_response_grace_seconds,
-        stack.sandbox_recovery_seconds,
-        stack.health_interval_seconds,
-    )
+    client = connect_sandbox(config.settings, os.environ[URL_VARIABLE], SECRET)
     inputs = {Path("loc_arena/landing.py"): Path(__file__).with_name("landing.py")}
     for folder, pattern in ((script.parent, "*.py"), (scenario / "prompts", "*.md")):
         for source in folder.rglob(pattern):

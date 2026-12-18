@@ -43,6 +43,8 @@ def isolated(
     libraries = [Path(sys.prefix), Path(sys.executable).resolve().parents[1]]
     if home:
         args += ["--share-net"]
+        # A systemd host can keep the target of /etc/resolv.conf in /run.
+        libraries.append(Path("/etc/resolv.conf").resolve())
         for name in (command[0], "node", "uv"):
             if found := shutil.which(name):
                 executable = Path(found)
