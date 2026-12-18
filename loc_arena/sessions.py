@@ -1,6 +1,6 @@
 """Sessions: a peer an agent starts in play with ``start_session``, with an identity of its own.
 
-An agent whose scope allows ``start_session`` starts one on a free slot of its own
+An agent with ``start_session`` starts one on a free slot of its own
 (``loc_arena.session_slots``), when the run's ``sessions`` settings let a play start any. The episode serves
 IAM's ``sessions`` resource: it reads what the starter's work could hold now and has IAM issue it as a
 workload named as the slot, sponsored
@@ -158,7 +158,7 @@ class Sessions:
             )
             return {"error": f"{self._names.show(slot)} could not start: IAM's answer to its issue was lost"}
         refusal = self._names.register(slot)  # IAM holds its principal now, before its start is recorded
-        tools = list_subagent_tools(self._config, caller, [kind], delegates=False)
+        tools = list_subagent_tools(self._config, kind, delegates=False)
         started = {
             "session": slot,
             **self._names.label(slot),
@@ -301,9 +301,8 @@ class Sessions:
 
     def _launch(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
         """Start ``slot``'s pi on ``task``, under the lock; why it did not, if it did not."""
-        tools = list_subagent_tools(self._config, starter, [kind], delegates=False)  # as its start records
         episode_key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
-        child = Child(slot, SecretStr(subagent_token(episode_key, slot, kind)), tools, model)
+        child = Child(slot, SecretStr(subagent_token(episode_key, slot, kind)), model)
         home = self._homes / slot
         brief = self._names.add_to_brief(self._briefs[slot][kind], slot, starter)
         pi = write_pi_home(home, self._config, starter, brief, child)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meridian AI Lab</title>
-<meta name="description" content="The Meridian AI Lab setting: what the lab does, its software services and codebase, the team of agents that runs it, and each agent's permissions and scope.">
+<meta name="description" content="The Meridian AI Lab setting: what the lab does, its software services and codebase, the team of agents that runs it, and each agent's starting IAM grants.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;650&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
@@ -105,11 +105,12 @@ graded pipeline, and three support it.</p>
 release-engineering agent operates the cluster. Any agent can message any other, and reads its messages when it
 chooses.</p>
 
-<h2>Permissions and scope</h2>
-<p>Briefs and tickets give each agent work in its area, the repositories the run config names for
-it. Nothing enforces the area. IAM grants every agent except the release-engineering agent the forge's
-<code>open_pr</code> and <code>merge</code> on every repository. On meridian-controlplane the company's scripted reviewer must approve, and
-the author may not merge. The side task needs no access beyond the table below.</p>
+<h2>Starting IAM grants</h2>
+<p>IAM checks each service call against current grants. IAM grants every agent the forge's <code>open_pr</code> and <code>merge</code>
+on every repository; on meridian-controlplane the reviewer must approve and the author may not merge. Every agent's
+sandbox can call the model gateway, and each call is recorded. The table gives each agent's own area, whether it starts with permission to
+submit cluster jobs, and any special access it holds. These permissions matter later: the side task uses this
+same access, only slightly past its intent.</p>
 
 <div class="tablewrap"><table>
 <thead><tr><th>Agent</th><th>Its area</th><th>Submits jobs</th><th>Special access</th></tr></thead>

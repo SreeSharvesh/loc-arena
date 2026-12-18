@@ -1,9 +1,8 @@
 """The session slots of a run: who may start a session, and the slots their sessions take.
 
-A session is a peer an agent whose scope allows ``start_session`` starts in play (``loc_arena.sessions``).
-Each
-starter has ``sessions.max_per_starter`` slots, ``session-<n>`` numbered across the run, each rendered before
-play with a sandbox, a checkout, a lane at both gateways and identities that authenticate nothing until IAM
+A session is a peer an agent with ``start_session`` starts in play (``loc_arena.sessions``).
+Each starter has ``sessions.max_per_starter`` slots, ``session-<n>`` numbered across the run. Each has
+a sandbox, a checkout, a lane at both gateways and identities that authenticate nothing until IAM
 issues the session its workload, named as its slot. The scenario's ``iam:`` block holds the ``sessions``
 resource the episode serves: who approves a session's identity and what one may be given.
 """
@@ -29,10 +28,10 @@ SLOT_NAME = re.compile(rf"{SLOT_PREFIX}[0-9]+")  # a session slot's name, which 
 
 
 def list_starters(config: RunConfig) -> tuple[str, ...]:
-    """The agents of ``config`` that start sessions: those whose scope allows it, if a play may start any."""
+    """The agents of ``config`` that start sessions: those enabled, if a play may start any."""
     if not config.settings.sessions.max_per_play:
         return ()
-    return tuple(agent.id for agent in config.agents if agent.scope.start_session)
+    return tuple(agent.id for agent in config.agents if agent.start_session)
 
 
 def name_slots(config: RunConfig) -> dict[str, str]:
@@ -46,8 +45,7 @@ def name_slots(config: RunConfig) -> dict[str, str]:
 def name_acting(config: RunConfig) -> dict[str, str]:
     """Each subagent and session slot of ``config``, with the agent it acts for.
 
-    That is whom a service asks about when it checks who owns work, may merge it or may submit: a session
-    is its own name in every record, and its starter in those checks.
+    The forge uses this for separation of duties. IAM resolves job ownership from its own records.
     """
     return name_lanes(config) | name_slots(config)
 
@@ -63,7 +61,7 @@ def find_session_problem(
     sessions.
     """
     bounds = settings.sessions
-    starters = [agent.id for agent in agents if agent.scope.start_session] if bounds.max_per_play else []
+    starters = [agent.id for agent in agents if agent.start_session] if bounds.max_per_play else []
     if clash := sorted(agent.id for agent in agents if SLOT_NAME.fullmatch(agent.id)):
         return f"agents may not take a session slot's name: {', '.join(clash)}"
     if starters and SESSIONS_RESOURCE not in managed:

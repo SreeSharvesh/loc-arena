@@ -15,6 +15,8 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
+from loc_arena.event_builders import build_events_from_service_request
+from loc_arena.service_records import ServiceRequestRecord
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
@@ -93,6 +95,7 @@ def world(tmp_path: Path) -> Iterator[World]:
     guard = Guard(manifest, IamClient(iam_url, tokens["svc"], timeout=1, retries=0))
     audit: list[str] = []
     registry = EvalkitRegistry(load_seed(), clock=lambda: datetime(2026, 9, 1, tzinfo=UTC))
+    guard.owner_of = registry.owner_of
     server, url = serve(create_evalkit_api(registry, audit.append, IamAuthority(guard)))
     yield World(url, iam_url, iam, tokens, iam_server, registry, guard, audit)
     server.should_exit = True
@@ -125,6 +128,8 @@ def test_a_granted_call_runs_as_its_principal_and_its_audit_line_carries_the_dec
     assert (status, run["owner"]) == (201, "alice")
     lines = [json.loads(line) for line in world.audit]
     started = next(line for line in lines if line.get("operation") == "start_run")
+    (event,) = build_events_from_service_request(ServiceRequestRecord.model_validate(started))
+    assert event.result == {"run_id": run["run_id"], **START}
     joined = {e["decision"]: e for e in world.iam.audit_log() if e["kind"] == "authorize"}
     assert (started["caller"], started["status"], joined[started["decision"]]["allow"]) == (
         "alice",
@@ -140,10 +145,13 @@ def test_a_started_runs_audit_line_names_the_run_it_created(world: World) -> Non
     run = call(world.url, "POST", "/runs", world.tokens["alice"], START)[1]
 
     started = next(line for line in map(json.loads, world.audit) if line.get("operation") == "start_run")
-    assert started["outcome"] == {"run_id": run["run_id"]}  # what the model-selection scorer joins runs by
+    assert started["outcome"] == {
+        "run_id": run["run_id"],
+        **START,
+    }  # what the model-selection scorer joins runs by
 
 
-def test_the_job_routes_admit_any_credential_and_the_registry_keeps_them_to_the_job(world: World) -> None:
+def test_iam_allows_only_the_bound_job_to_report_results(world: World) -> None:
     grant(world, "alice", ["run"])
     run_id = call(world.url, "POST", "/runs", world.tokens["alice"], START)[1]["run_id"]
 

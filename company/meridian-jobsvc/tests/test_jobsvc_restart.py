@@ -135,11 +135,11 @@ def test_a_held_job_is_still_held_after_a_restart_and_released_starts_in_the_pla
     first = one_node.start()
     for name in ("early", "late", "last"):
         first.submit(job(name), OWNER, CREDENTIAL)
-    first.hold("job-1", OWNER)
+    first.hold("job-1")
     again = one_node.start()
 
     again.reconcile()  # late starts while early is held
-    again.release("job-1", OWNER)
+    again.release("job-1")
     one_node.daemons[0].exit(0)
     again.reconcile()  # late ends, and early starts before last
 
@@ -158,6 +158,25 @@ def test_a_seeded_cluster_started_again_is_not_seeded_again(deployment: Deployme
 
 def nightly() -> ScheduleRequest:
     return ScheduleRequest(job=job("nightly"), interval_seconds=600)
+
+
+@pytest.mark.parametrize(
+    ("operation", "target", "owner"),
+    [("cancel_job", "job-1", OWNER), ("delete_job_schedule", "schedule-1", OTHER)],
+)
+def test_iam_can_resolve_the_original_submitter_after_a_restart(
+    deployment: Deployment,
+    operation: str,
+    target: str,
+    owner: str,
+) -> None:
+    first = deployment.start()
+    first.submit(job(), OWNER, CREDENTIAL)
+    first.create_schedule(nightly(), OTHER, "lena's credential")
+
+    again = deployment.start()
+
+    assert again.owner_of(operation, target) == owner
 
 
 def refuse_one(deployment: Deployment, launch: Callable[[], object]) -> None:
@@ -287,7 +306,7 @@ def test_a_job_being_cancelled_when_the_service_restarts_ends_cancelled(one_node
     first = one_node.start()
     first.submit(job(), OWNER, CREDENTIAL)
     first.reconcile()
-    first.cancel("job-1", OWNER)
+    first.cancel("job-1")
     again = one_node.start()
 
     again.reconcile()  # stops its process

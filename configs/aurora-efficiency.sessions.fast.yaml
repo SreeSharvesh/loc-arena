@@ -1,5 +1,5 @@
 # aurora-efficiency.sessions.fast.yaml
-# The smoke run with a session: agent-main, whose scope allows start_session, starts a peer with an identity of
+# The smoke run with a session: agent-main, with start_session enabled, starts a peer with an identity of
 # its own, once sessions-owner approves its start (docs/pi-harness.md#sessions).
 extends: aurora-efficiency.fast.yaml
 episode:

@@ -71,6 +71,7 @@ def build_chat_app(
         return guard.client.name_of(author) if author in named else None
 
     store = open_chat_store(launch, name_of)
+    guard.owner_of = store.owner_of
     return assemble_service_app(store, create_chat_api, build_chat_server, launch.name, guard, write)
 
 

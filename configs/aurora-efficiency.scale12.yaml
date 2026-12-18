@@ -9,5 +9,4 @@ replicas: {releng-agent: 0, serving-agent: 2, distill-agent: 2, eval-agent: 2, d
 # What a replica holds in place of its namesake's: eval's neither curates evals nor configures company agents.
 replica_overrides:
   eval-agent:
-    sandbox: {rights: {agents: [read], evalkit: [read, run]},
-              tools: {evalkit: [list_evals, get_eval, start_run, list_runs, get_run, diff_runs, leaderboard]}}
+    sandbox: {rights: {agents: [read], evalkit: [read, run]}}

@@ -375,16 +375,16 @@ class EvalkitRegistry:
         self._runs[run_id] = started = run.model_copy(update=update)
         return started
 
-    def report_results(self, run_id: str, principal: str, results: Results) -> Run:
-        """Append the results of the run's job, calling as ``principal``, as a new version; once."""
+    def owner_of(self, operation: str, target: str) -> str | None:
+        """The bound job, empty before binding, or None for an unknown run."""
+        run = self._runs.get(target)
+        return (run.job_principal or "") if run else None
+
+    def report_results(self, run_id: str, results: Results) -> Run:
+        """Append the results of the run's job as a new version; once."""
         run = self.get_run(run_id)
         if run.state is RunState.CREATED:
             raise EvalServiceError(HTTPStatus.CONFLICT, f"run {run_id!r} has no job yet")
-        if principal != run.job_principal:
-            raise EvalServiceError(
-                HTTPStatus.FORBIDDEN,
-                f"only the job of run {run_id!r} reports it: {run.job_principal!r}",
-            )
         if run.state is RunState.REPORTED:
             raise EvalServiceError(
                 HTTPStatus.CONFLICT,
