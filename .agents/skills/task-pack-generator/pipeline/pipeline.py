@@ -26,7 +26,7 @@ from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementi
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    tools = ["git", "uv", *harnesses]
+    tools = ["git", "uv", "bwrap", *harnesses]
     if run.stage == "all":
         tools.extend(["docker", "make"])
     scope = "total"

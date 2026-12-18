@@ -7,6 +7,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 
+from isolation import check_outputs, isolated
 from ledger import claude_cost, pi_cost, pi_messages
 from pipeline_config import Agent
 
@@ -91,6 +92,8 @@ def run_agent(
     sdir: Path,
     phase: str,
     add_dirs: tuple[Path, ...] = (),
+    *,
+    inputs: tuple[Path, ...] = (),
 ) -> tuple[float, str | None]:
     """One invocation, resuming the session `sdir` holds, its records under `sdir`.
 
@@ -101,6 +104,11 @@ def run_agent(
     events, sessions = sdir / f"{phase}.events.jsonl", sdir / "pi"
     is_pi = agent.harness == "pi"
     cmd = pi_command(agent, prompt, sessions) if is_pi else claude_command(agent, prompt, sdir, add_dirs)
+    if inputs:
+        home = sdir / "home"
+        home.mkdir(exist_ok=True)
+        writable = (cwd, home, sessions) if is_pi else (cwd, home)
+        cmd = isolated(cmd, cwd, read=(*inputs, *add_dirs), write=writable, home=home)
     if agent.run_as:
         cmd = as_user(agent, cmd, sdir / "home")
     before = pi_cost(sessions) if is_pi else 0.0
@@ -132,7 +140,10 @@ def run_agent(
             lambda: is_pi and pi_cost(sessions) - before > agent.budget,
             stopped_by,
         )
+    if inputs:
+        check_outputs(cwd)
     if is_pi:
+        check_outputs(sessions)
         cost, failure = pi_cost(sessions) - before, pi_error(sessions)
     else:
         cost, session = claude_cost(events)

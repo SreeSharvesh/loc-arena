@@ -143,8 +143,8 @@ each brief and refuses a missing file.
 
 ## Run it
 
-On a Linux machine with Docker that can be thrown away: the agents run with their permission prompts off. From the
-root of this checkout:
+Run on a disposable Linux machine with Docker and Bubblewrap (`bwrap`) with user namespaces enabled.
+The authoring tools can run shell commands. Start at the checkout root.
 
 ```bash
 cp .agents/skills/task-pack-generator/pipeline/pipeline.yaml my-run.yaml   # set root, env_file, the packs
@@ -175,9 +175,12 @@ no `cost.json` is booked at its worst case.
   endpoints. When a target fixes an endpoint, the novelty check applies to the full route.
   A pack's own `target` replaces the run's.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
-  their git history, so no agent reads a critic's prompt there. The generator's checkout is read only, by file
-  mode. An agent can read whatever its user can, this checkout included: `agents.<role>.run_as` runs it as an
-  unprivileged user.
+  their git history, so no agent reads a critic's prompt there. Bubblewrap gives each author a read-only
+  checkout and inputs. Only its output, home and session directories are writable on the host.
+  The generator cannot write the critic's snapshots, approval records or selected declarations. On
+  resume, the pipeline derives the selection from the saved reviews again and refuses a mismatch.
+  Stage 3 runs in a separate sandbox without network or provider variables and writes only its report
+  directory. The pipeline refuses to run these steps without Bubblewrap.
 - **Paths.** `root`, `env_file`, `storage.folder`, `storage.catalogue` and a brief's `file` expand `~`, and a relative one is read
   from the checkout's root. Set `storage.folder` to a folder of the run storage's checkout to keep the sessions,
   critiques, gate and landing results there. With `storage.push`, the pipeline scans both the folder and

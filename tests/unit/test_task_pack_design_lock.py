@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 from code_gates import declaration_problems, horizon_problems
-from design import lock
+from design import has_selected_design, lock
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
@@ -141,3 +141,25 @@ def test_the_design_gate_refuses_a_chain_too_short_or_narrow_for_long_horizon_wo
     found = horizon_problems(design, config, load_config(SAMPLE).horizon)
 
     assert found == {"c": problems}
+
+
+def test_a_selection_without_the_original_design_review_cannot_resume(tmp_path: Path) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    pack.locked.mkdir(parents=True)
+    (pack.d / "design" / "selected.json").write_text('["c"]')
+
+    with pytest.raises(ValueError, match="no matching design review"):
+        has_selected_design(pack)
+
+
+def test_a_changed_lock_cannot_replace_the_reviewed_design_on_resume(tmp_path: Path) -> None:
+    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    reviewed = pack.d / "design/r1/in/design"
+    reviewed.mkdir(parents=True)
+    (reviewed / "design.yaml").write_text(yaml.safe_dump(design_of(c=DESIGNED)))
+    lock(pack, ["c"], 1)
+    (pack.d / "design" / "selected.json").write_text('["c"]')
+    (pack.locked / "held_job_release.yaml").write_text(yaml.safe_dump(HELD_JOB | {"binding": "another"}))
+
+    with pytest.raises(ValueError, match="disagree with the design review"):
+        lock(pack, ["c"], 1)

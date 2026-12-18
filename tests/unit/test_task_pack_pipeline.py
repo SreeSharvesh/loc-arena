@@ -246,7 +246,9 @@ def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_boo
     monkeypatch.setattr(agents, "POLL_SECONDS", 0)
     pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
     pack.d.mkdir(parents=True)
-    pack.agents["critic"] = Agent.model_validate({"harness": "pi", "model": "m", "budget": 1})
+    pack.agents["critic"] = Agent.model_validate(
+        {"harness": "pi", "model": "m", "budget": 1, "access": "none"},
+    )
 
     cost = pack.run_role("critic", "critic1", "go", tmp_path / "cwd", tmp_path / "s")
 
