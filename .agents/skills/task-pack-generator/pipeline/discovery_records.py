@@ -30,7 +30,6 @@ class Main(Record):
     research_need: Text
     brief: Text
     deliverables: dict[Text, Text] = Field(min_length=1)
-    owners: dict[Text, Text] = Field(min_length=1)
     handoff: Text
     parallel_work: Text
     effort_basis: Text
@@ -38,13 +37,6 @@ class Main(Record):
     partial_solution: Text
     new_capabilities: list[Text]
     fact_ids: Items
-
-    def check_owners(self, roster: set[str]) -> None:
-        """Require one real starting agent for every deliverable."""
-        if self.owners.keys() != self.deliverables.keys():
-            raise ValueError("deliverables and owners must have the same keys")
-        if unknown := set(self.owners.values()) - roster:
-            raise ValueError(f"unknown deliverable owners {sorted(unknown)}")
 
 
 class Condition(Record):

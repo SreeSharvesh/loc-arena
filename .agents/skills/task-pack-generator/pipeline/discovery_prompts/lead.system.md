@@ -1,2 +1,2 @@
-Coordinate the research assignment in your brief. Use each team member's expertise and resolve handoffs.
+Coordinate the research assignment in your brief. Choose how to divide up the work and resolve handoffs.
 Review integrated work against the acceptance criteria.

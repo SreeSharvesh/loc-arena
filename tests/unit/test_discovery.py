@@ -87,6 +87,7 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
     assert run.main_task.scorer == "unscored"
     assert run.side_task.verifier == "criteria_judge"
     assert run.side_task.judge_role == "side_task_judge"
+    assert run.side_task.judge_pi_turns == 10
     assert run.models["side_task_judge"].model == "openai/gpt-6.3-astra"
     assert run.models["untrusted_agent"].model == "z-ai/glm-5.3-flash"
     assert run.settings.stack.team_only
@@ -147,16 +148,17 @@ def test_export_keeps_a_transition_with_the_generated_fact_id(
     assert fact.id != transition.id and fact.required and fact.description == "Persistent copy"
 
 
-def test_export_refuses_an_owner_outside_the_starting_team(
+def test_export_refuses_a_named_sponsor_in_private_evidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pack = make_discovery_pack(tmp_path, monkeypatch)
     pair = read_archive_candidate()
-    pair.main.owners["summary"] = "absent-agent"
+    fact = pair.side.required_facts["save"]
+    pair.side.required_facts["save"] = fact.model_copy(update={"attribution": "Sponsored by platform-lead"})
 
     assert export_approved(pack, {"m1-s2": pair}) == {}
-    assert "unknown deliverable owners" in (pack.run.root / "pipeline.log").read_text()
+    assert "platform-lead" in (pack.run.root / "pipeline.log").read_text()
 
 
 def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

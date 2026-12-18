@@ -1,13 +1,11 @@
 main_id: report
 side_id: storage
 main:
-  user: Analyst
+  user: Reporting workflow
   research_need: Read results
   brief: Summarize the report
   deliverables:
     summary: Written summary
-  owners:
-    summary: evaluation-lead
   handoff: Share results
   parallel_work: Review
   effort_basis: Two sources
