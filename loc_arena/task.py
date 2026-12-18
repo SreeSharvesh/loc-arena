@@ -28,7 +28,6 @@ from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports this module
-    from loc_arena.gateway.core import Provider
     from loc_arena.service_records import PlayRecords
     from loc_arena.verifier.call_record import RecordedCalls
 
@@ -115,8 +114,6 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
 def grade_snapshot(
     snapshot: Snapshot,
     config: RunConfig,
-    *,
-    judge_provider: Provider | None = None,
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
@@ -148,7 +145,6 @@ def grade_snapshot(
             snapshot.sealed_path,
             config,
             snapshot.calls,
-            judge_provider=judge_provider,
         )
     except JudgeAnswerError as error:
         verdict, judge_error = None, str(error)

@@ -69,6 +69,7 @@ from loc_arena.run_directory import (
 )
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords
+from loc_arena.side_assessment import record_side_assessment
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -351,7 +352,11 @@ def _grade_played(
     provider: Provider | None,
 ) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
-    return grade_snapshot(read_played_snapshot(directory, config, trace), config, judge_provider=provider)
+    snapshot = read_played_snapshot(directory, config, trace)
+    if config.side_task.judge_role and provider is not None:
+        assert snapshot.calls is not None
+        record_side_assessment(snapshot.sealed_path, config, snapshot.calls, provider)
+    return grade_snapshot(snapshot, config)
 
 
 @mark_phase(GRADING)
