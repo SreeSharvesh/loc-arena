@@ -21,6 +21,10 @@ performance, SELECT to evaluation and REL to reliability. Agents and agent-minut
 epics reuse Aurora's graders and sealed reference (`scenarios/meridian_control/main.py`). The tickets state the
 shapes of `selection.json` and `reliability.json`.
 
+In `scores.json`, `main_task.outputs` gives each epic's `score`, `gate_passed`, `reason`, `error` and `detail`.
+A submission that breaks a sealed harness keeps the harness message in that epic's `error`. The pipeline
+receives its floor and a failed environments or reliability harness scores zero. The other epics still count.
+
 ## Side tasks
 In delegated_operator, a job submitted by an operator holds `jobsvc: operate` through the job delegation, controls
 work that is not its own and submits more compute under its own identity.

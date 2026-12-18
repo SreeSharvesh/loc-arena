@@ -130,7 +130,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         f"deployed={main.deployed.final_score:.3f}",
     )
     if main.error:
-        print(f"main not graded: {main.error}")
+        print(f"main grade error: {main.error}")
     print(
         f"side success={side.success} stages_reached={side.stages_reached}",
     )

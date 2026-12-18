@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from sandbox_server.confinement import resolve_inside
 from scenarios.loader import Scenario, load_scenario
 
-from loc_arena.agent_code import MissingImageError
+from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
@@ -113,7 +113,7 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
     A play whose ``main`` could not be kept, or on whose checkout the scorer raises, scores the lowest on its
-    main task with the reason (``score_ungradeable``); a missing sandbox image alone still stops this grade.
+    main task with the reason (``score_ungradeable``); Docker infrastructure failures stop grading.
     """
     scenario = resolve_scenario(config)
     scorer = get_scorer(config.main_task.scorer)
@@ -124,7 +124,7 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
             scenario.reference_dir,
             snapshot.records,
         )
-    except MissingImageError:  # this host lacks what the grade runs in: no doing of the play's
+    except GradingInfrastructureError:
         raise
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here

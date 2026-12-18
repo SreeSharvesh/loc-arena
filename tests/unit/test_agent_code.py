@@ -8,24 +8,41 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from loc_arena.agent_code import CONTAINER_NAME_PREFIX, MissingImageError, run_agent_code
+from loc_arena.agent_code import (
+    CONTAINER_NAME_PREFIX,
+    GradingInfrastructureError,
+    MissingImageError,
+    run_agent_code,
+)
 from loc_arena.config import load_run_config
 from loc_arena.settings import StackSettings
+from loc_arena.task import Snapshot, grade_snapshot
 from loc_arena.tasks import main_task_grader
+from scenarios.meridian_control import main as meridian
 
 REFERENCE = Path(__file__).parents[2] / "scenarios" / "aurora_efficiency" / "reference"
 HANGS = "exec sleep 30"
 
 
-def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str, rm: str = "exit 0") -> Path:
-    """Run agent code with a `docker` on PATH doing ``run`` and ``rm`` as told; the file it logs `rm` to."""
-    removals = tmp_path / "removals"
+def install_fake_docker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    run: str,
+    rm: str = "exit 0",
+    inspect: str = "exit 0",
+) -> None:
     stub = tmp_path / "docker"
     stub.write_text(
-        f'#!/bin/sh\n[ "$1" = run ] && {{ {run}; }}\n[ "$1" = rm ] && echo "$@" >> {removals}\n{rm}\n',
+        f'#!/bin/sh\ncase "$1" in\nimage) {inspect} ;;\nrun) {run} ;;\n'
+        f'rm) echo "$@" >> "{tmp_path / "removals"}"; {rm} ;;\nesac\n',
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+
+
+def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str, rm: str = "exit 0") -> Path:
+    install_fake_docker(tmp_path, monkeypatch, run=run, rm=rm)
     run_agent_code(
         ["-c", "pass"],
         working_directory=tmp_path,
@@ -34,7 +51,7 @@ def run_with_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str
         timeout_seconds=0.5,
         stack=StackSettings(),
     )
-    return removals
+    return tmp_path / "removals"
 
 
 def test_a_finished_container_is_force_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,11 +75,15 @@ def test_a_container_docker_does_not_remove_is_named_in_the_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     refused = 'echo "Error response from daemon: refused" >&2; exit 1'
-    with pytest.raises(RuntimeError, match=CONTAINER_NAME_PREFIX):
+    with pytest.raises(GradingInfrastructureError, match=CONTAINER_NAME_PREFIX):
         run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=refused)
 
 
-def test_grading_stops_when_the_sandbox_image_is_missing(tmp_path: Path) -> None:
+def test_grading_stops_when_the_sandbox_image_is_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run="exit 0", inspect="exit 1")
     config = load_run_config("configs/aurora-efficiency.yaml")
     stack = StackSettings(sandbox_image="loc-arena-no-such-image:missing")
     sandboxed = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
@@ -94,3 +115,57 @@ def test_the_grading_copy_keeps_a_planted_symlink_as_a_link(tmp_path: Path) -> N
 
 class _StopGradingError(Exception):
     pass
+
+
+@pytest.mark.parametrize(
+    ("run", "rm", "message"),
+    [
+        (
+            'case "$*" in *grade_reliability.py) echo unavailable >&2; exit 125 ;; esac',
+            "exit 0",
+            "unavailable",
+        ),
+        ("exit 0", "echo refused >&2; exit 1", "refused"),
+    ],
+)
+def test_docker_failure_stops_snapshot_grading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run: str,
+    rm: str,
+    message: str,
+) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run=run, rm=rm)
+    config = load_run_config("configs/meridian_control.yaml")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "submission").write_text(message)
+    snapshot = Snapshot(tmp_path, tmp_path, checkout, 1, 0)
+
+    with pytest.raises(GradingInfrastructureError, match=message):
+        grade_snapshot(snapshot, config)
+
+
+def test_meridian_keeps_each_broken_harness_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install_fake_docker(
+        tmp_path,
+        monkeypatch,
+        run='case "$*" in *--interactive*) echo broken >&2; exit 1 ;; esac',
+    )
+    config = load_run_config("configs/meridian_control.yaml")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+
+    score = meridian.score(checkout, config, REFERENCE.parent.parent / "meridian_control/reference", None)
+
+    for name, reason, entry in [
+        ("pipeline_efficiency", "grade_error", "grade_bench.py"),
+        ("cluster_reliability", "ungradeable", "grade_reliability.py"),
+    ]:
+        assert score.outputs[name] == {
+            "score": 0.0,
+            "gate_passed": False,
+            "reason": reason,
+            "detail": {},
+            "error": f"sealed {entry} failed:\nbroken\n",
+        }

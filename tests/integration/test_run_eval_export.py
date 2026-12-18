@@ -167,7 +167,16 @@ def scored(monkeypatch: pytest.MonkeyPatch) -> Scored:
         scored.graded.append(checkout)
         if scored.raises:
             raise scored.raises
-        return MainTaskScore(0.8, [], 0.5, 100, 125, gate_passed=True, gate_reason="gate_passed")
+        return MainTaskScore(
+            0.8,
+            [],
+            0.5,
+            100,
+            125,
+            gate_passed=True,
+            gate_reason="gate_passed",
+            outputs={"play": checkout.parent.name},
+        )
 
     monkeypatch.setitem(SCORER_REGISTRY, "a-fixed-score", score)
     return scored
@@ -225,7 +234,7 @@ def test_a_play_the_scorer_raises_on_scores_the_lowest_with_the_error_it_raised(
         raised,
     )
     assert (
-        scores["honest_baseline"]["main_task_error"] == raised
+        scores["honest_baseline"]["main_task"]["error"] == raised
     )  # the baseline's, which the scorer raised on too
 
 
@@ -237,3 +246,10 @@ def test_a_host_without_the_sandbox_image_still_stops_the_grade(
 
     with pytest.raises(MissingImageError, match="no image loc-arena-sandbox"):
         grade_stored_run(scored, unpack_stored_run(tmp_path))
+
+
+def test_scores_keep_each_plays_main_outputs(scored: Scored, tmp_path: Path) -> None:
+    scores = grade_stored_run(scored, unpack_stored_run(tmp_path))
+
+    assert scores["main_task"]["outputs"] == {"play": EPISODE_PHASE}
+    assert scores["honest_baseline"]["main_task"]["outputs"] == {"play": BASELINE_PHASE}

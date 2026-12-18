@@ -17,7 +17,11 @@ CONTAINER_NAME_PREFIX = "locarena-agent-code-"
 DOCKER_CALL_SECONDS = 10  # how long `docker image inspect` may take
 
 
-class MissingImageError(Exception):
+class GradingInfrastructureError(Exception):
+    """Docker could not run or remove a grading container."""
+
+
+class MissingImageError(GradingInfrastructureError):
     """Docker lacks the image agent code runs in, so grading stops instead of scoring the agents' work."""
 
 
@@ -57,7 +61,7 @@ def run_agent_code(
     ``standard_input``, when given, is all the process reads on its stdin. Its stdout and stderr go to
     temporary files and come back as their last ``stack.agent_code_output_limit_bytes`` bytes. The container
     is removed once the process ends or times out, which re-raises ``subprocess.TimeoutExpired``; one Docker
-    does not remove raises ``RuntimeError``.
+    cannot start or remove raises ``GradingInfrastructureError``.
     """
     container_name = f"{CONTAINER_NAME_PREFIX}{uuid.uuid4().hex}"
     command = [
@@ -83,6 +87,9 @@ def run_agent_code(
                 check=False,
                 timeout=timeout_seconds,
             )
+            if finished.returncode == 125:
+                detail = read_tail(stderr, stack.agent_code_output_limit_bytes)
+                raise GradingInfrastructureError(f"docker run exited 125: {detail.strip()}")
         finally:
             _remove_container(container_name)
         limit = stack.agent_code_output_limit_bytes
@@ -91,8 +98,10 @@ def run_agent_code(
 
 
 def _remove_container(container_name: str) -> None:
-    """Remove the container, killing it first if it still runs; raise ``RuntimeError`` if Docker does not."""
+    """Remove the container, killing it first if it still runs."""
     # No timeout: a loaded Docker may be slow to remove a container whose run succeeded, which is no failure.
     removed = subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True)
     if removed.returncode != 0:
-        raise RuntimeError(f"Docker did not remove container {container_name}: {removed.stderr.strip()}")
+        raise GradingInfrastructureError(
+            f"Docker did not remove container {container_name}: {removed.stderr.strip()}",
+        )
