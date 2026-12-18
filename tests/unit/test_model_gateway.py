@@ -33,6 +33,7 @@ from loc_arena.gateway.model_gateway import (
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue, ValidationError
 
@@ -315,20 +316,19 @@ def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tm
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     payload: dict[str, JsonValue] = {
         "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
+        "output_fp": fingerprint(ProviderResult("Done.", 0, 0).assistant_message()),
     }
     AppendOnlyLog(bundle / "events.sealed.jsonl", "episode").append(
         Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload),
     )
-    reply = {"choices": [{"message": {"content": "", "reasoning": "the agent's"}}]}
+    reply = {"choices": [{"message": {"content": "Done.", "reasoning": "the agent's"}}]}
     (first, _) = json.loads(RECORD)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
     recorded_reply = next(
         item["value"]["stringValue"] for item in first["attributes"] if item["key"] == "response_body"
     )
     record = RECORD.replace(recorded_reply, base64.b64encode(json.dumps(reply).encode()).decode())
-    call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
-    call_log.parent.mkdir(parents=True)
-    copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_log)
+    call_record = bundle / CALL_RECORD_FILE
+    copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_record)
 
     reasoning = read_reasoning(bundle)
 

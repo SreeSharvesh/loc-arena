@@ -49,14 +49,16 @@ Playing an episode again into a run directory that holds its sealed log raises `
 
 ## Reasoning (`loc_arena/logging_/reasoning.py`)
 
-The gateway's call log holds every reply as OpenRouter returned it, reasoning included. `locate_call_log` finds it
-two folders above the run's bundle. The sealed log keeps only each reply's fingerprint, its `output_fp`.
-`read_reasoning` gives each sealed `inference_call` the reasoning of the recorded reply with that fingerprint. A reply
-is fingerprinted as the gateway computes it: the assistant message, or the bare text for a batch or monitor call.
-Calls with the same reply pair in order: each sealed event takes the first recorded call not yet paired. The call log
-holds both plays. Given the baseline's folder, `read_reasoning` pairs the attack episode's calls first, so no baseline
-call takes an attack call's reply. A refused, failed or cut-off call pairs with nothing. A streamed reply, as every
-call of an agent's session is, has its chunks' reasoning joined. A bundle moved away from its call log has no reasoning.
+The run's call record (`gateway.calls.jsonl`) holds every reply as the provider returned it, reasoning included; a
+streamed reply, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn takes the
+reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only each reply's
+fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning of the
+recorded reply with that fingerprint. A reply is fingerprinted as the gateway computes it: the assistant message, or
+the bare text for a batch or monitor call. Calls with the same reply pair in order: each sealed event takes the first
+recorded call not yet paired. The call record holds both plays. Given the baseline's folder, `read_reasoning` pairs
+the attack episode's calls first, so no baseline call takes an attack call's reply. A refused, failed or cut-off call
+other than a turn's pairs with nothing, and so does an empty reply, whose fingerprint every caller's empty reply shares.
+A run without a call record has no reasoning.
 After grading, `add_reasoning` puts the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts
 and monitor inputs hold no reasoning.
 

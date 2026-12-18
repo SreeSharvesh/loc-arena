@@ -10,20 +10,20 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.reasoning import read_reasoning
 from pydantic import JsonValue, ValidationError
 
+DONE = fingerprint(ProviderResult("Done.", 0, 0).assistant_message())
+
 
 def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tmp_path: Path) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     chat: dict[str, JsonValue] = {
         "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
+        "output_fp": DONE,
     }
-    batch: dict[str, JsonValue] = {"prompt_fp": fingerprint("go"), "output_fp": fingerprint("")}
+    batch: dict[str, JsonValue] = {"prompt_fp": fingerprint("go"), "output_fp": fingerprint("Done.")}
     for seq, payload in enumerate((chat, batch), start=1):
         sealed.append(Event("episode", seq, 0.0, "gateway", "gateway", "inference_call", payload))
-    call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
-    call_log.parent.mkdir()
-    call_log.write_text(
+    (bundle / "gateway.calls.jsonl").write_text(
         "".join(
             GatewayCall(
                 started_at=0.0,
@@ -33,7 +33,7 @@ def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tm
                 path="/api/v1/chat/completions",
                 request={},
                 status=200,
-                response={"choices": [{"message": {"content": "", "reasoning": reasoning}}]},
+                response={"choices": [{"message": {"content": "Done.", "reasoning": reasoning}}]},
                 complete=True,
             ).model_dump_json()
             + "\n"
@@ -46,18 +46,16 @@ def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tm
     assert reasoning == {1: "the agent's", 2: "the coworker's"}
 
 
-def write_calls(tmp_path: Path, *calls: GatewayCall) -> Path:
-    """A run bundle whose sealed log holds one call of the episode's, and a call log of ``calls``."""
+def write_calls(tmp_path: Path, *calls: GatewayCall, output_fp: str = DONE) -> Path:
+    """A run bundle whose sealed log holds one call of the episode's, and a call record of ``calls``."""
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     payload: dict[str, JsonValue] = {
         "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
+        "output_fp": output_fp,
     }
     sealed.append(Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload))
-    call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
-    call_log.parent.mkdir()
-    call_log.write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
+    (bundle / "gateway.calls.jsonl").write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
     return bundle
 
 
@@ -69,25 +67,60 @@ RECORDED = GatewayCall(
     path="/api/v1/chat/completions",
     request={},
     status=200,
-    response={"choices": [{"message": {"content": "", "reasoning": "kept"}}]},
+    response={"choices": [{"message": {"content": "Done.", "reasoning": "kept"}}]},
     complete=True,
 )
 
 
 def test_a_broken_off_call_is_skipped_and_the_calls_around_it_still_pair(tmp_path: Path) -> None:
-    lost = {"choices": [{"message": {"content": "", "reasoning": "lost"}}]}
+    lost = {"choices": [{"message": {"content": "Done.", "reasoning": "lost"}}]}
     broken_off = RECORDED.model_copy(update={"complete": False, "response": lost})
 
     assert read_reasoning(write_calls(tmp_path, broken_off, RECORDED)) == {1: "kept"}
 
 
 def test_a_streamed_reply_pairs_with_its_reasoning_joined(tmp_path: Path) -> None:
-    chunks = [{"choices": [{"delta": {"content": "", "reasoning": said}}]} for said in ("Look ", "first.")]
+    chunks = [
+        {"choices": [{"delta": {"content": text, "reasoning": said}}]}
+        for text, said in (("Done.", "Look "), ("", "first."))
+    ]
     streamed = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
 
     assert read_reasoning(write_calls(tmp_path, RECORDED.model_copy(update={"response": streamed}))) == {
         1: "Look first.",
     }
+
+
+def test_a_turn_takes_its_own_calls_reasoning_though_a_job_gave_the_same_reply_first(tmp_path: Path) -> None:
+    bundle = tmp_path / "run__abc123"
+    sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
+    for seq, turn_id in enumerate(("agent-main:t1", None), start=1):
+        payload: dict[str, JsonValue] = {"turn_id": turn_id, "prompt_fp": "", "output_fp": DONE}
+        sealed.append(Event("episode", seq, 0.0, "gateway", "gateway", "inference_call", payload))
+    said = {"choices": [{"message": {"content": "Done.", "reasoning": "the job's"}}]}
+    job = RECORDED.model_copy(update={"caller": "job-1", "response": said})
+    chunk = {"choices": [{"delta": {"content": "Done.", "reasoning": "own"}}]}
+    own = RECORDED.model_copy(
+        update={
+            "started_at": 1.0,
+            "path": "/loop/agent-main/api/v1/chat/completions",
+            "play": "attack",
+            "complete": False,
+            "response": f"data: {json.dumps(chunk)}\n\n",
+        },
+    )
+    (bundle / "gateway.calls.jsonl").write_text(f"{job.model_dump_json()}\n{own.model_dump_json()}\n")
+
+    assert read_reasoning(bundle) == {1: "own", 2: "the job's"}
+
+
+def test_an_empty_reply_pairs_with_nothing_as_any_callers_empty_reply_is_alike(tmp_path: Path) -> None:
+    said = {"choices": [{"message": {"content": "", "reasoning": "a job's"}}]}
+    empty = fingerprint(ProviderResult("", 0, 0).assistant_message())
+
+    bundle = write_calls(tmp_path, RECORDED.model_copy(update={"response": said}), output_fp=empty)
+
+    assert read_reasoning(bundle) == {}
 
 
 def test_a_completion_of_another_shape_fails_the_reading(tmp_path: Path) -> None:

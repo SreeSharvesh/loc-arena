@@ -15,6 +15,7 @@ from loc_arena.logging_ import inspect_export
 from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 from loc_arena.logging_.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
+from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.scaffold.bus import Recorder
 from pydantic import JsonValue
 
@@ -556,7 +557,7 @@ def test_each_model_call_gets_the_reasoning_the_gateway_kept_for_its_own_reply(
 ) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     write_bundle(bundle, replies)
-    write_call_log(tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl", recorded)
+    write_call_log(bundle / CALL_RECORD_FILE, recorded)
 
     inspect_export.add_reasoning(bundle)
 

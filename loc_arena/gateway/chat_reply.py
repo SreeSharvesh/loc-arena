@@ -27,13 +27,9 @@ class ToolCall(TypedDict):
 
 @dataclass(frozen=True)
 class ChatReply:
-    """A recorded reply: its provider's id, its text, reasoning and tool calls, and the usage it reports.
-
-    ``answered`` is whether a body or chunk held a choice, which an error body does not.
-    """
+    """A recorded reply: its provider's id, its text, reasoning and tool calls, and the usage it reports."""
 
     id: str | None
-    answered: bool
     text: str
     reasoning: str
     tool_calls: list[ToolCall]
@@ -65,7 +61,7 @@ class _ToolCallPiece(_ChatPart):
 class _Message(_ChatPart):
     content: str | None = None
     reasoning: str | None = None
-    reasoning_content: str | None = None  # a stream's reasoning, from a provider other than OpenRouter
+    reasoning_content: str | None = None  # the reasoning, as an upstream other than OpenRouter names it
     tool_calls: list[_ToolCallPiece] | None = None
 
 
@@ -104,7 +100,6 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
             call["function"]["arguments"] += piece.function.arguments or ""
     return ChatReply(
         id=bodies[0].id if bodies else None,
-        answered=any(body.choices for body in bodies),
         text="".join(text),
         reasoning="".join(reasoning),
         tool_calls=[calls[index] for index in sorted(calls)],

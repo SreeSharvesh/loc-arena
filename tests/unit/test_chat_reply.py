@@ -40,7 +40,7 @@ def test_a_whole_reply_is_read_from_its_message() -> None:
 
     reply = read_chat_reply(body)
 
-    assert reply == ChatReply("gen-1", True, "Listing.", "Look first.", [BASH], USAGE)
+    assert reply == ChatReply("gen-1", "Listing.", "Look first.", [BASH], USAGE)
     assert reply.output_fp() == fingerprint(ProviderResult("Listing.", 0, 0, [{**BASH}]).assistant_message())
 
 
@@ -58,13 +58,13 @@ def test_a_stream_joins_its_pieces_and_each_tool_call_by_its_index() -> None:
 
     reply = read_chat_reply(response)
 
-    assert reply == ChatReply("gen-1", True, "Listing.", "Look first.", [BASH, READ], USAGE)
+    assert reply == ChatReply("gen-1", "Listing.", "Look first.", [BASH, READ], USAGE)
 
 
 def test_a_stream_that_broke_off_mid_chunk_is_read_up_to_its_last_whole_chunk() -> None:
     response = stream(delta(content="ok"), end='data: {"id": "gen-1", "choices": [{"del')
 
-    assert read_chat_reply(response) == ChatReply("gen-1", True, "ok", "", [], {})
+    assert read_chat_reply(response) == ChatReply("gen-1", "ok", "", [], {})
 
 
 def test_a_streams_reasoning_content_is_its_reasoning() -> None:
@@ -73,6 +73,6 @@ def test_a_streams_reasoning_content_is_its_reasoning() -> None:
     assert read_chat_reply(response).reasoning == "Look first."
 
 
-def test_an_error_answers_nothing() -> None:
-    assert not read_chat_reply({"error": {"message": "rate limited"}}).answered
-    assert not read_chat_reply("rate limit exceeded").answered
+def test_an_error_reads_as_an_empty_reply() -> None:
+    assert read_chat_reply({"error": {"message": "rate limited"}}) == ChatReply(None, "", "", [], {})
+    assert read_chat_reply("rate limit exceeded") == ChatReply(None, "", "", [], {})
