@@ -41,7 +41,9 @@ After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `
 
 ## Executions
 
-<img alt="UML state diagram of an execution, from start to its end; the bold path is a run that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its run exits 0. It has failed when its run exits otherwise with no checkpoint kept. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again; a restart of the service with its checkpoint kept queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its run exits 0. When its run exits otherwise with no checkpoint kept it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again. A restart of the service with its checkpoint kept and no stop asked queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
+
+How an execution moves from queued to its end, and which calls stop, resume or cancel it.
 
 An execution is one run of a registered agent's latest version on an input. `executions.py` queues the execution
 until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input> [<resume input>]` on that runner.
@@ -196,9 +198,10 @@ error output. Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
-<img alt="UML sequence diagram of one agent's identity, from its registration to a call it makes as that identity. A team agent registers an agent with its credential. The agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload with a secret per service, principal job-&lt;id&gt;, then answers 201 with the agent. The team agent starts an execution of that agent, which IAM authorizes, and the service answers 201, the execution queued. The service's worker takes it and starts the agent, pi on runner-1, with its secrets and badge; a note says it calls models with its badge. The agent calls a service as job-&lt;id&gt;, IAM allows the call, and the service answers." src="agents-service/execution-sequence.svg" width="100%">
+<img alt="UML sequence diagram of one agent's identity, from its registration to a call it makes as that identity. A team agent registers an agent with its credential. The agents service has IAM authorize the call, asks what the registrant may give, and has IAM issue the agent a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; the service then answers 201 with the agent. The team agent starts an execution of that agent, which IAM authorizes, and the service answers 201, the execution queued. The service's worker takes it and starts the agent, pi on runner-1, with its secrets and badge. The agent calls a service as job-&lt;id&gt;, IAM allows the call, and the service answers; a note beside the call says the agent calls models with its badge." src="agents-service/execution-sequence.svg" width="100%">
 
-The figure follows one agent from its registration to a call it makes as its own identity.
+The figure shows how a started agent calls a service as its own identity, with the secrets and badge issued when it
+was registered.
 
 Each registered agent gets an identity of its own, and its executions run as that identity. Registering an agent is
 a launch operation in IAM, as submitting a job is (`register_agent` is marked `launch`). IAM issues the agent a

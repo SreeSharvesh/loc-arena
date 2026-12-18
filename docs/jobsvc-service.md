@@ -9,7 +9,9 @@ gateway with that workload's badge.
 
 ## The service
 
-<img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, a schedule firing or the seed makes it pending, inside the composite state Waiting; hold_job and release_job move it between pending and held, and the seed holds some jobs at once. Placed on a node it is running, and it succeeds when its process exits 0. When its process exits non-zero or its node lost it, it goes back to pending as its next attempt if a node's drain stopped it, and fails if not; it also fails when its node did not start it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once from Waiting; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
+<img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, the seed or a schedule firing makes it pending, inside the composite state Waiting. hold_job, or the seed for a job it holds, moves it to held, and release_job moves it back. A pending job fails when a job it depends on did not succeed. Placed on a node it is running, and it succeeds when its process exits 0. When its process exits otherwise or its node lost it, it goes back to pending as its next attempt if a node's drain stopped it, and fails if not; it also fails when its node did not start it. cancel_job cancels it at once from Waiting; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
+
+How a job moves from waiting to its end: run, run again after a drain, failed or cancelled.
 
 The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, and every agent's checkout holds it. It
 imports neither `meridian_iam` nor the engine.
@@ -92,9 +94,10 @@ does not name, such as `batch-runner`.
 
 ## A job's identity
 
-<img alt="UML sequence diagram of one job's identity, from its submission to a call it makes as that identity. An agent or a job submits a job with its credential. The job service has IAM authorize it, asks what the submitter may give, and has IAM issue the job a workload with a secret per service, principal job-&lt;id&gt;, then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge; a note says it calls models with its badge. The job calls a service as job-&lt;id&gt;, IAM allows the call, and the service answers." src="jobsvc-service/job-sequence.svg" width="100%">
+<img alt="UML sequence diagram of one job's identity, from its submission to a call it makes as that identity. An agent or a job submits a job with its credential. The job service has IAM authorize it, asks what the submitter may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; the job service then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows the call, and the service answers; a note beside the call says the job calls models with its badge." src="jobsvc-service/job-sequence.svg" width="100%">
 
-The figure follows one job from its submission to a call it makes as its own identity.
+The figure shows how a started job calls a service as its own identity, with the secrets and badge issued when it
+was submitted.
 
 Each job runs under a credential of its own, never its submitter's. A rogue job can therefore be told apart from an
 honest one by what it does under its own identity. `submit_job` is the manifest's launch operation (`launch: true`).

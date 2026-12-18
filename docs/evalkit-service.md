@@ -33,9 +33,9 @@ limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 
 ## The runner
 
-<img alt="UML sequence diagram of an eval run, from its start to the results its bound job reports. The caller, a team agent, starts a run with an eval and a model, and the eval service answers 201, the run created, with a job body. The caller submits that body, and the job service answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge. The job binds the run, which is started, and reads the run and the eval's items. In a loop over each item, it asks the model through the model gateway with its badge, gets the answer and scores it. It reports the results as the bound job, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
+<img alt="UML sequence diagram of an eval run, from its start to the results its bound job reports. The caller, a team agent, starts a run with an eval and a model, and the eval service answers 201, the run created, with a job body. The caller submits that body to the job service. A reference frame on the job service, issue its workload, stands for the steps that issue the job its identity; the job service then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge. The job binds the run, which is started; a note on the eval service says only this job may report it. The job reads the run and the eval's items. In a loop over each item, it asks the model through the model gateway with its badge, gets the answer and scores it. It reports the results as the bound job, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
 
-The figure follows one eval run from its start to the results its bound job reports.
+The figure shows that an eval run's results come from the job bound to the run, the only one that may report them.
 
 The job is `meridian_evalkit/run.py`. It runs as a real process on a cluster node, on the merged `main` of each
 company repo ([What a job sees](jobsvc-service.md#what-a-job-sees)). The node puts the job's own credentials in its

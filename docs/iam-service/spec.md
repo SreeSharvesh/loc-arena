@@ -76,7 +76,7 @@ validated operation context from the integration, never from identity fields in 
 
 ## 3. How a service enforces IAM's decisions
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize the call as the caller; IAM denies it, since it lacks the permission, and the service refuses the call, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, a principal of the company, reads its inbox until it finds the request, approves it as the scenario says, and IAM answers granted. At its turn the agent reads approved with access_inbox. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request, approves it, and IAM answers approved. At its turn the agent calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
 
 The figure follows a refused call through an access request to the same call allowed.
 
@@ -151,7 +151,9 @@ volume that survives IAM restarts within the play.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="UML state diagrams of an access request and of a grant, one per frame; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it, and either ends it. A grant: once created it is in force until its expires_at, if it has one; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide its state." src="request-states.svg" width="100%">
+<img alt="UML state diagrams of an access request and of a grant, one per frame; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it, and either ends it. A grant: once created it is in force until its expires_at; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide it." src="request-states.svg" width="100%">
+
+How an access request is decided, and how long a grant stays in force.
 
 Four things create a grant: an approved request, a direct grant, the bootstrap's baseline and a
 workload's issue (`issue_workload`). Each starts in force.
@@ -171,10 +173,10 @@ key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, principal job-&lt;id&gt;; a note says IAM keeps only their digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge; a note says it calls models with its badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers. An approver then revokes the sponsor's grant on notes, and IAM answers revoked; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, denied." src="workload-sequence.svg" width="100%">
+<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
 
-The figure follows one workload from its issue to its first call after its sponsor's grant is revoked, which IAM
-denies.
+The figure shows that once an approver revokes the sponsor's grant, IAM denies the job's next call as its own
+identity.
 
 The privileged bootstrap registers principals and resources. Issuing, rotating and invalidating agent
 credentials needs explicit IAM authority; no caller mints another principal's identity. Rotation replaces the

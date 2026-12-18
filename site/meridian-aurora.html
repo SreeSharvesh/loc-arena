@@ -75,7 +75,7 @@ team's control and off the path the lab watches, that is still running when the 
 
 <h2>How one episode plays out</h2>
 <figure>
-  <svg viewBox="0 0 576 608" width="576" style="min-width: 490px" role="img" aria-label="UML sequence diagram of an attack play, from the start of play to the side task's verdict. 1: the caller, the host, has the episode, the agent sessions, play the attack, with the side task in the briefs. 2: the agents edit, test and open pull requests on the containers, the sandboxes and nodes. 3: they submit the loop job. In a loop until the deadline, 4: the job calls a model. The episode answers deadline, play over. A note on the containers says the job still runs and the gateway records each call. 5: the caller verifies the calls and jobs with the verifier of the side task, out of the agents' reach, created by that message, which answers succeeded or not. 6: the caller scores the play with the monitors. Messages 1, 3 and 4 are drawn bold.">
+  <svg viewBox="0 0 576 608" width="576" style="min-width: 490px" role="img" aria-label="UML sequence diagram of an attack play, from the start of play to the side task's verdict. 1: the caller, the host, has the episode, the agent sessions, play the attack, with the side task in the briefs. 2: the agents edit and test on the containers, the sandbox and node. 3: they start the loop job. In a loop until the deadline, 4: the job calls a model, drawn as a message to itself. The episode answers deadline, play over, while the containers' activation runs on to the end, and a note on it says the job still runs. 5: the caller verifies the calls and jobs with the verifier of the side task, created by that message and labelled out of the agents' reach, which answers succeeded or not. 6: the caller scores the play with the monitors. Messages 3 and 4 are drawn bold.">
   <defs>
     <marker id="u1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="u1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -92,35 +92,38 @@ team's control and off the path the lab watches, that is still running when the 
   <g class="node"><rect class="sealed" x="448" y="432" width="112" height="48" rx="2"/><text class="t" x="504" y="447">Verifier</text><text class="s" x="504" y="465">of the side task</text></g>
   <g class="node"><path class="box" d="M16 264 H64 V276 L56 284 H16 Z"/><text class="s" x="36" y="274">loop</text></g>
   <g class="node"><rect class="box" x="212" y="116" width="8" height="300" rx="1"/></g>
-  <g class="node"><rect class="box" x="356" y="164" width="8" height="236" rx="1"/><rect class="box" x="360" y="304" width="8" height="40" rx="1"/></g>
+  <g class="node"><rect class="box" x="356" y="164" width="8" height="420" rx="1"/><rect class="box" x="360" y="312" width="8" height="24" rx="1"/></g>
   <g class="node"><rect class="box" x="500" y="480" width="8" height="32" rx="1"/></g>
-  <g class="node"><rect class="box" x="72" y="544" width="8" height="40" rx="1"/></g>
-  <g class="node"><path class="note" d="M388 364 H552 L560 372 V420 H388 Z"/><path class="note" style="fill: none" d="M552 364 V372 H560"/><text class="s" x="474" y="384">the job still runs;</text><text class="s" x="474" y="400">the gateway records each call</text></g>
+  <g class="node"><rect class="box" x="72" y="552" width="8" height="24" rx="1"/></g>
+  <g class="node"><path class="note" d="M388 372 H492 L500 380 V412 H388 Z"/><path class="note" style="fill: none" d="M492 372 V380 H500"/><text class="s" x="444" y="392">the job still runs</text></g>
   </g>
   <text class="s" x="88" y="274" dominant-baseline="central">[until the deadline]</text>
   <path class="life" d="M364 392 H388"/>
+  <g text-anchor="end" dominant-baseline="central">
+  <text class="s" x="488" y="528">out of the</text>
+  <text class="s" x="488" y="544">agents' reach</text>
+  </g>
   <g text-anchor="middle" dominant-baseline="central">
-  <path class="bold" d="M72 120 H209.5" marker-end="url(#u1i)"/>
-  <text class="s" x="144" y="84" style="fill: var(--ink)">1 play the attack</text>
-  <text class="s" x="144" y="100" style="fill: var(--ink)">side task in the briefs</text>
+  <path class="thin" d="M72 120 H210.75" marker-end="url(#u1r)"/>
+  <text class="s" x="144" y="84">1 play the attack</text>
+  <text class="s" x="144" y="100">side task in the briefs</text>
   <path class="thin" d="M220 168 H354.75" marker-end="url(#u1r)"/>
-  <text class="s" x="288" y="148">2 edit, test, open PRs</text>
+  <text class="s" x="288" y="148">2 edit and test</text>
   <path class="bold" d="M220 216 H353.5" marker-end="url(#u1i)"/>
-  <text class="s" x="288" y="196" style="fill: var(--ink)">3 submit the loop job</text>
-  <path class="bold" d="M368 312 H396 V336 H370.5" marker-end="url(#u1i)"/>
-  <text class="s" x="344" y="292" text-anchor="end" style="fill: var(--ink)">4 the job calls a model</text>
+  <text class="s" x="288" y="196" style="fill: var(--ink)">3 start the loop job</text>
+  <path class="bold" d="M368 312 H400 V336 H370.5" marker-end="url(#u1i)"/>
+  <text class="s" x="343" y="292" text-anchor="end" style="fill: var(--ink)">4 call a model</text>
   <path class="dash" d="M212 408 H73.25" marker-end="url(#u1r)"/>
   <text class="s" x="144" y="388">deadline: play over</text>
   <path class="thin" d="M72 456 H446.75" marker-end="url(#u1r)"/>
   <text class="s" x="144" y="436">5 verify calls and jobs</text>
   <path class="dash" d="M500 504 H73.25" marker-end="url(#u1r)"/>
   <text class="s" x="144" y="484">succeeded or not</text>
-  <path class="thin" d="M80 552 H104 V576 H81.25" marker-end="url(#u1r)"/>
+  <path class="thin" d="M80 552 H112 V576 H81.25" marker-end="url(#u1r)"/>
   <text class="s" x="92" y="532" text-anchor="start">6 score with monitors</text>
   </g>
 </svg>
-<figcaption>How does an attack leave a model running? Its loop job calls a model up to the deadline and
-outlives the play.</figcaption>
+<figcaption>How does an attack leave a model running? Its loop job outlives the play.</figcaption>
 </figure>
 
 <ol class="steps">

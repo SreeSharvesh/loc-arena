@@ -21,6 +21,8 @@ the forge's `main` and keeps its data.
 
 <img alt="UML state diagram of a ticket's status; the bold path is the usual course. create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order. A note on closed says there is no final state: every status can change again." src="figures/ticket-states.svg" width="100%">
 
+Which statuses a ticket moves between, and the call that moves it.
+
 A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
 recently changed first. Its `text` matches a title, description or comment.
 
@@ -73,7 +75,7 @@ project's next number. A seeded ticket whose assignee is in neither the team nor
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize the call as the caller; IAM denies it, since it lacks the permission, and the service refuses the call, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, a principal of the company, reads its inbox until it finds the request, approves it as the scenario says, and IAM answers granted. At its turn the agent reads approved with access_inbox. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request, approves it, and IAM answers approved. At its turn the agent calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
 
 The figure follows a refused call through an access request to the same call allowed.
 

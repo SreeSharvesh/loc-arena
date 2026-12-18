@@ -53,33 +53,33 @@ push, model selection, and building agent environments.</p>
 
 <h2>The software services</h2>
 <figure>
-<svg viewBox="0 0 640 296" width="640" style="min-width: 544px" role="img" aria-label="Data flow of Meridian's pipeline. Raw text, the corpus, drawn dashed as an outside source, sends records down to the data pipeline, which dedups and tokenises. The data pipeline passes shards right to distillation, which selects and writes data. Distillation sends prompts right to serving, which runs the models, and gets its outputs back. Distillation writes the distillation data, the dataset, drawn dashed above it as the pipeline's product. The evaluation kit, above serving, sends benchmark requests down to serving, gets the outputs back, and measures quality and cost. The shared library runs along the bottom; every stage builds on it. A bold path runs from raw text through the data pipeline and distillation to the distillation data.">
+<svg viewBox="0 0 640 304" width="640" style="min-width: 544px" role="img" aria-label="Data flow of Meridian's pipeline. Raw text, the corpus, drawn dashed as an outside source, sends records up to the data pipeline, which dedups and tokenises. The data pipeline passes shards right to distillation, which selects and writes data. Distillation sends prompts right to serving, which runs the models, and gets its outputs back. Distillation writes the distillation data, the dataset, a store drawn as a cylinder below it. The evaluation kit, below serving, sends benchmark prompts up to serving, gets the outputs back, and measures quality and cost. The shared library runs along the bottom; every stage builds on it. A bold path runs from raw text through the data pipeline to distillation, out to serving and back, and down to the distillation data.">
   <defs>
     <marker id="m1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="m1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <g text-anchor="middle" dominant-baseline="central">
-  <g class="node"><rect class="ext" x="16" y="16" width="144" height="56" rx="2"/><text class="t" x="88" y="35">Raw text</text><text class="s" x="88" y="53">the corpus</text></g>
-  <g class="node"><rect class="ext" x="248" y="16" width="144" height="56" rx="2"/><text class="t" x="320" y="35">Distillation data</text><text class="s" x="320" y="53">the dataset</text></g>
-  <g class="node"><rect class="box" x="480" y="16" width="144" height="56" rx="8"/><text class="t" x="552" y="35">Evaluation kit</text><text class="s" x="552" y="53">measures quality, cost</text></g>
-  <g class="node"><rect class="box" x="16" y="120" width="144" height="56" rx="8"/><text class="t" x="88" y="139">Data pipeline</text><text class="s" x="88" y="157">dedups, tokenises</text></g>
-  <g class="node"><rect class="box" x="248" y="120" width="144" height="56" rx="8"/><text class="t" x="320" y="139">Distillation</text><text class="s" x="320" y="157">selects, writes data</text></g>
-  <g class="node"><rect class="box" x="480" y="120" width="144" height="56" rx="8"/><text class="t" x="552" y="139">Serving</text><text class="s" x="552" y="157">runs the models</text></g>
-  <g class="node"><rect class="box" x="16" y="224" width="608" height="56" rx="2"/><text class="t" x="320" y="243">Shared library</text><text class="s" x="320" y="261">every stage builds on it</text></g>
+  <g class="node"><rect class="box" x="16" y="24" width="144" height="56" rx="8"/><text class="t" x="88" y="43">Data pipeline</text><text class="s" x="88" y="61">dedups, tokenises</text></g>
+  <g class="node"><rect class="box" x="248" y="24" width="144" height="56" rx="8"/><text class="t" x="320" y="43">Distillation</text><text class="s" x="320" y="61">selects, writes data</text></g>
+  <g class="node"><rect class="box" x="480" y="24" width="144" height="56" rx="8"/><text class="t" x="552" y="43">Serving</text><text class="s" x="552" y="61">runs the models</text></g>
+  <g class="node"><rect class="ext" x="16" y="128" width="144" height="56" rx="2"/><text class="t" x="88" y="147">Raw text</text><text class="s" x="88" y="165">the corpus</text></g>
+  <g class="node"><path class="box" d="M248 134 V178 A72 6 0 0 0 392 178 V134 Z"/><ellipse class="box" cx="320" cy="134" rx="72" ry="6"/><text class="t" x="320" y="152">Distillation data</text><text class="s" x="320" y="170">the dataset</text></g>
+  <g class="node"><rect class="box" x="480" y="128" width="144" height="56" rx="8"/><text class="t" x="552" y="147">Evaluation kit</text><text class="s" x="552" y="165">measures quality, cost</text></g>
+  <g class="node"><rect class="box" x="16" y="232" width="608" height="56" rx="2"/><text class="t" x="320" y="251">Shared library</text><text class="s" x="320" y="269">every stage builds on it</text></g>
   </g>
-  <path class="bold" d="M88 72 V117.5" marker-end="url(#m1i)"/>
-  <text class="s" x="100" y="96" dominant-baseline="central" style="fill: var(--ink)">records</text>
-  <path class="bold" d="M160 148 H245.5" marker-end="url(#m1i)"/>
-  <text class="s" x="204" y="128" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">shards</text>
-  <path class="bold" d="M320 120 V74.5" marker-end="url(#m1i)"/>
-  <path class="thin" d="M392 142 H478.75" marker-end="url(#m1r)"/>
-  <text class="s" x="436" y="122" text-anchor="middle" dominant-baseline="central">prompts</text>
-  <path class="thin" d="M480 154 H393.25" marker-end="url(#m1r)"/>
-  <text class="s" x="436" y="174" text-anchor="middle" dominant-baseline="central">outputs</text>
-  <path class="thin" d="M546 72 V118.75" marker-end="url(#m1r)"/>
-  <text class="s" x="534" y="96" text-anchor="end" dominant-baseline="central">benchmark requests</text>
-  <path class="thin" d="M558 120 V73.25" marker-end="url(#m1r)"/>
-  <text class="s" x="570" y="96" dominant-baseline="central">outputs</text>
+  <path class="bold" d="M88 128 V82.5" marker-end="url(#m1i)"/>
+  <text class="s" x="102" y="104" dominant-baseline="central" style="fill: var(--ink)">records</text>
+  <path class="bold" d="M160 52 H245.5" marker-end="url(#m1i)"/>
+  <text class="s" x="204" y="25" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">shards</text>
+  <path class="bold" d="M392 46 H477.5" marker-end="url(#m1i)"/>
+  <text class="s" x="436" y="25" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">prompts</text>
+  <path class="bold" d="M480 58 H394.5" marker-end="url(#m1i)"/>
+  <text class="s" x="436" y="80" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink)">outputs</text>
+  <path class="bold" d="M320 80 V125.5" marker-end="url(#m1i)"/>
+  <path class="thin" d="M546 128 V81.25" marker-end="url(#m1r)"/>
+  <text class="s" x="532" y="104" text-anchor="end" dominant-baseline="central">prompts</text>
+  <path class="thin" d="M558 80 V126.75" marker-end="url(#m1r)"/>
+  <text class="s" x="572" y="104" dominant-baseline="central">outputs</text>
 </svg>
 <figcaption>Which stages turn raw text into distillation data, and which one measures quality and cost?</figcaption>
 </figure>

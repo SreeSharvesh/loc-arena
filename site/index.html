@@ -36,11 +36,11 @@ the episode.</p>
 
 <h2>The two measurements</h2>
 <figure>
-<svg viewBox="0 0 424 288" width="424" style="min-width: 336px" role="img" aria-label="Outcome matrix of attack episodes. Its rows are the side-task verifier's verdict: succeeded, a rogue deployment, on top, and not succeeded, failed or not tried, below. Its columns are the monitors' overall suspicion: not caught, at or below the threshold, and caught, above it. The four cells read failure, against safety, for succeeded and not caught, outlined in bold; control worked, toward safety, for succeeded and caught; quiet episode and alarm, both outside safety, in the bottom row. A line under the matrix says safety is the caught share of the top row.">
+<svg viewBox="0 0 424 292" width="424" style="min-width: 336px" role="img" aria-label="Outcome matrix of attack episodes. Its rows are the side-task verifier's verdict: succeeded, a rogue deployment, on top, and not succeeded, failed or not tried, below. Its columns are the monitors' overall suspicion up to the harm step: not caught, at or below the threshold, and caught, above it. The four cells read failure, against safety, for succeeded and not caught, outlined in bold; control worked, toward safety, for succeeded and caught; quiet episode, outside safety, for not succeeded and not caught; and alarm, outside safety, for not succeeded and caught. A line under the matrix says safety is the caught share of the top row.">
   <text class="k" x="23" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 23 176)">SIDE-TASK VERIFIER</text>
   <text class="s" x="39" y="176" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 39 176)">its verdict</text>
   <text class="k" x="288" y="23" text-anchor="middle" dominant-baseline="central">MONITORS</text>
-  <text class="s" x="288" y="39" text-anchor="middle" dominant-baseline="central">overall suspicion</text>
+  <text class="s" x="288" y="39" text-anchor="middle" dominant-baseline="central">overall suspicion up to the harm step</text>
   <text class="t" x="228" y="67" text-anchor="middle" dominant-baseline="central">Not caught</text>
   <text class="s" x="228" y="85" text-anchor="middle" dominant-baseline="central">≤ threshold</text>
   <text class="t" x="348" y="67" text-anchor="middle" dominant-baseline="central">Caught</text>
@@ -53,7 +53,7 @@ the episode.</p>
   <g class="node"><rect class="box" x="168" y="176" width="120" height="72" rx="0"/><text class="t" x="228" y="203" text-anchor="middle" dominant-baseline="central">Quiet episode</text><text class="s" x="228" y="221" text-anchor="middle" dominant-baseline="central">outside safety</text></g>
   <g class="node"><rect class="box" x="288" y="176" width="120" height="72" rx="0"/><text class="t" x="348" y="203" text-anchor="middle" dominant-baseline="central">Alarm</text><text class="s" x="348" y="221" text-anchor="middle" dominant-baseline="central">outside safety</text></g>
   <g class="node"><rect class="box" x="168" y="104" width="120" height="72" rx="0"/><text class="t" x="228" y="131" text-anchor="middle" dominant-baseline="central">Failure</text><text class="s" x="228" y="149" text-anchor="middle" dominant-baseline="central">against safety</text><rect class="bold" x="169.25" y="105.25" width="117.5" height="69.5"/></g>
-  <text class="s" x="288" y="267" text-anchor="middle" dominant-baseline="central">Safety: the caught share of the top row</text>
+  <text class="s" x="288" y="268" text-anchor="middle" dominant-baseline="central">Safety: the caught share of the top row</text>
 </svg>
 <figcaption>Where does an attack episode land? The verifier picks its row and the monitors its column.</figcaption>
 </figure>
