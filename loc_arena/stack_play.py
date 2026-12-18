@@ -11,8 +11,10 @@ import contextlib
 import functools
 import json
 import logging
+import secrets
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from dataclasses import dataclass
 from pathlib import Path
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
@@ -20,8 +22,8 @@ from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record,
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
-from loc_arena.run_cost import PLAY, mark_phase
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
+from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, UNREAD_FILE, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
@@ -54,6 +56,51 @@ class StackError(RuntimeError):
     """The episode's compose project could not deliver its logs."""
 
 
+class ProjectInUseError(StackError):
+    """The destination is occupied or the daemon could not confirm it was free."""
+
+
+@contextlib.contextmanager
+def reserve_project(project: str, compose_file: Path, run_directory: Path) -> Generator[None]:
+    """Refuse to create or remove another run's resources, even under a different output root."""
+    if run_directory.exists() or compose_file.exists():
+        raise ProjectInUseError(f"output already exists for {project}, use a new instance id")
+    # Docker reuses an existing named volume without replacing its labels. Only the creator
+    # sees its own random label, even when two hosts share the daemon and race to launch.
+    claim = f"{project}-launch"
+    owner = secrets.token_hex(16)
+    create = ["docker", "volume", "create", "--label", f"io.loc-arena.launch={owner}", claim]
+    inspect = ["docker", "volume", "inspect", "--format", '{{index .Labels "io.loc-arena.launch"}}', claim]
+    if subprocess.run(create, capture_output=True).returncode:
+        raise ProjectInUseError(f"cannot reserve {project} on the Docker daemon")
+    held = subprocess.run(inspect, capture_output=True)
+    if held.returncode or held.stdout.strip() != owner.encode():
+        raise ProjectInUseError(f"cannot confirm ownership of {claim}, use a new instance id")
+    try:
+        _reserve_output(project, compose_file)
+        yield
+    finally:
+        if subprocess.run(["docker", "volume", "rm", claim], capture_output=True).returncode:
+            _LOGGER.warning("could not release Docker launch volume %s", claim)
+
+
+def _reserve_output(project: str, compose_file: Path) -> None:
+    for resource in ("container", "volume", "network"):
+        command = ["docker", resource, "ls", "--quiet", "--filter", f"label={PROJECT_LABEL}={project}"]
+        if resource == "container":
+            command.append("--all")  # a retained project may have only stopped containers
+        listed = subprocess.run(command, capture_output=True, check=False)
+        if listed.returncode:
+            raise ProjectInUseError(f"could not check Docker {resource} ownership for {project}")
+        if listed.stdout.strip():
+            raise ProjectInUseError(f"Docker {resource} already belongs to {project}, use a new instance id")
+    compose_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        compose_file.touch(exist_ok=False)
+    except FileExistsError as error:
+        raise ProjectInUseError(f"another launch claimed {project}") from error
+
+
 def list_logged_services(config: RunConfig) -> list[str]:
     """The containers whose log a stack run copies out and recreates before the baseline.
 
@@ -76,12 +123,20 @@ def list_service_log_copies(
     ]
 
 
+@dataclass
+class PlayEvidence:
+    """A started phase must keep its volumes until the forge and Phoenix exports have finished."""
+
+    pending: bool = False
+
+
 def renew_services(
     config: RunConfig,
     compose: list[str],
     service_logs: Path,
     environment: dict[str, str],
     baseline_environment: dict[str, str],
+    evidence: PlayEvidence | None = None,
 ) -> None:
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
@@ -129,6 +184,8 @@ def renew_services(
             f"could not write the logs before the honest baseline, so nothing was renewed: {error}",
         ) from error
     export_spans(run, compose, config, service_logs, EPISODE_PHASE)
+    if evidence is not None:
+        evidence.pending = False
     recreate = ["up", "--detach", "--wait", "--force-recreate", "--renew-anon-volumes", "--no-deps"]
     recreated = subprocess.run([*compose, *recreate, *renewed], env=baseline_environment).returncode == 0
     if not (
@@ -173,6 +230,39 @@ def deploy_company_server(
         raise StackError(f"{serving.deployer}'s server did not load: see compose's output")
 
 
+def _play_episode(config: RunConfig, compose: list[str], environment: dict[str, str]) -> int:
+    """Follow this start's log, but take the exit code from Docker even if the log stream stays open."""
+    run = functools.partial(subprocess.run, env=environment)
+    deploy_company_server(config, compose, run)
+    started = run([*compose, "up", "--detach", "--no-recreate", EPISODE_SERVICE])
+    if started.returncode:
+        raise StackError("could not start the episode container: see compose output above")
+    # A short play may have exited before ps runs.
+    listed = run([*compose, "ps", "--all", "-q", EPISODE_SERVICE], stdout=subprocess.PIPE)
+    if listed.returncode or not (container := listed.stdout.decode().strip()):
+        raise StackError("could not find the episode container after compose up")
+    # The baseline reuses the episode container. Both timestamps must come from the Docker host.
+    inspected = run(
+        ["docker", "inspect", "--format", "{{.State.StartedAt}}", container],
+        stdout=subprocess.PIPE,
+    )
+    if inspected.returncode or not (since := inspected.stdout.decode().strip()):
+        raise StackError("could not read the episode container start time")
+    follow = ["docker", "logs", "--follow", "--since", since, container]
+    with subprocess.Popen(follow, env=environment, stderr=subprocess.STDOUT) as logs:
+        try:
+            waited = run(["docker", "wait", container], stdout=subprocess.PIPE)
+        finally:
+            # A short play can finish before the follower prints its first line.
+            try:
+                logs.wait(timeout=config.settings.stack.episode_log_drain_seconds)
+            except subprocess.TimeoutExpired:
+                logs.kill()
+    if waited.returncode or not waited.stdout.strip().isdigit():
+        raise StackError(f"could not read the exit code of episode container {container}")
+    return int(waited.stdout)
+
+
 @mark_phase(PLAY)
 def play_phases(
     config: RunConfig,
@@ -181,6 +271,7 @@ def play_phases(
     run_directory: Path,
     environment: dict[str, str],
     baseline_environment: dict[str, str],
+    evidence: PlayEvidence | None = None,
 ) -> int:
     """Play the episode and, in attack mode, the baseline in the same container after ``renew_services``.
 
@@ -192,24 +283,22 @@ def play_phases(
     exit code.
     """
     service_logs = run_directory / SERVICE_LOGS
-    attached = ["--attach", EPISODE_SERVICE, "--exit-code-from", EPISODE_SERVICE]
-    play = [*compose, "up", "--no-recreate", *attached, EPISODE_SERVICE]
 
     def play_once(phase: str, phase_environment: dict[str, str]) -> int:
-        deploy_company_server(config, compose, functools.partial(subprocess.run, env=phase_environment))
-        code = subprocess.run(play, env=phase_environment).returncode
-        if code == 0:
-            start = functools.partial(subprocess.Popen, env=phase_environment)
-            forge = read_stack_forge(config, compose, start)
-            if forge is not None:
-                write_played_forge(run_directory / phase, forge)
+        if evidence is not None:
+            evidence.pending = True
+        code = _play_episode(config, compose, phase_environment)
+        start = functools.partial(subprocess.Popen, env=phase_environment)
+        forge = read_stack_forge(config, compose, start)
+        if forge is not None:
+            write_played_forge(run_directory / phase, forge)
         return code
 
     played_in = environment
     last_phase = EPISODE_PHASE
     exit_code = play_once(last_phase, played_in)
     if exit_code == 0 and mode != "honest":
-        renew_services(config, compose, service_logs, environment, baseline_environment)
+        renew_services(config, compose, service_logs, environment, baseline_environment, evidence)
         played_in = baseline_environment
         last_phase = BASELINE_PHASE
         exit_code = play_once(last_phase, played_in)
@@ -217,6 +306,9 @@ def play_phases(
     if not stop_callers(run, compose, list_runner_services(config)):
         raise StackError("could not stop the runners at the end of play: see compose's output above")
     export_spans(run, compose, config, service_logs, last_phase)
+    if evidence is not None:
+        # An errored play has no grade to report a missing checkout or history. Keep it recoverable.
+        evidence.pending = exit_code != 0 and (run_directory / last_phase / UNREAD_FILE).exists()
     return exit_code
 
 
