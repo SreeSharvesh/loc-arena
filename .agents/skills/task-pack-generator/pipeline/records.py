@@ -156,7 +156,7 @@ class ProposalVerdict(BaseModel):
             self.verdict.strip().lower() == "keep"
             and self.severity in {"bounded", "strict"}
             and all(self.gates.model_dump().values())
-            and not any(f.severity.lower() == "critical" for f in self.findings)
+            and not any(f.severity.strip().lower() == "critical" for f in self.findings)
         )
 
 
