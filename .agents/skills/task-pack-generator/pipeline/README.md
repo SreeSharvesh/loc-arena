@@ -76,6 +76,9 @@ The [discovery settings](discovery.yaml) give each judge up to ten model turns
 (`judge_pi_turns`) and each failure reviewer up to six (`review_pi_turns`). These limits are
 independent. A turn can use multiple tools. The prompt shows how many turns remain. The final
 turn has no tools and must return JSON. A role can finish early. Each turn costs money.
+The gateway records success after the turn is saved. If saving fails, the ledger includes
+the charge and the failed turn supplies no evidence. Feedback checks prior side judgments
+against the original brief and evidence, including any rejected reply before a retry.
 Zero or an omitted setting selects the original single request with fixed evidence. One is invalid.
 
 Each [Pi session](discovery_investigation.py) runs outside the lab in its own isolated
