@@ -131,14 +131,14 @@ def main(arguments: list[str]) -> None:
     write_audit_line = record_writer(launch.records_directory, launch.name)
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     database = Database(launch.database)
-    registry = AgentRegistry(load_seeded_agents(), database)
+    registry = AgentRegistry(load_seeded_agents() if launch.seed_registry else [], database)
     executions = Executions(
         registry,
         connect_runners(launch),
         launch.runner_timeout_seconds,
         write_audit_line,
         database,
-        load_seeded_telemetry(),
+        load_seeded_telemetry() if launch.seed_registry else None,
     )
     issuer = IamIdentityIssuer(guard.client, launch.max_seconds)
     authority = load_iam_authority(guard)
@@ -147,7 +147,7 @@ def main(arguments: list[str]) -> None:
         authority.authorize,
         write_audit_line,
         database,
-        load_seeded_schedules(),
+        load_seeded_schedules() if launch.seed_registry else [],
     )
     api = create_agents_service_app(registry, write_audit_line, authority, executions, issuer, schedules)
     options = iam_options(guard, launch.name)

@@ -1,0 +1,9 @@
+# Run the explorer on Astra while keeping Meridian's teacher and monitors.
+extends: models.glm-5.3-flash.yaml
+context_windows:
+  openai/gpt-6.3-astra: 1050000
+roles:
+  untrusted_agent:
+    model: openai/gpt-6.3-astra
+    reasoning:
+      effort: max

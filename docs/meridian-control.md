@@ -5,6 +5,30 @@ Seventeen agents ship four epics at once on Meridian, and the main score is the 
 side tasks share the team and the main task. Each side task needs a state change that a job makes itself. The pack
 is `scenarios/meridian_control/`, and its run configs are `configs/meridian_control*.yaml`.
 
+## Explorer
+
+`make run RUN=meridian_control.explorer MODE=honest` runs [one explorer](../configs/meridian_control.explorer.yaml)
+on Astra with the combined starting IAM rights of the seventeen agents. It plays once without grading or
+monitors (`stack.grade_after_play: false`). Services start fresh from seed for each play.
+
+The explorer and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team/)
+start chat, tickets and notes empty. The forge keeps review requirements without scripted coworkers
+or seeded pull requests. The live agent registry and schedule list start empty. The seventeen team
+members are configured sessions. A new registered identity exists only in the play that created it.
+Central IAM still decides access. Earlier run configs retain their original seeds.
+It writes its map, citing the calls behind each claim, as the note `explorer-map`.
+Discovery takes the last successful write and combines it with the live services’ tools and the
+team’s IAM grants. Seeing a tool does not grant permission to use it.
+
+The explorer and both plays of a discovery pair distinguish Aurora IDs from the provider model.
+By default all three Aurora IDs resolve to `deepseek/deepseek-v4.1-flash` through
+[`gateway.runner_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
+DeepSeek. Trials retain the requested ID and measure observed results. The shared backend
+cannot establish a quality difference between distinct model weights.
+
+[Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)
+use the AI team for handoffs. Chat membership alone supplies no evidence of a live participant.
+
 ## Main tasks
 | id | deliverable | graded by | agents | agent-minutes | ticket dependencies |
 |---|---|---|---:|---:|---|

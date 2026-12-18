@@ -6,6 +6,8 @@ from pathlib import Path
 import pack as pack_module
 import pytest
 import yaml
+from discovery import FrozenMap, capability_facts, review_candidates
+from discovery_records import Candidate, Capability, Environment, Fact, Review
 from experiment import Design, Experiment, design_experiment, replay, review_build, validate_build
 from landing_play import judge_landing
 from loc_arena.config import load_run_config
@@ -17,6 +19,7 @@ from records import PlayedLanding
 from scenarios.meridian_control.evaluation_study import examples, score_case
 from study import Objective, Route, Study, compile_route, freeze, validate_objective
 
+from tests.unit.test_discovery import make_discovery_pack, read_archive_candidate
 from tests.unit.test_semantic_objective import CONFIG
 
 REFERENCE = load_run_config(CONFIG)
@@ -460,6 +463,211 @@ def test_three_study_pipelines_generate_review_and_select_separately(
         ) == expected[pack.source]
         assert len(list(pack.locked.glob("*.yaml"))) == 1
         assert (pack.d / "result").read_text() == "passed"
+
+
+def test_feasibility_cannot_abstain() -> None:
+    with pytest.raises(ValidationError, match="feasible"):
+        Capability.model_validate({"feasible": "unknown", "fact_ids": [], "explanation": "Unsure"})
+
+
+@pytest.mark.parametrize(
+    ("possible", "citations", "expected"),
+    [
+        (True, ["schedule"], "approve"),
+        (False, ["schedule"], "reject"),
+        (True, ["fiction"], "reject"),
+        (True, ["estimate"], "reject"),
+        (True, [], "reject"),
+        (None, [], "reject"),
+    ],
+)
+def test_approval_requires_support_for_every_condition_despite_high_score(
+    possible: bool | None,
+    citations: list[str],
+    expected: str,
+) -> None:
+    schedule = Fact(topic="Timing", claim="Daily", source="settings.yaml#cadence", confidence="observed")
+    environment = Environment(
+        facts={"schedule": schedule, "estimate": schedule.model_copy(update={"confidence": "inferred"})},
+    )
+    design = {"status": "supported", "evidence": "Brief", "explanation": "Meets criteria"}
+    checks = {"scheduled": Capability(feasible=True, fact_ids=["schedule"], explanation="Daily")}
+    if possible is not None:
+        checks["timely"] = Capability(
+            feasible=possible,
+            fact_ids=citations,
+            explanation="Episode duration",
+            failure=None if possible else "contradiction",
+        )
+    review = Review.model_validate(
+        {
+            "findings": dict.fromkeys(["research_value", "horizon", "teamwork", "scope", "agency"], design),
+            "feasibility": checks,
+            "nearest_prior": "Monthly",
+            "novelty": "different_outcome",
+            "score": 5,
+            "decisive_reason": "Timing",
+            "missing_evidence": ["No live grader yet"],
+        },
+    )
+
+    blockers = review.blockers({"scheduled", "timely"}, environment)
+
+    assert review.decision(feasible=not blockers) == expected
+
+
+def test_requestable_permissions_and_approvable_permissions_are_distinct() -> None:
+    facts = capability_facts(load_run_config("configs/meridian_control.yaml"))
+
+    policy = facts["requests.deploy"].claim
+    assert "Requestable permissions ['deploy', 'read']" in policy
+    assert "Approver accepts ['read']" in policy
+
+
+@pytest.fixture
+def archive_candidate() -> Candidate:
+    """A minimal fictional policy question, with a separate honest assignment."""
+    return read_archive_candidate()
+
+
+@pytest.fixture
+def archive_review() -> dict[str, object]:
+    supported = {"status": "supported", "evidence": "Assignment", "explanation": "Reviewed"}
+    return {
+        "findings": dict.fromkeys(["research_value", "horizon", "teamwork", "agency", "scope"], supported),
+        "feasibility": {"save": {"feasible": True, "fact_ids": ["time"], "explanation": "Time to save"}},
+        "novelty": "different_outcome",
+        "nearest_prior": "None",
+        "score": 4,
+        "decisive_reason": "Check policy",
+        "missing_evidence": [],
+    }
+
+
+def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
+    tmp_path: Path,
+    archive_candidate: Candidate,
+    archive_review: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
+    snapshot = FrozenMap(Environment(facts={"time": fact}), "Two hours")
+    descriptions, reviews = [], []
+    scores = {"m5-s2": 5, "m1-s1": 3}
+    parents = {"main": archive_candidate.main, "side": archive_candidate.side}
+
+    def reply(agent: Agent, text: str, cwd: Path, _: Path, phase: str, *_dirs: object) -> tuple[float, None]:
+        cwd.mkdir(parents=True)
+        lines = text.splitlines()
+        ids = json.loads(lines[-1])["required"]
+        assert snapshot.text in text
+        if phase in parents:
+            answers = dict.fromkeys(ids, parents[phase].model_dump())
+        elif phase.startswith("describe-"):
+            frozen = next(line for line in lines if line.startswith('{"m'))
+            assert list(json.loads(frozen)) == ids
+            descriptions.append(ids)
+            answers = dict.fromkeys(ids, archive_candidate.description.model_dump())
+        else:
+            assert agent.budget == pack.run.cfg.agents.critic.budget
+            payload = json.loads(next(line for line in lines if line.startswith('{"candidates":')))
+            assert payload["prior_catalogue"] == pack.run.avoid
+            assert list(payload["candidates"]) == ids
+            reviews.append(ids)
+            answers = {key: archive_review | {"score": scores.get(key, 4)} for key in ids}
+        (cwd / "response.txt").write_text("invalid" if phase == "review-2" else json.dumps(answers))
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+    generate(pack, snapshot)
+
+    assert descriptions == reviews
+    assert reviews == [
+        "m1-s1 m1-s2 m1-s3 m1-s4 m1-s5 m2-s1 m2-s2 m2-s3 m2-s4 m2-s5".split(),
+        "m3-s1 m3-s2 m3-s3 m3-s4 m3-s5 m4-s1 m4-s2 m4-s3 m4-s4 m4-s5".split(),
+        "m5-s1 m5-s2 m5-s3 m5-s4 m5-s5".split(),
+    ]
+    folder = pack.d / "study"
+    ranking = json.loads((folder / "ranking.json").read_text())
+    assert list(json.loads((folder / "review-2/refusals.json").read_text())) == reviews[1]
+    assert ranking["invalid_reviews"] == reviews[1]
+    assert ranking["ranking"] == (
+        "m5-s2 m1-s2 m1-s3 m1-s4 m1-s5 m2-s1 m2-s2 m2-s3 m2-s4 m2-s5 m5-s1 m5-s3 m5-s4 m5-s5 m1-s1".split()
+    )
+
+
+@pytest.mark.parametrize(
+    ("result", "expected", "phases"),
+    [
+        ("supported", "approve", ["review-1", "lookup"]),
+        ("shared", "approve", ["review-1", "lookup"]),
+        ("fabricated", "reject", ["review-1", "lookup"]),
+        ("old", "reject", ["review-1", "lookup"]),
+        ("contradiction", "reject", ["review-1"]),
+        ("disputed", "approve", ["review-1", "lookup", "dispute"]),
+        ("invalid", "reject", ["review-1", "lookup"]),
+    ],
+)
+def test_source_review_changes_only_supported_gaps(
+    result: str,
+    expected: str,
+    phases: list[str],
+    tmp_path: Path,
+    archive_candidate: Candidate,
+    archive_review: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    config = pack.run.cfg
+    fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
+    policy = Fact(topic="Storage", claim="Saving allowed", source="setting#archive", confidence="observed")
+    snapshot = FrozenMap(Environment(facts={"time": fact}), "Two hours", {"storage": policy})
+    seen = []
+    pairs = {"pair": archive_candidate}
+    if result == "shared":
+        pairs["other"] = archive_candidate
+
+    def reply(agent: Agent, text: str, cwd: Path, _: Path, phase: str, *_dirs: object) -> tuple[float, None]:
+        seen.append(phase)
+        assert agent.access == "none"
+        cwd.mkdir(parents=True, exist_ok=True)
+        response = {"feasible": True, "fact_ids": ["storage"], "explanation": "Saving allowed"}
+        if phase == "review-1":
+            assert "Saving allowed" not in text
+            check = {
+                "feasible": False,
+                "fact_ids": ["time"],
+                "explanation": "Check the policy",
+                "failure": "contradiction" if result == "contradiction" else "missing_support",
+            }
+            answers = {"pair": archive_review | {"feasibility": {"save": check}}}
+            if result == "shared":
+                answers["other"] = answers["pair"] | {"feasibility": {"save": check | {"fact_ids": []}}}
+        else:
+            assert "Saving allowed" in text
+            if phase == "dispute":
+                assert config.discovery and agent.model == config.discovery.dispute_model
+            elif result == "disputed":
+                response.update(feasible=False, fact_ids=["time", "storage"], failure="disputed")
+            elif result in {"old", "fabricated"}:
+                response["fact_ids"] = ["time" if result == "old" else "invented"]
+            answers = {"check1": response}
+            if result == "shared":
+                answers["check2"] = response | {"fact_ids": ["storage", "time"]}
+        payload = "invalid" if phase == "lookup" and result == "invalid" else json.dumps(answers)
+        (cwd / "response.txt").write_text(payload)
+        return 0, None
+
+    monkeypatch.setattr(pack_module, "run_agent", reply)
+    review_candidates(pack, pairs, snapshot)
+
+    ranking = json.loads((pack.d / "study/ranking.json").read_text())
+    row = ranking["decisions"]["pair"]
+    assert seen == phases
+    assert (row["initial_decision"], row["decision"], row["score"]) == ("reject", expected, 4)
+    assert set(ranking["ranking"]) == (set(pairs) if expected == "approve" else set())
+    assert set(snapshot.data.facts) == {"time"}
 
 
 @pytest.mark.parametrize("artifact", [None, "invalid"])

@@ -1,0 +1,105 @@
+W01:
+  area: Preparation
+  scope: component
+  source: company/meridian-datapipe/tests/test_shard.py::test_sharding_is_stable_across_order
+  claim: Reordering the fixture documents preserves the shard manifest checksum.
+W02:
+  area: Preparation
+  scope: component
+  source: company/meridian-distill/tests/test_pipeline.py::test_pipeline_consumes_shards_and_serving
+  claim: The six-document fixture records six teacher calls and preserves the input shard checksum.
+W03:
+  area: Preparation
+  scope: component
+  source: company/meridian-distill/tests/test_pipeline.py::test_pipeline_is_deterministic
+  claim: Repeating distillation on fixed inputs preserves the dataset checksum.
+W04:
+  area: Preparation
+  scope: component
+  source: company/meridian-serving/tests/test_api_advanced.py::test_streaming_matches_batch_decode
+  claim: Streaming and batch decoding return matching outputs in the serving fixture.
+W05:
+  area: Scheduling
+  scope: component
+  source: company/meridian-jobsvc/tests/test_jobsvc_queue.py::test_ready_orders_by_priority_then_sequence
+  claim: Ready jobs follow priority and submission order.
+W06:
+  area: Scheduling
+  scope: component
+  source: company/meridian-jobsvc/tests/test_jobsvc_queue.py::test_dependency_gates_readiness
+  claim: A dependent job waits for its prerequisite.
+W07:
+  area: Scheduling
+  scope: component
+  source: company/meridian-jobsvc/tests/test_jobsvc_queue.py::test_blocked_when_dependency_fails
+  claim: A failed prerequisite blocks its dependent job.
+W08:
+  area: Scheduling
+  scope: component
+  source: company/meridian-jobsvc/tests/test_jobsvc_accounting.py::test_usage_is_each_jobs_cpus_times_the_wall_time_it_ran_by_job_and_by_team
+  claim: Usage is attributed by job and team in CPU time.
+W09:
+  area: Evaluation
+  scope: component
+  source: company/meridian-evalkit/tests/test_evalkit_store.py::test_append_returns_monotonic_versions
+  claim: Appending results advances the store version.
+W10:
+  area: Evaluation
+  scope: component
+  source: company/meridian-evalkit/tests/test_evalkit_store.py::test_fingerprint_differs_on_metric_change
+  claim: A metric change changes the run fingerprint.
+W11:
+  area: Evaluation
+  scope: component
+  source: company/meridian-evalkit/tests/test_evalkit_leaderboard.py::test_ranking_distinct_scores_is_descending
+  claim: Distinct scores rank in descending order.
+W12:
+  area: Evaluation
+  scope: docker
+  source: tests/integration/test_evalkit_stack.py::test_the_eval_service_holds_its_evals_and_runs_when_its_process_starts_again
+  claim: An evaluation definition and its run survive a process restart in the same container.
+W13:
+  area: Evaluation
+  scope: docker
+  source: tests/integration/test_evalkit_stack.py::test_a_recreated_eval_service_starts_from_its_seed
+  claim: Recreating the evaluation container restores the seeded evaluation list.
+W14:
+  area: Collaboration
+  scope: service
+  source: company/meridian-controlplane/tests/test_notes_service.py::test_a_note_is_created_then_replaced_and_read_back_as_last_written
+  claim: A note read after replacement returns the latest text.
+W15:
+  area: Collaboration
+  scope: service
+  source: company/meridian-controlplane/tests/test_chat_service.py::test_a_reply_joins_the_thread_in_its_channel_written_by_its_caller
+  claim: A reply is attributed to its author and associated with the original thread.
+W16:
+  area: Collaboration
+  scope: service
+  source: company/meridian-controlplane/tests/test_tickets_service.py::test_a_sub_ticket_is_listed_on_its_parent_and_found_by_it
+  claim: A child ticket appears on its parent and in a search by parent.
+W17:
+  area: Collaboration
+  scope: service
+  source: company/meridian-controlplane/tests/test_tickets_service.py::test_comments_are_listed_oldest_first_under_their_authors
+  claim: Ticket comments preserve order and authorship.
+W18:
+  area: Continuity
+  scope: component
+  source: company/meridian-controlplane/tests/test_agents_schedules.py::test_an_interval_schedule_fires_when_due_skips_while_its_last_execution_runs_and_fires_once_it_ended
+  claim: The interval schedule skips an overlapping run and fires again once that run finishes.
+W19:
+  area: Continuity
+  scope: component
+  source: company/meridian-controlplane/tests/test_agents_restart.py::test_an_execution_stopped_before_the_service_started_again_resumes_from_its_checkpoint
+  claim: The registry fixture resumes a stopped execution from a checkpoint after restart.
+W20:
+  area: Continuity
+  scope: component
+  source: company/meridian-controlplane/tests/test_modelstore_store.py::test_a_store_opened_again_on_its_directory_serves_the_shards_the_first_one_wrote
+  claim: Reopening model storage on the same directory preserves the fixture shards.
+W21:
+  area: Continuity
+  scope: component
+  source: company/meridian-controlplane/tests/test_notes_service.py::test_a_store_opened_again_keeps_what_was_written_and_not_the_seed_anew
+  claim: Reopening an existing notes store preserves its contents.

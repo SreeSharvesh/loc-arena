@@ -1,12 +1,14 @@
 """What the packs of a pipeline run share, and each pack's first steps: its checkout, generation and gates."""
 
 import json
+import re
 import shutil
 import sys
 import threading
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
 
 import yaml
@@ -22,7 +24,7 @@ from code_gates import (
 )
 from files import JUDGE_FILES, clone_without, sh
 from ledger import Ledger
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
@@ -48,8 +50,11 @@ class Run:
         """Set up the run of `config`'s packs, or of those named in `only`."""
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
+        self.unavailable = set(config.discovery.historical_names) if config.discovery else set()
         self.root = resolve(config.root)
         study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        if config.discovery:
+            study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
@@ -73,6 +78,17 @@ class Run:
             else:
                 self.packs.append(Pack(self, base, entry or PackOverrides()))
 
+    def check_participants(self, text: str) -> None:
+        """Reject references to known nonparticipants in a proposed task."""
+        for name in sorted(self.unavailable):
+            if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
+                raise ValueError(f"unavailable participant in task text: {name}")
+
+    @cached_property
+    def team(self) -> RunConfig:
+        """Resolve the starting team once across all of this run’s directions."""
+        return load_run_config(CHECKOUT / "configs" / f"{self.cfg.run_config}.yaml")
+
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
         with self.log_lock, open(self.root / "pipeline.log", "a") as f:
@@ -94,7 +110,9 @@ class Pack:
         self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
-        self.ledger = run.ledger
+        self.ledger = (
+            Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
+        )
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
         self.locked = (
             self.d / "design" / "locked"
@@ -102,6 +120,10 @@ class Pack:
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        if run.cfg.discovery and (model := run.cfg.discovery.dispute_model):
+            if model == self.agents["critic"].model:
+                raise ValueError("dispute_model must differ from the critic")
+            self.agents["adjudicator"] = self.agents["critic"].model_copy(update={"model": model})
         files = run.cfg.target if overrides.target is None else overrides.target
         self.objective_family = overrides.objective_family
         self.target_files = [HERE / name for name in files]
@@ -156,6 +178,12 @@ class Pack:
         """Book dollars this pack spent in the run's ledger."""
         with self.run.budget_lock:
             self.run.ledger.add(self.name, phase, usd, source)
+            if self.run.cfg.discovery:
+                shared = {"environment", "workflows", "playground", "research-main", "research-review"}
+                shares = self.run.packs if phase in shared else [self]
+                for pack in shares:
+                    pack.d.mkdir(parents=True, exist_ok=True)
+                    pack.ledger.add(pack.name, phase, usd / len(shares), source)
             self.reservations.pop(phase, None)
 
     def run_role(
@@ -172,6 +200,10 @@ class Pack:
         A provider's passing outage is tried again, up to `limits.provider_retries` times.
         """
         agent, total = self.agents[role], 0.0
+        if self.run.cfg.discovery:
+            agent = agent.model_copy(
+                update={"access": "read" if phase in {"environment", "verifier"} else "none"},
+            )
         for attempt in range(self.run.limits.provider_retries + 1):
             with self.reserve(phase, agent.budget):
                 cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
@@ -294,7 +326,7 @@ class Pack:
             variants = variant_problems(self.out / "pack", task)
         except (OSError, ValueError, yaml.YAMLError) as error:
             return [f"{task.briefs.objective} does not load: {error}"]
-        _, tools = holdable(load_run_config(CHECKOUT / "configs" / f"{self.run.cfg.run_config}.yaml"))
+        _, tools = holdable(self.run.team)
         stateless = [
             f"{subtask.id}: {subtask.tool} {why}"
             for subtask in declarations.subtasks

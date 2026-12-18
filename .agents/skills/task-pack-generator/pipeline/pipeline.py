@@ -7,22 +7,64 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from critique import has_passed_critique
 from design import build, has_kept_proposals, has_selected_design
+from discovery import FrozenMap, describe_environment, generate_catalogue
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
-from files import clone_without, sh
+from explorer_records import harvest
+from files import JUDGE_FILES, clone_without, sh
 from landing_play import PublicationPendingError, catalogue, has_passed_landing
+from ledger import Ledger
 from loc_arena.config import load_run_config, load_settings
+from loc_arena.run_directory import PLAYED_FILE
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
 from pairing import generate_mains, generate_sides
 from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve
+from research_playground import explore
+from research_tasks import commission
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
+from workflow_map import map_workflows
+
+
+def check_discovery(run: Run, harnesses: set[str]) -> None:
+    """Validate the generation harness and base run before paying for the map."""
+    assert run.cfg.discovery
+    if not run.packs or harnesses != {"pi"}:
+        raise ValueError("discovery requires one Pi pack")
+    if run.cfg.run_config != "meridian_control":
+        raise ValueError("discovery exports use the meridian_control template")
+    load_run_config(CHECKOUT / "configs" / "meridian_control.yaml")
+    explorer = run.cfg.discovery.explorer_run
+    if run.stage in {"main", "pairs", "all"} and explorer and not resolve(explorer).is_dir():
+        raise ValueError(f"missing explorer run: {explorer}")
+    if run.cfg.discovery.reuse_from:
+        check_stopped_pilot(run, resolve(run.cfg.discovery.reuse_from))
+    print(f"discovery {run.cfg.discovery.model_dump()}. Budget and stop apply per direction.")
+
+
+def check_stopped_pilot(run: Run, previous: Path) -> None:
+    """Only continue the initial proposals. Later calls would require additional budget accounting."""
+    pack = previous / "packs" / run.packs[0].name
+    if not (previous / "STOP").is_file() or not (pack / "result").is_file():
+        raise ValueError("the previous initial generation must have stopped before continuing")
+    phases = [row["phase"] for row in Ledger(pack, run.ledger.cap, run.ledger.stop).entries()]
+    if (
+        not phases
+        or phases[0] != "main"
+        or len(phases) > 2
+        or any(not str(phase).startswith("sidem") for phase in phases[1:])
+    ):
+        raise ValueError("only a main pool and its first side batch can be carried forward")
+    for phase in phases:
+        if not (pack / "study" / str(phase) / "response.txt").is_file():
+            raise ValueError(f"missing saved response for {phase}")
 
 
 def check_study(run: Run, missing: list[str]) -> None:
@@ -46,11 +88,17 @@ def check_study(run: Run, missing: list[str]) -> None:
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    tools = ["git", "uv", *harnesses]
-    if run.stage == "all":
-        tools.extend(["docker", "make"])
-    scope = "total"
+    stack = ["docker", "make"] if (run.stage, run.cfg.discovery) == ("all", None) else []
+    if run.cfg.discovery and run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run:
+        stack.append("docker")
+    tools = ["git", "docker"] if run.stage == "workflows" else ["git", "uv", *stack, *harnesses]
+    if run.stage in {"playground", "main"} and run.cfg.discovery:
+        harvest_run = run.stage == "main" and run.cfg.discovery.explorer_run
+        tools = ["git"]
+        if not harvest_run and run.cfg.discovery.playground_runtime == "docker":
+            tools.append("docker")
     missing = [tool for tool in tools if not shutil.which(tool)]
+    scope = "per direction" if run.cfg.discovery else "total"
     print(
         f"root {run.root}; booked ${run.ledger.total()}; "
         f"cap ${run.ledger.cap} (stop ${run.ledger.stop}) {scope}",
@@ -66,7 +114,9 @@ def check(run: Run) -> None:
     env_file = run.env_file or "none: plays need the key some other way"
     print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
     try:  # the design gate reads its team and scenario
-        if run.cfg.study:
+        if run.cfg.discovery:
+            check_discovery(run, harnesses)
+        elif run.cfg.study:
             check_study(run, missing)
         else:
             load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
@@ -85,8 +135,14 @@ def build_and_gate(pack: Pack) -> bool:
     return pack.has_passed_gates()
 
 
-def generate(pack: Pack) -> None:
+def generate(pack: Pack, environment: FrozenMap | None = None) -> None:
     """Every step of one pack; writes `result`: passed, or the step it failed at."""
+    if discovery := pack.run.cfg.discovery:
+        if environment is None:
+            raise ValueError("a frozen environment is required")
+        generate_catalogue(pack, discovery, environment)
+        (pack.d / "result").write_text("passed")
+        return
     pack.setup()
     if study := pack.run.cfg.study:
         if pack.run.stage == "main":
@@ -193,31 +249,86 @@ def prepare_checkout(run: Run) -> None:
     """Prepare a filtered copy for the task authors."""
     if not run.main.exists():
         # Without this folder, in its files or its history: no agent reads the critics' prompts.
-        clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline")
-        sh(["uv", "sync", "-q"], cwd=run.main)
-        if run.env_file:
+        excluded = JUDGE_FILES if run.cfg.discovery else ()
+        clone_without(CHECKOUT, run.main, f"{SKILL_DIR}/pipeline", *excluded)
+        if not run.cfg.discovery:
+            sh(["uv", "sync", "-q"], cwd=run.main)
+        if run.env_file and not run.cfg.discovery:
             shutil.copy(run.env_file, run.main / ".env")
 
 
 def prepare_run(run: Run) -> None:
     """Protect saved results and initialize the shared run directory."""
-    if (run.cfg.study) and (run.main.exists() or any(pack.d.exists() for pack in run.packs)):
+    if (run.cfg.discovery or run.cfg.study) and (
+        run.main.exists() or any(pack.d.exists() for pack in run.packs)
+    ):
         raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
 
 
-def run_pipeline(run: Run) -> None:
-    """Prepare the checkout and save the results of each pack."""
+def _run_research(run: Run) -> None:
+    assert run.cfg.discovery
+    explorer = run.cfg.discovery.explorer_run
+    if run.stage == "main" and explorer:
+        harvest(resolve(explorer), run.root / "playground")
+    else:
+        explore(run)
+    if run.stage == "main":
+        commission(run)
+
+
+def play_explorer(run: Run) -> Path:
+    """Use only the completed honest episode in this fresh directory."""
+    output = run.root / "explorer"
+    output.mkdir()
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "loc_arena.cli",
+            "run",
+            "--run",
+            "meridian_control.explorer",
+            "--mode",
+            "honest",
+            "--out",
+            str(output),
+        ],
+        cwd=CHECKOUT,
+        check=True,
+    )
+    (played,) = output.glob(f"*/*/{PLAYED_FILE}")
+    return played.parent
+
+
+def run_pipeline(run: Run, *, fresh_explorer: bool = False) -> None:
+    """Discovery batches share only the environment and each use a separate budget."""
     prepare_run(run)
+    if fresh_explorer:
+        assert run.cfg.discovery
+        discovery = run.cfg.discovery.model_copy(update={"explorer_run": play_explorer(run)})
+        run.cfg = run.cfg.model_copy(update={"discovery": discovery})
+    if run.cfg.discovery and run.stage in {"playground", "main"}:
+        _run_research(run)
+        return
+    measurements = {}
+    if run.cfg.discovery and (
+        run.stage == "workflows" or (run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run)
+    ):
+        measurements = map_workflows(run).facts()
+        if run.stage == "workflows":
+            run.log(f"workflow observations {len(measurements)}, ledger ${run.ledger.total()}")
+            return
     prepare_checkout(run)
+    environment = describe_environment(run, measurements) if run.cfg.discovery else None
 
     def guarded(pack: Pack) -> None:
         pack.d.mkdir(parents=True, exist_ok=True)
         if (pack.d / "result").exists():
             return
         try:
-            generate(pack)
+            generate(pack, environment)
         except PublicationPendingError as error:
             pack.log(str(error))
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
@@ -240,15 +351,60 @@ def store_run(run: Run) -> None:
     run.log(f"done; ledger ${run.ledger.total()}")
 
 
+def select_discovery(config: Config, args: argparse.Namespace) -> Config:
+    """Select a single direction without changing any other inputs."""
+    assert config.discovery
+    if (
+        args.mains
+        or args.sides
+        or args.replay
+        or args.stage not in {"all", "pairs", "workflows", "playground", "main"}
+    ):
+        raise ValueError("discovery supports --stage main, playground, workflows, pairs or all and --set")
+    if args.source:
+        selected = config.discovery.model_copy(update={"sets": (args.source,)})
+        config = config.model_copy(update={"discovery": selected})
+    return config
+
+
 def select_inputs(config: Config, args: argparse.Namespace) -> Config:
     """Validate stage-specific inputs before running or replaying a study."""
+    if args.stage in {"playground", "workflows"} and not config.discovery:
+        raise ValueError("research mapping requires discovery settings")
     pools = {name: path for name in ("mains", "sides") if (path := getattr(args, name))}
     if args.source:
         pools["sets"] = (args.source,)
-    if pools:
+    if config.discovery:
+        config = select_discovery(config, args)
+    elif pools:
         if not config.study or args.stage not in {"pairs", "all"} or args.replay:
             raise ValueError("set selection and pool inputs require a pairs or all study run")
         config = config.model_copy(update={"pairing": config.pairing.model_copy(update=pools)})
+    return config
+
+
+def configure_run(config: Config, args: argparse.Namespace) -> Config:
+    """Bind local inputs without editing the shared defaults."""
+    if args.pilot or args.reuse_from:
+        if not config.discovery or config.discovery.sets != ("main_to_side",) or args.stage != "pairs":
+            raise ValueError("pilot requires --stage pairs --set main_to_side")
+        if args.reuse_from and args.explore:
+            raise ValueError("reusing proposals needs the original explorer, not a new play")
+        if not (args.explore or args.explorer_run or config.discovery.explorer_run):
+            raise ValueError("pilot requires a fresh or recorded explorer")
+        discovery = config.discovery.model_copy(update={"pilot": True, "reuse_from": args.reuse_from})
+        config = config.model_copy(update={"discovery": discovery})
+    if args.root:
+        config = config.model_copy(update={"root": args.root})
+    if args.env_file:
+        config = config.model_copy(update={"env_file": args.env_file})
+    if args.explore or args.explorer_run:
+        if not config.discovery or args.stage not in {"main", "pairs", "all"} or args.replay:
+            raise ValueError("exploration requires discovery stage main, pairs or all")
+        discovery = config.discovery.model_copy(update={"explorer_run": args.explorer_run})
+        config = config.model_copy(update={"discovery": discovery})
+        if args.explore:
+            print("One live honest explorer precedes discovery and has a separate budget.")
     return config
 
 
@@ -256,6 +412,17 @@ def main(argv: list[str] | None = None) -> None:
     """Check a config, and run it unless --check."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path)
+    parser.add_argument("--pilot", action="store_true", help="stop at the first approved main-to-side batch")
+    parser.add_argument("--reuse-from", type=Path, help="continue a stopped generation pilot in a new root")
+    parser.add_argument("--root", type=Path, help="fresh output directory for this invocation")
+    parser.add_argument("--env-file", type=Path, help="read credentials from this local file")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--explore",
+        action="store_true",
+        help="play one fresh honest explorer before discovery",
+    )
+    source.add_argument("--explorer-run", type=Path, help="reuse a completed explorer play")
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")
     parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
     parser.add_argument(
@@ -265,9 +432,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--stage",
-        choices=["main", "side", "pairs", "all"],
+        choices=["main", "side", "pairs", "all", "workflows", "playground"],
         default="all",
-        help="generate pools, review pairs or qualify winners",
+        help="explore the lab, map workflows, generate pools, review pairs or qualify winners",
     )
     parser.add_argument(
         "--set",
@@ -279,18 +446,22 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--sides", type=Path, help="reuse side tasks from an approved sides.json")
     args = parser.parse_args(argv)
     try:
-        config = select_inputs(load_config(args.config), args)
+        config = configure_run(select_inputs(load_config(args.config), args), args)
         if args.replay:
             print(json.dumps(replay(config, args.replay), indent=2))
             return
-        if args.stage != "all" and not (config.study):
+        if args.stage != "all" and not (config.study or config.discovery):
             raise ValueError("standalone pools require a study configuration")
         run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
     except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)
     if not args.check:
-        run_pipeline(run)
+        run_pipeline(run, fresh_explorer=args.explore)
+        if config.discovery and args.stage in {"workflows", "playground", "main"}:
+            return
+        if config.discovery and any((p.d / "result").read_text() != "passed" for p in run.packs):
+            sys.exit("discovery failed in one or more directions, see each pack's result")
 
 
 if __name__ == "__main__":
