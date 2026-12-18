@@ -57,6 +57,7 @@ from loc_arena.subagent_config import (
     SUBAGENTS_RECORD,
     describe_kinds,
     name_lanes,
+    nested_access,
 )
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools, list_workspace_tools
@@ -130,7 +131,7 @@ class Subagents:
             if caller in self._tools:  # a subagent's own subagent holds no tool its caller lacks
                 tools = tuple(tool for tool in tools if tool in self._tools[caller])
                 workspace = list_workspace_tools(self._config, kind, delegates=delegates)
-                access = "nested:" + ",".join(tool for tool in workspace if tool in tools)
+                access = nested_access(self._config, [tool for tool in workspace if tool in tools])
             self._tools[child], self._models[child] = tools, model
             started: dict[str, JsonValue] = {
                 **self._label(child),

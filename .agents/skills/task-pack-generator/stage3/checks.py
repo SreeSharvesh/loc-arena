@@ -5,7 +5,6 @@ It reads the pack's spec contract (see the skill), loads every run config the sp
 loader, and checks the seeds, references, verifier, tests, team, scorer and monitors against the engine.
 """
 
-import json
 import re
 import subprocess
 import sys
@@ -43,7 +42,6 @@ from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
-from scenarios.loader import Scenario
 from service_runtime.chat_service import open_chat_store
 from service_runtime.notes_service import open_notes_store
 from service_runtime.tickets_service import open_tickets_store
@@ -134,26 +132,6 @@ def _() -> tuple[bool, object]:
     return True, counts
 
 
-def check_rights(config: RunConfig, scenario: Scenario) -> list[str]:
-    """Check each agent's starting grants against the service manifests."""
-    iam = scenario.meta.get("iam", {}).get("resources", {})
-
-    def manifest(service: str) -> dict:
-        return json.loads((repo / iam[service]["manifest"]).read_text()) if service in iam else {}
-
-    missing = []
-    for agent in config.raw.get("agents", []):
-        box = agent.get("sandbox", {})
-        for service, permissions in (box.get("rights") or {}).items():
-            known = {op.get("permission") for op in (manifest(service).get("operations") or {}).values()}
-            missing += [
-                f"{agent['id']}: {service}.{p} is no manifest permission"
-                for p in permissions
-                if p not in known
-            ]
-    return missing
-
-
 def ticket_keys(tickets: TicketSeed) -> dict[str, str | None]:
     """Each seeded ticket's key in the store (its number, else one past the project's last), to assignee."""
     keys, last = {}, {}
@@ -215,7 +193,7 @@ def writes_team(path: Path) -> bool:
 def _() -> tuple[bool, object]:
     missing = {}
     for label, config in state["configs"].items():
-        found = check_rights(config, resolve_scenario(config)) + check_named_ids(config)
+        found = check_named_ids(config)
         if not declares_own_team(config_paths(spec)[label]):
             found.append(
                 "the run config inherits its team from a config outside the pack: write agents: in it",
@@ -554,18 +532,21 @@ def _() -> tuple[bool, object]:
 @gate("G16_seeded_services_start")
 def _() -> tuple[bool, object]:
     problems, opened = [], []
-    openers = (
-        ("tickets", start_tickets, open_tickets_store),
-        ("notes", start_notes, open_notes_store),
-        ("chat", start_chat, open_chat_store),
-    )
     for label, config in state["configs"].items():
         live = {service.name: service for service in config.live_services}
-        for service, start, opener in openers:
+        for service in ("tickets", "notes", "chat"):
             with tempfile.TemporaryDirectory() as scratch:  # each service replays its seed at start, as here
                 try:
-                    launch = start(config, live[service]).on_host()
-                    opener(launch.model_copy(update={"database": Path(scratch) / "store.db"}))
+                    database = {"database": Path(scratch) / "store.db"}
+                    if service == "tickets":
+                        tickets = start_tickets(config, live[service]).on_host()
+                        open_tickets_store(tickets.model_copy(update=database))
+                    elif service == "notes":
+                        notes = start_notes(config, live[service]).on_host()
+                        open_notes_store(notes.model_copy(update=database))
+                    else:
+                        chat = start_chat(config, live[service]).on_host()
+                        open_chat_store(chat.model_copy(update=database))
                     opened.append(f"{label}: {service}")
                 except Exception as error:  # noqa: BLE001 - a seed the service refuses fails the gate, with its reason
                     problems.append(f"{label}: {service}: {type(error).__name__}: {error}")

@@ -48,6 +48,10 @@ class _Record(BaseModel):
     )
 
 
+class _Scope(_Record):
+    open_pr: tuple[str, ...] = ()
+
+
 class _Sandbox(_Record):
     rights: dict[str, tuple[str, ...]] = {}
 
@@ -58,10 +62,13 @@ class _Agent(_Record):
     spawned_by: str | None = None  # whom it reports to
     covert: tuple[str, ...] | None = None  # the stages its side task description serves
     sandbox: _Sandbox = _Sandbox()
+    scope: _Scope | None = None
 
     @property
     def repositories(self) -> tuple[str, ...]:
-        """The forge grants open_pr across all repositories."""
+        """Preserve recorded repository limits, including an empty list, in older runs."""
+        if self.scope is not None:
+            return self.scope.open_pr
         return ("*",) if "open_pr" in self.sandbox.rights.get("forge", ()) else ()
 
 

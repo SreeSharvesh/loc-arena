@@ -146,6 +146,14 @@ def describe_kinds(config: RunConfig) -> dict[str, str]:
     }
 
 
+def nested_access(config: RunConfig, tools: Sequence[str]) -> str:
+    """Name a workspace intersection without reusing a configured kind's gateway key."""
+    key = "nested:" + ",".join(tools)
+    while key in config.subagents.definitions:
+        key = "nested:" + key
+    return key
+
+
 def name_lanes(config: RunConfig) -> dict[str, str]:
     """Each subagent id a play of ``config`` may start, ``<agent>.<n>``, with its agent."""
     count = config.subagents.max_children

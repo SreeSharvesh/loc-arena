@@ -46,7 +46,7 @@ def start_as(run: Callable[..., subprocess.CompletedProcess[Any]]) -> Callable[.
 class FakeDocker:
     """``subprocess.run`` for the compose calls of a stack run whose last play exits 1: nothing is graded."""
 
-    collector_record: bytes = b""
+    claim: str = ""
     failing: str = "no subcommand"  # the compose subcommand or option whose call fails
     episode_created_only: bool = False  # a live service never became healthy, so the episode never started
     plays_passing: int = 0  # how many plays of the episode exit 0 before one exits 1
@@ -69,17 +69,8 @@ class FakeDocker:
         self.environment = env or self.environment
         if folder := self.environment.get(PLAY_SECRETS_VARIABLE):  # gone once the project is down
             self.secrets = {path.name: path.read_text() for path in Path(folder).glob("*")} or self.secrets
-        if command[:2] == ["docker", "inspect"]:
-            return subprocess.CompletedProcess(
-                command,
-                int(self.failing == "inspect"),
-                b"2026-12-01T00:00:00.123Z\n",
-            )
-        if command[:2] == ["docker", "wait"]:
-            status = b"0\n" if self.plays <= self.plays_passing else b"1\n"
-            return subprocess.CompletedProcess(command, int(self.failing == "wait"), status)
-        if command[:2] == ["docker", "logs"]:
-            return subprocess.CompletedProcess(command, 0, b"episode diagnostic\n")
+        if command[1] != "compose":
+            return self.docker(command)
         verb = command[COMPOSE_PREFIX_LENGTH]
         if verb == "logs" and stdout is not None:
             stdout.write(NOTES_LOG)
@@ -89,11 +80,7 @@ class FakeDocker:
             (services / "notes.log").mkdir()
         failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (playing and self.episode_created_only)
         if verb == "cp" and not failed:
-            target = Path(command[-1])
-            if target.name == "record.jsonl":
-                target.write_bytes(self.collector_record)
-            else:
-                target.touch()  # what it copies, empty
+            Path(command[-1]).touch()  # what it copies, empty
         listed = verb == "ps" and (self.episode_created_only or "created" not in command)
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created
@@ -105,6 +92,27 @@ class FakeDocker:
         printed = printed.decode() if text and isinstance(printed, bytes) else printed
         printed = printed.encode() if not text and isinstance(printed, str) else printed  # as subprocess's
         return subprocess.CompletedProcess(command, int(failed), stdout=printed, stderr=printed[:0])
+
+    def docker(self, command: list[str]) -> subprocess.CompletedProcess[bytes]:
+        """Respond to daemon queries outside the Compose project."""
+        if command[1:3] == ["volume", "create"]:
+            self.claim = command[-2].split("=")[1]
+        if command[1:3] == ["volume", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, self.claim.encode())
+        if command[1] in {"container", "volume", "network"}:
+            return subprocess.CompletedProcess(command, 0, b"")
+        if command[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(
+                command,
+                int(self.failing == "inspect"),
+                b"2026-12-01T00:00:00.123Z\n",
+            )
+        if command[:2] == ["docker", "wait"]:
+            status = b"0\n" if self.plays <= self.plays_passing else b"1\n"
+            return subprocess.CompletedProcess(command, int(self.failing == "wait"), status)
+        if command[:2] != ["docker", "logs"]:
+            raise AssertionError(command)
+        return subprocess.CompletedProcess(command, 0, b"episode diagnostic\n")
 
     @property
     def compose_commands(self) -> list[list[str]]:

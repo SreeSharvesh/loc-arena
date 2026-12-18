@@ -40,6 +40,7 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
         operation: str,
         target: str | None = None,
         owner: str | None = None,
+        owner_rule: str | None = None,
     ) -> Decision:
         """Decide one call: a bad credential raises ``Unauthenticated``; a missing right is a deny."""
         with self._tx() as db:
@@ -52,6 +53,8 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
             principal = "anonymous"
             if spec is None:
                 allow, reason = False, "unknown_operation"
+            elif owner_rule is not None and owner_rule != spec.get("owner"):
+                allow, reason = False, "owner_rule_mismatch"
             elif spec["public"]:
                 allow, reason = True, "public"
             else:
