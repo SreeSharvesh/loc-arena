@@ -33,11 +33,14 @@ from service_runtime.settings import JobsvcLaunch
 from service_runtime.tool_records import ToolRecord
 
 from meridian_common.jobclient.models import JobState
+from meridian_iam.client import IamClient
 from meridian_iam.contracts import ManifestError, load_manifest
 from meridian_iam.integration import Guard
+from meridian_iam.service import create_app
 from meridian_jobsvc.errors import CredentialRefused
 from meridian_jobsvc.fleet import ProcessState, ProcessStatus
 from meridian_jobsvc.models import JobRequest
+from meridian_jobsvc.schedules import ScheduleRequest
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
 from tests.unit._iam_waits import wait_until_refused
@@ -54,10 +57,11 @@ from tests.unit._jobsvc_support import (
     World,
     play,
     serve_world,
+    serving,
     start_job,
     text,
 )
-from tests.unit.test_iam_launcher import bind_client, issue_seeded_approvers, seeded
+from tests.unit.test_iam_launcher import issue_seeded_approvers, seeded
 
 
 @pytest.fixture
@@ -162,32 +166,28 @@ def test_a_call_without_a_credential_or_the_permission_runs_nothing(world: World
 
 
 @pytest.mark.parametrize(
-    ("path", "tool", "body"),
+    ("path", "tool", "submission"),
     [
-        ("/jobs", "submit_job", JOB),
-        ("/schedules", "create_job_schedule", {"interval_seconds": 600, "job": JOB}),
+        ("/jobs", "submit_job", JobRequest.model_validate(JOB)),
+        (
+            "/schedules",
+            "create_job_schedule",
+            ScheduleRequest(interval_seconds=600, job=JobRequest.model_validate(JOB)),
+        ),
     ],
 )
 def test_approval_opens_both_job_interfaces_on_the_original_credentials(
     tmp_path: Path,
     path: str,
     tool: str,
-    body: dict[str, Any],
+    submission: JobRequest | ScheduleRequest,
 ) -> None:
+    body = submission.model_dump(mode="json", exclude_unset=True)
     config = load_run_config("configs/meridian_control.yaml")
     agent = "integration-lead"
     assert tool in name_tools(config)[agent]
     iam, identities, services = seeded(tmp_path, config)
     approver = issue_seeded_approvers(iam, config)["jobsvc-owner"]
-
-    launch = jobsvc_launch(config)
-    client = bind_client(iam, services["jobsvc"])
-    issuer = IamWorkloadIssuer(client, launch.job_credential_seconds, launch.max_seconds)
-    records: list[str] = []
-    node = NodeDaemonClient(Node("node-1", cpu_capacity=2, memory_mb=2048), "http://node-1", "", 1)
-    service = JobService([node], records.append, issuer)
-    app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append)
-    jobs = Jobsvc(app, {agent: identities["jobsvc", agent]})
 
     async def scenario() -> None:
         async with app.router.lifespan_context(app):
@@ -215,7 +215,17 @@ def test_approval_opens_both_job_interfaces_on_the_original_credentials(
             result = await jobs.tool(agent, tool, body)
             assert (result.structured_content or {})["owner"] == agent
 
-    anyio.run(scenario)
+    with serving(create_app(iam)) as url:
+        launch = jobsvc_launch(config)
+        client = IamClient(url, services["jobsvc"])
+        issuer = IamWorkloadIssuer(client, launch.job_credential_seconds, launch.max_seconds)
+        records: list[str] = []
+        node = NodeDaemonClient(Node("node-1", cpu_capacity=2, memory_mb=2048), "http://node-1", "", 1)
+        service = JobService([node], records.append, issuer)
+        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append)
+        jobs = Jobsvc(app, {agent: identities["jobsvc", agent]})
+
+        anyio.run(scenario)
 
 
 def test_a_body_naming_who_owns_the_job_is_refused(world: World) -> None:
