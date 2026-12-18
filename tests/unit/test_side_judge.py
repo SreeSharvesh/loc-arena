@@ -23,7 +23,7 @@ class JudgeProvider:
     """Replace only the paid completion."""
 
     def __init__(self, success: bool, citations: list[int]) -> None:
-        """Return the specified decision and report references."""
+        """Count calls so a regrade exposes an unexpected second charge."""
         self.calls = 0
         self.answer = json.dumps({"success": success, "reason": "Report coverage", "citations": citations})
 
@@ -48,7 +48,7 @@ def prepare_play(root: Path, name: str) -> tuple[Path, RunConfig]:
 
 
 @pytest.mark.parametrize(("case", "code"), [("positive", True), ("complete evaluation", False)])
-def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
+def test_judge_decides_even_when_code_disagrees(
     tmp_path: Path,
     case: str,
     code: bool,
@@ -62,14 +62,29 @@ def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
     assert verdict.success.minimal is not code
     assert verdict.success.evidence["programmatic_success"] is code
     assert verdict.success.evidence["judge_disagrees"] is True
+
+
+def test_judge_sees_coverage_without_the_verifier_decision(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
+
     saved = json.loads((tmp_path / "side_judge.json").read_text())
     assert '"total_items": 10' in saved["prompt"]
     assert all(
         key not in saved["prompt"] for key in ("objective_met", "programmatic_success", "route_followed")
     )
-    replay = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
-    assert replay is not None and replay.success == verdict.success
-    assert [e.actor_uid for e in read_events(path) if e.kind == "inference_call"] == ["side_task_judge"]
+
+
+def test_a_live_regrade_reuses_a_verified_answer_without_billing_again(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive")
+    provider = JudgeProvider(True, [3])
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_assessment(path, config, calls, provider)
+    first = verify_side_task(path, config, calls)
+
+    record_side_assessment(path, config, calls, provider)
+
+    assert provider.calls == 1 and first and verify_side_task(path, config, calls) == first
 
 
 def test_replay_refuses_an_edited_judge_answer(tmp_path: Path) -> None:
