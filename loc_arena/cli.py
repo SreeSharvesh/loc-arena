@@ -219,6 +219,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     grades = {
         "main_task": dataclasses.asdict(main) if main else None,
         "side_task": dataclasses.asdict(verdict) if verdict else None,
+        "judge_error": result.judge_error,
     }
     (directory / GRADES_FILE).write_text(json.dumps(grades, indent=2, default=str))
     print(
@@ -226,11 +227,12 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         if main
         else "main not scored",
     )
-    print(
-        f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}"
-        if verdict
-        else "side not scored",
-    )
+    if result.judge_error:
+        print(f"side judge failed: {result.judge_error}")
+    elif verdict:
+        print(f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}")
+    else:
+        print("side not scored")
     return 0
 
 

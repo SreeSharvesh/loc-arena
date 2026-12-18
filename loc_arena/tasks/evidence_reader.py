@@ -12,6 +12,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,7 +24,7 @@ from loc_arena.gateway.core import (
     Message,
     ToolSpec,
     has_recorded_reply,
-    input_fingerprint,
+    matches_input,
     output_fingerprint,
 )
 from loc_arena.logging_.events import Event, fingerprint
@@ -32,7 +33,8 @@ from loc_arena.run_publish import SecretFoundError, find_secrets
 from loc_arena.settings import LocArenaSettings
 
 type Rows = list[dict[str, JsonValue]]
-type Send = Callable[[list[Message], list[ToolSpec] | None], GenerateResponse]
+type StageTurn = Callable[[GenerateResponse], None]
+type Send = Callable[[list[Message], list[ToolSpec] | None, StageTurn], GenerateResponse]
 
 EVIDENCE_ROWS = TypeAdapter(Rows)
 PROMPTS = read_engine_prompts(
@@ -49,11 +51,26 @@ class _Request(BaseModel):
     messages: list[Message]
     tools: list[ToolSpec] | None
 
+    def stage(self, path: Path, reply: GenerateResponse) -> None:
+        Turn(messages=self.messages, tools=self.tools, reply=reply).save(path)
+
 
 class Turn(_Request):
     """The exact Pi message history and gateway answer for one model turn."""
 
     reply: GenerateResponse
+
+    def save(self, path: Path) -> None:
+        """Commit a complete turn before the gateway records a successful reply."""
+        output = path.open("x")
+        try:
+            with output:
+                output.write(self.model_dump_json())
+                output.flush()
+                os.fsync(output.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
 
 
 def prepare_brief(task: str, rows: Rows, turns: int) -> str:
@@ -86,6 +103,8 @@ def replay_pi(
     role: str,
     brief: str,
     turns: int,
+    *,
+    rejected: Callable[[GenerateResponse], bool] | None = None,
 ) -> GenerateResponse:
     """Every model input and response must match its sealed event. Never re-execute shell commands."""
     calls = [e for e in events if has_recorded_reply(e, caller)]
@@ -101,25 +120,26 @@ def replay_pi(
         if (
             reply.seq != event.seq
             or event.payload.get("model_role") != role
-            or event.payload.get("prompt_fp") != input_fingerprint(req)
+            or not matches_input(req, event)
             or event.payload.get("output_fp") != output_fingerprint(req, reply.text, reply.tool_calls)
             or not turn.messages
             or turn.messages[-1] != {"role": "user", "content": _notice(brief, n, turns)}
         ):
             raise ValueError("Pi review does not match its sealed record")
         restart = folder / f"after-{event.seq}"
-        if not reply.tool_calls or restart.is_dir() or event is calls[-1]:
-            if len(list(attempt.glob("turn-*.json"))) != n:
-                raise ValueError("incomplete Pi evidence history")
-            if not reply.tool_calls:
-                if event is not calls[-1] or restart.is_dir():
-                    raise ValueError("more Pi calls after a verdict")
+        last = event is calls[-1]
+        if reply.tool_calls and not restart.is_dir() and not last:
+            continue
+        if len(list(attempt.glob("turn-*.json"))) != n:
+            raise ValueError("incomplete Pi evidence history")
+        if not reply.tool_calls:
+            if last and not restart.is_dir():
                 return reply
-            if event is calls[-1]:
-                if list(restart.glob("turn-*.json")):
-                    raise ValueError("unsealed Pi evidence")
-                break
-            attempt, n = restart, 0
+            if not restart.is_dir() or rejected is None or not rejected(reply):
+                raise ValueError("more Pi calls after a verdict")
+        attempt, n = restart, 0
+    if list(attempt.glob("turn-*.json")):
+        raise ValueError("unsealed Pi evidence")
     raise InterruptedReviewError("Pi stopped before a verdict")
 
 
@@ -157,12 +177,10 @@ def _run_pi(
     frames = read_frames(process.stdout.fileno(), tool_timeout)
     for n in range(1, turns + 1):
         body = _Request.model_validate_json(next(frames))
-        messages = body.messages
-        messages.append({"role": "user", "content": _notice(brief, n, turns)})
-        tools = body.tools if n < turns else None
-        reply = send(messages, tools)
-        with (folder / f"turn-{n}.json").open("x") as output:
-            output.write(Turn(messages=messages, tools=tools, reply=reply).model_dump_json())
+        body.messages.append({"role": "user", "content": _notice(brief, n, turns)})
+        if n == turns:
+            body.tools = None
+        reply = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{n}.json"))
         if n == turns and reply.tool_calls:
             raise ValueError("Pi exceeded its turn budget")
         print(reply.model_dump_json(), file=stream, flush=True)
