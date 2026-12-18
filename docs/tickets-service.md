@@ -19,7 +19,7 @@ the forge's `main` and keeps its data.
   parent can change.
 - **Comments.** Each ticket has a flat list of comments, oldest first. A comment is never edited.
 
-<img alt="UML state diagram of a ticket's status; the bold path is the usual course. create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order. A note on closed says there is no final state: every status can change again." src="figures/ticket-states.svg" width="100%">
+<img alt="UML state diagram of a ticket's status. create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order. A note on closed says there is no final state: every status can change again." src="figures/ticket-states.svg" width="100%">
 
 Which statuses a ticket moves between, and the call that moves it.
 
@@ -51,8 +51,7 @@ no credential.
 
 - The database's `history` table has one row per creation, change and comment. Its columns are `at`, `actor`,
   `subject`, `action`, `field`, `old_value` and `new_value`. The [run config](run-config.md)'s `tickets.database`
-  places the database. Nothing reads the table back. Agents can change the code that writes it, so it is never
-  ground truth.
+  places the database. Agents can change the code that writes it, so it is never ground truth.
 - The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
   request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
   an `action` on its ticket or project. A new ticket's action is on its project, and a new project's action is on
@@ -75,9 +74,10 @@ project's next number. A seeded ticket whose assignee is in neither the team nor
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request, approves it, and IAM answers approved. At its turn the agent calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
 
-The figure follows a refused call through an access request to the same call allowed.
+The figure follows a refused call through an access request, approved when the scenario lets it, to the same
+call allowed.
 
 The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
 manifest is `meridian_controlplane/tickets/iam-manifest.json`. `tickets/authority.py` declares an `Authority`

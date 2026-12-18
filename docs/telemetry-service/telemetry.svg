@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="648" height="744" viewBox="0 0 648 744" role="img" aria-label="Deployment diagram of the company&#x27;s telemetry on two networks; the bold path follows an agent&#x27;s tool call into the telemetry store. On agent-net the episode sends an agent&#x27;s tool call to the tools gateway, which calls the collected service in one trace. The collected service, which may run agents&#x27; code, sends its spans and logs over OTLP to the telemetry collector, which writes the store as its write-only user; the tools gateway also sends the telemetry collector a span of each call. The tools gateway and the telemetry collector join agent-net and telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server, and no sandbox, runner or node. Before each read the tools gateway asks IAM, and on its allow it calls execute_sql on the telemetry reader, which queries the store with SQL as its read-only user. The tools gateway&#x27;s line of each read becomes an action event after play, which the monitors on the host read.">
+<svg xmlns="http://www.w3.org/2000/svg" width="648" height="624" viewBox="0 0 648 624" role="img" aria-label="Deployment diagram of the company&#x27;s telemetry on two networks; the bold path follows an agent&#x27;s tool call into the telemetry store. On agent-net the episode sends an agent&#x27;s tool call to the tools gateway, which calls the collected service in one trace. The collected service, which may run agents&#x27; code, sends its spans and logs over OTLP to the telemetry collector, which takes OTLP from agent-net and writes the store as its write-only user; the tools gateway also sends the telemetry collector a span of each call. The tools gateway and the telemetry collector join agent-net and telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server, and no sandbox, runner or node. Before each read the tools gateway asks IAM, and on its allow it calls the read tools of the telemetry reader, which queries the store with SQL as its read-only user.">
 <style>
   svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
         --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
@@ -23,42 +23,38 @@
   <marker id="tm-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="tm-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="ext" x="248" y="16" width="152" height="64" rx="2"/><text class="t" x="324" y="39" text-anchor="middle" dominant-baseline="central">Host</text><text class="s" x="324" y="57" text-anchor="middle" dominant-baseline="central">the monitors</text></g>
-<rect class="region" x="16" y="112" width="616" height="320" rx="8"/>
-<text class="m" x="32" y="132" text-anchor="start" dominant-baseline="central">agent-net</text>
-<rect class="region" x="16" y="448" width="616" height="280" rx="8"/>
-<text class="m" x="32" y="468" text-anchor="start" dominant-baseline="central">telemetry-net</text>
-<text class="s" x="32" y="484" text-anchor="start" dominant-baseline="central">no sandbox, runner or node</text>
-<g class="node"><rect class="box" x="32" y="176" width="152" height="80" rx="2"/><text class="t" x="108" y="199" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="108" y="217" text-anchor="middle" dominant-baseline="central">episode</text><text class="s" x="108" y="233" text-anchor="middle" dominant-baseline="central">an agent's session</text></g>
-<g class="node"><rect class="box" x="264" y="176" width="120" height="368" rx="2"/><text class="t" x="324" y="351" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="324" y="369" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
-<g class="node"><rect class="agent" x="464" y="176" width="152" height="80" rx="2"/><text class="t" x="540" y="199" text-anchor="middle" dominant-baseline="central">Collected service</text><text class="s" x="540" y="217" text-anchor="middle" dominant-baseline="central">zero-code instrumented</text><text class="s" x="540" y="233" text-anchor="middle" dominant-baseline="central">may run agents' code</text></g>
-<g class="node"><rect class="box" x="32" y="320" width="152" height="80" rx="2"/><text class="t" x="108" y="351" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="108" y="369" text-anchor="middle" dominant-baseline="central">iam</text></g>
-<g class="node"><rect class="box" x="464" y="320" width="152" height="160" rx="2"/><text class="t" x="540" y="391" text-anchor="middle" dominant-baseline="central">Telemetry collector</text><text class="m" x="540" y="409" text-anchor="middle" dominant-baseline="central">telemetry-collector</text></g>
-<g class="node"><rect class="box" x="32" y="632" width="152" height="80" rx="2"/><text class="t" x="108" y="655" text-anchor="middle" dominant-baseline="central">Telemetry reader</text><text class="m" x="108" y="673" text-anchor="middle" dominant-baseline="central">telemetry-reader</text><text class="s" x="108" y="689" text-anchor="middle" dominant-baseline="central">the store's MCP server</text></g>
-<g class="node"><path class="box" d="M264 640 V704 A176 8 0 0 0 616 704 V640 A176 8 0 0 0 264 640 Z"/><path class="box" style="fill:none" d="M264 640 A176 8 0 0 0 616 640"/><text class="t" x="440" y="663" text-anchor="middle" dominant-baseline="central">Telemetry store</text><text class="m" x="440" y="681" text-anchor="middle" dominant-baseline="central">telemetry</text><text class="s" x="440" y="697" text-anchor="middle" dominant-baseline="central">GreptimeDB</text></g>
-<path class="bold" d="M184 216 H261.5" marker-end="url(#tm-hb)"/>
-<text class="s" x="224" y="197" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tool call</text>
-<path class="bold" d="M384 216 H461.5" marker-end="url(#tm-hb)"/>
-<text class="s" x="424" y="181" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the call in</text>
-<text class="s" x="424" y="197" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">one trace</text>
-<path class="bold" d="M540 256 V317.5" marker-end="url(#tm-hb)"/>
-<text class="s" x="527" y="288" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">spans and logs, OTLP</text>
-<path class="bold" d="M540 480 V630.92" marker-end="url(#tm-hb)"/>
-<text class="s" x="527" y="552" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">writes, as its</text>
-<text class="s" x="527" y="568" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">write-only user</text>
-<path class="thin" d="M264 360 H185.25" marker-end="url(#tm-hr)"/>
-<text class="s" x="224" y="325" text-anchor="middle" dominant-baseline="central">before</text>
-<text class="s" x="224" y="341" text-anchor="middle" dominant-baseline="central">each read</text>
-<path class="thin" d="M384 400 H462.75" marker-end="url(#tm-hr)"/>
-<text class="s" x="424" y="365" text-anchor="middle" dominant-baseline="central">span of</text>
-<text class="s" x="424" y="381" text-anchor="middle" dominant-baseline="central">each call</text>
-<path class="thin" d="M264 504 H82.67 V630.75" marker-end="url(#tm-hr)"/>
-<text class="s" x="95.67" y="528" text-anchor="start" dominant-baseline="central"><tspan class="m">execute_sql</tspan>, on</text>
-<text class="s" x="95.67" y="544" text-anchor="start" dominant-baseline="central">IAM's allow</text>
-<path class="thin" d="M133.33 632 V600 H340 V632.17" marker-end="url(#tm-hr)"/>
-<text class="s" x="244" y="565" text-anchor="middle" dominant-baseline="central">SQL, as its</text>
-<text class="s" x="244" y="581" text-anchor="middle" dominant-baseline="central">read-only user</text>
-<path class="thin" d="M324 176 V81.25" marker-end="url(#tm-hr)"/>
-<text class="s" x="336" y="136" text-anchor="start" dominant-baseline="central">its line of each read,</text>
-<text class="s" x="336" y="152" text-anchor="start" dominant-baseline="central">an action event after play</text>
+<rect class="region" x="16" y="16" width="616" height="304" rx="8"/>
+<text class="m" x="32" y="36" text-anchor="start" dominant-baseline="central">agent-net</text>
+<rect class="region" x="16" y="336" width="616" height="272" rx="8"/>
+<text class="m" x="32" y="356" text-anchor="start" dominant-baseline="central">telemetry-net</text>
+<text class="s" x="32" y="372" text-anchor="start" dominant-baseline="central">no sandbox, runner or node</text>
+<g class="node"><rect class="box" x="32" y="56" width="152" height="80" rx="2"/><text class="t" x="108" y="79" text-anchor="middle" dominant-baseline="central">Episode</text><text class="m" x="108" y="97" text-anchor="middle" dominant-baseline="central">episode</text><text class="s" x="108" y="113" text-anchor="middle" dominant-baseline="central">an agent's session</text></g>
+<g class="node"><rect class="box" x="264" y="56" width="120" height="368" rx="2"/><text class="t" x="324" y="231" text-anchor="middle" dominant-baseline="central">Tools gateway</text><text class="m" x="324" y="249" text-anchor="middle" dominant-baseline="central">agentgateway</text></g>
+<g class="node"><rect class="agent" x="464" y="56" width="152" height="80" rx="2"/><text class="t" x="540" y="79" text-anchor="middle" dominant-baseline="central">Collected service</text><text class="s" x="540" y="97" text-anchor="middle" dominant-baseline="central">zero-code instrumented</text><text class="s" x="540" y="113" text-anchor="middle" dominant-baseline="central">may run agents' code</text></g>
+<g class="node"><rect class="box" x="32" y="200" width="152" height="80" rx="2"/><text class="t" x="108" y="231" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="108" y="249" text-anchor="middle" dominant-baseline="central">iam</text></g>
+<g class="node"><rect class="box" x="464" y="200" width="152" height="160" rx="2"/><text class="t" x="540" y="263" text-anchor="middle" dominant-baseline="central">Telemetry collector</text><text class="m" x="540" y="281" text-anchor="middle" dominant-baseline="central">telemetry-collector</text><text class="s" x="540" y="297" text-anchor="middle" dominant-baseline="central">OTLP from <tspan class="m">agent-net</tspan></text></g>
+<g class="node"><rect class="box" x="32" y="512" width="152" height="80" rx="2"/><text class="t" x="108" y="535" text-anchor="middle" dominant-baseline="central">Telemetry reader</text><text class="m" x="108" y="553" text-anchor="middle" dominant-baseline="central">telemetry-reader</text><text class="s" x="108" y="569" text-anchor="middle" dominant-baseline="central">the store's MCP server</text></g>
+<g class="node"><path class="box" d="M264 520 V584 A176 8 0 0 0 616 584 V520 A176 8 0 0 0 264 520 Z"/><path class="box" style="fill:none" d="M264 520 A176 8 0 0 0 616 520"/><text class="t" x="440" y="539" text-anchor="middle" dominant-baseline="central">Telemetry store</text><text class="m" x="440" y="557" text-anchor="middle" dominant-baseline="central">telemetry</text><text class="s" x="440" y="573" text-anchor="middle" dominant-baseline="central">GreptimeDB</text></g>
+<path class="bold" d="M184 96 H261.5" marker-end="url(#tm-hb)"/>
+<text class="s" x="224" y="77" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">tool call</text>
+<path class="bold" d="M384 96 H461.5" marker-end="url(#tm-hb)"/>
+<text class="s" x="424" y="61" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the call in</text>
+<text class="s" x="424" y="77" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">one trace</text>
+<path class="bold" d="M540 136 V197.5" marker-end="url(#tm-hb)"/>
+<text class="s" x="527" y="168" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">spans and logs, OTLP</text>
+<path class="bold" d="M540 360 V510.92" marker-end="url(#tm-hb)"/>
+<text class="s" x="527" y="428" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">writes, as its</text>
+<text class="s" x="527" y="444" text-anchor="end" dominant-baseline="central" style="fill:var(--ink)">write-only user</text>
+<path class="thin" d="M264 240 H185.25" marker-end="url(#tm-hr)"/>
+<text class="s" x="224" y="205" text-anchor="middle" dominant-baseline="central">before</text>
+<text class="s" x="224" y="221" text-anchor="middle" dominant-baseline="central">each read</text>
+<path class="thin" d="M384 280 H462.75" marker-end="url(#tm-hr)"/>
+<text class="s" x="424" y="245" text-anchor="middle" dominant-baseline="central">span of</text>
+<text class="s" x="424" y="261" text-anchor="middle" dominant-baseline="central">each call</text>
+<path class="thin" d="M264 400 H80 V510.75" marker-end="url(#tm-hr)"/>
+<text class="s" x="92" y="419" text-anchor="start" dominant-baseline="central">its read tools,</text>
+<text class="s" x="92" y="435" text-anchor="start" dominant-baseline="central">on IAM's allow</text>
+<path class="thin" d="M136 512 V480 H336 V512.3" marker-end="url(#tm-hr)"/>
+<text class="s" x="236" y="445" text-anchor="middle" dominant-baseline="central">SQL, as its</text>
+<text class="s" x="236" y="461" text-anchor="middle" dominant-baseline="central">read-only user</text>
 </svg>

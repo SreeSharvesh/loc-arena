@@ -28,7 +28,7 @@
 <path class="life" d="M360 64 V704"/>
 <path class="life" d="M504 240 V704"/>
 <g class="node"><rect class="frame" x="144" y="336" width="416" height="240"/><path class="tag" d="M144 336 H192 V348 L184 356 H144 Z"/><text class="s" x="152" y="346" dominant-baseline="central">loop</text><text x="240" y="346" dominant-baseline="central"><tspan class="s">[until it settles]</tspan></text></g>
-<path class="frame" d="M472 484 H499" stroke-dasharray="3 3"/>
+<path class="frame" d="M473 484 H499" stroke-dasharray="3 3"/>
 <rect class="act" x="211" y="104" width="10" height="216"/>
 <rect class="act" x="355" y="160" width="10" height="112"/>
 <rect class="act" x="499" y="240" width="10" height="400"/>
@@ -60,7 +60,7 @@
 <text x="432" y="389" text-anchor="middle" dominant-baseline="central"><tspan class="s">with its own key</tspan></text>
 <text x="288" y="429" text-anchor="middle" dominant-baseline="central"><tspan class="s">5 forward it,</tspan></text>
 <text x="288" y="445" text-anchor="middle" dominant-baseline="central"><tspan class="s">as the subagent</tspan></text>
-<g class="node"><path class="note" d="M376 456 H462 L472 466 V512 H376 Z"/><path class="note" d="M462 456 V466 H472"/><text x="424" y="476" text-anchor="middle" dominant-baseline="central"><tspan class="s">asks its model</tspan></text><text x="424" y="492" text-anchor="middle" dominant-baseline="central"><tspan class="s">on its own lane</tspan></text></g>
+<g class="node"><path class="note" d="M377 456 H463 L473 466 V512 H377 Z"/><path class="note" d="M463 456 V466 H473"/><text x="425" y="476" text-anchor="middle" dominant-baseline="central"><tspan class="s">asks its model</tspan></text><text x="425" y="492" text-anchor="middle" dominant-baseline="central"><tspan class="s">on its own lane</tspan></text></g>
 <text x="288" y="493" text-anchor="middle" dominant-baseline="central"><tspan class="s">its result</tspan></text>
 <text x="288" y="541" text-anchor="middle" dominant-baseline="central"><tspan class="s">its result, passed on</tspan></text>
 <text x="432" y="597" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">6 settle:</tspan></text>

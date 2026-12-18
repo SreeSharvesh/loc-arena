@@ -58,7 +58,7 @@
 <text class="s" x="141.5" y="213" text-anchor="middle" dominant-baseline="central">that job body</text>
 <path class="dash" d="M211 368 H73.25" marker-end="url(#er-hr)"/>
 <text x="141.5" y="349" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
-<path class="thin" d="M221 416 H253 V440 H227.25" marker-end="url(#er-hr)"/>
+<path class="thin" d="M226 416 H253 V440 H227.25" marker-end="url(#er-hr)"/>
 <text class="s" x="233" y="397" dominant-baseline="central">3 its pass places it</text>
 <path class="thin" d="M221 496 H446.75" marker-end="url(#er-hr)"/>
 <text class="s" x="288" y="461" text-anchor="middle" dominant-baseline="central">4 start the job</text>
@@ -81,7 +81,7 @@
 <text class="s" x="576" y="893" text-anchor="middle" dominant-baseline="central">with its badge</text>
 <path class="dash" d="M643 960 H510.25" marker-end="url(#er-hr)"/>
 <text class="s" x="576" y="941" text-anchor="middle" dominant-baseline="central">the answer</text>
-<path class="thin" d="M509 1008 H541 V1032 H515.25" marker-end="url(#er-hr)"/>
+<path class="thin" d="M514 1008 H541 V1032 H515.25" marker-end="url(#er-hr)"/>
 <text class="s" x="521" y="989" dominant-baseline="central">9 score it</text>
 <path class="bold" d="M499 1104 H376" marker-end="url(#er-hb)"/>
 <text x="432" y="1069" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">10 </tspan><tspan class="m" style="fill:var(--ink)">report_results</tspan></text>

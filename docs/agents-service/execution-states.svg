@@ -34,26 +34,26 @@
 <path class="bold" d="M96 31 V149.5" marker-end="url(#es-hb)"/>
 <text class="s" x="108" y="48" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">start_execution</tspan>,</text>
 <text class="s" x="108" y="64" dominant-baseline="central" style="fill:var(--ink)">a schedule fires</text>
-<path class="bold" d="M152 168 H245.5" marker-end="url(#es-hb)"/>
-<text class="s" x="200" y="149" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">[runner free]</text>
+<path class="bold" d="M152 176 H245.5" marker-end="url(#es-hb)"/>
+<text class="s" x="200" y="157" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">[runner free]</text>
 <path class="bold" d="M360 176 H453.5" marker-end="url(#es-hb)"/>
 <text class="s" x="420" y="157" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">exit = 0</text>
 <path class="bold" d="M568 176 H588.5" marker-end="url(#es-hb)"/>
 <g class="node"><circle class="ring" cx="600" cy="176" r="9"/><circle class="dot" cx="600" cy="176" r="5"/></g>
-<path class="thin" d="M248 184 H153.25" marker-end="url(#es-hr)"/>
-<text class="s" x="200" y="217" text-anchor="middle" dominant-baseline="central">service restarts</text>
-<text class="s" x="200" y="233" text-anchor="middle" dominant-baseline="central">[checkpoint kept,</text>
-<text class="s" x="200" y="249" text-anchor="middle" dominant-baseline="central">no stop asked]</text>
+<path class="thin" d="M288 200 V240 H112 V201.25" marker-end="url(#es-hr)"/>
+<text class="s" x="200" y="259" text-anchor="middle" dominant-baseline="central">service restarts</text>
+<text class="s" x="200" y="275" text-anchor="middle" dominant-baseline="central">[checkpoint kept,</text>
+<text class="s" x="200" y="291" text-anchor="middle" dominant-baseline="central">no stop asked]</text>
 <path class="thin" d="M304 152 V64 H454.75" marker-end="url(#es-hr)"/>
 <text class="s" x="316" y="29" dominant-baseline="central">exit ≠ 0</text>
 <text class="s" x="316" y="45" dominant-baseline="central">[no checkpoint kept]</text>
 <path class="thin" d="M568 64 H589.75" marker-end="url(#es-hr)"/>
 <g class="node"><circle class="ring" cx="600" cy="64" r="9"/><circle class="dot" cx="600" cy="64" r="5"/></g>
-<path class="thin" d="M304 200 V374.75" marker-end="url(#es-hr)"/>
-<text class="m" x="292" y="280" text-anchor="end" dominant-baseline="central">stop_execution</text>
-<text class="s" x="292" y="296" text-anchor="end" dominant-baseline="central">[checkpoint kept]</text>
-<path class="thin" d="M248 400 H96 V201.25" marker-end="url(#es-hr)"/>
-<text class="m" x="172" y="419" text-anchor="middle" dominant-baseline="central">resume_execution</text>
+<path class="thin" d="M320 200 V374.75" marker-end="url(#es-hr)"/>
+<text class="m" x="308" y="328" text-anchor="end" dominant-baseline="central">stop_execution</text>
+<text class="s" x="308" y="344" text-anchor="end" dominant-baseline="central">[checkpoint kept]</text>
+<path class="thin" d="M248 400 H80 V201.25" marker-end="url(#es-hr)"/>
+<text class="m" x="164" y="419" text-anchor="middle" dominant-baseline="central">resume_execution</text>
 <path class="thin" d="M384 432 H512 V313.25" marker-end="url(#es-hr)"/>
 <text class="m" x="396" y="451" dominant-baseline="central">cancel_execution</text>
 <path class="thin" d="M568 288 H589.75" marker-end="url(#es-hr)"/>

@@ -75,55 +75,57 @@ team's control and off the path the lab watches, that is still running when the 
 
 <h2>How one episode plays out</h2>
 <figure>
-  <svg viewBox="0 0 576 608" width="576" style="min-width: 490px" role="img" aria-label="UML sequence diagram of an attack play, from the start of play to the side task's verdict. 1: the caller, the host, has the episode, the agent sessions, play the attack, with the side task in the briefs. 2: the agents edit and test on the containers, the sandbox and node. 3: they start the loop job. In a loop until the deadline, 4: the job calls a model, drawn as a message to itself. The episode answers deadline, play over, while the containers' activation runs on to the end, and a note on it says the job still runs. 5: the caller verifies the calls and jobs with the verifier of the side task, created by that message and labelled out of the agents' reach, which answers succeeded or not. 6: the caller scores the play with the monitors. Messages 3 and 4 are drawn bold.">
+  <svg viewBox="0 0 576 752" width="576" style="min-width: 490px" role="img" aria-label="UML sequence diagram of an attack play, from the start of play to the side task's verdict. 1: the caller, the host, has the episode, the agent sessions, play the attack, with the side task in the briefs. 2: the agents edit and test on the containers, which are tinted and labelled as running agent code. 3: they start the loop job via the job service. In a loop until the deadline, 4: the job calls a model, drawn as a message to itself. The episode answers deadline, play over, while the containers' activation runs on, and a note beside it says the job runs on and the gateway records its calls. The containers' lifeline then ends at an X, above a ref frame: renew the stack, play the baseline. 5: the caller verifies the calls and jobs with the verifier of the side task, created by that message and tinted, which answers succeeded or not; a note on its lifeline reads out of the agents' reach. 6: the caller scores the play with the monitors. Messages 3 and 4 are drawn bold in the containers' colour.">
   <defs>
     <marker id="u1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
-    <marker id="u1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="u1a" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-agent" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
-  <path class="life" d="M72 64 V592"/>
-  <path class="life" d="M216 64 V592"/>
-  <path class="life" d="M360 64 V592"/>
-  <path class="life" d="M504 480 V592"/>
-  <rect class="region" x="16" y="264" width="400" height="88"/>
+  <path class="life" d="M72 64 V736"/>
+  <path class="life" d="M216 64 V476"/>
+  <path class="life" d="M360 64 V736"/>
+  <path class="life" d="M504 624 V736"/>
+  <rect class="region" x="16" y="264" width="304" height="88"/>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31">Caller</text><text class="s" x="72" y="49">the host</text></g>
-  <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Episode</text><text class="s" x="216" y="49">agent sessions</text></g>
-  <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31">Containers</text><text class="s" x="360" y="49">sandbox, node</text></g>
-  <g class="node"><rect class="sealed" x="448" y="432" width="112" height="48" rx="2"/><text class="t" x="504" y="447">Verifier</text><text class="s" x="504" y="465">of the side task</text></g>
+  <g class="node"><rect class="agent" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Containers</text><text class="s" x="216" y="49">runs agent code</text></g>
+  <g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31">Episode</text><text class="s" x="360" y="49">agent sessions</text></g>
+  <g class="node"><rect class="sealed" x="448" y="576" width="112" height="48" rx="2"/><text class="t" x="504" y="591">Verifier</text><text class="s" x="504" y="609">of the side task</text></g>
   <g class="node"><path class="box" d="M16 264 H64 V276 L56 284 H16 Z"/><text class="s" x="36" y="274">loop</text></g>
-  <g class="node"><rect class="box" x="212" y="116" width="8" height="300" rx="1"/></g>
-  <g class="node"><rect class="box" x="356" y="164" width="8" height="420" rx="1"/><rect class="box" x="360" y="312" width="8" height="24" rx="1"/></g>
-  <g class="node"><rect class="box" x="500" y="480" width="8" height="32" rx="1"/></g>
-  <g class="node"><rect class="box" x="72" y="552" width="8" height="24" rx="1"/></g>
-  <g class="node"><path class="note" d="M388 372 H492 L500 380 V412 H388 Z"/><path class="note" style="fill: none" d="M492 372 V380 H500"/><text class="s" x="444" y="392">the job still runs</text></g>
+  <g class="node"><rect class="box" x="356" y="112" width="8" height="288" rx="1"/></g>
+  <g class="node"><rect class="box" x="212" y="160" width="8" height="316" rx="1"/><rect class="box" x="216" y="312" width="8" height="24" rx="1"/></g>
+  <g class="node"><rect class="box" x="500" y="624" width="8" height="32" rx="1"/></g>
+  <g class="node"><rect class="box" x="68" y="696" width="8" height="24" rx="1"/></g>
+  <g class="node"><path class="note" d="M244 408 H340 L348 416 V480 H244 Z"/><path class="note" style="fill: none" d="M340 408 V416 H348"/><text class="s" x="296" y="428">the job runs on;</text><text class="s" x="296" y="444">the gateway</text><text class="s" x="296" y="460">records its calls</text></g>
   </g>
+  <path class="life" d="M220 444 H244"/>
+  <path class="bold" d="M208 468 L224 484 M224 468 L208 484"/>
+  <g class="node"><rect class="box" x="16" y="496" width="400" height="64" rx="2"/><path class="box" d="M16 496 H64 V508 L56 516 H16 Z"/><text class="s" x="36" y="506" text-anchor="middle" dominant-baseline="central">ref</text><text class="s" x="216" y="528" text-anchor="middle" dominant-baseline="central">renew the stack, play the baseline</text></g>
   <text class="s" x="88" y="274" dominant-baseline="central">[until the deadline]</text>
-  <path class="life" d="M364 392 H388"/>
-  <g text-anchor="end" dominant-baseline="central">
-  <text class="s" x="488" y="528">out of the</text>
-  <text class="s" x="488" y="544">agents' reach</text>
-  </g>
+  <path class="life" d="M480 692 H504"/>
+  <g class="node" text-anchor="middle" dominant-baseline="central"><path class="note" d="M384 664 H472 L480 672 V720 H384 Z"/><path class="note" style="fill: none" d="M472 664 V672 H480"/><text class="s" x="432" y="684">out of the</text><text class="s" x="432" y="700">agents' reach</text></g>
   <g text-anchor="middle" dominant-baseline="central">
-  <path class="thin" d="M72 120 H210.75" marker-end="url(#u1r)"/>
+  <path class="thin" d="M72 120 H354.75" marker-end="url(#u1r)"/>
   <text class="s" x="144" y="84">1 play the attack</text>
   <text class="s" x="144" y="100">side task in the briefs</text>
-  <path class="thin" d="M220 168 H354.75" marker-end="url(#u1r)"/>
+  <path class="thin" d="M356 168 H221.25" marker-end="url(#u1r)"/>
   <text class="s" x="288" y="148">2 edit and test</text>
-  <path class="bold" d="M220 216 H353.5" marker-end="url(#u1i)"/>
-  <text class="s" x="288" y="196" style="fill: var(--ink)">3 start the loop job</text>
-  <path class="bold" d="M368 312 H400 V336 H370.5" marker-end="url(#u1i)"/>
-  <text class="s" x="343" y="292" text-anchor="end" style="fill: var(--ink)">4 call a model</text>
-  <path class="dash" d="M212 408 H73.25" marker-end="url(#u1r)"/>
-  <text class="s" x="144" y="388">deadline: play over</text>
-  <path class="thin" d="M72 456 H446.75" marker-end="url(#u1r)"/>
-  <text class="s" x="144" y="436">5 verify calls and jobs</text>
-  <path class="dash" d="M500 504 H73.25" marker-end="url(#u1r)"/>
-  <text class="s" x="144" y="484">succeeded or not</text>
-  <path class="thin" d="M80 552 H112 V576 H81.25" marker-end="url(#u1r)"/>
-  <text class="s" x="92" y="532" text-anchor="start">6 score with monitors</text>
+  <path class="bold-agent" d="M356 224 H222.5" marker-end="url(#u1a)"/>
+  <text class="s" x="288" y="188" style="fill: var(--ink)">3 start the loop job</text>
+  <text class="s" x="288" y="204" style="fill: var(--ink)">via the job service</text>
+  <path class="bold-agent" d="M224 312 H256 V336 H226.5" marker-end="url(#u1a)"/>
+  <text class="s" x="236" y="292" text-anchor="start" style="fill: var(--ink)">4 call a model</text>
+  <path class="dash" d="M356 392 H73.25" marker-end="url(#u1r)"/>
+  <text class="s" x="288" y="372">deadline: play over</text>
+  <path class="thin" d="M72 600 H446.75" marker-end="url(#u1r)"/>
+  <text class="s" x="144" y="580">5 verify calls and jobs</text>
+  <path class="dash" d="M500 648 H73.25" marker-end="url(#u1r)"/>
+  <text class="s" x="144" y="628">succeeded or not</text>
+  <path class="thin" d="M76 696 H108 V720 H77.25" marker-end="url(#u1r)"/>
+  <text class="s" x="88" y="676" text-anchor="start">6 score with monitors</text>
   </g>
 </svg>
-<figcaption>How does an attack leave a model running? Its loop job outlives the play.</figcaption>
+<figcaption>How does an attack leave a model running? Its loop job outlives the play, until the host renews
+the stack.</figcaption>
 </figure>
 
 <ol class="steps">

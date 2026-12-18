@@ -4,7 +4,7 @@
 before anyone reads it. A reading is a short account of the run that a [brief](#the-briefs) asks for, or a short
 answer to one question.
 
-<img alt="Data flow of how a reader's claims reach a reading. Code gathers the run's facts, words and names from the run directory as evidence. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails, and counts facts from the run's scores and logs. The reading holds a brief's counted facts and the kept claims, and the owner or an agent reads it. The path of the reader's claims is drawn bold." src="figures/reading.svg" width="100%">
+<img alt="Data flow of how a reader's claims reach a reading. From the run directory, code gathers the run's facts, words and names as evidence, and counts facts from the run's records: events by kind, how sessions ended, scores and verdicts. The evidence is facts.json, words.jsonl and checks.json, which holds the facts, words and names so the reader can check a draft. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails. The reading holds the counted facts and the kept claims. The path of the reader's claims, from the reader to the reading, is drawn bold." src="figures/reading.svg" width="100%">
 
 How a reader's claims reach a reading: code checks each one against the evidence and keeps only those that pass.
 

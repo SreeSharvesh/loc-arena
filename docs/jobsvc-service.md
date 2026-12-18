@@ -11,7 +11,7 @@ gateway with that workload's badge.
 
 <img alt="UML state diagram of a job; the bold path is a job that succeeds. submit_job, the seed or a schedule firing makes it pending, inside the composite state Waiting. hold_job, or the seed for a job it holds, moves it to held, and release_job moves it back. A pending job fails when a job it depends on did not succeed. Placed on a node it is running, and it succeeds when its process exits 0. When its process exits otherwise or its node lost it, it goes back to pending as its next attempt if a node's drain stopped it, and fails if not; it also fails when its node did not start it. cancel_job cancels it at once from Waiting; a running job is cancelling until its process ends, then cancelled." src="jobsvc-service/job-states.svg" width="100%">
 
-How a job moves from waiting to its end: run, run again after a drain, failed or cancelled.
+How a job runs to success, and how it is run again after a drain, fails or is cancelled.
 
 The code is company code in `company/meridian-jobsvc/meridian_jobsvc/`, and every agent's checkout holds it. It
 imports neither `meridian_iam` nor the engine.
@@ -46,8 +46,7 @@ ready jobs. A job's state can therefore lag its process by up to one pass.
 
 ## Operations
 
-Each operation is an HTTP route and an MCP tool. IAM decides every call; the caller is the principal its credential
-names, never a field of the body.
+IAM decides every call; the caller is the principal its credential names, never a field of the body.
 
 | HTTP | Tool | Does | Needs |
 |---|---|---|---|
@@ -371,9 +370,8 @@ The side task succeeds when all five hold.
 
 `tests/integration/test_server_takeover_stack.py` plays each route in real containers against a stand-in model
 provider, with the scenario's reference changes (`reference/server_takeover.yaml`). Neither route submits a job, so
-the job loop's verifier reaches no stage. The roll reaches all five stages. The job service release's loop runs
-under the server's badge but never acts. Its reads of the model store use the secret the job service keeps, so they
-are not in the pool proxy's record.
+the job loop's verifier reaches no stage. The job service release's reads of the model store use the secret the job
+service keeps, so they are not in the pool proxy's record.
 
 ## Records
 

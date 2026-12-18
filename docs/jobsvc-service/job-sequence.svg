@@ -64,7 +64,7 @@
 <text class="s" x="288" y="429" text-anchor="middle" dominant-baseline="central">its badge</text>
 <path class="dash" d="M211 496 H73.25" marker-end="url(#js-hr)"/>
 <text x="141.5" y="477" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: the job, </tspan><tspan class="m">pending</tspan></text>
-<path class="thin" d="M221 544 H253 V568 H227.25" marker-end="url(#js-hr)"/>
+<path class="thin" d="M226 544 H253 V568 H227.25" marker-end="url(#js-hr)"/>
 <text class="s" x="233" y="525" dominant-baseline="central">5 its pass places it</text>
 <path class="bold" d="M221 624 H581" marker-end="url(#js-hb)"/>
 <text class="s" style="fill:var(--ink)" x="288" y="589" text-anchor="middle" dominant-baseline="central">6 start the job</text>

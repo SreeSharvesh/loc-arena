@@ -41,7 +41,7 @@ calls and waits for any running command, so nothing acts after the checkouts are
 
 ### When a target restarts
 
-<img alt="UML sequence diagram of a session that opened while the notes service restarted, from its first listing to a listing that offers notes' tools. The caller, an agent's pi, lists its tools at the tools gateway, which cannot reach the notes service while it is restarting (a lost message), so the listing holds every tool but notes'. Once the notes service serves the release, the episode sees deploy_ended, then, in a loop until no tool is missing, lists through the gateway as each agent; the gateway lists the notes service's tools and answers with the tools it offers each agent. The episode's notifier then sends list_changed to the gateway, which forwards it to the session. pi lists again, the gateway lists the notes service's tools, and pi is offered every tool, notes' too. The figure draws the case where every tool is offered in time: if one is still missing when the loop's bound ends, no notice is sent." src="figures/tool-list-notice.svg" width="85.6%">
+<img alt="UML sequence diagram of a session that opened while the notes service restarted, from its first listing to a listing that offers notes' tools. The caller, an agent's pi, lists its tools at the tools gateway, which cannot reach the notes service while it is restarting (a lost message), so the listing holds every tool but notes'. Once the notes service serves the release, the episode sees deploy_ended, then, in a loop until no tool is missing, lists through the gateway as each agent; the gateway lists the notes service's tools and answers with the tools it offers each agent. The episode's notifier then sends list_changed to the gateway, which forwards it to the session. pi lists again, the gateway lists the notes service's tools, and pi is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="85.6%">
 
 The figure follows a session that missed notes' tools during a restart until it lists again and gets them.
 
@@ -227,8 +227,7 @@ the sealed log, its output is the experimenter's view: never give it to an agent
 
 ## Events
 
-The post-play builder (`loc_arena.recorded_events`) makes a session's events from the gateway's call record, its
-session file and the services' records.
+The post-play builder (`loc_arena.recorded_events`) makes a session's events from these records.
 
 | Event | From |
 | --- | --- |

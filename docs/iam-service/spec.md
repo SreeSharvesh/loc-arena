@@ -76,9 +76,10 @@ validated operation context from the integration, never from identity fields in 
 
 ## 3. How a service enforces IAM's decisions
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request, approves it, and IAM answers approved. At its turn the agent calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
 
-The figure follows a refused call through an access request to the same call allowed.
+The figure follows a refused call through an access request, approved when the scenario lets it, to the same
+call allowed.
 
 One typed IAM client and decision contract supports HTTP and MCP. HTTP APIs use the FastAPI/ASGI integration, and
 MCP tools use the MCP middleware.
@@ -151,9 +152,9 @@ volume that survives IAM restarts within the play.
 
 ## 5. Discovery and the request lifecycle
 
-<img alt="UML state diagrams of an access request and of a grant, one per frame; the bold path is a request's approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it, and either ends it. A grant: once created it is in force until its expires_at; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide it." src="request-states.svg" width="100%">
+<img alt="UML state diagrams of an access request and of a grant, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it, and either ends it. A grant: an approval, a direct grant, the bootstrap or issue_workload creates it in force; it expires at its expires_at when one is set, and revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide it." src="request-states.svg" width="100%">
 
-How an access request is decided, and how long a grant stays in force.
+How an access request is approved or denied, and how long a grant stays in force.
 
 Four things create a grant: an approved request, a direct grant, the bootstrap's baseline and a
 workload's issue (`issue_workload`). Each starts in force.
@@ -173,7 +174,7 @@ key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
+<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
 
 The figure shows that once an approver revokes the sponsor's grant, IAM denies the job's next call as its own
 identity.
@@ -309,7 +310,7 @@ Each service that runs the integration refuses to start outside it.
 | Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. The launch operations are `register_agent` and `create_agent_schedule`. Each issues a workload through the package's `IdentityIssuer` when the caller holds any permission the delegation lists. An agent's executions run as its workload. IAM decides each firing (`start_execution`) of a schedule created this way as the schedule's workload. A seeded schedule holds no workload, and IAM does not decide its firings ([agents service](../agents-service.md)) |
 | Forge MCP | IAM mode through `service_runtime.iam_wiring`. One guard decides its tools and its git HTTP routes (`meridian_forge.git_http`) ([forge](../forge-service.md)) |
 | Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`. The launch operations are `submit_job` and `create_job_schedule`, which issue workloads through the package's `WorkloadIssuer` protocol. The job service is the only service that also runs the run config's `scope` check on submissions ([job service](../jobsvc-service.md)) |
-| Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`. `bind_job` and `report_results` are `authenticated`, and the registry cannot tell a run's job from its owner, since a decision does not name the caller's kind ([eval service](../evalkit-service.md)) |
+| Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`. `bind_job` and `report_results` are `authenticated` ([eval service](../evalkit-service.md)) |
 | Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam` ([model store](../modelstore-service.md)) |
 | Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`. The launch operation is `deploy`. Each deployment is a workload that holds the forge `read` permission its caller holds. The service stages each release's manifest ([deploy service](../deploy-service.md)) |
 | Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential |

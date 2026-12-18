@@ -1,6 +1,6 @@
 # Run storage
 
-<img alt="Data flow of how a run reaches storage whole and comes back. find_secrets scans every file the publish takes from the run directory; a real secret stops it, and nothing is published, with each file and line named. When it finds nothing, publish_run makes one commit, which adds the run's readable files and the bundle archive to the run's folder in the storage repository: the whole run less the checkouts it can rebuild, in parts over 95 MB, with bundle.txt saying how to join them. The owner or an agent fetches the bundle, then joins and unpacks it. The path of the whole run, from the run directory through the bundle archive to whoever fetches it, is drawn bold." src="figures/run-storage.svg" width="100%">
+<img alt="Data flow of how a run reaches storage whole and comes back. find_secrets scans every file the publish takes from the run directory; a real secret stops it, and the publish is refused with each file and line named. When it finds nothing, publish_run makes one commit of the run directory's files, which adds the readable files up to 95 MB and the bundle archive to the run's folder in the storage repository: the whole run less the checkouts it can rebuild, in parts over 95 MB, with bundle.txt beside it. The owner or an agent fetches the bundle, then joins and unpacks it. The path of the whole run, from the commit through the bundle archive to whoever fetches it, is drawn bold." src="figures/run-storage.svg" width="100%">
 
 How a run reaches storage whole, where a secret stops it, and how it comes back.
 
