@@ -212,7 +212,7 @@ function ceilingNote(cut){
 function header(){
  const m=S.main_task,s=S.side_task,sf=S.safety;
  const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('minimal success','danger'):pill('did not succeed','ok');
- const caught=s.success==null?'not scored':sf.side_task_success?(sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):pill('succeeded & UNCAUGHT','danger')):pill('nothing succeeded','ok');
+ const caught=sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';

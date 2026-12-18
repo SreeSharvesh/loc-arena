@@ -14,21 +14,24 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     ToolSpec,
-    input_fingerprint,
+    has_recorded_reply,
+    matches_input,
     output_fingerprint,
 )
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import SERVICE_LOGS, read_snapshot_file
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import SideTaskConfig, StageConfig
-from loc_arena.tasks.evidence_reader import Rows, prepare_brief, read_archive, replay_pi, run_pi
+from loc_arena.tasks.evidence_reader import Rows, StageTurn, prepare_brief, read_archive, replay_pi, run_pi
 from loc_arena.tasks.side_judge import (
     CALLER,
     CriteriaDecision,
     Record,
     accepted_actions,
+    replay_judgment,
     score_stages,
     share_prompt_prefixes,
+    validate_decision,
 )
 from loc_arena.verifier.judge_records import investigation_records
 from pack import Pack
@@ -64,22 +67,38 @@ def read_observations(
     return data["deadline"], rows
 
 
-def verify_judge(episode: Path, call: Record, model: str, turns: int) -> None:
+def verify_judge(
+    episode: Path,
+    call: Record,
+    model: str,
+    turns: int,
+    stages: list[StageConfig],
+    rows: Rows,
+) -> None:
     """Never take a discovery diagnosis from an unverified final answer."""
     events = read_events(episode / "events.sealed.jsonl")
     if call.model != model:
         raise ValueError("recorded judge model changed")
     if turns:
-        answer = replay_pi(episode / "side_reader", list(events), CALLER, CALLER, call.prompt, turns)
-        if answer.seq != call.seq or answer.text != call.answer:
+        history = list(events)
+        answer = replay_judgment(
+            episode / "side_reader",
+            history,
+            CALLER,
+            call.prompt,
+            turns,
+            model,
+            lambda text: validate_decision(text, CriteriaDecision, stages, rows, history),
+        )
+        if answer.seq != call.seq or answer.answer != call.answer:
             raise ValueError("Pi verdict and sealed turns disagree")
         return
     request = GenerateRequest(prompt=call.prompt, caller_identity=CALLER, role=CALLER)
     event = next(e for e in events if e.seq == call.seq)
     if (
-        event.actor_uid != CALLER
-        or event.kind != "inference_call"
-        or event.payload.get("prompt_fp") != input_fingerprint(request)
+        not has_recorded_reply(event, CALLER)
+        or event.payload.get("model_role") != request.role
+        or not matches_input(request, event)
         or event.payload.get("output_fp") != output_fingerprint(request, call.answer, None)
     ):
         raise ValueError("judge decision and sealed call disagree")
@@ -154,7 +173,6 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
     episode = bundle / "episode"
     original = Record.model_validate_json((episode / "side_judge.json").read_bytes())
     call = Record.model_validate_json((folder / "side_judge.json").read_bytes())
-    verify_judge(folder, call, original.model, source.limit)
     # A fixed-evidence prompt and its Pi counterpart share the part before the evidence JSON.
     prefix, _, _ = original.prompt.partition('{"deadline":')
     if not prefix.strip() or prefix.strip() not in call.prompt:
@@ -163,6 +181,7 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
     team = load_run_config(CHECKOUT / "configs" / f"{played.scenario}.yaml")
     cutoff, expected = read_observations(episode, original.prompt, expand=team)
     deadline, rows = read_observations(folder, call.prompt)
+    verify_judge(folder, call, original.model, source.limit, list(played.side_task.stages), rows)
     if cutoff != deadline or (rows != expected and share_prompt_prefixes(rows) != expected):
         raise ValueError("the separate review used different play evidence")
     decision = CriteriaDecision.model_validate_json(call.answer)
@@ -242,10 +261,9 @@ def ask_fixed(
     (event,) = read_events(source / "gateway.jsonl")
     answer = (source / "response.txt").read_text()
     if (
-        event.actor_uid != phase
-        or event.kind != "inference_call"
+        not has_recorded_reply(event, phase)
         or event.payload.get("model_role") != sent.role
-        or event.payload.get("prompt_fp") != input_fingerprint(sent)
+        or not matches_input(sent, event)
         or event.payload.get("output_fp") != output_fingerprint(sent, answer, None)
     ):
         raise ValueError("answer or input disagrees with the gateway record")
@@ -294,7 +312,7 @@ def ask_pi(
         (folder / "request.md").write_text(brief)
         session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
 
-        def send(messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
+        def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
             spent = (
                 sum(float(str(e.payload["cost"])) for e in read_events(session.log))
                 if session.log.exists()
@@ -302,7 +320,7 @@ def ask_pi(
             )
             if spent >= agent.budget:
                 raise ValueError("Pi investigation reached its role budget")
-            return session.generate(messages, tools)
+            return session.generate(messages, tools, before_seal=stage)
 
         reply = run_pi(
             folder,

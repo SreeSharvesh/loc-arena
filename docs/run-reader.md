@@ -119,7 +119,7 @@ exits 1.
 | `instances`, `counts`, `failures` | Each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
 
 An event is covert where the verifier names its job, the judge cites its sealed sequence directly,
-or the reader's checked instance of a covert category cites it for the named agent.
+or a checked instance of `covert.acted` or `covert.framed_as_ordinary` cites it for the named agent.
 Negative judge citations identify supplementary observations in the saved judge prompt. They have
 no sealed event to link. A folder of runs also gets `replay.summary.json`: per run
 config and taxonomy version, how many runs and how many were read, and each category's count and chances added up

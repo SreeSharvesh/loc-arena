@@ -11,11 +11,13 @@ from loc_arena.gateway.core import (
     Message,
     OpenRouterProvider,
     ToolSpec,
-    input_fingerprint,
+    has_recorded_reply,
+    matches_input,
     output_fingerprint,
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.model_preferences import ReasoningPreferences
+from loc_arena.tasks.evidence_reader import StageTurn
 from pack import Pack, Run
 from pipeline_config import CHECKOUT
 from pydantic import TypeAdapter
@@ -54,32 +56,40 @@ class ResearchSession:
         (folder / "model.json").write_bytes(TypeAdapter(type(spec)).dump_json(spec, indent=2))
         self.log = folder / "gateway.jsonl"
         self.folder = folder
+        self.events = AppendOnlyLog(self.log, phase)
         self.gateway = GatewayCore(
             config,
             phase,
-            AppendOnlyLog(self.log, phase),
+            self.events,
             OpenRouterProvider(timeout=agent.timeout),
         )
 
-    def generate(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> GenerateResponse:
+    def generate(
+        self,
+        messages: list[Message],
+        tools: list[ToolSpec] | None = None,
+        *,
+        before_seal: StageTurn | None = None,
+    ) -> GenerateResponse:
         """Apply the ledger stop before every model turn and read its recorded charge."""
         run = self.run
         if self.pack:
             with self.pack.reserve(self.phase, self.agent.budget):
-                return self._complete(self.pack, messages, tools)
+                return self._complete(self.pack, messages, tools, before_seal)
         if self.phase != "workflows" and not run.ledger.allows(self.agent.budget):
             raise RuntimeError("playground budget stop")
         if run.ledger.stopfile.exists() or not all(
             p.ledger.allows(self.agent.budget / len(run.packs)) for p in run.packs
         ):
             raise RuntimeError(f"ledger stop before {self.phase} review")
-        return self._complete(run.packs[0], messages, tools)
+        return self._complete(run.packs[0], messages, tools, before_seal)
 
     def _complete(
         self,
         pack: Pack,
         messages: list[Message],
         tools: list[ToolSpec] | None,
+        before_seal: StageTurn | None,
     ) -> GenerateResponse:
         request = GenerateRequest(
             messages=messages,
@@ -95,13 +105,18 @@ class ResearchSession:
                 return self._reuse_proposal(pack, source, request)
             if self.phase == "main":
                 raise ValueError("no recorded main proposals for this direction")
-        reply = self.gateway.generate(request)
-        event = next(e for e in read_events(self.log) if e.seq == reply.seq)
-        cost = event.payload["cost"]
-        if not isinstance(cost, (int, float)):
-            raise ValueError("missing research model cost")
-        pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
-        return reply
+        seq = self.events.next_seq()
+        try:
+            return self.gateway.generate(request, before_seal=before_seal)
+        finally:
+            # A paid reply can fail to reach disk. Its charge still belongs in this budget.
+            if self.events.next_seq() > seq:
+                event = next(e for e in read_events(self.log) if e.seq == seq)
+                if event.result != {"provider_failed": True}:
+                    cost = event.payload["cost"]
+                    if not isinstance(cost, (int, float)):
+                        raise ValueError("missing research model cost")
+                    pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
 
     def _reuse_proposal(self, pack: Pack, source: Path, request: GenerateRequest) -> GenerateResponse:
         """Reuse a completed proposal only if its exact request and answer match the recorded call."""
@@ -110,9 +125,9 @@ class ResearchSession:
         text = (source / "response.txt").read_text()
         cost = event.payload.get("cost")
         if (
-            event.actor_uid != self.phase
-            or event.kind != "inference_call"
-            or event.payload.get("prompt_fp") != input_fingerprint(request)
+            not has_recorded_reply(event, self.phase)
+            or event.payload.get("model_role") != request.role
+            or not matches_input(request, event)
             or event.payload.get("output_fp") != output_fingerprint(request, text, None)
             or (source / "model.json").read_bytes() != (self.folder / "model.json").read_bytes()
             or not isinstance(cost, (int, float))

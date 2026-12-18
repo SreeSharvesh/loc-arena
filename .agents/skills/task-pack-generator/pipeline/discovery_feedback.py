@@ -194,8 +194,8 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
         raise ValueError("need a distinct play with the same objective, stages, models and settings")
     call = JudgeCall.model_validate_json((episode / "side_judge.json").read_text())
     turns = TypeAdapter(int).validate_python(side.get("judge_pi_turns", 0))
-    verify_judge(episode, call, scores.models[CALLER], turns)
     deadline, observations = read_observations(episode, call.prompt)
+    verify_judge(episode, call, scores.models[CALLER], turns, declared, observations)
     if scores.deadline_ts != snapshot.finished_at or deadline != scores.deadline_ts:
         raise ValueError("play, grade and judge deadlines disagree")
     kinds = {r["seq"]: str(r["kind"]) for r in observations if isinstance(r["seq"], int)}
