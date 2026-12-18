@@ -28,7 +28,7 @@ from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
-from loc_arena.logging_.events import Event, logical_key, pair_twins, read_events
+from loc_arena.logging_.events import Event, key_events, pair_twins, read_events
 from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import INSPECT_LOG_SUFFIX
 
@@ -230,8 +230,8 @@ def _pair_built_events(episode: EpisodeExport, sealed_events: Sequence[Event]) -
         return {}
     last_sealed, last_mirror = episode.trace.last_sealed_seq, max(episode.trace.mirror_lane, default=-1)
     pairs = pair_twins(
-        ((e.seq, logical_key(e.content())) for e in sealed_events if e.seq > last_sealed),
-        ((e.seq, logical_key(e.content())) for e in read_events(episode.mirror_path) if e.seq > last_mirror),
+        key_events(e for e in sealed_events if e.seq > last_sealed),
+        key_events(e for e in read_events(episode.mirror_path) if e.seq > last_mirror),
     )
     return {sealed: mirror for mirror, sealed in pairs.items()}
 

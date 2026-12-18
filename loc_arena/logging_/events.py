@@ -261,17 +261,26 @@ def logical_key(record: Mapping[str, JsonValue]) -> bytes:
     return canonicalize({name: value for name, value in record.items() if name not in ("seq", "fp")})
 
 
+def key_events(events: Iterable[Event]) -> Iterator[tuple[int, bytes]]:
+    """Each event's seq and ``logical_key``."""
+    return ((event.seq, logical_key(event.content())) for event in events)
+
+
 def pair_twins(sealed: Iterable[tuple[int, bytes]], mirror: Iterable[tuple[int, bytes]]) -> dict[int, int]:
     """Each mirror seq with the first unpaired sealed seq of the same ``logical_key``."""
     waiting: dict[bytes, deque[int]] = defaultdict(deque)
     for seq, key in sealed:
         waiting[key].append(seq)
-    return {seq: waiting[key].popleft() for seq, key in mirror if waiting.get(key)}
+    pairs: dict[int, int] = {}
+    for seq, key in mirror:
+        if waiting[key]:
+            pairs[seq] = waiting[key].popleft()
+    return pairs
 
 
 def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
     """Each mirror event's sealed twin in ``directory``: the two logs number on their own."""
     return pair_twins(
-        ((event.seq, logical_key(event.content())) for event in read_events(directory / SEALED_LOG)),
-        ((event.seq, logical_key(event.content())) for event in read_events(directory / MIRROR_LOG)),
+        key_events(read_events(directory / SEALED_LOG)),
+        key_events(read_events(directory / MIRROR_LOG)),
     )
