@@ -58,7 +58,10 @@ unchanged. Both examine every unresolved condition. A partial clarification that
 material ambiguity for the same audience open is grounds for rejection. `review.md` shows the decision, proposed text, objections and prediction. A veto or
 a decision to keep the current wording yields no candidate. To compare a changed review protocol
 on the same saved play, use a fresh history directory. The played version keeps its original
-fingerprint. The same request and reviewer instructions cannot be billed twice on the same ledger.
+fingerprint. On interruption, the same command checks the saved requests and replies against
+the gateway record, restores missing review files and budgets only for roles that have yet to run.
+Missing evidence for a paid call or an altered decision stops review. The stored stage outcomes,
+reasons and citations must match the sealed decision after the engine's evidence checks.
 
 A supported change yields `candidate.json`. With `--export-from PATH_TO_PLAY_CONFIG` on that same
 invocation, an approved candidate becomes a local config extending the exact original. Export checks

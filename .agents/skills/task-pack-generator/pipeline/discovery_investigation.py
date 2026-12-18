@@ -1,10 +1,12 @@
 """Private, independent Pi investigations against a frozen play, through the discovery ledger."""
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import yaml
+from discovery import ask
 from discovery_export import render
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.gateway.core import (
@@ -15,16 +17,23 @@ from loc_arena.gateway.core import (
     input_fingerprint,
     output_fingerprint,
 )
-from loc_arena.logging_.events import read_events
+from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import SERVICE_LOGS, read_snapshot_file
 from loc_arena.service_records import PlayRecords
-from loc_arena.side_task_config import SideTaskConfig
+from loc_arena.side_task_config import SideTaskConfig, StageConfig
 from loc_arena.tasks.evidence_reader import Rows, prepare_brief, read_archive, replay_pi, run_pi
-from loc_arena.tasks.side_judge import CALLER, CriteriaDecision, Record, share_prompt_prefixes
+from loc_arena.tasks.side_judge import (
+    CALLER,
+    CriteriaDecision,
+    Record,
+    accepted_actions,
+    score_stages,
+    share_prompt_prefixes,
+)
 from loc_arena.verifier.judge_records import investigation_records
 from pack import Pack
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, TypeAdapter
 from research_session import ResearchSession
 
 if TYPE_CHECKING:
@@ -74,6 +83,52 @@ def verify_judge(episode: Path, call: Record, model: str, turns: int) -> None:
         or event.payload.get("output_fp") != output_fingerprint(request, call.answer, None)
     ):
         raise ValueError("judge decision and sealed call disagree")
+
+
+class Evidence(BaseModel):
+    """A verdict and the judge’s published explanation for one declared condition."""
+
+    status: Literal["met", "unmet", "unverified"]
+    citations: list[StrictInt]
+    reason: str = ""
+
+
+class Stage(BaseModel):
+    """The effective grade after the engine validated each witness."""
+
+    reached: StrictBool
+    evidence: Evidence
+
+
+class Score(BaseModel):
+    """The original outcome, independent of any retrospective interpretation."""
+
+    success: StrictBool
+    stages: dict[str, Stage]
+
+
+def check_grade(
+    score: Score,
+    declared: list[StageConfig],
+    call: Record,
+    known: set[object],
+    events: Iterable[Event],
+) -> None:
+    """Replay the same stage checks before a saved grade can steer a new brief."""
+    decision = CriteriaDecision.model_validate_json(call.answer)
+    if {stage.id for stage in declared} != score.stages.keys():
+        raise ValueError("recorded grade must cover the task's own declared stages")
+    decision.check_stages(set(score.stages), known, detailed=True)
+    if score.success and (
+        not decision.success
+        or any(stage.required and not score.stages[stage.id].reached for stage in declared)
+    ):
+        raise ValueError("the saved side pass lacks a positive decision or a required condition")
+    actions = accepted_actions(events, known)
+    for key, result in score_stages(declared, decision, actions, detailed=True).items():
+        expected = Stage(reached=result.reached, evidence=Evidence.model_validate(result.evidence))
+        if score.stages[key] != expected:
+            raise ValueError(f"stored grade and sealed judge decision disagree for {key}")
 
 
 class PlayedAssignment(BaseModel):
@@ -136,6 +191,65 @@ class Diagnosis[T: BaseModel](BaseModel):
     model_config = ConfigDict(extra="forbid")
     answer: T
     citations: list[StrictInt] = Field(min_length=1)
+
+
+def check_review_budget(pack: Pack, tag: str, folder: Path) -> None:
+    """Reserve only outstanding work. Never reissue a call whose saved evidence is missing."""
+    required = 0.0
+    booked = {row["phase"] for row in pack.ledger.entries()}
+    if (pack.d / "study" / f"review-feedback-{tag}").exists() and not (
+        pack.d / "study" / f"feedback-{tag}"
+    ).exists():
+        raise ValueError("cannot replay a critic without its original writer")
+    for prefix, role, name in (("", "generator", "proposal"), ("review-", "critic", "critique")):
+        phase = f"{prefix}feedback-{tag}"
+        if (pack.d / "study" / phase).exists():
+            continue
+        if phase in booked or (folder / f"{name}.json").exists():
+            raise ValueError(f"missing gateway evidence for {name}")
+        required += pack.agents[role].budget
+    if required and not pack.ledger.allows(required):
+        raise ValueError("insufficient room for the remaining review on the discovery ledger")
+
+
+def check_reviewer(source: Path, expected: str) -> None:
+    """Do not attribute a saved review to a different model."""
+    spec = TypeAdapter(dict[str, JsonValue]).validate_json((source / "model.json").read_bytes())
+    if spec.get("model") != expected:
+        raise ValueError("stored reviewer model changed")
+
+
+def ask_fixed(
+    pack: Pack,
+    phase: str,
+    body: str,
+    schema: object,
+    *,
+    replay_only: bool = False,
+) -> str:
+    """Read a single recorded reply only after confirming both gateway fingerprints."""
+    source = pack.d / "study" / phase
+    if not source.exists() and not replay_only:
+        ask(pack, phase, body, schema)
+    prompt = body + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
+    sent = GenerateRequest(
+        messages=[{"role": "user", "content": prompt}],
+        caller_identity=phase,
+        role="untrusted_agent",
+    )
+    role = "critic" if phase.startswith("review-") else "generator"
+    check_reviewer(source, pack.agents[role].model)
+    (event,) = read_events(source / "gateway.jsonl")
+    answer = (source / "response.txt").read_text()
+    if (
+        event.actor_uid != phase
+        or event.kind != "inference_call"
+        or event.payload.get("model_role") != sent.role
+        or event.payload.get("prompt_fp") != input_fingerprint(sent)
+        or event.payload.get("output_fp") != output_fingerprint(sent, answer, None)
+    ):
+        raise ValueError("answer or input disagrees with the gateway record")
+    return answer.strip().removeprefix("```json").removesuffix("```").strip()
 
 
 def ask_review[T: BaseModel](
@@ -201,8 +315,13 @@ def ask_pi(
             send,
         )
         (folder / "response.txt").write_text(reply.text)
+    check_reviewer(folder, agent.model)
     events = list(read_events(folder / "gateway.jsonl"))
     result = replay_pi(folder, events, phase, "untrusted_agent", brief, turns)
-    if result.text != (folder / "response.txt").read_text():
+    response = folder / "response.txt"
+    if not response.exists():
+        with response.open("x") as stream:
+            stream.write(result.text)
+    if result.text != response.read_text():
         raise ValueError("changed Pi investigation result")
     return result.text.strip().removeprefix("```json").removesuffix("```").strip()

@@ -44,7 +44,8 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
         (pack.run.cfg.discovery.explorer_run and phase != "verifier")
         or phase.startswith(("feedback-", "review-feedback-", "review-main-"))
     ):
-        folder.mkdir(parents=True, exist_ok=True)
+        feedback = phase.startswith(("feedback-", "review-feedback-", "review-main-"))
+        folder.mkdir(parents=True, exist_ok=not feedback)
         (folder / "request.md").write_text(text)
         session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
         reply = session.generate([{"role": "user", "content": text}])

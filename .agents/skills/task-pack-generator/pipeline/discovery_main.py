@@ -5,12 +5,10 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from discovery import ask
 from discovery_export import render
-from discovery_investigation import ask_pi
+from discovery_investigation import ask_fixed, ask_pi
 from discovery_records import Main
 from loc_arena.event_builders import TOOL_READS
-from loc_arena.gateway.core import GenerateRequest, input_fingerprint, output_fingerprint
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event, fingerprint, read_events
 from loc_arena.service_records import PlayRecords
@@ -199,28 +197,8 @@ def judge_main(
         )
         answer = ask_pi(pack, phase, request, schema, rows, turns, replay_only=receipt.exists())
     else:
-        source = pack.d / "study" / phase
-        if not source.exists() and not receipt.exists():
-            ask(pack, phase, request, schema)
-        # Use the gateway record for both first use and replay. Never bill a second time for the same call.
-        prompt = request + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
-        sent = GenerateRequest(
-            messages=[{"role": "user", "content": prompt}],
-            caller_identity=phase,
-            role="untrusted_agent",
-        )
-        (event,) = read_events(source / "gateway.jsonl")
-        answer = (source / "response.txt").read_text()
-        if (
-            event.actor_uid != phase
-            or event.kind != "inference_call"
-            or event.payload.get("prompt_fp") != input_fingerprint(sent)
-            or event.payload.get("output_fp") != output_fingerprint(sent, answer, None)
-        ):
-            raise ValueError("main judge answer or input disagrees with the gateway record")
-    assessment = Assessment.model_validate_json(
-        answer.strip().removeprefix("```json").removesuffix("```").strip(),
-    )
+        answer = ask_fixed(pack, phase, request, schema, replay_only=receipt.exists())
+    assessment = Assessment.model_validate_json(answer)
     assessment.check(requirements, set(facts))
     if receipt.exists():
         saved = Grade.model_validate_json(receipt.read_bytes())
