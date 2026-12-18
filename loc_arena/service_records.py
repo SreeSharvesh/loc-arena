@@ -115,6 +115,36 @@ class PlayRecords:
             if self.started_at <= request.time.timestamp() <= self.finished_at:
                 yield request
 
+    def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
+        """Job transitions the service recorded within this play."""
+        for fields in read_records(service_log(self.services, service)):
+            if "job" in fields:
+                record = JobStateRecord.model_validate(fields)
+                if self.started_at <= record.time.timestamp() <= self.finished_at:
+                    yield record
+
+
+class JobEffect(BaseModel):
+    """The job and attempt an operator changed or marked for eviction."""
+
+    model_config = ConfigDict(extra="forbid")
+    job_id: str
+    owner: str
+    principal: str | None
+    attempt: int
+    before: str
+    after: str
+
+
+class _OperatorOutcome(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    effects: list[JobEffect]
+
+
+def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
+    """Job effects from an accepted operator call over either transport; ``ValidationError`` for none."""
+    return _OperatorOutcome.model_validate(outcome).effects
+
 
 class RecordedJob(BaseModel):
     """The fields of a job the job service's record holds that its ``job`` event carries."""
@@ -145,6 +175,7 @@ class JobStateRecord(BaseModel):
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
+    drained_from: str | None = None
 
 
 class _ProcessFact(BaseModel):
