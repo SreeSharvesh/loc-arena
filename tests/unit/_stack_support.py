@@ -46,7 +46,7 @@ def start_as(run: Callable[..., subprocess.CompletedProcess[Any]]) -> Callable[.
 class FakeDocker:
     """``subprocess.run`` for the compose calls of a stack run whose last play exits 1: nothing is graded."""
 
-    broken_collector_record: bool = False
+    collector_record: bytes = b""
     failing: str = "no subcommand"  # the compose subcommand or option whose call fails
     episode_created_only: bool = False  # a live service never became healthy, so the episode never started
     plays_passing: int = 0  # how many plays of the episode exit 0 before one exits 1
@@ -90,8 +90,8 @@ class FakeDocker:
         failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (playing and self.episode_created_only)
         if verb == "cp" and not failed:
             target = Path(command[-1])
-            if self.broken_collector_record and target.name == "record.jsonl":
-                target.write_bytes(b"invalid record\n")
+            if target.name == "record.jsonl":
+                target.write_bytes(self.collector_record)
             else:
                 target.touch()  # what it copies, empty
         listed = verb == "ps" and (self.episode_created_only or "created" not in command)
