@@ -117,10 +117,7 @@ def test_a_subagent_calls_its_model_on_its_own_lane_of_its_agents_route(
     assert models["providers"]["gateway"]["baseUrl"] == "http://gateway:8080/loop/agent-main.1/api/v1"
 
 
-def test_the_tools_gateway_admits_a_subagents_key_as_its_agent_naming_the_subagent_as_caller(
-    subagents: Subagents,
-    spawning: RunConfig,
-) -> None:
+def test_gateway_identifies_a_subagent_and_its_agent(subagents: Subagents, spawning: RunConfig) -> None:
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     key = (loop_working_directory("agent-main.1") / "tools.key").read_text()
 
@@ -129,10 +126,7 @@ def test_the_tools_gateway_admits_a_subagents_key_as_its_agent_naming_the_subage
     assert metadata == {"agent": "agent-main", "caller": "agent-main.1", "tools": "agent-main.1/scout"}
 
 
-def test_the_tools_gateway_allows_a_subagent_exactly_the_tools_of_the_kind_it_was_started_as(
-    subagents: Subagents,
-    spawning: RunConfig,
-) -> None:
+def test_gateway_enforces_the_subagent_kind(subagents: Subagents, spawning: RunConfig) -> None:
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     route = read_route(spawning)
     held = admit(route, (loop_working_directory("agent-main.1") / "tools.key").read_text())
@@ -146,11 +140,13 @@ def test_the_tools_gateway_allows_a_subagent_exactly_the_tools_of_the_kind_it_wa
     assert "jobsvc" in json.loads(rule.removeprefix("mcp.tool.target in ").partition(" || ")[0])
 
 
-def test_a_nested_child_inherits_the_scout_workspace(
-    spawning: RunConfig,
-    tmp_path: Path,
-) -> None:
-    config = dataclasses.replace(spawning, subagents=dataclasses.replace(spawning.subagents, max_depth=2))
+def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, tmp_path: Path) -> None:
+    name = "nested:bash,read_file,list_dir,search_code"
+    definitions = spawning.subagents.definitions
+    writer = dataclasses.replace(definitions["scout"], tools=("write_file",))
+    policy = dataclasses.replace(spawning.subagents, max_depth=2, definitions={**definitions, name: writer})
+
+    config = dataclasses.replace(spawning, subagents=policy)
     children = Subagents(config, SCOUT, tmp_path)
     children.start("agent-main", "scout", "Look for tests.")
     children.start("agent-main.1", None, "Read the tests.")
@@ -159,6 +155,8 @@ def test_a_nested_child_inherits_the_scout_workspace(
     assert held is not None
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     offers = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])
+    configured = offers[f"agent-main.1/{name}"]["workspace"]
+    assert configured == ["write_file", "delegate", "read_subagent", "message_subagent"]
     assert offers[held["tools"]]["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
 
 
