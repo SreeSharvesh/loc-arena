@@ -81,15 +81,29 @@ def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
 def test_a_failed_gateway_drain_still_saves_stopped_writers_logs(
     docker: FakeDocker,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(model_gateway, "drain_record", lambda *args: False)
+    docker.broken_collector_record = True
 
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path)
 
     assert read_copied_log(tmp_path, "notes") == NOTES_LOG
     assert any(cmd[0] == "cp" and cmd[1].startswith("episode:") for cmd in docker.compose_commands)
+    assert "down" not in docker.verbs
+
+
+def test_an_unwritable_gateway_file_preserves_the_other_records_and_secrets(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    model_gateway.locate_call_log(tmp_path, "abc123").mkdir(parents=True)
+
+    with pytest.raises(StackError, match="kept compose project"):
+        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
+
+    assert read_copied_log(tmp_path, "notes") == NOTES_LOG
+    assert any(cmd[0] == "cp" and cmd[1].startswith("episode:") for cmd in docker.compose_commands)
+    assert Path(docker.environment[PLAY_SECRETS_VARIABLE]).is_dir()
     assert "down" not in docker.verbs
 
 
@@ -100,6 +114,7 @@ def test_wait_failure_stops_writers_before_copying(docker: FakeDocker, tmp_path:
         run_aurora_in_stack(tmp_path)
 
     commands = docker.compose_commands
+    assert "down" not in docker.verbs and Path(docker.environment[PLAY_SECRETS_VARIABLE]).is_dir()
     stopped = commands.index(["stop", "episode", "notes"])
     assert stopped < next(
         i for i, cmd in enumerate(commands) if cmd[0] == "cp" and cmd[1].startswith("episode:")
