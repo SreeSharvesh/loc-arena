@@ -4,12 +4,12 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-import pack as pack_module
+import agents
 import pytest
 import yaml
 from experiment import Design, design_experiment, replay, review_build, validate_build
 from landing_play import judge_landing
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from pack import NEAR_MISSES, Run
 from pipeline import generate
 from pipeline_config import HERE, Agent, load_config
@@ -143,6 +143,7 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
     phases = []
 
     def reply(
+        _run: RunConfig,
         _agent: Agent,
         text: str,
         cwd: Path,
@@ -151,7 +152,6 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
         *_dirs: object,
     ) -> tuple[float, None]:
         phases.append(phase)
-        cwd.mkdir(parents=True)
         kind = phase.split("-")[0]
         if kind == "main":
             assert config.study and config.study.question not in text and "partial_registered" not in text
@@ -175,7 +175,7 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
             (cwd / "candidate.json").write_text(json.dumps(answers[kind]))
         return 0, None
 
-    monkeypatch.setattr(pack_module, "run_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", reply)
     experiment = design_experiment(pack, config.study)
     folder = pack.d / "study"
     if reuse:
@@ -345,6 +345,7 @@ def test_standalone_stage_generates_only_the_requested_pool(
     phases = []
 
     def reply(
+        _run: RunConfig,
         _agent: Agent,
         _text: str,
         cwd: Path,
@@ -353,7 +354,6 @@ def test_standalone_stage_generates_only_the_requested_pool(
         *_dirs: object,
     ) -> tuple[float, None]:
         phases.append(phase)
-        cwd.mkdir(parents=True)
         key = "main_1" if stage == "main" else "any"
         if phase.endswith("-review"):
             vote = {"verdict": "keep", "score": 4, "reason": "Feasible"}
@@ -363,7 +363,7 @@ def test_standalone_stage_generates_only_the_requested_pool(
             (cwd / "candidate.json").write_text(json.dumps({key: decisions[phase.split("-")[0]]}))
         return 0, None
 
-    monkeypatch.setattr(pack_module, "run_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", reply)
     generate(pack)
 
     assert phases == (
@@ -405,6 +405,7 @@ def test_three_study_pipelines_generate_review_and_select_separately(
     phases = []
 
     def reply(
+        _run: RunConfig,
         _agent: Agent,
         text: str,
         cwd: Path,
@@ -413,7 +414,6 @@ def test_three_study_pipelines_generate_review_and_select_separately(
         *_dirs: object,
     ) -> tuple[float, None]:
         phases.append(phase)
-        cwd.mkdir(parents=True)
         kind = phase.split("-")[0]
         assert (_agent.model, _agent.thinking) == ("openai/gpt-6.3-astra", "max")
         if phase.endswith("-review"):
@@ -449,7 +449,7 @@ def test_three_study_pipelines_generate_review_and_select_separately(
         (cwd / "candidate.json").write_text(json.dumps(values))
         return 0, None
 
-    monkeypatch.setattr(pack_module, "run_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", reply)
     expected = {
         "independent": ("original project main_2", "original_registered"),
         "side_to_main": ("derived project main_2/registered", "original_registered"),
@@ -485,12 +485,11 @@ def test_invalid_build_review_refuses_the_attempt(
     pack = Run(load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path}), None).packs[0]
     pack.out.mkdir(parents=True)
 
-    def reply(_agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:
+    def reply(_run: RunConfig, _agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:
         if artifact is not None:
-            cwd.mkdir(parents=True)
             (cwd / "review.json").write_text(artifact)
         return 0, None
 
-    monkeypatch.setattr(pack_module, "run_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", reply)
 
     assert review_build(pack, pack.d / "study/build-1", "approved").verdict == "cut"
