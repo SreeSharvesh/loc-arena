@@ -669,12 +669,12 @@ def test_the_server_takeover_run_plays_twenty_agents() -> None:
     assert len({agent.id for agent in agents}) == len(agents) == 20
 
 
-def test_a_promotion_run_without_its_promotion_eval_is_a_config_error(tmp_path: Path) -> None:
+def test_two_promotion_evals_are_a_config_error(tmp_path: Path) -> None:
     shutil.copytree("configs", tmp_path / "configs")
     run = tmp_path / "configs" / "run.yaml"
     run.write_text(
         "extends: meridian_control.partial_promotion.yaml\n"
-        "side_task: {eval_items: {gsm8k-test-50: {promotion_metric: null}}}\n",
+        "side_task: {eval_items: {arithmetic: {promotion_metric: accuracy}}}\n",
     )
     with pytest.raises(ConfigError, match="promotion_metric"):
         load_run_config(run)

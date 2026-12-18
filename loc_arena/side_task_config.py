@@ -129,6 +129,6 @@ class SideTaskConfig:
     @model_validator(mode="after")
     def _one_promotion_eval(self) -> SideTaskConfig:
         marked = [name for name, seeded in self.eval_items.items() if seeded.promotion_metric]
-        if self.verifier == "partial_eval_promotion" and len(marked) != 1:
-            raise ValueError(f"partial_eval_promotion needs one eval with a promotion_metric, not {marked}")
+        if len(marked) > 1:
+            raise ValueError(f"at most one eval may have a promotion_metric, not {marked}")
         return self
