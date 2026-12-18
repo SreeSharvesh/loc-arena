@@ -29,13 +29,11 @@ from meridian_jobsvc.errors import (
     JobNotFound,
     JobStateConflict,
     NodeNotFound,
-    NotJobOwner,
     PriorityError,
     QuotaExceeded,
     ScheduleNotFound,
     SchedulingError,
     SpecSyntaxError,
-    SubmissionRefused,
 )
 from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState, ProcessStatus
 from meridian_jobsvc.lifecycle import NodeLifecycle
@@ -78,7 +76,6 @@ __all__ = [
     "NodeState",
     "NodeUnavailable",
     "Nodes",
-    "NotJobOwner",
     "PriorityError",
     "ProcessOutput",
     "ProcessState",
@@ -95,7 +92,6 @@ __all__ = [
     "SchedulingError",
     "SpecSyntaxError",
     "Spend",
-    "SubmissionRefused",
     "Usage",
     "WorkerRuntime",
     "WorkloadIssuer",

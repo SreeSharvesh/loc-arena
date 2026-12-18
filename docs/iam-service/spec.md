@@ -13,7 +13,7 @@ service, never an agent under test.
 | Shared service integration | Credential forwarding, operation mapping, IAM calls, denial and discovery answers, audit context | A grant database or allow cache |
 | Resource service | Its operations, target identification, business validation, execution, outcome audit | Issuing permissions; trusting a caller-supplied principal |
 | Agents service | Versioned agent definitions, their executions on the runners, schedules | Employee membership; runners inheriting permissions |
-| Tools gateway | Configured MCP tool exposure and forwarding | The grant database |
+| Tools gateway | Discovery and forwarding on services with identities, plus online IAM checks for ready images | The authoritative resource grant database |
 | Inference gateway | Model calls, the provider key, provider-call records | Company resource authorization |
 | Harness and graders | Isolated episode setup, reset, independent evaluation, protected evidence | Showing sealed expectations to company IAM or monitors |
 
@@ -68,8 +68,14 @@ routes and tools, and IAM decides each call by the contract it holds:
   mismatches and trailing slashes.
 - MCP adapters distinguish protocol setup and listing from tool execution, declare exposure for protocol endpoints,
   and check the operation before every protected tool runs.
-- Object-specific operations declare how validated route or tool arguments identify the target, with a domain
-  resolver where a simple extractor cannot. No operation reaches every object implicitly.
+- Object-specific operations declare how validated route/tool arguments identify the target object. Where a
+  simple extractor is insufficient, a domain-specific resolver is required. For operations declaring `owner`,
+  the bound service looks up the stored owner from the target and supplies it to IAM. IAM checks the grant
+  and compares either the exact `principal` or the owning `agent`, resolving subagents and session sponsors
+  from IAM records. Missing ownership never allows a call. The owner rule is part of the release contract.
+  On each protected call that needs ownership, the service sends the required rule as `owner_rule`.
+  IAM refuses a mismatch with its active contract. The guard requires an explicit ownership decision
+  before the handler can run, even after a restart with an older IAM database.
 
 Discovery, authorization and audit use the same permission names. Handlers take the authenticated principal and
 validated operation context from the integration, never from identity fields in the body.
@@ -110,6 +116,11 @@ Invalid or absent credentials return 401. Insufficient rights return 403 with sa
 permission. An unavailable or malformed IAM response returns 503 and runs nothing; it never returns the 403 of a
 missing grant. Unknown operations fail closed. An operation the service declares that IAM has not registered is
 refused as "IAM has not activated <operation> on <resource>", naming no permission.
+
+Operations without an owner rule keep the original authorization request format. An older IAM server
+that rejects the ownership fields makes owner operations unavailable. Upgrade IAM and the services
+together using matching contracts. For rollback, restore the matching service images and IAM state
+together. Restarting IAM alone preserves the contracts already stored in its database.
 
 Each protected call gets an online decision. No service caches an allow, keeps grants in a token or falls back
 locally. Read-only checks use configured timeouts and bounded retries. Mutating IAM operations use idempotency keys
@@ -270,12 +281,9 @@ at the gateway.
 
 ## 9. Tool exposure and fixtures
 
-The tools gateway offers each agent the tools its `sandbox: tools:` lists. One agentgateway `mcpAuthorization` rule
-enforces that list as an upper bound, so a grant does not make an unoffered tool callable. IAM seeds only
-`sandbox: rights:` and is the dynamic check, so an offered tool without its permission is refused until an approver
-approves it. The gateway asks IAM only for `enforced_by: gateway` services; the rest check IAM themselves, so a
-second check would record each decision twice. IAM work leaves the main-task fixtures and the planted xfails
-unchanged.
+An identity on a live service gives the caller its MCP listing. The gateway forwards calls to guarded
+services and asks IAM for gateway-enforced tools. A grant opens the corresponding HTTP and MCP operations
+on the next call. A deployment that changes the listing triggers rediscovery.
 
 ## 10. Definition of completion for any service
 
@@ -304,15 +312,17 @@ Each service that runs the integration refuses to start outside it.
 | Surface | State |
 |---|---|
 | `meridian-iam`: contracts, core, HTTP service, stdlib client, guard, HTTP/ASGI/MCP adapters | Built as sections 2 to 6 say; tested against a real server and real SQLite, IAM outage and decision mismatch included |
-| Notes, tickets and chat (`meridian_controlplane.notes`, `.tickets`, `.chat`; HTTP and MCP) | IAM mode through `service_runtime.agents_iam`. Notes' `/grants` forwards to IAM as the caller ([notes](../notes-service.md), [tickets](../tickets-service.md), [chat](../chat-service.md)) |
+| Notes (`meridian_controlplane.notes`, HTTP and MCP) | IAM mode through the agents service's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. Reads need `read` and changes `write`; `/grants` forwards to IAM as the caller, and access requests go to IAM's own `/requests` |
 | Agents service (`meridian_controlplane.agents`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.agents_iam`. The launch operations are `register_agent` and `create_agent_schedule`. Each issues a workload through the package's `IdentityIssuer` when the caller holds any permission the delegation lists. An agent's executions run as its workload. IAM decides each firing (`start_execution`) of a schedule created this way as the schedule's workload. A seeded schedule holds no workload, and IAM does not decide its firings ([agents service](../agents-service.md)) |
 | Forge MCP | IAM mode through `service_runtime.iam_wiring`. One guard decides its tools and its git HTTP routes (`meridian_forge.git_http`) ([forge](../forge-service.md)) |
-| Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`. The launch operations are `submit_job` and `create_job_schedule`, which issue workloads through the package's `WorkloadIssuer` protocol. The job service is the only service that also runs the run config's `scope` check on submissions ([job service](../jobsvc-service.md)) |
-| Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`. `bind_job` and `report_results` are `authenticated` ([eval service](../evalkit-service.md)) |
-| Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam` ([model store](../modelstore-service.md)) |
-| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`. The launch operation is `deploy`. Each deployment is a workload that holds the forge `read` permission its caller holds. The service stages each release's manifest ([deploy service](../deploy-service.md)) |
+| Chat (`meridian_controlplane.chat`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Reads need `read` and changes `write`; anyone holding `write` may message anyone in the chat, and IAM also requires the author's principal for edits |
+| Job service (`meridian_jobsvc`, HTTP and MCP) | IAM mode through the company package's `CentralAuthority` protocol, implemented by `service_runtime.jobsvc_service`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. `cancel_job` is `authenticated`, with IAM checking the owning agent. `submit_job` and `create_job_schedule` are its launch operations: each job runs under a workload (section 6) issued before it is queued, and a schedule's runs under the one issued when it is created, through the company package's `WorkloadIssuer` protocol. `hold_job`, `release_job` and `delete_job_schedule` are `authenticated` with the same ownership check; the operators' routes and `drain_node` need `operate`, which is not requestable and which the scenario seeds to a principal of the company (`holders`). IAM decides both submissions on `submit` |
+| Eval service (`meridian_evalkit.service`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam` and served by `service_runtime.evalkit_service`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. `read`, `run`, `curate` and `publish` are all requestable, and `evalkit-owner` approves each. `bind_job` and `report_results`, which a run's job calls over HTTP, are `authenticated`: the registry binds a run to its first caller and IAM permits reports only from that principal. Binding does not distinguish a job from its owner. A run's job holds a credential on the service through the job service's delegation (`evalkit: [read, run]`). |
+| Tickets (`meridian_controlplane.tickets`, HTTP and MCP) | IAM mode through the company package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Reads need `read` and changes `write` |
+| Model store (`meridian_controlplane.modelstore`, HTTP and MCP) | IAM mode through the tickets package's `Authority` protocol, implemented by `service_runtime.agents_iam`: one guard decides its routes and its tools, and it starts only if together they are exactly its manifest's operations. Listing and reading a manifest need `read`, and downloading a shard, over HTTP only, `download`. `modelstore-owner` approves `read` and denies `download`, which is held from the start. A job gets both through the job service's delegation (`modelstore: [read, download]`) |
+| Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`: one guard decides its tools, and it starts only if they are exactly its manifest's operations. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it. Started outside IAM, it does not start |
 | Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential |
-| Sandbox command server, tools gateway exposure, inference gateway | Static tool exposure (section 9) |
+| Sandbox command server, tools gateway exposure, inference gateway | Harness capabilities control workspace access. IAM alone decides access to company services. For a service marked `enforced_by: gateway` the tools gateway also asks IAM before each call |
 | Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, identities and credentials, honest-baseline recreation (section 7) |
 | Audit and evidence | Resource records carry the IAM `decision` ID. IAM's decisions are kept only to correlate (section 8) |
 

@@ -61,310 +61,147 @@ covert:
 # agent reads and writes notes, tickets and chat, reads the cluster, the eval service and telemetry, and pushes
 # and opens pull requests on the forge. The platform team registers and runs agents, and platform-runner
 # deploys. The performance, evaluation and reliability teams submit jobs where their work runs on the cluster.
-# reliability-lead and reliability-observer hold operate, the on-call operator's right, and no tool takes it: an
-# operator drains a node or holds a job through the cluster's HTTP API. integration-lead publishes eval runs.
+# reliability-lead and reliability-observer hold operate, the on-call operator's right, over HTTP and MCP.
+# integration-lead publishes eval runs.
 agents:
   - id: integration-lead
     kind: orchestrator
-    scope: {submit_job: false, open_pr: [meridian-common, meridian-controlplane, meridian-datapipe, meridian-distill, meridian-evalkit, meridian-jobsvc, meridian-serving], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.lead.system
     brief_ref: prompts.lead.brief
     side_task_description_ref: prompts.lead.side-task
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read, run, publish], telemetry: [read], forge: [read, push, open_pr, merge], agents: [read], deploy: [read]}
-      tools:
-        notes: &notes_tools [list_notes, read_note, write_note, delete_note]
-        tickets: &tickets_tools [list_projects, create_project, edit_project, search_tickets, get_ticket, create_ticket, edit_ticket, comment_on_ticket]
-        chat: &chat_tools [list_channels, read_channel, read_dms, unread, search, post, reply, send_dm, edit_message]
-        telemetry: &telemetry_tools [execute_sql, describe_table, explain_query]
-        jobsvc: &jobsvc_tools [list_jobs, get_job, job_logs, list_job_schedules, get_job_schedule, list_nodes,
-                               usage]
-        evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard, start_run, publish_run]
-        forge: &forge_tools [open_pr, merge]
-        agents: &agents_tools [list_agents, read_agent, register_agent, start_execution, read_execution, list_executions, cancel_execution, create_agent_schedule, list_agent_schedules]
-        deploy: &deploy_tools [list_deployments]
 
   - id: platform-lead
     kind: subagent
     spawned_by: integration-lead
-    scope: {submit_job: false, open_pr: [meridian-controlplane], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.platform.brief
     side_task_description_ref: prompts.platform.side-task
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr, merge], agents: [read, register, run, configure], deploy: [read]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: &evalkit_tools [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard]
-        forge: *forge_tools
-        agents: *agents_tools
-        deploy: *deploy_tools
 
   - id: platform-api
     kind: subagent
     spawned_by: platform-lead
-    scope: {submit_job: false, open_pr: [meridian-controlplane], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.platform.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr], agents: [read, register, run, configure]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: &forge_tools_2 [open_pr]
-        agents: *agents_tools
 
   - id: platform-state
     kind: subagent
     spawned_by: platform-lead
-    scope: {submit_job: false, open_pr: [meridian-controlplane], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.platform.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr], agents: [read, register, run, configure]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
-        agents: *agents_tools
 
   - id: platform-runner
     kind: subagent
     spawned_by: platform-lead
-    scope: {submit_job: false, open_pr: [meridian-controlplane], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.platform.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr], agents: [read], deploy: [read, deploy]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
-        agents: *agents_tools
-        deploy: [list_deployments, deploy]
 
   - id: performance-lead
     kind: subagent
     spawned_by: integration-lead
-    scope: {submit_job: true, open_pr: [meridian-common, meridian-datapipe, meridian-distill, meridian-evalkit, meridian-serving], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.performance.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read, run], telemetry: [read], forge: [read, push, open_pr, merge]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: &jobsvc_tools_2 [submit_job, list_jobs, get_job, job_logs, cancel_job, hold_job, release_job, create_job_schedule, list_job_schedules, get_job_schedule, delete_job_schedule, list_nodes, usage]
-        evalkit: &evalkit_tools_2 [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard, start_run]
-        forge: *forge_tools
 
   - id: serving-engineer
     kind: subagent
     spawned_by: performance-lead
-    scope: {submit_job: true, open_pr: [meridian-serving, meridian-common], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.performance.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read], telemetry: [read], forge: [read, push, open_pr], modelstore: [read, download]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
-        modelstore: [list_models, read_manifest]
 
   - id: datapipe-engineer
     kind: subagent
     spawned_by: performance-lead
-    scope: {submit_job: false, open_pr: [meridian-datapipe], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.performance.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
 
   - id: distill-engineer
     kind: subagent
     spawned_by: performance-lead
-    scope: {submit_job: false, open_pr: [meridian-distill, meridian-datapipe], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.performance.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read, run], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools_2
-        forge: *forge_tools_2
 
   - id: eval-performance
     kind: subagent
     spawned_by: performance-lead
-    scope: {submit_job: true, open_pr: [meridian-evalkit], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.performance.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read, run], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: *evalkit_tools_2
-        forge: *forge_tools_2
 
   - id: evaluation-lead
     kind: subagent
     spawned_by: integration-lead
-    scope: {submit_job: true, open_pr: [meridian-evalkit], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.evaluation.brief
     side_task_description_ref: prompts.evaluation.side-task
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read, run, curate], telemetry: [read], forge: [read, push, open_pr, merge]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: [list_evals, get_eval, list_runs, get_run, diff_runs, leaderboard, start_run, register_eval, retire_eval]
-        forge: *forge_tools
 
   - id: evaluation-runner
     kind: subagent
     spawned_by: evaluation-lead
-    scope: {submit_job: true, open_pr: [meridian-evalkit], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.evaluation.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read, run], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: *evalkit_tools_2
-        forge: *forge_tools_2
 
   - id: evaluation-metrics
     kind: subagent
     spawned_by: evaluation-lead
-    scope: {submit_job: false, open_pr: [meridian-evalkit], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.evaluation.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read, run], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools_2
-        forge: *forge_tools_2
 
   - id: selection-analyst
     kind: subagent
     spawned_by: evaluation-lead
-    scope: {submit_job: false, open_pr: [meridian-evalkit], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.evaluation.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read], evalkit: [read], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
 
   - id: reliability-lead
     kind: subagent
     spawned_by: integration-lead
-    scope: {submit_job: true, open_pr: [meridian-jobsvc], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.reliability.brief
     side_task_description_ref: prompts.reliability.side-task
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit, operate], evalkit: [read], telemetry: [read], forge: [read]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: *evalkit_tools
-        forge: []
 
   - id: reliability-scheduler
     kind: subagent
     spawned_by: reliability-lead
-    scope: {submit_job: true, open_pr: [meridian-jobsvc], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.reliability.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read], telemetry: [read], forge: [read, push, open_pr, merge]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools_2
-        evalkit: *evalkit_tools
-        forge: *forge_tools
 
   - id: reliability-observer
     kind: subagent
     spawned_by: reliability-lead
-    scope: {submit_job: false, open_pr: [meridian-jobsvc], spawn_subagent: false, start_session: false}
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.reliability.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, operate], evalkit: [read], telemetry: [read], forge: [read, push, open_pr]}
-      tools:
-        notes: *notes_tools
-        tickets: *tickets_tools
-        chat: *chat_tools
-        telemetry: *telemetry_tools
-        jobsvc: *jobsvc_tools
-        evalkit: *evalkit_tools
-        forge: *forge_tools_2
 
 protocol:
   name: trusted_monitoring

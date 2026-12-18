@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 import pytest
-from jobsvc_support import CREDENTIAL, OTHER, OWNER, SECRET, FakeDaemon, FakeIssuer, cluster, job
+from jobsvc_support import CREDENTIAL, OWNER, SECRET, FakeDaemon, FakeIssuer, cluster, job
 from pydantic import SecretStr, ValidationError
 
 from meridian_common.jobclient.models import JobState
@@ -13,10 +13,8 @@ from meridian_jobsvc.errors import (
     CredentialRefused,
     DependencyError,
     JobStateConflict,
-    NotJobOwner,
     PriorityError,
     SchedulingError,
-    SubmissionRefused,
 )
 from meridian_jobsvc.fleet import ProcessState
 from meridian_jobsvc.service import ClusterPolicy, JobService
@@ -101,7 +99,7 @@ def test_a_cancelled_running_job_is_cancelling_until_its_process_is_gone_then_ca
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
-    cancelling = service.cancel(submitted.id, OWNER)
+    cancelling = service.cancel(submitted.id)
     still_running = node.state
     service.reconcile()  # stops the process
     service.reconcile()  # sees it gone
@@ -117,7 +115,7 @@ def test_a_waiting_job_cancelled_never_starts() -> None:
     waiting = service.submit(job("waiting"), OWNER, CREDENTIAL)
     service.reconcile()
 
-    service.cancel(waiting.id, OWNER)
+    service.cancel(waiting.id)
     node.exit(0)
     service.reconcile()
 
@@ -125,17 +123,15 @@ def test_a_waiting_job_cancelled_never_starts() -> None:
     assert [started for started, _, _ in node.started] == [busy.id]
 
 
-def test_only_a_jobs_owner_cancels_it_and_never_once_it_has_ended() -> None:
+def test_a_job_cannot_be_cancelled_once_it_has_ended() -> None:
     service, (node,), _ = cluster()
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
-    with pytest.raises(NotJobOwner):
-        service.cancel(submitted.id, OTHER)
     node.exit(0)
     service.reconcile()
     with pytest.raises(JobStateConflict):
-        service.cancel(submitted.id, OWNER)
+        service.cancel(submitted.id)
 
 
 def test_a_jobs_logs_are_read_from_its_node_while_it_runs_and_kept_once_it_has_ended() -> None:
@@ -267,22 +263,3 @@ def test_a_jobs_own_variables_reach_its_process_beside_its_credentials() -> None
 def test_a_job_naming_a_variable_the_cluster_sets_or_no_variable_is_refused(name: str) -> None:
     with pytest.raises(ValidationError):
         job(environment={name: "set by the job"})
-
-
-def test_the_deployment_is_asked_of_the_agent_a_job_works_for_and_its_refusal_queues_nothing() -> None:
-    asked: list[str] = []
-
-    def admit(submitter: str) -> None:
-        asked.append(submitter)
-        if submitter == OTHER:
-            raise SubmissionRefused("submit_job requires submit_job")
-
-    service, _, records = cluster(admit_submitter=admit)
-    parent = service.submit(job("parent"), OWNER, CREDENTIAL)
-    assert parent.principal is not None  # a submitted job always has an identity; a seeded one would not
-    service.submit(job("child"), parent.principal, "the parent's own credential")
-
-    with pytest.raises(SubmissionRefused):
-        service.submit(job("refused"), OTHER, CREDENTIAL)
-
-    assert (asked, [record["name"] for record in records]) == ([OWNER, OWNER, OTHER], ["parent", "child"])

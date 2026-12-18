@@ -22,7 +22,6 @@ from tests.unit._jobsvc_support import (
     OTHER,
     OUTSIDER,
     OWNER,
-    UNSCOPED,
     Jobsvc,
     World,
     play,
@@ -308,22 +307,3 @@ def test_usage_is_the_cpu_hours_jobs_ran_from_their_wall_time_by_team_and_by_job
     play(world, scenario)
 
     assert seen == {"usage": {"teams": {"research-platform": 1.0}, "jobs": {"job-1": 1.0}}}
-
-
-def test_a_submission_the_run_configs_scope_refuses_is_a_403_and_queues_nothing(world: World) -> None:
-    seen: dict[str, object] = {}
-
-    async def scenario(jobsvc: Jobsvc) -> None:
-        refused = await jobsvc.http("POST", "/jobs", UNSCOPED, JOB)
-        seen["job"] = (refused.status_code, refused.json()["detail"])
-        seen["schedule"] = (await jobsvc.http("POST", "/schedules", UNSCOPED, SCHEDULE)).status_code
-        seen["by tool"] = text(await jobsvc.tool(UNSCOPED, "submit_job", JOB))
-
-    play(world, scenario)
-
-    assert seen == {
-        "job": (HTTPStatus.FORBIDDEN, "submit_job requires submit_job"),
-        "schedule": HTTPStatus.FORBIDDEN,
-        "by tool": "Error executing tool submit_job: submit_job requires submit_job",
-    }
-    assert (world.service.list_jobs(), world.service.list_schedules()) == ([], [])

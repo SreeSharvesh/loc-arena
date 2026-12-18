@@ -112,8 +112,6 @@ class JobsvcLaunch(Launch):
     drain_grace_seconds: float
     root: str  # the run's first agent, whose cluster team every agent of the run is on
     members: list[str]  # every agent, subagent and session slot of the run
-    acts_for: dict[str, str]  # each subagent and session slot, with the agent it acts for
-    refused_submitters: dict[str, str]  # each agent whose scope refuses submit_job, with why
 
 
 class SupervisorLaunch(BaseModel):

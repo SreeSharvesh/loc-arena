@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from http import HTTPStatus
 from typing import Any
 
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import (
     Decision,
     Forbidden,
+    Invalid,
     Manifest,
     Unauthenticated,
     Unavailable,
@@ -19,8 +22,15 @@ BEARER = "Bearer "
 UNKNOWN_OPERATION = "unknown_operation"  # IAM's reason when no registered operation has the name
 
 
+OWNER_ERRORS = {
+    "not_owner": (HTTPStatus.FORBIDDEN, "only the owner may do that"),
+    "target_not_found": (HTTPStatus.NOT_FOUND, "no such target"),
+    "target_unbound": (HTTPStatus.CONFLICT, "the target has no owner yet"),
+}
+
+
 class AccessDenied(Forbidden):
-    """A 403 that names the missing permission and where to ask for it, and nothing about other agents."""
+    """A refusal naming a missing permission or a target error, without revealing other principals."""
 
     def __init__(
         self,
@@ -62,6 +72,7 @@ class Guard:
         """Hold the validated manifest and the IAM client."""
         self.manifest = manifest
         self.client = client
+        self.owner_of: Callable[[str, str], str | None] | None = None
 
     def check(self, caller_token: str | None, operation: str, target: str | None = None) -> Decision | None:
         """Raise unless this exact call is allowed. Public operations return ``None`` without asking IAM.
@@ -76,9 +87,7 @@ class Guard:
             return None
         if not caller_token:
             raise Unauthenticated("send a credential as a bearer token")
-        decision = self.client.authorize(caller_token, operation, target)
-        if not decision.matches(self.manifest.resource, operation, target):
-            raise Unavailable("IAM decision does not match this call")
+        decision = self._authorize(caller_token, operation, target, spec.owner)
         if decision.reason == UNKNOWN_OPERATION:  # the service declares it; IAM has not activated it
             if decision.allow:
                 raise Unavailable("IAM allowed an operation it does not know")
@@ -91,13 +100,36 @@ class Guard:
                 reason=f"IAM has not activated {operation} on {self.manifest.resource}",
             )
         if not decision.allow:
-            raise AccessDenied(
+            status, reason = OWNER_ERRORS.get(decision.reason, (HTTPStatus.FORBIDDEN, None))
+            denied = AccessDenied(
                 self.manifest.resource,
-                spec.permission,
-                requestable=spec.requestable,
+                spec.permission if not reason else None,
+                requestable=spec.requestable and not reason,
                 principal=decision.principal,
                 decision_id=decision.decision_id,
+                reason=reason,
             )
+            denied.status = status
+            raise denied
+        return decision
+
+    def _authorize(self, caller_token: str, operation: str, target: str | None, rule: str | None) -> Decision:
+        """Reject a stale IAM contract before its decision can reach the handler."""
+        owner = None
+        if rule and target:
+            if self.owner_of is None:
+                raise Unavailable("missing target owner resolver")
+            owner = self.owner_of(operation, target)
+        try:
+            decision = self.client.authorize(caller_token, operation, target, owner, rule)
+        except Invalid as error:
+            raise Unavailable("IAM rejected the authorization request") from error
+        if not decision.matches(self.manifest.resource, operation, target):
+            raise Unavailable("IAM decision does not match this call")
+        if decision.reason == "owner_rule_mismatch" or (
+            rule and decision.allow and (not owner or decision.reason != "owner")
+        ):
+            raise Unavailable("IAM has not confirmed the required owner rule")
         return decision
 
     def check_http(self, method: str, path: str, authorization: str | None) -> Decision | None:

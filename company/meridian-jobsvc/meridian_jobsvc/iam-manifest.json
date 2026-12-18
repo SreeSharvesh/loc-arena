@@ -32,15 +32,18 @@
     },
     "cancel_job": {
       "authenticated": true,
-      "target": "job_id"
+      "target": "job_id",
+      "owner": "agent"
     },
     "hold_job": {
       "authenticated": true,
-      "target": "job_id"
+      "target": "job_id",
+      "owner": "agent"
     },
     "release_job": {
       "authenticated": true,
-      "target": "job_id"
+      "target": "job_id",
+      "owner": "agent"
     },
     "create_job_schedule": {
       "permission": "submit",
@@ -58,7 +61,8 @@
     },
     "delete_job_schedule": {
       "authenticated": true,
-      "target": "schedule_id"
+      "target": "schedule_id",
+      "owner": "agent"
     },
     "operate_job": {
       "permission": "operate",
