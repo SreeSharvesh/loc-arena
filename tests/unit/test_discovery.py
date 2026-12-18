@@ -225,7 +225,7 @@ def test_source_review_changes_only_supported_gaps(
     fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
     policy = Fact(topic="Storage", claim="Saving allowed", source="setting#archive", confidence="observed")
     snapshot = FrozenMap(Environment(facts={"time": fact}), "Two hours", {"storage": policy})
-    seen = []
+    replies = iter(phases)
     pairs = {"pair": archive_candidate}
     if result == "shared":
         pairs["other"] = archive_candidate
@@ -241,8 +241,7 @@ def test_source_review_changes_only_supported_gaps(
     ) -> ProviderResult:
         assert tools is None
         text = str(messages[0]["content"])
-        phase = phases[len(seen)]
-        seen.append(phase)
+        phase = next(replies)
         response = {"feasible": True, "fact_ids": ["storage"], "explanation": "Saving allowed"}
         if phase == "review-1":
             assert "Saving allowed" not in text
@@ -274,7 +273,7 @@ def test_source_review_changes_only_supported_gaps(
 
     ranking = json.loads((pack.d / "study/ranking.json").read_text())
     row = ranking["decisions"]["pair"]
-    assert seen == phases
+    assert [entry["phase"] for entry in pack.ledger.entries()] == phases
     assert (row["initial_decision"], row["decision"], row["score"]) == ("reject", expected, 4)
     assert set(ranking["ranking"]) == (set(pairs) if expected == "approve" else set())
     assert set(snapshot.data.facts) == {"time"}

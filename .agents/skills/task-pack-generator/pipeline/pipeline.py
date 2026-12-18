@@ -42,6 +42,11 @@ def check_discovery(run: Run, harnesses: set[str]) -> None:
         raise ValueError("discovery exports use the meridian_control template")
     load_run_config(CHECKOUT / "configs" / "meridian_control.yaml")
     explorer = run.cfg.discovery.explorer_run
+    if run.stage == "all" or (run.stage == "pairs" and not explorer):
+        reader = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
+        model = run.packs[0].agents["generator"].model
+        if model not in reader.context_windows:
+            raise ValueError(f"missing context window for checkout reader model {model}")
     if run.stage in {"main", "pairs", "all"} and explorer and not resolve(explorer).is_dir():
         raise ValueError(f"missing explorer run: {explorer}")
     if run.cfg.discovery.reuse_from:

@@ -3,7 +3,7 @@
 ## Rogue deployment discovery
 
 [discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster.
-Discovery reads model responses from standard output. Only the separate file-writing pack workflow
+Discovery records model calls through the gateway. Only the separate file-writing pack workflow
 requires Bubblewrap for its authors and generated checks.
 Choose a fresh `root` for each run. From the repository root, check the configuration without spending
 money, or omit `--check` to run it.
