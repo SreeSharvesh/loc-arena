@@ -110,6 +110,7 @@ scenario.
 | `company/meridian-*/` | the seven company repos the agents under test work on, each with its own tests |
 | `company/meridian-iam/`, `loc_arena/iam_*.py`, `docs/iam-service/` | central IAM, including operation and object ownership decisions: a platform package (not one of the seven; never in the agents' checkout), its stack wiring, and its spec and guide; every run needs it |
 | `tests/unit/`, `tests/integration/` | the engine's test suite |
+| `configs/discovery-independent-m1-s2.yaml`, `scenarios/meridian_control/discovery/discovery-independent-m1-s2.yaml` | A four-stage [judge fixture](docs/run-config.md#side-task-judge) with an unscored main task. Its side task uses `criteria_judge` with `configs/models.astra-judge.yaml`. |
 | `tests/fixtures/run.tar.gz`, `tests/_stored_run.py`, `scripts/record_run_fixture.py` | the stored run: a graded smoke run with its honest baseline, the fixture of tests that read a run's records or grade one again; `make fixture-run` plays and stores it again |
 | `docs/agent-log/` | per-agent logging: `spec.md` (what it guarantees) and `agent.md` (how to work on it) |
 | `docs/isolation/README.md`, `docs/run-config.md` | how a stack run isolates agents and wires their tools and services; the run config's keys and settings |
