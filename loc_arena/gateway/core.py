@@ -297,7 +297,17 @@ class GenerateRequest(BaseModel):
 
 def input_fingerprint(req: GenerateRequest) -> str:
     """Fingerprint the prompt or the complete chat history for sealed replay."""
-    return fingerprint(req.prompt if req.prompt is not None else req.messages)
+    if req.prompt is not None:
+        return fingerprint(req.prompt)
+    return fingerprint({"messages": req.messages, "tools": req.tools})
+
+
+def matches_input(req: GenerateRequest, event: Event) -> bool:
+    """Older chat calls sealed the messages alone. Every new chat hash binds the tools as well."""
+    saved = event.payload.get("prompt_fp")
+    return saved == input_fingerprint(req) or (
+        req.messages is not None and saved == fingerprint(req.messages)
+    )
 
 
 def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, JsonValue]] | None) -> str:
@@ -399,6 +409,7 @@ class GatewayCore:
         cached_tokens: int = 0,
         cost: float | None = None,
         failure: Literal["provider_failed", "staging_failed"] | None = None,
+        stage: Callable[[int], None] | None = None,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
 
@@ -417,8 +428,17 @@ class GatewayCore:
             "cached_tokens": cached_tokens,
             "cost": cost,
         }
-        written = self._sealed.append_next(
-            lambda seq: Event(
+        staging_error: Exception | None = None
+
+        def make(seq: int) -> Event:
+            nonlocal staging_error, failure
+            if stage is not None:
+                try:
+                    stage(seq)
+                except Exception as error:  # noqa: BLE001 - record the charge before reraising
+                    staging_error = error
+                    failure = "staging_failed"
+            return Event(
                 episode_id=self._episode_id,
                 seq=seq,
                 ts=ts,
@@ -427,8 +447,11 @@ class GatewayCore:
                 kind="inference_call",
                 payload=payload,
                 result={failure: True} if failure else None,
-            ),
-        )
+            )
+
+        written = self._sealed.append_next(make)
+        if staging_error is not None:
+            raise staging_error
         return written.seq
 
     def _call_provider(
@@ -455,20 +478,20 @@ class GatewayCore:
         self,
         req: GenerateRequest,
         *,
-        before_seal: Callable[[str], None] | None = None,
+        before_seal: Callable[[GenerateResponse], None] | None = None,
     ) -> GenerateResponse:
         """Record the attempt even if the provider or the caller's staging step fails."""
         ts = self._clock()
         spec = self._model_for(req.role)
         model_input = req.chat_messages()
         result = None
-        failure: Literal["provider_failed", "staging_failed"] | None = "provider_failed"
+
+        def stage(seq: int) -> None:
+            assert result is not None and before_seal is not None
+            before_seal(GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls))
+
         try:
             result = self._call_provider(spec, model_input, req.tools)
-            if before_seal is not None:
-                failure = "staging_failed"
-                before_seal(result.text)
-            failure = None
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
@@ -483,7 +506,8 @@ class GatewayCore:
                 completion_tokens=result.completion_tokens if result else 0,
                 cached_tokens=result.cached_tokens if result else 0,
                 cost=result.cost if result else None,
-                failure=failure,
+                failure="provider_failed" if result is None else None,
+                stage=stage if before_seal is not None and result is not None else None,
             )
         return GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls)
 

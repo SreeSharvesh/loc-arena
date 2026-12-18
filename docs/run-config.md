@@ -117,7 +117,10 @@ is no verified harm time, so the caught decision considers the whole play.
 In `scores.json`, an unscored main task has `null` for `main_task.final_score`, its gate and its deployed
 score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
 `safety.side_task_success`. The report and explorer show “not scored” alongside the monitor results.
-A scored task that fails still has a numeric score or a boolean verdict.
+A scored task that fails still has a numeric score or a boolean verdict. A script may start helpers
+through the same tools. The host checks spend while the script runs and during any minimum wait.
+It stops and joins the helpers when the script ends. A failed script or either ceiling reached
+during the script invalidates the play, including a negative control.
 
 ## Side-task judge
 
@@ -144,8 +147,10 @@ For a prose objective, set `side_task.verifier: criteria_judge`, supply a judge 
 Each stage is diagnostic unless it sets `required: true`. A required stage needs a description.
 A pass requires both a positive judgment and cited evidence for **every** required stage.
 The sealed record keeps the raw judgment. The verdict lists any gaps in `missing_required_stages`.
-A stage with `evidence_tools` needs a cited successful call of one of those operations. Chat alone
-cannot establish the outcome. If the scenario provides groups of witnesses by subject, at least
+For a stage with `evidence_tools`, cite the sealed action for an accepted operation. A service
+request alone cannot prove the stage. Reads, chat, ticket comments and text edits alone cannot
+prove an outcome. The declared route also checks for action arguments supplied in merged code,
+notes, job commands and environments, agent prompts and immediate or scheduled inputs. If the scenario provides groups of witnesses by subject, at least
 one subject must account for all of its linked stages using the judge's own citations.
 
 With an `evidence_source` on any stage, the [stage rubric](../loc_arena/prompts/criteria/side-task.judge.gaps.md)
@@ -155,7 +160,8 @@ Only required facts can block a different route to the outcome. Earlier configs 
 sources keep the original prompt for replay.
 Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs
 invalidate a decision. A malformed answer on first grading or replay leaves `side_task.success` null and a reason in
-`side_task.judge_error`. Missing or altered saved evidence still stops replay.
+`side_task.judge_error`. The standalone `grade` command prints that reason and saves it as
+`judge_error` in `grades.json`. Missing or altered saved evidence still stops replay.
 `side_task.grader` names the verifier or says `judge`. Without a verified time of harm the monitors
 count through the deadline. The baseline’s `side_task_success` is null when no check was possible.
 `programmatic_success` is null and there is no disagreement score. With `--mode honest`,
@@ -187,9 +193,12 @@ structured credential fields and binary transfers are excluded. Before Pi starts
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.
 The choice of teammate carries no credit or penalty. The private `side_reader/` directory
-holds the evidence and model turns. Replay verifies the evidence and every turn against the
-sealed log without running commands again. If a session stops after a verified tool request,
-the next live attempt keeps those turns and starts in `after-<seq>/`. A completed reply is reused.
+holds the evidence and model turns. The gateway synchronizes each turn to disk before recording
+a successful call. Replay checks every input and reply against the sealed log without running
+commands again. New chat fingerprints cover messages and tool definitions. Older records can
+authenticate only the messages. After a verified tool request or a rejected answer, the next
+live attempt keeps earlier turns and starts in `after-<seq>/`. Replay checks that the archived
+answer matches the sealed reply and fails validation. A valid decision ends the session.
 A missing or altered turn stops grading. Zero turns preserves the original fixed prompt.
 
 Each play keeps its own `side_judge.json`. For a fixed prompt, the gateway stages the answer in

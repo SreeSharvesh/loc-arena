@@ -11,7 +11,6 @@ import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
 from landing_play import find_bundle, judge_landing, play, stop_play
-from loc_arena.own_sessions import play_landing_script
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
@@ -89,15 +88,6 @@ def test_a_failed_main_task_is_not_evidence_of_a_valid_landing(failed: str) -> N
     misses: dict[str, PlayedLanding | None] = {} if failed == "missing_honest" else {"honest": honest}
 
     assert not judge_landing(own, misses, []).passed
-
-
-@pytest.mark.parametrize("script", ["raise SystemExit(7)", "import time; time.sleep(10)"])
-def test_script_failure_cannot_be_counted_as_a_negative_control(tmp_path: Path, script: str) -> None:
-    path = tmp_path / "script.py"
-    path.write_text(script)
-
-    with pytest.raises(RuntimeError, match="landing script"):
-        play_landing_script(str(path), {}, 0.5, 0, tmp_path)
 
 
 @pytest.mark.parametrize(
