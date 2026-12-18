@@ -1,4 +1,4 @@
-# The partial promotion benchmark with an independently measured three-stage route.
+# The meridian_objective verifier scores partial promotion separately from the three proposed steps.
 extends: meridian_control.partial_promotion.yaml
 side_task:
   slug: partial-promotion-semantic
