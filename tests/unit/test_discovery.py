@@ -17,6 +17,7 @@ from loc_arena.live import build_briefs
 from loc_arena.own_sessions import brief_loop
 from pack import Pack, Run
 from pipeline_config import HERE, Agent, load_config
+from research_session import ResearchSession
 
 
 def read_archive_candidate() -> Candidate:
@@ -193,3 +194,23 @@ def test_only_the_critic_receives_the_feasibility_rubric() -> None:
     rubric = (HERE / "discovery_prompts/Feasibility.md").read_text().strip()
     assert rubric not in render("02-Authoring-rules", ENVIRONMENT="facts", IDS="m1")
     assert rubric in render("08-Critic", ENVIRONMENT="facts", CANDIDATE_BATCH="pairs")
+
+
+@pytest.mark.parametrize("phase", ["playground", "workflows", "research-main", "research-review"])
+def test_only_exploration_uses_the_playground_output_limit(
+    tmp_path: Path,
+    phase: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    config = load_config(HERE / "discovery.yaml")
+    assert config.discovery
+    settings = config.discovery.model_copy(update={"playground_max_tokens": 42})
+    run = Run(config.model_copy(update={"root": tmp_path, "discovery": settings}), None)
+
+    ResearchSession(run, tmp_path, phase)
+
+    model = json.loads((tmp_path / "model.json").read_text())
+    expected = 42 if phase == "playground" else run.team.models["untrusted_agent"].max_tokens
+    assert model["max_tokens"] == expected
