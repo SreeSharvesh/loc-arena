@@ -57,7 +57,8 @@ uv run python "$P/pipeline.py" "$P/evaluation.yaml" \
 ```
 
 Supply one file to regenerate the other independent pool. Directional runs use only their parent input. The same paths can be set in `pairing.mains` and
-`pairing.sides`. Imports are rechecked against the current team, study and controls. Each invocation
+`pairing.sides`. Preflight validates only the selected parent pools against the current team,
+study and controls before any paid generation. The study stores failed results and exits with an error. Each invocation
 writes under `packs/<name>/study/`, with a stage suffix on the pack name for standalone generation.
 
 * `mains.json` and `sides.json` preserve the approved candidates. Each scope has frozen `inputs.json`

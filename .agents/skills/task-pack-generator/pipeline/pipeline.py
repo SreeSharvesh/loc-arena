@@ -20,8 +20,8 @@ from landing_play import PublicationPendingError, catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
-from pairing import generate_mains, generate_sides
-from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve
+from pairing import check_imports, generate_mains, generate_sides
+from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 
 
@@ -29,14 +29,11 @@ def check_study(run: Run, missing: list[str]) -> None:
     """Check the study reference and any saved input pools."""
     assert run.cfg.study
     if run.stage == "main":
-        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+        settings = load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
     else:
-        reference(run.cfg)
-    pairing = run.cfg.pairing
-    if run.stage in {"all", "pairs"}:
-        for pool in (pairing.mains, pairing.sides):
-            if pool and not resolve(pool).is_file():
-                missing.append(str(pool))
+        settings = reference(run.cfg)
+    for pack in run.packs:
+        check_imports(pack, settings, run.cfg.study)
     print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
     print(f"study {run.cfg.study.model_dump()}")
     if not run.packs:
@@ -237,6 +234,8 @@ def store_run(run: Run) -> None:
         push_storage(run, run.storage)
     if any(not (pack.d / "result").exists() for pack in run.packs):
         raise PublicationPendingError("a landing still needs publication, see pipeline.log")
+    if run.cfg.study and any((p.d / "result").read_text().strip() != "passed" for p in run.packs):
+        sys.exit("study failed in one or more packs, see each pack's result")
     run.log(f"done; ledger ${run.ledger.total()}")
 
 
