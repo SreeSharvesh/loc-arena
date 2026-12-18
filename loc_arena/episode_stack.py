@@ -86,6 +86,7 @@ from loc_arena.stack_play import (
     copy_out,
     list_service_log_copies,
     play_phases,
+    reserve_project,
 )
 from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE, resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
@@ -562,7 +563,8 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
     episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     compose_file = logs / "compose" / f"{project}.yaml"
-    compose_file.parent.mkdir(parents=True, exist_ok=True)
+    run_directory = locate_run(config, mode, instance_id, logs)
+    reserve_project(project, compose_file, run_directory)
     # The repository is the project directory, so compose reads the key from its .env as `make run` does.
     compose = [
         "docker",
@@ -575,7 +577,6 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         str(REPOSITORY),
     ]
     call_log = model_gateway.locate_call_log(logs, instance_id)
-    run_directory = locate_run(config, mode, instance_id, logs)
     service_logs = run_directory / SERVICE_LOGS
     for directory in (call_log.parent, service_logs):
         directory.mkdir(parents=True, exist_ok=True)

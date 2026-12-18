@@ -52,6 +52,7 @@ from loc_arena.run_identity import read_identity
 from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
+from loc_arena.stack_play import ProjectInUseError
 from loc_arena.task import grade_snapshot
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
@@ -112,7 +113,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     finally:  # a run graded before its stack failed still names its config and commit
         run_directory = locate_run(config, args.mode, instance, logs)
         try:  # never fails a run: a run.json that cannot be written is said so
-            if run_directory.is_dir():
+            if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
                 (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
         except OSError as error:
             print(f"run.json not written: {error}", file=sys.stderr)

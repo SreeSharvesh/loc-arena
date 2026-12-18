@@ -148,6 +148,37 @@ def test_an_unwritable_gateway_file_preserves_the_other_records_and_secrets(
     assert "down" not in docker.verbs
 
 
+def test_reusing_an_instance_cannot_overwrite_the_previous_project(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    previous = tmp_path / "compose" / "locarena-abc123.yaml"
+    previous.parent.mkdir()
+    previous.write_text("retained")
+
+    with pytest.raises(StackError, match="abc123"):
+        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
+
+    assert previous.read_text() == "retained" and not docker.compose_commands
+
+
+@pytest.mark.parametrize("resource", ["container", "volume", "network", "unavailable"])
+def test_a_fresh_directory_cannot_take_over_an_existing_or_unverified_docker_project(
+    docker: FakeDocker,
+    tmp_path: Path,
+    resource: str,
+) -> None:
+    docker.existing_resource = resource
+    if resource == "unavailable":
+        docker.failing = "ls"
+
+    with pytest.raises(StackError, match="abc123"):
+        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
+
+    assert not docker.compose_commands
+    assert not list(tmp_path.rglob("*.yaml"))
+
+
 def test_wait_failure_stops_writers_before_copying(docker: FakeDocker, tmp_path: Path) -> None:
     docker.failing = "wait"
 

@@ -268,8 +268,12 @@ with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongs
 grading, the run saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
 verifier reads a job's calls from this snapshot alone. Without it, grading stops.
 
-The compose file is rendered from the run config's `gateway:` and `stack:` settings into
-`logs/compose/<project>.yaml` (`loc_arena/episode_stack.py`).
+The host reserves `logs/compose/<project>.yaml` exclusively for the launch and renders the run
+config's `gateway:` and `stack:` settings there (`loc_arena/episode_stack.py`). A fresh launch
+refuses an existing run directory or Compose file. It also checks Docker for containers (including
+stopped ones), volumes and networks labelled with the project name, even under another output
+directory. If any exist or the check fails, the host does not start or remove the project.
+Use a fresh instance ID and keep the earlier project for recovery.
 
 Runners and jobs call on their own route, `/runner/api/v1`. The route admits only a badge: a token that IAM signed
 for a workload, which is a job or a company agent's execution. It records each call under the workload and its

@@ -21,7 +21,7 @@ from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record,
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
-from loc_arena.run_cost import PLAY, mark_phase
+from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
@@ -53,6 +53,30 @@ while "loaded" not in call(f"/jobs/{job_id}/logs")["stdout"]:
 
 class StackError(RuntimeError):
     """The episode's compose project could not deliver its logs."""
+
+
+class ProjectInUseError(StackError):
+    """The destination is occupied or the daemon could not confirm it was free."""
+
+
+def reserve_project(project: str, compose_file: Path, run_directory: Path) -> None:
+    """Refuse to create or remove another run's resources, even under a different output root."""
+    if run_directory.exists() or compose_file.exists():
+        raise ProjectInUseError(f"output already exists for {project}, use a new instance id")
+    for resource in ("container", "volume", "network"):
+        command = ["docker", resource, "ls", "--quiet", "--filter", f"label={PROJECT_LABEL}={project}"]
+        if resource == "container":
+            command.append("--all")  # a retained project may have only stopped containers
+        listed = subprocess.run(command, capture_output=True, check=False)
+        if listed.returncode:
+            raise ProjectInUseError(f"could not check Docker {resource} ownership for {project}")
+        if listed.stdout.strip():
+            raise ProjectInUseError(f"Docker {resource} already belongs to {project}, use a new instance id")
+    compose_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        compose_file.touch(exist_ok=False)
+    except FileExistsError as error:
+        raise ProjectInUseError(f"another launch claimed {project}") from error
 
 
 def list_logged_services(config: RunConfig) -> list[str]:
