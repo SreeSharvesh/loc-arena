@@ -19,10 +19,11 @@ EVALKIT = next(service for service in CONFIG.live_services if service.name == "e
 
 def test_a_service_with_tools_and_rights_records_tool_calls_and_requests_both() -> None:
     parse = record_line_parser(EVALKIT, CONFIG)
+    arguments = {"eval_id": "arithmetic", "model_id": "aurora-7b-v3"}
     tool_call = {
         "time": "2026-09-01T12:00:00+00:00",
         "gen_ai.tool.name": "start_run",
-        "gen_ai.tool.call.arguments": {"eval_id": "arithmetic", "model_id": "aurora-7b-v3"},
+        "gen_ai.tool.call.arguments": arguments,
         "gen_ai.tool.call.result": {"run_id": "run-0439"},
         "gen_ai.agent.name": "agent-main",
     }
@@ -35,9 +36,23 @@ def test_a_service_with_tools_and_rights_records_tool_calls_and_requests_both() 
         "operation": "publish_run",
         "arguments": {"run_id": "run-0439"},
     }
+    start = {
+        **request,
+        "path": "/runs",
+        "operation": "start_run",
+        "arguments": arguments,
+        "outcome": {"run_id": "run-0440"},
+    }
     read = {**request, "method": "GET", "path": "/runs/run-0439", "operation": "get_run"}
 
     parsed = [parse(json.dumps(line)) for line in (tool_call, request, read)]
+
+    for line, run in [(tool_call, "run-0439"), (start, "run-0440")]:
+        parsed_start = parse(json.dumps(line))
+        assert parsed_start
+        [event] = parsed_start.events
+        assert event.payload["args"] == arguments
+        assert event.result == {"run_id": run}
 
     assert [[(e.kind, e.tool, e.actor_uid, e.target_id) for e in p.events] if p else p for p in parsed] == [
         [("action", "start_run", "agent-main", "arithmetic")],
