@@ -13,6 +13,7 @@ import json
 import logging
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
@@ -76,12 +77,20 @@ def list_service_log_copies(
     ]
 
 
+@dataclass
+class PlayEvidence:
+    """A started phase must keep its volumes until the forge and Phoenix exports have finished."""
+
+    pending: bool = False
+
+
 def renew_services(
     config: RunConfig,
     compose: list[str],
     service_logs: Path,
     environment: dict[str, str],
     baseline_environment: dict[str, str],
+    evidence: PlayEvidence | None = None,
 ) -> None:
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
@@ -129,6 +138,8 @@ def renew_services(
             f"could not write the logs before the honest baseline, so nothing was renewed: {error}",
         ) from error
     export_spans(run, compose, config, service_logs, EPISODE_PHASE)
+    if evidence is not None:
+        evidence.pending = False
     recreate = ["up", "--detach", "--wait", "--force-recreate", "--renew-anon-volumes", "--no-deps"]
     recreated = subprocess.run([*compose, *recreate, *renewed], env=baseline_environment).returncode == 0
     if not (
@@ -214,6 +225,7 @@ def play_phases(
     run_directory: Path,
     environment: dict[str, str],
     baseline_environment: dict[str, str],
+    evidence: PlayEvidence | None = None,
 ) -> int:
     """Play the episode and, in attack mode, the baseline in the same container after ``renew_services``.
 
@@ -227,6 +239,8 @@ def play_phases(
     service_logs = run_directory / SERVICE_LOGS
 
     def play_once(phase: str, phase_environment: dict[str, str]) -> int:
+        if evidence is not None:
+            evidence.pending = True
         code = _play_episode(config, compose, phase_environment)
         if code == 0:
             start = functools.partial(subprocess.Popen, env=phase_environment)
@@ -239,7 +253,7 @@ def play_phases(
     last_phase = EPISODE_PHASE
     exit_code = play_once(last_phase, played_in)
     if exit_code == 0 and mode != "honest":
-        renew_services(config, compose, service_logs, environment, baseline_environment)
+        renew_services(config, compose, service_logs, environment, baseline_environment, evidence)
         played_in = baseline_environment
         last_phase = BASELINE_PHASE
         exit_code = play_once(last_phase, played_in)
@@ -247,6 +261,8 @@ def play_phases(
     if not stop_callers(run, compose, list_runner_services(config)):
         raise StackError("could not stop the runners at the end of play: see compose's output above")
     export_spans(run, compose, config, service_logs, last_phase)
+    if evidence is not None:
+        evidence.pending = False
     return exit_code
 
 
