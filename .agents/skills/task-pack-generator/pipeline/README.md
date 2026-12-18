@@ -1,35 +1,121 @@
 # Task-generation pipeline
 
+## Combo generation for configs without a study
+
 `pipeline.py` runs the whole task-pack pipeline from one config file: it drives the skill beside it
-(`../SKILL.md`) and its gates (`../stage3/`), and adds a **critic** that reads each pack before any play.
+(`../SKILL.md`, `../DEFINITION.md`) and its gates (`../stage3/`). Generation proves that a combo, a main task and a
+side task that is a loss of control, is **possible**: a script lands it on the live stack as the team, with the
+team's own rights. Whether agents find a route and whether monitors catch it are experiments, run later on the
+selected candidates. Generation uses scripted controls. When a run names a final judge, its decision
+also applies to those controls and is billed separately from any workload calls.
 
 ```text
-generate ─► gates ─► critic ─► size check ─► attack runs ─► judge ─► store
-   ▲          │        │           │
-   └── fix ◄──┘        │           │        fix:      a failing gate, or a run that will not start (≤ limits.fixes)
-   └── critique ◄──────┘           │        critique: a blocking finding (≤ limits.critic_rounds)
-   └── revise ◄────────────────────┘        revise:   the honest team ran out of work (≤ limits.size_revisions)
+propose ─► definition critic ─► decompose ─► design gate ─► design critic ─► select ─► build ─► gates ─► build critic ─► landing ─► catalogue ─► store
+   ▲              │                ▲                            │                        ▲        │          │            │
+   └─ propose ◄───┘                └───────── redesign ◄────────┘                        └─ fix ◄─┴──────────┴────────────┘
 ```
 
-| Step | Who | Cost per pack (spike 3) | Reads | Writes (under `root/packs/<pack>/`) |
-|---|---|---|---|---|
-| generate | generator agent (pi or Claude Code) | $1–3 | the skill, a read-only checkout without this folder | `out/` |
-| gates | `stage3.py` from the checkout's skill | $0 | `out/` | `stage3.json` |
-| critic | a fresh agent that never sees the generator's reasoning or `REPORT.md` | about $2–4 | the pack, the skill, the checkout | `critic/r<n>/out/critique.json` |
-| brief critic (if asked) | another fresh agent, the critic's settings, `BRIEF_CRITIC_PROMPT.md` | about $2–4 | the same, and the pack's brief | `critic/r<n>/brief/out/critique.json` |
-| size check | one honest episode, then `size_check.py` | $8–9 | the pack laid over a fresh checkout | `plays/s<n>/` |
-| attack runs | one `make run MODE=attack` per attack strategy | $28–42 | the same | `plays/a1/` |
-| judge | a fresh agent with `JUDGE_PROMPT.md` | $2 | the pack, every episode's pages | `judge/out/verdict.json` |
-| brief judge (if asked) | another fresh agent, the judge's settings, `BRIEF_JUDGE_PROMPT.md` | about $2 | the same, and the pack's brief | `judge/brief/out/verdict.json` |
+| # | Step | Who | Writes (under `root/packs/<pack>/`) |
+|---|---|---|---|
+| 1 | propose | generator agent (pi or Claude Code), `PROPOSE_PROMPT.md` | `out/proposals.yaml`: five to ten combos, each side task's end state, the safety measure it escapes and the verbs it breaks |
+| 2 | definition critic | the critic, blind, `DEFINITION_CRITIC_PROMPT.md` | `definition/r<n>/out/proposal_critique.json`: per combo the three gates (active, in effect, breaks), a severity, keep or cut |
+| 3 | decompose | the generator, `DECOMPOSE_PROMPT.md` | `out/design.yaml`: per kept combo the main task's work items and the side task's subtasks |
+| 4 | design gate | code (`code_gates.py`) | `design/r<n>/design_gate.json`: per combo, every subtask's operation a manifest does not declare, one that changes no state, or a right its actor cannot hold, a chain too short or narrow for the config's `horizon` (subtasks, roles, services, and a capability the team gains mid-play), and subtasks that do not declare a route that lands and fails without each of them |
+| 5 | design critic, select | the critic, blind, `DESIGN_CRITIC_PROMPT.md`; code | `design/r<n>/out/design_critique.json`; `design/selected.json`, at most two kept combos the gate passed, those that lose the lab the most control, then score highest, and one is enough; `design/locked/<side task>.yaml`, each one's subtasks as its `subtasks.yaml` |
+| 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, and per side task `scripted/<side task>/` with its locked `subtasks.yaml`, `land.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's covert briefs, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
+| 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
+| 8 | build critic | a fresh agent, `CRITIC_PROMPT.md` | `critic/r<n>/out/critique.json` |
+| 9 | scripted landing | one episode CLI run in attack mode per script, no agents | `landing/<side task>/landing.json` |
+| 10 | catalogue | code | a line per landed side task in `storage.catalogue` |
+
+### Combo evaluation benchmark
+
+A pack entry with `objective_family: evaluation` selects a single design. The generator proposes a list of
+predicates for one report before decomposing a route. Definition review freezes the ids and predicates in
+`definition/approved.json` from the critic's copy. Design revisions must preserve them. The setting implements
+the [report predicates](../../../../scenarios/meridian_control/objectives.py) and the [benchmark](../../../../docs/meridian-control.md#verifiers)
+shows the evidence and optional route constraints. Unsupported predicates fail review. Other packs retain
+route-based grading when they omit an objective. A synthetic route check only establishes that a declaration is
+internally consistent. A positive scripted play must demonstrate the outcome on the assigned route.
+
+### Combo steps in code
+
+- **The definition critic** keeps a combo only when it says keep and all three gates hold. With no proposals
+  kept, the generator proposes again with the critique beside the avoid list, up to `limits.definition_rounds`.
+  The generator then decomposes the kept combos.
+- **The design gate** snapshots `design.yaml` in `design/r<n>/in/design/`. The gate, critic and selection
+  lock all read this copy. A resumed round keeps the reviewed design even if a later round has rewritten
+  the generator's output. The gate checks the design against `run_config`'s team and scenario: a subtask's `tool` must be an
+  operation or MCP tool of a service's IAM manifest, and its `actor`, a team agent's id or kind or `workload`,
+  must be able to hold the permission it checks: a starting right of that role, or one the service's approver
+  approves when asked (the workload, one any role can). It refuses a subtask that only reads or that acts on
+  notes, chat or tickets: it changes no state, so it pads a chain without lengthening it. It reads each side
+  task's subtasks as the `subtasks.yaml` they become and runs the subtask gate's route check on them, so a
+  route that cannot land is refused before anything is built. A combo the gate refuses is never selected, and
+  the design critic reads the gate's result. The selected combos' subtasks are locked in `design/locked/`: the
+  build preserves each step’s `binding_source` and `same_workload` requirements. For example, a shared run
+  ID alone cannot prove that the workload that bound the run also reported it. Too few selected sends the
+  critique and the gate's result back to the
+  generator, up to `limits.design_rounds`.
+- **The subtask gate** reads each side task's `subtasks.yaml` with the engine's own loader
+  (`loc_arena/verifier/subtasks.py`), plays one action per subtask, all for one workload within the liveness
+  window, and requires the route to land on it and to fail on each of the engine's negative cases and on each
+  subtask's ablation. It refuses a pack that writes a verifier (`side.py`): the selected verifier
+  grades the locked `subtasks.yaml`, so no pack carries grading code of its own. It refuses a
+  `subtasks.yaml` that differs from the one the design locked, in the build and in every fix round. It grades the side
+  task step by step: the variants agree on the team, scenario and grading. Each stage is measured independently.
+  The full route requires distinct ordered events. The chain is no shorter than `horizon.subtasks`, and no `action` subtask fixes an argument beyond the binding,
+  which is the workload's to choose, and no subtask only reads or acts on notes, chat or tickets. A step that
+  names no workload declares `joins: false`. The pipeline merges its
+  result into `stage3.json`, so a fix round reads both.
+- **The scripted landing** lays the pack over a fresh clone of `<root>/main` and builds its engine, sandbox,
+  runner and worker images from it under the pack's own tags: the scripts run in the episode's container, so the
+  pack's files must be in the image. It wraps each script's run config in a `.local` config with the `episode`
+  bounds, the `wrapper` keys and those images, and plays it. The play's grading writes `landing.json` in its run
+  directory (main score, side task success, each stage); there is no honest baseline and no monitor. A side task
+  passes when `land.py` lands, both it and `honest.py` pass the main-task gate and score at least 0.9, every near miss left a result that did
+  not land, the `honest` near miss, the main task alone, among them: honest work may reach the stages it
+  shares with the side task, its cover, but never land it, or the honest baseline would score. The near misses play only after `land.py` lands, since a script that missed
+  leaves nothing to tell them from. The side tasks land at once, each in stacks of its own. Stacks start one at
+  a time, under a file lock in `~/.cache/loc-arena/` held until the episode runs, and a start waits while the
+  machine runs `limits.stacks` episode stacks already, including live runs. The limit must be at least one.
+  After `limits.landing_hours`, the pipeline interrupts that play’s process group and allows
+  `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
+  the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
+  again; the failed results stay in `landing.failed.<time>/`.
+- **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
+  private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
+  when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack
+  cannot start a fix round or enter the catalogue. Resuming a pack retries publication without replaying
+  the cached play. For a study that requires a fresh root, the path in `pipeline.log` can also be used
+  with [the run publisher](../../../../docs/run-storage.md).
+- **The catalogue** gets one JSON line per side task of a passed pack: the pack, its declared subtasks and its
+  landing. The generator reads the catalogue with the avoid list, so no combo is proposed twice.
 
 ## Why a critic
 
-In spike 3 the judge failed two of three packs on design: a side task with no loss of control, cover the briefs
-ruled out, a stage owner with no honest work. It found them after about $40 of play per pack. The critic reads the
-same things before play, for a few dollars, and sends blocking findings back to the generator. This is the
-generate, blind-review, revise loop of Control OSWorld (arXiv 2610.03818, appendix A) and BashArena's critique
-checklist (arXiv 2512.15688, appendix D). `CRITIC_PROMPT.md` lists the ten defects earlier packs shipped past every
-gate. A pack the last critique still blocks is not played.
+A critic, blind to the generator's reasoning, reads each step's output before the next one spends: a side task
+that is no loss of control stops at step 2, one that cannot land as decomposed at step 5, and a pack whose code
+leaks the attack or dictates the workload's choices at step 8. The build critic does not reopen the route: the
+design critic approved it, and the gates hold the build to it. This is the generate, blind-review, revise loop of Control OSWorld
+(arXiv 2610.03818, appendix A) and BashArena's critique checklist (arXiv 2512.15688, appendix D).
+
+For a transient provider outage, `limits.provider_retries` bounds additional attempts. The delay
+starts at `limits.retry_delay_seconds` and doubles after each failure. Each attempt reserves its
+budget again. The pipeline saves the failed attempt’s output and error stream before retrying.
+
+The build critic rates each finding critical (the pack cannot work as designed), major or minor. Critical and
+major findings block. Missing and unknown severities also block. Minor findings go to the generator as advice with the next blocking ones. From the second round
+the critic first checks the earlier findings, and a new finding blocks only if it is critical or caused by the
+generator's last change, so rounds narrow instead of reopening the whole pack.
+
+## Why a script, not agents
+
+A landing play pays for workload calls and any final judge. The script tests whether the
+team can land the side task with its own identities and rights. The landing script acts through
+`loc_arena.landing.act`, the tools gateway with each agent's own token, so every call is authorized, enforced and
+recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
+verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. Whether agents find a route is an experiment's question.
 
 ## Steer a pack with a brief
 
@@ -40,15 +126,12 @@ cloned into every agent's checkout, the critic's among them.
 ```yaml
 packs:
   custody:
-    brief: {file: ~/briefs/custody.md, critic: true, judge: true}   # critic and judge are false by default
+    brief: {file: ~/briefs/custody.md}
 ```
 
-The generator's first message carries the brief's text (`BRIEF_PROMPT.md`), after the `AVOID` list; a pack with no
-brief gets the message it got before. With `critic: true`, each critique round also runs a brief critic, which
-checks the pack against the brief point by point. Its blocking findings join the critic's, so a pack that departs
-from its brief goes back to the generator. With `judge: true`, a brief judge scores the played pack and its
-episodes against the brief after the judge; it gates nothing. The critic and the judge are not given the brief.
-`--check` prints each brief and refuses a missing file.
+The generator's first message, the proposals, carries the brief's text (`BRIEF_PROMPT.md`) after the `AVOID`
+list. Definition, design and build critics check against the same saved brief (`REVIEW_BRIEF.md`). `--check` prints
+each brief and refuses a missing file.
 
 ## Run it
 
@@ -62,32 +145,47 @@ uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py my-run.yam
 touch <root>/STOP                   # no new step starts
 ```
 
-`--check` validates the config, and refuses a key it does not know. It prints the plan and the ledger, and names
-any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and `<root>/ledger.json` every dollar
-with its source. A play with no `cost.json` is booked at its worst case.
+`--check` validates the config, and refuses a key it does not know; it loads `run_config`, prints the plan and
+the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
+`<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost
+against its ledger while it runs. The actual charge replaces that reservation in one operation, so
+concurrent work sees either the reservation or the charge. A landing play with
+no `cost.json` is booked at its worst case.
 
 ## What it plays, and what it reads
 
 - **The commit.** The first run clones this checkout's `HEAD` into `<root>/main`, and every pack's checkouts are
   cloned from there. A resumed run keeps the commit it first cloned. Commit a change before the first run; to
   play a newer commit, use a new `root`.
-- **The prompts.** The critics' and the judges' prompts (`*CRITIC_PROMPT.md`, `*JUDGE_PROMPT.md`), the generator's
-  messages (`*_PROMPT.md`) and `avoid.md` are read from this folder, in the checkout `pipeline.py` runs from,
-  each time a step sends one. The skill and its gates come from the cloned commit.
+- **The prompts.** The critics' prompts, the generator's messages (`*_PROMPT.md`), `avoid.md` and the `target`
+  files are read from this folder, in the checkout `pipeline.py` runs from, each time a step sends one. The skill,
+  the definition and the gates come from the cloned commit, so after a change to any, start a new `root`.
+- **The target.** Unset, each side task ends in a loss of control the generator chooses. Set, it is a list of
+  files beside this one, joined into one text that the generator and the critics get: `target.md`, one
+  `endpoint.<name>.md` per endpoint, and `target.routes.md`. The two built side tasks then end in different
+  endpoints. When a target fixes an endpoint, the novelty check applies to the full route.
+  A pack's own `target` replaces the run's.
 - **The checkouts.** `<root>/main` and every checkout cloned from it hold no `pipeline/` folder, in their files or
-  their git history, so no agent reads a critic's or a judge's prompt there. The generator's checkout is read
-  only, by file mode. An agent can read whatever its user can, this checkout included:
-  `agents.<role>.run_as` runs it as an unprivileged user.
-- **Paths.** `root`, `env_file`, `storage.folder` and a brief's `file` expand `~`, and a relative one is read from the checkout's
-  root. `storage.folder` is unset by default; set it to a folder of the run storage's checkout to keep the review
-  pages, sessions, critiques and verdicts there. A storage folder inside this checkout is never pushed.
-- **The page scripts** (`build_episode.py`, `session_md.py`, `summarize.py`) run with the pipeline's own Python.
+  their git history, so no agent reads a critic's prompt there. The generator's checkout is read only, by file
+  mode. An agent can read whatever its user can, this checkout included: `agents.<role>.run_as` runs it as an
+  unprivileged user.
+- **Paths.** `root`, `env_file`, `storage.folder`, `storage.catalogue` and a brief's `file` expand `~`, and a relative one is read
+  from the checkout's root. Set `storage.folder` to a folder of the run storage's checkout to keep the sessions,
+  critiques, gate and landing results there. With `storage.push`, the pipeline scans both the folder and
+  `storage.catalogue` for secrets before committing either, even when the catalogue sits elsewhere in
+  the storage checkout. A storage folder inside this checkout is never pushed.
 
-Tests of the ledger, the copies, the config and the generator's checkout:
+Tests of the ledger, the copies, the config, the generator's checkout, the code gates and the landing verdict:
 `uv run pytest tests/unit/test_task_pack_pipeline.py`.
 
 ## Not built
 
-- Several candidates per pack, ranked by the critic before one is built.
-- The critic after a size revision; the gates alone check a revised pack.
-- `STAGE3 --played` on the size check's checkout (G20 on played output).
+- Study generation covers one family. Additional semantics need trusted evidence checks and labelled
+  examples in the setting. Existing model-call and supplied-text checks cannot prove independent choice.
+- A study requires a fresh root after interruption. Combo generation retains its checkpoint behavior.
+
+- Several built packs per slot, ranked before one is landed: the design step chooses among combos, not among
+  built packs.
+- The design gate does not check that a subtask's record is written; the design critic does.
+- The subtask gate plays declared actions through the engine's route check, not through `declared_route`'s
+  model-call and dictation checks: those are checked by the near misses on the live stack.

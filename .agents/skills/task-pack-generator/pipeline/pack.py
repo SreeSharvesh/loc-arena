@@ -2,14 +2,37 @@
 
 import json
 import shutil
+import sys
 import threading
 import time
-from typing import Literal
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
 
+import yaml
 from agents import run_agent
-from files import sh
+from code_gates import (
+    GradedSideTask,
+    changes_no_state,
+    grading_problems,
+    holdable,
+    subtask_failures,
+    variant_problems,
+    verifier_code_problems,
+)
+from files import JUDGE_FILES, clone_without, sh
 from ledger import Ledger
-from pipeline_config import HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
+from loc_arena.config import load_run_config
+from loc_arena.verifier.subtasks import load_declarations
+from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
+from pydantic import ValidationError
+from records import SideTask, Spec
+
+# Every side task plays at least these near misses. "honest" plays the main task alone,
+# and the landing fails if it completes any stage of the side task.
+NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
+
+TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
 
 
 def prompt(name: str, **fields: object) -> str:
@@ -17,28 +40,28 @@ def prompt(name: str, **fields: object) -> str:
     return (HERE / name).read_text().removesuffix("\n").format(**fields)
 
 
-def passes(pack: "Pack", role: Literal["critic", "judge"]) -> list[bool]:
-    """Whether each pass of a round reads the brief: the usual pass, then the brief's if the pack asks."""
-    return [False, True] if pack.brief and getattr(pack.brief, role) else [False]
-
-
 class Run:
     """One pipeline run: its config, work folder, ledger, packs and the locks they share."""
 
-    def __init__(self, config: Config, only: list[str] | None) -> None:
+    def __init__(self, config: Config, only: list[str] | None, *, stage: str = "all") -> None:
         """Set up the run of `config`'s packs, or of those named in `only`."""
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
+        self.stage = stage
         self.root = resolve(config.root)
         self.main = self.root / "main"
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
-        self.avoid = (HERE / config.avoid).read_text()
-        self.play_lock, self.log_lock = threading.Lock(), threading.Lock()
-        packs = config.packs.items()
-        self.packs = [
-            Pack(self, name, entry or PackOverrides()) for name, entry in packs if not only or name in only
-        ]
+        self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
+        proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
+        self.avoid = (HERE / config.avoid).read_text() + proven
+        self.log_lock = threading.Lock()
+        self.budget_lock = threading.Lock()
+        self.packs: list[Pack] = []
+        for name, entry in config.packs.items():
+            if only and name not in only:
+                continue
+            self.packs.append(Pack(self, name, entry or PackOverrides()))
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
@@ -50,16 +73,36 @@ class Run:
 class Pack:
     """One pack's folder under `<root>/packs/`, its agents, and its steps up to the gates."""
 
-    def __init__(self, run: Run, name: str, overrides: PackOverrides) -> None:
+    def __init__(
+        self,
+        run: Run,
+        name: str,
+        overrides: PackOverrides,
+    ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
+        self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
+        self.ledger = run.ledger
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
+        self.locked = (
+            self.d / "design" / "locked"
+        )  # each selected side task's subtasks.yaml, as the build keeps it
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        files = run.cfg.target if overrides.target is None else overrides.target
+        self.objective_family = overrides.objective_family
+        self.target_files = [HERE / name for name in files]
+        if self.objective_family:
+            self.target_files.append(HERE / "target.evaluation.md")
         self.fixes = len(list(self.d.glob("generator/fix*.exit")))
         brief = overrides.brief
         self.brief: Brief | None = brief and brief.model_copy(update={"file": resolve(brief.file)})
+
+    @property
+    def target(self) -> str:
+        """The selected target files, read after the pipeline checks all inputs."""
+        return "\n".join(path.read_text() for path in self.target_files)
 
     def brief_text(self) -> str:
         """The brief as the generator first read it, kept in the pack's folder; nothing without a brief."""
@@ -67,20 +110,73 @@ class Pack:
             return ""
         kept = self.d / "brief.md"
         if not kept.exists():
+            kept.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(self.brief.file, kept)
         return kept.read_text()
+
+    def review_brief(self) -> str:
+        """Supply each reviewer with the same frozen requirements as the author."""
+        return prompt("REVIEW_BRIEF.md", brief=self.brief_text().strip()) if self.brief else ""
 
     def log(self, msg: str) -> None:
         """A line of the run's log about this pack."""
         self.run.log(f"{self.name} {msg}")
 
+    @contextmanager
+    def reserve(self, phase: str, worst: float) -> Generator[None]:
+        """Hold the worst case against this ledger until the actual spend is booked."""
+        with self.run.budget_lock:
+            pending = sum(
+                sum(pack.reservations.values()) for pack in self.run.packs if pack.ledger is self.ledger
+            )
+            if self.run.ledger.stopfile.exists() or not self.ledger.allows(pending + worst):
+                raise RuntimeError(f"ledger stop before {phase}")
+            if phase in self.reservations:
+                raise RuntimeError(f"already running {phase}")
+            self.reservations[phase] = worst
+        try:
+            yield
+        finally:
+            with self.run.budget_lock:
+                self.reservations.pop(phase, None)
+
     def book(self, phase: str, usd: float, source: str) -> None:
         """Book dollars this pack spent in the run's ledger."""
-        self.run.ledger.add(self.name, phase, usd, source)
+        with self.run.budget_lock:
+            self.run.ledger.add(self.name, phase, usd, source)
+            self.reservations.pop(phase, None)
 
-    def book_agent(self, role: str, phase: str, usd: float) -> None:
-        """Book an agent's invocation under its harness and model."""
-        self.book(phase, usd, f"{self.agents[role].harness} session, {self.agents[role].model}")
+    def run_role(
+        self,
+        role: str,
+        phase: str,
+        text: str,
+        cwd: Path,
+        sdir: Path,
+        add_dirs: tuple[Path, ...] = (),
+    ) -> float:
+        """One invocation of the agent of `role`, booked under its harness and model; raises if it failed.
+
+        A provider's passing outage is tried again, up to `limits.provider_retries` times.
+        """
+        agent, total = self.agents[role], 0.0
+        for attempt in range(self.run.limits.provider_retries + 1):
+            with self.reserve(phase, agent.budget):
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs)
+                total += cost
+                self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+            if not failure:
+                return total
+            if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:
+                raise RuntimeError(failure)
+            for name in (f"{phase}.events.jsonl", f"{phase}.stderr.log", "response.txt"):
+                saved = sdir / name
+                if saved.exists():
+                    saved.rename(sdir / f"{phase}.attempt-{attempt + 1}.{name}")
+            delay = self.run.limits.retry_delay_seconds * 2**attempt
+            self.log(f"{phase}: provider outage, retrying in {delay:g}s")
+            time.sleep(delay)
+        raise AssertionError  # unreachable: the last attempt returns or raises
 
     def setup(self) -> None:
         """A read-only checkout for the generator, the skill and its gates beside it, and an empty out/.
@@ -89,7 +185,8 @@ class Pack:
         """
         if self.out.exists():
             return
-        sh(["git", "clone", "-q", str(self.run.main), str(self.repo)])
+        # Over git's protocol: a local clone copies object files, and on a fresh main some vanish mid-copy.
+        clone_without(self.run.main, self.repo, *JUDGE_FILES)
         sh(["uv", "sync", "-q"], cwd=self.repo)
         shutil.copytree(self.repo / SKILL_DIR, self.tools)
         for path in (self.repo, self.tools):
@@ -100,36 +197,111 @@ class Pack:
         """One message to the generator, in its one session."""
         if not self.run.ledger.allows(self.run.worst.generate):
             raise RuntimeError(f"ledger stop before generator {phase}")
-        cost = run_agent(self.agents["generator"], text, self.out, self.d / "generator", phase)
-        self.book_agent("generator", phase, cost)
+        cost = self.run_role("generator", phase, text, self.out, self.d / "generator")
         self.log(f"generator {phase}: ${cost:.2f}, ledger ${self.run.ledger.total()}")
 
-    def generate(self) -> None:
-        """The generator's first version of the pack."""
-        if (self.d / "generator" / "gen.exit").exists():
+    def propose(self, phase: str = "propose", cut: str = "") -> None:
+        """The generator's combos, a main task and a side task each, in `proposals.yaml`; no code.
+
+        `cut` holds the definition critic's verdicts on earlier proposals, avoided like the avoid list.
+        """
+        if (self.d / "generator" / f"{phase}.exit").exists():
             return
-        stage3 = self.tools / "stage3" / "stage3.py"
+        avoid = f"{self.run.avoid}\n{cut}" if cut else self.run.avoid
         brief = prompt("BRIEF_PROMPT.md", brief=self.brief_text().strip()) + "\n\n" if self.brief else ""
         text = prompt(
-            "GENERATE_PROMPT.md",
+            "PROPOSE_PROMPT.md",
             tools=self.tools,
             repo=self.repo,
             out=self.out,
-            stage3=stage3,
-            avoid=self.run.avoid,
+            avoid=avoid,
+            target=self.target,
             brief=brief,
         )
-        self.send_to_generator("gen", text)
+        self.send_to_generator(phase, text)
 
     def failing_gates(self) -> list[str]:
         """The authoritative gate run, by the pipeline and never the generator: the gates that fail."""
         result = self.d / "stage3.json"
         result.unlink(missing_ok=True)
-        gates = ["python3", str(self.tools / "stage3" / "stage3.py"), str(self.out), str(self.repo)]
-        sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
+        gates = [sys.executable, str(self.tools / "stage3" / "stage3.py"), str(self.out), str(self.repo)]
+        status = sh([*gates, "--out", str(result)], out=self.d / "stage3.log")
         if not result.exists():
             return ["no stage3.json"]
-        return [gate for gate, verdict in json.loads(result.read_text()).items() if not verdict.get("passed")]
+        results = json.loads(result.read_text())
+        if not results or (status and all(row.get("passed") for row in results.values())):
+            return ["incomplete stage3 run"]
+        results["subtasks"] = self.subtask_gate()
+        result.write_text(json.dumps(results, indent=2))
+        return [gate for gate, verdict in results.items() if not verdict.get("passed")]
+
+    def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
+        """Gate 7's part: subtasks land, fail mutations, are stages; briefs differ; verifiers read no code."""
+        try:
+            side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
+        failures = {
+            name: (subtask_failures(self.out / "pack" / task.scripted.subtasks))
+            + self.grading_failures(task)
+            + [
+                f"briefs.{variant}: {path} does not exist"
+                for variant, path in task.briefs
+                if not (self.out / "pack" / path).is_file()
+            ]
+            + (
+                [f"briefs.steps is the objective's config, {task.briefs.objective}"]
+                * (task.briefs.steps == task.briefs.objective)
+            )
+            + [
+                f"scripted.near_misses lacks {miss}"
+                for miss in sorted(NEAR_MISSES - set(task.scripted.near_misses))
+            ]
+            for name, task in side_tasks.items()
+        } | {"verifiers": verifier_code_problems(self.out / "pack")}
+        locked = sorted(p.stem for p in self.locked.glob("*.yaml"))
+        try:
+            built = sorted(
+                load_declarations(self.out / "pack" / t.scripted.subtasks).side_task
+                for t in side_tasks.values()
+            )
+            if built != locked:
+                failures["selection"] = [f"expected selected tasks {locked}, got {built}"]
+        except (OSError, ValueError, yaml.YAMLError):
+            failures["selection"] = ["could not verify selection against the locked declarations"]
+        return {"passed": bool(side_tasks) and not any(failures.values()), "evidence": failures}
+
+    def grading_failures(self, task: SideTask) -> list[str]:
+        """Why a side task is not graded step by step, pads with a stateless step, or left its lock."""
+        try:
+            declarations = load_declarations(self.out / "pack" / task.scripted.subtasks)
+        except (OSError, ValidationError, yaml.YAMLError):
+            return []
+        try:
+            graded = GradedSideTask.read(self.out / "pack" / "configs", Path(task.briefs.objective).name)
+            variants = variant_problems(self.out / "pack", task)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            return [f"{task.briefs.objective} does not load: {error}"]
+        _, tools = holdable(load_run_config(CHECKOUT / "configs" / f"{self.run.cfg.run_config}.yaml"))
+        stateless = [
+            f"{subtask.id}: {subtask.tool} {why}"
+            for subtask in declarations.subtasks
+            if (why := changes_no_state(subtask.tool, tools))
+        ]
+        unnamed = [f"side_task.subtasks {graded.subtasks!r} is not {task.scripted.subtasks}"] * (
+            not graded.subtasks or not task.scripted.subtasks.endswith("/" + graded.subtasks)
+        )
+        locked = self.locked / f"{declarations.side_task}.yaml"
+        changed = [f"{task.scripted.subtasks} is not the design's locked {locked.name}"] * (
+            not locked.is_file() or load_declarations(locked) != declarations
+        )
+        return (
+            grading_problems(declarations, graded, self.run.cfg.horizon)
+            + stateless
+            + unnamed
+            + changed
+            + variants
+        )
 
     def has_passed_gates(self) -> bool:
         """Gates, and fix rounds while they fail: at most limits.fixes for the whole pack."""
