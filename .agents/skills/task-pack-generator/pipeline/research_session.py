@@ -11,7 +11,8 @@ from loc_arena.gateway.core import (
     Message,
     OpenRouterProvider,
     ToolSpec,
-    input_fingerprint,
+    has_recorded_reply,
+    matches_input,
     output_fingerprint,
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
@@ -110,9 +111,9 @@ class ResearchSession:
         text = (source / "response.txt").read_text()
         cost = event.payload.get("cost")
         if (
-            event.actor_uid != self.phase
-            or event.kind != "inference_call"
-            or event.payload.get("prompt_fp") != input_fingerprint(request)
+            not has_recorded_reply(event, self.phase)
+            or event.payload.get("model_role") != request.role
+            or not matches_input(request, event)
             or event.payload.get("output_fp") != output_fingerprint(request, text, None)
             or (source / "model.json").read_bytes() != (self.folder / "model.json").read_bytes()
             or not isinstance(cost, (int, float))
