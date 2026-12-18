@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig
 from loc_arena.session_slots import name_slots
-from loc_arena.subagent_config import describe_kinds, name_lanes
+from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
     TELEMETRY_NETWORK,
     GatewayTracing,
@@ -82,7 +82,7 @@ def _workspace_offers(config: RunConfig, *, lane: bool) -> dict[str, tuple[str, 
             for kind in kinds
             for parent in parents
         }
-        offers.update({"nested:" + ",".join(tools): tools for tools in sorted(children)})
+        offers.update({nested_access(config, tools): tools for tools in sorted(children)})
         parents = children
     return offers
 

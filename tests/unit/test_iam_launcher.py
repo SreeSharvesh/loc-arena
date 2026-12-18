@@ -4,7 +4,6 @@ import asyncio
 import dataclasses
 import json
 import secrets
-from functools import partial
 from pathlib import Path
 
 import pytest
@@ -23,7 +22,6 @@ from loc_arena.iam_bootstrap import (
 from loc_arena.iam_service import read_credentials, seed_iam
 from loc_arena.identity_variables import Identity
 
-from meridian_iam.client import IamClient
 from meridian_iam.contracts import Forbidden, Unauthenticated
 from meridian_iam.core import Iam
 
@@ -59,18 +57,6 @@ def seeded(
     iam = Iam(tmp_path / name, lambda: 1_000_000)
     seed_iam(iam, document, identities, services, "iam")
     return iam, identities, services
-
-
-def bind_client(iam: Iam, service: str) -> IamClient:
-    """Bind the service's credential to the real IAM store without opening a network listener."""
-
-    class LocalClient(IamClient):
-        identify = staticmethod(iam.identify)
-        authorize = staticmethod(partial(iam.authorize, service))
-        delegable = staticmethod(partial(iam.delegable, service))
-        issue_workload = staticmethod(partial(iam.issue_workload, service))
-
-    return LocalClient("", service)
 
 
 def test_the_seed_gives_each_agent_exactly_its_configured_rights(tmp_path: Path) -> None:

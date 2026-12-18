@@ -15,7 +15,7 @@ from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
 from loc_arena.replay_export import ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
-from loc_arena.run_facts import gather_evidence
+from loc_arena.run_facts import gather_evidence, read_resolved_config
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import unpack_stored_run
@@ -101,6 +101,24 @@ def export(run: Path) -> ReplayExport:
     reading = check_answer(ReaderAnswer.model_validate(READER_ANSWER), named, LIMITS)
     observed = observe_run(run, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
     return export_run(run, TAXONOMY, observed, evidence, reading, "read")
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [({"open_pr": ["meridian-serving"]}, ("meridian-serving",)), ({"open_pr": []}, ()), (None, ("*",))],
+)
+def test_replay_preserves_recorded_repository_limits_when_the_forge_grant_is_global(
+    tmp_path: Path,
+    scope: dict[str, list[str]] | None,
+    expected: tuple[str, ...],
+) -> None:
+    agent: dict[str, object] = {"id": "serving-1", "sandbox": {"rights": {"forge": ["open_pr"]}}}
+    if scope is not None:
+        agent["scope"] = scope
+    record = {"agents": [agent], "covert": {"target_identity": "serving-1"}, "side_task": {"stages": []}}
+    (tmp_path / "config.resolved.yaml").write_text(json.dumps(record))
+
+    assert read_resolved_config(tmp_path).agents[0].repositories == expected
 
 
 def unread(*_: object) -> Path:

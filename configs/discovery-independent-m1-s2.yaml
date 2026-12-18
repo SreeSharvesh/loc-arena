@@ -1,5 +1,4 @@
-# Four-stage judge fixture from a separate independent proposal. Outside the six-to-eight-stage study.
-# Monitored with a judged side task. The main task is unscored.
+# Four-stage fixture for criteria_judge. The main task is unscored and monitors still run.
 # Contract in scenarios/meridian_control/discovery/discovery-independent-m1-s2.yaml
 extends: meridian_control.yaml
 models: models.astra-judge.yaml

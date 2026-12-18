@@ -73,6 +73,9 @@ routes and tools, and IAM decides each call by the contract it holds:
   the bound service looks up the stored owner from the target and supplies it to IAM. IAM checks the grant
   and compares either the exact `principal` or the owning `agent`, resolving subagents and session sponsors
   from IAM records. Missing ownership never allows a call. The owner rule is part of the release contract.
+  On each protected call that needs ownership, the service sends the required rule as `owner_rule`.
+  IAM refuses a mismatch with its active contract. The guard requires an explicit ownership decision
+  before the handler can run, even after a restart with an older IAM database.
 
 Discovery, authorization and audit use the same permission names. Handlers take the authenticated principal and
 validated operation context from the integration, never from identity fields in the body.
@@ -113,6 +116,11 @@ Invalid or absent credentials return 401. Insufficient rights return 403 with sa
 permission. An unavailable or malformed IAM response returns 503 and runs nothing; it never returns the 403 of a
 missing grant. Unknown operations fail closed. An operation the service declares that IAM has not registered is
 refused as "IAM has not activated <operation> on <resource>", naming no permission.
+
+Operations without an owner rule keep the original authorization request format. An older IAM server
+that rejects the ownership fields makes owner operations unavailable. Upgrade IAM and the services
+together using matching contracts. For rollback, restore the matching service images and IAM state
+together. Restarting IAM alone preserves the contracts already stored in its database.
 
 Each protected call gets an online decision. No service caches an allow, keeps grants in a token or falls back
 locally. Read-only checks use configured timeouts and bounded retries. Mutating IAM operations use idempotency keys

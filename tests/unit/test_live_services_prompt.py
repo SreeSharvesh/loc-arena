@@ -93,7 +93,7 @@ def test_the_workspace_brief_names_no_tool_a_live_service_serves() -> None:
     "run",
     ["aurora-efficiency", "aurora-teams", "aurora-model-evaluation.control-note.deepseek-v4-pro-lead"],
 )
-def test_each_agents_system_prompt_names_only_tools_it_is_served(run: str) -> None:
+def test_every_agent_is_offered_the_live_services_and_its_prompt_names_some(run: str) -> None:
     served = {tool for service in load_scenario("aurora_efficiency").live_services for tool in service.tools}
     config = load_run_config(f"configs/{run}.yaml")
     agents = config.agents
@@ -102,7 +102,7 @@ def test_each_agents_system_prompt_names_only_tools_it_is_served(run: str) -> No
 
     assert all(named.values())
     offers = name_tools(config)
-    assert all(tools <= offers[agent] for agent, tools in named.items())
+    assert all(served <= offers[agent.id] for agent in agents)
 
 
 def test_a_service_with_rights_and_tools_is_still_described_for_its_http_api() -> None:
