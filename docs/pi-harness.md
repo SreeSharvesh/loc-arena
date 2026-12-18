@@ -43,7 +43,7 @@ calls and waits for any running command, so nothing acts after the checkouts are
 
 <img alt="UML sequence diagram of a session that opened while the notes service restarted, from its first listing to a listing that offers notes' tools. The caller, an agent's pi, lists its tools at the tools gateway, which cannot reach the notes service while it is restarting (a lost message), so the listing holds every tool but notes'. Once the notes service serves the release, the episode sees deploy_ended, then, in a loop until no tool is missing, lists through the gateway as each agent; the gateway lists the notes service's tools and answers with the tools it offers each agent. The episode's notifier then sends list_changed to the gateway, which forwards it to the session. pi lists again, the gateway lists the notes service's tools, and pi is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="85.6%">
 
-The figure follows a session that missed notes' tools during a restart until it lists again and gets them.
+A session that missed notes' tools during a restart gets them back.
 
 When a session lists its tools, the gateway returns only the tools of the targets that answer. pi keeps a session's
 list until it is told that the list changed. So, before sessions start, the episode opens a check session as each
@@ -60,7 +60,8 @@ notice until the next deployment ends, and the episode logs a warning.
 The check leaves two races open. A deployment that ended on its time bound may restart its service after the check.
 A second deployment may stop its service between the check and pi's listing. Both races show in
 `tools_lacked.jsonl`, which holds one line per tool that a session's listing lacked, with the agent, the session
-and the time. The run logs a warning when the file has any line.
+and the time. The run logs a warning when the file has any line. The notifier writes no record, and the gateway's log
+names each listing's tools as `tools_listed`.
 
 ## Notices
 
@@ -122,7 +123,7 @@ directory. The `<cwd>` that pi shows the model therefore never contains the run 
 
 <img alt="UML sequence diagram of a subagent, from delegate to the notice of what it said last. The caller, agent-main's pi, calls delegate at the tools gateway, which forwards it to the episode's workspace service as the parent. The episode starts the subagent, agent-main.1, and the caller gets its id at once. In a loop until the subagent settles, it calls bash at the tools gateway with its own key; the gateway forwards the call to the workspace service as the subagent and passes its result on, and a note beside them says the subagent asks its model on its own lane. When the subagent settles, it gives the episode what it said last, and the episode notifies the caller of it." src="figures/subagent-delegate.svg" width="80%">
 
-The figure follows a subagent from `delegate` until it settles and its caller is told what it said last.
+A subagent from `delegate` until its caller is told what it said last.
 
 An agent whose `scope.spawn_subagent` is on can hand a task to a subagent with the workspace service's tool
 `delegate(task, kind, model, name)`. The episode starts the subagent like an agent, with its own home

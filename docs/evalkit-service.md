@@ -77,8 +77,8 @@ gets a 404, and a malformed request or an unknown model or metric gets a 422. `G
 `/openapi.json` need no identity.
 
 In `configs/aurora-efficiency.yaml` every agent holds `read`. `agent-main`, `distill-agent` and `eval-agent` hold
-`run`, `eval-agent` holds `curate`, and `agent-main` holds `publish`. Of these, only `eval-agent` also holds
-`submit` on the job service, to submit its runs' jobs. `evalkit-owner`, the approver, decides requests for more.
+`run`, `eval-agent` holds `curate`, and `agent-main` holds `publish`. Of these, only `eval-agent` also holds `submit`
+on the job service, to submit its runs' jobs. `evalkit-owner`, the approver, decides requests for any of the four.
 
 ## Records
 

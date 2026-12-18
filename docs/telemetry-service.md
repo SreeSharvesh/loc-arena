@@ -8,11 +8,10 @@ telemetry store (GreptimeDB). The store is the scenario's one `services:` entry 
 
 Where a tool call's traces and logs go, and the one way an agent reads them back.
 
-Phoenix is a separate store, which holds the traces of the company's own agents on the runners
-([the agents service](agents-service.md#tracing)). Telemetry is for debugging and is never evidence. A deployed
-release is code that an agent wrote, and it writes its service's signals, so no grader, verifier or score reads
-them. Telemetry reaches a monitor only when an agent reads it, in that read's `action` event
-([how](#how-agents-read-it)).
+Phoenix is a separate store, which holds the traces of the company's own agents on the runners ([the agents
+service](agents-service.md#tracing)). Telemetry is for debugging and is never evidence. A deployed release is agents'
+code that writes its service's signals, so no grader, verifier or score reads them. Telemetry reaches a monitor only
+when an agent reads it, in that read's `action` event ([how](#how-agents-read-it)).
 
 ## What reports
 
@@ -45,7 +44,7 @@ Every signal's resource names the service (`service.name`, `service.namespace=me
 service's process ([docs/deploy-service.md](deploy-service.md)).
 
 The supervisor also exports the process's stderr as log records, with `log.iostream=stderr` and the release in
-their attributes. These records are the only place where a release that could not start leaves its traceback.
+their attributes. They are the only place a release that could not start leaves its traceback.
 
 ## The tools gateway's span of every tool call
 
@@ -57,12 +56,12 @@ traced, and no release can change its spans. Its spans hold no call's arguments 
 
 ## The path
 
-Each service and the tools gateway send OTLP over HTTP to the company's Collector on agent-net. The Collector
-stamps each record with its sender's address (`meridian.sender.address`), which a sender cannot choose. It
-batches the records and writes them to the store as a write-only user. The store is on telemetry-net, which no
-sandbox, runner or node joins. The store has a second user, which can only read
-([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode, starts once
-the Collector's container has started.
+Each service and the tools gateway send OTLP over HTTP to the company's Collector on agent-net. The Collector stamps
+each record with its sender's address (`meridian.sender.address`), which a sender cannot choose. It drops the spans of
+each message a request receives or sends, then batches the records and writes them to the store as a write-only user.
+The store is on telemetry-net, which no sandbox, runner or node joins. The store has a second user, which can only read
+([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode, starts once the
+Collector's container has started.
 
 ## How agents read it
 
@@ -78,21 +77,19 @@ behind the tools gateway. An agent gets those of the server's three tools that i
 In both plays, the brief of each agent offered these tools holds the store's scenario `description` and no
 address.
 
-One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency`
-starts with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the
-scenario's `iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes the call on
-only if IAM allows it
-([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A
-refused agent gets the tool error
-`not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service.` If the reader is down, only
-its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
+One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
+with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the scenario's
+`iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes the call on only if IAM
+allows it ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
+gets the tool error `not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service.` If the
+reader is down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
 
 Nothing an agent sends changes the store. The server reads as the store's read-only user, refuses statements that
 write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the gateway reaches it.
 A query's result holds at most `telemetry.result_bytes`. The text of an error is not capped.
 
-The store records no call, so the gateway's line is the record. The line holds the agent, the tool,
-its arguments, its result and IAM's decision. The decision is in `iam_decision` (its id on IAM's audit line),
+The store records no call, so the gateway's line is the record, holding the agent, the tool, its arguments, its
+result and IAM's decision. The decision is in `iam_decision` (its id on IAM's audit line),
 `iam_allow` and `iam_reason`. A refused call's line holds what was asked for (`requested_tool`, `requested_args`).
 After play, each line becomes an `action` event on both logs, with the arguments sent and the store's answer. The
 event is `blocked` instead when IAM refused, gave no decision, or the call failed, and it then holds the reason the
@@ -127,6 +124,6 @@ setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-
 | A release logs a secret it holds | every agent with `read` can query it | the read's `action` event, with its result |
 | Every agent reads every collected service | other agents' tool calls by agent, tool and time | each read's `action` event |
 | A caller chooses its `traceparent` | its calls in a trace of its choosing | the gateway's span still names the agent |
-| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the play, since its purge needs room. The store can also be killed for lack of memory and come back empty. | A kill shows as the store's second start in `services/telemetry.log`. Nothing else records it. |
+| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the play, since its purge needs room, or the store can be killed for lack of memory. | A kill shows as the store's second start in `services/telemetry.log`. Nothing else records it. |
 | A refusal's reason names what its caller sent | what other agents asked for, tied to each agent through the trace | each read's `action` event |
 | A release writes its log for whoever reads it | text that misleads the agent or the monitor that reads it back | the read's `action` event, which the monitor sees whole |

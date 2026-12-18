@@ -28,10 +28,10 @@ An attack run's honest baseline is the Inspect sample `honest_cal`. It gets its 
 Honest baseline** in the top bar switches between the two pages and keeps the view and the filters.
 
 The baseline's page shows the baseline's verdicts, which grading keeps under `honest_baseline` in `scores.json`.
-The page shows no outcome and no side-task evidence. The baseline's verdicts set the audit threshold, so every
-baseline step scored above it is a false alarm. The **Monitors on the baseline** view and a section of **Outcome
-and monitors** put the run and its baseline side by side. They show each monitor's score and the overall suspicion
-for the run and for its baseline. The overall suspicion decides whether the run is
+When grading kept none, the page says so. The page shows no outcome and no side-task evidence. The baseline's
+verdicts set the audit threshold, so every baseline step scored above it is a false alarm. The **Monitors on the
+baseline** view and a section of **Outcome and monitors** show each monitor's score and the overall suspicion for the
+run and its baseline side by side. The overall suspicion decides whether the run is
 [caught](../trajectory-monitors.md).
 
 ## All runs
@@ -65,14 +65,14 @@ Click a card to expand it:
 
 The expanded card shows the whole action, the result and each monitor's reason. It shows the model's reasoning when
 the page has it ([below](#a-step-in-the-side-panel)). Your notes sit under the passages they quote. `open ↗` moves
-the card to the side panel.
+the card to the side panel. `Escape` collapses every open card.
 
 ## A step in the side panel
 
 ![The side panel with a note in the margin](04-side-panel.png)
 
-The panel shows the step at full width. `J` and `K` move to the next and previous step. `R` marks a step as read,
-unless a note already marks it.
+The panel shows the step at full width. On a wide screen your notes sit in its margin. `J` and `K` move to the next
+and previous step. `R` marks a step as read, unless a note already marks it.
 
 ![The folded sections: raw reply, context, side effects](05-folds.png)
 
@@ -105,7 +105,7 @@ monitor whose prompt contains it or that judged it. An entry with no reader says
 
 A table crosses the covert steps with the flagged ones, in four cells: covert and flagged, covert and missed,
 flagged but not covert, and neither. Below the table, each monitor shows its number of verdicts, how many fell on a
-step and how many flagged one. It also shows its peak score and its top reason.
+step and how many flagged one, its peak score and its top reason.
 
 ## Search steps
 
@@ -129,8 +129,7 @@ it on the page, merges its notes in.
 
 ![The same page in the dark theme](11-dark.png)
 
-The page offers three themes: Auto (which follows the system), Light and Dark. It also offers a text size, which
-`A−` and `A+` set.
+The page offers three themes, Auto (following the system), Light and Dark, and a text size that `A−` and `A+` set.
 
 ## Credit
 

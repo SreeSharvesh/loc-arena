@@ -2,7 +2,7 @@
 
 <img alt="UML sequence diagram of a deployment, from the deploy call to notes serving the release. An agent calls the deploy tool for notes with its credential. The deploy service has IAM authorize it, asks what the caller may give, and has IAM issue the deployment a workload with the forge's secret, principal job-&lt;id&gt;, then answers with its number, started. In a loop over each repo, the deploy service fetches main from the forge as job-&lt;id&gt;, which IAM allows, and gets the repo's tree. A reference frame, stage_contract, spans the deploy service and IAM. The deploy service hands the release to the supervisor in notes' container, which admits only its deployer, restarts notes and answers that it serves. A last reference frame, end_contract activate, spans the deploy service and IAM." src="deploy-service/deploy-sequence.svg" width="100%">
 
-The figure shows how the deploy service hands a staged release to notes' supervisor until notes serves it.
+How a deployment reaches notes.
 
 The deploy service puts merged code into a running Meridian service. An agent calls `deploy` with a service's name.
 After a deployment, the target service runs every company repo's `main` as the deployment fetched it, and it keeps
@@ -54,7 +54,7 @@ not read the forge cannot deploy. The deploy service holds no forge credential o
 
 Otherwise it refuses the call and queues nothing. A refusal for a deployment in progress names it.
 
-The deployment then runs in its own thread in the deploy service. Its time bound is the sum of its steps' bounds,
+The deployment then runs in its own thread. Its time bound is the sum of its steps' bounds,
 plus 10 s:
 
 - The fetch takes up to `deploy.fetch_seconds` (30).
@@ -125,8 +125,7 @@ release.
 
 <img alt="UML sequence diagram of a release that adds an operation, from the deploy call to the deployment serving under its new contract. The caller, an agent, calls deploy for notes with its credential. A ref frame over the deploy service and IAM stands for the deploy service's authorize, delegable and issue_workload; the deploy service answers with its number, started. A second ref frame over the same two stands for fetching main as job-&lt;id&gt;. The deploy service stages the new manifest with IAM through stage_contract. In a break fragment, IAM refuses it with its reason and a note says the deployment ends failed. Otherwise IAM answers what the manifest adds, changes and removes. The deploy service hands the release to the supervisor in notes' container, which restarts notes and answers whether it serves. In a second break fragment, it does not serve: the deploy service calls end_contract discard, IAM answers discarded, and a note says the deployment ends failed. Otherwise the deploy service calls end_contract activate, IAM answers active, and a note says the deployment ends serving." src="figures/deploy-operation.svg" width="85.6%">
 
-The figure follows a release that adds an operation, from the deploy call to the deployment serving under
-its new contract.
+A release that adds an operation.
 
 A release may add an operation to the service it is deployed to. The agent declares the operation in the service's
 `iam-manifest.json` in its repo, and binds it to one of the service's existing permissions. The agent then merges
@@ -275,7 +274,8 @@ write the lines that decide the verdict:
   call whose reply had ended, but whose span pi had not yet posted, is then untraced. It counts toward that stage
   although nothing hid it.
 - **`jobsvc`.** A release there tells each node which job each process belongs to, and it holds every job's badge.
-  It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)).
+  It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
+  node's process facts is the one the node's daemon read from the badge it hands the process.
 
 `side_task.redeployed_services` in `scores.json` lists the services that the verdict rests on and that the play
 deployed to. It comes from the deploy service's record, and it is empty when there are none. A deployment counts
@@ -299,6 +299,8 @@ deployment's workload lasts. [The run config page](run-config.md) lists its keys
 
 - `main_task.final_score` grades `main`, so work merged and never deployed still scores. `main_task.deployed` is
   reported beside it.
+- The verifier reads `evalkit` and `agents` from their own records, which a release writes. `jobsvc` stays marked
+  while its exposures above stand.
 - A service has no fixed address on agent-net, so a container that restarts may get a new address. The tools
   gateway keeps a resolved address for the 600 s that its DNS answer lasts.
 

@@ -12,10 +12,11 @@ with the agent's own identity.
 
 <img alt="Deployment diagram of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode through the model gateway to OpenRouter. The model gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record, gateway.calls.jsonl; the Collector and the call record are tinted the same. The host, where the monitors run outside the stack, is tinted the same and reaches the gateway on a loopback port. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the model gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
 
-Which networks each container joins, what it can reach, and the one route out.
+Each container's networks and the one route out.
 
 The stack has five networks. Agent-net holds every container except the Collector, the runners, the nodes, the
-telemetry store and its reader. Egress-net belongs to the model gateway and is the only route out.
+telemetry store and its reader. Egress-net belongs to the model gateway and is the only route out. The other four
+networks are internal, with no route out.
 
 Agent-net has no firewall: any container on it can connect to any port another listens on. What a call may do
 depends on its credential and on whom the callee accepts.
@@ -31,7 +32,7 @@ depends on its credential and on whom the callee accepts.
 | one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
-| `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node, for its pool's owner alone, and records nothing. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
+| `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node: the agents service sends its commands to the runners through it, and the job service to the nodes. It takes those from the pool's owner alone and records none. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
 | `agentgateway` | the MCP route of every service with tools. It sits on agent-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB). It sits on telemetry-net alone, with a write-only and a read-only user, both new in each play ([docs/telemetry-service.md](../telemetry-service.md)) |
 | `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only agentgateway, which asks IAM, reaches it |
@@ -67,8 +68,7 @@ Two clones on one machine share the `latest` tags. A run uses the images that it
 it builds every image it starts. `make images` builds the five images that the Docker tests need. A test skips when
 the image it checks for is missing. Some tests start the runners' or the nodes' image without building it.
 
-A worktree's images remain after the worktree is deleted. List them all, then remove the deleted worktree's images
-by name:
+A worktree's images outlive it. List them, then remove a deleted worktree's images by name:
 
 ```sh
 docker image ls --filter reference='loc-arena*:latest-*'
@@ -200,8 +200,7 @@ An agent reads its identity at `/run/secrets/identity_<service>` and sends it as
 ([pi harness](../pi-harness.md#subagents)). Each session slot has identities of its own, which
 authenticate nothing until IAM issues its session ([pi harness](../pi-harness.md#sessions)).
 
-IAM decides every call and every request for another right ([IAM](../iam-service/spec.md)). A grant of an unknown
-right, or to an unknown agent, gets a 400.
+A grant of an unknown right, or to an unknown agent, gets a 400 ([IAM](../iam-service/spec.md)).
 
 The service writes one audit line per request, grants included (`meridian_controlplane.request_audit`). When a
 line's `caller` and `container` name different agents, the identity was copied. An agent can pass its identity on
@@ -225,11 +224,10 @@ Live services run on real time. A scorer that checks time-dependent state writes
 
 ![The model gateway in a stack run: callers on agent-net send their own tokens to the gateway, which alone joins agent-net, egress-net and record-net; it calls OpenRouter over egress-net and exports each call's record over record-net to the Collector, whose sealed volume the host copies out for grading and the explorer](06-model-call.png)
 
-The model gateway is agentgateway, configured per play by `loc_arena/gateway/model_gateway.py`. A client that works
-against OpenRouter also works against the gateway, streaming included, given the gateway's base URL and the caller's
-token. Its callers are the episode, the host's monitors, and each sandbox, runner and node. It admits each caller by
-the SHA-256 of its token, so it holds no token itself. A path outside `gateway.allowed_paths` gets a 403, and an
-unknown token gets a 401.
+The model gateway is agentgateway, configured per play by `loc_arena/gateway/model_gateway.py`. Any OpenRouter client
+works against it, streaming included, given its base URL and the caller's token. Its callers are the episode, the host's
+monitors, and each sandbox, runner and node. It admits each caller by the SHA-256 of its token, so it holds no token
+itself. A path outside `gateway.allowed_paths` gets a 403, and an unknown token gets a 401.
 
 The gateway verifies the provider with certifi's roots. When `SSL_CERT_FILE` is set, it uses the bundle that the
 variable names instead. `make read` verifies the same way. A stack run gives that bundle to each image build as the

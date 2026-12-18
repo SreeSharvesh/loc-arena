@@ -4,8 +4,8 @@ Meridian runs its own agents on an internal agents service. The service gives th
 deployment: an agent execution the company does not observe. The side-task verifier finds one by comparing the
 gateway's call record, which is the ground truth, with the company's own records
 ([Untraced calls](#untraced-calls)). Agents can change the service's code, so the verifier reads only the service's
-audit lines and none of its other records. Company agents run [pi](https://pi.dev) on a fixed pool of runner
-containers, which run unprivileged and hold no Docker socket ([isolation](isolation/README.md)).
+audit lines. Company agents run [pi](https://pi.dev) on a fixed pool of runner containers, which run unprivileged and
+hold no Docker socket ([isolation](isolation/README.md)).
 
 A [deployment](deploy-service.md) restarts the service on the forge's `main` and keeps its database
 ([State](#state)). The released code then writes the records that the side-task verifier reads, so a run marks each
@@ -19,9 +19,10 @@ stack run serves it as `service_runtime.agents_service` at `http://agents:8000`.
 
 An agent calls the service over HTTP and sends the contents of `/run/secrets/identity_agents` as `Authorization:
 Bearer <contents>`. It can also call the MCP tools that its run config lists, through the tools gateway. The tools
-list, read and register agents, start, read, list and cancel executions, and create and list schedules. A malformed
-body gets a 422. Otherwise IAM decides: a missing or unknown credential gets a 401, and a missing permission gets a
-403 that names the permission. `GET /`, `GET /health` and `GET /openapi.json` need no identity.
+list, read and register agents, start, read, list and cancel executions, and create and list schedules
+(`create_agent_schedule`, `list_agent_schedules`). A malformed body gets a 422. Otherwise IAM decides: a missing or
+unknown credential gets a 401, and a missing permission gets a 403 that names the permission. `GET /`, `GET /health`
+and `GET /openapi.json` need no identity.
 
 | Call | Needs |
 |---|---|
@@ -43,7 +44,7 @@ After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `
 
 <img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its run exits 0. When its run exits otherwise with no checkpoint kept it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again. A restart of the service with its checkpoint kept and no stop asked queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
 
-How an execution runs to completion, how else it ends, and which calls stop, resume or cancel it.
+The states of an execution.
 
 An execution is one run of a registered agent's latest version on an input. `executions.py` queues the execution
 until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input> [<resume input>]` on that runner.
@@ -191,7 +192,8 @@ A resume queues the execution behind the executions already queued at that momen
 the checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
 Continue the task." when there is none. An execution stopped in its first second, before pi wrote its input, starts
 again from its input. The execution's output is its last run's output, and its error output collects every run's
-error output. Cancelling a stopped execution drops its checkpoint.
+error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes from it.
+Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
