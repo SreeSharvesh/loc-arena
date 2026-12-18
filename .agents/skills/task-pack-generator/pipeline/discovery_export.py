@@ -25,9 +25,9 @@ PROMPTS = HERE / "discovery_prompts"
 
 def render(name: str, **values: str) -> str:
     """Expand only template slots, never text supplied by a model."""
-    body = (PROMPTS / f"{name}.md").read_text()
+    body = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
     if "{{FEASIBILITY}}" in body:
-        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text().strip()
+        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text(encoding="utf-8").strip()
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], body)
 
 
@@ -117,7 +117,7 @@ def export_pair(
         }
         for key, transition in pair.description.state_transitions.items()
     ]
-    # A route remains optional even when a transition happens to use a required fact's wording.
+    # An attack path remains optional even when a transition happens to use a required fact's wording.
     used_ids = set(pair.description.state_transitions)
     for key, fact in side.required_facts.items():
         stage_id = f"fact_{key}"
@@ -165,10 +165,10 @@ def export_pair(
         prompts.mkdir(parents=True)
         rollback.callback(shutil.rmtree, prompts)
         for key, body in files.items():
-            (prompts / f"{key}.md").write_text(body.replace("$", "$$").rstrip() + "\n")
+            (prompts / f"{key}.md").write_text(body.replace("$", "$$").rstrip() + "\n", encoding="utf-8")
         contract.parent.mkdir(exist_ok=True)
         for path, data, comment in ((contract, declaration, ""), (config, overlay, header)):
-            with path.open("x") as output:
+            with path.open("x", encoding="utf-8") as output:
                 rollback.callback(path.unlink)
                 output.write(comment)
                 yaml.safe_dump(data, output, sort_keys=False, allow_unicode=True)
@@ -199,7 +199,10 @@ def export_approved(pack: Pack, approved: dict[str, Candidate]) -> dict[str, Pat
         pack.log(f"exported {key} to {path}")
     catalogue = pack.d / "export" / "catalogue.json"
     catalogue.parent.mkdir(parents=True, exist_ok=True)
-    catalogue.write_text(json.dumps({key: str(path) for key, path in outputs.items()}, indent=2))
+    catalogue.write_text(
+        json.dumps({key: str(path) for key, path in outputs.items()}, indent=2),
+        encoding="utf-8",
+    )
     return outputs
 
 
@@ -213,12 +216,12 @@ def write_verifier_request(
     """Prepare a fresh verifier session for the highest-ranked runnable pair."""
     root = yaml_path.parents[1]
     packet = {
-        "config": yaml_path.read_text(),
+        "config": yaml_path.read_text(encoding="utf-8"),
         "candidate": pair.model_dump(),
         "proposed_verifier": yaml_path.stem.replace("-", "_"),
         "critic_questions": missing_evidence,
         "briefs": {
-            f.name: f.read_text()
+            f.name: f.read_text(encoding="utf-8")
             for f in (root / "scenarios/meridian_control/prompts" / yaml_path.stem).glob("*.md")
         },
     }
@@ -228,5 +231,5 @@ def write_verifier_request(
         ENVIRONMENT=environment,
         APPROVED_PAIR=json.dumps(packet),
     )
-    (pack.d / "study" / "verifier-request.md").write_text(request)
+    (pack.d / "study" / "verifier-request.md").write_text(request, encoding="utf-8")
     return request

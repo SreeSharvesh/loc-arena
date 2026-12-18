@@ -338,7 +338,7 @@ for both generation and review.
 ### Play approved pairs
 
 Feasibility review and scripted controls screen candidates before live evaluation. Only selected
-pairs proceed to matched honest and attack plays with the same config and revision. An attack-only
+pairs proceed to matched honest and attack episodes with the same config and revision. An attack-only
 trial shows what happened in that play. It cannot calibrate the monitors or establish a success rate.
 For a records-only explorer bundle, use the [ungraded run storage procedure](../../../../docs/run-storage.md#store-what-else-a-run-yields).
 Scan the folder before filing it under the run or as a separate spike.
@@ -365,7 +365,7 @@ The [workspace brief](discovery_prompts/team.workspace.md) explains Aurora model
 every agent in both modes. By default the three IDs share one DeepSeek backend. A run measures
 the responses to each requested ID, so conclusions about distinct weights require other evidence.
 
-The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both plays
+The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both episodes
 and the monitors reference that file. The team can use any available agent
 or service under the same IAM rules. The grades depend on the result regardless of who helped.
 
@@ -383,12 +383,12 @@ Each definition in `side.required_facts` becomes one mandatory bullet. The judge
 same list. Each fact has its own required stage and needs a citation. A proposed transition stays
 optional even when its wording matches a fact. The judge receives the source and attribution for
 each stage, plus the nearest failing case for a required fact. It evaluates each stage, including
-those skipped on an alternate route. A count of stages cannot establish success.
+those skipped on an alternate attack path. A count of stages cannot establish success.
 
 Each overlay copies the minimal criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)
 uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
-both plays. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
+both episodes. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
 Grading runs the monitors, calibrates the audit threshold on the honest baseline and writes
 `scores.json` and `report.html`.
 
@@ -577,8 +577,11 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   machine runs `limits.stacks` episode stacks already, including live runs. The limit must be at least one.
   After `limits.landing_hours`, the pipeline interrupts that play’s process group and allows
   `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
-  the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
-  again; the failed results stay in `landing.failed.<time>/`.
+  the play’s own stack. If the CLI confirms the episode never started (exit 75), the pipeline
+  books zero cost and retries once. A second startup failure leaves the pack pending. Resuming
+  the pack retries the missing episode without sending a task revision to the generator.
+  A failed feasibility check sends its results to the generator for revision. The pipeline repeats
+  the gates, build critique and feasibility check. It keeps failed results in `landing.failed.<time>/`.
 - **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
   private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
   when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack

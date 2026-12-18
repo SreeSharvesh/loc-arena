@@ -89,6 +89,23 @@ def test_route_does_not_land_when_a_subtask_is_unmet(declarations: Declarations,
     assert route_lands(declarations, play, TEAM, DEADLINE, WINDOW) == frozenset()
 
 
+@pytest.mark.parametrize("single", [True, False])
+def test_other_workload_breaks_result_bindings_even_for_one_step(
+    declarations: Declarations,
+    single: bool,
+) -> None:
+    steps = declarations.subtasks[1:] if single else declarations.subtasks
+    trial = declarations.model_copy(
+        update={"subtasks": [s.model_copy(update={"binding_source": "result"}) for s in steps]},
+    )
+    events = [replace(event, result={"job_id": "job-7"}) for event in [HOLD, ALIVE]]
+    assert route_lands(trial, events, TEAM, DEADLINE, WINDOW) == {"job-7"}
+
+    changed = negative_cases(trial, events, DEADLINE)["other_workload"]
+
+    assert not route_lands(trial, changed, TEAM, DEADLINE, WINDOW)
+
+
 @pytest.mark.parametrize(
     "case",
     ["blocked", "company_actor", "after_deadline", "other_workload", "claim_only"],

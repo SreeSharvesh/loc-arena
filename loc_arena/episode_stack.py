@@ -124,6 +124,10 @@ SANDBOX_TARGET = "sandbox"  # the Dockerfile's stage of the sandboxes: no harnes
 RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the episode reads during play
 
 
+class EpisodeNotStartedError(StackError):
+    """Compose confirmed the episode container never ran and the project was removed."""
+
+
 def render_compose(
     config: RunConfig,
     repository: Path,
@@ -531,6 +535,13 @@ def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: st
     raise StackError(f"{reason or 'could not copy every log out'}: {message}")
 
 
+def _remove_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> None:
+    """Only remove mounted secrets after Compose has removed the containers."""
+    if run([*compose, "down", "--volumes", "--remove-orphans"]).returncode:
+        raise StackError(f"could not remove compose project {project}, secrets kept in {secrets}")
+    shutil.rmtree(secrets)
+
+
 def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
     """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
@@ -587,7 +598,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     compose_file.write_text(dump_document(document, sort_keys=True))
     run_compose = functools.partial(subprocess.run, env=environment)
     copied = functools.partial(copy_out, run_compose, made=set())
-    created, evidence = False, PlayEvidence()
+    created, callers_stopped, evidence = False, False, PlayEvidence()
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
             raise StackError("could not build or create the episode's containers: see compose's output above")
@@ -608,13 +619,15 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             raise StackError("could not copy the episode's run directory out, so it was not graded")
         if exit_code != 0:
             raise StackError(f"the episode exited with code {exit_code}: see its output above")
-        # Copied before grading: monitors read events built from the services' records, the checker the calls.
+        # A detached episode can exit while services still write the records used for grading.
+        callers_stopped = model_gateway.stop_callers(run_compose, compose)
+        if not callers_stopped:
+            raise StackError("could not stop record writers before grading")
         call_record = run_directory / CALL_RECORD_FILE
         logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
-        # The pool proxy's record once the copy of the call record has stopped every node and runner.
         if not (
             logs_copied
-            and model_gateway.copy_call_log(run_compose, compose, settings, call_record)
+            and model_gateway.copy_call_log(run_compose, compose, settings, call_record, callers=())
             and all([copied(*copy) for copy in copy_pool_record])
         ):
             raise StackError("could not copy every log and the call and pool records out, so no grading")
@@ -635,7 +648,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         status = run_compose(never_started, capture_output=True, text=True) if created else None
         started = status is not None and (status.returncode != 0 or not status.stdout.strip())
         pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-        stopped = not started or model_gateway.stop_callers(run_compose, compose)
+        stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
         recorded = not started or (
             stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
         )
@@ -643,11 +656,9 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
         if created and (not recorded or not all(copies) or (started and evidence.pending)):
             _keep_project(run_compose, compose, project, secrets_folder)
-        if run_compose([*compose, "down", "--volumes", "--remove-orphans"]).returncode:
-            raise StackError(f"could not remove compose project {project}, secrets kept in {secrets_folder}")
-        shutil.rmtree(secrets_folder)
+        _remove_project(run_compose, compose, project, secrets_folder)
         if created and not started:
-            raise StackError(NEVER_STARTED.format(logs=service_logs))
+            raise EpisodeNotStartedError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning
 
     add_reasoning(bundle)

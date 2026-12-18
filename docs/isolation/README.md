@@ -156,12 +156,18 @@ Compose starts the episode detached with `--no-recreate`. The host follows the l
 timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
 `stack.episode_log_drain_seconds` to finish printing.
 
-The host stops the detached episode and other callers before recovering records. If callers cannot
-stop, it skips the copies. A gateway drain or file error still allows the other copies to proceed.
+The host stops record writers before copying the service logs used for grading. The inference
+gateway and Collector stay up for monitor calls. Recovery also stops the detached episode and
+other callers before copying records. If callers cannot stop, recovery skips the copies. A gateway
+drain failure, malformed record or file error still allows the other copies to proceed.
 An interrupted wait leaves the exit status unknown. Even when the logs copy successfully, the forge
 snapshot and Phoenix spans may still be in the stack. If a play stops before export finishes, callers
 cannot stop or any copy fails, the host attempts to stop the project and keeps it, its volumes and
 its private secrets folder for recovery. Check for running containers if that stop fails.
+
+When Compose confirms the episode container stayed in the created state and cleanup succeeds,
+`loc-arena run` returns exit code 75 and prints the service log location. Scripted checks use
+that status to retry a startup failure. An unknown exit status does not qualify.
 
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
 starts. Between the two phases, the host copies out each service's log and Phoenix's spans. Once the Collector holds a

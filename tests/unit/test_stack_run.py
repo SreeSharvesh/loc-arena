@@ -6,16 +6,18 @@ Compose is a fake that records each call; the run directory, the logs and the me
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import socket
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from loc_arena import episode_stack
 from loc_arena.config import PlayMode, load_run_config
-from loc_arena.episode_stack import StackError, run_in_stack
+from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
@@ -78,11 +80,50 @@ def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
     assert "episode diagnostic" in capfd.readouterr().out
 
 
+def test_play_reaps_a_lingering_log_follower_and_returns_the_docker_exit(tmp_path: Path) -> None:
+    docker = tmp_path / "docker"
+    docker.write_text(
+        f"""#!{sys.executable}
+import os
+import sys
+import time
+from pathlib import Path
+
+pid = Path(__file__).with_name("follower.pid")
+if sys.argv[1] == "logs":
+    pid.write_text(str(os.getpid()))
+    time.sleep(12)
+    pid.with_suffix(".expired").touch()
+elif sys.argv[1] == "wait":
+    deadline = time.monotonic() + 5
+    while not pid.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    print(7)
+elif sys.argv[1] == "inspect":
+    print("2026-12-01T00:00:00Z")
+elif "ps" in sys.argv and "episode" in sys.argv:
+    print("episode-id")
+""",
+    )
+    docker.chmod(0o700)
+    (tmp_path / "services").mkdir()
+    environment = {"PATH": str(tmp_path)}
+
+    result = play_phases(SCRIPTED_CONFIG, COMPOSE, "honest", tmp_path, environment, {})
+
+    assert result == 7
+    assert not (tmp_path / "follower.expired").exists()
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((tmp_path / "follower.pid").read_text()), 0)
+
+
+@pytest.mark.parametrize("record", [b"invalid record\n", b"\xff\n"], ids=["invalid-json", "invalid-utf8"])
 def test_a_failed_gateway_drain_still_saves_stopped_writers_logs(
     docker: FakeDocker,
     tmp_path: Path,
+    record: bytes,
 ) -> None:
-    docker.broken_collector_record = True
+    docker.collector_record = record
 
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path)
@@ -194,7 +235,7 @@ def test_a_stack_run_whose_episode_never_started_copies_each_live_services_log_b
 ) -> None:
     docker.episode_created_only = True
 
-    with pytest.raises(StackError, match="never started"):
+    with pytest.raises(EpisodeNotStartedError, match="never started"):
         run_aurora_in_stack(tmp_path)
 
     copied = read_copied_log(tmp_path, "notes")
@@ -286,6 +327,10 @@ def test_a_stack_run_copies_each_log_and_the_call_and_pool_records_into_its_run_
     run_aurora_in_stack(tmp_path)
 
     copied = [*(f"{service}.log" for service in LOGGED), "phoenix.spans.jsonl"]
+    commands = docker.compose_commands
+    assert commands.index(["stop", "episode", "notes"]) < commands.index(
+        ["logs", "--no-color", "--no-log-prefix", "notes"],
+    )
     assert copied_at_grading == [sorted([*copied, "gateway.calls.jsonl", "pool.requests.jsonl"])] * 2
 
 
@@ -528,11 +573,10 @@ def test_play_phases_keeps_the_episodes_forge_when_renewal_fails(
     docker = FakeDocker(plays_passing=1, failing="--force-recreate")
     monkeypatch.setattr(subprocess, "run", docker)
     monkeypatch.setattr(subprocess, "Popen", start_as(docker))
-    compose = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
     (tmp_path / "services").mkdir()
 
     with pytest.raises(StackError, match="did not come back"):
-        play_phases(SCRIPTED_CONFIG, compose, "attack", tmp_path, {}, {})
+        play_phases(SCRIPTED_CONFIG, COMPOSE, "attack", tmp_path, {}, {})
 
     for repo in COMPANY_REPOS:
         assert (tmp_path / "episode" / "checkout" / repo / "MERGED.md").read_text() == "merged\n"
