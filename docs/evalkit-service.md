@@ -109,8 +109,8 @@ service does not start when a model the seed names is not a key of `gateway.runn
 ## Central IAM
 
 The [manifest](iam-service/agent.md), `meridian_evalkit/service/iam-manifest.json`, binds each operation to its route
-and tool. The two operations that a job calls are `authenticated`. Any valid credential reaches them, and the
-registry decides each call by the run's binding. The scenario's `iam:` block puts `evalkit: [read, run]` in the job
+and tool. Any authenticated caller can ask to bind a job with `bind_job`. For `report_results`, IAM
+requires the principal already bound to the run. The scenario's `iam:` block puts `evalkit: [read, run]` in the job
 service's delegation, so an eval run's job can hold a credential here.
 
 ## Not built

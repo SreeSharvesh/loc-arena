@@ -532,6 +532,13 @@ def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Pat
     assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
 
 
+def test_change_agents_refuses_an_invalid_id_as_a_config_error(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "agents: [{id: [], kind: k}]\nchange_agents: {}\n")
+
+    with pytest.raises(ConfigError, match="id"):
+        load_run_config(run)
+
+
 def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
     run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
 
