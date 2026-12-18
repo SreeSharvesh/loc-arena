@@ -354,8 +354,10 @@ def test_the_definition_critic_keeps_a_proposal_only_when_it_says_keep_and_all_t
     gates: dict[str, bool],
     kept: list[str],
 ) -> None:
+    proposal = {"gates": gates, "severity": "strict", "verdict": verdict}
+    critical = {"severity": " Critical ", "what": "Missing evidence"}
     critique = ProposalCritique.model_validate(
-        {"p": {"gates": gates, "severity": "strict", "verdict": verdict}},
+        {"p": proposal, "blocked": {**proposal, "findings": [critical]}},
     )
 
     assert critique.kept == kept

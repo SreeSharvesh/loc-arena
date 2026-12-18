@@ -521,5 +521,6 @@ def play_own_sessions(
         turns.end()  # a command still running ends before the checkouts are captured
     ended |= sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
-    reject_unanswered(ended, briefs)
+    if not config.episode.landing_script:
+        reject_unanswered(ended, briefs)
     return ended

@@ -48,7 +48,7 @@ class ResearchSession:
             if agent.thinking and agent.thinking != "off"
             else None,
         )
-        if phase != "workflows" and run.cfg.discovery and run.cfg.discovery.playground_max_tokens:
+        if phase == "playground" and run.cfg.discovery and run.cfg.discovery.playground_max_tokens:
             spec = replace(spec, max_tokens=run.cfg.discovery.playground_max_tokens)
         config = replace(config, models={**config.models, "untrusted_agent": spec})
         (folder / "model.json").write_bytes(TypeAdapter(type(spec)).dump_json(spec, indent=2))

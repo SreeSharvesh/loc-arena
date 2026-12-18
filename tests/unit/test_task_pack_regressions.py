@@ -16,8 +16,8 @@ from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
 from pack import Run
-from pipeline import push_storage
-from pipeline_config import CHECKOUT, Config, Horizon, Storage, load_config
+from pipeline import check_study, push_storage, store_run
+from pipeline_config import CHECKOUT, HERE, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
 from records import PlayedLanding, Scripted
 
@@ -297,3 +297,49 @@ def test_cleanup_failure_preserves_the_grade_even_without_a_bundle_message(tmp_p
     (bundle / "landing.json").write_text("{}")
 
     assert find_bundle(attempt) == bundle
+
+
+@pytest.mark.parametrize(
+    ("stage", "source", "pool", "used"),
+    [
+        ("main", "independent", "mains", True),
+        ("side", "independent", "sides", True),
+        ("pairs", "main_to_side", "sides", False),
+        ("pairs", "side_to_main", "mains", False),
+        ("all", "independent", "sides", True),
+    ],
+)
+def test_preflight_rejects_only_invalid_pools_the_study_reads(
+    tmp_path: Path,
+    stage: str,
+    source: str,
+    pool: str,
+    used: bool,
+) -> None:
+    config = load_config(HERE / "evaluation.yaml")
+    invalid = tmp_path / "pool.json"
+    invalid.write_text("{}")
+    pairing = config.pairing.model_copy(update={"sets": (source,), pool: invalid})
+    run = Run(config.model_copy(update={"root": tmp_path, "pairing": pairing}), None, stage=stage)
+
+    if used:
+        with pytest.raises(ValidationError):
+            check_study(run, [])
+    else:
+        missing: list[str] = []
+        check_study(run, missing)
+        assert not missing
+
+
+def test_a_failed_study_exits_after_preserving_its_result(tmp_path: Path) -> None:
+    config = load_config(HERE / "evaluation.yaml")
+    storage = Storage(folder=tmp_path / "archive", push=False)
+    run = Run(config.model_copy(update={"root": tmp_path, "storage": storage}), None, stage="main")
+    for pack in run.packs:
+        pack.d.mkdir(parents=True)
+        (pack.d / "result").write_text("failed: no candidate")
+
+    with pytest.raises(SystemExit, match="study failed"):
+        store_run(run)
+    saved = tmp_path / "archive" / "runs" / run.packs[0].name / "result"
+    assert saved.read_text() == "failed: no candidate"

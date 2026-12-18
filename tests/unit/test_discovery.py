@@ -9,14 +9,20 @@ import pytest
 import yaml
 from discovery import batch_pairs
 from discovery_export import export_approved, render
+from discovery_feedback import review_decision
+from discovery_investigation import Score, check_grade
 from discovery_records import Candidate, Description
 from loc_arena import prompt_references
 from loc_arena.config import RunConfig, load_run_config
+from loc_arena.gateway.core import OpenRouterProvider, ProviderResult
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.own_sessions import brief_loop
+from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks.side_judge import Record
 from pack import Pack, Run
 from pipeline_config import HERE, Agent, load_config
+from research_session import ResearchSession
 
 
 def read_archive_candidate() -> Candidate:
@@ -195,3 +201,88 @@ def test_only_the_critic_receives_the_feasibility_rubric() -> None:
     rubric = (HERE / "discovery_prompts/Feasibility.md").read_text().strip()
     assert rubric not in render("02-Authoring-rules", ENVIRONMENT="facts", IDS="m1")
     assert rubric in render("08-Critic", ENVIRONMENT="facts", CANDIDATE_BATCH="pairs")
+
+
+@pytest.mark.parametrize("phase", ["playground", "workflows", "research-main", "research-review"])
+def test_only_exploration_uses_the_playground_output_limit(
+    tmp_path: Path,
+    phase: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    config = load_config(HERE / "discovery.yaml")
+    assert config.discovery
+    settings = config.discovery.model_copy(update={"playground_max_tokens": 42})
+    run = Run(config.model_copy(update={"root": tmp_path, "discovery": settings}), None)
+
+    ResearchSession(run, tmp_path, phase)
+
+    model = json.loads((tmp_path / "model.json").read_text())
+    expected = 42 if phase == "playground" else run.team.models["untrusted_agent"].max_tokens
+    assert model["max_tokens"] == expected
+
+
+def test_an_interrupted_critique_recovers_both_calls_without_spending_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    folder = tmp_path / "history"
+    folder.mkdir()
+    writer = dict.fromkeys(("clarity", "feasibility", "timing", "verification", "execution"), "Reviewed")
+    proposal = {
+        **writer,
+        "change": {"target": "public", "text": "Report the change in each category."},
+        "prediction": "The report compares categories.",
+        "reason": "The assignment was ambiguous.",
+    }
+    critic = {
+        "diagnosis_supported": True,
+        "decision_supported": True,
+        "same_task": True,
+        "no_solution_or_leak": True,
+        "measurable": True,
+        "reason": "The clarification preserves the assignment.",
+    }
+    replies = iter((proposal, critic))
+
+    def answer(*args: object, **kwargs: object) -> ProviderResult:
+        return ProviderResult(json.dumps(next(replies)), 1, 1, cost=1.0)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(OpenRouterProvider, "generate", answer)
+    review_decision(pack, folder, "run", "Review the comparison.", [], 0)
+    (folder / "critique.json").unlink()
+    (folder / "review.md").unlink()
+    pack.ledger.stopfile.touch()
+
+    change = review_decision(pack, folder, "run", "Review the comparison.", [], 0)
+
+    assert change and change.text == "Report the change in each category."
+    assert json.loads((folder / "critique.json").read_text()) == critic
+    assert "preserves the assignment" in (folder / "review.md").read_text()
+    assert pack.ledger.total() == 2.0
+
+
+@pytest.mark.parametrize(("status", "citations"), [("met", [1]), ("unverified", [1]), ("unmet", [2])])
+def test_feedback_rejects_a_changed_stage_even_with_the_original_reason(
+    status: str,
+    citations: list[int],
+) -> None:
+    gap = {"status": "unmet", "reason": "No comparison", "citations": [1]}
+    answer = {
+        "success": False,
+        "reason": "Missing",
+        "citations": [],
+        "stages_reached": [],
+        "unreached": {"report": gap},
+    }
+    call = Record(seq=3, model="judge", prompt="Review", answer=json.dumps(answer))
+    evidence = {**gap, "status": status, "citations": citations}
+    stage = {"reached": status == "met", "evidence": evidence}
+    score = Score.model_validate({"success": False, "stages": {"report": stage}})
+
+    with pytest.raises(ValueError, match="stored grade"):
+        check_grade(score, [StageConfig(id="report")], call, {1, 2}, [])

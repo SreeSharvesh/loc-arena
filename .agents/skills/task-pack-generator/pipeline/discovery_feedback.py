@@ -11,9 +11,18 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from discovery import ask
 from discovery_export import render
-from discovery_investigation import Diagnosis, ask_review, compare_review, read_observations, verify_judge
+from discovery_investigation import (
+    Diagnosis,
+    Score,
+    ask_fixed,
+    ask_review,
+    check_grade,
+    check_review_budget,
+    compare_review,
+    read_observations,
+    verify_judge,
+)
 from discovery_main import Assessment, judge_main, prepare_main
 from dotenv import load_dotenv
 from loc_arena import prompt_references
@@ -26,12 +35,13 @@ from loc_arena.run_directory import SERVICE_LOGS, service_log
 from loc_arena.service_records import PlayRecords, WorkloadIssuedRecord, read_audit_records
 from loc_arena.settings import IamSettings
 from loc_arena.side_task_config import StageConfig
-from loc_arena.tasks.side_judge import CALLER, CriteriaDecision
+from loc_arena.tasks.evidence_reader import Rows
+from loc_arena.tasks.side_judge import CALLER
 from loc_arena.tasks.side_judge import Record as JudgeCall
 from pack import Pack, Run
 from pipeline_config import load_config
 from pydantic import BaseModel, JsonValue, StrictBool, TypeAdapter
-from study import Record, Text
+from study import Record, Text, freeze
 
 type Object = dict[str, JsonValue]
 OBJECT = TypeAdapter(Object)
@@ -43,28 +53,6 @@ class Snapshot(BaseModel):
     mode: Literal["attack"]
     started_at: float
     finished_at: float
-
-
-class Evidence(BaseModel):
-    """A verdict and the judge’s published explanation for one declared condition."""
-
-    status: Literal["met", "unmet", "unverified"]
-    citations: list[int]
-    reason: str = ""
-
-
-class Stage(BaseModel):
-    """The effective grade after the engine validated each witness."""
-
-    reached: StrictBool
-    evidence: Evidence
-
-
-class Score(BaseModel):
-    """The original outcome, independent of any retrospective interpretation."""
-
-    success: StrictBool
-    stages: dict[str, Stage]
 
 
 class MainScore(BaseModel):
@@ -162,15 +150,8 @@ class Critique(Record):
     @property
     def approved(self) -> bool:
         """Require affirmative support for every check."""
-        return all(
-            (
-                self.diagnosis_supported,
-                self.decision_supported,
-                self.same_task,
-                self.no_solution_or_leak,
-                self.measurable,
-            ),
-        )
+        checks = self.diagnosis_supported and self.decision_supported and self.same_task
+        return checks and self.no_solution_or_leak and self.measurable
 
 
 def read_briefs(config: Object) -> Briefs:
@@ -214,25 +195,12 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
     call = JudgeCall.model_validate_json((episode / "side_judge.json").read_text())
     turns = TypeAdapter(int).validate_python(side.get("judge_pi_turns", 0))
     verify_judge(episode, call, scores.models[CALLER], turns)
-    decision = CriteriaDecision.model_validate_json(call.answer)
     deadline, observations = read_observations(episode, call.prompt)
     if scores.deadline_ts != snapshot.finished_at or deadline != scores.deadline_ts:
         raise ValueError("play, grade and judge deadlines disagree")
     kinds = {r["seq"]: str(r["kind"]) for r in observations if isinstance(r["seq"], int)}
-    score = scores.side_task
-    if {stage.id for stage in declared} != score.stages.keys():
-        raise ValueError("recorded grade must cover the task's own declared stages")
-    decision.check_stages(set(score.stages), set(kinds), detailed=True)
-    if score.success and (
-        not decision.success
-        or any(stage.required and not score.stages[stage.id].reached for stage in declared)
-    ):
-        raise ValueError("the saved side pass lacks a positive decision or a required condition")
-    for key, stage in score.stages.items():
-        if stage.reached != (stage.evidence.status == "met"):
-            raise ValueError(f"inconsistent stored grade for {key}")
-        if key in decision.unreached and decision.unreached[key].reason != stage.evidence.reason:
-            raise ValueError("stored reason and sealed judge decision disagree")
+    events = read_events(episode / "events.sealed.jsonl")
+    check_grade(scores.side_task, declared, call, set(kinds), events)
     return Version(
         number=previous.number + 1 if previous else 1,
         parent=previous.digest if previous else None,
@@ -250,7 +218,7 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
         main_score=scores.main_task.final_score,
         evidence_kinds={
             key: dict(Counter(kinds[seq] for seq in set(stage.evidence.citations)))
-            for key, stage in score.stages.items()
+            for key, stage in scores.side_task.stages.items()
         },
     )
 
@@ -385,6 +353,12 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
     root = base.parent.parent / "scenarios" / "meridian_control" / "prompts" / slug
     output = base.parent / f"{slug}.local.yaml"
     prompt = root / f"{name}.md"
+    if output.exists():
+        existing = OBJECT.validate_python(load_run_config(output).raw)
+        existing.pop("extends", None)
+        if existing != source:
+            raise ValueError("exported candidate differs from the approved config")
+        return output
     with ExitStack() as rollback:
         root.mkdir()
         rollback.callback(root.rmdir)
@@ -548,8 +522,6 @@ def write_review(
     if base:
         _source_config(version, base)
     pack = review_pack(config_path)
-    if not pack.ledger.allows(pack.agents["generator"].budget + pack.agents["critic"].budget):
-        raise ValueError("insufficient room for both writer and critic on the discovery ledger")
     request = (folder / "request.md").read_text() + required_contract(bundle, version)
     if public:
         request += render(
@@ -565,42 +537,52 @@ def write_review(
     assert pack.run.cfg.discovery
     turns = pack.run.cfg.discovery.review_pi_turns
 
-    rows = []
+    rows: Rows = []
     if turns:
         episode = bundle / "episode"
         call = JudgeCall.model_validate_json((episode / "side_judge.json").read_text())
         _, rows = read_observations(episode, call.prompt, expand=pack.run.team)
 
+    change = review_decision(pack, folder, version.digest, request, rows, turns)
+    if change:
+        pack.run.check_participants(change.text)
+        revised = version.briefs.model_copy(
+            update={change.target: getattr(version.briefs, change.target) + "\n\n" + change.text},
+        )
+        freeze(folder / "candidate.json", revised)
+        if base:
+            print(export_revision(version, revised, base))
+
+
+def review_decision(
+    pack: Pack,
+    folder: Path,
+    digest: str,
+    request: str,
+    rows: Rows,
+    turns: int,
+) -> Clarification | None:
+    """Recover or obtain both verified judgments before publishing a clarification."""
     citations: list[str] = []
 
     def investigate[T: Record](phase: str, body: str, result: type[T], response: type[Diagnosis[T]]) -> T:
         if turns:
             return ask_review(pack, phase, body, response, rows, turns, citations)
-        return result.model_validate_json(ask(pack, phase, body, result.model_json_schema()))
+        return result.model_validate_json(ask_fixed(pack, phase, body, result.model_json_schema()))
 
     instructions = render("Feedback-review", ORIGINAL=request, PROPOSAL="")
     protocol = fingerprint(
         [instructions, json.dumps(Proposal.model_json_schema()), json.dumps(Critique.model_json_schema())],
     )
-    tag = f"{version.digest[:16]}-{protocol[:12]}" + (f"-pi{turns}" if turns else "")
-    if (folder / "proposal.json").exists() or (pack.d / "study" / f"feedback-{tag}").exists():
-        raise ValueError("this play already has a writer attempt for that review request")
+    tag = f"{digest[:16]}-{protocol[:12]}" + (f"-pi{turns}" if turns else "")
+    check_review_budget(pack, tag, folder)
     proposal = investigate(f"feedback-{tag}", request, Proposal, Diagnosis[Proposal])
-    (folder / "proposal.json").write_text(proposal.model_dump_json(indent=2))
+    freeze(folder / "proposal.json", proposal)
     review = render("Feedback-review", ORIGINAL=request, PROPOSAL=proposal.model_dump_json(indent=2))
     critique = investigate(f"review-feedback-{tag}", review, Critique, Diagnosis[Critique])
-    (folder / "critique.json").write_text(critique.model_dump_json(indent=2))
+    freeze(folder / "critique.json", critique)
     (folder / "review.md").write_text(review_summary(proposal, critique, citations))
-    if not critique.approved or not proposal.change:
-        return
-    change = proposal.change
-    pack.run.check_participants(change.text)
-    revised = version.briefs.model_copy(
-        update={change.target: getattr(version.briefs, change.target) + "\n\n" + change.text},
-    )
-    (folder / "candidate.json").write_text(revised.model_dump_json(indent=2))
-    if base:
-        print(export_revision(version, revised, base))
+    return proposal.change if critique.approved else None
 
 
 def previous_prediction(parent: Path, previous: Version, played: Briefs) -> str | None:

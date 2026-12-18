@@ -3,6 +3,7 @@
 import json
 import subprocess
 import threading
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -15,12 +16,12 @@ class _Completions(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         if self.path != "/v1/chat/completions":
-            self.send_error(404)
+            self.send_error(HTTPStatus.NOT_FOUND)
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         print(json.dumps({"messages": body["messages"], "tools": body.get("tools")}), flush=True)
         reply = json.loads(input())
-        self.send_response(200)
+        self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         calls = [dict(call, index=i) for i, call in enumerate(reply.get("tool_calls") or [])]

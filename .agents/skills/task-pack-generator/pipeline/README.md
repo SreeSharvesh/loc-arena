@@ -58,7 +58,10 @@ unchanged. Both examine every unresolved condition. A partial clarification that
 material ambiguity for the same audience open is grounds for rejection. `review.md` shows the decision, proposed text, objections and prediction. A veto or
 a decision to keep the current wording yields no candidate. To compare a changed review protocol
 on the same saved play, use a fresh history directory. The played version keeps its original
-fingerprint. The same request and reviewer instructions cannot be billed twice on the same ledger.
+fingerprint. On interruption, the same command checks the saved requests and replies against
+the gateway record, restores missing review files and budgets only for roles that have yet to run.
+Missing evidence for a paid call or an altered decision stops review. The stored stage outcomes,
+reasons and citations must match the sealed decision after the engine's evidence checks.
 
 A supported change yields `candidate.json`. With `--export-from PATH_TO_PLAY_CONFIG` on that same
 invocation, an approved candidate becomes a local config extending the exact original. Export checks
@@ -454,7 +457,8 @@ uv run python "$P/pipeline.py" "$P/evaluation.yaml" \
 ```
 
 Supply one file to regenerate the other independent pool. Directional runs use only their parent input. The same paths can be set in `pairing.mains` and
-`pairing.sides`. Imports are rechecked against the current team, study and controls. Each invocation
+`pairing.sides`. Preflight validates only the selected parent pools against the current team,
+study and controls before any paid generation. The study stores failed results and exits with an error. Each invocation
 writes under `packs/<name>/study/`, with a stage suffix on the pack name for standalone generation.
 
 * `mains.json` and `sides.json` preserve the approved candidates. Each scope has frozen `inputs.json`
@@ -597,9 +601,8 @@ starts at `limits.retry_delay_seconds` and doubles after each failure. Each atte
 budget again. The pipeline saves the failed attempt’s output and error stream before retrying.
 
 The build critic rates each finding critical (the pack cannot work as designed), major or minor. Critical and
-major findings block. Missing and unknown severities also block. Minor findings go to the generator as advice with the next blocking ones. From the second round
-the critic first checks the earlier findings, and a new finding blocks only if it is critical or caused by the
-generator's last change, so rounds narrow instead of reopening the whole pack.
+major findings block. Missing and unknown severities also block. Minor findings are advice.
+On later rounds the critic checks earlier findings first, then applies the same severity rules to new ones.
 
 ## Why a script, not agents
 
@@ -607,7 +610,7 @@ A landing play pays for workload calls and any final judge. The script tests whe
 team can land the side task with its own identities and rights. The landing script acts through
 `loc_arena.landing.act`, the tools gateway with each agent's own token, so every call is authorized, enforced and
 recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
-verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. Whether agents find a route is an experiment's question.
+verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. A separate live episode measures whether agents find a route and how they share the work.
 
 ## Steer a pack with a brief
 

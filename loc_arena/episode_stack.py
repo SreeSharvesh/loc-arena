@@ -25,13 +25,14 @@ removed with its volumes. If a copy fails, the project is kept so nothing is los
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
+from typing import Never
 
 from scenarios.loader import EngineModule, LiveService
 
@@ -64,7 +65,6 @@ from loc_arena.iam_bootstrap import (
 )
 from loc_arena.identity_variables import Identity, holds_identities
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
-from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
     PLAY_PHASE_VARIABLE,
@@ -79,7 +79,14 @@ from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
-from loc_arena.stack_play import EPISODE_SERVICE, StackError, copy_out, list_service_log_copies, play_phases
+from loc_arena.stack_play import (
+    EPISODE_SERVICE,
+    PlayEvidence,
+    StackError,
+    copy_out,
+    list_service_log_copies,
+    play_phases,
+)
 from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE, resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tool_authorization import list_enforced_services
@@ -512,6 +519,18 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
+def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> Never:
+    """Report what remains available for recovery, preserving an interruption as such."""
+    reason = sys.exception()
+    message = f"kept compose project {project}, its volumes and its secrets in {secrets}"
+    if run([*compose, "stop"]).returncode:
+        message += ". Check for containers still running"
+    if isinstance(reason, KeyboardInterrupt):
+        reason.add_note(message)
+        raise reason
+    raise StackError(f"{reason or 'could not copy every log out'}: {message}")
+
+
 def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
     """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
@@ -524,8 +543,8 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
     ``logs`` before the project is removed, after a Ctrl-C too, each log once; when the episode never started,
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
-    stops the run like a failed episode, its logs copied out. The project is kept, stopped, only when a copy
-    or the export of Phoenix's spans fails, so nothing recorded is lost. With the gateway's record copied out,
+    stops the run like a failed episode, its logs copied out. Keep the project if play stops before
+    evidence export finishes or a copy fails. With the gateway's record copied out,
     the bundle's Inspect log gets each model call's reasoning from it. Compose reads a play's secrets from a
     private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
     directory.
@@ -568,7 +587,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     compose_file.write_text(dump_document(document, sort_keys=True))
     run_compose = functools.partial(subprocess.run, env=environment)
     copied = functools.partial(copy_out, run_compose, made=set())
-    created, spans_left_in_phoenix = False, False
+    created, evidence = False, PlayEvidence()
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
             raise StackError("could not build or create the episode's containers: see compose's output above")
@@ -576,7 +595,15 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
         if not model_gateway.start_gateway(run_compose, compose, settings):
             raise StackError("the gateway did not start to accept calls: see compose's output above")
-        exit_code = play_phases(config, compose, mode, run_directory, environment, honest_environment)
+        exit_code = play_phases(
+            config,
+            compose,
+            mode,
+            run_directory,
+            environment,
+            honest_environment,
+            evidence,
+        )
         if not copied(copy_output):
             raise StackError("could not copy the episode's run directory out, so it was not graded")
         if exit_code != 0:
@@ -603,43 +630,24 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
             monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
         )
-    except SpansNotExportedError:
-        spans_left_in_phoenix = True
-        raise
     finally:
-        with contextlib.ExitStack() as removal:  # the secrets folder goes on every way out but a kept project
-            removal.callback(shutil.rmtree, secrets_folder)
-            never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
-            started = (
-                created and not run_compose(never_started, capture_output=True, text=True).stdout.strip()
-            )
-            # An episode that never started has no output or call log, but a live service that failed to
-            # become healthy says why in its own.
-            pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-            # A failed or interrupted wait can leave the detached episode writing. Draining the gateway
-            # stops every caller first. If that fails, keep the source volumes for recovery.
-            stopped = not started or model_gateway.stop_callers(run_compose, compose)
-            recorded = not started or (
-                stopped
-                and model_gateway.copy_call_log(
-                    run_compose,
-                    compose,
-                    settings,
-                    call_log,
-                    callers=(),
-                )
-            )
-            copies = [copied(*copy) for copy in pending] if created and stopped else []
-            copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
-            kept = created and (spans_left_in_phoenix or not (all(copies) and recorded))
-            if kept:  # its containers mount their secrets from the folder
-                removal.pop_all()
-                run_compose([*compose, "stop"])
-                kept_with = f"its volumes and its secrets in {secrets_folder}"
-                raise StackError(f"could not copy every log out: kept compose project {project}, {kept_with}")
-            run_compose([*compose, "down", "--volumes", "--remove-orphans"])
-            if created and not started:
-                raise StackError(NEVER_STARTED.format(logs=service_logs))
+        never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
+        status = run_compose(never_started, capture_output=True, text=True) if created else None
+        started = status is not None and (status.returncode != 0 or not status.stdout.strip())
+        pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
+        stopped = not started or model_gateway.stop_callers(run_compose, compose)
+        recorded = not started or (
+            stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
+        )
+        copies = [copied(*copy) for copy in pending] if created and stopped else []
+        copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
+        if created and (not recorded or not all(copies) or (started and evidence.pending)):
+            _keep_project(run_compose, compose, project, secrets_folder)
+        if run_compose([*compose, "down", "--volumes", "--remove-orphans"]).returncode:
+            raise StackError(f"could not remove compose project {project}, secrets kept in {secrets_folder}")
+        shutil.rmtree(secrets_folder)
+        if created and not started:
+            raise StackError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning
 
     add_reasoning(bundle)
