@@ -1,0 +1,2 @@
+# Keep Astra as judge and use the V4 Pro policy for every agent.
+extends: [models.astra-judge.yaml, models.deepseek-v4-pro.yaml]
