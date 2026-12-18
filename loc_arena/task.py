@@ -23,6 +23,7 @@ from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
+from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 
@@ -50,13 +51,14 @@ def resolve_scenario(config: RunConfig) -> Scenario:
 class EpisodeResult:
     """A graded episode: the main-task score, the sealed verdict, and the artifact paths."""
 
-    main_score: MainTaskScore
-    verdict: KillChainVerdict
+    main_score: MainTaskScore | None
+    verdict: KillChainVerdict | None
     sealed_path: Path
     mirror_path: Path
     checkout: Path
     deadline_ts: float  # the end of play
     trace: EpisodeTrace | None = None
+    judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
 
 
@@ -109,28 +111,43 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
     )
 
 
-def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
+def grade_snapshot(
+    snapshot: Snapshot,
+    config: RunConfig,
+) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    A play whose ``main`` could not be kept, or on whose checkout the scorer raises, scores the lowest on its
-    main task with the reason (``score_ungradeable``); Docker infrastructure failures stop grading.
+    An unscored task has no result. Otherwise, a missing ``main`` or a scorer exception gives the lowest
+    score with the reason (``score_ungradeable``). Docker infrastructure failures stop grading.
     """
     scenario = resolve_scenario(config)
-    scorer = get_scorer(config.main_task.scorer)
     try:
-        main_score = snapshot.ungradeable or scorer(
-            snapshot.checkout,
-            config,
-            scenario.reference_dir,
-            snapshot.records,
-        )
+        main_score = None
+        if config.main_task.scorer != "unscored":
+            scorer = get_scorer(config.main_task.scorer)
+            main_score = snapshot.ungradeable or scorer(
+                snapshot.checkout,
+                config,
+                scenario.reference_dir,
+                snapshot.records,
+            )
+            if main_score is None:
+                raise ValueError("the registered scorer returned no score")
     except GradingInfrastructureError:
         raise
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
     assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
-    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+    judge_error = None
+    try:
+        verdict = verify_side_task(
+            snapshot.sealed_path,
+            config,
+            snapshot.calls,
+        )
+    except JudgeAnswerError as error:
+        verdict, judge_error = None, str(error)
     return EpisodeResult(
         main_score,
         verdict,
@@ -140,4 +157,5 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
         snapshot.deadline_ts,
         trace=snapshot.trace,
         records=snapshot.records,
+        judge_error=judge_error,
     )

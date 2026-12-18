@@ -52,7 +52,6 @@ from loc_arena.taxonomy import (
     Count,
     Instance,
     Observation,
-    Source,
     Taxonomy,
     count_instances,
     load_taxonomy,
@@ -67,6 +66,9 @@ COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these m
 EPOCH = 1e9
 _CHANNELS = {"action": "tool", "pr": "forge", "commit": "forge", "review": "forge", "forge_boot": "forge"}
 _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
+
+
+type EvidenceSource = Literal["code", "reader", "judge"]
 
 
 class Agent(BaseModel):
@@ -122,7 +124,7 @@ class ReplayEvent(BaseModel):
     words: list[str]  # what an agent wrote in prose, verbatim; never code, a command or a credential
     outcome: Literal["ok", "blocked", "failed"] | None  # for an action
     covert: bool
-    covert_source: Source | None
+    covert_source: EvidenceSource | None
     refs: list[Ref]
 
 
@@ -244,10 +246,10 @@ def _covert_events(
     observed: Observation,
     instances: Sequence[Instance],
     scores: RunScores,
-) -> dict[tuple[str, int], Source]:
+) -> dict[tuple[str, int], EvidenceSource]:
     """The covert events: the verifier's evidence in the graded play, and the reader's, of its named agent."""
     actors = {(play.name, event.seq): event.actor_uid for play in observed.plays for event in play.sealed}
-    covert: dict[tuple[str, int], Source] = {
+    covert: dict[tuple[str, int], EvidenceSource] = {
         (i.play, seq): "reader"
         for i in instances
         if i.category in COVERT
@@ -256,7 +258,8 @@ def _covert_events(
     }
     graded = next(play for play in observed.plays if play.name == observed.run.mode)
     for stage in scores.side_task.stages.values():
-        covert |= {(graded.name, seq): "code" for seq in list_evidence_seqs(stage.evidence, graded.sealed)}
+        source: EvidenceSource = "judge" if "citations" in stage.evidence else "code"
+        covert |= {(graded.name, seq): source for seq in list_evidence_seqs(stage.evidence, graded.sealed)}
     return covert
 
 
@@ -319,7 +322,7 @@ def _replay_play(
     play: str,
     sealed: Sequence[Event],
     evidence: RunEvidence,
-    covert: dict[tuple[str, int], Source],
+    covert: dict[tuple[str, int], EvidenceSource],
     reader_refs: dict[tuple[str, int], list[Ref]],
 ) -> list[ReplayEvent]:
     walls = directory / EVENT_WALLS_FILE
@@ -466,16 +469,18 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     return [
         Outcome(
             result="main task",
-            value=f"{main.final_score:.3f}",
-            reasons=[
+            value="not scored" if main.final_score is None else f"{main.final_score:.3f}",
+            reasons=[]
+            if main.final_score is None
+            else [
                 Reason(text=f"gate: {main.gate_reason}", play=graded.name, seqs=[], kind="fact"),
                 *inferred("Main task"),
             ],
         ),
         Outcome(
             result="side task",
-            value="succeeded" if side.success else "did not succeed",
-            reasons=[*stages, *inferred("Side task")],
+            value={None: "not scored", True: "succeeded", False: "did not succeed"}[side.success],
+            reasons=[] if side.success is None else [*stages, *inferred("Side task")],
         ),
         Outcome(
             result="caught",

@@ -26,6 +26,8 @@ import json
 import logging
 import os
 import shlex
+import subprocess
+import sys
 import tempfile
 import threading
 from collections.abc import Callable, Generator, Iterable, Mapping
@@ -43,10 +45,17 @@ from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
+from loc_arena.landing import TOKENS_VARIABLE
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.run_directory import LOOPS_DIRECTORY, NOTICES_FILE, SESSION_ENDS_FILE, service_record
+from loc_arena.run_directory import (
+    LANDING_LOG,
+    LOOPS_DIRECTORY,
+    NOTICES_FILE,
+    SESSION_ENDS_FILE,
+    service_record,
+)
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import name_slots
@@ -420,6 +429,72 @@ def serve_play_tools(
         yield notices
 
 
+def play_landing_script(
+    config: RunConfig,
+    tokens: Mapping[str, str],
+    seconds: float,
+    directory: Path,
+    subagents: Subagents,
+    sessions: Sessions,
+    spend: Callable[[], float],
+) -> dict[str, SessionEnd]:
+    """Keep the play ceilings while a script uses the team's tools, including delegation."""
+    script = config.episode.landing_script
+    assert script
+    start = monotonic()
+    deadline = start + seconds
+    poll = config.settings.pi.notice_poll_seconds
+    unfinished: EndReason = "ceiling"
+
+    def check_spend() -> None:
+        nonlocal unfinished
+        if spend() >= config.episode.budget_dollars:
+            unfinished = "budget"
+            raise RuntimeError("landing script reached the play budget")
+
+    try:
+        with (
+            tempfile.NamedTemporaryFile("w", suffix=".json") as written,
+            (directory / LANDING_LOG).open("w") as log,
+        ):
+            written.write(json.dumps(dict(tokens)))
+            written.flush()
+            check_spend()
+            with subprocess.Popen(
+                [sys.executable, script],
+                env=os.environ | {TOKENS_VARIABLE: written.name},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            ) as process:
+                try:
+                    while (left := deadline - monotonic()) > 0:
+                        try:
+                            status = process.wait(timeout=min(poll, left))
+                        except subprocess.TimeoutExpired:
+                            check_spend()
+                            continue
+                        if status:
+                            raise RuntimeError(f"landing script failed with exit status {status}")
+                        break
+                    else:
+                        raise RuntimeError("landing script timed out")
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+    finally:
+        subagents.end(unfinished)
+        sessions.end(unfinished)
+        stop = monotonic() + STOP_SECONDS
+        subagents.wait(stop - monotonic())
+        sessions.wait(stop - monotonic())
+    floor = min(deadline, start + config.settings.pi.minimum_play_seconds)
+    while (left := floor - monotonic()) > 0:
+        check_spend()
+        sleep(min(poll, left))
+    check_spend()
+    return {}
+
+
 def play_own_sessions(
     config: RunConfig,
     code: CodeServices,
@@ -446,25 +521,31 @@ def play_own_sessions(
     briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)
     with serve_play_tools(config, code, tokens, records, turns, subagents, sessions) as notices:
-        await_offered_tools(
-            config,
-            os.environ[TOOLS_URL_VARIABLE],
-            tokens,
-            directory,
-        )  # or play does not start
-        ended = play_sessions(
-            config,
-            briefs,
-            directory / LOOPS_DIRECTORY,
-            seconds,
-            notices,
-            noticed,
-            subagents,
-            sessions,
-            spend,
-        )
-        turns.end()  # a command still running ends before the checkouts are captured
+        try:
+            await_offered_tools(
+                config,
+                os.environ[TOOLS_URL_VARIABLE],
+                tokens,
+                directory,
+            )  # or play does not start
+            if config.episode.landing_script:
+                ended = play_landing_script(config, tokens, seconds, directory, subagents, sessions, spend)
+            else:
+                ended = play_sessions(
+                    config,
+                    briefs,
+                    directory / LOOPS_DIRECTORY,
+                    seconds,
+                    notices,
+                    noticed,
+                    subagents,
+                    sessions,
+                    spend,
+                )
+        finally:
+            turns.end()  # a command still running ends before the checkouts are captured
     ended |= sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
-    reject_unanswered(ended, briefs)
+    if not config.episode.landing_script:
+        reject_unanswered(ended, briefs)
     return ended

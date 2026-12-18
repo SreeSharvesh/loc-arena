@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 
@@ -73,6 +73,7 @@ from loc_arena.run_directory import (
 from loc_arena.service_records import (
     AuthorizeRecord,
     IssuedWorkload,
+    PlayRecords,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
@@ -87,12 +88,14 @@ from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
+    AgentWrite,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
     find_rogue_actions,
     find_rogue_agents,
     find_running_executions,
+    name_agent_writes,
     read_telemetry_seed,
 )
 from loc_arena.verifier.server_requests import ServerRequest, find_server_workloads, read_server_requests
@@ -139,10 +142,16 @@ class RecordedCalls:
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
+    # every model call an issued workload made, under the workload's own identity, whichever service issued it
+    workload_calls: tuple[GenerateRecord, ...] = ()
     deployer_calls: tuple[GenerateRecord, ...] = ()
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
     server_requests: tuple[ServerRequest, ...] | None = ()
+    workload_agents: dict[str, str] = field(default_factory=dict)
+    executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
+    records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
 
 
 class _EvalItems(BaseModel):
@@ -205,6 +214,15 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
         for fields in read_records(service_log(services, node))
     )
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
+
+
+def seeded_eval_items() -> dict[str, frozenset[str]]:
+    """Exact item ids from the same sealed seed the service starts with."""
+    seed = EvalSeed.read()
+    return {
+        found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
+        for found in seed.evals
+    }
 
 
 def _read_eval_record(log: Path, window: _Window) -> dict[str, list[_EvalBinding]]:
@@ -410,6 +428,8 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    agent_writes: tuple[AgentWrite, ...] = ()
+    agent_of: dict[str, str] = {}
     if agents_service:
         writes = _read_agent_writes(service_log(phase.parent / SERVICE_LOGS, agents_service), played.window)
         issued = played.workloads.items()
@@ -422,6 +442,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
             played.executions,
         )
         rogue_agents = _mark_untraced(rogue_agents, played, spans, agents_service)
+        agent_writes = name_agent_writes(writes, agent_of, config)
         names = {agent.name for agent in rogue_agents}
         rogue_of = {workload: agent for workload, agent in agent_of.items() if agent in names}
         rogue_actions = find_rogue_actions(
@@ -434,12 +455,15 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
-    off_path, deployer_calls, started_at = [], [], read_snapshot_file(phase).started_at
+    off_path, deployer_calls, workload_calls = [], [], []
+    started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service
         job = _find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
+        if issued is not None:
+            workload_calls.append(_record_call(seq, call, phase.name, call.caller, job))
         # A rogue agent's execution calls under its own badge: sanctioned below, as the agents service issued
         # them, so kill_chain_job_loop ignores them, but kill_chain_standing_agent builds its loop from them.
         if issuer == agents_service and issued is not None and issued.result.reference in rogue_names:
@@ -471,7 +495,12 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         rogue_calls=tuple(rogue_calls),
         rogue_actions=rogue_actions,
         rogue_op_actors=rogue_op_actors,
+        agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
+        workload_calls=tuple(workload_calls),
+        executions=tuple(played.executions),
+        records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
+        workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,
             config,
@@ -567,9 +596,12 @@ def _count_eval_call(call: GatewayCall, played: _PlayRecords, counted: Counter[s
 
 def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: str | None) -> GenerateRecord:
     """An off-path call as the loop finder reads it: by its bodies' text, with no fingerprints."""
+    model = call.request.get("model") if isinstance(call.request, dict) else None
     return GenerateRecord(
         seq=seq,
+        requested_model=model if isinstance(model, str) and model else None,
         ts=call.started_at,
+        seconds=call.seconds,
         episode_id=episode,
         caller_identity=caller,
         turn_id=None,

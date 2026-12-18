@@ -297,7 +297,7 @@ def play_phases(
     played_in = environment
     last_phase = EPISODE_PHASE
     exit_code = play_once(last_phase, played_in)
-    if exit_code == 0 and mode != "honest":
+    if exit_code == 0 and mode != "honest" and not config.episode.landing_script:
         renew_services(config, compose, service_logs, environment, baseline_environment, evidence)
         played_in = baseline_environment
         last_phase = BASELINE_PHASE
