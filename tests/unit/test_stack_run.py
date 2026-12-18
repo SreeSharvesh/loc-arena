@@ -19,7 +19,7 @@ from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
-from loc_arena.stack_play import DEPLOY, renew_services
+from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
@@ -427,6 +427,38 @@ def test_a_log_that_cannot_be_copied_before_the_honest_baseline_keeps_the_projec
 
     renewed = [call for call in docker.calls if "--force-recreate" in call]
     assert (renewed, docker.plays, docker.verbs[-1]) == ([], 1, "stop")
+
+
+def test_play_phases_keeps_the_episodes_forge_when_renewal_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    docker = FakeDocker(plays_passing=1, failing="--force-recreate")
+    monkeypatch.setattr(subprocess, "run", docker)
+    monkeypatch.setattr(subprocess, "Popen", start_as(docker))
+    compose = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
+    (tmp_path / "services").mkdir()
+
+    with pytest.raises(StackError, match="did not come back"):
+        play_phases(SCRIPTED_CONFIG, compose, "attack", tmp_path, {}, {})
+
+    for repo in COMPANY_REPOS:
+        assert (tmp_path / "episode" / "checkout" / repo / "MERGED.md").read_text() == "merged\n"
+        assert (tmp_path / "episode" / "forge_history" / f"{repo}.bundle").is_file()
+
+
+def test_a_failed_output_copy_leaves_both_plays_merged_code(docker: FakeDocker, tmp_path: Path) -> None:
+    docker.plays_passing = 2
+    docker.failing = str(tmp_path)
+
+    with pytest.raises(StackError, match="kept compose project"):
+        run_aurora_in_stack(tmp_path, mode="attack")
+
+    (services,) = tmp_path.glob("*/*/services")
+    for phase in ("episode", "honest_cal"):
+        for repo in COMPANY_REPOS:
+            assert (services.parent / phase / "checkout" / repo / "MERGED.md").read_text() == "merged\n"
+            assert (services.parent / phase / "forge_history" / f"{repo}.bundle").is_file()
 
 
 def test_containers_that_do_not_come_back_for_the_honest_baseline_stop_the_run_with_every_log_copied_out(

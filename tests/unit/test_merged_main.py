@@ -142,7 +142,7 @@ OTHER_REPOS = sorted(repo for repo in COMPANY_REPOS if repo != REPO)
 EVERY_HISTORY = sorted(f"{repo}.bundle" for repo in COMPANY_REPOS)
 
 
-def test_a_checkout_written_from_main_holds_main_and_nothing_the_episode_left(tmp_path: Path) -> None:
+def test_writing_main_replaces_an_existing_checkout(tmp_path: Path) -> None:
     repositories = tmp_path / "repositories"
     open_forge(CFG, load_seed(CFG), repositories)
     move_main(repositories, "MERGED.md", "merged by the team")
@@ -150,9 +150,7 @@ def test_a_checkout_written_from_main_holds_main_and_nothing_the_episode_left(tm
     (checkout / REPO).mkdir(parents=True)
     (checkout / REPO / "UNMERGED.md").write_text("an edit nobody merged\n")
 
-    played = read_stack_forge(config_with_forge_at(repositories), COMPOSE, in_the_forge_container)
-    assert played is not None
-    write_played_forge(tmp_path / "episode", played)
+    write_played(repositories, tmp_path / "episode", "")
 
     assert sorted(path.name for path in checkout.iterdir()) == sorted(COMPANY_REPOS)
     company = REPOSITORY / "company" / REPO

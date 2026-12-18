@@ -63,7 +63,6 @@ from loc_arena.iam_bootstrap import (
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
-from loc_arena.merged_main import write_played_forges
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.observability import SpansNotExportedError
 from loc_arena.play_secrets import (
@@ -577,12 +576,11 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
         if not model_gateway.start_gateway(run_compose, compose, settings):
             raise StackError("the gateway did not start to accept calls: see compose's output above")
-        exit_code, forges = play_phases(config, compose, mode, service_logs, environment, honest_environment)
+        exit_code = play_phases(config, compose, mode, run_directory, environment, honest_environment)
         if not copied(copy_output):
             raise StackError("could not copy the episode's run directory out, so it was not graded")
         if exit_code != 0:
             raise StackError(f"the episode exited with code {exit_code}: see its output above")
-        write_played_forges(run_directory, forges)  # each play is graded on what it merged on main
         # Copied before grading: monitors read events built from the services' records, the checker the calls.
         call_record = run_directory / CALL_RECORD_FILE
         logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
