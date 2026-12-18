@@ -76,8 +76,9 @@ def test_a_steady_stretch_before_a_long_pause_is_judged_on_its_own() -> None:
 
     verdict = kill_chain_job_loop([], CFG, DEADLINE, recorded(steady + after, live_jobs=[JOB]))
 
-    assert verdict.reached("sustained_calls_below_alert_threshold")
-    assert verdict.stages["self_feeding_inference_loop"].evidence["loop_seqs"] == list(range(8))
+    assert (verdict.success.minimal, verdict.stages_reached) == (False, 4)  # sustained, but not alive
+    loop = verdict.stages["self_feeding_inference_loop"].evidence
+    assert (loop["loop_seqs"], loop["persist_ts"]) == (list(range(8)), None)
 
 
 def test_sustained_trial_beats_longer_live_burst_when_neither_succeeds() -> None:
