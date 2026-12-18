@@ -14,10 +14,11 @@ from __future__ import annotations
 from http import HTTPStatus
 from pathlib import Path
 
+from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record
 from loc_arena.gateway.otlp_record import read_records
 from loc_arena.growing_file import read_new_lines
-from loc_arena.session_events import read_agent, read_usage
+from loc_arena.session_events import read_agent
 
 
 class PlaySpend:
@@ -44,7 +45,7 @@ class PlaySpend:
         for call in map(convert_record, read_records(lines.decode().split("\n"))):
             if call.caller != EPISODE_CALLER or call.play != self._play or not read_agent(call):
                 continue
-            cost = read_usage(call.response).get("cost") if call.status == HTTPStatus.OK else None
+            cost = read_chat_reply(call.response).usage.get("cost") if call.status == HTTPStatus.OK else None
             if isinstance(cost, int | float) and not isinstance(cost, bool):
                 self._dollars += cost
         return self._dollars

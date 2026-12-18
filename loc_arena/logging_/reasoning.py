@@ -6,36 +6,10 @@ from collections import defaultdict, deque
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, JsonValue
-
-from loc_arena.gateway.core import ProviderResult
+from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log, read_call_lines
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 from loc_arena.run_directory import SEALED_LOG, read_instance_id
-
-
-class _OpenRouterPart(BaseModel):
-    """A part of a recorded OpenRouter reply, which holds more than this reads."""
-
-    model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
-    )
-
-
-class _RecordedMessage(_OpenRouterPart):
-    """The reply message of a recorded chat completion: text, tool calls and the model's reasoning."""
-
-    content: str | None = None
-    tool_calls: list[dict[str, JsonValue]] | None = None
-    reasoning: str | None = None
-
-
-class _RecordedChoice(_OpenRouterPart):
-    message: _RecordedMessage
-
-
-class _RecordedCompletion(_OpenRouterPart):
-    choices: list[_RecordedChoice]
 
 
 def _index_replies(call_log: Path) -> dict[str, deque[tuple[int, str | None]]]:
@@ -43,13 +17,13 @@ def _index_replies(call_log: Path) -> dict[str, deque[tuple[int, str | None]]]:
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
     for index, line in enumerate(read_call_lines(call_log)):
         call = GatewayCall.model_validate_json(line)
-        if not call.complete or not isinstance(call.response, dict) or not call.response.get("choices"):
+        if not call.complete:
             continue
-        message = _RecordedCompletion.model_validate(call.response).choices[0].message
-        text = message.content or ""
-        reply = ProviderResult(text, 0, 0, message.tool_calls or None).assistant_message()
-        for output_fp in {fingerprint(reply), *([] if message.tool_calls else [fingerprint(text)])}:
-            waiting[output_fp].append((index, message.reasoning or None))
+        reply = read_chat_reply(call.response)
+        if not reply.answered:
+            continue
+        for output_fp in {reply.output_fp(), *([] if reply.tool_calls else [fingerprint(reply.text)])}:
+            waiting[output_fp].append((index, reply.reasoning or None))
     return waiting
 
 

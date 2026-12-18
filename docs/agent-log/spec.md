@@ -55,8 +55,8 @@ two folders above the run's bundle. The sealed log keeps only each reply's finge
 is fingerprinted as the gateway computes it: the assistant message, or the bare text for a batch or monitor call.
 Calls with the same reply pair in order: each sealed event takes the first recorded call not yet paired. The call log
 holds both plays. Given the baseline's folder, `read_reasoning` pairs the attack episode's calls first, so no baseline
-call takes an attack call's reply. A refused, failed, cut-off or streamed call pairs with nothing. Agents' sessions
-stream every call, so their model events carry no reasoning. A bundle moved away from its call log has no reasoning.
+call takes an attack call's reply. A refused, failed or cut-off call pairs with nothing. A streamed reply, as every
+call of an agent's session is, has its chunks' reasoning joined. A bundle moved away from its call log has no reasoning.
 After grading, `add_reasoning` puts the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts
 and monitor inputs hold no reasoning.
 

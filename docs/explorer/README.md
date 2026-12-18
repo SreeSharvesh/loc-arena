@@ -86,9 +86,8 @@ the turn is folded:
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |
 
-The reasoning comes from the gateway's call log (`logs/gateway/`). Agents' own calls are streamed and carry no
-reasoning ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy)). Only the scripted
-coworkers' turns therefore show it. Monitors never read it.
+The reasoning comes from the gateway's call log (`logs/gateway/`), a streamed reply's joined from its chunks
+([agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy)). Monitors never read it.
 
 ## Communication
 

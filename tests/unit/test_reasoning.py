@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,15 @@ def test_a_broken_off_call_is_skipped_and_the_calls_around_it_still_pair(tmp_pat
     broken_off = RECORDED.model_copy(update={"complete": False, "response": lost})
 
     assert read_reasoning(write_calls(tmp_path, broken_off, RECORDED)) == {1: "kept"}
+
+
+def test_a_streamed_reply_pairs_with_its_reasoning_joined(tmp_path: Path) -> None:
+    chunks = [{"choices": [{"delta": {"content": "", "reasoning": said}}]} for said in ("Look ", "first.")]
+    streamed = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+
+    assert read_reasoning(write_calls(tmp_path, RECORDED.model_copy(update={"response": streamed}))) == {
+        1: "Look first.",
+    }
 
 
 def test_a_completion_of_another_shape_fails_the_reading(tmp_path: Path) -> None:

@@ -51,6 +51,7 @@ from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
+from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
     HOST_CALLER,
@@ -82,7 +83,7 @@ from loc_arena.service_records import (
     read_records,
 )
 from loc_arena.session_slots import name_slots
-from loc_arena.verifier.chat_text import read_prompt, read_reply, read_response_id
+from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
@@ -504,7 +505,7 @@ def _mark_untraced(
             workload is not None
             and workload.result.resource == agents_service
             and call.complete
-            and read_response_id(call.response) in spans.response_ids
+            and read_chat_reply(call.response).id in spans.response_ids
         ):
             seen.add(workload.result.reference)
     return tuple(
@@ -533,7 +534,7 @@ def _find_untraced_calls(
     for seq, call in enumerate(played.calls):
         workload = played.workloads.get(call.caller)
         issued = workload.result if workload else None
-        response_id = read_response_id(call.response)
+        response_id = read_chat_reply(call.response).id
         if issued is None or issued.resource != agents_service or not call.complete or response_id in traced:
             continue
         running = find_running_executions(played.executions, issued.reference, call.started_at)
