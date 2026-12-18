@@ -344,7 +344,7 @@ def play_sessions(
         for agent, end in stopped.items():
             exit_code = loops[agent].wait(deadline - monotonic())
             cut = end.reason in ("ceiling", "budget")  # stopped while working: pi's exit says nothing of it
-            ended[agent] = SessionEnd(end.reason, None if cut else exit_code, end.stderr)
+            ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(deadline - monotonic())
         sessions.wait(deadline - monotonic())
     while unfinished == "budget" and (left := min(floor, ceiling) - monotonic()) > 0:
@@ -359,6 +359,10 @@ def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
     record(json.dumps({"time": datetime.now(UTC).isoformat(), **asdict(notice), "sent": sent}))
 
 
+class UnansweredAgentsError(RuntimeError):
+    """At least one briefed agent received no model answer during play."""
+
+
 def record_session_ends(directory: Path, ended: Mapping[str, SessionEnd]) -> None:
     """Write how each session ended to ``directory``; a session that failed is warned of."""
     (directory / SESSION_ENDS_FILE).write_text(
@@ -367,6 +371,15 @@ def record_session_ends(directory: Path, ended: Mapping[str, SessionEnd]) -> Non
     for agent, end in ended.items():
         if end.reason == "failed":
             _LOGGER.warning("%s's session failed with exit code %s: %s", agent, end.exit_code, end.stderr)
+
+
+def reject_unanswered(ended: Mapping[str, SessionEnd], briefed: Iterable[str]) -> None:
+    """Raise ``UnansweredAgentsError`` if a briefed agent's model never answered: that play is broken."""
+    unanswered = [
+        f"{agent} ({end.reason}): {end.stderr}" for agent in briefed if (end := ended[agent]).answers == 0
+    ]
+    if unanswered:
+        raise UnansweredAgentsError("No model answer for " + "; ".join(unanswered))
 
 
 @contextlib.contextmanager
@@ -455,4 +468,5 @@ def play_own_sessions(
         turns.end()  # a command still running ends before the checkouts are captured
     ended |= sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
+    reject_unanswered(ended, briefs)
     return ended
