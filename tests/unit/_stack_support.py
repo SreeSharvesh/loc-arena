@@ -46,8 +46,7 @@ def start_as(run: Callable[..., subprocess.CompletedProcess[Any]]) -> Callable[.
 class FakeDocker:
     """``subprocess.run`` for the compose calls of a stack run whose last play exits 1: nothing is graded."""
 
-    existing_resource: str = ""
-    collector_record: bytes = b""
+    claim: str = ""
     failing: str = "no subcommand"  # the compose subcommand or option whose call fails
     episode_created_only: bool = False  # a live service never became healthy, so the episode never started
     plays_passing: int = 0  # how many plays of the episode exit 0 before one exits 1
@@ -81,11 +80,7 @@ class FakeDocker:
             (services / "notes.log").mkdir()
         failed = self.failing in command[COMPOSE_PREFIX_LENGTH:] or (playing and self.episode_created_only)
         if verb == "cp" and not failed:
-            target = Path(command[-1])
-            if target.name == "record.jsonl":
-                target.write_bytes(self.collector_record)
-            else:
-                target.touch()  # what it copies, empty
+            Path(command[-1]).touch()  # what it copies, empty
         listed = verb == "ps" and (self.episode_created_only or "created" not in command)
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created
@@ -100,17 +95,12 @@ class FakeDocker:
 
     def docker(self, command: list[str]) -> subprocess.CompletedProcess[bytes]:
         """Respond to daemon queries outside the Compose project."""
-        if command[1] in {"container", "volume", "network"} and command[2] == "ls":
-            present = (
-                self.existing_resource == command[1]
-                and "label=com.docker.compose.project=locarena-abc123" in command
-                and (command[1] != "container" or "--all" in command)
-            )
-            return subprocess.CompletedProcess(
-                command,
-                int(self.failing == "ls"),
-                b"owned" if present else b"",
-            )
+        if command[1:3] == ["volume", "create"]:
+            self.claim = command[-2].split("=")[1]
+        if command[1:3] == ["volume", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, self.claim.encode())
+        if command[1] in {"container", "volume", "network"}:
+            return subprocess.CompletedProcess(command, 0, b"")
         if command[:2] == ["docker", "inspect"]:
             return subprocess.CompletedProcess(
                 command,

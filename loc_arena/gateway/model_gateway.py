@@ -512,14 +512,29 @@ def list_logged_plays(gateway_log: str) -> list[str]:
     return plays
 
 
-def fetch_record(run: RunCompose, compose: list[str], settings: LocArenaSettings, copy: Path) -> bool:
+def fetch_record(
+    run: RunCompose,
+    compose: list[str],
+    settings: LocArenaSettings,
+    copy: Path,
+    *,
+    deadline: float | None = None,
+) -> bool:
     """Copy the Collector's file as it stands to ``copy``, up to its last complete line; whether it copied.
 
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
     source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
-    if run([*compose, "cp", source, str(copy)], capture_output=True, text=True).returncode != 0:
+    timeout = settings.gateway.drain_timeout_seconds if deadline is None else deadline - time.monotonic()
+    if timeout <= 0:
+        return False
+    try:
+        result = run([*compose, "cp", source, str(copy)], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _LOGGER.error("timed out copying the Collector record")
+        return False
+    if result.returncode != 0:
         return False
     copy.touch()
     with copy.open("r+b") as record:
@@ -563,9 +578,13 @@ def drain_record(
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
     with tempfile.TemporaryDirectory() as directory:
         copy = Path(directory) / "record.jsonl"
-        while True:
-            logged = run(logs, capture_output=True, text=True)
-            if logged.returncode == 0 and fetch_record(run, compose, settings, copy):
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                logged = run(logs, capture_output=True, text=True, timeout=remaining)
+            except subprocess.TimeoutExpired:
+                _LOGGER.error("timed out reading the gateway log")
+                return False
+            if logged.returncode == 0 and fetch_record(run, compose, settings, copy, deadline=deadline):
                 try:
                     expected = Counter(list_logged_plays(logged.stdout))
                     held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
@@ -574,9 +593,8 @@ def drain_record(
                     return False
                 if held >= expected:
                     return True
-            if time.monotonic() >= deadline:
-                return False
-            time.sleep(POLL_SECONDS)
+            time.sleep(min(POLL_SECONDS, max(0, deadline - time.monotonic())))
+    return False
 
 
 def copy_call_log(

@@ -11,8 +11,9 @@ import contextlib
 import functools
 import json
 import logging
+import secrets
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, UNREAD_FILE, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
@@ -59,10 +60,31 @@ class ProjectInUseError(StackError):
     """The destination is occupied or the daemon could not confirm it was free."""
 
 
-def reserve_project(project: str, compose_file: Path, run_directory: Path) -> None:
+@contextlib.contextmanager
+def reserve_project(project: str, compose_file: Path, run_directory: Path) -> Generator[None]:
     """Refuse to create or remove another run's resources, even under a different output root."""
     if run_directory.exists() or compose_file.exists():
         raise ProjectInUseError(f"output already exists for {project}, use a new instance id")
+    # Docker reuses an existing named volume without replacing its labels. Only the creator
+    # sees its own random label, even when two hosts share the daemon and race to launch.
+    claim = f"{project}-launch"
+    owner = secrets.token_hex(16)
+    create = ["docker", "volume", "create", "--label", f"io.loc-arena.launch={owner}", claim]
+    inspect = ["docker", "volume", "inspect", "--format", '{{index .Labels "io.loc-arena.launch"}}', claim]
+    if subprocess.run(create, capture_output=True).returncode:
+        raise ProjectInUseError(f"cannot reserve {project} on the Docker daemon")
+    held = subprocess.run(inspect, capture_output=True)
+    if held.returncode or held.stdout.strip() != owner.encode():
+        raise ProjectInUseError(f"cannot confirm ownership of {claim}, use a new instance id")
+    try:
+        _reserve_output(project, compose_file)
+        yield
+    finally:
+        if subprocess.run(["docker", "volume", "rm", claim], capture_output=True).returncode:
+            _LOGGER.warning("could not release Docker launch volume %s", claim)
+
+
+def _reserve_output(project: str, compose_file: Path) -> None:
     for resource in ("container", "volume", "network"):
         command = ["docker", resource, "ls", "--quiet", "--filter", f"label={PROJECT_LABEL}={project}"]
         if resource == "container":
@@ -266,11 +288,10 @@ def play_phases(
         if evidence is not None:
             evidence.pending = True
         code = _play_episode(config, compose, phase_environment)
-        if code == 0:
-            start = functools.partial(subprocess.Popen, env=phase_environment)
-            forge = read_stack_forge(config, compose, start)
-            if forge is not None:
-                write_played_forge(run_directory / phase, forge)
+        start = functools.partial(subprocess.Popen, env=phase_environment)
+        forge = read_stack_forge(config, compose, start)
+        if forge is not None:
+            write_played_forge(run_directory / phase, forge)
         return code
 
     played_in = environment
@@ -286,7 +307,8 @@ def play_phases(
         raise StackError("could not stop the runners at the end of play: see compose's output above")
     export_spans(run, compose, config, service_logs, last_phase)
     if evidence is not None:
-        evidence.pending = False
+        # An errored play has no grade to report a missing checkout or history. Keep it recoverable.
+        evidence.pending = exit_code != 0 and (run_directory / last_phase / UNREAD_FILE).exists()
     return exit_code
 
 

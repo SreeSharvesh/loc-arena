@@ -166,13 +166,16 @@ Compose starts the episode detached with `--no-recreate`. The host follows the l
 timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
 `stack.episode_log_drain_seconds` to finish printing.
 
+After a known exit, even a nonzero one, the host exports the forge checkout and history.
+A nonzero exit skips grading. If that failed play has an unread checkout or history, the host
+keeps the project for recovery. An interrupted wait leaves the exit status unknown. The forge
+and Phoenix spans may then exist only in the stack.
+
 Recovery stops the detached episode and other callers before copying records. If callers cannot
-stop, recovery skips the copies. A gateway drain failure, malformed record or file error still
-allows the other copies to proceed.
-An interrupted wait leaves the exit status unknown. Even when the logs copy successfully, the forge
-snapshot and Phoenix spans may still be in the stack. If a play stops before export finishes, callers
-cannot stop or any copy fails, the host attempts to stop the project and keeps it, its volumes and
-its private secrets folder for recovery. Check for running containers if that stop fails.
+stop, recovery skips those copies. Otherwise it tries the episode output, service logs and pool
+records before reading the gateway. If a play stops before export finishes, callers cannot stop
+or any copy fails, the host attempts to stop the project and keeps it, its volumes and its private
+secrets folder. Check for running containers if that stop fails.
 
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
 starts. Between phases the host stops the callers it will renew and waits for the Collector to
@@ -262,18 +265,22 @@ the proxy has opened the tunnel. The sandboxes, on `agent-net`, cannot reach the
 The gateway exports a record of every call, with its caller, request, reply and status, to the Collector. Before
 the gateway stops, the run compares the request counts for each play in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
-the check. Once the Collector holds at least as many calls for each play, the run copies the
-record to `logs/gateway/<project>.calls.jsonl`. This file holds one `GatewayCall` per line, tagged
-with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before
+the check. The Docker log reads and Collector copies during this check share the
+`gateway.drain_timeout_seconds` deadline. The final copy has its own allowance of the same
+length. A timeout fails the copy. Once the Collector holds at least as many calls for each play,
+the run copies the record to `logs/gateway/<project>.calls.jsonl`. This file holds one
+`GatewayCall` per line, tagged with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before
 grading, the run saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
 verifier reads a job's calls from this snapshot alone. Without it, grading stops.
 
-The host reserves `logs/compose/<project>.yaml` exclusively for the launch and renders the run
-config's `gateway:` and `stack:` settings there (`loc_arena/episode_stack.py`). A fresh launch
-refuses an existing run directory or Compose file. It also checks Docker for containers (including
-stopped ones), volumes and networks labelled with the project name, even under another output
-directory. If any exist or the check fails, the host does not start or remove the project.
-Use a fresh instance ID and keep the earlier project for recovery.
+The host refuses an existing run directory or Compose file. Launches using the same Docker
+daemon claim the project name with an empty volume named `<project>-launch`. Only the launch
+whose random label matches the volume can proceed. It checks for existing containers (including
+stopped ones), volumes and networks labelled with the project name before reserving
+`logs/compose/<project>.yaml` exclusively. The host renders the run config's `gateway:` and
+`stack:` settings there (`loc_arena/episode_stack.py`). If ownership is uncertain or an earlier
+project exists, the host refuses to start or remove that project. The owner releases its claim on
+exit. A killed host may leave the empty volume behind. Use a fresh instance ID in that case.
 
 Runners and jobs call on their own route, `/runner/api/v1`. The route admits only a badge: a token that IAM signed
 for a workload, which is a job or a company agent's execution. It records each call under the workload and its

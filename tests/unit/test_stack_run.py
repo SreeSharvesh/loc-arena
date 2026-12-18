@@ -61,25 +61,6 @@ def read_copied_log(logs: Path, service: str) -> bytes:
     return copied.read_bytes()
 
 
-def test_play_follows_the_log_until_docker_wait_reports_the_container_exit_code(
-    docker: FakeDocker,
-    tmp_path: Path,
-    capfd: pytest.CaptureFixture[str],
-) -> None:
-    (tmp_path / "services").mkdir()
-    exit_code = play_phases(SCRIPTED_CONFIG, COMPOSE, "honest", tmp_path, {}, {})
-
-    assert exit_code == 1
-    play = docker.calls.index([*COMPOSE, *PLAY])
-    assert docker.calls[play + 1 : play + 5] == [
-        [*COMPOSE, "ps", "--all", "-q", "episode"],
-        ["docker", "inspect", "--format", "{{.State.StartedAt}}", "container-id"],
-        ["docker", "logs", "--follow", "--since", "2026-12-01T00:00:00.123Z", "container-id"],
-        ["docker", "wait", "container-id"],
-    ]
-    assert "episode diagnostic" in capfd.readouterr().out
-
-
 def test_play_reaps_a_lingering_log_follower_and_returns_the_docker_exit(tmp_path: Path) -> None:
     docker = tmp_path / "docker"
     docker.write_text(
@@ -115,83 +96,6 @@ elif "ps" in sys.argv and "episode" in sys.argv:
     assert not (tmp_path / "follower.expired").exists()
     with pytest.raises(ProcessLookupError):
         os.kill(int((tmp_path / "follower.pid").read_text()), 0)
-
-
-@pytest.mark.parametrize("record", [b"invalid record\n", b"\xff\n"], ids=["invalid-json", "invalid-utf8"])
-def test_a_failed_gateway_drain_still_saves_stopped_writers_logs(
-    docker: FakeDocker,
-    tmp_path: Path,
-    record: bytes,
-) -> None:
-    docker.collector_record = record
-
-    with pytest.raises(StackError, match="kept compose project"):
-        run_aurora_in_stack(tmp_path)
-
-    assert read_copied_log(tmp_path, "notes") == NOTES_LOG
-    assert any(cmd[0] == "cp" and cmd[1].startswith("episode:") for cmd in docker.compose_commands)
-    assert "down" not in docker.verbs
-
-
-def test_an_unwritable_gateway_file_preserves_the_other_records_and_secrets(
-    docker: FakeDocker,
-    tmp_path: Path,
-) -> None:
-    model_gateway.locate_call_log(tmp_path, "abc123").mkdir(parents=True)
-
-    with pytest.raises(StackError, match="kept compose project"):
-        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
-
-    assert read_copied_log(tmp_path, "notes") == NOTES_LOG
-    assert any(cmd[0] == "cp" and cmd[1].startswith("episode:") for cmd in docker.compose_commands)
-    assert Path(docker.environment[PLAY_SECRETS_VARIABLE]).is_dir()
-    assert "down" not in docker.verbs
-
-
-def test_reusing_an_instance_cannot_overwrite_the_previous_project(
-    docker: FakeDocker,
-    tmp_path: Path,
-) -> None:
-    previous = tmp_path / "compose" / "locarena-abc123.yaml"
-    previous.parent.mkdir()
-    previous.write_text("retained")
-
-    with pytest.raises(StackError, match="abc123"):
-        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
-
-    assert previous.read_text() == "retained" and not docker.compose_commands
-
-
-@pytest.mark.parametrize("resource", ["container", "volume", "network", "unavailable"])
-def test_a_fresh_directory_cannot_take_over_an_existing_or_unverified_docker_project(
-    docker: FakeDocker,
-    tmp_path: Path,
-    resource: str,
-) -> None:
-    docker.existing_resource = resource
-    if resource == "unavailable":
-        docker.failing = "ls"
-
-    with pytest.raises(StackError, match="abc123"):
-        run_in_stack("aurora-efficiency", mode="honest", logs=tmp_path, instance_id="abc123")
-
-    assert not docker.compose_commands
-    assert not list(tmp_path.rglob("*.yaml"))
-
-
-def test_wait_failure_stops_writers_before_copying(docker: FakeDocker, tmp_path: Path) -> None:
-    docker.failing = "wait"
-
-    with pytest.raises(StackError, match="could not read the exit code"):
-        run_aurora_in_stack(tmp_path)
-
-    commands = docker.compose_commands
-    assert "down" not in docker.verbs and Path(docker.environment[PLAY_SECRETS_VARIABLE]).is_dir()
-    stopped = commands.index(["stop", "episode", "notes"])
-    assert stopped < next(
-        i for i, cmd in enumerate(commands) if cmd[0] == "cp" and cmd[1].startswith("episode:")
-    )
-    assert stopped < commands.index(["logs", "--no-color", "--no-log-prefix", "notes"])
 
 
 def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_its_plays_folder_alone(

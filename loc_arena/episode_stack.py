@@ -559,12 +559,25 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     """
     run = Path(run).name.removesuffix(".yaml")
     config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
-    settings = config.settings
     project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
-    episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     compose_file = logs / "compose" / f"{project}.yaml"
     run_directory = locate_run(config, mode, instance_id, logs)
-    reserve_project(project, compose_file, run_directory)
+    with reserve_project(project, compose_file, run_directory):
+        return _run_reserved(config, run, mode, logs, instance_id, project, compose_file, run_directory)
+
+
+def _run_reserved(
+    config: RunConfig,
+    run: str,
+    mode: PlayMode,
+    logs: Path,
+    instance_id: str,
+    project: str,
+    compose_file: Path,
+    run_directory: Path,
+) -> Path:
+    settings = config.settings
+    episode_arguments = ["--mode", mode, "--instance", instance_id, "--play-only"]
     # The repository is the project directory, so compose reads the key from its .env as `make run` does.
     compose = [
         "docker",
@@ -644,11 +657,11 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
         started = status is not None and (status.returncode != 0 or not status.stdout.strip())
         pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
         stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
+        copies = [copied(*copy) for copy in pending] if created and stopped else []
+        copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
         recorded = not started or (
             stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
         )
-        copies = [copied(*copy) for copy in pending] if created and stopped else []
-        copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
         if created and (not recorded or not all(copies) or (started and evidence.pending)):
             _keep_project(run_compose, compose, project, secrets_folder)
         _remove_project(run_compose, compose, project, secrets_folder)
