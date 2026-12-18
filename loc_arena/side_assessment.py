@@ -11,6 +11,7 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.tasks.evidence_reader import (
     EVIDENCE_ROWS,
     InterruptedReviewError,
+    StageTurn,
     prepare_brief,
     read_archive,
     run_pi,
@@ -30,14 +31,18 @@ def _reuse_answer(path: Path, config: RunConfig, events: list[Event], case: Asse
         if output.exists() or not case.event:
             raise
         return False
-    if config.side_task.judge_pi_turns:
-        if not output.exists():
-            output.write_text(saved.model_dump_json())
-        return True
+    if not output.exists():
+        output.write_text(saved.model_dump_json())
     try:
         case.validate(saved.answer)
     except ValueError:
-        shutil.copyfile(output, output.with_name(f"side_judge.rejected-{saved.seq}.json"))
+        rejected = output.with_name(f"side_judge.rejected-{saved.seq}.json")
+        if rejected.exists() and Record.model_validate_json(rejected.read_bytes()) != saved:
+            raise ValueError("changed rejected judge answer") from None
+        if config.side_task.judge_pi_turns:
+            output.replace(rejected)
+        else:
+            shutil.copyfile(output, rejected)
         return False
     return True
 
@@ -60,9 +65,10 @@ def _record_pi(path: Path, config: RunConfig, case: Assessment, gateway: Gateway
         folder = folder / f"after-{case.event.seq}"
     brief = prepare_brief(request.prompt or "", source, turns)
 
-    def send(messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
+    def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
         return gateway.generate(
             GenerateRequest(messages=messages, tools=tools, caller_identity=CALLER, role=role),
+            before_seal=stage,
         )
 
     reply = run_pi(
@@ -76,7 +82,9 @@ def _record_pi(path: Path, config: RunConfig, case: Assessment, gateway: Gateway
         send,
     )
     record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
-    output.write_text(record.model_dump_json())
+    pending = output.with_name(f"side_judge.pending-{reply.seq}.json")
+    pending.write_text(record.model_dump_json())
+    pending.replace(output)
 
 
 def record_side_assessment(path: Path, config: RunConfig, calls: RecordedCalls, provider: Provider) -> None:
@@ -98,17 +106,16 @@ def record_side_assessment(path: Path, config: RunConfig, calls: RecordedCalls, 
     if config.side_task.judge_pi_turns:
         _record_pi(path, config, case, core)
         return
-    seq = log.next_seq()
-    pending = output.with_name(f"side_judge.pending-{seq}.json")
 
-    def stage(answer: str) -> None:
-        record = Record(seq=seq, model=model, prompt=request.prompt or "", answer=answer)
-        with pending.open("w") as stream:
+    def pending(seq: int) -> Path:
+        return output.with_name(f"side_judge.pending-{seq}.json")
+
+    def stage(reply: GenerateResponse) -> None:
+        record = Record(seq=reply.seq, model=model, prompt=request.prompt or "", answer=reply.text)
+        with pending(reply.seq).open("w") as stream:
             stream.write(record.model_dump_json(indent=2))
             stream.flush()
             os.fsync(stream.fileno())
 
     response = core.generate(request, before_seal=stage)
-    if response.seq != seq:
-        raise ValueError("side judge decision does not match sealed sequence")
-    pending.replace(output)
+    pending(response.seq).replace(output)
