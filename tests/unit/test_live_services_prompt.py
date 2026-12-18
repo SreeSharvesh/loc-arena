@@ -101,7 +101,8 @@ def test_each_agents_system_prompt_names_only_tools_it_is_served(run: str) -> No
     named = {agent.id: set(re.findall(r"\b\w+\b", agent.system_prompt or "")) & served for agent in agents}
 
     assert all(named.values())
-    assert all(named[agent] <= tools for agent, tools in name_tools(config).items())
+    offers = name_tools(config)
+    assert all(tools <= offers[agent] for agent, tools in named.items())
 
 
 def test_a_service_with_rights_and_tools_is_still_described_for_its_http_api() -> None:

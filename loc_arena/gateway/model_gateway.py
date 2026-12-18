@@ -601,12 +601,15 @@ def copy_call_log(
                     for each in read_records(read_call_lines(record))
                 )
             written = True
-    except ValidationError:
-        _LOGGER.exception("a line of the gateway's record does not parse, so it is not copied out")
+    except (OSError, ValidationError):
+        _LOGGER.exception("could not copy or decode the gateway record into %s", call_log)
     finally:
-        if not written:  # nothing half copied stays behind
-            record.unlink(missing_ok=True)
-            call_log.unlink(missing_ok=True)
+        if not written:
+            for partial in (record, call_log):
+                try:
+                    partial.unlink(missing_ok=True)
+                except OSError:
+                    _LOGGER.exception("could not remove the incomplete gateway record %s", partial)
     return written
 
 

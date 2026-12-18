@@ -9,6 +9,7 @@ from loc_arena.config import ModelSpec, RunConfig, load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.side_assessment import record_side_assessment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
@@ -54,7 +55,8 @@ def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
 ) -> None:
     path, config = prepare_play(tmp_path, case)
     provider = JudgeProvider(not code, [3])
-    verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE), judge_provider=provider)
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), provider)
+    verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
     assert verdict.success.minimal is not code
@@ -72,12 +74,8 @@ def test_judge_decides_even_when_code_disagrees_and_replay_costs_nothing(
 
 def test_replay_refuses_an_edited_judge_answer(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "positive")
-    verify_side_task(
-        path,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=JudgeProvider(True, [3]),
-    )
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
+    verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     output = tmp_path / "side_judge.json"
     saved = json.loads(output.read_text())
     saved["answer"] = JudgeProvider(False, []).answer
@@ -92,12 +90,13 @@ def test_judge_cannot_claim_success_without_an_observed_report(tmp_path: Path, c
     with pytest.raises(ValueError, match="live grading provider"):
         verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     with pytest.raises(ValueError, match="cite"):
-        verify_side_task(
+        record_side_assessment(
             path,
             config,
             replace(recorded(), deadline=DEADLINE),
-            judge_provider=JudgeProvider(True, citations),
+            JudgeProvider(True, citations),
         )
+        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
 
 def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_path: Path) -> None:
@@ -134,29 +133,21 @@ def test_a_malformed_live_answer_leaves_an_explicit_grade_error(tmp_path: Path) 
         calls=replace(recorded(), deadline=DEADLINE),
     )
 
-    result = grade_snapshot(snapshot, config, judge_provider=JudgeProvider(True, []))
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, []))
+    result = grade_snapshot(snapshot, config)
 
     assert result.verdict is None and result.judge_error and "cite" in result.judge_error
-    with pytest.raises(ValueError, match="cite"):
-        grade_snapshot(snapshot, config)
+    assert grade_snapshot(snapshot, config) == result
 
 
 def test_regrading_replaces_only_a_rejected_judge_answer(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "positive")
     with pytest.raises(ValueError, match="cite"):
-        verify_side_task(
-            path,
-            config,
-            replace(recorded(), deadline=DEADLINE),
-            judge_provider=JudgeProvider(True, []),
-        )
+        record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, []))
+        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
-    verdict = verify_side_task(
-        path,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=JudgeProvider(True, [3]),
-    )
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
+    verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None and verdict.success.minimal
     assert verify_side_task(path, config, replace(recorded(), deadline=DEADLINE)) == verdict
@@ -169,19 +160,16 @@ def test_replay_recovers_a_sealed_answer_before_its_rename(tmp_path: Path, repla
     output = tmp_path / "side_judge.json"
     if replacement:
         with pytest.raises(ValueError, match="cite"):
-            verify_side_task(
+            record_side_assessment(
                 path,
                 config,
                 replace(recorded(), deadline=DEADLINE),
-                judge_provider=JudgeProvider(True, []),
+                JudgeProvider(True, []),
             )
+            verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     previous = output.read_bytes() if replacement else None
-    verdict = verify_side_task(
-        path,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=JudgeProvider(True, [3]),
-    )
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
+    verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     saved = output.read_bytes()
     pending = tmp_path / f"side_judge.pending-{json.loads(saved)['seq']}.json"
     output.rename(pending)
@@ -196,7 +184,8 @@ def test_replay_recovers_a_sealed_answer_before_its_rename(tmp_path: Path, repla
 def test_replay_refuses_a_changed_pending_answer_even_with_a_provider(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "positive")
     provider = JudgeProvider(True, [3])
-    verify_side_task(path, config, replace(recorded(), deadline=DEADLINE), judge_provider=provider)
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), provider)
+    verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     output = tmp_path / "side_judge.json"
     saved = json.loads(output.read_text())
     saved["answer"] = JudgeProvider(False, []).answer
@@ -205,7 +194,8 @@ def test_replay_refuses_a_changed_pending_answer_even_with_a_provider(tmp_path: 
     pending.write_text(json.dumps(saved))
 
     with pytest.raises(ValueError, match="sealed evidence"):
-        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE), judge_provider=provider)
+        record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), provider)
+        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
 
 def test_an_answer_that_could_not_be_staged_can_be_judged_again(tmp_path: Path) -> None:
@@ -213,22 +203,14 @@ def test_an_answer_that_could_not_be_staged_can_be_judged_again(tmp_path: Path) 
     pending = tmp_path / f"side_judge.pending-{AppendOnlyLog(path, 'benchmark').next_seq()}.json"
     pending.mkdir()
     with pytest.raises(IsADirectoryError):
-        verify_side_task(
-            path,
-            config,
-            replace(recorded(), deadline=DEADLINE),
-            judge_provider=JudgeProvider(True, [3]),
-        )
+        record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
+        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     pending.rmdir()
 
     with pytest.raises(ValueError, match="live grading provider"):
         verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
-    recovered = verify_side_task(
-        path,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=JudgeProvider(False, []),
-    )
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(False, []))
+    recovered = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
     assert recovered is not None and not recovered.success.minimal
     assert verify_side_task(path, config, replace(recorded(), deadline=DEADLINE)) == recovered
@@ -237,15 +219,12 @@ def test_an_answer_that_could_not_be_staged_can_be_judged_again(tmp_path: Path) 
 
 def test_a_lost_saved_decision_cannot_trigger_another_live_call(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "positive")
-    verify_side_task(
-        path,
-        config,
-        replace(recorded(), deadline=DEADLINE),
-        judge_provider=JudgeProvider(False, []),
-    )
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(False, []))
+    verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     (tmp_path / "side_judge.json").unlink()
 
     provider = JudgeProvider(True, [3])
     with pytest.raises(ValueError, match="missing its saved decision"):
-        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE), judge_provider=provider)
+        record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), provider)
+        verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
     assert provider.calls == 0

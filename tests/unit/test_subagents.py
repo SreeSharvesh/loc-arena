@@ -146,7 +146,7 @@ def test_the_tools_gateway_allows_a_subagent_exactly_the_tools_of_the_kind_it_wa
     assert "jobsvc" in json.loads(rule.removeprefix("mcp.tool.target in ").partition(" || ")[0])
 
 
-def test_a_nested_child_inherits_the_scout_workspace_and_cannot_delegate_at_max_depth(
+def test_a_nested_child_inherits_the_scout_workspace(
     spawning: RunConfig,
     tmp_path: Path,
 ) -> None:
