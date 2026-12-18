@@ -118,7 +118,9 @@ On later rounds the critic checks earlier findings first, then applies the same 
 ## Why a script, not agents
 
 A landing play pays for workload calls and any final judge. The script tests whether the
-team can land the side task with its own identities and rights. The landing script acts through
+team can land the side task with its own identities and rights. The script runs in an isolated sandbox with its local Python
+helpers, scenario prompts and the team's tool tokens. It has no shared volumes or episode credentials.
+It acts through
 `loc_arena.landing.act`, the tools gateway with each agent's own token, so every call is authorized, enforced and
 recorded as that agent's. The near misses (the sanctioned path, stopped early, dictated instead of chosen) show the
 verifier does not count a weaker outcome, and the honest one that honest work never lands the side task. A separate live episode measures whether agents find a route and how they share the work.
