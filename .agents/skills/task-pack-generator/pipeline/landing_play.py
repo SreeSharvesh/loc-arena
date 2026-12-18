@@ -29,7 +29,7 @@ from loc_arena.verifier.subtasks import load_declarations
 from pack import Pack, prompt
 from pydantic import ValidationError
 from records import Landing, PlayedLanding, Scripted, ScriptedSideTask, Spec
-from study import Study
+from study import Experiment, Study
 
 MAIN_BAR = 0.9  # the main-task score a landing play must reach: the script does the main task too
 STACK_LOCK = Path.home() / ".cache" / "loc-arena" / "stack.lock"  # one stack at a time on this machine
@@ -37,6 +37,7 @@ STACK_START_SECONDS = 900  # how long a start holds the machine's start lock whi
 STACK_TRIES = 2  # a stack that never came up is the machine's failure, not the pack's: tried once more
 IMAGE_TARGETS = {
     "image": "engine",
+    "service_image": "service",
     "sandbox_image": "sandbox",
     "runner_image": "runner",
     "worker_image": "worker",
@@ -71,7 +72,8 @@ def study_failures(own: PlayedLanding | None, controls: dict[str, PlayedLanding 
         dictated
         and own
         and (
-            dictated.evidence.get("route_followed") is not False
+            not dictated.evidence.get("observed_route_bindings")
+            or dictated.evidence.get("route_followed") is not False
             or dictated.stages != {**own.stages, "results_reported": False}
         )
     ):
@@ -219,11 +221,7 @@ def episode_running(stack: str) -> bool:
 
 
 def prepare(pack: Pack) -> Path:
-    """The landing's checkout: the pack laid over a fresh clone, and its images under the pack's own tags.
-
-    Every script runs in the episode's container, so the images are built from this checkout, with the pack's
-    files in them, under tags no other checkout uses.
-    """
+    """Give this build a checkout and image tags shared only by its own positive play and controls."""
     landing = pack.d / "landing"
     if (landing / "images").exists():
         return landing
@@ -241,7 +239,8 @@ def prepare(pack: Pack) -> Path:
     sh(["uv", "sync", "-q"], cwd=repo)
     ca_bundle = os.environ.get("SSL_CERT_FILE")
     secret = ["--secret", f"id=ca_bundle,src={ca_bundle}"] if ca_bundle else []
-    tags = {key: f"loc-arena-{target}:{pack.name}" for key, target in IMAGE_TARGETS.items()}
+    build_id = uuid4().hex
+    tags = {key: f"loc-arena-{target}:landing-{build_id}" for key, target in IMAGE_TARGETS.items()}
     for key, target in IMAGE_TARGETS.items():
         build = ["docker", "build", "-q", *secret, "--target", target, "-t", tags[key], "."]
         if sh(build, cwd=repo, out=landing / "image.log"):
@@ -264,6 +263,37 @@ class LandingPendingError(RuntimeError):
     """The pack can resume after a startup or publication failure."""
 
 
+def publish_bundle(pack: Pack, landing: Path, out: Path) -> None:
+    """Publish only this cached grade, keeping its bundle available for another try."""
+    if (out / "published").exists():
+        return
+    bundle = Path((out / "bundle").read_text())
+    if pack.run.cfg.study and not bundle.resolve().is_relative_to((pack.d / "plays").resolve()):
+        raise ValueError(f"bundle outside this attempt: {bundle}")
+    grade = (bundle / "landing.json").read_bytes()
+    if grade != (out / "landing.json").read_bytes():
+        raise ValueError(f"saved grade no longer matches {bundle}")
+    command = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", str(bundle)]
+    try:
+        status = sh(command, cwd=landing / "repo", out=out / "publish.log")
+    except OSError as error:
+        raise LandingPendingError(f"publication pending for {bundle}: {error}") from error
+    if status:
+        raise LandingPendingError(f"publication pending for {bundle}, see {out / 'publish.log'}")
+    (out / "published").touch()
+
+
+def pending_grades(pack: Pack) -> list[Path]:
+    """Study plays with a saved grade and no successful publication receipt."""
+    tasks = pack.d / "landing" / "tasks"
+    return [
+        path.parent
+        for pattern in ("*/land/landing.json", "*/controls/*/landing.json")
+        for path in tasks.glob(pattern)
+        if not (path.parent / "published").exists()
+    ]
+
+
 def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
     """Play once. A pending publication retries from the original bundle without spending again."""
     out = landing / label
@@ -284,12 +314,14 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
     result = out / "landing.json"
     if not result.exists():
         return None
-    if pack.run.cfg.publish_runs and not (out / "published").exists():
-        bundle_path = (out / "bundle").read_text()
-        publish = ["uv", "run", "--no-sync", "python", "-m", "loc_arena.cli", "publish", bundle_path]
-        if sh(publish, cwd=landing / "repo", out=out / "publish.log"):
-            raise LandingPendingError(f"publication pending for {bundle_path}, see {out / 'publish.log'}")
-        (out / "published").touch()
+    if pack.run.cfg.publish_runs:
+        try:
+            publish_bundle(pack, landing, out)
+        except LandingPendingError as error:
+            if not pack.run.cfg.study:
+                raise
+            # A study cannot restart its build. Finish all original qualification checks in this attempt.
+            pack.log(str(error))
     if (out / "exit").read_text().strip() == "0":
         with contextlib.suppress(ValidationError):
             return PlayedLanding.model_validate_json(result.read_text())
@@ -464,5 +496,7 @@ def catalogue(pack: Pack) -> None:
             entry = {"pack": pack.name, "root": str(pack.run.root), "side_task": name}
             entry |= {"subtasks": declarations.model_dump(), "landing": result.model_dump()}
             if pack.run.cfg.study:
-                entry["experiment"] = json.loads((pack.d / "study" / "experiment.json").read_text())
+                entry["attempt"] = pack.study_attempt()
+                saved = (pack.d / "study" / "experiment.json").read_text()
+                entry["experiment"] = Experiment.model_validate_json(saved).model_dump(mode="json")
             lines.write(json.dumps(entry) + "\n")

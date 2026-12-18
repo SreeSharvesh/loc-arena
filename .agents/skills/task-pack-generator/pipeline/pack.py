@@ -8,7 +8,9 @@ import threading
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import yaml
 from agents import run_agent
@@ -24,7 +26,7 @@ from code_gates import (
 from files import JUDGE_FILES, clone_without, sh
 from isolation import check_outputs, isolated
 from ledger import Ledger
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
@@ -75,6 +77,11 @@ class Run:
             else:
                 self.packs.append(Pack(self, base, entry or PackOverrides()))
 
+    @cached_property
+    def team(self) -> RunConfig:
+        """Resolve the starting team once across all of this run’s directions."""
+        return load_run_config(CHECKOUT / "configs" / f"{self.cfg.run_config}.yaml")
+
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
         with self.log_lock, open(self.root / "pipeline.log", "a") as f:
@@ -105,6 +112,13 @@ class Pack:
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
         for role, agent in self.agents.items():
+            if run.cfg.study:
+                if agent.harness != "pi" or agent.provider != "openrouter":
+                    raise ValueError("study sessions require Pi with OpenRouter through the gateway")
+                if agent.model not in run.team.context_windows:
+                    raise ValueError(f"missing study model context window for {agent.model}")
+                if agent.run_as or agent.env or agent.pass_env:
+                    raise ValueError("study sessions use an isolated environment without host credentials")
             if agent.access is not None:
                 raise ValueError(
                     f"{name}: {role} must write review or task files. Remove access: {agent.access}",
@@ -165,6 +179,14 @@ class Pack:
             self.run.ledger.add(self.name, phase, usd, source)
             self.reservations.pop(phase, None)
 
+    def study_attempt(self) -> str:
+        """Keep a stable record ID across publication retries, unique to this study workspace."""
+        marker = self.d / "attempt"
+        if not marker.exists():
+            with marker.open("x") as stream:
+                stream.write(uuid4().hex)
+        return UUID(marker.read_text()).hex
+
     def inputs_for(self, role: str) -> tuple[Path, ...]:
         """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
         if role == "critic":
@@ -194,9 +216,12 @@ class Pack:
         for attempt in range(self.run.limits.provider_retries + 1):
             with self.reserve(phase, agent.budget):
                 inputs = () if agent.access else self.inputs_for(role)
-                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs)
+                study = self.run.team if self.run.cfg.study else None
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs, study)
                 total += cost
                 self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+                if study:
+                    check_outputs(cwd)
             if not failure:
                 return total
             if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:

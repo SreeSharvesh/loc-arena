@@ -17,7 +17,7 @@ from design import build, has_kept_proposals, has_selected_design
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from files import clone_without, sh
-from landing_play import LandingPendingError, catalogue, has_passed_landing
+from landing_play import LandingPendingError, catalogue, has_passed_landing, pending_grades, publish_bundle
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
@@ -117,6 +117,8 @@ def store(pack: Pack) -> None:
     """Copy the pack's generator and critic records, its design, gates and landing results into storage."""
     if not (storage := pack.run.storage):
         return
+    if pack.run.cfg.study:
+        storage = storage / "studies" / pack.study_attempt()
     records = storage / "runs" / pack.name
     for folder in ("generator", "critic", "definition", "design", "study", "export"):
         if (pack.d / folder).exists():
@@ -243,6 +245,13 @@ def store_run(run: Run) -> None:
         store(pack)
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
+    check_results(run)
+
+
+def check_results(run: Run) -> None:
+    """Report incomplete publication separately from the study decision."""
+    if run.cfg.study and run.cfg.publish_runs and any(pending_grades(pack) for pack in run.packs):
+        raise LandingPendingError("study grades saved, upload incomplete. Retry with --publish-pending")
     if any(not (pack.d / "result").exists() for pack in run.packs):
         raise LandingPendingError("a pack awaits stack startup or publication, see pipeline.log")
     if run.cfg.study and any((p.d / "result").read_text().strip() != "passed" for p in run.packs):
@@ -262,13 +271,38 @@ def select_inputs(config: Config, args: argparse.Namespace) -> Config:
     return config
 
 
+def publish_pending(run: Run) -> None:
+    """File pending study plays without reopening a design, paying for a play or changing its verdict."""
+    if not run.cfg.study or not run.cfg.publish_runs or run.stage != "all":
+        raise ValueError("--publish-pending requires an all-stage study with publish_runs enabled")
+    if not run.packs:
+        raise ValueError("no study packs selected")
+    for pack in run.packs:
+        if not (pack.d / "result").is_file():
+            raise ValueError(
+                f"{pack.name}: no final qualification result. Publish individual bundles separately",
+            )
+    uploads = [(pack, out) for pack in run.packs for out in pending_grades(pack)]
+    if not uploads:
+        check_results(run)
+        return
+    for pack, out in uploads:
+        try:
+            publish_bundle(pack, pack.d / "landing", out)
+        except LandingPendingError as error:
+            pack.log(str(error))
+    store_run(run)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Check a config, and run it unless --check."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path)
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")
-    parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
+    mode.add_argument("--publish-pending", action="store_true", help="retry only saved study uploads")
+    mode.add_argument(
         "--replay",
         type=Path,
         help="validate saved study decisions and score controls offline",
@@ -296,6 +330,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.stage != "all" and not (config.study):
             raise ValueError("standalone pools require a study configuration")
         run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
+        if args.publish_pending:
+            publish_pending(run)
+            return
     except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)
