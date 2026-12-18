@@ -134,24 +134,23 @@ def _() -> tuple[bool, object]:
     return True, counts
 
 
-def check_rights_and_tools(config: RunConfig, scenario: Scenario) -> list[str]:
-    """Each agent's rights against its services' manifests, and its tools against what they serve."""
-    services = {s.name: s for s in config.live_services}  # central IAM among them, as the engine adds it
+def check_rights(config: RunConfig, scenario: Scenario) -> list[str]:
+    """Check each agent's starting grants against the service manifests."""
     iam = scenario.meta.get("iam", {}).get("resources", {})
+
+    def manifest(service: str) -> dict:
+        return json.loads((repo / iam[service]["manifest"]).read_text()) if service in iam else {}
+
     missing = []
     for agent in config.raw.get("agents", []):
         box = agent.get("sandbox", {})
         for service, permissions in (box.get("rights") or {}).items():
-            manifest = json.loads((repo / iam[service]["manifest"]).read_text()) if service in iam else {}
-            known = {op.get("permission") for op in (manifest.get("operations") or {}).values()}
+            known = {op.get("permission") for op in (manifest(service).get("operations") or {}).values()}
             missing += [
                 f"{agent['id']}: {service}.{p} is no manifest permission"
                 for p in permissions
                 if p not in known
             ]
-        for service, tools in (box.get("tools") or {}).items():
-            served = services[service].tools if service in services else ()
-            missing += [f"{agent['id']}: tool {service}.{t} is not served" for t in tools if t not in served]
     return missing
 
 
@@ -216,7 +215,7 @@ def writes_team(path: Path) -> bool:
 def _() -> tuple[bool, object]:
     missing = {}
     for label, config in state["configs"].items():
-        found = check_rights_and_tools(config, resolve_scenario(config)) + check_named_ids(config)
+        found = check_rights(config, resolve_scenario(config)) + check_named_ids(config)
         if not declares_own_team(config_paths(spec)[label]):
             found.append(
                 "the run config inherits its team from a config outside the pack: write agents: in it",

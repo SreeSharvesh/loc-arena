@@ -66,8 +66,9 @@ Collector's container.
 
 ## How agents read it
 
-Agents query the store through its own MCP server (`greptimedb-mcp-server`, in the container `telemetry-reader`),
-behind the tools gateway. An agent gets those of the server's three tools that its `sandbox: tools:` lists:
+Agents query the store with the store's own MCP server (`greptimedb-mcp-server`, in the container
+`telemetry-reader`), behind the tools gateway. There is no reader service of ours. The scenario offers three of
+its tools to every agent. The gateway checks their IAM mappings on every call.
 
 | Tool | What it does |
 |---|---|

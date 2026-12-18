@@ -46,6 +46,7 @@ def main(arguments: list[str]) -> None:
         resources=JobResources(cpu=launch.job_cpu, memory_mb=launch.job_memory_mb),
     )
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
+    guard.owner_of = registry.owner_of
     app = assemble_service_app(registry, create_evalkit_api, build_evalkit_server, launch.name, guard, write)
     serve(app, launch.port)
 

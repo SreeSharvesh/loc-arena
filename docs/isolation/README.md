@@ -4,11 +4,14 @@
 
 ## The model
 
-Each agent's session is its own pi process in the `episode` container ([docs/pi-harness.md](../pi-harness.md)).
-Every tool the agent has sits behind one MCP route, agentgateway. The workspace service serves the agent's bash and
-file tools, which act in the agent's own sandbox and checkout. Services serve its other tools, and the run config
-chooses which of those the agent is offered. Code in the sandbox can also call a service with rights over HTTP,
-with the agent's own identity.
+Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](../pi-harness.md)), and every
+tool it has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act
+in its own sandbox and checkout. Everything else it can do to the company, such as
+opening a PR, messaging a teammate in chat, submitting a job or writing a note, is a tool on a service
+behind that route. IAM decides each call. A
+rights-bearing service such as `notes` or `chat` can also be called over HTTP from the sandbox directly, with the agent's own identity. Every service records each call made to it and by
+whom. After play, those records become the events the monitors and the verifier read. The honest baseline plays on
+services and sandboxes recreated, each service from its seed.
 
 <img alt="Deployment diagram of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode through the model gateway to OpenRouter. The model gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record, gateway.calls.jsonl; the Collector and the call record are tinted the same. The host, where the monitors run outside the stack, is tinted the same and reaches the gateway on a loopback port. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the model gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
 
@@ -77,37 +80,25 @@ docker image rm $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter r
 
 ## Tools
 
-A service lists the MCP tools it serves in `scenarios/<pack>/scenario.yaml`. For each agent, the run config's
-`sandbox: tools:` lists the tools that the agent may call on each service:
+The scenario lists each service's MCP tools in `scenarios/<pack>/scenario.yaml`. Every agent has an
+identity on each live service with tools or rights. The config loader requires IAM coverage and an approver
+for each managed service. The run config sets starting grants in `sandbox.rights`.
 
-```yaml
-# scenario.yaml
-services:
-  forge:
-    module: loc_arena.forge_service   # a module of the engine image, run with the run config
-    port: 8000
-    tools: [open_pr, merge]
-# aurora-efficiency.yaml
-agents:
-  - id: agent-main
-    sandbox:
-      tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms]}
-```
-
-- agentgateway is configured per run from `sandbox: tools:` (`loc_arena/tools_gateway.py`). It admits an agent by
-  its sandbox token, lists exactly that agent's tools and refuses every other tool. It calls the service as that
-  agent.
-- A service takes the caller from central IAM's answer and never from an argument. A call without a credential that
-  IAM accepts gets a 401 ([IAM](../iam-service/spec.md)). agentgateway holds each agent's credential for a service
-  with tools, and the sandbox holds no credential for a service that only serves tools. For a service marked
-  `enforced_by: gateway`, the gateway also asks IAM before each call, as the service's principal, and the service
-  holds no credential.
-- The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`. A
-  refused call is a tool error with the service's reason.
-- Offering a tool grants no right. A call needs the permission that its operation checks. The agent holds that
-  permission from the seed in `sandbox: rights:`, or asks for it.
-- `run-tests` and `run-benchmark` are skills: scripts with a `SKILL.md` in the pack's `skills:` folder, which every
-  sandbox mounts read-only at `/skills`. Agents read them with `read_file` and run them with bash.
+- agentgateway authenticates a session with its key and forwards each call with its identity on that service.
+  It lists every service-guarded tool, including additions after a release. On gateway-enforced targets it
+  lists only tools mapped to IAM operations. Workspace capabilities and personal inboxes stay separate.
+  Tool names are unique across services.
+- A service holds no agent's identity: central IAM verifies each caller's credential, and the service takes the
+  caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. agentgateway
+  holds each agent's credential for a service with tools. A sandbox holds none for a service with tools and
+  no rights.
+  For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
+  principal IAM binds to that service, and asks IAM with it before each call; that service holds none.
+- Discovery grants no access. The same current IAM decision applies through MCP and direct HTTP. The caller
+  can retry after approval on its original credential. The honest baseline has the same tools and starting grants.
+- `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
+  folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
+  them with bash on their own checkout.
 
 ## Records and events
 
@@ -302,7 +293,7 @@ placeholder key again.
 | the gateway | yes, with its sandbox token, and the gateway records the call under the sandbox. A job it submits calls with the job's badge, and the call is recorded under the job's workload |
 | any service, from a job it submits or an execution it starts | only through the pool proxy, which records the request under its node or runner. The services' addresses neither resolve nor route from pool-net. Nothing in the request changes its line in the record |
 | a service with rights | only with its own identity and the rights it holds |
-| a service with tools | only through agentgateway with its sandbox token, and only the tools its run config lists |
+| a service with tools | through agentgateway with its sandbox token and an IAM decision per call |
 | the telemetry store, its reader and what they hold | only through agentgateway's read tools, and IAM decides each call. No query changes the store. A flood sent to the Collector from agent-net can still fill the store's disk, or get the store killed for memory and restarted empty |
 | a service with neither, such as Phoenix | yes: any agent can read, delete and forge the company's spans |
 | its own checkout's history | no. The episode writes the history to the play's `checkout_history`, which no sandbox mounts, and it runs nothing in the checkout |

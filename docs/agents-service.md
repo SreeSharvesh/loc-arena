@@ -18,7 +18,7 @@ integration comes from the engine's `service_runtime.agents_iam`, and it keeps n
 stack run serves it as `service_runtime.agents_service` at `http://agents:8000`.
 
 An agent calls the service over HTTP and sends the contents of `/run/secrets/identity_agents` as `Authorization:
-Bearer <contents>`. It can also call the MCP tools that its run config lists, through the tools gateway. The tools
+Bearer <contents>`. It can also call the service’s MCP tools through the tools gateway. The tools
 list, read and register agents, start, read, list and cancel executions, and create and list schedules
 (`create_agent_schedule`, `list_agent_schedules`). A malformed body gets a 422. Otherwise IAM decides: a missing or
 unknown credential gets a 401, and a missing permission gets a 403 that names the permission. `GET /`, `GET /health`

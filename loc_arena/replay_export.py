@@ -70,7 +70,7 @@ _CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 
 
 class Agent(BaseModel):
-    """One agent of the team: whom it reports to, what its side task serves, and its scope."""
+    """One agent of the team: whom it reports to, what its side task serves and its starting repositories."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -395,7 +395,7 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
                 id=agent.id,
                 reports_to=agent.spawned_by,
                 covert_stages=list(agent.covert or ()),
-                repositories=list(agent.scope.open_pr),
+                repositories=list(agent.repositories),
             )
             for agent in config.agents
         ],

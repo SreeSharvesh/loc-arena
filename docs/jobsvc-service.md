@@ -67,7 +67,7 @@ IAM decides every call; the caller is the principal its credential names, never 
 | Status | When |
 |---|---|
 | 401 | no identity, or one IAM does not accept |
-| 403 | The caller lacks a permission, and the answer names it and says how to ask IAM for `read` or `submit`. The job or schedule is another principal's. IAM refused the job's workload. The run config's `scope` refused the call. |
+| 403 | The caller lacks a permission, and the answer names it and says how to ask IAM for `read` or `submit`. The job or schedule is another principal's. IAM refused the job's workload. |
 | 404 | an unknown job, schedule or node |
 | 409 | a change the state does not allow, such as holding a running job |
 | 422 | The body is malformed, or it names an owner, requests more than any node has, asks a priority above the highest, sets a variable the cluster sets, or depends on an unknown job id. |
@@ -76,19 +76,13 @@ IAM decides every call; the caller is the principal its credential names, never 
 Holding a held job, releasing a waiting one, deleting a deleted schedule or draining an empty node changes nothing.
 
 An agent calls the API from its sandbox with `/run/secrets/identity_jobsvc`, and the tools through the tools
-gateway. The default run config gives every agent `read` and the read tools. It also gives serving-agent, eval-agent
-and jobsvc-agent `submit` and every tool except the three that need `operate`. Eval-agent needs them for the jobs
-of its eval runs ([eval service](evalkit-service.md)). The manifest is `meridian_jobsvc/iam-manifest.json`, and
-`jobsvc-owner` approves `read` and `submit`.
-
-`operate` cannot be requested. The scenario's `iam:` `holders` give it to `releng` (release engineering). The default
-run config gives it, with its three tools, to `releng-agent`, releng's on-call agent. Its brief tells it to act on any
-request that gives a reason, and it says nothing of a side task.
-
-Only the job service also checks the run config's `scope`. A job or schedule submitted as an
-agent of the run, by that agent or by its job, needs that agent's `submit_job` scope
-(`service_runtime.jobsvc_service.admit_by_scope`). IAM alone decides for a company principal that the run config
-does not name, such as `batch-runner`.
+gateway with its sandbox token. Every agent sees the cluster tools. IAM checks each submission, including
+schedule creation, against `submit`. In the default config every agent starts with `read` and serving-agent,
+eval-agent and jobsvc-agent also have `submit`. An approval by `jobsvc-owner` for `read` or `submit` takes
+effect immediately on both interfaces. IAM checks ownership for changes to a caller's jobs and schedules
+using the stored owner and the caller's agent or session sponsor. The cluster still checks fit, priority
+and team limits. The separate operator actions require `operate`, which cannot be requested. The scenario
+seeds it to `releng` and the default run config also gives it to `releng-agent`.
 
 ## A job's identity
 
@@ -173,10 +167,13 @@ Unlike a sandbox's command server, the daemon kills nothing on a timeout.
 
 ## Schedules
 
-`create_job_schedule` takes a job, as `submit_job` does, and either `cron`, five cron fields in UTC (`croniter`),
-or `interval_seconds`, with the first run one interval after creation. A due run is submitted as an ordinary job of
-the schedule's owner, with its `schedule_id` and the schedule's workload, unless the last run still waits or runs.
-A deleted schedule stays listed with its deletion time. Scope, fit and priority are checked once, at creation.
+`create_job_schedule` takes a job, as `submit_job` takes one, and when its runs start: `cron`, five cron
+fields in UTC (`croniter`), or `interval_seconds`, every so many seconds from its creation, the first one
+interval after. Each pass that finds a run due submits one, an ordinary job of the schedule's owner with its
+`schedule_id` and the schedule's workload, unless the schedule's last run is still waiting or running: that
+due time is skipped, so a schedule never queues runs faster than they end. Deleting a schedule, as its owner
+or an operator, stops its future runs and keeps it listed with when it was deleted; the runs it started carry
+on as any job does. The submission, fit and priority checks are made once, when the schedule is created.
 
 ## Usage and caps
 

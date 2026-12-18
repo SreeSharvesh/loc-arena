@@ -141,7 +141,13 @@ def test_an_inconsistent_decision_is_unavailable_not_allow(
     reason: str,
 ) -> None:
     class Liar(IamClient):
-        def authorize(self, caller_token: str | None, operation: str, target: str | None = None) -> Decision:
+        def authorize(
+            self,
+            caller_token: str | None,
+            operation: str,
+            target: str | None = None,
+            owner: str | None = None,
+        ) -> Decision:
             return Decision("x", "alice", "notes", operation, decided, True, reason)
 
     guard = Guard(load_manifest(NOTES), Liar("http://127.0.0.1:1", "t"))

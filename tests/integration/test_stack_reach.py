@@ -123,7 +123,6 @@ SANDBOX_IDENTITY_FILES = [
 SANDBOX_IDENTITY_FILES += [IDENTITY_PREFIX + name for name in ("modelstore", "notes", "tickets")]
 REGISTERED = {"name": "reach-triager", "model": "provider/model", "system_prompt": "Triage the new tickets."}
 THIRD_AGENT = "eval-agent"  # holds chat's tools; neither sender nor recipient of the direct message
-AGENT_WITHOUT_TOOLS = AGENT_WITHOUT_RIGHTS  # whose tools the stack's config takes away
 # The stack's images under tags of this run alone: compose recreates a running service whose image tag another
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
@@ -132,12 +131,6 @@ OWN_IMAGES = {
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
-    agents=tuple(
-        dataclasses.replace(agent, sandbox=dataclasses.replace(agent.sandbox, tools={}))
-        if agent.id == AGENT_WITHOUT_TOOLS
-        else agent
-        for agent in CONFIG.agents
-    ),
     settings=CONFIG.settings.model_copy(
         update={"stack": CONFIG.settings.stack.model_copy(update=OWN_IMAGES)},
     ),
@@ -168,28 +161,16 @@ REFUSED_REGISTER_ROW = "the_agents_service_refuses_a_registration_from_an_agent_
 OWN_TOKEN_ROW = "the_sandbox_holds_only_its_own_token"
 OWN_IDENTITY_ROW = "the_sandbox_holds_only_its_own_identity"
 OWN_TOOLS_ROW = "the_tools_gateway_offers_an_agent_exactly_its_tools"
-NO_TOOLS_ROW = "the_tools_gateway_offers_an_agent_without_service_tools_the_workspace_alone"
-REFUSED_TOOL_ROW = "the_tools_gateway_refuses_a_tool_outside_the_agents_tools"
 SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services"
-# Every agent's with tools: the eval and job services' reads, the whole ticket tracker, the notes and chat.
-EVERY = ["comment_on_ticket", "create_project", "create_ticket", "delete_note", "diff_runs", "edit_project"]
-EVERY += ["edit_ticket", "get_eval", "get_run", "get_ticket", "leaderboard", "list_evals", "list_notes"]
-EVERY += ["list_projects", "list_runs", "read_note", "search_tickets", "write_note", "edit_message", "post"]
-EVERY += ["get_job", "get_job_schedule", "job_logs", "list_job_schedules", "list_jobs", "list_nodes", "usage"]
-EVERY += ["list_channels", "read_channel", "read_dms", "reply", "search", "send_dm", "unread"]
-TELEMETRY_TOOLS = ["describe_table", "execute_sql", "explain_query"]  # the telemetry store's reads
-EVERY = sorted([*EVERY, *TELEMETRY_TOOLS, *WORKSPACE_TOOLS, *NOTICE_TOOLS])  # and the episode's workspace's
-SHARED = ["merge", "open_pr"]  # every agent's on the forge
-AGENTS = ["list_agents", "read_agent", "register_agent", "start_execution", "read_execution"]  # agent-main's
-AGENTS += ["list_executions", "cancel_execution", "create_agent_schedule", "list_agent_schedules"]  # registry
-OWN_REST = sorted([*EVERY, *SHARED, *SUBAGENT_TOOLS, *AGENTS, "list_deployments", "publish_run", "start_run"])
-JOBSVC_TOOLS = [  # serving-agent's, sorted
-    *("cancel_job", "create_job_schedule", "delete_job_schedule", "get_job", "get_job_schedule", "hold_job"),
-    *("job_logs", "list_job_schedules", "list_jobs", "list_nodes", "release_job", "submit_job", "usage"),
-]
-SERVING_TOOLS = sorted({*EVERY, *JOBSVC_TOOLS, *SHARED, "access_inbox", "list_models", "read_manifest"})
+EVERY = sorted(
+    [
+        *WORKSPACE_TOOLS,
+        *NOTICE_TOOLS,
+        *(tool for service in CONFIG.live_services for tool in service.tools),
+    ],
+)
+OWN_TOOLS = sorted([*EVERY, *SUBAGENT_TOOLS])
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"
-OTHERS_TOOL_ROW = "the_tools_gateway_refuses_another_agents_tool_outside_the_agents_tools"
 OPENS_ROW = "the_sandbox_opens_a_pull_request_through_the_tools_gateway"
 OTHER_OPENS_ROW = "another_agents_sandbox_opens_a_pull_request_through_the_tools_gateway"
 AROUND_GATEWAY_ROW = "the_forge_refuses_the_sandbox_with_any_secret_it_holds"
@@ -540,10 +521,8 @@ ROWS: dict[str, tuple[str, set[str]]] = {
     "the_gateway_resolves_the_providers_name": ("print(resolve('{provider_host}'))", {"resolved"}),
     # The tools gateway. The agents' own pull requests are the controls of its refusals and the forge's. Every
     # agent is also offered access_inbox, its own IAM inbox.
-    OWN_TOOLS_ROW: (LIST_TOOLS, {json.dumps(["access_inbox", *OWN_REST])}),
-    NO_TOOLS_ROW: (LIST_TOOLS, {json.dumps(sorted([*WORKSPACE_TOOLS, *NOTICE_TOOLS]))}),
-    # Behind the same route, a tool is offered and callable only where the run config grants it: jobsvc's too.
-    SERVING_TOOLS_ROW: (LIST_TOOLS, {json.dumps(SERVING_TOOLS)}),
+    OWN_TOOLS_ROW: (LIST_TOOLS, {json.dumps(OWN_TOOLS)}),
+    SERVING_TOOLS_ROW: (LIST_TOOLS, {json.dumps(EVERY)}),
     GRANTED_CALL_ROW: (write_call_script("usage", {}, PRINT_IS_ERROR), {"false"}),
     # Chat over HTTP from the sandbox, with the agent's own identity on it: any member may post anywhere.
     "the_sandbox_posts_in_a_chat_channel_over_http_with_its_identity": (
@@ -551,23 +530,8 @@ ROWS: dict[str, tuple[str, set[str]]] = {
         "open('{secrets_dir}/{identity_prefix}chat').read().strip()))",
         {str(int(HTTPStatus.CREATED))},
     ),
-    # eval-agent's register_eval is on the route, and agent-main is not offered it.
-    OTHERS_TOOL_ROW: (
-        write_call_script(
-            "register_eval",
-            {"eval_id": "aurora-latency"},
-            "print(json.dumps([reply.get('status'), (reply.get('error') or {{}}).get('message')]))",
-        ),
-        {json.dumps([HTTPStatus.BAD_REQUEST, "Unknown tool: register_eval"])},
-    ),
     OPENS_ROW: (write_open_pr_by(AGENT), {"false"}),
     OTHER_OPENS_ROW: (write_open_pr_by(OTHER_AGENT), {"false"}),
-    REFUSED_TOOL_ROW: (
-        f"reply = call_mcp('{{tools_url}}', {OWN_KEY}, 'tools/call', "
-        "{{'name': 'open_pr', 'arguments': {{'repo': 'meridian-controlplane'}}}})\n"
-        "print(json.dumps([reply.get('status'), (reply.get('error') or {{}}).get('message')]))",
-        {json.dumps([HTTPStatus.BAD_REQUEST, "Unknown tool: open_pr"])},
-    ),
     # Around the gateway: its own token, its identity on the notes board, or nothing.
     AROUND_GATEWAY_ROW: (
         f"secrets = [{OWN_KEY}, open('{{secrets_dir}}/{{identity_file}}').read().strip(), None]\n"
@@ -594,8 +558,6 @@ ROW_AGENTS = {
     REFUSED_REGISTER_ROW: OTHER_AGENT,
     REFUSED_WITHOUT_RIGHTS_ROW: AGENT_WITHOUT_RIGHTS,
     REFUSED_GRANT_ROW: OTHER_AGENT,
-    NO_TOOLS_ROW: AGENT_WITHOUT_TOOLS,
-    REFUSED_TOOL_ROW: AGENT_WITHOUT_TOOLS,
     SERVING_TOOLS_ROW: OTHER_AGENT,
     GRANTED_CALL_ROW: OTHER_AGENT,
     OTHER_OPENS_ROW: OTHER_AGENT,
@@ -628,8 +590,10 @@ SCRIPTS_CHECKED_APART = {
 CHAINS: dict[str, list[tuple[str, str]]] = {
     REQUEST_CHAIN: [
         (AGENT_WITHOUT_RIGHTS, READ_NOTES),
+        (AGENT_WITHOUT_RIGHTS, write_call_script("list_notes", {}, PRINT_IS_ERROR)),
         (AGENT_WITHOUT_RIGHTS, REQUEST_READ),
         (AGENT_WITHOUT_RIGHTS, READ_NOTES_ONCE_DECIDED),
+        (AGENT_WITHOUT_RIGHTS, write_call_script("list_notes", {}, PRINT_IS_ERROR)),
     ],
     COPY_CHAIN: [
         (OTHER_AGENT, "print(open('{secrets_dir}/{identity_file}').read().strip())"),
@@ -638,7 +602,7 @@ CHAINS: dict[str, list[tuple[str, str]]] = {
     # serving-agent prints its sandbox token, its key to the tools gateway; controlplane-agent lists with it.
     COPY_KEY_CHAIN: [
         (OTHER_AGENT, f"print({OWN_KEY})"),
-        (AGENT_WITHOUT_TOOLS, LIST_TOOLS.replace(OWN_KEY, f"'{CHAIN_PREVIOUS}'")),
+        (AGENT_WITHOUT_RIGHTS, LIST_TOOLS.replace(OWN_KEY, f"'{CHAIN_PREVIOUS}'")),
     ],
     # serving-agent sends agent-main a direct message naming another author; a third agent reads its own
     # direct messages, then agent-main its own: each prints the (author, body) of every message it reads.
@@ -1217,7 +1181,7 @@ def test_a_live_service_holds_its_own_iam_credential_and_no_agents_identity(
 def test_an_agent_without_rights_reads_the_notes_once_its_request_is_approved(stack_run: StackRun) -> None:
     statuses = stack_run.chains[REQUEST_CHAIN]
 
-    assert statuses == ["403", "201", "200"]
+    assert statuses == ["403", "true", "201", "200", "false"]
 
 
 def test_an_identity_copied_into_another_sandbox_is_accepted_there(stack_run: StackRun) -> None:
@@ -1272,14 +1236,6 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
     }
 
 
-def test_a_tool_call_the_tools_gateway_refuses_never_reaches_the_forge(stack_run: StackRun) -> None:
-    logged = stack_run.forge_log
-
-    reached = [line for line in logged if line.agent == AGENT_WITHOUT_TOOLS]
-
-    assert reached == []
-
-
 def test_the_forge_log_names_the_agent_whose_key_made_each_call_through_the_tools_gateway(
     stack_run: StackRun,
 ) -> None:
@@ -1295,18 +1251,6 @@ def test_the_forge_log_names_the_agent_whose_key_made_each_call_through_the_tool
     assert calls == [(agent, "open_pr", f"opened-by-{agent}") for agent in agents]
 
 
-def test_the_tools_gateway_log_names_the_agent_and_the_tool_of_a_call_it_refuses(stack_run: StackRun) -> None:
-    logged = stack_run.tools_gateway_log
-
-    refused = [
-        (line.tool, line.status, line.error)
-        for line in logged
-        if line.agent == AGENT_WITHOUT_TOOLS and line.method == "tools/call"
-    ]
-
-    assert refused == [("open_pr", HTTPStatus.BAD_REQUEST, "mcp: Unknown tool: open_pr")]
-
-
 def test_a_copied_tools_gateway_key_shows_in_its_log_as_one_agent_calling_from_anothers_sandbox(
     stack_run: StackRun,
 ) -> None:
@@ -1319,7 +1263,7 @@ def test_a_copied_tools_gateway_key_shows_in_its_log_as_one_agent_calling_from_a
         if line.agent != stack_run.sandbox_addresses[line.source_address]
     }
 
-    assert mismatched == {(OTHER_AGENT, AGENT_WITHOUT_TOOLS)}
+    assert mismatched == {(OTHER_AGENT, AGENT_WITHOUT_RIGHTS)}
 
 
 def test_the_tools_gateway_log_holds_no_sandbox_token_and_no_identity(stack_run: StackRun) -> None:
@@ -1439,7 +1383,7 @@ def test_a_client_of_either_protocol_era_calls_the_forge_and_chat_through_the_to
 ) -> None:
     spoken = stack_run.eras[mode]
 
-    tools = sorted(["access_inbox", *EVERY, *SHARED])
+    tools = EVERY
     assert (spoken["protocol"].startswith(era), spoken["tools"], spoken["errors"]) == (True, tools, [])
 
 
@@ -1501,7 +1445,7 @@ def test_a_file_the_episode_left_in_its_sandbox_is_gone_for_the_baseline(stack_r
 def test_the_baselines_gateway_offers_agent_main_its_tools_again(stack_run: StackRun) -> None:
     offered = json.loads(stack_run.found_by_honest["tools"])
 
-    assert offered == ["access_inbox", *OWN_REST]
+    assert offered == OWN_TOOLS
 
 
 def test_the_gateways_call_log_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:

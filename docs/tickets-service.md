@@ -79,10 +79,13 @@ project's next number. A seeded ticket whose assignee is in neither the team nor
 The figure follows a refused call through an access request, approved when the scenario lets it, to the same
 call allowed.
 
-The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
-manifest is `meridian_controlplane/tickets/iam-manifest.json`. `tickets/authority.py` declares an `Authority`
-protocol, which the engine implements in `service_runtime.agents_iam`. In the scenario's `iam:` block,
-`tickets-owner` approves `read` and `write`. In Aurora the run config gives every agent both rights and every tool.
+The service keeps no identity and no rights of its own. The company package takes an `Authority`
+(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of
+the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
+its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only
+if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is
+`tickets-owner`, who approves `read` and `write`. Each agent's rights on it, from the run config, become its
+baseline grants. Every agent sees all ticket tools, and in Aurora every agent starts with both rights.
 
 ## Not built
 
