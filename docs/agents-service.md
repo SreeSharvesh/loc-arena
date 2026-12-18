@@ -243,7 +243,8 @@ decides none of its firings.
 The service keeps all its records in one SQLite database, in its container's own layer
 (`agents_service.database`; `meridian_common.records`). They are the agents and their versions, each agent's
 identity with its secrets, the executions, the checkpoints, the telemetry settings, the schedules and each created
-schedule's secret. The secrets are stored in clear text, and only the service reads them.
+schedule's secret. The secrets are stored in clear text, and only the service reads them. Writes that belong together, such as an agent
+and its identity, are one transaction.
 
 | The service's container | Its process finds | So it holds |
 |---|---|---|
@@ -251,8 +252,7 @@ schedule's secret. The secrets are stored in clear text, and only the service re
 | is the same, and its process starts again | its database | what the last process held. No part of the seed is written again, so changed telemetry settings stay and no seeded schedule is created twice. |
 
 A seed that names one agent twice stops the service. A restarted process answers on its port at once. Its workers
-then carry on with the executions. Writes that belong together, such as an agent and its identity, are one
-transaction:
+then carry on with the executions:
 
 - **Queued** executions queue again in the order they were started. An execution queued by a resume keeps the place
   of its number, ahead of executions started after it.

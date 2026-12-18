@@ -100,18 +100,17 @@ ended play. A job still running at the end stops with the run.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
-reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply that was cut short or carries no
-cost counts as zero.
+reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply cut short or without a cost
+counts as zero.
 
 At the dollar ceiling every loop stops at once. Play still waits out its minimum within its wall clock, and
-`notices.jsonl` records each notice as not sent. Calls still running at the ceiling take the play past it by their
-own cost. When the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was
-idle.
+`notices.jsonl` records each notice as not sent. Calls still running at the ceiling add their cost beyond it. When
+the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
 The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each
-assistant `message_end` counts once unless its stop reason is `error` or `aborted`. If a briefed agent has none, the
-episode writes them and exits before its snapshot, and the stack copies out the evidence and stops without grading.
-Subagents and sessions started during play are exempt.
+assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
+the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
+copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
 
 A loop's home is kept in `loops/<agent id>`. pi runs outside its home and the run directory, so the `<cwd>` pi shows the
 model never holds the run slug, which names the side task and the policy and monitor models.
