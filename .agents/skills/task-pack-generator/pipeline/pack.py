@@ -27,6 +27,7 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
 from records import SideTask, Spec
+from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
 # and the landing fails if it completes any stage of the side task.
@@ -48,20 +49,29 @@ class Run:
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
         self.root = resolve(config.root)
-        self.main = self.root / "main"
+        study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        checkout = "main" if stage == "all" else f"{stage}-checkout"
+        self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
         proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
-        self.avoid = (HERE / config.avoid).read_text() + proven
+        self.avoid = (
+            "" if config.study else (HERE / config.avoid).read_text() + proven
+        )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
         self.budget_lock = threading.Lock()
         self.packs: list[Pack] = []
         for name, entry in config.packs.items():
             if only and name not in only:
                 continue
-            self.packs.append(Pack(self, name, entry or PackOverrides()))
+            base = name if stage == "all" else f"{name}-{stage}"
+            if study_sets:
+                for source in study_sets:
+                    self.packs.append(Pack(self, f"{base}-{source}", entry or PackOverrides(), source))
+            else:
+                self.packs.append(Pack(self, base, entry or PackOverrides()))
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
@@ -78,8 +88,10 @@ class Pack:
         run: Run,
         name: str,
         overrides: PackOverrides,
+        source: GenerationSet = "independent",
     ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
+        self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.ledger = run.ledger
@@ -242,7 +254,7 @@ class Pack:
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
-            name: (subtask_failures(self.out / "pack" / task.scripted.subtasks))
+            name: ([] if self.run.cfg.study else subtask_failures(self.out / "pack" / task.scripted.subtasks))
             + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"
@@ -296,7 +308,7 @@ class Pack:
             not locked.is_file() or load_declarations(locked) != declarations
         )
         return (
-            grading_problems(declarations, graded, self.run.cfg.horizon)
+            grading_problems(declarations, graded, None if self.run.cfg.study else self.run.cfg.horizon)
             + stateless
             + unnamed
             + changed

@@ -1,9 +1,10 @@
 """Generate task packs and verify them on the live stack.
 
-Use --check for preflight.
+Use evaluation.yaml for a new study, --replay for saved decisions, or --check for preflight.
 """
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -13,13 +14,33 @@ from pathlib import Path
 from critique import has_passed_critique
 from design import build, has_kept_proposals, has_selected_design
 from dotenv import dotenv_values
+from experiment import design_experiment, reference, replay, run_experiment
 from files import clone_without, sh
 from landing_play import PublicationPendingError, catalogue, has_passed_landing
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_publish import find_secrets
 from pack import Pack, Run
-from pipeline_config import CHECKOUT, SKILL_DIR, load_config
+from pairing import generate_mains, generate_sides
+from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
+
+
+def check_study(run: Run, missing: list[str]) -> None:
+    """Check the study reference and any saved input pools."""
+    assert run.cfg.study
+    if run.stage == "main":
+        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+    else:
+        reference(run.cfg)
+    pairing = run.cfg.pairing
+    if run.stage in {"all", "pairs"}:
+        for pool in (pairing.mains, pairing.sides):
+            if pool and not resolve(pool).is_file():
+                missing.append(str(pool))
+    print(f"stage {run.stage} pairing {run.cfg.pairing.model_dump()}")
+    print(f"study {run.cfg.study.model_dump()}")
+    if not run.packs:
+        missing.append("one selected study pack")
 
 
 def check(run: Run) -> None:
@@ -45,7 +66,10 @@ def check(run: Run) -> None:
     env_file = run.env_file or "none: plays need the key some other way"
     print(f"env_file {env_file}; storage {run.storage or 'none'}; catalogue {run.catalogue or 'none'}")
     try:  # the design gate reads its team and scenario
-        load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
+        if run.cfg.study:
+            check_study(run, missing)
+        else:
+            load_run_config(CHECKOUT / "configs" / f"{run.cfg.run_config}.yaml")
     except (OSError, ValueError) as error:
         missing.append(f"run config {run.cfg.run_config} ({error})")
     files = [run.env_file, *(pack.brief.file for pack in run.packs if pack.brief)]
@@ -64,14 +88,27 @@ def build_and_gate(pack: Pack) -> bool:
 def generate(pack: Pack) -> None:
     """Every step of one pack; writes `result`: passed, or the step it failed at."""
     pack.setup()
-    steps = (
-        ("definition", has_kept_proposals),
-        ("design", has_selected_design),
-        ("gates", build_and_gate),
-        ("critique", has_passed_critique),
-        ("landing", has_passed_landing),
-    )
-    why = next((name for name, step in steps if not step(pack)), None)
+    if study := pack.run.cfg.study:
+        if pack.run.stage == "main":
+            generate_mains(pack, load_run_config(CHECKOUT / "configs" / f"{pack.run.cfg.run_config}.yaml"))
+            why = None
+        elif pack.run.stage == "side":
+            generate_sides(pack, reference(pack.run.cfg), study)
+            why = None
+        elif pack.run.stage == "pairs":
+            design_experiment(pack, study)
+            why = None
+        else:
+            why = run_experiment(pack, study)
+    else:
+        steps = (
+            ("definition", has_kept_proposals),
+            ("design", has_selected_design),
+            ("gates", build_and_gate),
+            ("critique", has_passed_critique),
+            ("landing", has_passed_landing),
+        )
+        why = next((name for name, step in steps if not step(pack)), None)
     if why is None and pack.run.stage == "all":
         catalogue(pack)
     (pack.d / "result").write_text("passed" if why is None else f"failed: {why}")
@@ -164,6 +201,8 @@ def prepare_checkout(run: Run) -> None:
 
 def prepare_run(run: Run) -> None:
     """Protect saved results and initialize the shared run directory."""
+    if (run.cfg.study) and (run.main.exists() or any(pack.d.exists() for pack in run.packs)):
+        raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
 
@@ -185,7 +224,7 @@ def run_pipeline(run: Run) -> None:
             pack.log(f"stopped: {error!r}")
             (pack.d / "result").write_text(f"failed: {error!r}")
 
-    with ThreadPoolExecutor(max(1, len(run.packs))) as pool:
+    with ThreadPoolExecutor(1 if run.cfg.study else max(1, len(run.packs))) as pool:
         list(pool.map(guarded, run.packs))
     store_run(run)
 
@@ -201,16 +240,52 @@ def store_run(run: Run) -> None:
     run.log(f"done; ledger ${run.ledger.total()}")
 
 
+def select_inputs(config: Config, args: argparse.Namespace) -> Config:
+    """Validate stage-specific inputs before running or replaying a study."""
+    pools = {name: path for name in ("mains", "sides") if (path := getattr(args, name))}
+    if args.source:
+        pools["sets"] = (args.source,)
+    if pools:
+        if not config.study or args.stage not in {"pairs", "all"} or args.replay:
+            raise ValueError("set selection and pool inputs require a pairs or all study run")
+        config = config.model_copy(update={"pairing": config.pairing.model_copy(update=pools)})
+    return config
+
+
 def main(argv: list[str] | None = None) -> None:
     """Check a config, and run it unless --check."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path)
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")
     parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
+    parser.add_argument(
+        "--replay",
+        type=Path,
+        help="validate saved study decisions and score controls offline",
+    )
+    parser.add_argument(
+        "--stage",
+        choices=["main", "side", "pairs", "all"],
+        default="all",
+        help="generate pools, review pairs or qualify winners",
+    )
+    parser.add_argument(
+        "--set",
+        dest="source",
+        choices=["independent", "side_to_main", "main_to_side"],
+        help="run only the selected study pipeline",
+    )
+    parser.add_argument("--mains", type=Path, help="reuse main tasks from an approved mains.json")
+    parser.add_argument("--sides", type=Path, help="reuse side tasks from an approved sides.json")
     args = parser.parse_args(argv)
     try:
-        config = load_config(args.config)
-        run = Run(config, [name for name in args.packs.split(",") if name])
+        config = select_inputs(load_config(args.config), args)
+        if args.replay:
+            print(json.dumps(replay(config, args.replay), indent=2))
+            return
+        if args.stage != "all" and not (config.study):
+            raise ValueError("standalone pools require a study configuration")
+        run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
     except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)
