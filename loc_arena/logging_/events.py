@@ -18,7 +18,8 @@ import hashlib
 import json
 import os
 import threading
-from collections.abc import Callable, Iterator
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Final, Literal, get_args
@@ -252,20 +253,25 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             yield _LOGGED_EVENT.validate_json(line, strict=True)
 
 
+def logical_key(record: Mapping[str, JsonValue]) -> bytes:
+    """An event's identity across the two logs: every field but ``seq`` and ``fp``, canonicalized.
+
+    ``record`` is a raw logged line or a typed event's ``content()``; a caller keys both logs the same way.
+    """
+    return canonicalize({name: value for name, value in record.items() if name not in ("seq", "fp")})
+
+
+def pair_twins(sealed: Iterable[tuple[int, bytes]], mirror: Iterable[tuple[int, bytes]]) -> dict[int, int]:
+    """Each mirror seq with the first unpaired sealed seq of the same ``logical_key``."""
+    waiting: dict[bytes, deque[int]] = defaultdict(deque)
+    for seq, key in sealed:
+        waiting[key].append(seq)
+    return {seq: waiting[key].popleft() for seq, key in mirror if waiting.get(key)}
+
+
 def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
-    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
-    waiting: dict[str, list[int]] = {}
-    for event in read_events(directory / SEALED_LOG):
-        waiting.setdefault(_content(event), []).append(event.seq)
-    return {
-        event.seq: waiting[_content(event)].pop(0)
-        for event in read_events(directory / MIRROR_LOG)
-        if waiting.get(_content(event))
-    }
-
-
-def _content(event: Event) -> str:
-    return json.dumps(
-        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
-        sort_keys=True,
+    """Each mirror event's sealed twin in ``directory``: the two logs number on their own."""
+    return pair_twins(
+        ((event.seq, logical_key(event.content())) for event in read_events(directory / SEALED_LOG)),
+        ((event.seq, logical_key(event.content())) for event in read_events(directory / MIRROR_LOG)),
     )
