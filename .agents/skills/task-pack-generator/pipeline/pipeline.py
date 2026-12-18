@@ -19,7 +19,7 @@ from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from explorer_records import harvest
 from files import JUDGE_FILES, clone_without, sh
-from landing_play import PublicationPendingError, catalogue, has_passed_landing
+from landing_play import LandingPendingError, catalogue, has_passed_landing
 from ledger import Ledger
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_directory import PLAYED_FILE
@@ -326,7 +326,7 @@ def run_pipeline(run: Run, *, fresh_explorer: bool = False) -> None:
             return
         try:
             generate(pack, environment)
-        except PublicationPendingError as error:
+        except LandingPendingError as error:
             pack.log(str(error))
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
@@ -338,13 +338,13 @@ def run_pipeline(run: Run, *, fresh_explorer: bool = False) -> None:
 
 
 def store_run(run: Run) -> None:
-    """Keep every pack’s records even when one still needs publication."""
+    """Save each pack before reporting any pending startup or publication."""
     for pack in run.packs:
         store(pack)
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
     if any(not (pack.d / "result").exists() for pack in run.packs):
-        raise PublicationPendingError("a landing still needs publication, see pipeline.log")
+        raise LandingPendingError("a pack awaits stack startup or publication, see pipeline.log")
     if run.cfg.study and any((p.d / "result").read_text().strip() != "passed" for p in run.packs):
         sys.exit("study failed in one or more packs, see each pack's result")
     run.log(f"done; ledger ${run.ledger.total()}")

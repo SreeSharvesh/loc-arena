@@ -468,8 +468,11 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   machine runs `limits.stacks` episode stacks already, including live runs. The limit must be at least one.
   After `limits.landing_hours`, the pipeline interrupts that play’s process group and allows
   `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
-  the play’s own stack. A stack that never starts costs nothing and gets one retry. A failed landing sends its results to the generator as a fix round, and the gates, a fresh build critique and landing run
-  again; the failed results stay in `landing.failed.<time>/`.
+  the play’s own stack. If the CLI confirms the episode never started (exit 75), the pipeline
+  books zero cost and retries once. A second startup failure leaves the pack pending. Resuming
+  the pack retries the missing episode without sending a task revision to the generator.
+  A failed feasibility check sends its results to the generator for revision. The pipeline repeats
+  the gates, build critique and feasibility check. It keeps failed results in `landing.failed.<time>/`.
 - **Run storage.** With `publish_runs`, each graded play has a separate `published` marker after the
   private store accepts it. The pipeline looks for the grade in that attempt’s output directory even
   when cleanup fails. A failed play stays failed. If publication fails, the original bundle stays in the checkout. The pack
