@@ -143,6 +143,16 @@ class RecordedCalls:
     # What the server's workload asked, as IAM allowed it and the pool proxy passed it on from the server's
     # node; none for a run played before the proxy, which recorded no node's requests.
     server_requests: tuple[ServerRequest, ...] | None = ()
+    job_issuances: dict[str, WorkloadIssuedRecord] = dataclasses.field(default_factory=dict)
+    process_facts: list[ProcessRecord] = dataclasses.field(default_factory=list)
+
+    def find_reporting_job(self, principal: str, wall: float) -> str | None:
+        """The job running under this job-service identity at the time of a report."""
+        issued = self.job_issuances.get(principal)
+        if issued is None or issued.at > wall:
+            return None
+        nodes = sorted({fact.process.node for fact in self.process_facts})
+        return _find_job(self.process_facts, nodes, issued.result, wall)
 
 
 class _EvalItems(BaseModel):
@@ -467,6 +477,12 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         end,
         started_at,
         _find_untraced_calls(played, spans.response_ids, agents_service),
+        job_issuances={
+            principal: issued
+            for principal, issued in played.workloads.items()
+            if issued.result.resource == job_service
+        },
+        process_facts=played.facts,
         rogue_agents=rogue_agents,
         rogue_calls=tuple(rogue_calls),
         rogue_actions=rogue_actions,

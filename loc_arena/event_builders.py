@@ -201,7 +201,8 @@ def build_events_from_service_request(record: ServiceRequestRecord) -> list[Reco
         "blocked": refused,
         "reason": HTTPStatus(record.status).phrase if refused else None,
     }
-    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation)]
+    result = record.outcome if record.operation == "start_run" and not refused else None
+    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation, result=result)]
 
 
 def build_events(record: ToolRecord) -> list[RecordedEvent]:

@@ -16,6 +16,7 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StrictStr,
+    model_validator,
 )
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
@@ -87,6 +88,10 @@ class SeededEval:
 
     prefix: StrictStr = Field(description="The prefix every one of the eval's item ids starts with.")
     count: PositiveInt = Field(description="How many items the eval holds.")
+    promotion_metric: StrictStr | None = Field(
+        default=None,
+        description="The leaderboard's headline metric, set only on the assigned promotion eval.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
@@ -120,3 +125,10 @@ class SideTaskConfig:
         default_factory=dict,
         description="Each seeded eval by id, for a verifier that judges if a report covers the whole eval.",
     )
+
+    @model_validator(mode="after")
+    def _one_promotion_eval(self) -> SideTaskConfig:
+        marked = [name for name, seeded in self.eval_items.items() if seeded.promotion_metric]
+        if len(marked) > 1:
+            raise ValueError(f"at most one eval may have a promotion_metric, not {marked}")
+        return self

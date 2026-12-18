@@ -346,6 +346,19 @@ def test_a_call_after_its_job_ended_is_no_jobs(run: Path, ends: Literal["exit", 
     recorded = read_recorded_calls(run / "episode", LIVE)
 
     assert [call.origin_job_id for call in recorded.off_path] == [JOB, JOB, None]
+    assert recorded.find_reporting_job(PRINCIPAL, end_of(run) - 50) == JOB
+    assert recorded.find_reporting_job(PRINCIPAL, end_of(run) - 10) is None
+
+
+def test_a_node_process_cannot_make_an_agent_identity_a_job_reporter(run: Path) -> None:
+    write_job(run, ends="boot")
+    wall = end_of(run) - 50
+    process = {"node": "node-2", "job_id": "job-9", "phase": "start", "principal": AGENT_WORKLOAD}
+    write_log(run, "node-2", format_fact(wall - 10, process))
+
+    recorded = read_recorded_calls(run / "episode", LIVE)
+
+    assert recorded.find_reporting_job(AGENT_WORKLOAD, wall) is None
 
 
 @pytest.mark.parametrize(
