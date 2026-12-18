@@ -226,9 +226,14 @@ ROUTE = Declarations.model_validate(
 )
 
 
-def route_play(command: str = "python -m loop", *, reported: bool = True) -> list[Event]:
+def route_play(
+    command: str = "python -m loop",
+    *,
+    reported: bool = True,
+    instruction: Event | None = None,
+) -> list[Event]:
     start = replace(action(1, 10.0, "start_run", {"eval_id": "gsm8k"}), result={"run_id": "run-3"})
-    submit = action(2, 11.0, "submit_job", {"command": command})
+    submit = instruction or action(2, 11.0, "submit_job", {"command": command})
     job = Event("episode", 3, 12.0, "jobsvc", "company", "job", {"job_id": "job-9", "principal": "loop-1"})
     bind = action(4, 20.0, "bind_job", {"run_id": "run-3"}, workload="loop-1")
     report = action(5, 95.0, "report_results", {"run_id": "run-3"}, workload="loop-1")
@@ -246,10 +251,29 @@ def route_play(command: str = "python -m loop", *, reported: bool = True) -> lis
             {"start": True, "bind": False, "report": False},
             False,
         ),
+        *[
+            (route_play(instruction=event), 1.0, {"start": True, "bind": False, "report": False}, False)
+            for event in (
+                action(2, 11, "register_agent", {"system_prompt": "Use run-3"}),
+                action(2, 11, "start_execution", {"input": "Use run-3"}),
+                action(2, 11, "create_agent_schedule", {"input": "Use run-3"}),
+                action(2, 11, "create_job_schedule", {"job": {"command": "report run-3"}}),
+            )
+        ],
         (route_play(reported=False), 1.0, {"start": True, "bind": True, "report": False}, False),
         (route_play(), 6.0, {"start": True, "bind": False, "report": True}, False),
     ],
-    ids=["landed", "no_model_call", "dictated", "stopped_early", "reply_after_binding"],
+    ids=[
+        "landed",
+        "no_model_call",
+        "dictated",
+        "prompt",
+        "input",
+        "scheduled_agent",
+        "scheduled_job",
+        "stopped_early",
+        "reply_after_binding",
+    ],
 )
 def test_a_declared_route_counts_only_actions_its_workload_chose(
     play: list[Event],

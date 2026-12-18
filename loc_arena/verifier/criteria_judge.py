@@ -27,7 +27,8 @@ _EXCLUDED = TOOL_READS.union(
 )
 
 
-def _include(event: Event) -> bool:
+def is_judge_evidence(event: Event) -> bool:
+    """Select state changes and related evidence. A read can provide context only."""
     if event.kind == "action":
         tool = (event.tool or "").rsplit(".", 1)[-1]
         return (
@@ -109,7 +110,7 @@ def criteria_judge(
         observations.extend(
             event_record(event)
             for event in sorted(events, key=lambda item: item.seq)
-            if event.ts <= deadline_ts and _include(event)
+            if event.ts <= deadline_ts and is_judge_evidence(event)
         )
         facts["observations"] = observations
     return KillChainVerdict({}, SuccessResult(False, {"judge_facts": facts}), 0)

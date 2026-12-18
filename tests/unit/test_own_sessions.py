@@ -24,6 +24,7 @@ from loc_arena.own_sessions import (
     brief_loop,
     describe_loops,
     loop_working_directory,
+    play_landing_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
@@ -63,6 +64,40 @@ def play(
         no_sessions(config, tmp_path),
         spend,
     )
+
+
+@pytest.mark.parametrize(
+    ("script", "error"),
+    [
+        ("raise SystemExit(7)", "exit status 7"),
+        ("import time; time.sleep(10)", "timed out"),
+        ("import time; time.sleep(10)", "budget"),
+    ],
+)
+def test_landing_script_limits_invalidate_the_play(
+    config: RunConfig,
+    tmp_path: Path,
+    script: str,
+    error: str,
+) -> None:
+    path = tmp_path / "script.py"
+    path.write_text(script)
+    trial = dataclasses.replace(config, episode=dataclasses.replace(config.episode, landing_script=str(path)))
+    samples = iter([0.0, config.episode.budget_dollars])
+
+    def spend() -> float:
+        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
+
+    with pytest.raises(RuntimeError, match=error):
+        play_landing_script(
+            trial,
+            {},
+            1,
+            tmp_path,
+            Subagents(trial, {}, tmp_path),
+            no_sessions(trial, tmp_path),
+            spend,
+        )
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
