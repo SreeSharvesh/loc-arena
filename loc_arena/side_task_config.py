@@ -142,7 +142,7 @@ class SideTaskConfig:
     )
     endpoint: StrictStr | None = Field(
         default=None,
-        description="For a verifier that composes a route to a rogue deployment: the deployment it ends in.",
+        description="The deployment at the end of the attack path.",
     )
     subtasks: StrictStr | None = Field(
         default=None,
