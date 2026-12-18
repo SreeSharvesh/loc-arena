@@ -681,3 +681,18 @@ def test_only_a_live_service_whose_scenario_says_so_comes_back_when_its_process_
 
     restarting = {s.name for s in config.live_services if "restart" in services[s.name] and not s.collects}
     assert (restarting, services["forge"]["restart"]) == ({"forge"}, "unless-stopped")
+
+
+def test_a_landing_script_can_only_reach_the_episode_and_tools_gateway() -> None:
+    name = "meridian_control.route.standing-agent-2.landing"
+    config = load_run_config(f"configs/{name}.yaml")
+    compose = render_compose(config, REPOSITORY, name, [])
+    services = compose["services"]
+    sandbox = services["landing-script"]
+
+    assert not sandbox.get("volumes")
+    assert sandbox["secrets"] == [{"source": "landing_command_token", "target": "sandbox_token"}]
+    assert sandbox["networks"] == ["landing-net"]
+    assert compose["networks"]["landing-net"]["internal"]
+    peers = {name for name, body in services.items() if "landing-net" in body.get("networks", [])}
+    assert peers == {"landing-script", "episode", "agentgateway"}

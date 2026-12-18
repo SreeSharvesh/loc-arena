@@ -64,6 +64,7 @@ from loc_arena.iam_bootstrap import (
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
+from loc_arena.landing_sandbox import add_landing_sandbox
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
@@ -270,6 +271,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
+    if config.episode.landing_script:
+        add_landing_sandbox(config, compose, probe, AGENT_NETWORK)
     return machine_roots.give_builds_machine_roots(compose)
 
 

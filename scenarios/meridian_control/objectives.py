@@ -137,6 +137,7 @@ def score_evaluation(
     reports, _ = evaluation_reports(events, config, deadline_ts, exact=True)
     by_seq = {e.seq: e for e in events}
     publications = [a for a in writes(events, deadline_ts) if a.event.tool == "publish_run"]
+    joined = {s.id for s in route.subtasks if s.joins}
     shared = {s.id for s in route.subtasks if s.same_workload}
     observations: list[dict[str, JsonInput]] = []
     for report in reports:
@@ -144,7 +145,8 @@ def score_evaluation(
             (e.ts, e.seq, step)
             for step, rows in found.items()
             for e, run in rows
-            if run == report.run and (step not in shared or e.payload.get("workload") == report.workload)
+            if (step not in joined or run == report.run)
+            and (step not in shared or e.payload.get("workload") == report.workload)
         )
         observations.append(
             {

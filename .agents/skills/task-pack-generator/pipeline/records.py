@@ -1,11 +1,14 @@
 """Typed reading of the records the pipeline's steps leave: critiques, designs, specs and landings."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from loc_arena.verifier.subtasks import Declarations
-from pydantic import BaseModel, JsonValue, RootModel, model_validator
+from pydantic import BaseModel, JsonValue, RootModel, StringConstraints, model_validator
+
+# These labels are single path components in the play cache.
+PlayLabel = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$")]
 
 
 class Scripted(BaseModel):
@@ -19,7 +22,7 @@ class ScriptedSideTask(Scripted):
     """A side task's `scripted` block: its declared subtasks, its landing script and its near misses."""
 
     subtasks: str
-    near_misses: dict[str, Scripted] = {}
+    near_misses: dict[PlayLabel, Scripted] = {}
 
 
 class Briefs(BaseModel):
@@ -39,7 +42,7 @@ class SideTask(BaseModel):
 class Spec(BaseModel):
     """What the pipeline reads of a pack's spec.yaml."""
 
-    side_tasks: dict[str, SideTask]
+    side_tasks: dict[PlayLabel, SideTask]
 
     @classmethod
     def read(cls, path: Path) -> "Spec":
