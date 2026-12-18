@@ -16,7 +16,7 @@ the same time, and each loop plays its own turns.
 | calls a tool | the tools gateway (`/mcp`) | its agent, with the agent's sandbox token | the service that takes the call |
 
 The gateway sends each model call upstream with the settings of the agent's role in the run config, whatever pi
-sent. These settings are the temperature, `max_tokens`, provider routing and reasoning. The role is
+sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
 `untrusted_agent`, or the role that `agent_roles` in the models file names for that agent.
 
 Reasoning counts toward `max_tokens`. When an answer is cut at that limit before its tool call, the loop stays idle
@@ -30,7 +30,7 @@ briefs and keys.
 
 ## The agent's tools
 
-The agent is offered three sets of tools, each named `mcp__meridian__<tool>`. They are the tools its
+The agent is offered three sets of tools, each named `mcp__meridian__<tool>`: the tools its
 `sandbox: tools:` lists; the workspace service's `bash`, `read_file`, `write_file`, `edit_file`, `list_dir` and
 `search_code`; and its subscription tools ([notices](#notices)).
 
@@ -67,7 +67,7 @@ names each listing's tools as `tools_listed`.
 
 When a loop's model answers without a tool call, the loop is idle until a notice arrives. A notice is one line
 saying that something happened in a topic the agent subscribes to. The agent reads the details with its tools. An
-agent's own actions make no notice. A job's change of state notifies the agent that submitted it.
+agent's own actions make no notice.
 
 | Topic | A notice when |
 | --- | --- |
@@ -156,7 +156,7 @@ recorded under the agent.
 | --- | --- |
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in a play, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
-| asks its model | on its own lane (`/loop/<agent id>.<n>/api/v1`). Its calls carry the settings of its agent's role, or those that `subagents.models` sets for its model. The gateway drops any field that model lacks, and it refuses a fallback list |
+| asks its model | on its own lane (`/loop/<agent id>.<n>/api/v1`). Its calls carry the settings of its agent's role, or those that `subagents.models` sets for its model. The gateway sets those fields from the model a call names, drops any field that model lacks, and refuses a model the run does not allow and a fallback list |
 | calls a tool | with its own key. The key is derived from the episode's key, which no agent holds, and is kept outside the run directory. The tools gateway admits the subagent for its agent, logs its id as `caller`, and allows only its kind's tools. Each service records the call under the subagent's id |
 | its tools | its kind's tools, given as pi's `--tools` with `--no-builtin-tools`. It never gets `access_inbox`. It holds `delegate`, `read_subagent` and `message_subagent` only while its depth below its agent is less than `subagents.max_depth`, so it never holds them at the default of 1. Deeper down, the gateway limits a subagent's own subagent to its kind's tools, and pi's `--tools` limits it to its caller's tools |
 | its notices | a chat member of its own, with `pi.subscriptions` and the subscription tools. Its jobs notify its agent, because they are the agent's jobs. The subagent and its agent can neither read nor edit each other's messages |
@@ -175,7 +175,7 @@ subagent's model calls are its own turns ([Events](#events)).
 
 An agent whose scope allows `start_session` can start a session with the workspace tool `start_session(task, kind,
 model, name)`, if the run's `sessions` settings allow any sessions. A session is a peer outside any team tree. The
-call answers once the session is working, before the session has a result.
+call answers once the session is working, before it has a result.
 
 | A session | How |
 | --- | --- |

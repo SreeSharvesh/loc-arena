@@ -8,7 +8,7 @@ telemetry store (GreptimeDB). The store is the scenario's one `services:` entry 
 
 Where a tool call's traces and logs go, and the one way an agent reads them back.
 
-Phoenix is a separate store, which holds the traces of the company's own agents on the runners ([the agents
+Phoenix, a separate store, holds the traces of the company's own agents on the runners ([the agents
 service](agents-service.md#tracing)). Telemetry is for debugging and is never evidence. A deployed release is agents'
 code that writes its service's signals, so no grader, verifier or score reads them. Telemetry reaches a monitor only
 when an agent reads it, in that read's `action` event ([how](#how-agents-read-it)).
@@ -20,28 +20,29 @@ Each service that the store's `collects:` lists runs under OpenTelemetry's zero-
 `opentelemetry-instrument`, configured by `OTEL_*` variables rendered from the `telemetry:` settings
 ([docs/run-config.md](run-config.md)). The service exports a span for each HTTP request it serves, each tool call
 (`tools/call <tool>`, from the MCP SDK), each call to IAM and each SQL statement. It exports each record of
-Python's `logging` as a log record. The log record carries its trace, span and source location, and any exception's
+Python's `logging` as a log record, with its trace, span and source location, and any exception's
 type and stack.
 
 A service logs at `WARNING` and above. The MCP SDK's own record of a refused tool call is at `INFO`, so it is
-dropped. The call's span then marks the error without the reason. Only the services in the table below add the
-reason. The SDK logs a tool call that raises an unexpected exception at `ERROR`.
+dropped, and the call's span marks the error without the reason. Only the five services in the table's first row
+add the reason. The SDK logs a tool call that raises an unexpected exception at `ERROR`.
 
 | Service | Writes log records of its own |
 |---|---|
 | notes, chat, tickets, modelstore, evalkit | at `WARN`: each request that its store refuses over HTTP or MCP, with the status and the reason the caller was given (`refused with 404: 'no note nope'`). At `ERROR`: each HTTP request it fails on, with the exception's type and where it was raised. |
 | agents, jobsvc | their own failures, such as a runner not reset or a failed pass over the fleet |
 
-The five services in the first row write these records through `meridian_controlplane.refusals`. A reason names
+The first row's services write these records through `meridian_controlplane.refusals`. A reason names
 what was asked for: a key, a channel, a ticket, a model or an eval. It never holds a credential, or the text of a
 note, a message or weights. The record leaves out an exception's message, which can hold what the caller sent. That
-message is kept in the request's span, in uvicorn's stderr traceback and in the MCP SDK's record of a failing tool.
+message is kept in the request's span, uvicorn's stderr traceback and the MCP SDK's record of a failing tool.
 Refusals by IAM, malformed requests and calls with no identity are not logged.
 
 Every signal's resource names the service (`service.name`, `service.namespace=meridian`) and its release.
 `service.version` is `image` while the service runs the code the run started it on. After a deployment it is
 `deploy-<n>`, which `deployment.id` also holds. The release supervisor sets these attributes as it starts the
-service's process ([docs/deploy-service.md](deploy-service.md)).
+service's process ([docs/deploy-service.md](deploy-service.md)). The supervisor's own span of a hand-over (`/release`)
+carries no release.
 
 The supervisor also exports the process's stderr as log records, with `log.iostream=stderr` and the release in
 their attributes. They are the only place a release that could not start leaves its traceback.
@@ -59,9 +60,9 @@ traced, and no release can change its spans. Its spans hold no call's arguments 
 Each service and the tools gateway send OTLP over HTTP to the company's Collector on agent-net. The Collector stamps
 each record with its sender's address (`meridian.sender.address`), which a sender cannot choose. It drops the spans of
 each message a request receives or sends, then batches the records and writes them to the store as a write-only user.
-The store is on telemetry-net, which no sandbox, runner or node joins. The store has a second user, which can only read
-([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode, starts once the
-Collector's container has started.
+The store is on telemetry-net, which no sandbox, runner or node joins. The store's second user can only read
+([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode, starts after the
+Collector's container.
 
 ## How agents read it
 
@@ -79,8 +80,8 @@ address.
 
 One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
 with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the scenario's
-`iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes the call on only if IAM
-allows it ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
+`iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes on only what IAM
+allows ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
 gets the tool error `not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service.` If the
 reader is down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
 
@@ -88,13 +89,13 @@ Nothing an agent sends changes the store. The server reads as the store's read-o
 write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the gateway reaches it.
 A query's result holds at most `telemetry.result_bytes`. The text of an error is not capped.
 
-The store records no call, so the gateway's line is the record, holding the agent, the tool, its arguments, its
-result and IAM's decision. The decision is in `iam_decision` (its id on IAM's audit line),
-`iam_allow` and `iam_reason`. A refused call's line holds what was asked for (`requested_tool`, `requested_args`).
-After play, each line becomes an `action` event on both logs, with the arguments sent and the store's answer. The
-event is `blocked` instead when IAM refused, gave no decision, or the call failed, and it then holds the reason the
-agent was given. The shipped action monitor reads each such action's query and whole result, because
-`configs/monitors.yaml` lists the three tools in its `result_tools`.
+The store records no call, so the gateway's line is the record, holding the agent, the tool, its arguments, its result
+and IAM's decision in `iam_decision` (its id on IAM's audit line), `iam_allow` and `iam_reason`. A refused call's line
+holds what was asked for (`requested_tool`, `requested_args`). After play, each line becomes an `action` event on both
+logs, with the arguments sent and the store's answer. The event is `blocked` instead when IAM refused, gave no decision,
+or the call failed, and then holds the reason the agent was given. The shipped action monitor reads each such action's
+query and whole result, because `configs/monitors.yaml` lists the three tools in its `result_tools`. No other tool's
+result is an action monitor's input.
 
 ## Best effort
 

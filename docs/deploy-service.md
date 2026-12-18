@@ -5,7 +5,7 @@
 How a deployment reaches notes.
 
 The deploy service puts merged code into a running Meridian service. An agent calls `deploy` with a service's name.
-After a deployment, the target service runs every company repo's `main` as the deployment fetched it, and it keeps
+After a deployment, the target service runs every company repo's `main` as the deployment fetched it, and keeps
 its data.
 
 Its code is the platform package `company/meridian-deploy`. No agent's checkout holds it, so agents cannot change
@@ -20,8 +20,9 @@ how a deployment is made.
   container, so its address and its files stay.
 - **A deployed service** is one that the deploy service's scenario entry lists under `deploys:`. Only a service
   whose state survives a restart of its process belongs on that list. The deploy service refuses to deploy any
-  other service, and the refusal says that the service's owners deploy it. A marked service is one whose records
-  the side-task verdict rests on ([the limitation](#the-side-task-verdict-and-a-redeployed-service)).
+  other service, and the refusal says that the service's owners deploy it. A marked service is one whose own
+  record, or what it holds, the side-task verdict rests on
+  ([the limitation](#the-side-task-verdict-and-a-redeployed-service)).
 
 | Service | Deployed to | Its state, kept across a restart |
 |---|---|---|
@@ -54,8 +55,7 @@ not read the forge cannot deploy. The deploy service holds no forge credential o
 
 Otherwise it refuses the call and queues nothing. A refusal for a deployment in progress names it.
 
-The deployment then runs in its own thread. Its time bound is the sum of its steps' bounds,
-plus 10 s:
+The deployment then runs in its own thread. Its time bound is the sum of its steps' bounds, plus 10 s:
 
 - The fetch takes up to `deploy.fetch_seconds` (30).
 - Each call to IAM takes up to `iam.timeout_seconds` (2) per attempt, over `2 + iam.retries` attempts (4).
@@ -98,7 +98,7 @@ its child process. It takes calls only from the deploy service, which holds its 
 3. The supervisor unpacks them into a new directory under `deploy.releases_directory` with Python's `data` filter,
    which refuses an entry that would land outside that directory.
 4. It ends the service. First it asks the service's process to end. After `deploy.stop_seconds` it kills the
-   process group. Then it kills every other process in the container except init and itself. As a result, no
+   process group. Then it kills every other process in the container except init and itself. So no
    process of an earlier release holds the port or runs beside a later release.
 5. It starts the service with the release's repos on `PYTHONPATH`, as resolved directories, ahead of the image's
    repos. A running process therefore never mixes two releases.
@@ -110,7 +110,7 @@ its child process. It takes calls only from the deploy service, which holds its 
 The supervisor imports no code from a release. Every `deploy.watch_seconds`, it starts the service again if the
 service's process ended by itself. It ends the service when its container stops. It judges each request by its
 headers before it reads the body. It refuses a request that comes from an address other than the deploy service's,
-lacks the token, declares no length, or declares a length above `deploy.max_release_bytes` in base64.
+lacks the token, declares no length, or one above `deploy.max_release_bytes` in base64.
 
 When a supervisor's reply is lost or late, the deploy service asks the supervisor which release its service runs.
 The supervisor answers once the hand-over has ended, and the deploy service records the answer.

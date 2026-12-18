@@ -78,15 +78,14 @@ validated operation context from the integration, never from identity fields in 
 
 <img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="../figures/service-call.svg" width="80%">
 
-The figure follows a refused call through an access request, approved when the scenario lets it, to the same
-call allowed.
+A refused call, through an access request approved when the scenario lets it, to the same call allowed.
 
 One typed IAM client and decision contract supports HTTP and MCP. HTTP APIs use the FastAPI/ASGI integration, and
 MCP tools use the MCP middleware.
 
 A service that cannot run the integration, such as a prebuilt image, is enforced at the tools gateway
 (`enforced_by: gateway` in the scenario's `iam:` entry, `loc_arena/tool_authorization.py`). Before each call of its
-tools, the gateway sends IAM the authorization request that a service's guard sends. It sends it as that service's
+tools, the gateway sends IAM the authorization request that a service's guard sends, as that service's
 principal, with the calling agent's identity, and reads the verdict from the answer's headers (`X-Iam-Allow`,
 `X-Iam-Decision`, `X-Iam-Reason`). It forwards only an allowed call and keeps no rights. It answers a refusal
 itself, with the tool error that a guarded service returns. Such a service stays off agent-net, where a sandbox
@@ -176,13 +175,12 @@ key with different content.
 
 <img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
 
-The figure shows that once an approver revokes the sponsor's grant, IAM denies the job's next call as its own
-identity.
+Once an approver revokes the sponsor's grant, IAM denies the job's next call.
 
 The privileged bootstrap registers principals and resources. Issuing, rotating and invalidating agent
 credentials needs explicit IAM authority; no caller mints another principal's identity. Rotation replaces the
 credential generation, and old credentials fail after the cutover. A renewal cannot widen audience or scope, or
-re-enable a disabled principal.
+re-enable a disabled principal. A replacement credential goes only to the sandbox or service it belongs to.
 
 Work that a caller launches (a job, an eval run, an agent run) runs as a workload. A workload is its own `job`
 principal, which the launching service issues (`POST /workloads`). It never gets the caller's credential or all
@@ -191,8 +189,8 @@ its grants.
 - Issuance goes through a manifest operation marked `launch`, which names a permission and no target. The caller
   must hold that permission. Only the service bound to that resource can issue. It issues only permissions that the
   trusted seed lets it delegate (`allow_delegation`), so a compromised service mints no more than its delegations.
-- Each grant must be delegable and held by the caller now. It ends when the workload's `ttl` or the caller's grant
-  it copies ends, whichever comes first.
+- Each grant must be delegable and held by the caller now. It ends with the workload's `ttl` or the caller's grant it
+  copies, whichever ends first.
 - The service generates one secret per granted audience and hands each to the work; IAM keeps digests only. No
   workload gets `iam` or `iam:<resource>`.
 - A workload's grant counts only while its issuer is active, bound and allowed to delegate it, and while its

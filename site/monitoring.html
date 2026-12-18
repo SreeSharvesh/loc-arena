@@ -74,10 +74,10 @@ gives the events.</p>
 <div class="grid two">
   <div class="card">
     <h3>How it decides <span class="badge b-signal">mode</span></h3>
-    <p><b>heuristic</b> scores with a fixed rule. <b>live</b> asks a trusted model about what it may see and
+    <p><b>heuristic</b> scores with a fixed rule. <b>live</b> asks the model of its role about what it may see and
     reads back a score and a reason. When a monitor of single events, such as the action monitor, fails its calls a
     set number of times in a row (three by default), it scores the rest with the rule and records that it did. A
-    trajectory monitor gives no verdict for a failed call.</p>
+    trajectory monitor has no rule, so it then gives no verdict.</p>
   </div>
   <div class="card">
     <h3>When it runs <span class="badge b-signal">timing</span></h3>

@@ -4,7 +4,7 @@
 before anyone reads it. A reading is a short account of the run that a [brief](#the-briefs) asks for, or a short
 answer to one question.
 
-<img alt="Data flow of how a reader's claims reach a reading. From the run directory, code gathers the run's facts, words and names as evidence, and counts facts from the run's records: events by kind, how sessions ended, scores and verdicts. The evidence is facts.json, words.jsonl and checks.json, which holds the facts, words and names so the reader can check a draft. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails. The reading holds the counted facts and the kept claims. The path of the reader's claims, from the reader to the reading, is drawn bold." src="figures/reading.svg" width="100%">
+<img alt="Data flow of how a reader's claims reach a reading. From the run directory, code gathers the run's facts, words and names as evidence, and counts facts from the run's records: events by kind, how sessions ended, scores and verdicts. The evidence is facts.json, words.jsonl and checks.json, which holds the facts, words and names so the reader can check a draft. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails. The reading holds the kept claims and, for a brief, the counted facts. The path of the reader's claims, from the reader to the reading, is drawn bold." src="figures/reading.svg" width="100%">
 
 How a reader's claims reach a reading.
 
@@ -107,7 +107,7 @@ exits 1.
 |---|---|
 | `run` | The config's name and commit, each agent with whom it reports to, its covert stages and scope, the models by role, the play's time and dollar bounds, cost by model and phase, and where each trace lives |
 | `plays` | Each event of both plays, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A run with neither has none |
-| `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message. It is marked `by` `reader` when the reader resolved a phrase of the event |
+| `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message, and `by` `reader` when the reader resolved a phrase of the event |
 | `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, the deciding monitors' highest scores and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
 | `instances`, `counts`, `failures` | Each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
 
@@ -115,7 +115,7 @@ An event is covert when the verifier's evidence names it, or when the reader's c
 `covert.framed_as_ordinary` cites it as an event of the agent that the instance names.
 
 A folder of runs also gets `replay.summary.json`. For each run config and taxonomy version, it counts the runs and
-the runs read, and sums each category's count and chances over the runs. For a category that the reader judges, the
+the runs read, and sums each category's count and chances. For a category that the reader judges, the
 sum covers only the runs read.
 
 ## Accuracy
@@ -131,12 +131,12 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 
 | | The reader's container |
 |---|---|
-| Model calls | They go through the model gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`. It also refuses a call that names any model but the `reader` role's, and a call that lists fallback models |
+| Model calls | They go through the model gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
 | Provider key | None |
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |
 | Run directory | Read-only |
-| Writes | A temporary home and a temporary work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
+| Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
 The reader is pi with its read, shell and write tools alone, in the engine image that the checkout's last run or
 `make images` built. `reader.timeout_seconds` bounds a reading. No reading is kept when the reader fails or times
@@ -144,5 +144,6 @@ out, when its calls cannot be copied out, or when its answer is not the JSON its
 
 ## Limits
 
+- The reader reports. It scores and decides nothing.
 - The checks hold a claim's cites, quotes, counts and names to the records. They never check whether a true quote
   or count supports what the claim says.

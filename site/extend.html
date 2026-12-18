@@ -102,9 +102,9 @@ sandbox:
   rights: {notes: [read, write]}</code></pre>
 <p>To add a tool, serve it from a service built on the official MCP SDK with the tool-call recorder
 (<code>service_runtime/tool_records.py</code>). List it in the service entry's <code>tools</code>, and offer it in
-each agent's <code>sandbox: tools</code>. A tool name belongs to one service. Only the answered calls that
-<code>loc_arena/recorded_events.py</code> turns into events reach the logs. The rest stay in
-<code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts, which run
+each agent's <code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
+<code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
+them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts, which run
 with bash. <code>docs/isolation/README.md</code> covers the wiring, and <code>docs/iam-service/agent.md</code> says
 how a service joins IAM.</p>
 
