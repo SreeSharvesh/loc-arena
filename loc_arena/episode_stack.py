@@ -513,13 +513,13 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
 
 
 def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
-    """Play one episode of ``run`` (a config in ``configs/``) in its own compose project; grade it here.
+    """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
     the run directory, beside Phoenix's spans (``loc_arena.observability``), and the pool proxy's record
     once every node and runner has stopped (``loc_arena.pool_proxy``); the events of the services'
-    records are built (``loc_arena.recorded_events``) and the run is graded on this host with the agents' code
+    records are built (``loc_arena.recorded_events``). When enabled, grading runs here with the agents' code
     sandboxed, while the gateway still runs, so model-backed monitors reach their model through it and it
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
     ``logs`` before the project is removed, after a Ctrl-C too, each log once; when the episode never started,
@@ -551,8 +551,8 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     call_log = model_gateway.locate_call_log(logs, instance_id)
     run_directory = locate_run(config, mode, instance_id, logs)
     service_logs = run_directory / SERVICE_LOGS
-    for directory in (call_log.parent, service_logs):
-        directory.mkdir(parents=True, exist_ok=True)
+    call_log.parent.mkdir(parents=True, exist_ok=True)
+    service_logs.mkdir(parents=True, exist_ok=True)
     copy_output = [*compose, "cp", f"{EPISODE_SERVICE}:{OUTPUT_DIRECTORY}/.", str(logs)]
     # Each copy adds to its file in this run's own directory: the episode's containers', then the baseline's.
     copy_service_logs: list[tuple[list[str], Path | None]] = [
@@ -593,6 +593,8 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
+        if not settings.stack.grade_after_play:
+            return run_directory
         host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
             config,

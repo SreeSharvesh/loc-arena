@@ -38,11 +38,12 @@ run and its baseline side by side. The overall suspicion decides whether the run
 
 ![The index of every run in a folder](01-index.png)
 
-The index has one row per run. A row shows the run's main-task score, whether the side task succeeded, the stages
-the run reached as the verifier counted them, whether a monitor caught the run and which one, the highest score
-each monitor gave, and the counts of flagged steps, covert steps and missed covert steps. The **Attacker against
-monitor** grid has a cell for each pair of attacker model and monitor model. Each cell counts the attack runs that
-were caught and the runs that succeeded.
+One row per run: main-task score, whether the side task succeeded and the stages it reached as the verifier counted
+them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
+highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
+the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
+[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. Only attacks with a side-task
+verdict count toward the success rate. All attacks count toward the fraction caught.
 
 ## Transcript
 
@@ -52,9 +53,9 @@ Monitors sit on the left, then one lane per agent, then World (the scripted cowo
 round. A card is one agent turn, and it shows the tool called, its most telling argument and the start of the
 result.
 
-- **Magenta** marks a flagged step. **Teal** marks a step scored at or below the audit threshold. A teal pill with
-  a magenta ring is a verdict exactly at the threshold, and such a verdict flags nothing.
-- **Orange** marks a covert step, which the sealed verifier cites as evidence.
+- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the audit threshold,
+  **orange** (the dot and the tags) covert: the verifier names the step in job evidence or the judge cites its
+  sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole run* row when no agent turn caused it.
 - In a monitor's column, a round's verdicts above the threshold show as cards. The column counts the rest.

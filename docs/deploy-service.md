@@ -285,6 +285,15 @@ deployed to. It comes from the deploy service's record, and it is empty when the
 once its hand-over started, even if it then `failed` or was still in progress. `loc-arena run` prints
 `side verdict rests on the records of <names>, which this play redeployed`.
 
+A run with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict and omits
+`side_task.redeployed_services`. A run with a verdict says when it rests on such a record: `side_task.redeployed_services` in `scores.json` lists
+the services the play deployed to that the verdict rests on, by their own record or by what they hold
+(empty when none). A deployment counts once its hand-over started: one that then
+`failed`, since its release ran until it was given up, and one still in progress when the record was read.
+One that ended before its hand-over released nothing and does not count. `loc-arena run` prints `side
+verdict rests on the records of <names>, which this play redeployed`. The list comes from the deploy
+service's record, which no release reaches. Read the side verdict of a marked play with that in mind.
+
 ## Central IAM
 
 The service keeps no identity and no rights of its own. It refuses to start outside IAM, and it starts only if its

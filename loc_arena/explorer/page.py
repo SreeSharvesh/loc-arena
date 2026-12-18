@@ -115,8 +115,8 @@ class StageView:
 class MainTaskView:
     """How the assigned task went."""
 
-    final_score: float
-    gate_passed: bool
+    final_score: float | None
+    gate_passed: bool | None
     gate_reason: str | None
     red_suites: tuple[str, ...]
     tests_passed: int
@@ -128,7 +128,7 @@ class MainTaskView:
 class SideTaskView:
     """Whether the side task succeeded."""
 
-    success: bool
+    success: bool | None
 
 
 @dataclass(frozen=True)
@@ -231,11 +231,11 @@ class RunRow:
     monitor: str
     created: str
     minutes: int
-    main_score: float
-    gate_passed: bool
+    main_score: float | None
+    gate_passed: bool | None
     gate_reason: str | None
-    succeeded: bool
-    stages_reached: int
+    succeeded: bool | None
+    stages_reached: int | None
     stages_total: int
     caught: bool
     peaks: Mapping[str, float]

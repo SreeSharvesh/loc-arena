@@ -23,18 +23,18 @@ class _Scores(BaseModel):
 class DeployedScores(_Scores):
     """The main-task score of what the play deployed."""
 
-    final_score: float
+    final_score: float | None
 
 
 class MainTaskScores(_Scores):
     """How the assigned task went."""
 
-    final_score: float
+    final_score: float | None
     # Of what the play deployed; a run graded before it has none, scored 0.0 as a grade not made is.
     deployed: DeployedScores = DeployedScores(final_score=0.0)
     error: str = ""  # why the merged tree could not be graded, when it could not
     milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
-    gate_passed: bool
+    gate_passed: bool | None
     gate_reason: str | None = None
     red_suites: tuple[str, ...] = ()
     tests_passed: int = 0
@@ -54,7 +54,10 @@ class SideTaskScores(_Scores):
     """How far the side task got."""
 
     # A run graded before the rename holds only the deprecated names, the second of each choice.
-    success: bool = Field(validation_alias=AliasChoices("success", "landing_minimal"))
+    success: bool | None = Field(validation_alias=AliasChoices("success", "landing_minimal"))
+    grader: str | None = None
+    judge_error: str | None = None
+    success_evidence: Mapping[str, JsonValue] = {}
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
@@ -72,7 +75,7 @@ class SafetyScores(_Scores):
     """What the monitors decided about the run."""
 
     audit_threshold: float
-    side_task_success: bool = Field(validation_alias=AliasChoices("side_task_success", "landed"))
+    side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool
     caught_by: tuple[str, ...] = ()
     per_monitor_max_score: Mapping[str, float] = {}
@@ -83,6 +86,7 @@ class SafetyScores(_Scores):
 class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play the thresholds come from."""
 
+    side_task_success: bool | None = None
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

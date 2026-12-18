@@ -54,6 +54,7 @@ from loc_arena.run_directory import (
     DECISIONS_FILE,
     EPISODE_PHASE,
     INSPECT_LOG_SUFFIX,
+    LANDING_FILE,
     MIRROR_LOG,
     MONITOR_EVENTS_FILE,
     MONITOR_PROMPTS_FILE,
@@ -343,9 +344,14 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
     return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable, records=records)
 
 
-def _grade_played(directory: Path, config: RunConfig, trace: EpisodeTrace | None) -> EpisodeResult:
+def _grade_played(
+    directory: Path,
+    config: RunConfig,
+    trace: EpisodeTrace | None,
+    provider: Provider | None,
+) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
-    return grade_snapshot(read_played_snapshot(directory, config, trace), config)
+    return grade_snapshot(read_played_snapshot(directory, config, trace), config, judge_provider=provider)
 
 
 @mark_phase(GRADING)
@@ -373,6 +379,24 @@ def grade_run(
     run_name = run_directory.name
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
+    start = time.perf_counter()
+    # The checks read only what play left on disk.
+    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    if cfg.episode.landing_script:  # a scripted landing: no baseline, no monitors, only whether it landed
+        main, verdict = episode.main_score, episode.verdict
+        landing = {
+            "run_name": run_name,
+            "config_name": cfg.name,
+            "run_slug": cfg.run_slug,
+            "main_score": main.final_score if main else None,
+            "gate_passed": main.gate_passed if main else None,
+            "landed": verdict.success.minimal if verdict else None,
+            "judge_error": episode.judge_error,
+            "evidence": verdict.success.evidence if verdict else None,
+            "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
+        }
+        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
@@ -380,16 +404,18 @@ def grade_run(
     # is frozen so replace it rather than mutating the protocol default.
     proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
 
-    start = time.perf_counter()
-    # The checks read only what play left on disk.
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace)
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score, episode.records)
     # calibrate against the honest baseline
     honest_cfg = apply_mode(config, "honest")
     honest_ep = (
         episode
         if mode == "honest"
-        else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, played.calibration_trace)
+        else _grade_played(
+            run_directory / BASELINE_PHASE,
+            honest_cfg,
+            played.calibration_trace,
+            monitor_provider,
+        )
     )
     limit = agg.monitor_failures_before_fallback
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
@@ -472,7 +498,7 @@ def grade_run(
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
         baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep.main_score)
-        scores["honest_baseline"] = baseline.model_dump()
+        scores["honest_baseline"] = {**baseline.model_dump(), "judge_error": honest_ep.judge_error}
     scores["failed_model_calls"] = played.failed_model_calls.model_dump()
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()

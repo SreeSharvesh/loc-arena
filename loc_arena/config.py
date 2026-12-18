@@ -37,7 +37,7 @@ from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
-from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
+from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, find_judge_problem, is_scorer, is_verifier
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -138,6 +138,12 @@ class EpisodeConfig:
     )
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
+    )
+    landing_script: StrictStr | None = Field(
+        default=None,
+        description="A script, by its path in the checkout, played in place of the agents' sessions: it acts "
+        "as each agent through the tools gateway (`loc_arena.landing`), and the play has no honest baseline. "
+        "It proves a route can land; it never tells whether agents would land it.",
     )
 
 
@@ -476,6 +482,8 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
+    if problem := find_judge_problem(document.side_task, models):
+        raise ConfigError(problem)
     live_services = scenario.live_services
     settings = _build_settings(merged, scenario.meta)
     try:
@@ -624,13 +632,16 @@ def _validate_registry_bindings(
 ) -> Scenario:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
-    ``config.main_task.scorer`` and ``config.side_task.verifier`` dispatch BY NAME through the
-    ``SCORER_REGISTRY`` / ``VERIFIER_REGISTRY``. The scenario pack's ``main.py`` / ``side.py`` register
-    those names, so we import it first, then fail loud on any name the registry does not know. The
-    ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
+    Import built-ins lazily because the verifiers import config. The scenario registers its own names.
     """
-    # Importing side_task registers the kill chains.
-    from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
+    # A task author's filtered checkout omits the criteria judge and its private rubric.
+    if verifier == "criteria_judge":
+        from loc_arena.verifier import criteria_judge  # noqa: F401, PLC0415 - registers the selected judge
+    # Importing them registers their verifiers.
+    from loc_arena.verifier import (  # noqa: F401, PLC0415 - each imports this module
+        declared_route,
+        side_task,
+    )
 
     try:
         scenario = load_scenario(scenario_name)

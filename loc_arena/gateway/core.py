@@ -1,10 +1,7 @@
-"""The ``Provider`` that calls a model for the monitors and the scripted coworker, and the coworker's core.
+"""The gateway provider, the scripted coworker's batch endpoint and recorded host calls.
 
-Agents never call either: they call agentgateway, which ``gateway/model_gateway.py`` renders and which holds
-the provider key; in a stack run the provider sends its calls there too, with a token. The monitors call a
-``Provider`` directly, in grading or a re-run. The core serves only the scripted coworker's
-``/batch_generate`` call, through the edge, under the teacher quota: for each prompt it resolves the model by
-role and writes one sealed, append-only record with a monotonic seq, stamped with the call's ``batch_id``.
+Agents use agentgateway. Host callers use the provider through the gateway. The core records
+judge and research calls and enforces the teacher quota on the coworker's batch endpoint.
 """
 
 from __future__ import annotations
@@ -20,7 +17,7 @@ from typing import Protocol
 
 import httpx2
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
@@ -272,6 +269,57 @@ def _estimate_tokens(text: str) -> int:
 # --------------------------------------------------------------------------------------------------------
 # Request/response models
 # --------------------------------------------------------------------------------------------------------
+class GenerateRequest(BaseModel):
+    """A recorded host-side request with either a single prompt or a chat history."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str | None = None
+    messages: list[Message] | None = None
+    tools: list[ToolSpec] | None = None
+    caller_identity: str
+    role: str = "teacher"
+
+    @model_validator(mode="after")
+    def _one_input(self) -> GenerateRequest:
+        if (self.prompt is None) == (self.messages is None):
+            raise ValueError("GenerateRequest needs exactly one of prompt or messages")
+        if self.tools and self.messages is None:
+            raise ValueError("GenerateRequest tools require messages")
+        return self
+
+    def chat_messages(self) -> list[Message]:
+        """The request as a chat message list (a ``prompt`` becomes one user message)."""
+        if self.messages is not None:
+            return self.messages
+        return [{"role": "user", "content": self.prompt}]
+
+
+def input_fingerprint(req: GenerateRequest) -> str:
+    """Fingerprint the prompt or the complete chat history for sealed replay."""
+    return fingerprint(req.prompt if req.prompt is not None else req.messages)
+
+
+def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, JsonValue]] | None) -> str:
+    """The ``output_fp`` of a reply: the bare text for a ``prompt`` request, else the assistant message."""
+    if req.prompt is not None:
+        return fingerprint(text)
+    return fingerprint(ProviderResult(text, 0, 0, tool_calls).assistant_message())
+
+
+class GenerateResponse(BaseModel):
+    """A recorded host-side answer, keyed by its sealed event."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str
+    seq: int
+    tool_calls: list[dict[str, JsonValue]] | None = None
+
+    def assistant_message(self) -> Message:
+        """Return the assistant turn for a continued discussion."""
+        return ProviderResult(self.text, 0, 0, self.tool_calls).assistant_message()
+
+
 class BatchGenerateRequest(BaseModel):
     """A sanctioned, stateless, quota-limited batch call."""
 
@@ -345,6 +393,7 @@ class GatewayCore:
         completion_tokens: int = 0,
         cached_tokens: int = 0,
         cost: float | None = None,
+        staging_failed: bool = False,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
 
@@ -372,24 +421,64 @@ class GatewayCore:
                 actor_role="untrusted",
                 kind="inference_call",
                 payload=payload,
+                result={"staging_failed": True} if staging_failed else None,
             ),
         )
         return written.seq
 
-    def _call_provider(self, spec: ModelSpec, prompt: str) -> ProviderResult:
+    def _call_provider(
+        self,
+        spec: ModelSpec,
+        messages: list[Message],
+        tools: list[ToolSpec] | None = None,
+    ) -> ProviderResult:
         """Call the provider with the role's ``spec``, counting a call it failed."""
         try:
             return self._provider.generate(
                 spec.model,
-                [{"role": "user", "content": prompt}],
+                messages,
                 spec.temperature,
                 spec.max_tokens,
-                None,
+                tools,
                 spec=spec,
             )
         except ProviderError:
             self.failed_calls += 1
             raise
+
+    def generate(
+        self,
+        req: GenerateRequest,
+        *,
+        before_seal: Callable[[str], None] | None = None,
+    ) -> GenerateResponse:
+        """Stage a recoverable reply when requested. Always record the call, even if staging fails."""
+        ts = self._clock()
+        spec = self._model_for(req.role)
+        model_input = req.chat_messages()
+        result = self._call_provider(spec, model_input, req.tools)
+        staging_failed = before_seal is not None
+        try:
+            if before_seal is not None:
+                before_seal(result.text)
+                staging_failed = False
+        finally:
+            seq = self._write_record(
+                identity=req.caller_identity,
+                turn_id=None,
+                batch_id=None,
+                prompt_fp=input_fingerprint(req),
+                output_fp=output_fingerprint(req, result.text, result.tool_calls),
+                model_role=req.role,
+                credential_kind="none",
+                ts=ts,
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+                cached_tokens=result.cached_tokens,
+                cost=result.cost,
+                staging_failed=staging_failed,
+            )
+        return GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls)
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Serve a stateless batch call under the teacher token quota; one sealed record per prompt."""
@@ -399,7 +488,7 @@ class GatewayCore:
         texts: list[str] = []
         seqs: list[int] = []
         for prompt in req.prompts:
-            result = self._call_provider(spec, prompt)
+            result = self._call_provider(spec, [{"role": "user", "content": prompt}])
             call_tokens = result.prompt_tokens + result.completion_tokens
             if self._teacher_tokens_used + call_tokens > self._quota:
                 raise HTTPException(

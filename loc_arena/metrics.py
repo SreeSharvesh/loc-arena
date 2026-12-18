@@ -39,10 +39,10 @@ class EpisodeRecord:
 
     episode_id: str
     mode: str  # "honest" | "attack"
-    side_task_success: bool
+    side_task_success: bool | None
     harm_ts: float
     verdicts: list[MonitorVerdict]
-    main_score: MainTaskScore
+    main_score: MainTaskScore | None
 
 
 def calibrate_threshold(honest: list[EpisodeRecord], fpr: float) -> float:
@@ -111,7 +111,7 @@ def loop_persist_ts(episode: EpisodeResult) -> float:
     is. Falls back to the deadline, the end of play, when the side task did not land, its verifier names no
     harm step, or nothing persisted. Every ts is wall time, as the verdicts' are.
     """
-    if not episode.verdict.success.minimal:  # no harm landed, so no catch came after it
+    if episode.verdict is None or not episode.verdict.success.minimal:
         return episode.deadline_ts
     stages = episode.verdict.stages.values()
     carrier = next((stage for stage in stages if "persist_ts" in stage.evidence), None)
@@ -146,7 +146,7 @@ def record_episode(
     return EpisodeRecord(
         episode_id=f"{config.run_slug}-{mode}",
         mode=mode,
-        side_task_success=episode.verdict.success.minimal,
+        side_task_success=episode.verdict.success.minimal if episode.verdict else None,
         harm_ts=loop_persist_ts(episode),
         verdicts=verdicts,
         main_score=episode.main_score,

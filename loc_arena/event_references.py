@@ -1,8 +1,8 @@
 """Which earlier event each event of a play refers to by an id it names or bears.
 
 An id is a ticket's, a pull request's by its repository, a note's, a job's or a chat message's. An event
-refers to the first and the last earlier event that bore an id it names. A side-task stage's evidence names
-the events of the jobs it names.
+refers to the first and the last earlier event that bore an id it names. A side-task stage can cite sealed
+events directly or identify them through the jobs it names.
 """
 
 from __future__ import annotations
@@ -45,10 +45,9 @@ def job_of(event: Event) -> str | None:
 
 
 def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event]) -> list[int]:
-    """The sealed events a side-task stage's evidence names: those of the jobs it names.
+    """Resolve job evidence and direct judge citations against the sealed log only.
 
-    Its call seqs number the play's answered model calls, not its sealed events, and an off-path call has no
-    sealed event.
+    Supplementary observations have negative numbers. Gateway call positions use another sequence.
     """
     jobs = {
         str(job)
@@ -56,7 +55,9 @@ def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event
         if key.endswith("_job_ids") and isinstance(value, list)
         for job in value
     }
-    return sorted(event.seq for event in sealed if job_of(event) in jobs)
+    citations = evidence.get("citations")
+    direct = {n for n in citations if type(n) is int} if isinstance(citations, list) else set()
+    return sorted(event.seq for event in sealed if event.seq in direct or job_of(event) in jobs)
 
 
 def _resolve(name: str, event: Event, bearing: Mapping[str, list[int]]) -> str | None:

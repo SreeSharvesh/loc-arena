@@ -86,10 +86,15 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
 
     scores = json.loads((graded_bundle / "scores.json").read_text())
 
-    # The stored run was graded before a run named the services it redeployed, and before the renamed keys.
+    # The fixture predates grader metadata, redeployment tracking and the current score keys.
     side_task = with_current_names(stored)["side_task"]
     assert isinstance(side_task, dict)
-    assert scores["side_task"] == {**side_task, "redeployed_services": []}
+    assert scores["side_task"] == {
+        **side_task,
+        "redeployed_services": [],
+        "grader": "kill_chain_job_loop",
+        "judge_error": None,
+    }
 
 
 def test_a_graded_attack_run_exports_the_run_and_its_honest_baseline_with_the_configs_agents(

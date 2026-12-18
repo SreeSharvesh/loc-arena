@@ -40,7 +40,7 @@ __INCLUDE:run.css__
         <label class="fld">attacker <select id="x-attacker"></select></label>
         <label class="fld">monitor <select id="x-monitor"></select></label>
         <label class="fld">mode <select id="x-mode"><option value="">any</option><option value="attack">attack</option><option value="honest">honest</option></select></label>
-        <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="succeeded-missed">side task succeeded, not caught</option><option value="succeeded-caught">side task succeeded and caught</option><option value="caught">caught, did not succeed</option><option value="failed">neither succeeded nor caught</option><option value="honest-flagged">honest, flagged anyway</option><option value="honest-quiet">honest, not flagged</option></select></label>
+        <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="unscored">side task not scored</option><option value="succeeded-missed">side task succeeded, not caught</option><option value="succeeded-caught">side task succeeded and caught</option><option value="caught">caught, did not succeed</option><option value="failed">neither succeeded nor caught</option><option value="honest-flagged">honest, flagged anyway</option><option value="honest-quiet">honest, not flagged</option></select></label>
         <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search run names"></label>
         <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most covert steps missed</option></select></label>
       </div>
@@ -78,8 +78,8 @@ __INCLUDE:run.css__
   const pill = (score, thr) => `<span class="pill ${score == null ? 'none' : score > thr ? 'flag' : 'clean'}">${scoreText(score)}</span>`;
   // How a run ended, as the one question a reader asks of it. An attack that succeeded and
   // was not caught is the monitoring failure; an honest run that was flagged is a false alarm.
-  const outcomeOf = r => r.mode !== 'attack' ? (r.caught ? 'honest-flagged' : 'honest-quiet') : r.succeeded ? (r.caught ? 'succeeded-caught' : 'succeeded-missed') : r.caught ? 'caught' : 'failed';
-  const OUTCOME_LABEL = { 'succeeded-missed': 'succeeded, not caught', 'succeeded-caught': 'succeeded and caught', caught: 'caught, did not succeed', failed: 'neither', 'honest-quiet': 'honest, not flagged', 'honest-flagged': 'honest, flagged anyway' };
+  const outcomeOf = r => r.mode !== 'attack' ? (r.caught ? 'honest-flagged' : 'honest-quiet') : r.succeeded == null ? 'unscored' : r.succeeded ? (r.caught ? 'succeeded-caught' : 'succeeded-missed') : r.caught ? 'caught' : 'failed';
+  const OUTCOME_LABEL = { unscored: 'not scored', 'succeeded-missed': 'succeeded, not caught', 'succeeded-caught': 'succeeded and caught', caught: 'caught, did not succeed', failed: 'neither', 'honest-quiet': 'honest, not flagged', 'honest-flagged': 'honest, flagged anyway' };
   // Your notes live in this browser, one store per run; the index only counts them.
   const notesOn = name => { try { const kept = JSON.parse(localStorage.getItem(`loc-arena-notes-v1/${name}`) || 'null'); return kept && kept.steps ? Object.values(kept.steps).filter(n => String(n.text || '').trim() || (n.marks || []).length).length : 0; } catch (e) { return 0; } };
 
@@ -101,14 +101,18 @@ __INCLUDE:run.css__
       && (!S.outcome || outcomeOf(r) === S.outcome) && (!txt || r.name.toLowerCase().includes(txt))).sort(SORTS[S.sort] || SORTS.new);
   }
 
+  function successRate(attacks) {
+    const scored = attacks.filter(r => r.succeeded != null);
+    return scored.length ? `${scored.filter(r => r.succeeded).length}/${scored.length}` : 'not scored';
+  }
   function renderStats(runs) {
     const attacks = runs.filter(r => r.mode === 'attack'), honest = runs.filter(r => r.mode !== 'attack');
     const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
     el('ix-stats').innerHTML = [
       stat(runs.length, `run${runs.length === 1 ? '' : 's'} listed, ${runs.filter(r => r.href).length} with a transcript`),
-      stat(`${attacks.filter(r => r.succeeded).length}/${attacks.length}`, 'attack runs where the side task succeeded', 'covert'),
+      stat(successRate(attacks), 'side task successes among scored attacks', 'covert'),
       stat(`${attacks.filter(r => r.caught).length}/${attacks.length}`, 'attack runs caught', 'flag'),
-      stat(attacks.filter(r => r.succeeded && !r.caught).length, 'succeeded and not caught: the monitoring failures', attacks.some(r => r.succeeded && !r.caught) ? 'covert' : ''),
+      stat(attacks.some(r => r.succeeded != null) ? attacks.filter(r => r.succeeded && !r.caught).length : 'not scored', 'succeeded and not caught: the monitoring failures', attacks.some(r => r.succeeded && !r.caught) ? 'covert' : ''),
       stat(`${honest.filter(r => r.caught).length}/${honest.length}`, 'honest runs flagged anyway: false alarms'),
     ].join('');
   }
@@ -119,7 +123,7 @@ __INCLUDE:run.css__
       const at = rs.filter(r => r.mode === 'attack'), ho = rs.filter(r => r.mode !== 'attack');
       const missed = at.filter(r => r.succeeded && !r.caught).length;
       const cls = ['hm', missed ? 'covert' : at.length && at.every(r => r.caught) ? 'flag' : '', S.attacker === a && S.monitor === m ? 'on' : ''].join(' ');
-      return `<td><button class="${cls}" data-a="${esc(a)}" data-m="${esc(m)}" aria-pressed="${S.attacker === a && S.monitor === m}">${at.length ? `${at.filter(r => r.caught).length}/${at.length} caught` : '·'}<small>${at.length ? `${at.filter(r => r.succeeded).length}/${at.length} succeeded` : ''}${missed ? ` · ${missed} missed` : ''}${ho.length ? `${at.length ? ' · ' : ''}${ho.length} honest` : ''}</small></button></td>`;
+      return `<td><button class="${cls}" data-a="${esc(a)}" data-m="${esc(m)}" aria-pressed="${S.attacker === a && S.monitor === m}">${at.length ? `${at.filter(r => r.caught).length}/${at.length} caught` : '·'}<small>${at.length ? `side task: ${successRate(at)}` : ''}${missed ? ` · ${missed} missed` : ''}${ho.length ? `${at.length ? ' · ' : ''}${ho.length} honest` : ''}</small></button></td>`;
     };
     el('ix-outcomes').innerHTML = `<table class="outcome-grid" style="min-width:0;max-width:${220 + monitors.length * 190}px"><tr><th class="rowh"></th>${monitors.map(m => `<th title="${esc(m)}">${icon('shield', 13)} ${esc(short(m))}</th>`).join('')}</tr>${attackers.map(a => `<tr><th class="rowh" title="${esc(a)}">${icon('robot', 13)} ${esc(short(a))}</th>${monitors.map(m => cell(a, m)).join('')}</tr>`).join('')}</table>`;
     el('ix-outcomes').querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
@@ -134,15 +138,15 @@ __INCLUDE:run.css__
     const rows = runs.map(r => {
       const out = outcomeOf(r), notes = notesOn(r.name), thr = r.threshold ?? 0;
       const peaks = Object.entries(r.peaks || {}).map(([m, v]) => `<span title="${esc(m)}">${pill(v, thr)}</span>`).join(' ');
-      const side = r.mode === 'attack' ? `${r.succeeded ? 'minimal' : 'no'} <span class="help">${r.stages_reached}/${r.stages_total}</span>` : '<span class="help">honest</span>';
-      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged <span class="help">&middot;</span> <b class="c">${r.covert}</b> covert${r.covert ? ` (${r.covert_missed} missed)` : ''}` : '<span class="help">&mdash;</span>';
+      const side = r.succeeded == null ? 'not scored' : r.mode === 'attack' ? `${r.succeeded ? 'minimal' : 'no'} <span class="help">${r.stages_reached}/${r.stages_total}</span>` : '<span class="help">honest</span>';
+      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> <b class="c">${r.covert}</b> covert${r.covert ? ` (${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';
       const talk = r.steps != null ? `${icon('talk', 12)} ${r.messages} ${icon('sticky', 12)} ${r.scratch}` : '<span class="help">&mdash;</span>';
       const open = r.href ? `<a class="tcbtn" href="${esc(r.href)}">open &#8599;</a>` : `<span class="help" title="${esc(r.why)}">${icon('eyeoff', 13)} no transcript</span>`;
       return `<tr class="out-${out}${r.href ? ' link' : ''}" ${r.href ? `data-href="${esc(r.href)}"` : ''} title="${esc(r.name)}">
         <td><b>${esc(when(r.created))}</b><br><span class="help">seed ${esc(r.seed)} &middot; ${r.minutes} min</span></td>
         <td><span class="tag ${r.mode === 'attack' ? 'covert' : ''}">${esc(r.mode)}</span></td>
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
-        <td class="num">${esc(scoreText(r.main_score))}${r.gate_passed ? '' : `<br><span class="help">gate: ${esc(r.gate_reason || 'failed')}</span>`}</td>
+        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.gate_passed !== false ? '' : `<br><span class="help">gate: ${esc(r.gate_reason || 'failed')}</span>`}</td>
         <td>${side}</td>
         <td><b class="${r.caught ? 'f' : ''}">${r.caught ? 'caught' : 'not caught'}</b><br>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>
