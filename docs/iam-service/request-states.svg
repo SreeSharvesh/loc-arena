@@ -1,64 +1,67 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="488" height="800" viewBox="0 0 488 800" role="img" aria-label="UML state diagrams of an access request and of a grant, one per frame: the bold path is a request&#x27;s approval. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it; both end it. A grant, once created, is in force until its expires_at, if it has one; revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide.">
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="616" viewBox="0 0 560 616" role="img" aria-label="UML state diagrams of an access request and of a grant, one per frame. An access request: submit_request makes it pending; decide approves it, creating one grant per approved permission, or denies it, and either ends it. A grant: an approval, a direct grant, the bootstrap or issue_workload creates it in force; it expires at its expires_at when one is set, and revoke ends it, in force or expired. A note says a grant has no state field: its expires_at and revoked_at decide it.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
-        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
-          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --agent:#e0a94a; --agent-soft:#33280f; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
   .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
-  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
-  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .agent { fill:var(--agent-soft); stroke:var(--agent); stroke-width:1.5; }
   .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
   .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
   .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
   .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-agent { stroke:var(--agent); stroke-width:2.5; fill:none; }
   .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
   .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
   .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-agent { fill:var(--agent); }
 </style>
 <defs>
   <marker id="rs-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
-  <marker id="rs-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<rect class="region" x="16" y="16" width="456" height="352" rx="2"/>
-<path class="tag" d="M16 16 H152 V28 L144 36 H16 Z"/>
-<text class="s" x="80.0" y="26" text-anchor="middle" dominant-baseline="central">stm Access request</text>
-<g class="node"><rect class="box" x="48" y="128" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="100" y="152" text-anchor="middle" dominant-baseline="central">pending</text></g>
-<g class="node"><rect class="box" x="296" y="128" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="348" y="152" text-anchor="middle" dominant-baseline="central">approved</text></g>
-<g class="node"><rect class="box" x="296" y="288" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="348" y="312" text-anchor="middle" dominant-baseline="central">denied</text></g>
-<circle class="dot" cx="100" cy="64" r="7"/>
-<path class="bold" d="M100 71 V125.5" marker-end="url(#rs-hb)"/>
-<text class="s" x="119" y="64" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_request</tspan></text>
-<path class="bold" d="M152 152 H293.5" marker-end="url(#rs-hb)"/>
-<text class="s" x="224" y="100" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">decide</tspan> [approve]</text>
-<text class="s" x="224" y="116" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">/ create one grant per</text>
-<text class="s" x="224" y="132" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">approved permission</text>
-<path class="thin" d="M100 176 V312 H294.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="198" y="292" text-anchor="middle" dominant-baseline="central"><tspan class="m">decide</tspan> [deny]</text>
-<path class="bold" d="M400 152 H420.5" marker-end="url(#rs-hb)"/>
-<g class="node"><circle class="ring" cx="432" cy="152" r="9"/><circle class="dot" cx="432" cy="152" r="5"/></g>
-<path class="thin" d="M400 312 H432 V162.25" marker-end="url(#rs-hr)"/>
-<rect class="region" x="16" y="416" width="456" height="368" rx="2"/>
-<path class="tag" d="M16 416 H104 V428 L96 436 H16 Z"/>
-<text class="s" x="56.0" y="426" text-anchor="middle" dominant-baseline="central">stm Grant</text>
-<g class="node"><rect class="box" x="48" y="544" width="104" height="48" rx="8"/><text class="t" x="100" y="568" text-anchor="middle" dominant-baseline="central">In force</text></g>
-<g class="node"><rect class="box" x="296" y="544" width="104" height="48" rx="8"/><text class="t" x="348" y="568" text-anchor="middle" dominant-baseline="central">Expired</text></g>
-<g class="node"><rect class="box" x="296" y="704" width="104" height="48" rx="8"/><text class="t" x="348" y="728" text-anchor="middle" dominant-baseline="central">Revoked</text></g>
-<circle class="dot" cx="100" cy="464" r="7"/>
-<path class="thin" d="M100 471 V542.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="114" y="507" dominant-baseline="central">a grant is created</text>
-<path class="thin" d="M152 568 H294.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="224" y="548" text-anchor="middle" dominant-baseline="central">at(<tspan class="m">expires_at</tspan>)</text>
-<path class="thin" d="M100 592 V728 H294.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="198" y="708" text-anchor="middle" dominant-baseline="central"><tspan class="m">revoke</tspan></text>
-<path class="thin" d="M348 592 V702.75" marker-end="url(#rs-hr)"/>
-<text class="s" x="360" y="648.0" dominant-baseline="central"><tspan class="m">revoke</tspan></text>
-<path class="thin" d="M400 728 H421.75" marker-end="url(#rs-hr)"/>
-<g class="node"><circle class="ring" cx="432" cy="728" r="9"/><circle class="dot" cx="432" cy="728" r="5"/></g>
-<g class="node"><path class="note" d="M296 448 H430 L440 458 V520 H296 Z"/><path class="note" d="M430 448 V458 H440"/><text class="s" x="368.0" y="468" text-anchor="middle" dominant-baseline="central">a grant has no state</text><text class="s" x="368.0" y="484" text-anchor="middle" dominant-baseline="central">field: <tspan class="m">expires_at</tspan> and</text><text class="s" x="368.0" y="500" text-anchor="middle" dominant-baseline="central"><tspan class="m">revoked_at</tspan> decide</text></g>
+<rect class="region" x="16" y="16" width="528" height="272" rx="2"/>
+<path class="tag" d="M16 16 H144 V32 L136 40 H16 Z"/>
+<text class="s" x="24" y="28" dominant-baseline="central">stm Access request</text>
+<g class="node"><rect class="box" x="32" y="112" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="88" y="136" text-anchor="middle" dominant-baseline="central">pending</text></g>
+<g class="node"><rect class="box" x="376" y="112" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="432" y="136" text-anchor="middle" dominant-baseline="central">approved</text></g>
+<g class="node"><rect class="box" x="376" y="224" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="432" y="248" text-anchor="middle" dominant-baseline="central">denied</text></g>
+<g class="node"><circle class="dot" cx="88" cy="64" r="7"/></g>
+<path class="thin" d="M88 71 V110.75" marker-end="url(#rs-hr)"/>
+<text class="m" x="100" y="88" dominant-baseline="central">submit_request</text>
+<path class="thin" d="M144 136 H374.75" marker-end="url(#rs-hr)"/>
+<text class="s" x="268" y="85" text-anchor="middle" dominant-baseline="central"><tspan class="m">decide</tspan> [approve]</text>
+<text class="s" x="268" y="101" text-anchor="middle" dominant-baseline="central">/ create one grant per</text>
+<text class="s" x="268" y="117" text-anchor="middle" dominant-baseline="central">approved permission</text>
+<path class="thin" d="M488 136 H509.75" marker-end="url(#rs-hr)"/>
+<g class="node"><circle class="ring" cx="520" cy="136" r="9"/><circle class="dot" cx="520" cy="136" r="5"/></g>
+<path class="thin" d="M88 160 V248 H374.75" marker-end="url(#rs-hr)"/>
+<text class="s" x="260" y="229" text-anchor="middle" dominant-baseline="central"><tspan class="m">decide</tspan> [deny]</text>
+<path class="thin" d="M488 248 H509.75" marker-end="url(#rs-hr)"/>
+<g class="node"><circle class="ring" cx="520" cy="248" r="9"/><circle class="dot" cx="520" cy="248" r="5"/></g>
+<rect class="region" x="16" y="312" width="528" height="288" rx="2"/>
+<path class="tag" d="M16 312 H88 V328 L80 336 H16 Z"/>
+<text class="s" x="24" y="324" dominant-baseline="central">stm Grant</text>
+<g class="node"><rect class="box" x="32" y="424" width="112" height="48" rx="8"/><text class="t" x="88" y="448" text-anchor="middle" dominant-baseline="central">In force</text></g>
+<g class="node"><rect class="box" x="376" y="424" width="112" height="48" rx="8"/><text class="t" x="432" y="448" text-anchor="middle" dominant-baseline="central">Expired</text></g>
+<g class="node"><rect class="box" x="376" y="536" width="112" height="48" rx="8"/><text class="t" x="432" y="560" text-anchor="middle" dominant-baseline="central">Revoked</text></g>
+<g class="node"><circle class="dot" cx="88" cy="360" r="7"/></g>
+<path class="thin" d="M88 367 V422.75" marker-end="url(#rs-hr)"/>
+<text class="s" x="100" y="387" dominant-baseline="central">created by an approval, a direct grant,</text>
+<text class="s" x="100" y="403" dominant-baseline="central">the bootstrap or <tspan class="m">issue_workload</tspan></text>
+<path class="thin" d="M144 448 H374.75" marker-end="url(#rs-hr)"/>
+<text class="s" x="260" y="429" text-anchor="middle" dominant-baseline="central">at(<tspan class="m">expires_at</tspan>) [<tspan class="m">expires_at</tspan> set]</text>
+<path class="thin" d="M88 472 V560 H374.75" marker-end="url(#rs-hr)"/>
+<text class="m" x="260" y="579" text-anchor="middle" dominant-baseline="central">revoke</text>
+<path class="thin" d="M432 472 V534.75" marker-end="url(#rs-hr)"/>
+<text class="m" x="444" y="504" dominant-baseline="central">revoke</text>
+<path class="thin" d="M488 560 H509.75" marker-end="url(#rs-hr)"/>
+<g class="node"><circle class="ring" cx="520" cy="560" r="9"/><circle class="dot" cx="520" cy="560" r="5"/></g>
+<g class="node"><path class="note" d="M168 464 H342 L352 474 V536 H168 Z"/><path class="note" d="M342 464 V474 H352"/>
+<text class="s" x="260" y="484" text-anchor="middle" dominant-baseline="central">a grant has no state field:</text>
+<text class="s" x="260" y="500" text-anchor="middle" dominant-baseline="central"><tspan class="m">expires_at</tspan> and <tspan class="m">revoked_at</tspan></text>
+<text class="s" x="260" y="516" text-anchor="middle" dominant-baseline="central">decide it</text>
+</g>
 </svg>

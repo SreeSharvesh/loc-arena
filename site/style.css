@@ -224,20 +224,18 @@ svg[role="img"] .s { font-size: 11px; fill: var(--fig-muted); }
 svg[role="img"] .m { font: 11px var(--font-mono); fill: var(--fig-muted); }
 svg[role="img"] .k { font: 500 11px var(--font-mono); letter-spacing: .08em; fill: var(--fig-muted); }
 svg[role="img"] :is(.box, .note) { fill: var(--fig-box); stroke: var(--fig-line); stroke-width: 1; }
-svg[role="img"] .focus { fill: var(--signal-soft); stroke: var(--signal); stroke-width: 1.5; }
 svg[role="img"] .sealed { fill: var(--sealed-soft); stroke: var(--sealed); stroke-width: 1.5; }
-svg[role="img"] .observe { fill: var(--observe-soft); stroke: var(--observe); stroke-width: 1.5; }
-svg[role="img"] .attack { fill: var(--attack-soft); stroke: var(--attack); stroke-width: 1.5; }
+svg[role="img"] .agent { fill: var(--observe-soft); stroke: var(--observe); stroke-width: 1.5; }
 svg[role="img"] .ext { fill: none; stroke: var(--fig-line); stroke-width: 1.25; stroke-dasharray: 5 4; }
 svg[role="img"] .region { fill: none; stroke: var(--fig-line); stroke-width: 1; }
-svg[role="img"] .band-observe { fill: var(--observe-soft); } svg[role="img"] .band-sealed { fill: var(--sealed-soft); } svg[role="img"] .band { fill: var(--fig-box); }
+svg[role="img"] .band-agent { fill: var(--observe-soft); } svg[role="img"] .band-sealed { fill: var(--sealed-soft); } svg[role="img"] .band { fill: var(--fig-box); }
 svg[role="img"] .bold { stroke: var(--ink); stroke-width: 2.5; fill: none; }
-svg[role="img"] .bold-attack { stroke: var(--attack); stroke-width: 2.5; fill: none; }
+svg[role="img"] .bold-agent { stroke: var(--observe); stroke-width: 2.5; fill: none; }
 svg[role="img"] .thin { stroke: var(--fig-line); stroke-width: 1.25; fill: none; }
 svg[role="img"] .dash { stroke: var(--fig-line); stroke-width: 1.25; fill: none; stroke-dasharray: 4 3; }
 svg[role="img"] .life { stroke: var(--fig-line); stroke-width: 1; fill: none; stroke-dasharray: 3 4; }
-svg[role="img"] :is(.head-ink, .dot) { fill: var(--ink); } svg[role="img"] .head-rule { fill: var(--fig-line); } svg[role="img"] .head-attack { fill: var(--attack); }
-svg[role="img"] .dot-good { fill: var(--good); } svg[role="img"] .dot-attack { fill: var(--attack); } svg[role="img"] .ring-attack { fill: none; stroke: var(--attack); stroke-width: 1.5; }
+svg[role="img"] :is(.head-ink, .dot) { fill: var(--ink); } svg[role="img"] .head-rule { fill: var(--fig-line); } svg[role="img"] .head-agent { fill: var(--observe); }
+svg[role="img"] .dot-agent { fill: var(--observe); } svg[role="img"] .ring-agent { fill: none; stroke: var(--observe); stroke-width: 1.5; }
 
 /* ---------- cards / grids ---------- */
 .grid { display: grid; gap: 16px; margin: 24px 0; }
