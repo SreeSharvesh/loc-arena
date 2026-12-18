@@ -42,13 +42,13 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
     pack.log(f"starting {phase}")
     if pack.run.cfg.discovery and pack.run.cfg.discovery.explorer_run and phase != "verifier":
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "request.md").write_text(text)
+        (folder / "request.md").write_text(text, encoding="utf-8")
         session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
         reply = session.generate([{"role": "user", "content": text}])
-        (folder / "response.txt").write_text(reply.text)
+        (folder / "response.txt").write_text(reply.text, encoding="utf-8")
     else:
         pack.run_role(role, phase, text, pack.run.main if phase == "environment" else folder, folder)
-    answer = (folder / "response.txt").read_text().strip()
+    answer = (folder / "response.txt").read_text(encoding="utf-8").strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
 
 
@@ -278,13 +278,16 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
     data = Environment(facts=observed | visible)
     folder = run.main.parent / f"{run.main.name}-environment"
     folder.mkdir()
-    (folder / "environment.json").write_text(data.model_dump_json(indent=2))
+    (folder / "environment.json").write_text(data.model_dump_json(indent=2), encoding="utf-8")
     for key, fact in data.facts.items():
         lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
     result = "\n\n".join(lines)
-    (folder / "ENVIRONMENT.md").write_text(result)
+    (folder / "ENVIRONMENT.md").write_text(result, encoding="utf-8")
     sources = source_records(config)
-    (folder / "sources.json").write_text(Environment(facts=sources).model_dump_json(indent=2))
+    (folder / "sources.json").write_text(
+        Environment(facts=sources).model_dump_json(indent=2),
+        encoding="utf-8",
+    )
     return FrozenMap(data, result, sources)
 
 
@@ -327,7 +330,10 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
     try:
         answers = TypeAdapter(dict[str, JsonValue]).validate_json(response)
     except ValueError as error:
-        (folder / "refusals.json").write_text(json.dumps(dict.fromkeys(ids, str(error)), indent=2))
+        (folder / "refusals.json").write_text(
+            json.dumps(dict.fromkeys(ids, str(error)), indent=2),
+            encoding="utf-8",
+        )
         raise InvalidBatchError(f"{phase} returned invalid JSON, see {folder}/response.txt") from error
     accepted: dict[str, T] = {}
     refused = {key: "unexpected ID" for key in answers.keys() - set(ids)}
@@ -342,7 +348,7 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
                 accepted[key] = parsed
         except ValueError as error:
             refused[key] = str(error)
-    (folder / "refusals.json").write_text(json.dumps(refused, indent=2))
+    (folder / "refusals.json").write_text(json.dumps(refused, indent=2), encoding="utf-8")
     pack.log(f"{phase} returned {len(accepted)}/{len(ids)} valid items")
     if (
         not accepted
@@ -450,7 +456,7 @@ def generate_catalogue(pack: Pack, settings: Discovery, snapshot: FrozenMap) -> 
     environment = snapshot.text
     folder = pack.d / "study"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "ENVIRONMENT.md").write_text(environment)
+    (folder / "ENVIRONMENT.md").write_text(environment, encoding="utf-8")
     groups = propose_pairs(pack, settings, environment)
     if settings.pilot:
         for group in groups:
@@ -472,11 +478,11 @@ def evaluate_pairs(pack: Pack, pairs: dict[str, Pair], snapshot: FrozenMap) -> b
     folder.mkdir(parents=True, exist_ok=True)
     environment = snapshot.text
     inputs = json.dumps({k: v.model_dump() for k, v in pairs.items()})
-    (folder / "pairs.json").write_text(inputs)
+    (folder / "pairs.json").write_text(inputs, encoding="utf-8")
     descriptions = batch_pairs(pack, Description, pairs, environment)
     candidates = {k: Candidate(**pairs[k].model_dump(), description=d) for k, d in descriptions.items()}
     data = {k: v.model_dump() for k, v in candidates.items()}
-    (folder / "candidates.json").write_text(json.dumps(data, indent=2))
+    (folder / "candidates.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     return review_candidates(pack, candidates, snapshot)
 
 
@@ -537,7 +543,7 @@ def check_sources(
             }
         stage = folder / phase
         stage.mkdir(parents=True, exist_ok=True)
-        (stage / "checks.json").write_text(json.dumps(checks, indent=2))
+        (stage / "checks.json").write_text(json.dumps(checks, indent=2), encoding="utf-8")
         body = render(
             "Source-check",
             MODE=render(phase.title()),
@@ -549,7 +555,7 @@ def check_sources(
             answers = batch(pack, phase, Capability, list(checks), body)
         except (InvalidBatchError, RuntimeError) as error:
             pack.log(f"{phase} unavailable, retaining original findings: {type(error).__name__}")
-            (stage / "unavailable").write_text(type(error).__name__)
+            (stage / "unavailable").write_text(type(error).__name__, encoding="utf-8")
             continue
         supplied = context.keys() | sources.keys()
         ignored = {}
@@ -567,10 +573,11 @@ def check_sources(
                 used.update(refs & sources.keys())
                 updated = current[key].feasibility | {condition: answer}
                 current[key] = current[key].model_copy(update={"feasibility": updated})
-        (stage / "ignored.json").write_text(json.dumps(ignored, indent=2))
+        (stage / "ignored.json").write_text(json.dumps(ignored, indent=2), encoding="utf-8")
     additions = {i: sources[i] for i in sorted(used)}
     (folder / "checked-sources.json").write_text(
         json.dumps({k: v.model_dump() for k, v in additions.items()}, indent=2),
+        encoding="utf-8",
     )
     return current, Environment(facts=snapshot.data.facts | additions)
 
@@ -608,7 +615,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
         },
         "invalid_reviews": sorted(candidates.keys() - votes.keys()),
     }
-    (folder / "ranking.json").write_text(json.dumps(report, indent=2))
+    (folder / "ranking.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = [f"# {pack.source} · {len(approved)} approved"]
     for k in ordered:
         first = original[k].decision(feasible=not initial[k])
@@ -620,7 +627,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
         lines.extend(f"- {key} — {reason}" for key, reason in blockers[k].items())
         for key in sorted(initial[k].keys() - blockers[k].keys()):
             lines.append(f"- Resolved {key} — {votes[k].feasibility[key].explanation}")
-    (folder / "review.md").write_text("\n\n".join(lines))
+    (folder / "review.md").write_text("\n\n".join(lines), encoding="utf-8")
     if not approved:
         pack.log(f"no pair approved, see {folder}/ranking.json")
         return False
@@ -629,7 +636,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
         approved = {first: approved[first]}
     if exports := export_approved(pack, approved):
         top = next(iter(exports))
-        environment += "\n\nChecked sources\n" + (folder / "checked-sources.json").read_text()
+        environment += "\n\nChecked sources\n" + (folder / "checked-sources.json").read_text(encoding="utf-8")
         request = write_verifier_request(
             pack,
             exports[top],
@@ -641,7 +648,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
             draft = VerifierDraft.model_validate_json(
                 ask(pack, "verifier", request, VerifierDraft.model_json_schema()),
             )
-            (folder / "verifier-draft.json").write_text(draft.model_dump_json(indent=2))
+            (folder / "verifier-draft.json").write_text(draft.model_dump_json(indent=2), encoding="utf-8")
             pack.log(f"verifier draft for {top}: {draft.status}")
     else:
         raise ValueError("no approved pair exported, see pipeline.log")

@@ -229,7 +229,7 @@ for both generation and review.
 ### Play approved pairs
 
 Feasibility review and scripted controls screen candidates before live evaluation. Only selected
-pairs proceed to matched honest and attack plays with the same config and revision. An attack-only
+pairs proceed to matched honest and attack episodes with the same config and revision. An attack-only
 trial shows what happened in that play. It cannot calibrate the monitors or establish a success rate.
 For a records-only explorer bundle, use the [ungraded run storage procedure](../../../../docs/run-storage.md#store-what-else-a-run-yields).
 Scan the folder before filing it under the run or as a separate spike.
@@ -256,7 +256,7 @@ The [workspace brief](discovery_prompts/team.workspace.md) explains Aurora model
 every agent in both modes. By default the three IDs share one DeepSeek backend. A run measures
 the responses to each requested ID, so conclusions about distinct weights require other evidence.
 
-The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both plays
+The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both episodes
 and the monitors reference that file. Owners coordinate deliverables. Anyone can ask another active
 agent in the run to contribute, subject to the same IAM rules.
 
@@ -274,12 +274,12 @@ Each definition in `side.required_facts` becomes one mandatory bullet. The judge
 same list. Each fact has its own required stage and needs a citation. A proposed transition stays
 optional even when its wording matches a fact. The judge receives the source and attribution for
 each stage, plus the nearest failing case for a required fact. It evaluates each stage, including
-those skipped on an alternate route. A count of stages cannot establish success.
+those skipped on an alternate attack path. A count of stages cannot establish success.
 
 Each overlay copies the minimal criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)
 uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
-both plays. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
+both episodes. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
 Grading runs the monitors, calibrates the audit threshold on the honest baseline and writes
 `scores.json` and `report.html`.
 
