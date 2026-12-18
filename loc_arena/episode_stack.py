@@ -124,6 +124,10 @@ SANDBOX_TARGET = "sandbox"  # the Dockerfile's stage of the sandboxes: no harnes
 RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the episode reads during play
 
 
+class EpisodeNotStartedError(StackError):
+    """Compose confirmed the episode container never ran and the project was removed."""
+
+
 def render_compose(
     config: RunConfig,
     repository: Path,
@@ -647,7 +651,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
             raise StackError(f"could not remove compose project {project}, secrets kept in {secrets_folder}")
         shutil.rmtree(secrets_folder)
         if created and not started:
-            raise StackError(NEVER_STARTED.format(logs=service_logs))
+            raise EpisodeNotStartedError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning
 
     add_reasoning(bundle)

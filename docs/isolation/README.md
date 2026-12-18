@@ -156,6 +156,10 @@ Compose starts the episode detached with `--no-recreate`. The host follows the l
 timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
 `stack.episode_log_drain_seconds` to finish printing.
 
+When Compose confirms the episode container stayed in the created state and cleanup succeeds,
+`loc-arena run` returns exit code 75 and prints the service log location. Scripted checks use
+that status to retry a startup failure. An unknown exit status does not qualify.
+
 The host stops the detached episode and other callers before recovering records. If callers cannot
 stop, it skips the copies. A gateway drain or file error still allows the other copies to proceed.
 An interrupted wait leaves the exit status unknown. Even when the logs copy successfully, the forge
