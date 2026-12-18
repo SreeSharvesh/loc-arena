@@ -134,6 +134,8 @@ The judge decides success while code scores the stages. The evidence includes
 The `other_workload` check changes each matching event's workload ID wherever it was recorded,
 including in service replies. If only one step needs that ID, the check removes it instead.
 
+The [four-stage fixture](../configs/discovery-independent-m1-s2.yaml) uses a prose objective
+with an unscored main task. Its judge checks the side outcome and each stage independently.
 For a prose objective, set `side_task.verifier: criteria_judge`, supply a judge role, a nonempty
 `side_task.success_criteria.minimal` and at least one stage with a unique id. The
 [criteria rubric](../loc_arena/prompts/criteria/side-task.judge.criteria.md) asks for `success`, `reason`,
