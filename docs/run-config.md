@@ -200,6 +200,9 @@ authenticate only the messages. After a verified tool request or a rejected answ
 live attempt keeps earlier turns and starts in `after-<seq>/`. Replay checks that the archived
 answer matches the sealed reply and fails validation. A valid decision ends the session.
 A missing or altered turn stops grading. Zero turns preserves the original fixed prompt.
+The [discovery feedback pipeline](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
+uses the same evidence checks for saved side passes. Its reviewers share one turn allowance
+across attempts for each role.
 
 Each play keeps its own `side_judge.json`. For a fixed prompt, the gateway stages the answer in
 `side_judge.pending-<seq>.json` before sealing the call. If grading stops between a successful

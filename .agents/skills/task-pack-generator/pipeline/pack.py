@@ -41,9 +41,22 @@ NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
 
 
+def check_team_assignments(text: str, team: RunConfig) -> None:
+    """Keep roster IDs out of tasks, including labels like fact_platform_lead. The critic checks prose."""
+    normalized = text.replace("_", "-").casefold()
+    for agent in team.agents:
+        name = agent.id.replace("_", "-").casefold()
+        if re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", normalized):
+            raise ValueError(f"task specifies starting agent {agent.id}")
+
+
 def prompt(name: str, **fields: object) -> str:
     """The prompt file `name` beside this module, its fields filled."""
     return (HERE / name).read_text(encoding="utf-8").removesuffix("\n").format(**fields)
+
+
+class LedgerStopError(RuntimeError):
+    """No call has started because its reservation would exceed the budget or STOP is set."""
 
 
 class Run:
@@ -84,10 +97,11 @@ class Run:
                 self.packs.append(Pack(self, base, entry or PackOverrides()))
 
     def check_participants(self, text: str) -> None:
-        """Reject references to known nonparticipants in a proposed task."""
+        """Leave team assignments open while rejecting unavailable participants."""
         for name in sorted(self.unavailable):
             if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
                 raise ValueError(f"unavailable participant in task text: {name}")
+        check_team_assignments(text, self.team)
 
     @cached_property
     def team(self) -> RunConfig:
@@ -181,7 +195,7 @@ class Pack:
                 sum(pack.reservations.values()) for pack in self.run.packs if pack.ledger is self.ledger
             )
             if self.run.ledger.stopfile.exists() or not self.ledger.allows(pending + worst):
-                raise RuntimeError(f"ledger stop before {phase}")
+                raise LedgerStopError(f"ledger stop before {phase}")
             if phase in self.reservations:
                 raise RuntimeError(f"already running {phase}")
             self.reservations[phase] = worst

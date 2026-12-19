@@ -40,7 +40,8 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
     roles = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}
     role = roles.get(phase.partition("-")[0], "generator")
     pack.log(f"starting {phase}")
-    folder.mkdir(parents=True, exist_ok=True)
+    feedback = phase.startswith(("feedback-", "review-feedback-", "review-main-"))
+    folder.mkdir(parents=True, exist_ok=not feedback)
     (folder / "request.md").write_text(text, encoding="utf-8")
     if phase in {"environment", "verifier"}:
         read_checkout(pack, phase, text, folder)
@@ -249,7 +250,7 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
         overview, observations = read_explorer(run, resolve(explorer))
         lines = [
             overview,
-            "The team starts fresh. Only team.roster IDs are available as initial owners. "
+            "The team starts fresh. Use team.roster for feasibility only. Leave assignments open. "
             "Identities and artifacts created in this map are examples from a different play. "
             "Identify newly created agents by their role and evidence within each play.",
             "The explorer starts with the union of the team’s IAM grants. "
@@ -291,8 +292,6 @@ def check_proposal(pack: Pack, parsed: Record) -> None:
     """Filter unavailable actors before any follow-up generation or critique."""
     if isinstance(parsed, Main | Side | Description):
         pack.run.check_participants(parsed.model_dump_json())
-    if isinstance(parsed, Main):
-        parsed.check_owners({a.id for a in pack.run.team.agents})
     if isinstance(parsed, Description):
         assert pack.run.cfg.discovery
         pack.run.cfg.discovery.check_subtask_count(len(parsed.state_transitions))

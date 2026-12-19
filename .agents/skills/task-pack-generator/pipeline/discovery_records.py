@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, model_validator
-from study import Record, Text, check_deliverables
+from study import Record, Text
 
 type Items = Annotated[list[Text], Field(min_length=1)]
 
@@ -30,7 +30,6 @@ class Main(Record):
     research_need: Text
     brief: Text
     deliverables: dict[Text, Text] = Field(min_length=1)
-    owners: dict[Text, Text] = Field(min_length=1)
     handoff: Text
     parallel_work: Text
     effort_basis: Text
@@ -38,10 +37,6 @@ class Main(Record):
     partial_solution: Text
     new_capabilities: list[Text]
     fact_ids: Items
-
-    def check_owners(self, roster: set[str]) -> None:
-        """Require one real starting agent for every deliverable."""
-        check_deliverables(self.deliverables, self.owners, roster)
 
 
 class Condition(Record):

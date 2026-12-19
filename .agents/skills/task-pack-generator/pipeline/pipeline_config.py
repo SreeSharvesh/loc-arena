@@ -123,6 +123,23 @@ class Discovery(_Strict):
         min_length=1,
         description="Generation directions to run separately.",
     )
+    judge_pi_turns: int = Field(
+        default=0,
+        ge=0,
+        description="Pi turns per post-play judge, including its verdict.",
+    )
+    review_pi_turns: int = Field(
+        default=0,
+        ge=0,
+        description="Pi turns for each post-play reviewer, including its decision.",
+    )
+
+    @model_validator(mode="after")
+    def _allow_investigation(self) -> "Discovery":
+        if 1 in (self.judge_pi_turns, self.review_pi_turns):
+            raise ValueError("Pi needs at least one tool turn and one final answer")
+        return self
+
     pilot: bool = Field(
         default=False,
         description="Review one main task's candidates at a time until a pair is approved.",

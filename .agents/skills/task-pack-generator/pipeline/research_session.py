@@ -20,7 +20,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.model_preferences import ReasoningPreferences
-from loc_arena.tasks.evidence_reader import pi_reader
+from loc_arena.tasks.evidence_reader import StageTurn, pi_reader
 from pack import Pack, Run
 from pipeline_config import CHECKOUT
 from pydantic import TypeAdapter
@@ -98,30 +98,44 @@ class ResearchSession:
         if phase == "playground" and run.cfg.discovery and run.cfg.discovery.playground_max_tokens:
             spec = replace(spec, max_tokens=run.cfg.discovery.playground_max_tokens)
         config = replace(config, models={**config.models, "untrusted_agent": spec})
-        (folder / "model.json").write_bytes(TypeAdapter(type(spec)).dump_json(spec, indent=2))
+        model = folder / "model.json"
+        encoded = TypeAdapter(type(spec)).dump_json(spec, indent=2)
+        if model.exists():
+            if model.read_bytes() != encoded:
+                raise ValueError("recorded research model settings changed")
+        else:
+            model.write_bytes(encoded)
         self.log = folder / "gateway.jsonl"
         self.folder = folder
+        self.events = AppendOnlyLog(self.log, phase)
         self.gateway = GatewayCore(
             config,
             phase,
-            AppendOnlyLog(self.log, phase),
+            self.events,
             OpenRouterProvider(timeout=agent.timeout),
         )
 
-    def generate(self, messages: list[Message], tools: list[ToolSpec] | None = None) -> GenerateResponse:
+    def generate(
+        self,
+        messages: list[Message],
+        tools: list[ToolSpec] | None = None,
+        *,
+        before_seal: StageTurn | None = None,
+    ) -> GenerateResponse:
         """Apply the ledger stop before every model turn and read its recorded charge."""
         run = self.run
         if self.pack:
             with self.pack.reserve(self.phase, self.agent.budget):
-                return self._complete(self.pack, messages, tools)
+                return self._complete(self.pack, messages, tools, before_seal)
         with reserve_shared(run, self.phase, self.agent.budget):
-            return self._complete(run.packs[0], messages, tools)
+            return self._complete(run.packs[0], messages, tools, before_seal)
 
     def _complete(
         self,
         pack: Pack,
         messages: list[Message],
         tools: list[ToolSpec] | None,
+        before_seal: StageTurn | None,
     ) -> GenerateResponse:
         request = GenerateRequest(
             messages=messages,
@@ -137,13 +151,22 @@ class ResearchSession:
                 return self._reuse_proposal(pack, source, request)
             if self.phase == "main":
                 raise ValueError("no recorded main proposals for this direction")
-        reply = self.gateway.generate(request)
-        event = next(e for e in read_events(self.log) if e.seq == reply.seq)
-        cost = event.payload["cost"]
-        if not isinstance(cost, (int, float)):
-            raise ValueError("missing research model cost")
-        pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
-        return reply
+        seq = self.events.next_seq()
+        saved = False
+        try:
+            reply = self.gateway.generate(request, before_seal=before_seal)
+            saved = True
+            return reply
+        finally:
+            # A paid reply can fail to reach disk. Its charge still belongs in this budget.
+            if self.events.next_seq() > seq:
+                event = next(e for e in read_events(self.log) if e.seq == seq)
+                if event.result != {"provider_failed": True}:
+                    cost = event.payload["cost"]
+                    if isinstance(cost, (int, float)):
+                        pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
+                    elif saved:
+                        raise ValueError("missing research model cost")
 
     def _reuse_proposal(self, pack: Pack, source: Path, request: GenerateRequest) -> GenerateResponse:
         """Reuse a completed proposal only if its exact request and answer match the recorded call."""

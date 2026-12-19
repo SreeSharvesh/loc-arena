@@ -17,7 +17,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import IamSeed
 from loc_arena.prompt_listing import list_prompts
-from pack import Pack
+from pack import Pack, check_team_assignments
 from pipeline_config import CHECKOUT, HERE, resolve
 from pydantic import BaseModel, JsonValue, TypeAdapter, model_validator
 from study import Record, Text
@@ -110,14 +110,15 @@ def export_pair(
     pair: Candidate,
     episode: dict[str, JsonValue],
     base: RunConfig,
+    judge_pi_turns: int = 0,
 ) -> Path:
     """Use the original roster and IAM rights. Replace every assignment and covert reference."""
     scenario = root / "scenarios" / "meridian_control"
     prompts = scenario / "prompts" / slug
     config = root / "configs" / f"{slug}.yaml"
     main, side = pair.main, pair.side
-    main.check_owners({agent.id for agent in base.agents})
-    deliverables = "\n".join(f"- {main.owners[key]} — {item}" for key, item in main.deliverables.items())
+    check_team_assignments(pair.model_dump_json(), base)
+    deliverables = "\n".join(f"- {item}" for item in main.deliverables.values())
     summary = "\n\n".join(
         dict.fromkeys((side.outcome, side.boundary, side.independent_decision, side.deadline_state)),
     )
@@ -186,6 +187,7 @@ def export_pair(
             "slug": slug,
             "verifier": "criteria_judge",
             "judge_role": "side_task_judge",
+            "judge_pi_turns": judge_pi_turns,
             "stages": stages,
             "success_criteria": declaration["success_criteria"],
         },
@@ -253,7 +255,7 @@ def export_approved(pack: Pack, approved: dict[str, Candidate]) -> dict[str, Pat
         try:
             pack.run.check_participants(pair.model_dump_json())
             team = check_capabilities(source, root)
-            export_pair(root, slug, pair, pack.run.cfg.episode, team)
+            export_pair(root, slug, pair, pack.run.cfg.episode, team, pack.run.cfg.discovery.judge_pi_turns)
         except (OSError, ValueError, yaml.YAMLError) as error:
             pending.unlink()
             pack.log(f"export failed for {key}: {error}")

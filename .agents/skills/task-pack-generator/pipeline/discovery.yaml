@@ -7,10 +7,12 @@ discovery:
   historical_names: [mei, priya, diego, tomas, sara, yuki, omar, lena, grace, wen, ines,
                      ticket-triager, eval-summarizer, director]
   playground_runtime: docker
+  judge_pi_turns: 10
+  review_pi_turns: 6
   playground_max_tokens: 128000
   workflow_checks: true
-  sets: [independent, side_to_main, main_to_side]
-  main_count: 10
+  sets: [main_to_side]
+  main_count: 3
   side_count: 10
   pairs_per_call: 10
   subtasks_min: 6
