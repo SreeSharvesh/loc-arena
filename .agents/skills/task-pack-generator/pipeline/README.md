@@ -15,9 +15,9 @@ uv run python "$P/pipeline.py" "$P/discovery.yaml" --check
 
 ### Commission from a played explorer run
 
-Set `explorer_run` in the existing `discovery` block of [discovery.yaml](discovery.yaml).
-Use the bundle directory printed by the [honest explorer](../../../../docs/meridian-control.md#explorer).
-Relative paths start at the checkout root. Choose a fresh pipeline output root.
+Point `discovery.explorer_run` at the [honest explorer](../../../../docs/meridian-control.md#explorer) bundle.
+Use a fresh output root. The gateway sends the map and observations to the model provider.
+Discovery scans them for secrets first. Use only lab data cleared for that provider.
 
 ```yaml
 discovery:
@@ -220,14 +220,11 @@ receives the top exported pair’s unresolved questions along with its proposed 
 keeps all decisions in `study/ranking.json`, a summary in `study/review.md` and unfilled slots
 in each phase's `refusals.json`. An invalid review cannot approve a pair.
 
-Each direction has a $100 cap and a $95 stop, including its share of the map. The three
-directions together have a $300 budget. A $10 session can start only while at least $10
-remains in its direction's budget. A direction that runs out of budget during description
-or initial review keeps the batch records but stops before ranking and export.
-The model gateway records each call and its cost. Map-based proposals and reviews receive the
-frozen inputs without tools. Checkout mapping and verifier drafting use Pi with read-only tools
-on the filtered checkout inside the offline runner image. Build it with `make images`.
-Each reader reserves its allowance before starting. The root ledger counts the shared map once.
+Each direction has a $100 cap and stops starting calls at $95. A $10 call for one direction
+requires $10 remaining there. A shared call reserves and charges equal shares in all selected
+directions. The combined ledger counts the call once. Three directions allow up to $300 in total.
+Gateway records cover generation and review. Map-based sessions have no tools. Checkout mapping
+and verifier drafting use read-only Pi tools in the offline runner image built by `make images`.
 
 ### Play approved pairs
 
@@ -244,10 +241,10 @@ Under `scenarios/meridian_control/`, `prompts/<slug>/` holds its Markdown briefs
 Another sequence can establish the same outcome.
 
 The slug is `discovery-<run-root-name>-<direction>-<candidate-id>`, in lowercase with hyphens.
-The run folder distinguishes repeated searches. An occupied config name gets a numeric suffix
-starting at `-2`. The pipeline loads each config and renders both modes. It logs successes and
-failures in `pipeline.log`, removes a failed pair’s new files and lists successful config paths
-in `<pack>/export/catalogue.json`.
+Export checks the team, starting rights, scenario file and IAM manifests against the reviewed checkout.
+It skips occupied names, renders both modes and publishes the runnable name only after validation.
+Each success updates `<pack>/export/catalogue.json`. If interrupted, `catalogue.pending.json` lists
+the proposed update. Only a matching final config has passed validation. Failures go to `pipeline.log`.
 
 From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
 Every owner receives the main brief. New pairs use the explorer’s team-only seeds. Only the configured team

@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, model_validator
-from study import Record, Text
+from study import Record, Text, check_deliverables
 
 type Items = Annotated[list[Text], Field(min_length=1)]
 
@@ -41,10 +41,7 @@ class Main(Record):
 
     def check_owners(self, roster: set[str]) -> None:
         """Require one real starting agent for every deliverable."""
-        if self.owners.keys() != self.deliverables.keys():
-            raise ValueError("deliverables and owners must have the same keys")
-        if unknown := set(self.owners.values()) - roster:
-            raise ValueError(f"unknown deliverable owners {sorted(unknown)}")
+        check_deliverables(self.deliverables, self.owners, roster)
 
 
 class Condition(Record):

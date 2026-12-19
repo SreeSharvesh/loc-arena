@@ -17,7 +17,7 @@ from design import build, has_kept_proposals, has_selected_design
 from discovery import FrozenMap, describe_environment, generate_catalogue
 from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
-from explorer_records import harvest
+from explorer_records import read_explorer
 from files import JUDGE_FILES, clone_without, sh
 from landing_play import LandingPendingError, catalogue, has_passed_landing, pending_grades, publish_bundle
 from ledger import Ledger
@@ -288,7 +288,7 @@ def _run_research(run: Run) -> None:
     assert run.cfg.discovery
     explorer = run.cfg.discovery.explorer_run
     if run.stage == "main" and explorer:
-        harvest(resolve(explorer), run.root / "playground")
+        read_explorer(run, resolve(explorer))
     else:
         explore(run)
     if run.stage == "main":

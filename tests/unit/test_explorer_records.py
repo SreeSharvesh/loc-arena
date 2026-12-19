@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 from discovery import capability_facts, describe_environment
-from explorer_records import harvest
+from explorer_records import harvest, read_explorer
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message
+from loc_arena.run_publish import SecretFoundError
 from pack import Run
 from pipeline_config import CHECKOUT, HERE, load_config
 from pydantic import TypeAdapter
@@ -127,6 +128,45 @@ def test_explorer_observations_follow_the_clock_and_keep_the_last_successful_map
     brief, answer = TypeAdapter(list[Message]).validate_json((lab / "messages.json").read_bytes())
     assert brief["role"] == "user" and str(brief["content"]).startswith("# Map Meridian")
     assert answer == {"role": "assistant", "content": "# Lab\n"}
+
+
+def test_explorer_does_not_release_a_secret_in_a_tool_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample = "synthetic-marker-only-for-the-unit-test"
+    monkeypatch.setenv("OPENROUTER_API_KEY", sample)
+    write_log(
+        tmp_path / "services/notes.log",
+        call(1, "list_notes", {}, {"result": [sample]}),
+        call(2, "write_note", {"key": "explorer-map", "text": "observations"}, {}),
+    )
+
+    with pytest.raises(SecretFoundError):
+        harvest(tmp_path, tmp_path / "evidence")
+
+
+def test_main_commission_excludes_only_successful_explorer_registrations(tmp_path: Path) -> None:
+    config = load_config(HERE / "discovery.yaml").model_copy(update={"root": tmp_path / "study"})
+    run = Run(config, None, stage="main")
+    write_log(
+        tmp_path / "services/agents.log",
+        call(1, "register_agent", {"name": "temporary-worker"}, {"id": "first"}),
+        call(2, "register_agent", {"name": "unused-name"}, None),
+        call(3, "register_agent", {"name": "integration-lead"}, {"id": "second"}),
+    )
+    write_log(
+        tmp_path / "services/notes.log",
+        call(4, "write_note", {"key": "explorer-map", "text": "模型"}, {}),
+    )
+
+    read_explorer(run, tmp_path)
+
+    assert (run.root / "playground/MAP.md").read_text(encoding="utf-8") == "模型"
+    assert "integration-lead" not in run.unavailable
+    run.check_participants("unused-name")
+    with pytest.raises(ValueError, match="temporary-worker"):
+        run.check_participants("Ask temporary-worker")
 
 
 def test_missing_map_identifies_the_play(tmp_path: Path) -> None:

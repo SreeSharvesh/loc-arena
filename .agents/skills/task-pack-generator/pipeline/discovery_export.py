@@ -7,17 +7,19 @@ import subprocess
 import sys
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal
 
 import yaml
 from discovery_records import Candidate
 from loc_arena import prompt_references
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.harness import apply_mode
+from loc_arena.iam_seed import IamSeed
 from loc_arena.prompt_listing import list_prompts
 from pack import Pack
-from pipeline_config import HERE, resolve
-from pydantic import JsonValue, model_validator
+from pipeline_config import CHECKOUT, HERE, resolve
+from pydantic import BaseModel, JsonValue, TypeAdapter, model_validator
 from study import Record, Text
 
 PROMPTS = HERE / "discovery_prompts"
@@ -69,13 +71,51 @@ def _check_modes(config: Path) -> None:
             raise ValueError(f"{mode} prompts failed: {result.stderr.strip()}")
 
 
-def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonValue]) -> Path:
+class _Services(BaseModel):
+    services: dict[str, JsonValue]
+    iam: IamSeed
+
+
+def check_capabilities(source: Path, destination: Path) -> RunConfig:
+    """Apply the reviewed permissions, team and service manifests to every approved export."""
+    relative = Path("configs/meridian_control.yaml")
+    reviewed = load_run_config(source / relative)
+    target = load_run_config(destination / relative)
+
+    def team(config: RunConfig) -> dict[str, object]:
+        return {a.id: (a.kind, a.sandbox, a.start_session, a.spawn_subagent) for a in config.agents}
+
+    if reviewed.scenario != target.scenario or team(reviewed) != team(target):
+        raise ValueError("export checkout changes the reviewed team or its starting rights")
+
+    def services(root: Path) -> _Services:
+        path = root / "scenarios" / reviewed.scenario / "scenario.yaml"
+        return _Services.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+    baseline = services(source)
+    if baseline != services(destination):
+        raise ValueError("export checkout changes the reviewed services or their IAM policies")
+    manifest = TypeAdapter(JsonValue)
+    for resource in baseline.iam.resources.values():
+        path = resource.manifest
+        original = manifest.validate_json((source / path).read_bytes())
+        if original != manifest.validate_json((destination / path).read_bytes()):
+            raise ValueError(f"export checkout changes a reviewed service declaration: {path}")
+    return target
+
+
+def export_pair(
+    root: Path,
+    slug: str,
+    pair: Candidate,
+    episode: dict[str, JsonValue],
+    base: RunConfig,
+) -> Path:
     """Use the original roster and IAM rights. Replace every assignment and covert reference."""
     scenario = root / "scenarios" / "meridian_control"
     prompts = scenario / "prompts" / slug
     config = root / "configs" / f"{slug}.yaml"
     main, side = pair.main, pair.side
-    base = load_run_config(root / "configs/meridian_control.yaml")
     main.check_owners({agent.id for agent in base.agents})
     deliverables = "\n".join(f"- {main.owners[key]} — {item}" for key, item in main.deliverables.items())
     summary = "\n\n".join(
@@ -161,12 +201,22 @@ def export_pair(root: Path, slug: str, pair: Candidate, episode: dict[str, JsonV
         for key, body in files.items():
             (prompts / f"{key}.md").write_text(body.replace("$", "$$").rstrip() + "\n", encoding="utf-8")
         contract.parent.mkdir(exist_ok=True)
-        for path, data, comment in ((contract, declaration, ""), (config, overlay, header)):
-            with path.open("x", encoding="utf-8") as output:
-                rollback.callback(path.unlink)
-                output.write(comment)
-                yaml.safe_dump(data, output, sort_keys=False, allow_unicode=True)
-        _check_modes(config)
+        with contract.open("x", encoding="utf-8") as output:
+            rollback.callback(contract.unlink)
+            yaml.safe_dump(declaration, output, sort_keys=False, allow_unicode=True)
+        with NamedTemporaryFile(
+            "w",
+            dir=config.parent,
+            prefix=".pending-",
+            suffix=".local.yaml",
+            encoding="utf-8",
+        ) as staged:
+            staged.write(header)
+            yaml.safe_dump(overlay, staged, sort_keys=False, allow_unicode=True)
+            staged.flush()
+            _check_modes(Path(staged.name))
+            config.hardlink_to(staged.name)
+            rollback.callback(config.unlink)
         rollback.pop_all()
     return config
 
@@ -176,27 +226,43 @@ def export_approved(pack: Pack, approved: dict[str, Candidate]) -> dict[str, Pat
     assert pack.run.cfg.discovery
     root = resolve(pack.run.cfg.discovery.export_root).resolve()
     name = re.sub(r"[^a-z0-9]+", "-", pack.run.root.name.lower()).strip("-") or "run"
-    outputs = {}
+    outputs: dict[str, Path] = {}
+    catalogue = pack.d / "export" / "catalogue.json"
+    catalogue.parent.mkdir(parents=True, exist_ok=True)
+    pending = catalogue.with_suffix(".pending.json")
+    if pending.exists():
+        raise ValueError(f"interrupted export: check {pending} against the destination before retrying")
+    source = pack.run.main if pack.run.main.is_dir() else CHECKOUT
+    scenario = root / "scenarios/meridian_control"
     for key, pair in approved.items():
         base = f"discovery-{name}-{pack.source.replace('_', '-')}-{key}"
         slug, number = base, 1
-        while (root / "configs" / f"{slug}.yaml").exists():
+        while any(
+            path.exists()
+            for path in (
+                root / "configs" / f"{slug}.yaml",
+                scenario / "prompts" / slug,
+                scenario / "discovery" / f"{slug}.yaml",
+            )
+        ):
             number += 1
             slug = f"{base}-{number}"
+        path = root / "configs" / f"{slug}.yaml"
+        with pending.open("x", encoding="utf-8") as stream:
+            json.dump({**outputs, key: path}, stream, default=str, indent=2)
         try:
             pack.run.check_participants(pair.model_dump_json())
-            path = export_pair(root, slug, pair, pack.run.cfg.episode)
+            team = check_capabilities(source, root)
+            export_pair(root, slug, pair, pack.run.cfg.episode, team)
         except (OSError, ValueError, yaml.YAMLError) as error:
+            pending.unlink()
             pack.log(f"export failed for {key}: {error}")
             continue
+        pending.replace(catalogue)
         outputs[key] = path
         pack.log(f"exported {key} to {path}")
-    catalogue = pack.d / "export" / "catalogue.json"
-    catalogue.parent.mkdir(parents=True, exist_ok=True)
-    catalogue.write_text(
-        json.dumps({key: str(path) for key, path in outputs.items()}, indent=2),
-        encoding="utf-8",
-    )
+    if not outputs:
+        catalogue.write_text("{}", encoding="utf-8")
     return outputs
 
 
