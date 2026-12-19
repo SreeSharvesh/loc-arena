@@ -43,6 +43,8 @@ def main() -> None:
     tools = "read,bash,grep,find,ls"
     if sys.argv[1:] == ["--study"]:
         tools += ",write,edit"
+    elif sys.argv[1:] == ["--checkout"]:
+        tools = "read,grep,find,ls"
     task = json.loads(input())
     home = Path.home() / ".pi" / "agent"
     home.mkdir(parents=True)

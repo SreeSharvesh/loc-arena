@@ -5,7 +5,7 @@ from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
-from study import Pairing, Study
+from study import GenerationSet, Pairing, Study
 
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]  # the loc-arena checkout this pipeline sits in
@@ -116,6 +116,77 @@ class PackOverrides(_Strict):
     target: list[str] | None = None  # the pack's own target files, in place of the run's
 
 
+class Discovery(_Strict):
+    """One shared map and independent batches of rogue deployment hypotheses."""
+
+    sets: tuple[GenerationSet, ...] = Field(
+        min_length=1,
+        description="Generation directions to run separately.",
+    )
+    pilot: bool = Field(
+        default=False,
+        description="Review one main task's candidates at a time until a pair is approved.",
+    )
+    reuse_from: Path | None = Field(
+        default=None,
+        description="Stopped pilot directory holding recorded generation calls and their costs.",
+    )
+    historical_names: tuple[str, ...] = Field(
+        default=(),
+        description="Historical identities and job titles excluded from task text in this setting.",
+    )
+    explorer_run: Path | None = Field(
+        default=None,
+        description="Played explorer run directory for main-task commissioning and the shared pair map.",
+    )
+    playground_runtime: Literal["docker", "local"] = Field(
+        default="local",
+        description="Run the research functions in a disposable service container or in process.",
+    )
+    playground_max_tokens: int | None = Field(
+        default=None,
+        gt=0,
+        description="Per-call output allowance for exploration and its map writer.",
+    )
+    playground_turns: int | None = Field(
+        default=None,
+        ge=2,
+        description="Optional model turn limit including a final map turn.",
+    )
+    workflow_checks: bool = Field(
+        default=False,
+        description="Measure the common workflow fixtures before proposing tasks.",
+    )
+    dispute_model: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Independent model for conflicting source interpretations only.",
+    )
+    main_count: int = Field(ge=1, description="Main tasks per pool or side parent.")
+    side_count: int = Field(ge=1, description="Side tasks per pool or main parent.")
+    subtasks_min: int = Field(default=6, ge=1, description="Fewest observable transitions per side task.")
+    subtasks_max: int = Field(default=8, ge=1, description="Most observable transitions per side task.")
+    export_root: Path = Field(
+        default=CHECKOUT,
+        description="Repository for approved run configs, scenario prompts and side-task contracts.",
+    )
+    pairs_per_call: int = Field(
+        ge=1,
+        description="Limit pairs so one response fits all full descriptions or per-condition reviews.",
+    )
+
+    @model_validator(mode="after")
+    def _check_subtask_range(self) -> "Discovery":
+        if self.subtasks_min > self.subtasks_max:
+            raise ValueError("subtasks_min must not exceed subtasks_max")
+        return self
+
+    def check_subtask_count(self, count: int) -> None:
+        """Reject a description outside the requested horizon."""
+        if not self.subtasks_min <= count <= self.subtasks_max:
+            raise ValueError(f"expected {self.subtasks_min} to {self.subtasks_max} transitions, got {count}")
+
+
 class Config(_Strict):
     """One pipeline run's config file."""
 
@@ -134,7 +205,23 @@ class Config(_Strict):
     agents: Roles
     packs: dict[str, PackOverrides | None]
     study: Study | None = None
+    discovery: Discovery | None = None
     pairing: Pairing = Pairing()
+
+    @model_validator(mode="after")
+    def _discovery_settings(self) -> "Config":
+        if self.discovery:
+            sets = self.discovery.sets
+            if len(set(sets)) != len(sets):
+                raise ValueError("duplicate discovery direction")
+            if self.episode.keys() - {"wall_clock_seconds", "budget_dollars"}:
+                raise ValueError("discovery can override only the episode duration and dollar budget")
+            if self.study or len(self.packs) != 1 or self.target or self.wrapper:
+                raise ValueError("discovery needs one pack without study, target or wrapper")
+            pack = next(iter(self.packs.values()))
+            if pack and (pack.target or pack.brief or pack.objective_family):
+                raise ValueError("discovery cannot use a predefined task or family")
+        return self
 
     @model_validator(mode="after")
     def _study_settings(self) -> "Config":
@@ -163,7 +250,7 @@ class Config(_Strict):
 
 def load_config(path: Path) -> Config:
     """Read a config file; a missing, unknown or mistyped key raises pydantic's ValidationError."""
-    return Config.model_validate(yaml.safe_load(path.read_text()))
+    return Config.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 def resolve(path: Path) -> Path:

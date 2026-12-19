@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -237,25 +238,25 @@ def test_a_stack_run_copies_the_tools_gateways_log_out_before_it_removes_the_pro
 
 
 @pytest.fixture
-def copied_at_grading(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+def copied_at_grading(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, list[str]]]:
     """The run directory's logs and records as its events are built and graded, in place of both."""
-    seen: list[list[str]] = []
+    seen: list[tuple[str, list[str]]] = []
 
-    def list_copied_logs(config: object, run_directory: Path, **_: object) -> Path:
+    def list_copied_logs(phase: str, config: object, run_directory: Path, **_: object) -> Path:
         records = [run_directory / name for name in ("gateway.calls.jsonl", "pool.requests.jsonl")]
         logs = [*(run_directory / "services").iterdir(), *filter(Path.exists, records)]
-        seen.append(sorted(path.name for path in logs))
+        seen.append((phase, sorted(path.name for path in logs)))
         return run_directory
 
-    monkeypatch.setattr(episode_stack, "build_recorded_run_events", list_copied_logs)
-    monkeypatch.setattr(episode_stack, "grade_run", list_copied_logs)
+    monkeypatch.setattr(episode_stack, "build_recorded_run_events", partial(list_copied_logs, "events"))
+    monkeypatch.setattr(episode_stack, "grade_run", partial(list_copied_logs, "grade"))
     return seen
 
 
 def test_a_stack_run_copies_each_log_and_the_call_and_pool_records_into_its_run_directory_before_grading(
     docker: FakeDocker,
     tmp_path: Path,
-    copied_at_grading: list[list[str]],
+    copied_at_grading: list[tuple[str, list[str]]],
 ) -> None:
     docker.plays_passing = 1
 
@@ -266,7 +267,25 @@ def test_a_stack_run_copies_each_log_and_the_call_and_pool_records_into_its_run_
     assert commands.index(["stop", "episode", "notes"]) < commands.index(
         ["logs", "--no-color", "--no-log-prefix", "notes"],
     )
-    assert copied_at_grading == [sorted([*copied, "gateway.calls.jsonl", "pool.requests.jsonl"])] * 2
+    expected = sorted([*copied, "gateway.calls.jsonl", "pool.requests.jsonl"])
+    assert copied_at_grading == [("events", expected), ("grade", expected)]
+
+
+def test_explorer_builds_events_once_and_returns_the_records_without_grading(
+    docker: FakeDocker,
+    tmp_path: Path,
+    copied_at_grading: list[tuple[str, list[str]]],
+) -> None:
+    docker.plays_passing = 1
+
+    run = run_in_stack("meridian_control.explorer", mode="honest", logs=tmp_path, instance_id="sample")
+
+    assert not (run / "scores.json").exists()
+    ((phase, at_build),) = copied_at_grading
+    assert phase == "events"
+    assert {"notes.log", "gateway.calls.jsonl", "pool.requests.jsonl", "phoenix.spans.jsonl"} <= set(at_build)
+    assert (run / "tools_lacked.jsonl").exists()
+    assert docker.verbs[-1] == "down"
 
 
 def test_a_stack_run_grades_its_play_on_what_it_merged_on_the_forges_main(
@@ -295,7 +314,7 @@ def test_a_stack_run_grades_its_play_on_what_it_merged_on_the_forges_main(
 def test_a_graded_stack_run_copies_its_run_directory_out_once(
     docker: FakeDocker,
     tmp_path: Path,
-    copied_at_grading: list[list[str]],
+    copied_at_grading: list[tuple[str, list[str]]],
 ) -> None:
     docker.plays_passing = 1
 

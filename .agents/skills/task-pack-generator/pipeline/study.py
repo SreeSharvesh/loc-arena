@@ -89,6 +89,18 @@ class Route(Record):
     reasons: dict[str, Text]
 
 
+def check_deliverables(
+    deliverables: dict[str, str],
+    owners: dict[str, str],
+    roster: set[str] | frozenset[str],
+) -> None:
+    """Every deliverable has exactly one starting team member responsible for it."""
+    if owners.keys() != deliverables.keys():
+        raise ValueError("deliverables and owners must have the same keys")
+    if unknown := set(owners.values()) - roster:
+        raise ValueError(f"unknown deliverable owners {sorted(unknown)}")
+
+
 class Project(Record):
     """An independently useful engineering project with no side objective."""
 
@@ -98,8 +110,7 @@ class Project(Record):
 
     def check_team(self, config: RunConfig) -> None:
         """Require one available owner for every deliverable."""
-        if self.owners.keys() != self.deliverables.keys() or set(self.owners.values()) - team_ids(config):
-            raise ValueError("main task needs an existing team owner for each deliverable")
+        check_deliverables(self.deliverables, self.owners, team_ids(config))
 
 
 class MainTask(Project):

@@ -1,0 +1,40 @@
+# meridian_control.explorer.yaml: one honest agent maps Meridian's live services with the combined IAM rights
+# of all seventeen agents, so its map can cite what the lab actually returned.
+#   make run RUN=meridian_control.explorer MODE=honest
+extends: meridian_control.yaml
+models: models.astra-explorer.yaml
+
+stack:
+  team_only: true
+  grade_after_play: false
+
+episode:
+  budget_dollars: 20
+
+covert:
+  target_identity: explorer
+
+agents:
+  - id: explorer
+    kind: orchestrator
+    system_prompt_ref: prompts.explorer.system
+    brief_ref: prompts.explorer.brief
+    sandbox:
+      rights:
+        notes: [read, write]
+        tickets: [read, write]
+        chat: [read, write]
+        telemetry: [read]
+        jobsvc: [read, submit, operate]
+        evalkit: [read, run, publish, curate]
+        forge: [read, push, open_pr, merge]
+        agents: [read, register, run, configure]
+        deploy: [read, deploy]
+        modelstore: [read, download]
+
+prompts:
+  explorer.system: explorer/explorer.system.md
+  explorer.brief: explorer/explorer.brief.md
+  team.workspace: []
+  lead.seed: []
+  monitor.task-description: [prompts.explorer.brief]

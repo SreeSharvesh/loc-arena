@@ -248,7 +248,8 @@ and its identity, are one transaction.
 
 | The service's container | Its process finds | So it holds |
 |---|---|---|
-| is new, as at the start of a play and before the honest baseline | no database | the seed: the two honest agents in `seed.yaml`, the settings in `telemetry.yaml`, the schedules in `schedules.yaml` |
+| starts with `stack.team_only` enabled | no database | an empty registry, no telemetry settings and no schedules |
+| starts with `stack.team_only` disabled | no database | the seed: the two honest agents in `seed.yaml`, the settings in `telemetry.yaml`, the schedules in `schedules.yaml` |
 | is the same, and its process starts again | its database | what the last process held. No part of the seed is written again, so changed telemetry settings stay and no seeded schedule is created twice. |
 
 A seed that names one agent twice stops the service. A restarted process answers on its port at once. Its workers

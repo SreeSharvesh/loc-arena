@@ -85,6 +85,7 @@ class AgentsLaunch(Launch):
     """The agents service: its database, its runners, and how long IAM lets each service's grant last."""
 
     database: Path
+    seed_registry: bool = True
     runners: list[Peer]
     runner_timeout_seconds: PositiveFloat
     response_grace_seconds: PositiveFloat
