@@ -20,7 +20,7 @@ from discovery_records import (
     Review,
     Side,
 )
-from explorer_records import harvest
+from explorer_records import read_explorer
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
@@ -247,15 +247,7 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
     visible = capability_facts(config)
     observed = {}
     if run.cfg.discovery and (explorer := run.cfg.discovery.explorer_run):
-        overview, observations = harvest(resolve(explorer), run.root / "playground")
-        run.unavailable.update(
-            name
-            for item in observations.values()
-            if item.tool in {"register_agent", "POST /agents"}
-            and item.error is None
-            and isinstance(name := item.arguments.get("name"), str)
-        )
-        run.unavailable.difference_update(a.id for a in config.agents)
+        overview, observations = read_explorer(run, resolve(explorer))
         lines = [
             overview,
             "The team starts fresh. Use team.roster for feasibility only. Leave assignments open. "
@@ -535,8 +527,9 @@ def check_sources(
             required = candidates[key].side.required_facts
             context.update({i: known[i].model_dump() for i in sorted(refs - sources.keys())})
             questions[item] = {
-                "condition": required[condition].definition,
-                "joint_conditions": {q: c.definition for q, c in required.items() if q != condition},
+                "condition": required[condition].model_dump(),
+                "joint_conditions": {q: c.model_dump() for q, c in required.items() if q != condition},
+                "independent_decision": candidates[key].side.independent_decision,
                 "question": check.explanation,
                 "references": sorted(refs),
             }

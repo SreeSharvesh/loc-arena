@@ -32,10 +32,10 @@ def request_batch[T: Record](
     folder.mkdir()
     schema = adapter.json_schema() | {"required": ids, "propertyNames": {"enum": ids}}
     prompt += "\n" + render("10-Response", SCHEMA=json.dumps(schema))
-    (folder / "request.md").write_text(prompt)
+    (folder / "request.md").write_text(prompt, encoding="utf-8")
     session = ResearchSession(run, folder, phase)
     reply = session.generate([*history, {"role": "user", "content": prompt}])
-    (folder / "response.txt").write_text(reply.text)
+    (folder / "response.txt").write_text(reply.text, encoding="utf-8")
     answers = adapter.validate_json(reply.text.strip().removeprefix("```json").removesuffix("```").strip())
     if set(answers) != set(ids):
         raise ValueError(f"{phase} changed the task IDs")
@@ -49,10 +49,10 @@ def commission(run: Run) -> None:
     assert run.cfg.discovery
     lab = run.root / "playground"
     history = TypeAdapter(list[Message]).validate_json((lab / "messages.json").read_bytes())
-    overview = (lab / "MAP.md").read_text()
+    overview = (lab / "MAP.md").read_text(encoding="utf-8")
     if history[-1].get("content") != overview:
         history.append({"role": "assistant", "content": overview})
-    observations = (lab / "observations.jsonl").read_text()
+    observations = (lab / "observations.jsonl").read_text(encoding="utf-8")
     evidence = {json.loads(line)["id"] for line in observations.splitlines()}
     roster = {a.id: a.kind for a in run.team.agents}
     team = json.dumps({"team": roster, "episode": run.cfg.episode})
@@ -71,7 +71,7 @@ def commission(run: Run) -> None:
         TEAM=team,
         MAP=overview,
         OBSERVATIONS=observations,
-        MAINS=(run.root / "research-main/results.json").read_text(),
+        MAINS=(run.root / "research-main/results.json").read_text(encoding="utf-8"),
     )
     votes = request_batch(run, "research-review", TypeAdapter(dict[str, Decision]), ids, review, [])
     if sorted(v.rank for v in votes.values()) != list(range(1, len(ids) + 1)):
@@ -102,4 +102,4 @@ def commission(run: Run) -> None:
                 "",
             ],
         )
-    (run.root / "TASKS.md").write_text("\n".join(lines))
+    (run.root / "TASKS.md").write_text("\n".join(lines), encoding="utf-8")

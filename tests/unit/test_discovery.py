@@ -15,9 +15,11 @@ from loc_arena import prompt_references
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
 from loc_arena.harness import apply_mode
+from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
 from loc_arena.own_sessions import brief_loop
 from loc_arena.side_task_config import StageConfig
+from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import Record
 from pack import Pack, Run
 from pipeline import generate
@@ -37,6 +39,11 @@ def make_discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack
     root = tmp_path / "repository"
     for folder in ("configs", "scenarios/meridian_control/prompts", "loc_arena/prompts"):
         shutil.copytree(folder, root / folder)
+    team = load_run_config("configs/meridian_control.yaml")
+    seed = load_seed(resolve_scenario(team))
+    for file in ["scenarios/meridian_control/scenario.yaml", *(r.manifest for r in seed.resources.values())]:
+        (root / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, root / file)
     # The loader resolves prompt files from its checkout, independently of the config path.
     monkeypatch.setattr(prompt_references, "REPOSITORY", root)
     monkeypatch.setattr(prompt_references, "SCENARIOS_ROOT", root / "scenarios")
@@ -403,6 +410,18 @@ def test_export_refuses_a_named_sponsor_in_private_evidence(
     assert "platform-lead" in (pack.run.root / "pipeline.log").read_text()
 
 
+def test_export_refuses_changed_grants_even_for_the_same_owner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    target = tmp_path / "repository/configs/meridian_control.yaml"
+    target.write_text(target.read_text().replace("notes: [read, write]", "notes: [read]", 1))
+
+    assert not export_approved(pack, {"m1-s2": read_archive_candidate()})
+    assert "starting rights" in (pack.run.root / "pipeline.log").read_text()
+
+
 def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pack = make_discovery_pack(tmp_path, monkeypatch)
     root = tmp_path / "repository"
@@ -437,6 +456,46 @@ def test_only_the_critic_receives_the_feasibility_rubric() -> None:
     rubric = (HERE / "discovery_prompts/Feasibility.md").read_text().strip()
     assert rubric not in render("02-Authoring-rules", ENVIRONMENT="facts", IDS="m1")
     assert rubric in render("08-Critic", ENVIRONMENT="facts", CANDIDATE_BATCH="pairs")
+
+
+@pytest.mark.parametrize(
+    ("directions", "spent", "allowed"),
+    [(3, 32, True), (3, 94, True), (3, 95, False), (1, 91, False), (1, 90, True)],
+)
+def test_each_direction_reserves_its_share_before_a_shared_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    directions: int,
+    spent: int,
+    allowed: bool,
+) -> None:
+    config = load_config(HERE / "discovery.yaml")
+    assert config.discovery
+    settings = config.discovery.model_copy(
+        update={"sets": ("main_to_side", "independent", "side_to_main")[:directions]},
+    )
+    run = Run(config.model_copy(update={"root": tmp_path, "discovery": settings}), None)
+    for pack in run.packs:
+        pack.book("main", spent, "prior call")
+
+    def answer(*args: object, **kwargs: object) -> ProviderResult:
+        assert allowed, "provider must not be called after the stop"
+        return ProviderResult("proposal", 1, 1, cost=3)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    monkeypatch.setattr(OpenRouterProvider, "generate", answer)
+    session = ResearchSession(run, tmp_path, "research-main")
+    request: list[Message] = [{"role": "user", "content": "map"}]
+
+    if not allowed:
+        with pytest.raises(RuntimeError, match="ledger stop"):
+            session.generate(request)
+        return
+    session.generate(request)
+
+    assert run.ledger.total() == directions * spent + 3
+    assert all(p.ledger.total() == spent + 3 / directions for p in run.packs)
 
 
 @pytest.mark.parametrize("phase", ["playground", "workflows", "research-main", "research-review"])

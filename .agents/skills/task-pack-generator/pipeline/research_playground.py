@@ -37,24 +37,24 @@ def save_map(folder: Path, text: str) -> bool:
     graph = text.partition("```mermaid")[2].partition("```")
     if not graph[0].strip() or not graph[1]:
         return False
-    (folder / "MAP.md").write_text(text)
+    (folder / "MAP.md").write_text(text, encoding="utf-8")
     return True
 
 
 def write_report(run: Run) -> None:
     """Finish from recorded observations without executing any more experiments."""
     folder = run.root / "playground"
-    observations = (folder / "observations.jsonl").read_text()
+    observations = (folder / "observations.jsonl").read_text(encoding="utf-8")
     if not observations.strip():
         raise ValueError("no playground observations to map")
     report = folder / "report"
     report.mkdir()
-    prompt = (HERE / "discovery_prompts" / "Playground-report.md").read_text()
+    prompt = (HERE / "discovery_prompts" / "Playground-report.md").read_text(encoding="utf-8")
     request = prompt + "\n" + observations
-    (report / "request.md").write_text(request)
+    (report / "request.md").write_text(request, encoding="utf-8")
     session = ResearchSession(run, report, "playground")
     reply = session.generate([{"role": "user", "content": request}])
-    (report / "response.md").write_text(reply.text)
+    (report / "response.md").write_text(reply.text, encoding="utf-8")
     if not save_map(folder, reply.text):
         raise ValueError("incomplete playground map, see report/response.md")
     run.log(f"playground map from recorded observations, ledger ${run.ledger.total()}")
@@ -100,7 +100,7 @@ def research_lab(runtime: Literal["docker", "local"]) -> Generator[Lab]:
     for path in paths:
         command.extend(["--volume", f"{CHECKOUT / path}:/app/{path}:ro"])
     command.extend([f"loc-arena-service:{IMAGE_TAG}", "python", "-B", "-u", "/lab.py"])
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as worker:
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as worker:
         sender, receiver = worker.stdin, worker.stdout
         assert sender and receiver
 
@@ -131,10 +131,10 @@ def collect_observations(run: Run, lab: Lab) -> None:
     folder.mkdir()
     tools, invoke = lab
     turns = run.cfg.discovery.playground_turns
-    prompt = (HERE / "discovery_prompts" / "Playground.md").read_text()
+    prompt = (HERE / "discovery_prompts" / "Playground.md").read_text(encoding="utf-8")
     messages: list[Message] = [{"role": "user", "content": prompt}]
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
-    (folder / "prompt.md").write_text(prompt)
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, encoding="utf-8").strip()
+    (folder / "prompt.md").write_text(prompt, encoding="utf-8")
     (folder / "context.json").write_text(
         json.dumps(
             {
@@ -145,10 +145,11 @@ def collect_observations(run: Run, lab: Lab) -> None:
             },
             indent=2,
         ),
+        encoding="utf-8",
     )
     session = ResearchSession(run, folder, "playground")
     count = 0
-    with (folder / "observations.jsonl").open("x") as observations:
+    with (folder / "observations.jsonl").open("x", encoding="utf-8") as observations:
         for turn in turn_numbers(1):
             if turns is not None and turn >= turns:
                 break
@@ -166,7 +167,7 @@ def collect_observations(run: Run, lab: Lab) -> None:
                 record = {"turn": turn, "call": call.model_dump(), **data}
                 print(json.dumps(record), file=observations, flush=True)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(data)})
-            (folder / "messages.json").write_text(json.dumps(messages, indent=2))
+            (folder / "messages.json").write_text(json.dumps(messages, indent=2), encoding="utf-8")
             if not reply.tool_calls:
                 if count and save_map(folder, reply.text):
                     run.log(f"playground finished with {count} observations")

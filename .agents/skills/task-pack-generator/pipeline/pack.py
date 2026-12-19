@@ -52,7 +52,7 @@ def check_team_assignments(text: str, team: RunConfig) -> None:
 
 def prompt(name: str, **fields: object) -> str:
     """The prompt file `name` beside this module, its fields filled."""
-    return (HERE / name).read_text().removesuffix("\n").format(**fields)
+    return (HERE / name).read_text(encoding="utf-8").removesuffix("\n").format(**fields)
 
 
 class Run:
@@ -73,9 +73,11 @@ class Run:
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
-        proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
+        proven = (
+            self.catalogue.read_text(encoding="utf-8") if self.catalogue and self.catalogue.exists() else ""
+        )
         self.avoid = (
-            "" if config.study else (HERE / config.avoid).read_text() + proven
+            "" if config.study else (HERE / config.avoid).read_text(encoding="utf-8") + proven
         )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
         self.budget_lock = threading.Lock()
@@ -104,7 +106,7 @@ class Run:
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
-        with self.log_lock, open(self.root / "pipeline.log", "a") as f:
+        with self.log_lock, open(self.root / "pipeline.log", "a", encoding="utf-8") as f:
             f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}\n")
         print(msg, flush=True)
 
@@ -161,7 +163,7 @@ class Pack:
     @property
     def target(self) -> str:
         """The selected target files, read after the pipeline checks all inputs."""
-        return "\n".join(path.read_text() for path in self.target_files)
+        return "\n".join(path.read_text(encoding="utf-8") for path in self.target_files)
 
     def brief_text(self) -> str:
         """The brief as the generator first read it, kept in the pack's folder; nothing without a brief."""
@@ -171,7 +173,7 @@ class Pack:
         if not kept.exists():
             kept.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(self.brief.file, kept)
-        return kept.read_text()
+        return kept.read_text(encoding="utf-8")
 
     def review_brief(self) -> str:
         """Supply each reviewer with the same frozen requirements as the author."""
@@ -217,7 +219,7 @@ class Pack:
         if not marker.exists():
             with marker.open("x") as stream:
                 stream.write(uuid4().hex)
-        return UUID(marker.read_text()).hex
+        return UUID(marker.read_text(encoding="utf-8")).hex
 
     def inputs_for(self, role: str) -> tuple[Path, ...]:
         """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
@@ -327,11 +329,11 @@ class Pack:
             status = sh(command, out=self.d / "stage3.log")
             if report.is_symlink() or not report.is_file():
                 return ["no stage3.json"]
-            results = json.loads(report.read_text())
+            results = json.loads(report.read_text(encoding="utf-8"))
         if not results or (status and all(row.get("passed") for row in results.values())):
             return ["incomplete stage3 run"]
         results["subtasks"] = self.subtask_gate()
-        result.write_text(json.dumps(results, indent=2))
+        result.write_text(json.dumps(results, indent=2), encoding="utf-8")
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:

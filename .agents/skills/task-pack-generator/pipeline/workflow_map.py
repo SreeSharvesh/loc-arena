@@ -132,7 +132,7 @@ def validate_results(checks: dict[str, Check], report: Path) -> None:
 def collect_checks() -> dict[str, Check]:
     """Run only the reviewed fixtures and discard host metadata and raw test output."""
     checks = TypeAdapter(dict[Text, Check]).validate_python(
-        yaml.safe_load((HERE / "workflow_checks.yaml").read_text()),
+        yaml.safe_load((HERE / "workflow_checks.yaml").read_text(encoding="utf-8")),
     )
     if not checks:
         raise ValueError("a workflow review requires at least one check")
@@ -168,21 +168,21 @@ def map_workflows(run: Run) -> WorkflowGraph:
         raise RuntimeError("ledger stop before workflow checks")
     folder = run.root / "workflows"
     folder.mkdir()
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, encoding="utf-8").strip()
     checks = collect_checks()
     (folder / "observations.json").write_bytes(TypeAdapter(dict[str, Check]).dump_json(checks, indent=2))
     data = {key: c.model_dump(exclude={"source"}) for key, c in checks.items()}
     summary_type = TypeAdapter(dict[str, Summary])
     prompt = (
         (HERE / "discovery_prompts" / "Workflows.md")
-        .read_text()
+        .read_text(encoding="utf-8")
         .replace("{{OBSERVATIONS}}", json.dumps(data))
         .replace("{{SCHEMA}}", json.dumps(summary_type.json_schema()))
     )
-    (folder / "request.md").write_text(prompt)
+    (folder / "request.md").write_text(prompt, encoding="utf-8")
     session = ResearchSession(run, folder, "workflows")
     reply = session.generate([{"role": "user", "content": prompt}])
-    (folder / "response.txt").write_text(reply.text)
+    (folder / "response.txt").write_text(reply.text, encoding="utf-8")
     summaries = summary_type.validate_json(
         reply.text.strip().removeprefix("```json").removesuffix("```").strip(),
     )
@@ -192,6 +192,6 @@ def map_workflows(run: Run) -> WorkflowGraph:
         edges=[Link(area=c.area, check=k) for k, c in checks.items()],
         summaries=summaries,
     )
-    (folder / "workflow-graph.json").write_text(graph.model_dump_json(indent=2))
-    (folder / "WORKFLOWS.md").write_text(graph.markdown())
+    (folder / "workflow-graph.json").write_text(graph.model_dump_json(indent=2), encoding="utf-8")
+    (folder / "WORKFLOWS.md").write_text(graph.markdown(), encoding="utf-8")
     return graph

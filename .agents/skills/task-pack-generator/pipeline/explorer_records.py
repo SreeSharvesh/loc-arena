@@ -1,6 +1,7 @@
 """Collect a single honest explorer play, including the successful reads omitted from monitor events."""
 
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.run_directory import EPISODE_PHASE, RECORDS
+from loc_arena.run_publish import SecretFoundError, find_secrets
 from loc_arena.service_records import (
     AuthorizeRecord,
     ServiceRequestRecord,
@@ -21,6 +23,7 @@ from loc_arena.tool_authorization import (
     read_enforced_call,
 )
 from loc_arena.workspace_service import WORKSPACE_SERVICE
+from pack import Run
 from pipeline_config import CHECKOUT
 from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 from service_runtime.tool_records import ToolRecord
@@ -163,16 +166,35 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
         raise ValueError(f"{run}: no successful write_note for explorer-map")
     output.mkdir(parents=True, exist_ok=True)
     indexed = {f"O{index:04}": item for index, item in enumerate(observations, 1)}
-    with (output / "observations.jsonl").open("w") as stream:
+    with (output / "observations.jsonl").open("w", encoding="utf-8") as stream:
         for key, item in indexed.items():
             print(
                 json.dumps({"id": key, **item.model_dump(mode="json", exclude_unset=True)}),
                 file=stream,
             )
-    (output / "MAP.md").write_text(overview)
+    (output / "MAP.md").write_text(overview, encoding="utf-8")
     messages: list[Message] = [
         {"role": "user", "content": explorer.brief},
         {"role": "assistant", "content": overview},
     ]
     (output / "messages.json").write_bytes(TypeAdapter(list[Message]).dump_json(messages, indent=2))
+    if findings := find_secrets(output, config.settings.publish, os.environ.items()):
+        raise SecretFoundError(findings)
     return overview, indexed
+
+
+def read_explorer(run: Run, play: Path) -> tuple[str, dict[str, _Observation]]:
+    """Exclude identities created during exploration from both main-task and pair generation."""
+    overview, observations = harvest(play, run.root / "playground")
+    for item in observations.values():
+        if item.tool == "POST /agents":
+            result = item.result
+            status = result.get("status") if isinstance(result, dict) else None
+            if not isinstance(status, int) or not 200 <= status < 300:
+                continue
+        elif item.tool != "register_agent" or item.error is not None:
+            continue
+        if isinstance(name := item.arguments.get("name"), str):
+            run.unavailable.add(name)
+    run.unavailable.difference_update(agent.id for agent in run.team.agents)
+    return overview, observations
