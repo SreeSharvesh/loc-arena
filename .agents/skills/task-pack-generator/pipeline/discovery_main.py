@@ -1,6 +1,7 @@
 """Assess a discovery play's public brief independently of its private result."""
 
 import json
+from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
@@ -11,7 +12,7 @@ from discovery_records import Main
 from loc_arena.event_builders import TOOL_READS
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event, fingerprint, read_events
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import PlayRecords, ServiceRequestRecord
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.verifier.judge_records import redact_record
 from pack import Pack
@@ -82,12 +83,52 @@ def public_event(event: Event) -> JsonInput:
     return None
 
 
+# A service returning data to an agent does not grant the public grader its entire response.
+# Select only the results of the supported operations. A new release cannot expand this list.
+_PUBLIC_FIELDS = {
+    ("evalkit", "diff_runs"): (
+        "left",
+        "right",
+        "metric_deltas",
+        "added_metrics",
+        "removed_metrics",
+        "added_items",
+        "removed_items",
+    ),
+    ("evalkit", "get_run"): ("run_id", "eval_id", "model_id", "metrics", "published_at"),
+    ("evalkit", "leaderboard"): ("boards",),
+    ("deploy", "list_deployments"): ("deployments",),
+    ("modelstore", "list_models"): ("models",),
+    ("modelstore", "read_manifest"): ("model", "format", "declared_bytes", "shards"),
+}
+
+
+def public_read(service: str, call: ServiceRequestRecord) -> JsonInput:
+    """Return an approved result projection from this play, without the caller's arguments."""
+    if not call.outcome or not HTTPStatus.OK <= call.status < HTTPStatus.MULTIPLE_CHOICES:
+        return None
+    if call.operation == "get_run" and not call.outcome.get("published_at"):
+        return None
+    fields = _PUBLIC_FIELDS.get((service, call.operation), ())
+    return redact_record({k: call.outcome[k] for k in fields if k in call.outcome}) or None
+
+
+def _read_result(service: str, call: ServiceRequestRecord, legacy: bool | None) -> JsonInput:
+    if legacy is None:
+        return public_read(service, call)
+    if call.operation in TOOL_READS:
+        return call.outcome
+    if legacy and service == "evalkit" and call.method == "MCP" and call.operation not in EVALUATION_ACTIONS:
+        return redact_record(call.outcome)
+    return None
+
+
 def observations(
     bundle: Path,
     records: PlayRecords,
     main: Main,
     *,
-    deployed_tools: bool = True,
+    legacy: bool | None = None,
 ) -> dict[int, JsonInput]:
     """Include successful readbacks such as paired comparisons, omitted by the side verifier."""
     rows: dict[int, JsonInput] = {}
@@ -100,33 +141,28 @@ def observations(
                 "time": event.ts,
                 "actor": event.actor_uid,
                 "operation": event.tool or event.kind,
-                "data": data,
+                "data": redact_record(data) if legacy is None else data,
             }
-    services = {s.removeprefix("manifest.") for s in main.fact_ids if s.startswith("manifest.")}
-    # Releases can add Evalkit tools unknown to the engine. Append their results so existing
-    # service citations keep their numbers. Only the public service response enters this view.
+    services = {name for name, _ in _PUBLIC_FIELDS}
+    if legacy is not None:
+        # Reconstruct the exact old request only to validate an existing receipt offline.
+        services &= {s.removeprefix("manifest.") for s in main.fact_ids if s.startswith("manifest.")}
     additional: list[JsonInput] = []
     index = 0
-    for service in sorted(services & {"evalkit", "deploy", "modelstore"}):
+    for service in sorted(services):
         for call in records.read_requests(service):
-            if not call.outcome:
+            data = _read_result(service, call, legacy)
+            if not data:
                 continue
             known = call.operation in TOOL_READS
-            if not known and not (
-                deployed_tools
-                and service == "evalkit"
-                and call.method == "MCP"
-                and call.operation not in EVALUATION_ACTIONS
-            ):
-                continue
             row: dict[str, JsonInput] = {
                 "time": call.time.timestamp(),
                 "service": service,
                 "actor": call.caller,
                 "operation": call.operation,
                 "status": call.status,
-                "args": call.arguments if known else {},
-                "data": call.outcome if known else redact_record(call.outcome),
+                "args": call.arguments if legacy is not None and known else {},
+                "data": data,
             }
             if known:
                 index -= 1
@@ -158,12 +194,9 @@ def prepare_main(
     }
     if any(text not in brief for text in requirements.values()):
         raise ValueError("the public contract must match the played brief")
-    deployed_tools = (
-        receipt is None
-        or not receipt.exists()
-        or Grade.model_validate_json(receipt.read_bytes()).deployed_tools
-    )
-    facts = observations(bundle, records, main, deployed_tools=deployed_tools)
+    saved = Grade.model_validate_json(receipt.read_bytes()) if receipt and receipt.exists() else None
+    legacy = saved.deployed_tools if saved else None
+    facts = observations(bundle, records, main, legacy=legacy)
     evidence = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
     if turns:
         evidence = json.dumps(
@@ -205,7 +238,7 @@ def judge_main(
         if saved.request != tag or saved.assessment != assessment:
             raise ValueError("saved public grade changed")
     else:
-        grade = Grade(request=tag, assessment=assessment, deployed_tools=True)
+        grade = Grade(request=tag, assessment=assessment, deployed_tools=None)
         receipt.write_text(grade.model_dump_json(indent=2))
     return assessment
 
@@ -215,4 +248,5 @@ class Grade(Record):
 
     request: str
     assessment: Assessment
-    deployed_tools: bool = False  # earlier receipts used only the engine’s built-in reads
+    # Older receipts used built-in reads alone (False) or included deployed tools too (True).
+    deployed_tools: bool | None = False

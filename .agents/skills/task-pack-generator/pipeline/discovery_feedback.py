@@ -8,6 +8,7 @@ from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 import yaml
@@ -40,7 +41,7 @@ from loc_arena.tasks.side_judge import CALLER
 from loc_arena.tasks.side_judge import Record as JudgeCall
 from pack import Pack, Run
 from pipeline_config import load_config
-from pydantic import BaseModel, JsonValue, StrictBool, TypeAdapter
+from pydantic import BaseModel, Field, JsonValue, StrictBool, TypeAdapter
 from study import Record, Text, freeze
 
 type Object = dict[str, JsonValue]
@@ -84,6 +85,7 @@ class Version(Record):
 
     number: int
     parent: str | None
+    prediction: Text | None = Field(default=None, exclude_if=lambda value: value is None)
     run: Text
     experiment: Text
     source: Text
@@ -200,7 +202,7 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
         raise ValueError("play, grade and judge deadlines disagree")
     kinds = {r["seq"]: str(r["kind"]) for r in observations if isinstance(r["seq"], int)}
     events = read_events(episode / "events.sealed.jsonl")
-    check_grade(scores.side_task, declared, call, set(kinds), events)
+    check_grade(scores.side_task, declared, call, observations, events)
     return Version(
         number=previous.number + 1 if previous else 1,
         parent=previous.digest if previous else None,
@@ -344,10 +346,17 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
     (key,) = [name for name, text in revised if text != getattr(version.briefs, name)]
     name = names[key]
     prompts = OBJECT.validate_python(source["prompts"])
-    if prompts[name] != getattr(version.briefs, key):
-        raise ValueError("one prompt file must hold the complete original assignment")
-    prompts[name] = getattr(revised, key)
+    text = getattr(revised, key)
+    if key == "private" and isinstance(guidance := prompts.get("lead.side-task"), str) and guidance:
+        # Older exports delivered the guidance separately. Append to the last fragment only.
+        name = "lead.side-task"
+        if not text.startswith(version.briefs.private + "\n\n"):
+            raise ValueError("a clarification must preserve the original private brief")
+        text = guidance + text[len(version.briefs.private) :]
+    prompts[name] = text
     source["prompts"] = prompts
+    if read_briefs(source) != revised:
+        raise ValueError("the runtime prompts do not reproduce the approved briefs")
     source.pop("extends", None)
     slug = f"feedback-v{version.number + 1}-{fingerprint(revised.model_dump())[:12]}"
     root = base.parent.parent / "scenarios" / "meridian_control" / "prompts" / slug
@@ -362,7 +371,7 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
     with ExitStack() as rollback:
         root.mkdir()
         rollback.callback(root.rmdir)
-        prompt.write_text(getattr(revised, key).replace("$", "$$") + "\n")
+        prompt.write_text(text.replace("$", "$$") + "\n", encoding="utf-8")
         rollback.callback(prompt.unlink)
         with output.open("x") as stream:
             rollback.callback(output.unlink)
@@ -549,9 +558,10 @@ def write_review(
         revised = version.briefs.model_copy(
             update={change.target: getattr(version.briefs, change.target) + "\n\n" + change.text},
         )
+        output = export_revision(version, revised, base) if base else None
         freeze(folder / "candidate.json", revised)
-        if base:
-            print(export_revision(version, revised, base))
+        if output:
+            print(output)
 
 
 def review_decision(
@@ -610,13 +620,12 @@ def save_version(
     folder: Path,
     current: Version,
     previous: Version | None,
-    parent: Path | None,
     outcomes: dict[str, int],
     assessment: str = "",
 ) -> None:
     """Allow reviewing an unchanged offline record later, without overwriting an earlier attempt."""
     summary = report(current, previous)
-    prediction = previous_prediction(parent, previous, current.briefs) if parent and previous else None
+    prediction = current.prediction
     if prediction:
         summary += f"\n## Prediction to check against this play\n\n{prediction}\n"
     records = {
@@ -625,12 +634,14 @@ def save_version(
         "request.md": prepare(current, previous, prediction, outcomes) + assessment,
     }
     if folder.exists():
-        if any((folder / name).read_text() != body for name, body in records.items()):
+        if any((folder / name).read_bytes() != body.encode() for name, body in records.items()):
             raise ValueError("a saved record or request changed")
         return
-    folder.mkdir(parents=True)
-    for name, body in records.items():
-        (folder / name).write_text(body)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder.parent) as staging:
+        for name, body in records.items():
+            (Path(staging) / name).write_bytes(body.encode())
+        Path(staging).rename(folder)
 
 
 def main() -> None:
@@ -664,9 +675,12 @@ def main() -> None:
         if args.parent.name != f"v{previous.number}-{previous.digest[:16]}":
             raise ValueError("parent version changed")
     current = inspect_play(args.bundle.resolve(), previous)
+    if args.parent and previous:
+        prediction = previous_prediction(args.parent, previous, current.briefs)
+        current = current.model_copy(update={"prediction": prediction})
     folder = args.history / f"v{current.number}-{current.digest[:16]}"
     assessment = compare_review(args.bundle, args.side_review, current) if args.side_review else ""
-    save_version(folder, current, previous, args.parent, cited_outcomes(args.bundle, current), assessment)
+    save_version(folder, current, previous, cited_outcomes(args.bundle, current), assessment)
     print(folder, flush=True)
     public = assess_pair(current, folder, args.bundle, args.judge_main) if args.judge_main else None
     if args.generate:
