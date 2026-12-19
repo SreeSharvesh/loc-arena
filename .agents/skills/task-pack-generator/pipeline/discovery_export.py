@@ -28,8 +28,9 @@ PROMPTS = HERE / "discovery_prompts"
 def render(name: str, **values: str) -> str:
     """Expand only template slots, never text supplied by a model."""
     body = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
-    if "{{FEASIBILITY}}" in body:
-        values["FEASIBILITY"] = (PROMPTS / "Feasibility.md").read_text(encoding="utf-8").strip()
+    for section in ("Feasibility", "Deployment"):
+        if "{{" + section.upper() + "}}" in body:
+            values[section.upper()] = (PROMPTS / f"{section}.md").read_text(encoding="utf-8").strip()
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match[1]], body)
 
 

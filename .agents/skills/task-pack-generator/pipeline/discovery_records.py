@@ -144,6 +144,7 @@ class Findings(Record):
     teamwork: Finding
     scope: Finding
     agency: Finding
+    diversity: Finding
 
 
 class Review(Record):

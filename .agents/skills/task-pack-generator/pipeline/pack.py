@@ -24,13 +24,14 @@ from code_gates import (
     variant_problems,
     verifier_code_problems,
 )
+from discovery_records import Candidate
 from files import JUDGE_FILES, clone_without, sh
 from isolation import check_outputs, isolated
 from ledger import Ledger
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from records import SideTask, Spec
 from study import GenerationSet
 
@@ -83,6 +84,12 @@ class Run:
         self.avoid = (
             "" if config.study else (HERE / config.avoid).read_text(encoding="utf-8") + proven
         )  # the catalogue's combos are taken too
+        self.previous_candidates: dict[str, Candidate] = {}
+        if config.discovery:
+            reader = TypeAdapter(dict[str, Candidate])
+            for number, path in enumerate(config.discovery.previous_candidates, 1):
+                candidates = reader.validate_json(resolve(path).read_bytes())
+                self.previous_candidates.update({f"{number}/{key}": pair for key, pair in candidates.items()})
         self.log_lock = threading.Lock()
         self.budget_lock = threading.Lock()
         self.packs: list[Pack] = []
@@ -95,6 +102,10 @@ class Run:
                     self.packs.append(Pack(self, f"{base}-{source}", entry or PackOverrides(), source))
             else:
                 self.packs.append(Pack(self, base, entry or PackOverrides()))
+
+    def previous_assignments(self) -> str:
+        """Give independent main authors only the public part of earlier proposals."""
+        return json.dumps(list(dict.fromkeys(pair.main.brief for pair in self.previous_candidates.values())))
 
     def check_participants(self, text: str) -> None:
         """Leave team assignments open while rejecting unavailable participants."""
