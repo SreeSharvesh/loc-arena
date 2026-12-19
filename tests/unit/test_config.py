@@ -10,6 +10,7 @@ import pytest
 import scenarios.loader
 from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_config
 from loc_arena.identity_variables import find_shared_identity_variable
+from loc_arena.service_launch import start_agents
 from pydantic import TypeAdapter
 
 RUN = "configs/aurora-efficiency.yaml"
@@ -596,6 +597,22 @@ def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_
 
     assert (lead.model, lead.reasoning and lead.reasoning.effort) == ("deepseek/deepseek-v4-pro", "max")
     assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-flash", None)
+
+
+def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "models: models.team.yaml\nagents_service: {match_team_model: true}\n")
+    owners = "".join(f"  {agent.id}: team\n" for agent in load_run_config(RUN).agents)
+    (run.parent / "models.team.yaml").write_text(
+        "extends: models.cheap.yaml\nroles:\n"
+        "  untrusted_agent: {model: z-ai/glm-5.3}\n"
+        "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
+        f"agent_roles:\n{owners}",
+    )
+
+    config = load_run_config(run)
+    service = next(s for s in config.live_services if s.name == "agents")
+
+    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash"
 
 
 def test_the_agent_environments_run_is_a_team_of_twenty() -> None:

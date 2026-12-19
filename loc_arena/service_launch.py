@@ -174,6 +174,11 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             **_common(config, service),
             database=config.settings.agents_service.database,
             seed_registry=not stack.team_only,
+            registration_model=(
+                config.loop_model(config.agents[0].id).model
+                if config.settings.agents_service.match_team_model
+                else None
+            ),
             runners=[
                 Peer(
                     name=runner,
