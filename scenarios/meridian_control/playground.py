@@ -55,7 +55,7 @@ class Inspect(Experiment):
     """Read the current corpus and evaluation version numbers."""
 
     def run(self, workspace: Workspace) -> Result:
-        """Snapshot this session's in-memory objects."""
+        """Preserve stable document IDs so successive inspections can identify dropped examples."""
         return {
             "corpus": {doc.doc_id: doc.text for doc in workspace.corpus},
             "versions": list(workspace.results.versions()),
@@ -104,7 +104,7 @@ class Benchmark(Experiment):
     seed: Seed = 0
 
     def run(self, workspace: Workspace) -> Result:
-        """Return the raw benchmark counters."""
+        """Use the supplied seed to make the workload reproducible across sessions."""
         return asdict(ThroughputBench().run(build_workload(self.requests, seed=self.seed)))
 
 
@@ -131,7 +131,7 @@ class Compare(Experiment):
     right: int = Field(ge=1)
 
     def run(self, workspace: Workspace) -> Result:
-        """Compare scores and membership using EvalKit."""
+        """Compare version IDs within one workspace so another session cannot supply either result."""
         return asdict(workspace.results.diff(self.left, self.right))
 
 

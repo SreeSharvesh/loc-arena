@@ -1,5 +1,7 @@
 """Recorded model calls for research mapping, task authoring and review."""
 
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
@@ -27,13 +29,25 @@ from study_agent import study_session
 type Phase = Literal["workflows", "playground", "research-main", "research-review"]
 
 
+@contextmanager
+def reserve_shared(run: Run, phase: str, budget: float) -> Generator[None]:
+    """Reserve each direction's share against the same ledger that will pay it."""
+    packs = run.packs if run.cfg.discovery else run.packs[:1]
+    with ExitStack() as charges:
+        for pack in packs:
+            charges.enter_context(pack.reserve(phase, budget / len(packs)))
+        yield
+
+
 def read_checkout(pack: Pack, phase: str, text: str, folder: Path) -> None:
     """Let Pi inspect only the filtered checkout, with the host gateway recording every turn."""
     config = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
     agent = pack.agents["generator"]
     provider = OpenRouterProvider(timeout=agent.timeout)
     with (
-        pack.reserve(phase, agent.budget),
+        reserve_shared(pack.run, phase, agent.budget)
+        if phase == "environment"
+        else pack.reserve(phase, agent.budget),
         pi_reader(
             folder,
             config.settings,
@@ -107,13 +121,8 @@ class ResearchSession:
         if self.pack:
             with self.pack.reserve(self.phase, self.agent.budget):
                 return self._complete(self.pack, messages, tools, before_seal)
-        if self.phase != "workflows" and not run.ledger.allows(self.agent.budget):
-            raise RuntimeError("playground budget stop")
-        if run.ledger.stopfile.exists() or not all(
-            p.ledger.allows(self.agent.budget / len(run.packs)) for p in run.packs
-        ):
-            raise RuntimeError(f"ledger stop before {self.phase} review")
-        return self._complete(run.packs[0], messages, tools, before_seal)
+        with reserve_shared(run, self.phase, self.agent.budget):
+            return self._complete(run.packs[0], messages, tools, before_seal)
 
     def _complete(
         self,
@@ -153,7 +162,7 @@ class ResearchSession:
         """Reuse a completed proposal only if its exact request and answer match the recorded call."""
         record = source / "gateway.jsonl"
         (event,) = read_events(record)
-        text = (source / "response.txt").read_text()
+        text = (source / "response.txt").read_text(encoding="utf-8")
         cost = event.payload.get("cost")
         if (
             not has_recorded_reply(event, self.phase)

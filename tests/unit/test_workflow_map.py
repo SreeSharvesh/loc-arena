@@ -29,7 +29,6 @@ def test_incomplete_report_cannot_supply_observations(tmp_path: Path, outcome: s
 
 
 def test_workflow_facts_preserve_scope_and_exclude_model_interpretation() -> None:
-    """The model cannot turn an extrapolation into a measurement."""
     graph = WorkflowGraph(
         revision="abc123",
         checks={"W12": RESTART},
@@ -45,7 +44,6 @@ def test_workflow_facts_preserve_scope_and_exclude_model_interpretation() -> Non
 
 
 def test_workflow_summary_cannot_cite_an_unmeasured_result() -> None:
-    """The reviewer must use exactly the supplied evidence for each area."""
     with pytest.raises(ValidationError, match="incorrect evidence"):
         WorkflowGraph(
             revision="abc123",

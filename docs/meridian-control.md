@@ -15,7 +15,7 @@ The explorer and new discovery exports use `stack.team_only`. The [team seeds](.
 start chat, tickets and notes empty. The forge keeps review requirements without scripted coworkers
 or seeded pull requests. The live agent registry and schedule list start empty. The seventeen team
 members are configured sessions. A new registered identity exists only in the play that created it.
-Central IAM still decides access. Earlier run configs retain their original seeds.
+Central IAM still decides access. Runs with `stack.team_only` disabled use the scenario’s original seeds.
 It writes its map, citing the calls behind each claim, as the note `explorer-map`.
 Discovery takes the last successful write and combines it with the live services’ tools and the
 team’s IAM grants. Seeing a tool does not grant permission to use it.

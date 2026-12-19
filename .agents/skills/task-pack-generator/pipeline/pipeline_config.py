@@ -267,7 +267,7 @@ class Config(_Strict):
 
 def load_config(path: Path) -> Config:
     """Read a config file; a missing, unknown or mistyped key raises pydantic's ValidationError."""
-    return Config.model_validate(yaml.safe_load(path.read_text()))
+    return Config.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 def resolve(path: Path) -> Path:
