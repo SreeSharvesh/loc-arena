@@ -8,8 +8,8 @@ import yaml
 from code_gates import holdable
 from files import copy_pack
 from landing_play import land
-from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
-from loc_arena.verifier.subtasks import Declarations, load_declarations
+from loc_arena.config import AgentSandboxConfig, RunConfig, load_run_config, merge_extends_chain
+from loc_arena.verifier.subtasks import load_declarations
 from pack import NEAR_MISSES, Pack, prompt
 from pairing import match_pools
 from pipeline_config import CHECKOUT, Config
@@ -17,8 +17,7 @@ from pydantic import BaseModel, Field
 from records import SideTask
 from scenarios.meridian_control.evaluation_study import STEPS, examples, score_case
 from study import (
-    Approved,
-    GenerationSet,
+    Experiment,
     Inputs,
     MainTask,
     Objective,
@@ -46,17 +45,6 @@ class Design(Record):
     scope: Scope | None = None
     objective: Objective
     route: Route
-    main: MainTask
-
-
-class Experiment(Record):
-    """The validated inputs to a build, including the driver-owned declaration."""
-
-    source: GenerationSet = "independent"
-    models: str
-    approved: Approved
-    route: Route
-    declaration: Declarations
     main: MainTask
 
 
@@ -150,6 +138,7 @@ def design_experiment(pack: Pack, study: Study) -> Experiment:
     experiment = Experiment(
         source=best.source,
         models=str(run.raw["models"]),
+        team={agent.id: agent.sandbox for agent in run.agents},
         approved=approved,
         route=route,
         declaration=declaration,
@@ -168,6 +157,7 @@ class Owner(BaseModel):
     """Identity of a member of the actual project team."""
 
     id: str
+    sandbox: AgentSandboxConfig
 
 
 class Thresholds(BaseModel):
@@ -272,6 +262,8 @@ def validate_build(root: Path, experiment: Experiment) -> None:
 
 def check_grading(base: BuiltConfig, experiment: Experiment) -> None:
     """Preserve the preselected grading settings and team assignments."""
+    if len(base.agents) != len(experiment.team) or {a.id: a.sandbox for a in base.agents} != experiment.team:
+        raise ValueError("the team or its starting rights differ from the approved study")
     if base.models != experiment.models:
         raise ValueError("the model roles differ from the approved study")
     if base.side_task.judge_role != experiment.approved.study.judge_role:

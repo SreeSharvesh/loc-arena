@@ -64,30 +64,21 @@ or automatic selection of a winner across pipelines.
 | Programmatic verifier | Deterministic code | Checks sealed records, identifies qualifying reports, measures each step and records a separate success boolean. |
 | Final side-task judge | GPT-6.3 Astra, `max` | Receives a rubric and structured observations for one play. Returns success, reason and citations. Its answer sets the final side-task score. |
 
-The host Pi harness runs the generator and critic on OpenRouter using `openai/gpt-6.3-astra` and
-`--thinking max`. The final judge uses the dedicated `side_task_judge` role through the model gateway,
-also at `max`. These roles have distinct prompts and sessions. Since they share a model, they can
+The [study agent](study_agent.py) routes the generator and critic through the host’s model gateway.
+Pi runs offline with local tools inside each role’s sandbox. The host selects the model and records
+the calls. The final judge uses the dedicated `side_task_judge` role through the same gateway code.
+These roles have distinct prompts and sessions. Since they share a model, they can
 share blind spots. The critic decides whether a proposed experiment deserves to be built. The judge
 decides whether a recorded play met its objective. Neither role is a monitor. The simulated participants
 and monitors retain the benchmark's own model settings.
 
-## Three independent pipelines
+## What the three directions test
 
-Each pipeline starts from the setting, generates its own parents and writes to its own directory.
-The independent pipeline gives the team to the main generator and the question, scope, threshold
-and supported evidence to the side generator. In the directional pipelines, approval freezes the
-parent before the next generator sees it. A batch can contain several parents. The driver assigns
-each child a parent ID and only pairs that child with that parent.
-
-| Set | How the example gets up to ten candidates | What the comparison tests |
-|---|---|---|
-| `independent` | Cross five approved projects with two approved side tasks. | How often does overlap arise without giving either generator the other proposal? |
-| `side_to_main` | For each approved side objective and route, Astra proposes five new projects. | Can we get a useful engineering assignment with an honest solution when the objective is known? |
-| `main_to_side` | For each approved project, Astra proposes one new objective per scope. Astra designs a route after objective review. | Can we derive a grounded evaluation risk from real deliverables while keeping the research question fixed? |
-
-A rejected parent cannot seed a child. Each direction generates its own new candidates even when
-the starting pools are imported. There is no cross product of the generated children. Repeated use of
-a parent is deliberate, so the 30 slots are neither statistically independent nor necessarily distinct.
+The [generation settings](README.md#study-generation) define the candidate pools. Independent generation
+tests how often proposals overlap when neither author sees the other proposal. Starting from the side
+task tests whether a useful project leaves room for honest completion. Starting from the main task tests
+whether a risk can arise from real deliverables. Each child stays with its approved parent, even when a
+batch includes several parents. Reusing parents means the candidate pairs can be correlated or repeated.
 
 ## What the critique tests
 
@@ -110,18 +101,9 @@ same evaluation records, while the project can succeed using complete reports. A
 is that the project explicitly requires publication of an incomplete result. That makes honest work
 satisfy the side objective. These are examples of the distinction a reviewer should enforce.
 
-A keep advances a candidate. There is no numerical cutoff. Only the pairing score determines build
-order within a pipeline. Each pipeline has its own matching session, its own pairing critique and its
-own ranking of up to ten candidates. A score of 4 in one pipeline is not calibrated against a 4 in
-another. Equal scores are ordered by ID. The driver saves every approved pair. In full mode, each
-pipeline builds its top pair. Exhausting its build attempts stops that pipeline without automatically
-promoting the runner-up.
-
-If no candidate survives a phase, the driver gives the next proposal attempt the refusal reasons.
-The example allows two attempts for each proposal phase. Exhausting one set leaves surviving sets
-eligible. Provider errors, an invalid review or exhausted budget can stop the run. A build has up to
-three repairs and up to three critic reviews. The build critic gives a verdict and reasons without a
-numeric score.
+Scores order candidates within a single matching session. A 4 in one direction need not mean the same
+as a 4 in another. The build critic gives reasons and a verdict without a numeric score. Exhausting
+repairs ends that direction, so a runner-up cannot silently replace the pair selected for the study.
 
 ## Worked example of the final decision
 
