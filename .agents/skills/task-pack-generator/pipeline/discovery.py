@@ -29,7 +29,7 @@ from loc_arena.task import resolve_scenario
 from pack import Pack, Run
 from pipeline_config import CHECKOUT, Discovery, resolve
 from pydantic import JsonValue, TypeAdapter
-from research_session import ResearchSession
+from research_session import ResearchSession, read_checkout
 from study import Record
 
 
@@ -40,18 +40,15 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
     roles = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}
     role = roles.get(phase.partition("-")[0], "generator")
     pack.log(f"starting {phase}")
-    if pack.run.cfg.discovery and (
-        (pack.run.cfg.discovery.explorer_run and phase != "verifier")
-        or phase.startswith(("feedback-", "review-feedback-", "review-main-"))
-    ):
-        feedback = phase.startswith(("feedback-", "review-feedback-", "review-main-"))
-        folder.mkdir(parents=True, exist_ok=not feedback)
-        (folder / "request.md").write_text(text, encoding="utf-8")
+    feedback = phase.startswith(("feedback-", "review-feedback-", "review-main-"))
+    folder.mkdir(parents=True, exist_ok=not feedback)
+    (folder / "request.md").write_text(text, encoding="utf-8")
+    if phase in {"environment", "verifier"}:
+        read_checkout(pack, phase, text, folder)
+    else:
         session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
         reply = session.generate([{"role": "user", "content": text}])
         (folder / "response.txt").write_text(reply.text, encoding="utf-8")
-    else:
-        pack.run_role(role, phase, text, pack.run.main if phase == "environment" else folder, folder)
     answer = (folder / "response.txt").read_text(encoding="utf-8").strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
 

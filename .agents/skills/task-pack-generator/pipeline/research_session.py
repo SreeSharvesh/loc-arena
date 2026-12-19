@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
+from loc_arena.config import load_run_config
 from loc_arena.gateway.core import (
     GatewayCore,
     GenerateRequest,
@@ -17,12 +18,42 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.model_preferences import ReasoningPreferences
-from loc_arena.tasks.evidence_reader import StageTurn
+from loc_arena.tasks.evidence_reader import StageTurn, pi_reader
 from pack import Pack, Run
 from pipeline_config import CHECKOUT
 from pydantic import TypeAdapter
+from study_agent import study_session
 
 type Phase = Literal["workflows", "playground", "research-main", "research-review"]
+
+
+def read_checkout(pack: Pack, phase: str, text: str, folder: Path) -> None:
+    """Let Pi inspect only the filtered checkout, with the host gateway recording every turn."""
+    config = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
+    agent = pack.agents["generator"]
+    provider = OpenRouterProvider(timeout=agent.timeout)
+    with (
+        pack.reserve(phase, agent.budget),
+        pi_reader(
+            folder,
+            config.settings,
+            pack.run.main,
+            checkout=True,
+        ) as process,
+    ):
+        cost, failure = study_session(
+            process,
+            config,
+            agent,
+            provider,
+            phase,
+            text,
+            folder,
+            response=folder / "response.txt",
+        )
+        pack.book(phase, cost, f"GatewayCore, {agent.model}")
+        if failure:
+            raise RuntimeError(failure)
 
 
 class ResearchSession:

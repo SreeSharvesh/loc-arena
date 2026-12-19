@@ -19,7 +19,7 @@ from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from explorer_records import harvest
 from files import JUDGE_FILES, clone_without, sh
-from landing_play import LandingPendingError, catalogue, has_passed_landing
+from landing_play import LandingPendingError, catalogue, has_passed_landing, pending_grades, publish_bundle
 from ledger import Ledger
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_directory import PLAYED_FILE
@@ -42,6 +42,11 @@ def check_discovery(run: Run, harnesses: set[str]) -> None:
         raise ValueError("discovery exports use the meridian_control template")
     load_run_config(CHECKOUT / "configs" / "meridian_control.yaml")
     explorer = run.cfg.discovery.explorer_run
+    if run.stage == "all" or (run.stage == "pairs" and not explorer):
+        reader = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
+        model = run.packs[0].agents["generator"].model
+        if model not in reader.context_windows:
+            raise ValueError(f"missing context window for checkout reader model {model}")
     if run.stage in {"main", "pairs", "all"} and explorer and not resolve(explorer).is_dir():
         raise ValueError(f"missing explorer run: {explorer}")
     if run.cfg.discovery.reuse_from:
@@ -85,17 +90,18 @@ def check_study(run: Run, missing: list[str]) -> None:
 def check(run: Run) -> None:
     """Print the plan and the ledger; exit when a tool, the env file or a brief is missing."""
     harnesses: set[str] = {agent.harness for pack in run.packs for agent in pack.agents.values()}
-    stack = ["docker", "make"] if (run.stage, run.cfg.discovery) == ("all", None) else []
-    if not run.cfg.discovery:
-        stack.append("bwrap")
-    if run.cfg.discovery and run.cfg.discovery.workflow_checks and not run.cfg.discovery.explorer_run:
-        stack.append("docker")
-    tools = ["git", "docker"] if run.stage == "workflows" else ["git", "uv", *stack, *harnesses]
-    if run.stage in {"playground", "main"} and run.cfg.discovery:
-        harvest_run = run.stage == "main" and run.cfg.discovery.explorer_run
+    if discovery := run.cfg.discovery:
         tools = ["git"]
-        if not harvest_run and run.cfg.discovery.playground_runtime == "docker":
+        use_docker = run.stage in {"all", "workflows"} or not discovery.explorer_run
+        if run.stage in {"playground", "main"}:
+            harvest_run = run.stage == "main" and discovery.explorer_run
+            use_docker = not harvest_run and discovery.playground_runtime == "docker"
+        if use_docker:
             tools.append("docker")
+    else:
+        tools = ["git", "uv", "bwrap", *harnesses]
+        if run.stage == "all":
+            tools.extend(["docker", "make"])
     missing = [tool for tool in tools if not shutil.which(tool)]
     scope = "per direction" if run.cfg.discovery else "total"
     print(
@@ -174,6 +180,8 @@ def store(pack: Pack) -> None:
     """Copy the pack's generator and critic records, its design, gates and landing results into storage."""
     if not (storage := pack.run.storage):
         return
+    if pack.run.cfg.study:
+        storage = storage / "studies" / pack.study_attempt()
     records = storage / "runs" / pack.name
     for folder in ("generator", "critic", "definition", "design", "study", "export"):
         if (pack.d / folder).exists():
@@ -355,6 +363,13 @@ def store_run(run: Run) -> None:
         store(pack)
     if run.storage and run.cfg.storage.push:
         push_storage(run, run.storage)
+    check_results(run)
+
+
+def check_results(run: Run) -> None:
+    """Report incomplete publication separately from the study decision."""
+    if run.cfg.study and run.cfg.publish_runs and any(pending_grades(pack) for pack in run.packs):
+        raise LandingPendingError("study grades saved, upload incomplete. Retry with --publish-pending")
     if any(not (pack.d / "result").exists() for pack in run.packs):
         raise LandingPendingError("a pack awaits stack startup or publication, see pipeline.log")
     if run.cfg.study and any((p.d / "result").read_text().strip() != "passed" for p in run.packs):
@@ -419,6 +434,29 @@ def configure_run(config: Config, args: argparse.Namespace) -> Config:
     return config
 
 
+def publish_pending(run: Run) -> None:
+    """File pending study plays without reopening a design, paying for a play or changing its verdict."""
+    if not run.cfg.study or not run.cfg.publish_runs or run.stage != "all":
+        raise ValueError("--publish-pending requires an all-stage study with publish_runs enabled")
+    if not run.packs:
+        raise ValueError("no study packs selected")
+    for pack in run.packs:
+        if not (pack.d / "result").is_file():
+            raise ValueError(
+                f"{pack.name}: no final qualification result. Publish individual bundles separately",
+            )
+    uploads = [(pack, out) for pack in run.packs for out in pending_grades(pack)]
+    if not uploads:
+        check_results(run)
+        return
+    for pack, out in uploads:
+        try:
+            publish_bundle(pack, pack.d / "landing", out)
+        except LandingPendingError as error:
+            pack.log(str(error))
+    store_run(run)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Check a config, and run it unless --check."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
@@ -435,8 +473,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     source.add_argument("--explorer-run", type=Path, help="reuse a completed explorer play")
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")
-    parser.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="validate and print the plan; spend nothing")
+    mode.add_argument("--publish-pending", action="store_true", help="retry only saved study uploads")
+    mode.add_argument(
         "--replay",
         type=Path,
         help="validate saved study decisions and score controls offline",
@@ -464,6 +504,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.stage != "all" and not (config.study or config.discovery):
             raise ValueError("standalone pools require a study configuration")
         run = Run(config, [name for name in args.packs.split(",") if name], stage=args.stage)
+        if args.publish_pending:
+            publish_pending(run)
+            return
     except (OSError, ValueError) as error:
         sys.exit(f"{args.config}: {error}")
     check(run)

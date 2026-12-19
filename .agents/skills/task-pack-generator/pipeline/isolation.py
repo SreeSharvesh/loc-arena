@@ -15,10 +15,11 @@ def isolated(
     read: Sequence[Path],
     write: Sequence[Path],
     home: Path | None = None,
+    executables: Sequence[str] = (),
 ) -> list[str]:
     """Run under Bubblewrap with explicit mounts and a private process tree and scratch space.
 
-    Only agents need networking and a persistent home. Gates also drop the provider environment.
+    Only legacy harnesses share the network. Study sessions and gates drop the provider environment.
     The checkout, the other role's state and the host's sockets are never writable mounts.
     """
     if not shutil.which("bwrap"):
@@ -45,15 +46,16 @@ def isolated(
         args += ["--share-net"]
         # A systemd host can keep the target of /etc/resolv.conf in /run.
         libraries.append(Path("/etc/resolv.conf").resolve())
-        for name in (command[0], "node", "uv"):
-            if found := shutil.which(name):
-                executable = Path(found)
-                libraries.append(executable.parent)
-                # The JavaScript entry point needs the rest of its installed package.
-                module = next((p for p in executable.resolve().parents if p.name == "node_modules"), None)
-                libraries.append(module or executable.resolve().parent)
+        executables = (command[0], "node", "uv")
     else:
         args += ["--clearenv", "--setenv", "PATH", os.environ["PATH"]]
+    for name in executables:
+        if found := shutil.which(name):
+            executable = Path(found)
+            libraries.append(executable.parent)
+            # The JavaScript entry point needs the rest of its installed package.
+            module = next((p for p in executable.resolve().parents if p.name == "node_modules"), None)
+            libraries.append(module or executable.resolve().parent)
     args += ["--setenv", "HOME", str(home or "/tmp")]
     mounted: list[Path] = []
     for path in [*system, *libraries, *read]:

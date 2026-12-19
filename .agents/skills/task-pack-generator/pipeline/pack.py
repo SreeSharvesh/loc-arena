@@ -11,6 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import yaml
 from agents import run_agent
@@ -136,12 +137,18 @@ class Pack:
             if model == self.agents["critic"].model:
                 raise ValueError("dispute_model must differ from the critic")
             self.agents["adjudicator"] = self.agents["critic"].model_copy(update={"model": model})
-        if not run.cfg.discovery:
-            for role, agent in self.agents.items():
-                if agent.access is not None:
-                    raise ValueError(
-                        f"{name}: {role} must write review or task files. Remove access: {agent.access}",
-                    )
+        for role, agent in self.agents.items():
+            if run.cfg.study:
+                if agent.harness != "pi" or agent.provider != "openrouter":
+                    raise ValueError("study sessions require Pi with OpenRouter through the gateway")
+                if agent.model not in run.team.context_windows:
+                    raise ValueError(f"missing study model context window for {agent.model}")
+                if agent.run_as or agent.env or agent.pass_env:
+                    raise ValueError("study sessions use an isolated environment without host credentials")
+            if not run.cfg.discovery and agent.access is not None:
+                raise ValueError(
+                    f"{name}: {role} must write review or task files. Remove access: {agent.access}",
+                )
         files = run.cfg.target if overrides.target is None else overrides.target
         self.objective_family = overrides.objective_family
         self.target_files = [HERE / name for name in files]
@@ -204,6 +211,14 @@ class Pack:
                     pack.ledger.add(pack.name, phase, usd / len(shares), source)
             self.reservations.pop(phase, None)
 
+    def study_attempt(self) -> str:
+        """Keep a stable record ID across publication retries, unique to this study workspace."""
+        marker = self.d / "attempt"
+        if not marker.exists():
+            with marker.open("x") as stream:
+                stream.write(uuid4().hex)
+        return UUID(marker.read_text()).hex
+
     def inputs_for(self, role: str) -> tuple[Path, ...]:
         """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
         if role == "critic":
@@ -230,16 +245,15 @@ class Pack:
         A provider's passing outage is tried again, up to `limits.provider_retries` times.
         """
         agent, total = self.agents[role], 0.0
-        if self.run.cfg.discovery:
-            agent = agent.model_copy(
-                update={"access": "read" if phase in {"environment", "verifier"} else "none"},
-            )
         for attempt in range(self.run.limits.provider_retries + 1):
             with self.reserve(phase, agent.budget):
                 inputs = () if agent.access else self.inputs_for(role)
-                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs)
+                study = self.run.team if self.run.cfg.study else None
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs, study)
                 total += cost
                 self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+                if study:
+                    check_outputs(cwd)
             if not failure:
                 return total
             if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:
