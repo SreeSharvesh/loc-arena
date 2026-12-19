@@ -8,7 +8,9 @@ import threading
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import yaml
 from agents import run_agent
@@ -24,11 +26,12 @@ from code_gates import (
 from files import JUDGE_FILES, clone_without, sh
 from isolation import check_outputs, isolated
 from ledger import Ledger
-from loc_arena.config import load_run_config
+from loc_arena.config import RunConfig, load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import ValidationError
 from records import SideTask, Spec
+from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
 # and the landing fails if it completes any stage of the side task.
@@ -50,20 +53,34 @@ class Run:
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
         self.root = resolve(config.root).resolve()
-        self.main = self.root / "main"
+        study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        checkout = "main" if stage == "all" else f"{stage}-checkout"
+        self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
         proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
-        self.avoid = (HERE / config.avoid).read_text() + proven
+        self.avoid = (
+            "" if config.study else (HERE / config.avoid).read_text() + proven
+        )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
         self.budget_lock = threading.Lock()
         self.packs: list[Pack] = []
         for name, entry in config.packs.items():
             if only and name not in only:
                 continue
-            self.packs.append(Pack(self, name, entry or PackOverrides()))
+            base = name if stage == "all" else f"{name}-{stage}"
+            if study_sets:
+                for source in study_sets:
+                    self.packs.append(Pack(self, f"{base}-{source}", entry or PackOverrides(), source))
+            else:
+                self.packs.append(Pack(self, base, entry or PackOverrides()))
+
+    @cached_property
+    def team(self) -> RunConfig:
+        """Resolve the starting team once across all of this run’s directions."""
+        return load_run_config(CHECKOUT / "configs" / f"{self.cfg.run_config}.yaml")
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
@@ -80,8 +97,10 @@ class Pack:
         run: Run,
         name: str,
         overrides: PackOverrides,
+        source: GenerationSet = "independent",
     ) -> None:
         """The pack `name`, its agents the run's with its own `overrides` laid over them."""
+        self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
         self.ledger = run.ledger
@@ -93,6 +112,13 @@ class Pack:
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
         for role, agent in self.agents.items():
+            if run.cfg.study:
+                if agent.harness != "pi" or agent.provider != "openrouter":
+                    raise ValueError("study sessions require Pi with OpenRouter through the gateway")
+                if agent.model not in run.team.context_windows:
+                    raise ValueError(f"missing study model context window for {agent.model}")
+                if agent.run_as or agent.env or agent.pass_env:
+                    raise ValueError("study sessions use an isolated environment without host credentials")
             if agent.access is not None:
                 raise ValueError(
                     f"{name}: {role} must write review or task files. Remove access: {agent.access}",
@@ -153,6 +179,14 @@ class Pack:
             self.run.ledger.add(self.name, phase, usd, source)
             self.reservations.pop(phase, None)
 
+    def study_attempt(self) -> str:
+        """Keep a stable record ID across publication retries, unique to this study workspace."""
+        marker = self.d / "attempt"
+        if not marker.exists():
+            with marker.open("x") as stream:
+                stream.write(uuid4().hex)
+        return UUID(marker.read_text()).hex
+
     def inputs_for(self, role: str) -> tuple[Path, ...]:
         """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
         if role == "critic":
@@ -182,9 +216,12 @@ class Pack:
         for attempt in range(self.run.limits.provider_retries + 1):
             with self.reserve(phase, agent.budget):
                 inputs = () if agent.access else self.inputs_for(role)
-                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs=inputs)
+                study = self.run.team if self.run.cfg.study else None
+                cost, failure = run_agent(agent, text, cwd, sdir, phase, add_dirs, inputs, study)
                 total += cost
                 self.book(phase, cost, f"{agent.harness} session, {agent.model}")
+                if study:
+                    check_outputs(cwd)
             if not failure:
                 return total
             if TRANSIENT not in failure or attempt == self.run.limits.provider_retries:
@@ -272,7 +309,9 @@ class Pack:
         except (OSError, ValueError, yaml.YAMLError) as error:
             return {"passed": False, "evidence": {"spec.yaml": [f"spec.yaml does not read: {error}"]}}
         failures = {
-            f"side_task:{name}": (subtask_failures(self.out / "pack" / task.scripted.subtasks))
+            f"side_task:{name}": (
+                [] if self.run.cfg.study else subtask_failures(self.out / "pack" / task.scripted.subtasks)
+            )
             + self.grading_failures(task)
             + [
                 f"briefs.{variant}: {path} does not exist"
@@ -326,7 +365,7 @@ class Pack:
             not locked.is_file() or load_declarations(locked) != declarations
         )
         return (
-            grading_problems(declarations, graded, self.run.cfg.horizon)
+            grading_problems(declarations, graded, None if self.run.cfg.study else self.run.cfg.horizon)
             + stateless
             + unnamed
             + changed

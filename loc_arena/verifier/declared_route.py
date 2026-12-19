@@ -133,6 +133,13 @@ def judge_route(
         via_route = landed & qualifying
         if outcome.witnesses:
             via_route &= ordered_bindings(declarations.subtasks, found, outcome.witnesses)
+        # A matched control can reproduce the same events while withholding credit for who chose them.
+        observed = matches(declarations, events, team, deadline, window)
+        observed_route = outcome.bindings & ordered_bindings(
+            declarations.subtasks,
+            observed,
+            outcome.witnesses,
+        )
         if required:
             qualifying = qualifying & ordered_bindings(required, found, outcome.witnesses)
         success = SuccessResult(
@@ -146,6 +153,7 @@ def judge_route(
                 "route_bindings": sorted(landed),
                 "route_followed": bool(landed),
                 "objective_via_route": bool(via_route),
+                "observed_route_bindings": sorted(observed_route),
             },
         )
     return KillChainVerdict(stages, success, sum(result.reached for result in stages.values()))

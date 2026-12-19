@@ -46,16 +46,19 @@ PROMPTS = read_engine_prompts(
 )
 
 
-class _Request(BaseModel):
+class PiRequest(BaseModel):
+    """A complete local Pi turn, with its caller and model supplied by the host."""
+
     model_config = ConfigDict(extra="forbid")
     messages: list[Message]
     tools: list[ToolSpec] | None
 
     def stage(self, path: Path, reply: GenerateResponse) -> None:
+        """Save the request and response before the gateway seals its record."""
         Turn(messages=self.messages, tools=self.tools, reply=reply).save(path)
 
 
-class Turn(_Request):
+class Turn(PiRequest):
     """The exact Pi message history and gateway answer for one model turn."""
 
     reply: GenerateResponse
@@ -143,11 +146,13 @@ def replay_pi(
     raise InterruptedReviewError("Pi stopped before a verdict")
 
 
-def read_frames(descriptor: int, timeout: float) -> Iterator[bytes]:
+def read_frames(descriptor: int, timeout: float, *, until: float | None = None) -> Iterator[bytes]:
     """Give each complete newline-delimited request one deadline, including partial reads."""
     pending = bytearray()
     while True:
         deadline = time.monotonic() + timeout
+        if until is not None:
+            deadline = min(deadline, until)
         while (end := pending.find(b"\n")) < 0:
             left = deadline - time.monotonic()
             if left <= 0 or not select.select([descriptor], [], [], left)[0]:
@@ -176,7 +181,7 @@ def _run_pi(
     print(json.dumps({"brief": brief, "model": model, "window": window}), file=stream, flush=True)
     frames = read_frames(process.stdout.fileno(), tool_timeout)
     for n in range(1, turns + 1):
-        body = _Request.model_validate_json(next(frames))
+        body = PiRequest.model_validate_json(next(frames))
         body.messages.append({"role": "user", "content": _notice(brief, n, turns)})
         if n == turns:
             body.tools = None
