@@ -98,7 +98,13 @@ class ResearchSession:
         if phase == "playground" and run.cfg.discovery and run.cfg.discovery.playground_max_tokens:
             spec = replace(spec, max_tokens=run.cfg.discovery.playground_max_tokens)
         config = replace(config, models={**config.models, "untrusted_agent": spec})
-        (folder / "model.json").write_bytes(TypeAdapter(type(spec)).dump_json(spec, indent=2))
+        model = folder / "model.json"
+        encoded = TypeAdapter(type(spec)).dump_json(spec, indent=2)
+        if model.exists():
+            if model.read_bytes() != encoded:
+                raise ValueError("recorded research model settings changed")
+        else:
+            model.write_bytes(encoded)
         self.log = folder / "gateway.jsonl"
         self.folder = folder
         self.events = AppendOnlyLog(self.log, phase)
@@ -146,17 +152,21 @@ class ResearchSession:
             if self.phase == "main":
                 raise ValueError("no recorded main proposals for this direction")
         seq = self.events.next_seq()
+        saved = False
         try:
-            return self.gateway.generate(request, before_seal=before_seal)
+            reply = self.gateway.generate(request, before_seal=before_seal)
+            saved = True
+            return reply
         finally:
             # A paid reply can fail to reach disk. Its charge still belongs in this budget.
             if self.events.next_seq() > seq:
                 event = next(e for e in read_events(self.log) if e.seq == seq)
                 if event.result != {"provider_failed": True}:
                     cost = event.payload["cost"]
-                    if not isinstance(cost, (int, float)):
+                    if isinstance(cost, (int, float)):
+                        pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
+                    elif saved:
                         raise ValueError("missing research model cost")
-                    pack.book(self.phase, cost, f"GatewayCore, {self.agent.model}")
 
     def _reuse_proposal(self, pack: Pack, source: Path, request: GenerateRequest) -> GenerateResponse:
         """Reuse a completed proposal only if its exact request and answer match the recorded call."""

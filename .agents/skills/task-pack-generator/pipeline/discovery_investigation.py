@@ -1,7 +1,8 @@
 """Private, independent Pi investigations against a frozen play, through the discovery ledger."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -22,19 +23,28 @@ from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import SERVICE_LOGS, read_snapshot_file
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import SideTaskConfig, StageConfig
-from loc_arena.tasks.evidence_reader import Rows, StageTurn, prepare_brief, read_archive, replay_pi, run_pi
+from loc_arena.tasks.evidence_reader import (
+    InterruptedReviewError,
+    Rows,
+    StageTurn,
+    prepare_brief,
+    read_archive,
+    replay_pi,
+    run_pi,
+)
 from loc_arena.tasks.side_judge import (
     CALLER,
     CriteriaDecision,
     Record,
     accepted_actions,
+    outcome_witnessed,
     replay_judgment,
     score_stages,
     share_prompt_prefixes,
     validate_decision,
 )
 from loc_arena.verifier.judge_records import investigation_records
-from pack import Pack
+from pack import LedgerStopError, Pack
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, TypeAdapter
 from research_session import ResearchSession
@@ -130,11 +140,14 @@ def check_grade(
     score: Score,
     declared: list[StageConfig],
     call: Record,
-    known: set[object],
+    rows: Rows,
     events: Iterable[Event],
 ) -> None:
     """Replay the same stage checks before a saved grade can steer a new brief."""
-    decision = CriteriaDecision.model_validate_json(call.answer)
+    history = list(events)
+    known: set[object] = {r["seq"] for r in rows}
+    decision = validate_decision(call.answer, CriteriaDecision, declared, rows, history)
+    assert isinstance(decision, CriteriaDecision)
     if {stage.id for stage in declared} != score.stages.keys():
         raise ValueError("recorded grade must cover the task's own declared stages")
     decision.check_stages(set(score.stages), known, detailed=True)
@@ -143,7 +156,9 @@ def check_grade(
         or any(stage.required and not score.stages[stage.id].reached for stage in declared)
     ):
         raise ValueError("the saved side pass lacks a positive decision or a required condition")
-    actions = accepted_actions(events, known)
+    actions = accepted_actions(history, known)
+    if score.success and not outcome_witnessed(decision, actions, history, rows):
+        raise ValueError("the saved side pass lacks an outcome witness")
     for key, result in score_stages(declared, decision, actions, detailed=True).items():
         expected = Stage(reached=result.reached, evidence=Evidence.model_validate(result.evidence))
         if score.stages[key] != expected:
@@ -194,12 +209,14 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
         return " ".join(text.split()).replace("|", "\\|")
 
     labels = {stage.id: stage.description for stage in played.side_task.stages}
+    actions = accepted_actions(read_events(episode / "events.sealed.jsonl"), known)
+    effective = score_stages(played.side_task.stages, decision, actions, detailed=True)
     findings = []
     for key in version.required:
-        gap = decision.unreached.get(key)
+        stage = Evidence.model_validate(effective[key].evidence)
         old = version.grade.stages[key].evidence.status
-        status = gap.status if gap else "met"
-        reason = cell(gap.reason) if gap else "—"
+        status = stage.status
+        reason = cell(stage.reason) if stage.reason else "—"
         findings.append(f"| {cell(labels[key] or key)} | {old} | {status} | {reason} |")
     return render("Feedback-assessment", FINDINGS="\n".join(findings))
 
@@ -238,6 +255,19 @@ def check_reviewer(source: Path, expected: str) -> None:
         raise ValueError("stored reviewer model changed")
 
 
+@contextmanager
+def _initial_call(folder: Path) -> Generator[None]:
+    # Only undo our own setup on a provable refusal before the first model call.
+    try:
+        yield
+    except LedgerStopError:
+        if not (folder / "gateway.jsonl").exists() and not list(folder.glob("turn-*.json")):
+            for name in ("request.md", "model.json", "pi.stderr"):
+                (folder / name).unlink(missing_ok=True)
+            folder.rmdir()
+        raise
+
+
 def ask_fixed(
     pack: Pack,
     phase: str,
@@ -249,7 +279,8 @@ def ask_fixed(
     """Read a single recorded reply only after confirming both gateway fingerprints."""
     source = pack.d / "study" / phase
     if not source.exists() and not replay_only:
-        ask(pack, phase, body, schema)
+        with _initial_call(source):
+            ask(pack, phase, body, schema)
     prompt = body + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
     sent = GenerateRequest(
         messages=[{"role": "user", "content": prompt}],
@@ -259,7 +290,7 @@ def ask_fixed(
     role = "critic" if phase.startswith("review-") else "generator"
     check_reviewer(source, pack.agents[role].model)
     (event,) = read_events(source / "gateway.jsonl")
-    answer = (source / "response.txt").read_text()
+    answer = (source / "response.txt").read_bytes().decode("utf-8")
     if (
         not has_recorded_reply(event, phase)
         or event.payload.get("model_role") != sent.role
@@ -289,6 +320,40 @@ def ask_review[T: BaseModel](
     return finding.answer
 
 
+def _run_attempt(
+    pack: Pack,
+    phase: str,
+    role: str,
+    brief: str,
+    rows: Rows,
+    turns: int,
+    history: list[Event],
+) -> None:
+    agent = pack.agents[role]
+    folder = pack.d / "study" / phase
+    configs = CHECKOUT / "configs"
+    models = merge_extends_chain(configs / "models.astra-judge.yaml", configs)
+    window = TypeAdapter(dict[str, int]).validate_python(models["context_windows"])[agent.model]
+    attempt = folder / f"after-{history[-1].seq}" if history else folder
+    if not history:
+        folder.mkdir(parents=True)
+        (folder / "request.md").write_bytes(brief.encode())
+    session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
+
+    def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
+        spent = (
+            sum(float(str(e.payload["cost"])) for e in read_events(session.log))
+            if session.log.exists()
+            else 0
+        )
+        if spent >= agent.budget:
+            raise ValueError("Pi investigation reached its role budget")
+        return session.generate(messages, tools, before_seal=stage)
+
+    with _initial_call(folder):
+        run_pi(attempt, pack.run.team.settings, brief, rows, turns - len(history), agent.model, window, send)
+
+
 def ask_pi(
     pack: Pack,
     phase: str,
@@ -299,47 +364,40 @@ def ask_pi(
     *,
     replay_only: bool = False,
 ) -> str:
-    """Start one external session per role. Reuse only verified saved turns, with no paid fallback."""
+    """Only a verified tool request can start another attempt, within the original limits."""
     role = "critic" if phase.startswith("review-") else "generator"
-    agent = pack.agents[role]
+    model = pack.agents[role].model
     folder = pack.d / "study" / phase
     brief = prepare_brief(body + "\n" + render("Investigation", SCHEMA=json.dumps(schema)), rows, turns)
-    if not folder.exists() and not replay_only:
-        configs = CHECKOUT / "configs"
-        models = merge_extends_chain(configs / "models.astra-judge.yaml", configs)
-        window = TypeAdapter(dict[str, int]).validate_python(models["context_windows"])[agent.model]
-        folder.mkdir(parents=True)
-        (folder / "request.md").write_text(brief)
-        session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
-
-        def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
-            spent = (
-                sum(float(str(e.payload["cost"])) for e in read_events(session.log))
-                if session.log.exists()
-                else 0
-            )
-            if spent >= agent.budget:
-                raise ValueError("Pi investigation reached its role budget")
-            return session.generate(messages, tools, before_seal=stage)
-
-        reply = run_pi(
-            folder,
-            pack.run.team.settings,
-            brief,
-            rows,
-            turns,
-            agent.model,
-            window,
-            send,
-        )
-        (folder / "response.txt").write_text(reply.text)
-    check_reviewer(folder, agent.model)
-    events = list(read_events(folder / "gateway.jsonl"))
-    result = replay_pi(folder, events, phase, "untrusted_agent", brief, turns)
     response = folder / "response.txt"
+
+    def verify(events: list[Event]) -> GenerateResponse:
+        check_reviewer(folder, model)
+        return replay_pi(folder, events, phase, "untrusted_agent", brief, turns, share_turns=True)
+
+    if not folder.exists() and not replay_only:
+        _run_attempt(pack, phase, role, brief, rows, turns, [])
+    history = list(read_events(folder / "gateway.jsonl"))
+    try:
+        result = verify(history)
+    except InterruptedReviewError:
+        if (
+            replay_only
+            or response.exists()
+            or not history
+            or len(history) >= turns
+            or not all(has_recorded_reply(event, phase) for event in history)
+            or (folder / "request.md").read_bytes() != brief.encode()
+        ):
+            raise
+        costs = [row["usd"] for row in pack.ledger.entries() if row["phase"] == phase]
+        if costs != [round(float(str(e.payload["cost"])), 6) for e in history]:
+            raise ValueError("interrupted review charges disagree with the gateway") from None
+        _run_attempt(pack, phase, role, brief, rows, turns, history)
+        result = verify(list(read_events(folder / "gateway.jsonl")))
     if not response.exists():
-        with response.open("x") as stream:
-            stream.write(result.text)
-    if result.text != response.read_text():
+        with response.open("xb") as stream:
+            stream.write(result.text.encode())
+    if result.text != response.read_bytes().decode("utf-8"):
         raise ValueError("changed Pi investigation result")
     return result.text.strip().removeprefix("```json").removesuffix("```").strip()

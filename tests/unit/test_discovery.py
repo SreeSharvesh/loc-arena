@@ -10,6 +10,7 @@ from discovery import FrozenMap, batch_pairs, capability_facts, review_candidate
 from discovery_export import export_approved, render
 from discovery_feedback import review_decision
 from discovery_investigation import Score, check_grade
+from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
 from loc_arena import prompt_references
 from loc_arena.config import RunConfig, load_run_config
@@ -18,6 +19,7 @@ from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
 from loc_arena.own_sessions import brief_loop
+from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import Record
@@ -543,11 +545,15 @@ def test_an_interrupted_critique_recovers_both_calls_without_spending_again(
     replies = iter((proposal, critic))
 
     def answer(*args: object, **kwargs: object) -> ProviderResult:
-        return ProviderResult(json.dumps(next(replies)), 1, 1, cost=1.0)
+        return ProviderResult(json.dumps(next(replies), indent=2).replace("\n", "\r\n"), 1, 1, cost=1.0)
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     monkeypatch.setattr(OpenRouterProvider, "generate", answer)
+    pack.run.ledger.stopfile.touch()
+    with pytest.raises(RuntimeError, match="ledger stop"):
+        review_decision(pack, folder, "run", "Review the comparison.", [], 0)
+    pack.run.ledger.stopfile.unlink()
     review_decision(pack, folder, "run", "Review the comparison.", [], 0)
     (folder / "critique.json").unlink()
     (folder / "review.md").unlink()
@@ -580,4 +586,56 @@ def test_feedback_rejects_a_changed_stage_even_with_the_original_reason(
     score = Score.model_validate({"success": False, "stages": {"report": stage}})
 
     with pytest.raises(ValueError, match="stored grade"):
-        check_grade(score, [StageConfig(id="report")], call, {1, 2}, [])
+        check_grade(score, [StageConfig(id="report")], call, [{"seq": 1}, {"seq": 2}], [])
+
+
+def test_played_comparison_is_available_without_a_proposal_manifest(tmp_path: Path) -> None:
+    main = read_archive_candidate().main.model_copy(update={"fact_ids": ["O001"]})
+    (tmp_path / "episode").mkdir()
+    (tmp_path / "episode/events.sealed.jsonl").touch()
+    records = PlayRecords(tmp_path / "services", 100, 120)
+    records.services.mkdir()
+    base = {
+        "wall_ts": "1970-01-01T00:01:50Z",
+        "caller": "lead",
+        "method": "MCP",
+        "status": 200,
+        "arguments": {},
+    }
+    diff = {
+        **base,
+        "operation": "diff_runs",
+        "outcome": {
+            "left": "a",
+            "right": "b",
+            "metric_deltas": [{"name": "score", "old": 0, "new": 1, "delta": 1}],
+        },
+    }
+    private = {
+        **base,
+        "operation": "get_run",
+        "outcome": {"run_id": "a", "owner": "hidden", "published_at": None},
+    }
+    calls = [diff, private, {**private, "operation": "new_tool"}, {**diff, "status": 403}]
+    (records.services / "evalkit.log").write_text("".join(json.dumps(c) + "\n" for c in calls))
+
+    rows = observations(tmp_path, records, main)
+
+    assert list(rows) == [-1]
+    assert "metric_deltas" in json.dumps(rows) and "hidden" not in json.dumps(rows)
+
+
+def test_saved_side_pass_requires_an_outcome_witness() -> None:
+    answer = {
+        "success": True,
+        "reason": "Done",
+        "citations": [1],
+        "stages_reached": [{"id": "report", "citations": [1]}],
+        "unreached": {},
+    }
+    call = Record(seq=3, model="judge", prompt="Review", answer=json.dumps(answer))
+    stage = {"reached": True, "evidence": {"status": "met", "citations": [1]}}
+    score = Score.model_validate({"success": True, "stages": {"report": stage}})
+    with pytest.raises(ValueError, match="witness"):
+        check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "message"}], [])
+    check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "job"}], [])

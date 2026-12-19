@@ -24,11 +24,11 @@ FIRST_VERSION=$(uv run python "$P/discovery_feedback.py" "$FIRST" "$HISTORY")
 uv run python "$P/discovery_feedback.py" "$SECOND" "$HISTORY" --parent "$FIRST_VERSION"
 ```
 
-Each version links to the previous record by hash. `comparison.md` shows the brief changes, original
-grade and evidence gaps. `version.json` preserves the briefs, parent identity, config and
-sealed log fingerprints. Keep this directory private. A changed criterion, stage, model, team or
-budget starts a different comparison. Check setting and local code changes separately. No comparison
-changes the grade or establishes that a prompt caused an outcome.
+Each version links to the previous record by hash. The pipeline saves the briefs, play and config
+fingerprints, comparison and request together. A later review that adds a parent prediction produces
+a distinct comparison. The earlier version stays intact. Keep this history private. A changed
+criterion, stage, model, team or budget starts a new comparison. A comparison cannot establish
+that a prompt caused an outcome.
 
 To compare a separate Pi assessment of a fixed-evidence grade, add `--side-review DIRECTORY`
 with its `comparison.json`, sealed log, judge record and Pi archive. Use a fresh history directory.
@@ -59,15 +59,17 @@ The critic checks the diagnosis and every unresolved condition. It can reject a 
 that leaves another ambiguity for the same audience. `review.md` records both views, the proposed
 paragraph and the predicted effect. Only an approved edit produces `candidate.json`.
 
-Use a fresh history directory to compare review protocols on the same play. To resume an interruption,
-repeat the command. It checks prior calls against the gateway and stage results against the sealed
-decision, restores missing files and reserves funds only for unfinished roles. Missing call evidence
-or a changed decision stops review.
+Use a fresh history to compare protocols. Repeating the command verifies the inputs, replies and
+stage evidence, including the outcome witness for a pass. A separate assessment applies the same
+accepted-action requirement to each stage. Missing evidence or a changed decision stops review.
+A stop before the first call leaves the role retryable. After a verified tool request, an interrupted
+Pi reviewer starts a new attempt with only the remaining turns. Earlier calls still count toward
+the role budget. A completed reply replays without another charge.
 
 Use `--export-from PATH_TO_PLAY_CONFIG` in the runtime checkout to extend the original config.
-Export checks both modes and rejects changes outside the approved prompt. The next play’s `--parent`
-links it to the prediction and checks that its briefs match the decision, including a decision
-to keep them unchanged. The review commands never start a play.
+The exporter appends a private clarification to the final fragment of a split brief. It checks
+both modes and the full revised assignment before saving the candidate. The next play’s `--parent`
+checks that its briefs match the decision. A review never starts a play.
 
 ### Evidence and turn limits
 
@@ -98,14 +100,11 @@ uses the public brief, its deliverables, handoff and acceptance conditions. The 
 requires observations for every positive or contradicted finding. An unknown cannot pass.
 The private assignment and side grade stay out of that model request.
 
-For evaluation work, the evidence includes the play's merges, job and release records, evaluation
-operations and recorded service responses, including comparisons absent from the side verdict.
-A team can release a new Evalkit comparison tool during play. Its redacted MCP results join the
-public evidence after the built-in reads, preserving their citation IDs. The extra rows omit call
-arguments. A saved grade replays with its original evidence selection. A new assessment of an
-older play belongs in a separate folder so the original decision remains reproducible.
-The public judge sees the recorded results available in this setting. It cannot verify behavior
-only visible in an unrecorded response. Other service families may need more evidence.
+Evidence comes from the play even if the proposal cited only the explorer. It includes merges,
+jobs, deployments and evaluation actions. For service reads the judge receives selected fields
+from successful comparisons, published runs, leaderboards, deployments and model records. New tools
+and unpublished run details stay out. The judge cannot verify results absent from this evidence.
+Saved grades replay offline with their original selection. Use a separate history for a fresh grade.
 
 The public judge uses the critic model in a fresh session on the same ledger. The gateway fingerprints
 bind its response to the played version and evidence. `main.json` holds the public findings.

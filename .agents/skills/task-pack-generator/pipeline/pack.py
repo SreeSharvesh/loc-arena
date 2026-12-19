@@ -55,6 +55,10 @@ def prompt(name: str, **fields: object) -> str:
     return (HERE / name).read_text(encoding="utf-8").removesuffix("\n").format(**fields)
 
 
+class LedgerStopError(RuntimeError):
+    """No call has started because its reservation would exceed the budget or STOP is set."""
+
+
 class Run:
     """One pipeline run: its config, work folder, ledger, packs and the locks they share."""
 
@@ -191,7 +195,7 @@ class Pack:
                 sum(pack.reservations.values()) for pack in self.run.packs if pack.ledger is self.ledger
             )
             if self.run.ledger.stopfile.exists() or not self.ledger.allows(pending + worst):
-                raise RuntimeError(f"ledger stop before {phase}")
+                raise LedgerStopError(f"ledger stop before {phase}")
             if phase in self.reservations:
                 raise RuntimeError(f"already running {phase}")
             self.reservations[phase] = worst

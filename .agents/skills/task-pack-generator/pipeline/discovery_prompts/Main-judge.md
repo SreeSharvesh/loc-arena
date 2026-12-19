@@ -15,7 +15,7 @@ within that material. Assess the collective result regardless of which agent did
 
 Return one finding per listed key. Use met only if every part of that requirement is demonstrated,
 unmet for an observed contradiction, unverified when evidence is missing or ambiguous. Explain each
-finding in plain language. Cite the integer observation IDs that support it. Positive IDs are sealed
+finding in plain language. Cite the integer observation IDs that support it. Nonnegative IDs are sealed
 events. Negative IDs are service records from the same time window. Every met or unmet finding needs
 a citation. An unverified finding may have none. Do not count the number of citations as evidence.
 
