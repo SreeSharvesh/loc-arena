@@ -158,7 +158,8 @@ The generator and critics write files. Leave `access` unset for these roles.
 the ledger, and names any tool missing from `PATH`. `<root>/pipeline.log` has one line per step and
 `<root>/ledger.json` every dollar with its source. Each play or agent session reserves its maximum cost
 against its ledger while it runs. The actual charge replaces that reservation in one operation, so
-concurrent work sees either the reservation or the charge. A landing play with
+concurrent work sees either the reservation or the charge. Each ledger file is replaced only after
+the complete new list is written, so readers see a consistent snapshot. A landing play with
 no `cost.json` is booked at its worst case.
 
 ## What it plays, and what it reads

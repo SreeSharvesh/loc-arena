@@ -58,6 +58,18 @@ def test_ledger_allows_work_only_when_its_worst_case_fits(
     assert allows is allowed
 
 
+def test_a_reader_keeps_a_complete_ledger_while_another_charge_is_booked(tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path, cap=10, stop=9)
+    ledger.add("trial", "draft", 1.25, "author")
+
+    with (tmp_path / "ledger.json").open(encoding="utf-8") as snapshot:
+        ledger.add("trial", "review", 0.5, "critic")
+        charges = json.load(snapshot)
+
+    assert [entry["usd"] for entry in charges] == [1.25]
+    assert Ledger(tmp_path, cap=10, stop=9).total() == 1.75
+
+
 def test_costs_read_the_harness_figures(tmp_path: Path) -> None:
     messages = [
         {"message": {"role": "assistant", "usage": {"cost": {"total": 0.25}}}},

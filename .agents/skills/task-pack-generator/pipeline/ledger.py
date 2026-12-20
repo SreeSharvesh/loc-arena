@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pydantic import JsonValue
 
@@ -22,7 +23,7 @@ class Ledger:
 
     def entries(self) -> list[dict[str, str | float]]:
         """Every booking so far."""
-        return json.loads(self.path.read_text()) if self.path.exists() else []
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else []
 
     def total(self) -> float:
         """The dollars booked so far."""
@@ -33,7 +34,10 @@ class Ledger:
         with self.lock:
             at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             entry = {"pack": pack, "phase": phase, "usd": round(usd, 6), "source": source, "at": at}
-            self.path.write_text(json.dumps([*self.entries(), entry], indent=1))
+            with TemporaryDirectory(dir=self.path.parent) as directory:
+                pending = Path(directory) / self.path.name
+                pending.write_text(json.dumps([*self.entries(), entry], indent=1), encoding="utf-8")
+                pending.replace(self.path)
 
     def allows(self, worst: float = 0.0) -> bool:
         """Whether work that may spend `worst` dollars can start."""
