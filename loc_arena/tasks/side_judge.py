@@ -337,6 +337,9 @@ def read_assessment(path: Path, config: RunConfig, events: list[Event], case: As
     """Check the saved decision against the sealed gateway events before interpreting it."""
     request = case.request
     model = config.models[request.role].model
+    # Older sealed calls name only the role. Check the selected model on every reply that records it.
+    if any(e.payload.get("model", model) != model for e in events if has_recorded_reply(e, CALLER)):
+        raise ValueError("judge model does not match sealed evidence")
     output = path.with_name("side_judge.json")
     if turns := config.side_task.judge_pi_turns:
         from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - filtered checkout

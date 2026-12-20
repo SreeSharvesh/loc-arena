@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from tempfile import mkdtemp
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import GatewayCore, GenerateRequest, GenerateResponse, Message, Provider, ToolSpec
@@ -63,6 +64,11 @@ def _record_pi(path: Path, config: RunConfig, case: Assessment, gateway: Gateway
         archive.write_text(json.dumps(source, ensure_ascii=False))
     if case.event:
         folder = folder / f"after-{case.event.seq}"
+    elif stale := list(folder.glob("turn-*.json")):
+        # A first attempt may have staged a turn but never sealed a reply. Keep it out of replay.
+        interrupted = Path(mkdtemp(prefix="unsealed-", dir=folder))
+        for turn in stale:
+            turn.rename(interrupted / turn.name)
     brief = prepare_brief(request.prompt or "", source, turns)
 
     def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:

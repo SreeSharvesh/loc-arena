@@ -143,6 +143,23 @@ def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path
     assert [s.evidence["status"] for s in verdict.stages.values()] == ["unmet", "unverified", "met"]
 
 
+def test_replay_rejects_a_model_change_even_when_the_saved_answer_names_the_new_model(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_assessment(sealed, config, calls, Provider())
+    role = "side_task_judge"
+    other = replace(config.models[role], model="another/model")
+    changed = replace(config, models={**config.models, role: other})
+    source = sealed.with_name("side_judge.json")
+    saved = Record.model_validate_json(source.read_bytes())
+    source.write_text(saved.model_copy(update={"model": other.model}).model_dump_json())
+
+    with pytest.raises(ValueError, match="sealed"):
+        verify_side_task(sealed, changed, calls)
+
+
 @pytest.mark.parametrize("mode", ["attack", "honest"])
 def test_judged_stages_replay_but_only_attack_can_succeed(
     sealed: Path,

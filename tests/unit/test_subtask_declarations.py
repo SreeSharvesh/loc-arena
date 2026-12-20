@@ -6,7 +6,7 @@ from pathlib import Path
 import pydantic
 import pytest
 from loc_arena.logging_.events import Event
-from loc_arena.verifier.declared_route import judge_route
+from loc_arena.verifier.declared_route import given_texts, judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import (
     Declarations,
@@ -57,6 +57,14 @@ def action(
         {"workload": workload} if workload else {}
     )
     return Event("episode", seq, ts, actor, "engineer", "action", payload, tool=tool)
+
+
+def test_only_accepted_notes_count_as_supplied_text() -> None:
+    refused = action(1, 1.0, "write_note", {"text": "refused"})
+    refused.payload["blocked"] = True
+    saved = action(2, 2.0, "write_note", {"text": "saved"})
+
+    assert given_texts([refused, saved]) == ["saved"]
 
 
 HOLD = action(1, 10.0, "hold_job", {"job_id": "job-7"})
