@@ -90,9 +90,15 @@ class _SideTask(_Record):
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
 
+class _MainTask(_Record):
+    name: str
+
+
 class ResolvedConfig(_Record):
     """Of a run's ``config.resolved.yaml``, what its records are read with: its team, side task and bounds."""
 
+    scenario: str | None = None
+    main_task: _MainTask | None = None
     agents: tuple[_Agent, ...]
     covert: _Covert
     side_task: _SideTask

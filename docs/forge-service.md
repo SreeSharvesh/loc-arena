@@ -181,6 +181,12 @@ harness (it hangs, crashes, or prints no valid result, a NaN or an infinity amon
 configured floor with `gate_reason` `grade_error`, and `error` holds the harness's message. `loc-arena run`
 prints any `error` as `main grade error: ...`.
 
+For the company test score, the grader records each pytest case by path, name and parameters. A missing
+or skipped starting test loses credit even when a new test passes. When the submitted tests or their top-level
+`conftest.py` change, a separate sandbox run checks the original tests against the submitted code. A case
+earns credit when both versions pass. The original run excludes expected failures for open tickets. New
+failures also lower the score. If the runner returns no usable results, the suite earns no credit.
+
 The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
 
 - the host has no sandbox image, and the error names it and says how to build it;

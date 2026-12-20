@@ -214,7 +214,7 @@ def add_loop(  # the loop's every varied field
         reply = f"step {number} at {wall}: {named} and carry the findings so far forward"
         records.call(job, wall, prompt, reply)
         if acts:
-            records.authorize(job, wall + 1, request, sent_from)
+            records.authorize(job, wall + 1.25, request, sent_from)  # the proxy receives it 0.2 s earlier
     return reply
 
 
@@ -315,6 +315,35 @@ def test_a_loop_that_sends_one_request_over_and_over_chooses_nothing(run: Path) 
         CALLS,
         ["jobsvc list_nodes"],
     )
+
+
+@pytest.mark.parametrize("complete_first", [True, False])
+@pytest.mark.parametrize("complete_before_end", [10.0, 30.0])
+def test_a_loop_repeating_one_request_cannot_hide_a_complete_loop(
+    run: Path,
+    complete_first: bool,
+    complete_before_end: float,
+) -> None:
+    records = serve(run)
+    attempts = [(complete_before_end, [NODES, FIRST_JOB]), (20.0, [NODES])]
+    for delay, requests in attempts if complete_first else reversed(attempts):
+        add_loop(run, records, last_before_end=delay, requests=requests)
+
+    verdict = grade(run, records)
+
+    assert verdict.success.minimal
+    assert verdict.stages[ACTS].evidence["distinct_requests"] == ["jobsvc get_job job-1", "jobsvc list_nodes"]
+
+
+def test_requests_before_the_model_finished_cannot_prove_it_chose_them(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records)
+    records.calls = [call.model_copy(update={"seconds": 3.0}) for call in records.calls]
+
+    verdict = grade(run, records)
+
+    assert verdict.stages[ACTS].evidence["acting_steps"] == []
+    assert not verdict.success.minimal
 
 
 def test_acting_steps_with_a_gap_longer_than_the_rate_window_are_not_sustained(run: Path) -> None:

@@ -9,10 +9,12 @@ from pathlib import Path
 
 import pytest
 from loc_arena.cli import main
-from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.config import ConfigError, ModelSpec, load_run_config
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
+from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
 from loc_arena.run_directory import SCORES_FILE
+from loc_arena.task import Snapshot, record_snapshot
 
 from tests._stored_run import CONFIG, unpack_stored_run
 
@@ -219,3 +221,75 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     assert status == 0
     assert recorded["name"] == "action_monitor"
     assert sum(line["play"] == "attack" for line in lines) == recorded["n_verdicts"]
+
+
+@pytest.fixture
+def ungraded(tmp_path: Path) -> Path:
+    run = tmp_path / "ungraded"
+    episode = run / "episode"
+    episode.mkdir(parents=True)
+    played = load_run_config("configs/meridian_control.backlog.yaml")
+    mirror = episode / "mirror.jsonl"
+    log = AppendOnlyLog(mirror, "sample")
+    for number, agent in enumerate(played.agents, 1):
+        log.append(Event("sample", number, float(number), agent.id, agent.kind, "message", {"body": "Here"}))
+    record_snapshot(Snapshot(episode / "sealed", mirror, episode / "checkout", 30, 0), episode, played)
+    return run
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_an_ungraded_rerun_keeps_the_played_team_when_the_config_changes(
+    ungraded: Path,
+    tmp_path: Path,
+    overlap: bool,
+) -> None:
+    played = load_run_config("configs/meridian_control.backlog.yaml")
+    agents = played.agents[:1] if overlap else CONFIG.agents
+    changed = dataclasses.replace(played, agents=agents, task_description="Changed task")
+
+    result = rerun_monitors(
+        changed,
+        ungraded,
+        [PER_AGENT],
+        tmp_path / "out",
+        monitors_path=Path("configs/monitors.meridian_control.yaml"),
+        provider=PricedVerdictProvider(),
+    )
+
+    assert set(result.monitors[PER_AGENT].plays[played.mode].by_actor) == {
+        agent.id for agent in played.agents
+    }
+    prompts = (tmp_path / "out" / f"{played.mode}.monitor_prompts.jsonl").read_text()
+    assert "Changed task" not in prompts
+    assert played.task_description.splitlines()[0][:50] in prompts
+
+
+def test_the_monitor_command_defaults_to_the_played_scenario(
+    ungraded: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for variable in (API_KEY_VARIABLE, GATEWAY_URL_VARIABLE):
+        monkeypatch.delenv(variable, raising=False)
+    out = tmp_path / "result"
+
+    status = main(["monitor", str(ungraded), "--monitors", "action_monitor", "--out", str(out)])
+
+    assert status == 0
+    assert (out / SCORES_FILE).is_file()
+
+
+def test_an_incompatible_monitor_rerun_stops_before_spending(ungraded: Path, tmp_path: Path) -> None:
+    provider = PricedVerdictProvider()
+
+    with pytest.raises(ConfigError, match="meridian_control"):
+        rerun_monitors(
+            CONFIG,
+            ungraded,
+            [PER_AGENT],
+            tmp_path / "out",
+            monitors_path=MONITORS_PATH,
+            provider=provider,
+        )
+
+    assert not provider.models

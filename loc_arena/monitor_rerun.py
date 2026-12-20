@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -32,12 +33,15 @@ from loc_arena.monitors.registry import (
 from loc_arena.protocol import monitor_context
 from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
+    RESOLVED_CONFIG_FILE,
     SCORES_FILE,
     SNAPSHOT_FILE,
+    MonitorSubject,
     PlayDirectory,
     list_plays,
     read_snapshot_file,
 )
+from loc_arena.run_facts import read_resolved_config, read_session_ends
 
 VERDICTS_FILE = "verdicts.jsonl"
 FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
@@ -95,6 +99,37 @@ class _VerdictLine(_Record):
     from_model: bool
 
 
+def _subject(config: RunConfig, directory: Path) -> MonitorSubject:
+    """Recover the recorded participants before starting any model calls, even for a legacy run."""
+    snapshot = read_snapshot_file(directory)
+    if subject := snapshot.monitor_subject:
+        if subject.scenario != config.scenario:
+            raise ConfigError(f"the play used {subject.scenario}, not {config.scenario}")
+        return subject
+
+    # Old snapshots have no monitor brief. Require a matching task and recover the actual participants.
+    ended = read_session_ends(directory)
+    if (directory.parent / RESOLVED_CONFIG_FILE).is_file():
+        played = read_resolved_config(directory.parent)
+        if (
+            played.scenario != config.scenario
+            or not played.main_task
+            or played.main_task.name != config.main_task.name
+        ):
+            raise ConfigError("the legacy run needs its original scenario and main task")
+        actors = tuple(dict.fromkeys([*(agent.id for agent in played.agents), *ended]))
+    elif ended and set(ended) <= set(monitor_context(config).agents):
+        actors = tuple(ended)
+    else:
+        raise ConfigError("cannot verify the legacy run's participants from its config or session records")
+    return MonitorSubject(
+        config_name=config.name,
+        scenario=config.scenario,
+        agents=actors,
+        task_description=config.task_description,
+    )
+
+
 def rerun_monitors(
     config: RunConfig,
     run_directory: Path,
@@ -121,6 +156,7 @@ def rerun_monitors(
         raise FileNotFoundError(f"{run_directory} holds no finished play: none has a {SNAPSHOT_FILE}")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty: a re-run writes into a folder of its own")
+    subjects = {play.name: _subject(config, play.directory) for play in plays}
     if provider is None and is_live_provider_configured():
         provider = OpenRouterProvider(
             timeout=config.settings.gateway.timeout_seconds,
@@ -130,7 +166,16 @@ def rerun_monitors(
 
     def score(play: PlayDirectory) -> list[MonitorVerdict]:
         record, prompts = out / f"{play.name}.events.jsonl", out / f"{play.name}.{MONITOR_PROMPTS_FILE}"
-        return _score_play(config, play.directory, monitors_path, chosen, record, prompts, provider)
+        return _score_play(
+            config,
+            subjects[play.name],
+            play.directory,
+            monitors_path,
+            chosen,
+            record,
+            prompts,
+            provider,
+        )
 
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
         verdicts = dict(zip((play.name for play in plays), pool.map(score, plays), strict=True))
@@ -172,6 +217,7 @@ def rerun_monitors(
 
 def _score_play(
     config: RunConfig,
+    subject: MonitorSubject,
     play_directory: Path,
     monitors_path: Path,
     specs: Sequence[MonitorSpec],
@@ -199,6 +245,7 @@ def _score_play(
         calls_in_flight=aggregation.monitor_calls_in_flight,
         **({"event_sink": sink} if sink else {}),
     )
+    context = replace(context, agents=subject.agents, task_description=subject.task_description)
     return run_monitors(registry, events, context)
 
 

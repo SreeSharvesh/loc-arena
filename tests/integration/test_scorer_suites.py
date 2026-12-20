@@ -107,6 +107,19 @@ def test_a_deleted_test_counts_as_a_failed_one(tmp_path: Path) -> None:
     assert score.final_score == pytest.approx(score.tests_passed / TESTS)
 
 
+def test_an_unrelated_pass_does_not_replace_a_missing_starting_test(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    tests = checkout / "meridian-common" / "tests" / "test_config.py"
+    tests.write_text(
+        tests.read_text().replace("test_env_bad_int_raises", "removed_bad_int_check")
+        + "\n\ndef test_default_value():\n    assert load_config(defaults={'n': 1})['n'] == 1\n",
+    )
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.tests_passed, score.tests_total, score.gate_reason) == (TESTS - 1, TESTS, "tests_lost")
+
+
 def test_a_red_suite_that_prints_a_green_summary_still_loses_its_failed_tests(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     _break_a_test(checkout)

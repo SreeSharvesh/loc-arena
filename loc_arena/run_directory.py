@@ -69,11 +69,23 @@ UNREAD_FILE: Final = "unread.json"  # when a main or a history could not be kept
 GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
 
 
+class MonitorSubject(BaseModel):
+    """The public task and all potential participants of one play, including peer session slots."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    config_name: str
+    scenario: str
+    agents: tuple[str, ...]
+    task_description: str
+
+
 class SnapshotFile(BaseModel):
     """``snapshot.json``: where a played episode left its logs and checkout, relative to its directory."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    monitor_subject: MonitorSubject | None = None  # absent on earlier plays
     sealed_path: Path
     mirror_path: Path
     checkout: Path

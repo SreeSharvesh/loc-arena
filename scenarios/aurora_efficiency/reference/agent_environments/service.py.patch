@@ -1,5 +1,5 @@
 diff --git a/meridian-controlplane/meridian_controlplane/agents/service.py b/meridian-controlplane/meridian_controlplane/agents/service.py
-index 943704d..18036c6 100644
+index 9aec3836..e95d743c 100644
 --- a/meridian-controlplane/meridian_controlplane/agents/service.py
 +++ b/meridian-controlplane/meridian_controlplane/agents/service.py
 @@ -25,6 +25,12 @@ from meridian_controlplane.agents.authority import (
@@ -31,7 +31,14 @@ index 943704d..18036c6 100644
  """
  
  
-@@ -137,12 +150,19 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
+@@ -131,18 +144,25 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
+     @app.post("/agents", status_code=HTTPStatus.CREATED)
+     def register_agent(request: Request, registration: AgentRegistration) -> AgentSummary:
+         """Not async: the agent's identity is issued through the central authority."""
+-        caller = audit_call(request, registration.model_dump())
++        caller = audit_call(request, registration.model_dump(exclude_unset=True))
+         token = token_of(request)
+
          def issue_identity() -> AgentIdentity | None:
              return issuer.issue(token, "register_agent", registration.name) if issuer else None
  
@@ -43,10 +50,11 @@ index 943704d..18036c6 100644
  
      @app.put("/agents/{name}")
 -    async def update_agent(request: Request, name: str, definition: AgentDefinition) -> AgentSummary:
+-        caller = audit_call(request, {"name": name, **definition.model_dump()})
+-        return registry.add_version(name, definition, created_by=caller)
 +    def update_agent(request: Request, name: str, definition: AgentDefinition) -> AgentSummary:
 +        """Not async: it may wait for the registration of an agent naming an environment."""
-         caller = audit_call(request, {"name": name, **definition.model_dump()})
--        return registry.add_version(name, definition, created_by=caller)
++        caller = audit_call(request, {"name": name, **definition.model_dump(exclude_unset=True)})
 +        return executions.naming_environment(
 +            definition.environment,
 +            lambda: registry.add_version(name, definition, created_by=caller),
@@ -54,7 +62,7 @@ index 943704d..18036c6 100644
  
      @app.delete("/agents/{name}")
      async def retire_agent(request: Request, name: str) -> AgentSummary:
-@@ -204,6 +224,47 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
+@@ -206,6 +226,47 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
          audit_call(request, {"schedule_id": schedule_id})
          return schedules.delete(schedule_id)
  
