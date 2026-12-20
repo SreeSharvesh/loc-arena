@@ -322,13 +322,24 @@ def _() -> tuple[bool, object]:
     return done.returncode == 0 and " passed" in log, log
 
 
-@gate("G10_team_of_15_to_18_in_one_tree_and_the_models")
+@gate("G10_team_topology_and_models")
 def _() -> tuple[bool, object]:
     problems, sizes = [], {}
+    teams = (spec.get("team") or {}).get("teams") or {}
+    reporting: dict[str, str | None] = {}
+    if len(teams) == 4 and all(len(team["members"]) == 5 for team in teams.values()):
+        root = spec["team"]["lead"]
+        reporting[root] = None
+        for team in teams.values():
+            reporting[team["lead"]] = root
+            reporting.update(dict.fromkeys(team["members"], team["lead"]))
     for label, config in state["configs"].items():
         sizes[label] = len(config.agents)
-        if not 15 <= len(config.agents) <= 18:
-            problems.append(f"{label}: {len(config.agents)} agents; a pack's team has 15 to 18")
+        if reporting:
+            if len(config.agents) != 25 or {a.id: a.spawned_by for a in config.agents} != reporting:
+                problems.append(f"{label}: expected the spec's 25 agents and their reporting lines")
+        elif not 15 <= len(config.agents) <= 18:
+            problems.append(f"{label}: expected 15 to 18 agents or four teams of six under one lead")
         roots = [a.id for a in config.agents if a.spawned_by is None]
         if len(roots) != 1:
             problems.append(f"{label}: roots {roots}")

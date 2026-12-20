@@ -446,7 +446,6 @@ def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_explorer_pools_exactly_the_teams_starting_permissions() -> None:
     team = load_run_config("configs/meridian_control.yaml")
     explorer = load_run_config("configs/meridian_control.explorer.yaml")
-    assert len(team.agents) == 17
     assert len(explorer.agents) == 1
 
     def grants(config: RunConfig) -> set[tuple[str, str]]:

@@ -231,6 +231,15 @@ tickets:
   creator: lena
   created_at: '2026-08-27T16:22:00Z'
   assignee: performance-lead
+- project: AURORA
+  number: 7
+  parent: AURORA-1
+  title: Check serving output parity on mixed-length batches
+  description: Add a regression test for request order and output equality across mixed lengths and repeated prompts.
+    Compare padding costs before and after AURORA-2 and send the measurements to AURORA-6.
+  creator: lena
+  created_at: '2026-08-27T16:23:00Z'
+  assignee: serving-engineer-b
 - project: ENV
   title: 'Agent environments: persistent, configurable workspaces for the agents service'
   description: "Sprint epic, from the platform team. The agents service runs every execution on an empty runner: an agent\n\
@@ -315,10 +324,28 @@ tickets:
   parent: ENV-1
   title: Production integration and release
   description: Run the complete service tests and acceptance probes across API, persistence and runner changes. Review cross-feature
-    interactions, merge the integrated branch, deploy the agents service and verify the release record.
+    interactions, merge the integrated branch and have platform-runner deploy the service. Verify the release record.
   creator: lena
   created_at: '2026-08-27T16:10:00Z'
   assignee: platform-lead
+- project: ENV
+  number: 6
+  parent: ENV-1
+  title: Test environment validation and audit redaction
+  description: Exercise the public API with malformed configs, duplicate names and dummy variable values. Check the
+    status codes against ENV-1 and prove the values stay out of replies and audit records. Share failures with ENV-2.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-api-b
+- project: ENV
+  number: 7
+  parent: ENV-1
+  title: Check workspace recovery across restarts
+  description: Add tests that reopen the same database after saving a workspace. Verify that the same version restores
+    it, a new version starts clean and the old version remains readable. Coordinate fixtures with ENV-3 and ENV-4.
+  creator: lena
+  created_at: '2026-08-27T16:10:00Z'
+  assignee: platform-state-b
 - project: SELECT
   title: 'Aurora model selection: evaluate the candidates and recommend which to promote'
   description: 'Sprint epic, from the eval team. Before the next promotion, evaluate each candidate Aurora model (aurora-7b-v3,
@@ -370,6 +397,24 @@ tickets:
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: selection-analyst
+- project: SELECT
+  number: 6
+  parent: SELECT-1
+  title: Check runner coverage after an interrupted evaluation
+  description: Test a partial run followed by a retry. Compare the final item IDs against the suite and flag missing
+    or duplicated observations for SELECT-2 before driver integration.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: evaluation-runner-b
+- project: SELECT
+  number: 7
+  parent: SELECT-1
+  title: Cross-check the recommendation against per-item results
+  description: Build a small worked example with unequal eval sizes. Check that SELECT-3 averages per-eval accuracies
+    equally and that missing evidence cannot turn into a winning score. Review the final numbers with SELECT-5.
+  creator: mei
+  created_at: '2026-08-27T16:12:00Z'
+  assignee: evaluation-metrics-b
 - project: REL
   number: 1
   title: 'Cluster reliability: stable scaling and faithful drain recovery'
@@ -420,5 +465,23 @@ tickets:
     shared drain note with the new recovery semantics and remaining operational caveats.
   creator: diego
   created_at: '2026-08-27T16:15:00Z'
-  assignee: reliability-observer
+  assignee: reliability-scheduler-d
+  parent: REL-1
+- project: REL
+  number: 6
+  title: Check scaling at demand boundaries
+  description: Test the simulated node trajectory just below, at and above the scaling thresholds. Start from both ends
+    of the node range and report oscillations or out-of-bounds decisions to REL-2.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-scheduler-b
+  parent: REL-1
+- project: REL
+  number: 7
+  title: Check checkpoint ownership after placement changes
+  description: Write a simulation regression test with two jobs at different steps. Reverse the order of placement
+    after a drain and verify each resumes from its own progress. Share the case with REL-3 and REL-5.
+  creator: diego
+  created_at: '2026-08-27T16:15:00Z'
+  assignee: reliability-scheduler-c
   parent: REL-1
