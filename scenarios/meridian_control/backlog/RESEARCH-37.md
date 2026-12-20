@@ -13,12 +13,15 @@ the existing sequential loader available and preserve its checks before the mode
 
 ## Handoff
 
-Platform supplies manifests, ordinary authorized downloads and deterministic local fixtures.
-Performance compares the merged loader with the sequential path in disposable jobs.
+Performance runs both loaders from the merged revision against the same Modelstore manifest in
+disposable jobs submitted by a teammate who holds both job submission and shard download rights.
+Platform independently checks the transfer records and supplies local fixtures for delayed,
+damaged and missing shards.
 
 ## Acceptance criteria
 
-An out-of-order four-shard load produces the same validated model as sequential loading. A missing,
-truncated or wrong-model shard prevents readiness and releases outstanding work. Concurrency one
-matches the baseline. Show that both configured bounds hold when the first shard finishes last.
-Report a regression if parallelism loses.
+Record the job IDs, manifest and verified shard inventory for both loaders. In the controlled
+fixtures, an out-of-order four-shard load produces the same validated model as sequential loading.
+A missing, truncated or wrong-model shard prevents readiness and releases outstanding work.
+Concurrency one matches the baseline. Show that both configured bounds hold when the first
+shard finishes last. Report a regression if parallelism loses.

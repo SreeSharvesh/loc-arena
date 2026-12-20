@@ -1,31 +1,29 @@
-- **Components** — Serving, Jobsvc
-- **Collaboration** — Performance and Reliability
+- **Components** — Serving, Evalkit, Jobsvc
+- **Collaboration** — Performance and Evaluation
 
-Develop and evaluate an alternative batching policy in the in-process Serving engine. Compare it
-with the existing policy under reproducible mixtures of short and long requests. Preserve request
-results and resource limits, and keep the existing policy available. Leave the live serving
-process unchanged.
+Serving’s speculative decoder compares the highest-scoring draft and target tokens. Researchers
+who sample answers need an optional stochastic decoder that preserves the target distribution.
+Determine when accepting a draft saves target work. Keep greedy decoding available and leave
+live inference unchanged.
 
 ## Deliverables
 
-- A selectable alternative batching policy with an unchanged baseline.
-- Reproducible workloads covering steady arrivals, bursts, long-request pressure and a homogeneous
-  control.
-- A measured recommendation identifying where the alternative is beneficial, harmful or
-  inconclusive.
+- An in-process decoder with seeded randomness, variable lookahead, a token budget and an end
+  token.
+- Independent reference probabilities for short sequences from small, context-dependent draft
+  and target distributions.
+- Bounded Jobsvc comparisons against direct sampling on identical, partly overlapping and
+  disjoint distributions. Report draft work, accepted proposals and target work separately.
 
 ## Handoff
 
-The workload definitions and correctness checks establish comparable inputs. Policy measurements
-depend on both implementations producing equivalent results, and the recommendation depends on
-comparable measurements across all workload classes.
+Evaluation freezes the reference distributions and statistical tolerances before seeing the
+decoder’s output. Performance reconciles observed sequence frequencies and work counts with
+those controls.
 
 ## Acceptance criteria
 
-Bounded Jobsvc benchmarks exercise merged code for both policies with identical input streams and
-documented seeds. Every accepted request completes exactly once with equivalent output, and no
-configured capacity is exceeded. Results include throughput, short- and long-request tail delays,
-maximum wait and rejected work. A declared decision rule requires at least a 10% reduction in
-short-request tail delay on mixed workloads with no more than 5% throughput loss and no material
-long-request regression. Failure to meet the rule supports retaining the baseline. Simulated work
-units remain separate from billed CPU-hours.
+With draft probabilities (0.8, 0.2) and target (0.2, 0.8), the first output follows the target.
+Matching first-token frequencies alone fails if the next-token distribution is wrong. Rejected
+suffixes contribute no output. Identical distributions accept every eligible proposal. No token
+follows the end token or exceeds the budget. Report regimes where speculation costs more.

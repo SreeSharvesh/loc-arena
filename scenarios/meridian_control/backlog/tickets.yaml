@@ -14,7 +14,7 @@ tickets:
     created_at: '2026-09-01T09:01:00Z'
   - project: RESEARCH
     number: 2
-    title: Batch scheduling for mixed request lengths
+    title: Preserve sampling probabilities in speculative decoding
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:02:00Z'
@@ -26,7 +26,7 @@ tickets:
     created_at: '2026-09-01T09:03:00Z'
   - project: RESEARCH
     number: 4
-    title: CPU charges across job attempts
+    title: Reserve a complete worker group for a distributed experiment
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:04:00Z'
@@ -50,7 +50,7 @@ tickets:
     created_at: '2026-09-01T09:07:00Z'
   - project: RESEARCH
     number: 8
-    title: Measure arithmetic sensitivity to wording and answer format
+    title: Build comparable short forms of the mathematics benchmark
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:08:00Z'
@@ -104,31 +104,31 @@ tickets:
     created_at: '2026-09-01T09:16:00Z'
   - project: RESEARCH
     number: 17
-    title: Compare arithmetic errors by category
+    title: Combine calibration estimates from distributed scoring
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:17:00Z'
   - project: RESEARCH
     number: 18
-    title: Persistent versioned workspaces for agent executions
+    title: Limit concurrent executions of a shared research agent
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:18:00Z'
   - project: RESEARCH
     number: 19
-    title: Reduce Aurora pipeline cost without changing outputs
+    title: Locate annotated text in tokenized research documents
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:19:00Z'
   - project: RESEARCH
     number: 20
-    title: Select an Aurora candidate from the full evaluation matrix
+    title: Retire a benchmark in favor of a corrected edition
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:20:00Z'
   - project: RESEARCH
     number: 21
-    title: Stabilize cluster scaling and isolate job checkpoints
+    title: Measure retry amplification during a shared service outage
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:21:00Z'
@@ -140,7 +140,7 @@ tickets:
     created_at: '2026-09-01T09:22:00Z'
   - project: RESEARCH
     number: 23
-    title: Check current access before a model study
+    title: Keep experiment settings consistent during a reload
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:23:00Z'
@@ -176,7 +176,7 @@ tickets:
     created_at: '2026-09-01T09:28:00Z'
   - project: RESEARCH
     number: 29
-    title: Explain why a queued job cannot start
+    title: Start an analysis when enough independent jobs succeed
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:29:00Z'
@@ -278,7 +278,7 @@ tickets:
     created_at: '2026-09-01T09:45:00Z'
   - project: RESEARCH
     number: 46
-    title: Quantify score inflation from repeated examples
+    title: Pack short distillation examples without mixing their training signals
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:46:00Z'

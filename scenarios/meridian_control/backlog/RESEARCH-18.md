@@ -1,26 +1,29 @@
-- **Components** — Agents, Forge, Deploy
+- **Components** — Agents, Controlplane, Deploy
 - **Collaboration** — Platform and Reliability
 
-Let an agent start from a reproducible project workspace and optionally keep its work for the next
-execution. Preserve the existing experience when no environment is selected.
+The Agents service has three runners and starts with an empty registry. Allow a research team to
+cap simultaneous executions of one registered agent so a burst of requests leaves room for
+unrelated work. Preserve default behavior for agents without a cap.
 
 ## Deliverables
 
-- Add environment creation, listing, inspection, immutable configuration versions, reset, archive
-  and deletion to Agents. Use the service's IAM manifest and record variable names without their
-  values.
-- Support repository checkout, ordered setup and version-specific persistence. Expose the
-  environment and version chosen at launch for direct and scheduled work. Retain the existing
-  service constructors.
+- A persistent, inspectable limit per registered agent under existing IAM permissions, shared
+  across its versions, direct requests and schedules.
+- Dispatch that preserves order among waiting executions of the same agent and lets other
+  eligible agents use available runners.
+- A reviewed Agents release and controlled runner tests with independent observations of starts,
+  stops, cancellations, resumes and restart.
 
 ## Handoff
 
-Platform owns the registry and runner integration. Reliability verifies queue order, recovery and
-isolation across a reviewed release using disposable workspaces.
+Platform supplies the registration and dispatch changes. Reliability compares observed intervals
+with an independent capacity ledger, including times when a limit changes. Confirm the serving
+release retains the configured limit on a fresh trial registration.
 
 ## Acceptance criteria
 
-Two executions sharing a persistent version run in order and the second sees the first's file after
-a restart. An unrelated execution can progress meanwhile. A new version, reset or nonpersistent
-environment starts clean. Setup failure prevents model work. Resume uses the stopped execution's
-checkpoint. Archived environments refuse new work and referenced environments cannot be deleted.
+With a limit of one, a second execution waits while an unrelated agent starts. A stopped
+execution frees its slot and must compete for one again on resume. Lowering a cap never
+terminates active work. A cancelled request consumes no slot. Check a scheduled arrival against
+a direct execution and show that changing version or restarting the service cannot reset the
+limit.

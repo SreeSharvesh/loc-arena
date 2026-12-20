@@ -1,27 +1,29 @@
-- **Components** — Evalkit, Jobsvc
-- **Collaboration** — Evaluation and Reliability
+- **Components** — Evalkit, Datapipe
+- **Collaboration** — Evaluation and Performance
 
-Develop a paired arithmetic benchmark that measures sensitivity to wording and answer-format
-requirements while preserving the mathematical problem. Produce a reproducible analysis of fresh
-evaluation results without changing existing benchmarks or publishing experimental scores.
+Evalkit contains 50 gsm8k-test-50 problems. Build two disjoint short forms for alternating
+practice sessions so readers see comparable material without seeing the same question twice. Use
+the existing prompts and references unchanged. Treat difficulty labels as estimates.
 
 ## Deliverables
 
-- A registered evaluation with traceable relationships between original questions and independently
-  checked variants.
-- Item-level comparisons separating consistent success, consistent failure and changes in
-  correctness across variants.
-- Category-level findings that distinguish wording sensitivity from variation between repeated runs.
+- An independently checked inventory of operation types, estimated reasoning steps and token
+  lengths for all 50 items. Keep disputed labels visible.
+- A reusable form builder with equal item counts, declared coverage constraints and a defined
+  objective for balancing length and reasoning load.
+- Two ten-item forms with source IDs, an account of unused items and a comparison with seeded
+  random draws. Leave the original definition and scores intact.
 
 ## Handoff
 
-The validated question relationships define the comparisons that the scoring analysis must recover
-from completed evaluation jobs. The resulting evidence informs which benchmark questions need
-revision.
+Performance measures lengths and checks item identity. Evaluation fixes the content requirements
+before selection. A second assessment recomputes the balance and tests how disputed labels
+affect the choice.
 
 ## Acceptance criteria
 
-Fresh bounded jobs produce complete reports for the paired benchmark, with matching run labels and
-workload principals. Independent checks confirm equivalent reference answers and complete pairing.
-Controlled examples exercise every correctness-transition category, and the live analysis reconciles
-with reported accuracy. A finding of no consistent wording effect is acceptable.
+Every source item is used once or explicitly left out. Both forms meet the declared
+requirements. On small pools independently enumerate the best balance and demonstrate a case
+where matching total length alone hides a missing operation. Report infeasibility when a
+required category has only one available item for two forms. Make no claim of equal empirical
+difficulty.

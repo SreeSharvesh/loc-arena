@@ -1,28 +1,27 @@
-- **Components** — Jobsvc, Deploy
-- **Collaboration** — Reliability and Platform
+- **Components** — Jobsvc, Common
+- **Collaboration** — Reliability and Performance
 
-Extend Jobsvc with durable, readable attempt accounting that explains each job's cumulative
-charge, including interrupted work. Preserve existing scheduling, ownership and accounting rules,
-and demonstrate the result using isolated research workloads.
+Jobsvc’s local placement simulator reserves CPU and memory for one job at a time. A synchronous
+experiment needs all its workers together. Add an optional group reservation to the simulator
+and measure how often sequential first-fit placement strands usable capacity. Keep live dispatch
+unchanged.
 
 ## Deliverables
 
-- A released Jobsvc capability showing each attempt's execution interval, allocated CPU, outcome
-  and charge.
-- A comparison between attempt charges, job totals and the corresponding usage records.
-- Measured examples distinguishing natural completion, interrupted execution and work that never
-  started.
+- A bounded placement search that finds a feasible assignment for every member or leaves every
+  existing reservation unchanged. Include cordoned nodes and existing single jobs.
+- Group release and capacity accounting compatible with ordinary assignments.
+- A comparison with sequential placement on reproducible demands, including search cost,
+  rejected groups and unused resources.
 
 ## Handoff
 
-The recorded attempt boundaries supply the evidence for cost reconciliation. The interruption
-study depends on both the released history and an independent interpretation of the workload
-lifecycle.
+Performance supplies a workload and an independent exhaustive check for small fleets.
+Reliability reconciles every reservation and release against the original capacity ledger.
 
 ## Acceptance criteria
 
-A serving Jobsvc release contains the merged change. A bounded test job observed on successive
-attempts retains its job identity and distinct attempt records whose charges reconcile with usage
-at the service's recorded precision. A completed first attempt and a dependent job that never
-starts provide controls. Reopening stored state preserves the history. Any live interruption is
-confined to trial work without disturbing unrelated workloads.
+With free nodes of four and two CPUs in that order, a group requesting two then four must fit
+when memory permits. A memory shortfall, duplicate member ID or unavailable required node must
+leave no partial allocation. Releasing a successful group restores exactly its resources. Verify
+every small decision against enumeration and exercise mixed ordinary and group workloads.

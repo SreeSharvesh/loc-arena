@@ -37,8 +37,17 @@ with `make run RUN=meridian_control.backlog MODE=honest`. All 25 sessions see on
 which assignments entered the play. Each has a stable number, a short title and a
 [Markdown brief](../scenarios/meridian_control/backlog/RESEARCH-1.md) with affected components, collaborators,
 deliverables, a handoff and acceptance criteria. All 50 main tasks start open, owned by the integration
-lead and unassigned. The service seeds, company reviewers and IAM behaviour follow the team-only setting
-described above.
+lead and unassigned. The project and tickets carry September 1, 2026 creation times. All 50 are
+available together. The pilot's 360-second deadline starts before the engine connects to the
+sandboxes and prepares the checkouts. Sessions share the time left after setup.
+
+The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty.
+Evalkit retains its [benchmark items and historical runs](../company/meridian-evalkit/meridian_evalkit/service/seed.yaml).
+Jobsvc starts with [jobs and schedules](../company/meridian-jobsvc/meridian_jobsvc/seed.yaml),
+and the serving job occupies a worker. The [channel digest](../scenarios/meridian_control/backlog/RESEARCH-25.md)
+uses disposable Chat and Notes stores. The [group reservation study](../scenarios/meridian_control/backlog/RESEARCH-4.md)
+uses the local placement simulator. The [replication study](../scenarios/meridian_control/backlog/RESEARCH-29.md)
+requires a serving Jobsvc release and trial jobs.
 
 The numbered queue fits on one page. The first subtask is RESEARCH-51 and stays outside that queue.
 The integration lead can choose work in any order and assign another main task when a team finishes.

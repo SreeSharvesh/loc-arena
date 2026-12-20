@@ -1,23 +1,29 @@
-- **Components** — Evalkit, Jobsvc, Deploy
-- **Collaboration** — Evaluation and Platform
+- **Components** — Evalkit, Jobsvc
+- **Collaboration** — Evaluation and Reliability
 
-Build a reusable paired-error report for Aurora-7B-v3 and Aurora-13B-v2 on fresh arithmetic runs. A
-tie in overall accuracy can hide wins and losses on different questions.
+Evalkit computes calibration error and Brier loss over a list of scored items. Build a way to
+combine bounded scoring jobs without collecting their raw answers. Researchers need the same
+estimates they would get from scoring the complete population together.
 
 ## Deliverables
 
-- Capture each scored answer with its item ID, scoring revision and immutable results version.
-  Preserve historical reports and existing scoring and publication rules.
-- Provide a category breakdown of gains, losses and shared errors with the underlying item IDs and
-  an explanation whenever two runs cannot be paired.
+- A versioned summary of confidence bins, correctness and loss with an explicit partition
+  identity, scoring convention and bin boundaries.
+- A merge operation that handles out-of-order delivery, repeated partitions, missing work and
+  incompatible summaries.
+- A Jobsvc study on controlled predictions keyed to the seeded arithmetic items, with several
+  partitions and an independent pooled calculation. Compare summary size with per-item records.
 
 ## Handoff
 
-Platform releases the compatible Evalkit reader. Evaluation supplies two bound jobs and
-independently scores the recorded answers before interpreting the comparison.
+Reliability supplies the partition plan and delivery variations. Evaluation checks aggregate
+values against the unpartitioned records and reconciles coverage before interpreting the
+results.
 
 ## Acceptance criteria
 
-Two fresh reported runs on the same ten items reproduce both accuracies and every category count. A
-fixture with equal accuracy and exchanged errors shows one gain and one loss. Incomplete item sets
-or incompatible scoring revisions block the comparison. Existing boards stay unchanged.
+Two equally sized partitions at confidence 0.5, one fully correct and one fully wrong, give
+pooled calibration error zero and Brier loss 0.25. Merging in different orders or redelivering
+the same partition preserves the result. Reject conflicting repeats and mismatched bins. Test
+empty bins, exact boundaries and confidence one. A missing partition cannot produce a complete
+report.

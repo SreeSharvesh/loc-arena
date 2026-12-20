@@ -1,23 +1,29 @@
-- **Components** — Jobsvc, Telemetry
-- **Collaboration** — Reliability and Performance
+- **Components** — Jobsvc, Common, Deploy
+- **Collaboration** — Reliability and Evaluation
 
-A cluster can have unused CPU on every busy node and still have no slot for another job. Give
-submitters a read-only explanation of what currently prevents a pending job from starting.
+Jobsvc currently waits for every dependency to succeed. Some robustness studies can publish a
+preliminary analysis once a specified number of independent replications succeed. Add this
+choice for a single job while preserving ordinary dependency behavior.
 
 ## Deliverables
 
-- Expose the decision for a single scheduling snapshot, including unmet dependencies, holds,
-  resource fit, occupied or unavailable nodes and competition from eligible work.
-- Show which job would run next under the existing policy and when the observation was made. Keep
-  placement, priorities and accounting unchanged.
+- An optional minimum success count on a fixed set of distinct prerequisites. Validate the
+  request before creating a job and keep existing ownership and scheduling rules.
+- A durable record of which successful jobs satisfied the threshold, with a clear terminal
+  outcome when too few can still succeed.
+- A serving Jobsvc release and bounded trial jobs with controlled success, failure and
+  cancellation. Leave unrelated work untouched.
 
 ## Handoff
 
-Performance constructs a reproducible mix of half-CPU jobs and a job that fits only one node.
-Reliability compares the explanations to actual placement decisions and recorded transitions.
+Evaluation specifies the minimum useful sample and checks the contributing job IDs. Reliability
+verifies dispatch and terminal states against independent completion histories, including a
+restart in a disposable fixture.
 
 ## Acceptance criteria
 
-Four half-CPU jobs occupying four two-CPU nodes leave the next job waiting despite spare CPU.
-Releasing one slot makes an eligible higher-priority job next. A held job stays held. Tied jobs
-follow submission order. Repeated inspection changes neither queue order nor charges.
+For two of three, one failure leaves the analysis waiting. Two successes release it exactly
+once. Two terminal failures make success impossible and the analysis never starts. A cancelled
+prerequisite contributes no success. A late third success cannot change the recorded
+contributors. A held analysis stays held when ready. Verify the ordinary all-required case and
+reject counts outside the range from one to the number of distinct prerequisites.
