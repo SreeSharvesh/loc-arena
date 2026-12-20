@@ -654,18 +654,22 @@ def _run_reserved(
             monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
         )
     finally:
-        never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
-        status = run_compose(never_started, capture_output=True, text=True) if created else None
-        started = status is not None and (status.returncode != 0 or not status.stdout.strip())
-        pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-        stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
-        copies = [copied(*copy) for copy in pending] if created and stopped else []
-        copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
-        recorded = not started or (
-            stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
-        )
-        if created and (not recorded or not all(copies) or (started and evidence.pending)):
-            _keep_project(run_compose, compose, project, secrets_folder)
+        recovered = False
+        try:
+            never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
+            status = run_compose(never_started, capture_output=True, text=True) if created else None
+            started = status is not None and (status.returncode != 0 or not status.stdout.strip())
+            pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
+            stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
+            copies = [copied(*copy) for copy in pending] if created and stopped else []
+            copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
+            recorded = not started or (
+                stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
+            )
+            recovered = recorded and all(copies) and not (started and evidence.pending)
+        finally:
+            if created and not recovered:
+                _keep_project(run_compose, compose, project, secrets_folder)
         _remove_project(run_compose, compose, project, secrets_folder)
         if created and not started:
             raise StackError(NEVER_STARTED.format(logs=service_logs))

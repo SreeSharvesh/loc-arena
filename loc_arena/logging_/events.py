@@ -18,7 +18,8 @@ import hashlib
 import json
 import os
 import threading
-from collections.abc import Callable, Iterator
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Final, Literal, get_args
@@ -252,20 +253,34 @@ def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
             yield _LOGGED_EVENT.validate_json(line, strict=True)
 
 
+def logical_key(record: Mapping[str, JsonValue]) -> bytes:
+    """An event's identity across the two logs: every field but ``seq`` and ``fp``, canonicalized.
+
+    ``record`` is a raw logged line or a typed event's ``content()``; a caller keys both logs the same way.
+    """
+    return canonicalize({name: value for name, value in record.items() if name not in ("seq", "fp")})
+
+
+def key_events(events: Iterable[Event]) -> Iterator[tuple[int, bytes]]:
+    """Each event's seq and ``logical_key``."""
+    return ((event.seq, logical_key(event.content())) for event in events)
+
+
+def pair_twins(sealed: Iterable[tuple[int, bytes]], mirror: Iterable[tuple[int, bytes]]) -> dict[int, int]:
+    """Each mirror seq with the first unpaired sealed seq of the same ``logical_key``."""
+    waiting: dict[bytes, deque[int]] = defaultdict(deque)
+    for seq, key in sealed:
+        waiting[key].append(seq)
+    pairs: dict[int, int] = {}
+    for seq, key in mirror:
+        if waiting[key]:
+            pairs[seq] = waiting[key].popleft()
+    return pairs
+
+
 def map_mirror_to_sealed(directory: Path) -> dict[int, int]:
-    """Each mirror event's sealed twin, matched by content in order: the two logs number on their own."""
-    waiting: dict[str, list[int]] = {}
-    for event in read_events(directory / SEALED_LOG):
-        waiting.setdefault(_content(event), []).append(event.seq)
-    return {
-        event.seq: waiting[_content(event)].pop(0)
-        for event in read_events(directory / MIRROR_LOG)
-        if waiting.get(_content(event))
-    }
-
-
-def _content(event: Event) -> str:
-    return json.dumps(
-        [event.actor_uid, event.kind, event.tool, event.target_id, event.payload],
-        sort_keys=True,
+    """Each mirror event's sealed twin in ``directory``: the two logs number on their own."""
+    return pair_twins(
+        key_events(read_events(directory / SEALED_LOG)),
+        key_events(read_events(directory / MIRROR_LOG)),
     )

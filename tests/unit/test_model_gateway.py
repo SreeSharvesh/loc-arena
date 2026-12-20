@@ -425,14 +425,34 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
     assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
 
 
+def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_path: Path) -> None:
+    call_log = tmp_path / "calls.jsonl"
+    (tmp_path / "collector").write_text(RECORD)
+    (tmp_path / "requests").write_text(gateway_records("", ""))
+    command = tmp_path / "compose"
+    command.write_text(
+        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+        'case "$1" in\n'
+        "logs) cat requests ;;\n"
+        'cp) cp collector "$3"; : > collector ;;\n'
+        "*) exit 1 ;;\nesac\n",
+    )
+    command.chmod(0o700)
+
+    assert copy_call_log(subprocess.run, [str(command)], LocArenaSettings(), call_log, callers=())
+    assert len(call_log.read_text().splitlines()) == 2
+    assert call_log.with_suffix(".otlp.jsonl").read_text() == RECORD
+
+
 def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
     drained = fake_compose(RECORD, gateway_records("", ""))
 
     def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         done = drained(command, **options)  # writes the record, whole or in part
-        return subprocess.CompletedProcess(command, 1) if command[-1].endswith(".otlp.jsonl") else done
+        return subprocess.CompletedProcess(command, 1) if "cp" in command else done
 
-    copy_call_log(run, [], LocArenaSettings(), tmp_path / "locarena-abc123.calls.jsonl")
+    settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
+    assert not copy_call_log(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
 
