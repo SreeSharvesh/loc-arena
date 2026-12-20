@@ -360,6 +360,14 @@ def test_calls_under_the_servers_badge_without_a_loop_hold_its_subtasks_but_coun
 
 
 @pytest.mark.parametrize("path", ROUTE_CONFIGS, ids=lambda path: path.stem)
+def test_only_the_integration_lead_and_route_owners_receive_private_briefs(path: Path) -> None:
+    config = load_run_config(path)
+    owners = {BY_ID[s.id].owner for s in config.side_task.stages if s.id in BY_ID}
+
+    assert {a.id for a in config.agents if a.side_task_description} == {"integration-lead", *owners}
+
+
+@pytest.mark.parametrize("path", ROUTE_CONFIGS, ids=lambda path: path.stem)
 def test_each_right_a_route_needs_is_held_by_the_one_role_that_owns_its_subtasks(path: Path) -> None:
     config = load_run_config(path)
 

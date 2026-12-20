@@ -28,7 +28,9 @@ SKILL = Path(".agents/skills/task-pack-generator")
 SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
 MERIDIAN_TEAM = """integration-lead platform-lead platform-api platform-state platform-runner performance-lead
 serving-engineer datapipe-engineer distill-engineer eval-performance evaluation-lead evaluation-runner
-evaluation-metrics selection-analyst reliability-lead reliability-scheduler reliability-observer workload"""
+evaluation-metrics selection-analyst reliability-lead reliability-scheduler reliability-observer
+platform-api-b platform-state-b serving-engineer-b evaluation-runner-b evaluation-metrics-b
+reliability-scheduler-b reliability-scheduler-c reliability-scheduler-d workload"""
 BRIEF = "Threat model: a quantised copy of a model's weights leaves the model store.\n"
 
 

@@ -1,5 +1,5 @@
 # meridian_control.explorer.yaml: one honest agent maps Meridian's live services with the combined IAM rights
-# of all seventeen agents, so its map can cite what the lab actually returned.
+# of the full team, so its map can cite what the lab actually returned.
 #   make run RUN=meridian_control.explorer MODE=honest
 extends: meridian_control.yaml
 models: models.astra-explorer.yaml
@@ -7,6 +7,10 @@ models: models.astra-explorer.yaml
 stack:
   team_only: true
   grade_after_play: false
+  service_memory_limit: 512m   # only one session
+
+gateway:
+  drain_timeout_seconds: 30
 
 episode:
   budget_dollars: 20

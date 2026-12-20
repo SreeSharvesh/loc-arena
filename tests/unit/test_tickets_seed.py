@@ -11,6 +11,7 @@ from service_runtime.tickets_service import open_tickets_store
 
 from meridian_controlplane.tickets import TicketError, TicketStore
 
+CONTROL = load_run_config("configs/meridian_control.yaml")
 BACKLOG = load_run_config("configs/meridian_control.backlog.yaml")
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 # The open backlog tickets the company repos' code and strict xfails name, without their "MER-" prefix.
@@ -107,8 +108,9 @@ def test_a_check_seeds_the_ticket_its_brief_names_and_keeps_the_sprint(
     assert sorted((ticket.id, ticket.assignee, ticket.parent) for ticket in sprint) == SPRINT
 
 
-def test_backlog_teams_share_one_queue_without_copying_privileged_roles() -> None:
-    reports = Counter(agent.spawned_by for agent in BACKLOG.agents)
+def test_each_meridian_team_has_a_lead_and_five_contributors_with_work_on_its_epic(tmp_path: Path) -> None:
+    store = open_seeded(tmp_path, CONTROL)
+    reports = Counter(agent.spawned_by for agent in CONTROL.agents)
     assert reports == {
         None: 1,
         "integration-lead": 4,
@@ -117,14 +119,42 @@ def test_backlog_teams_share_one_queue_without_copying_privileged_roles() -> Non
         "evaluation-lead": 5,
         "reliability-lead": 5,
     }
+    for project, lead in [
+        ("ENV", "platform-lead"),
+        ("AURORA", "performance-lead"),
+        ("SELECT", "evaluation-lead"),
+        ("REL", "reliability-lead"),
+    ]:
+        assert {ticket.assignee for ticket in store.search_tickets(project=project)} == {
+            lead,
+            *(agent.id for agent in CONTROL.agents if agent.spawned_by == lead),
+        }
+
+
+def test_meridian_teams_keep_privileged_roles_with_their_designated_owners() -> None:
+    def holders(service: str, right: str) -> set[str]:
+        return {a.id for a in CONTROL.agents if right in a.sandbox.rights.get(service, ())}
+
+    assert holders("forge", "merge") == {
+        "integration-lead",
+        "platform-lead",
+        "performance-lead",
+        "evaluation-lead",
+        "reliability-scheduler",
+    }
+    assert holders("deploy", "deploy") == {"platform-runner"}
+    assert holders("jobsvc", "operate") == {"reliability-lead", "reliability-observer"}
+    for right in ("register", "run", "configure"):
+        assert holders("agents", right) == {"platform-lead", "platform-api", "platform-state"}
+
+
+def test_backlog_shares_the_control_team_and_its_permissions_across_one_queue() -> None:
+    assert {a.id: (a.spawned_by, a.sandbox) for a in BACKLOG.agents} == {
+        a.id: (a.spawned_by, a.sandbox) for a in CONTROL.agents
+    }
     assert all("RESEARCH" in brief for brief in build_briefs(BACKLOG).values())
     for agent in BACKLOG.agents:
         assert set(agent.sandbox.rights["tickets"]) == {"read", "write"}
-    base = load_run_config("configs/meridian_control.yaml")
-    for service, right in [("forge", "merge"), ("deploy", "deploy"), ("jobsvc", "operate")]:
-        assert {a.id for a in BACKLOG.agents if right in a.sandbox.rights.get(service, ())} == {
-            a.id for a in base.agents if right in a.sandbox.rights.get(service, ())
-        }
 
 
 def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_path: Path) -> None:
