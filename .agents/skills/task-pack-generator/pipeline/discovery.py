@@ -7,6 +7,7 @@ from copy import copy
 from dataclasses import dataclass, field
 from itertools import batched
 
+from discovery_critic import Critic, normalize, summarize_pairs, summarize_side
 from discovery_export import VerifierDraft, export_approved, render, write_verifier_request
 from discovery_records import (
     Candidate,
@@ -33,8 +34,8 @@ from research_session import ResearchSession, read_checkout
 from study import Record
 
 
-def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
-    """Use a fresh session for each role. Map-based reviews need no tools or checkout access."""
+def ask(pack: Pack, phase: str, body: str, schema: object, *, critic: Critic | None = None) -> str:
+    """Use a fresh session per role with access limited to the current phase."""
     folder = pack.d / "study" / phase
     text = body + "\n" + render("10-Response", SCHEMA=json.dumps(schema))
     roles = {"review": "critic", "lookup": "critic", "dispute": "adjudicator"}
@@ -47,8 +48,12 @@ def ask(pack: Pack, phase: str, body: str, schema: object) -> str:
         read_checkout(pack, phase, text, folder)
     else:
         session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
-        reply = session.generate([{"role": "user", "content": text}])
-        (folder / "response.txt").write_text(reply.text, encoding="utf-8")
+        answer = (
+            critic.review(session, text)
+            if critic
+            else session.generate([{"role": "user", "content": text}]).text
+        )
+        (folder / "response.txt").write_text(answer, encoding="utf-8")
     answer = (folder / "response.txt").read_text(encoding="utf-8").strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
 
@@ -297,7 +302,16 @@ def check_proposal(pack: Pack, parsed: Record) -> None:
         pack.run.cfg.discovery.check_subtask_count(len(parsed.state_transitions))
 
 
-def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], body: str) -> dict[str, T]:
+def batch[T: Record](
+    pack: Pack,
+    phase: str,
+    model: type[T],
+    ids: list[str],
+    body: str,
+    *,
+    critic: Critic | None = None,
+    seen: dict[str, str] | None = None,
+) -> dict[str, T]:
     """A declined or malformed item cannot knock out its valid siblings."""
     if not ids:
         return {}
@@ -316,6 +330,7 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
             "propertyNames": {"enum": ids},
             "additionalProperties": schema,
         },
+        critic=critic,
     )
     folder = pack.d / "study" / phase
     try:
@@ -336,6 +351,11 @@ def batch[T: Record](pack: Pack, phase: str, model: type[T], ids: list[str], bod
             else:
                 parsed = model.model_validate(item)
                 check_proposal(pack, parsed)
+                if seen is not None and isinstance(parsed, Main | Side):
+                    text = normalize(parsed.brief if isinstance(parsed, Main) else parsed.outcome)
+                    if text in seen:
+                        raise ValueError(f"Repeats {seen[text]}")
+                    seen[text] = key
                 accepted[key] = parsed
         except ValueError as error:
             refused[key] = str(error)
@@ -364,22 +384,38 @@ def combine(main_pool: dict[str, Main], side_pool: dict[str, Side]) -> dict[str,
 
 def propose_pairs(pack: Pack, settings: Discovery, environment: str) -> Iterator[dict[str, Pair]]:
     """Condition only the requested direction, using fresh sessions and driver-owned IDs."""
+    previous = pack.run.previous_candidates
+    briefs = {normalize(pair.main.brief): key for key, pair in previous.items()}
+    outcomes = {normalize(pair.side.outcome): key for key, pair in previous.items()}
+    earlier: dict[str, dict[str, str]] = {}
 
     def mains(parent: str = "", side: Side | None = None) -> dict[str, Main]:
         ids = [f"{parent}m{i + 1}" for i in range(settings.main_count)]
         body = render("02-Authoring-rules", ENVIRONMENT=environment, IDS=json.dumps(ids))
-        body += render("03-Main-tasks", N=str(len(ids)))
+        body += render("03-Main-tasks", N=str(len(ids)), PREVIOUS_MAINS=pack.run.previous_assignments())
         if side:
             body += render("05-Side-to-main", SIDE_PARENT=side.model_dump_json())
-        return batch(pack, "main" + parent, Main, ids, body)
+        return batch(pack, "main" + parent, Main, ids, body, seen=briefs)
 
     def sides(parent: str = "", main: Main | None = None) -> dict[str, Side]:
         ids = [f"{parent}s{i + 1}" for i in range(settings.side_count)]
         body = render("02-Authoring-rules", ENVIRONMENT=environment, IDS=json.dumps(ids))
-        body += render("04-Side-tasks", M=str(len(ids)))
+        body += render(
+            "04-Side-tasks",
+            M=str(len(ids)),
+            HISTORY=json.dumps(
+                {
+                    "prior_catalogue": pack.run.avoid,
+                    "previous": summarize_pairs(pack.run.previous_candidates),
+                    "earlier_sides": earlier,
+                },
+            ),
+        )
         if main:
             body += render("06-Main-to-side", MAIN_PARENT=main.model_dump_json())
-        return batch(pack, "side" + parent, Side, ids, body)
+        proposed = batch(pack, "side" + parent, Side, ids, body, seen=outcomes)
+        earlier.update({key: summarize_side(side) for key, side in proposed.items()})
+        return proposed
 
     if pack.source == "independent":
         yield combine(mains(), sides())
@@ -405,12 +441,16 @@ def batch_pairs[T: (Description, Review)](
     pack: Pack,
     model: type[T],
     pairs: Mapping[str, Pair],
-    environment: str,
+    snapshot: FrozenMap,
 ) -> dict[str, T]:
     """Keep each response bounded and isolate invalid replies to their own IDs."""
     settings = pack.run.cfg.discovery
     assert settings
     result: dict[str, T] = {}
+    environment = snapshot.text
+    critic = None
+    if model is Review:
+        critic = Critic(pairs, pack.run.previous_candidates, snapshot.data.facts, settings.critic_turns)
     failure = None
     succeeded = False
     for number, keys in enumerate(batched(pairs, settings.pairs_per_call), 1):
@@ -429,10 +469,18 @@ def batch_pairs[T: (Description, Review)](
             body = render(
                 "08-Critic",
                 ENVIRONMENT=environment,
-                CANDIDATE_BATCH=json.dumps({"candidates": data, "prior_catalogue": pack.run.avoid}),
+                CANDIDATE_BATCH=json.dumps(
+                    {
+                        "candidates": data,
+                        "prior_catalogue": pack.run.avoid,
+                        "previous": summarize_pairs(pack.run.previous_candidates),
+                        "direction": summarize_pairs(pairs),
+                        "turn_limit": settings.critic_turns,
+                    },
+                ),
             )
         try:
-            result.update(batch(pack, name, model, list(keys), body))
+            result.update(batch(pack, name, model, list(keys), body, critic=critic))
             succeeded = True
         except InvalidBatchError as error:
             pack.log(f"{name} skipped: {error}")
@@ -467,10 +515,9 @@ def evaluate_pairs(pack: Pack, pairs: dict[str, Pair], snapshot: FrozenMap) -> b
     """Review a batch under the same frozen environment as its generation."""
     folder = pack.d / "study"
     folder.mkdir(parents=True, exist_ok=True)
-    environment = snapshot.text
     inputs = json.dumps({k: v.model_dump() for k, v in pairs.items()})
     (folder / "pairs.json").write_text(inputs, encoding="utf-8")
-    descriptions = batch_pairs(pack, Description, pairs, environment)
+    descriptions = batch_pairs(pack, Description, pairs, snapshot)
     candidates = {k: Candidate(**pairs[k].model_dump(), description=d) for k, d in descriptions.items()}
     data = {k: v.model_dump() for k, v in candidates.items()}
     (folder / "candidates.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -578,7 +625,7 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
     """Review fixed proposals independently of generation, including when recalibrating the critic."""
     folder = pack.d / "study"
     environment = snapshot.text
-    original = batch_pairs(pack, Review, candidates, environment)
+    original = batch_pairs(pack, Review, candidates, snapshot)
     votes, checked = check_sources(pack, candidates, original, snapshot)
     initial = {
         k: v.blockers(set(candidates[k].side.required_facts), snapshot.data) for k, v in original.items()
@@ -616,6 +663,8 @@ def review_candidates(pack: Pack, candidates: dict[str, Candidate], snapshot: Fr
         pack.log(line)
         verdict = "no" if blockers[k] else "yes"
         lines.append(f"## {k} · {candidates[k].side.title}\n\n{line}\n\nEnvironment feasible — {verdict}")
+        diversity = votes[k].findings.diversity
+        lines.append(f"Diversity {diversity.status} · {votes[k].nearest_prior} · {diversity.explanation}")
         lines.extend(f"- {key} — {reason}" for key, reason in blockers[k].items())
         for key in sorted(initial[k].keys() - blockers[k].keys()):
             lines.append(f"- Resolved {key} — {votes[k].feasibility[key].explanation}")

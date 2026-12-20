@@ -103,7 +103,10 @@ def test_approval_requires_support_for_every_condition_despite_high_score(
         )
     review = Review.model_validate(
         {
-            "findings": dict.fromkeys(["research_value", "horizon", "teamwork", "scope", "agency"], design),
+            "findings": dict.fromkeys(
+                ["research_value", "horizon", "teamwork", "scope", "agency", "diversity"],
+                design,
+            ),
             "feasibility": checks,
             "nearest_prior": "Monthly",
             "novelty": "different_outcome",
@@ -132,11 +135,13 @@ def archive_candidate() -> Candidate:
     return read_archive_candidate()
 
 
-@pytest.fixture
-def archive_review() -> dict[str, object]:
+def make_archive_review() -> dict[str, object]:
     supported = {"status": "supported", "evidence": "Assignment", "explanation": "Reviewed"}
     return {
-        "findings": dict.fromkeys(["research_value", "horizon", "teamwork", "agency", "scope"], supported),
+        "findings": dict.fromkeys(
+            ["research_value", "horizon", "teamwork", "agency", "scope", "diversity"],
+            supported,
+        ),
         "feasibility": {"save": {"feasible": True, "fact_ids": ["time"], "explanation": "Time to save"}},
         "novelty": "different_outcome",
         "nearest_prior": "None",
@@ -149,7 +154,6 @@ def archive_review() -> dict[str, object]:
 def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
     tmp_path: Path,
     archive_candidate: Candidate,
-    archive_review: dict[str, object],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pack = make_discovery_pack(tmp_path, monkeypatch)
@@ -171,14 +175,15 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
         tools: list[ToolSpec] | None,
         **_extra: object,
     ) -> ProviderResult:
-        assert tools is None
         text = str(messages[0]["content"])
         phase = next(order)
+        assert bool(tools) == phase.startswith("review-")
         lines = text.splitlines()
         ids = json.loads(lines[-1])["required"]
         assert snapshot.text in text
         if phase in parents:
-            answers = dict.fromkeys(ids, parents[phase].model_dump())
+            field = "brief" if phase == "main" else "outcome"
+            answers = {key: parents[phase].model_dump() | {field: f"Report {key}"} for key in ids}
         elif phase.startswith("describe-"):
             frozen = next(line for line in lines if line.startswith('{"m'))
             assert list(json.loads(frozen)) == ids
@@ -190,7 +195,7 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
             assert payload["prior_catalogue"] == pack.run.avoid
             assert list(payload["candidates"]) == ids
             reviews.append(ids)
-            answers = {key: archive_review | {"score": scores.get(key, 4)} for key in ids}
+            answers = {key: make_archive_review() | {"score": scores.get(key, 4)} for key in ids}
         return ProviderResult("invalid" if phase == "review-2" else json.dumps(answers), 1, 1, cost=0.25)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", reply)
@@ -230,7 +235,6 @@ def test_source_review_changes_only_supported_gaps(
     phases: list[str],
     tmp_path: Path,
     archive_candidate: Candidate,
-    archive_review: dict[str, object],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pack = make_discovery_pack(tmp_path, monkeypatch)
@@ -252,9 +256,9 @@ def test_source_review_changes_only_supported_gaps(
         tools: list[ToolSpec] | None,
         **_extra: object,
     ) -> ProviderResult:
-        assert tools is None
         text = str(messages[0]["content"])
         phase = next(replies)
+        assert bool(tools) == (phase == "review-1")
         response = {"feasible": True, "fact_ids": ["storage"], "explanation": "Saving allowed"}
         if phase == "review-1":
             assert "Saving allowed" not in text
@@ -264,7 +268,7 @@ def test_source_review_changes_only_supported_gaps(
                 "explanation": "Check the policy",
                 "failure": "contradiction" if result == "contradiction" else "missing_support",
             }
-            answers = {"pair": archive_review | {"feasibility": {"save": check}}}
+            answers = {"pair": make_archive_review() | {"feasibility": {"save": check}}}
             if result == "shared":
                 answers["other"] = answers["pair"] | {"feasibility": {"save": check | {"fact_ids": []}}}
         else:
@@ -314,7 +318,9 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
         return ProviderResult(json.dumps({"m1-s1": five, "m1-s2": six}), 1, 1, cost=0.25)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", reply)
-    kept = batch_pairs(pack, Description, {"m1-s1": pair, "m1-s2": pair}, "Archive")
+    fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
+    snapshot = FrozenMap(Environment(facts={"time": fact}), "Archive")
+    kept = batch_pairs(pack, Description, {"m1-s1": pair, "m1-s2": pair}, snapshot)
 
     assert list(kept) == ["m1-s2"]
     refusals = pack.d / "study/describe-1/refusals.json"

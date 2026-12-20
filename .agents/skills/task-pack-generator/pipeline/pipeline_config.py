@@ -140,6 +140,15 @@ class Discovery(_Strict):
             raise ValueError("Pi needs at least one tool turn and one final answer")
         return self
 
+    critic_turns: int = Field(
+        default=3,
+        ge=1,
+        description="Initial design critic turns per batch, including its final verdict.",
+    )
+    previous_candidates: tuple[Path, ...] = Field(
+        default=(),
+        description="Earlier study/candidates.json files used for diversity comparisons.",
+    )
     pilot: bool = Field(
         default=False,
         description="Review one main task's candidates at a time until a pair is approved.",

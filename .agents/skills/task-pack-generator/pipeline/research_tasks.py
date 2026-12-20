@@ -60,7 +60,7 @@ def commission(run: Run) -> None:
     task = render("Research-main", TEAM=team, IDS=json.dumps(ids))
     if run.cfg.discovery.explorer_run:
         task += "\n" + observations
-    task += render("03-Main-tasks", N=str(len(ids)))
+    task += render("03-Main-tasks", N=str(len(ids)), PREVIOUS_MAINS=run.previous_assignments())
     proposals = request_batch(run, "research-main", TypeAdapter(dict[str, Main]), ids, task, history)
     for key, entry in proposals.items():
         run.check_participants(entry.model_dump_json())
