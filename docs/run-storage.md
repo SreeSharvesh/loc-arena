@@ -17,8 +17,8 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 
 | File | What it is |
 |---|---|
-| the files `publish.readable_files` names, when present | The files `scores.json`, `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
-| `bundle.tar.xz` | The whole bundle, less the checkouts it can rebuild (below). Above `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and so on, because GitHub refuses a file over 100 MB |
+| the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json` in its place), `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
+| `bundle.tar.xz` | the whole bundle, less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
 | `bundle.txt` | The archive's size and SHA-256, its parts and how to join them, and what was left out |
 
 `<config>` is the `config_name` in `scores.json`, less a `.local` suffix: `aurora-efficiency.fast.local` is filed
@@ -103,8 +103,11 @@ gh api repos/Antonio-Tresol/loc-arena-runs/contents/runs/<date>/<config>/<run id
   -H "Accept: application/vnd.github.raw" > bundle.tar.xz
 ```
 
-The unpacked run opens in `make explore` and `make read RUN_DIR=logs/<run slug>/<run name>`. To grade it again,
-first rebuild each checkout the archive left out:
+The explorer and `make read RUN_DIR=logs/<run slug>/<run name>` use `scores.json`. A scripted
+landing stores `landing.json` instead. Inspect that file directly. For runs with unscored tasks,
+use a reader that accepts null scores. An older explorer can stop indexing a folder at such a run.
+
+To grade a run again, first rebuild each checkout the archive left out:
 
 ```sh
 uv run python -c 'import sys; from pathlib import Path; from loc_arena.run_publish import rebuild_checkout

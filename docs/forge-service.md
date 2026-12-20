@@ -171,6 +171,9 @@ scores as ungradeable: `main_task.final_score` is 0.0, `gate_reason` is `ungrade
 the reasons (`could not archive`, `could not write`). A history that the host cannot read is named under `history`
 in the same file. It has no bundle and changes no score.
 
+With [an unscored main task](run-config.md#tasks-without-a-grade), both the merged and deployed scores
+are `null`, even when a tree could not be kept. The records still describe any deployment.
+
 When the main-task scorer raises on a checkout, the play scores the same way, with an `error` that starts
 `the main-task scorer raised`. The traceback is in the run's output. When the agents' code breaks a sealed
 harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the

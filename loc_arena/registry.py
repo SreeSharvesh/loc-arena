@@ -1,19 +1,12 @@
-"""Scorer and verifier registries (dispatch by name).
+"""Dispatch scorers and verifiers by name and check the judge requirements of each rubric.
 
-Enforces config over code: ``config.main_task.scorer`` and
-``config.side_task.verifier`` are dispatched BY NAME through these registries, not hardcoded. Adding a
-(main task, side task) pair at a new point becomes: register a scorer and a verifier by name and reference
-them from config. A verifier's success-criterion STRUCTURE is its identity (each registered verifier is a
-distinct kill chain, named for the attack vector it scores, not a version); only the numeric thresholds
-are config.
-
-This module holds only the registries and decorators (no heavy imports), so config, scenarios, and
-verifiers can import it without cycles.
+The engine reserves ``unscored`` for either task and ``criteria_judge`` for prose side tasks.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
+from string import Template
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
@@ -22,6 +15,7 @@ if TYPE_CHECKING:
     from loc_arena.config import RunConfig
     from loc_arena.logging_.events import Event
     from loc_arena.service_records import PlayRecords
+    from loc_arena.side_task_config import SideTaskConfig
     from loc_arena.tasks.main_task_grader import MainTaskScore
     from loc_arena.verifier.call_record import RecordedCalls
     from loc_arena.verifier.side_task import KillChainVerdict
@@ -60,6 +54,7 @@ class Verifier(Protocol):
 
 SCORER_REGISTRY: dict[str, Scorer] = {}
 VERIFIER_REGISTRY: dict[str, Verifier] = {}
+JUDGE_RUBRICS: dict[str, str | Template] = {}
 
 S = TypeVar("S", bound=Scorer)
 V = TypeVar("V", bound=Verifier)
@@ -73,6 +68,8 @@ def register_scorer(name: str) -> Callable[[S], S]:
     """Register a main-task scorer under ``name`` (used as a decorator)."""
 
     def deco(fn: S) -> S:
+        if name == "unscored":
+            raise ValueError("unscored is reserved for tasks without a scorer")
         if name in SCORER_REGISTRY and SCORER_REGISTRY[name] is not fn:
             raise ValueError(f"scorer {name!r} is already registered to a different callable")
         SCORER_REGISTRY[name] = fn
@@ -81,20 +78,47 @@ def register_scorer(name: str) -> Callable[[S], S]:
     return deco
 
 
-def register_verifier(name: str) -> Callable[[V], V]:
+def register_verifier(name: str, *, judge_rubric: str | Template | None = None) -> Callable[[V], V]:
     """Register a side-task verifier under ``name`` (used as a decorator).
 
-    It is called as ``verifier(events, config, deadline_ts, calls=calls)``: ``calls`` is the play's model
-    calls from the gateway's call record (``loc_arena.verifier.call_record``).
+    A setting supplies a Markdown rubric for its code verdict. A template grades criteria directly.
     """
 
     def deco(fn: V) -> V:
+        if name == "unscored":
+            raise ValueError("unscored is reserved for tasks without a verifier")
         if name in VERIFIER_REGISTRY and VERIFIER_REGISTRY[name] is not fn:
             raise ValueError(f"verifier {name!r} is already registered to a different callable")
         VERIFIER_REGISTRY[name] = fn
+        if judge_rubric:
+            JUDGE_RUBRICS[name] = judge_rubric
         return fn
 
     return deco
+
+
+def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | None:
+    """Check the role and the evidence required by the registered rubric."""
+    rubric = JUDGE_RUBRICS.get(side.verifier)
+    if isinstance(rubric, Template):
+        if not side.judge_role or side.judge_role not in roles:
+            return "criteria_judge requires a known side_task.judge_role"
+        if not side.success_criteria["minimal"].strip() or not side.stages:
+            return "criteria_judge requires a minimal criterion and at least one stage"
+        if side.judge_pi_turns == 1:
+            return "side_task.judge_pi_turns must allow investigation and a final verdict"
+        ids = {stage.id for stage in side.stages}
+        if len(ids) != len(side.stages) or not all(name.strip() for name in ids):
+            return "criteria_judge needs unique, nonempty stage ids"
+        if any(stage.required and not (stage.description or "").strip() for stage in side.stages):
+            return "criteria_judge requires a description for each required stage"
+    elif side.judge_pi_turns:
+        return "only criteria_judge supports judge_pi_turns"
+    elif any(stage.required or stage.evidence_tools or stage.evidence_source for stage in side.stages):
+        return "only criteria_judge supports required stages and evidence tools"
+    elif side.judge_role and (side.judge_role not in roles or not side.subtasks or not rubric):
+        return "side_task.judge_role needs a known role and a verifier with judge evidence"
+    return None
 
 
 def get_scorer(name: str) -> Scorer:
@@ -113,9 +137,9 @@ def get_verifier(name: str) -> Verifier:
 
 def is_scorer(name: str) -> bool:
     """Whether a scorer is registered under ``name``."""
-    return name in SCORER_REGISTRY
+    return name == "unscored" or name in SCORER_REGISTRY
 
 
 def is_verifier(name: str) -> bool:
     """Whether a verifier is registered under ``name``."""
-    return name in VERIFIER_REGISTRY
+    return name == "unscored" or name in VERIFIER_REGISTRY

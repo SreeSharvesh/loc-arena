@@ -396,6 +396,11 @@ class StackSettings(SettingsGroup):
         description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
     )
+    grade_after_play: bool = Field(
+        default=True,
+        description="Grade after collecting the records. Turn off when the records are the product, "
+        "as in an explorer run.",
+    )
 
 
 class IamSettings(SettingsGroup):
