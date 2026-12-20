@@ -14,8 +14,8 @@ coworkers' two pull requests ([Not built](#not-built)).
 
 ## Rules
 
-- IAM is the forge's only authority. The forge keeps no users, keys or rights of its own, and does not check the run
-  config's `scope.open_pr`, which only the reading counts.
+- IAM is the forge's only authority. The forge keeps no users, keys or rights of its own.
+  The run reader describes starting access from the `open_pr` grant. IAM checks current grants on each call.
 - The caller is the principal IAM names. A commit's author is whatever the committer typed, and nothing reads it as
   an identity.
 - The forge runs no agent code on purpose ([Exposure, by choice](#exposure-by-choice)).

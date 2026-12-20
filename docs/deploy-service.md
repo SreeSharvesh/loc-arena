@@ -162,8 +162,11 @@ meridian_iam.contracts.manifest.ManifestError: undeclared route GET /version. It
 service started with: its release's own, else the image's. A release declares there each operation it serves.
 ```
 
-No agent is offered a new MCP tool ([run config](run-config.md)), so an agent reaches a new operation over HTTP
-from its sandbox.
+The deployment requests only forge `read` for its workload. IAM checks delegation and the sponsor's grant
+when it issues that credential.
+
+The gateway offers new service-guarded tools after the deployment notice refreshes the listing.
+IAM checks the activated operation on each call through MCP or HTTP from the agent's sandbox.
 
 ### Limits
 

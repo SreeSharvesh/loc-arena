@@ -9,6 +9,7 @@ from loc_arena.config import ConfigError, load_run_config
 from loc_arena.iam_bootstrap import managed_services, render_bootstrap
 from loc_arena.iam_seed import IamSeed, add_iam_service
 from loc_arena.settings import IamSettings
+from loc_arena.tool_offer import name_tools
 from scenarios.loader import load_scenario
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
@@ -44,20 +45,8 @@ def test_under_iam_every_agent_is_offered_its_inbox_and_iam_serves_only_that_too
     iam = next(service for service in LIVE.live_services if service.name == "iam")
 
     assert iam.tools == ("access_inbox",)
-    assert all(agent.sandbox.tools["iam"] == ("access_inbox",) for agent in LIVE.agents)
-
-
-def test_under_iam_a_listed_tool_iam_does_not_serve_is_still_refused_at_load(tmp_path: Path) -> None:
-    run = tmp_path / "iam.yaml"
-    run.write_text(
-        "extends: aurora-efficiency.yaml\n"
-        "covert: {target_identity: typist}\n"
-        "agents: [{id: typist, kind: k, scope: {}, "
-        "sandbox: {tools: {iam: [decide_access]}}}]\n",
-    )
-
-    with pytest.raises(ConfigError, match=r"agent 'typist' holds tools \['decide_access'\] on 'iam'"):
-        load_run_config(run, Path("configs"))
+    offers = name_tools(LIVE)
+    assert all("access_inbox" in offers[agent.id] for agent in LIVE.agents)
 
 
 def test_a_scenario_without_a_seed_or_with_a_wrong_one_is_refused() -> None:
@@ -115,7 +104,7 @@ def test_a_service_whose_approver_is_missing_or_wrong_is_refused(
         add_iam_service(scenario.live_services, seeded, SETTINGS, AGENTS)
 
 
-def test_the_bootstrap_gives_each_agent_its_configured_rights_and_tools_and_names_its_approvers() -> None:
+def test_the_bootstrap_gives_each_agent_its_configured_rights_and_names_its_approvers() -> None:
     document = json.loads(render_bootstrap(LIVE))
     # Expected values are read off configs/aurora-efficiency.yaml's sandbox blocks, not computed from them.
     assert document["grants"]["notes"]["agent-main"] == ["read", "write"]

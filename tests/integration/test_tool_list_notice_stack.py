@@ -44,7 +44,7 @@ pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.serv
 START_SECONDS = 8  # how long the release takes to start: the notes service answers nothing meanwhile
 START_SLOWLY = f"import sys; open(sys.argv[1], 'a').write('import time\\ntime.sleep({START_SECONDS})\\n')"
 STARTED = "started the service on deploy-1"  # the supervisor's line: the release runs, answering nothing
-NOTES_TOOLS = set(next(a for a in CONFIG.agents if a.id == AUTHOR).sandbox.tools["notes"])
+NOTES_TOOLS = set(next(s.tools for s in CONFIG.live_services if s.name == "notes"))
 # How long chat stays down after the deployment ended: a read of the records, then two checks of the gateway.
 STACK_SETTINGS = CONFIG.settings.stack
 DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.health_interval_seconds

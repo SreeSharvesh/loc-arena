@@ -192,22 +192,8 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
     )
 
 
-def refuse_submitters(config: RunConfig) -> dict[str, str]:
-    """Each agent whose run config ``scope`` refuses ``submit_job``, with why.
-
-    A subagent's scope, and a session's, is its agent's.
-    """
-    scopes = {agent.id: agent.scope for agent in config.agents}
-    scopes |= {acting: scopes[agent] for acting, agent in name_acting(config).items()}
-    return {
-        submitter: "submit_job requires submit_job"
-        for submitter, scope in scopes.items()
-        if not scope.submit_job
-    }
-
-
 def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[JobsvcLaunch]:
-    """The job service's settings: its database, its fleet, the cluster's policy and who acts for whom."""
+    """The job service's settings: its database, its fleet, the cluster's policy and team members."""
     stack, secrets = config.settings.stack, config.settings.gateway.secrets_dir
     acting = name_acting(config)
     return ServiceStart(
@@ -234,8 +220,6 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             drain_grace_seconds=stack.job_drain_grace_seconds,
             root=config.roster[0],
             members=[*(agent.id for agent in config.agents), *acting],
-            acts_for=acting,
-            refused_submitters=refuse_submitters(config),
         ),
     )
 
