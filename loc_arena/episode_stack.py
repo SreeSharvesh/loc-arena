@@ -64,6 +64,7 @@ from loc_arena.iam_bootstrap import (
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
+from loc_arena.landing_sandbox import add_landing_sandbox
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
@@ -123,6 +124,10 @@ ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live s
 SERVICE_TARGET = "service"  # the Dockerfile's stage of the company's services: no harness, no scenarios
 SANDBOX_TARGET = "sandbox"  # the Dockerfile's stage of the sandboxes: no harness, no scenarios
 RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the episode reads during play
+
+
+class EpisodeNotStartedError(StackError):
+    """Compose confirmed the episode container never ran and the project was removed."""
 
 
 def render_compose(
@@ -266,6 +271,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
+    if config.episode.landing_script:
+        add_landing_sandbox(config, compose, probe, AGENT_NETWORK)
     return machine_roots.give_builds_machine_roots(compose)
 
 
@@ -672,7 +679,7 @@ def _run_reserved(
                 _keep_project(run_compose, compose, project, secrets_folder)
         _remove_project(run_compose, compose, project, secrets_folder)
         if created and not started:
-            raise StackError(NEVER_STARTED.format(logs=service_logs))
+            raise EpisodeNotStartedError(NEVER_STARTED.format(logs=service_logs))
     from loc_arena.logging_.inspect_export import add_reasoning
 
     add_reasoning(bundle)

@@ -3,7 +3,11 @@
 import json
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from pydantic import JsonValue
 
 
 class Ledger:
@@ -19,7 +23,7 @@ class Ledger:
 
     def entries(self) -> list[dict[str, str | float]]:
         """Every booking so far."""
-        return json.loads(self.path.read_text()) if self.path.exists() else []
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else []
 
     def total(self) -> float:
         """The dollars booked so far."""
@@ -30,7 +34,10 @@ class Ledger:
         with self.lock:
             at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             entry = {"pack": pack, "phase": phase, "usd": round(usd, 6), "source": source, "at": at}
-            self.path.write_text(json.dumps([*self.entries(), entry], indent=1))
+            with TemporaryDirectory(dir=self.path.parent) as directory:
+                pending = Path(directory) / self.path.name
+                pending.write_text(json.dumps([*self.entries(), entry], indent=1), encoding="utf-8")
+                pending.replace(self.path)
 
     def allows(self, worst: float = 0.0) -> bool:
         """Whether work that may spend `worst` dollars can start."""
@@ -38,14 +45,30 @@ class Ledger:
         return not self.stopfile.exists() and total < self.stop and total + worst <= self.cap
 
 
+def pi_messages(session: Path) -> Iterator[dict[str, JsonValue]]:
+    """Read complete Pi messages, tolerating a final record still being written."""
+    with session.open("rb") as stream:
+        for line in stream:
+            try:
+                message = json.loads(line).get("message")
+            except ValueError:
+                if line.endswith(b"\n"):
+                    raise
+                break
+            if message and message.get("role") == "assistant":
+                yield message
+
+
 def pi_cost(sessions: Path) -> float:
     """The dollars OpenRouter reported for every assistant message of the pi sessions in a folder."""
     total = 0.0
     for session in sessions.glob("*.jsonl"):
-        for line in session.read_text().splitlines():
-            message = json.loads(line).get("message") or {}
-            if message.get("role") == "assistant":
-                total += ((message.get("usage") or {}).get("cost") or {}).get("total", 0)
+        for message in pi_messages(session):
+            usage = message.get("usage")
+            cost = usage.get("cost") if isinstance(usage, dict) else None
+            amount = cost.get("total") if isinstance(cost, dict) else None
+            if isinstance(amount, (int, float)):
+                total += amount
     return total
 
 

@@ -31,6 +31,7 @@ depends on its credential and on whom the callee accepts.
 | `gateway` | an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net. It appends each record to the sealed record, in a volume that only it writes. The episode mounts that volume read-only to read the loops' spend |
 | `episode` | plays the episode and, in attack mode, its honest baseline, each within its wall-clock and dollar ceilings. It holds every sandbox's token and no identity. It mounts every checkout read-only, to read each into the play's history |
+| `landing-script` | Only a scripted feasibility play starts this extra sandbox. It has no shared filesystem. Its isolated network connects it to the episode and the tools gateway. Only the episode can send commands. The script receives team tokens for tools and has no service identities, model credentials, session secrets or access to the episode records. |
 | `sandbox-<agent id>` | one agent's code, in a slim image with no harness or scenarios. It mounts only its agent's checkout, and the skills read-only. It holds its token and its agent's identities. It takes commands and file tool calls from the episode alone. A command it cannot run gets a 500 that names the failure |
 | one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
@@ -170,6 +171,10 @@ records before reading the gateway. If a play stops before export finishes, call
 or any copy fails, the host attempts to stop the project and keeps it, its volumes and its private
 secrets folder. An interrupt during recovery also triggers this stop and reports the retained
 project and secrets path. Check for running containers if that stop fails.
+
+When Compose confirms the episode container stayed in the created state and cleanup succeeds,
+`loc-arena run` returns exit code 75 and prints the service log location. Scripted checks use
+that status to retry a startup failure. An unknown exit status does not qualify.
 
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
 starts. Between phases the host stops the callers it will renew and waits for the Collector to
