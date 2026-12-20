@@ -241,6 +241,10 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | `action`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |
 
+A loop stopped during a write can leave a partial final line in its session file. When reading
+compactions, the builder skips an undecodable final line only if it lacks a newline. A malformed
+completed line still stops export. The original session stays intact.
+
 A tool call goes in the turn whose span holds its time. A turn's span runs from the agent's model call to its next
 model call. A model request that offered a tool outside MCP, which the loop would run itself, is reported in
 `unattributed_records.jsonl`.

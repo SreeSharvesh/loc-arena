@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
@@ -17,6 +18,7 @@ from loc_arena.session_events import (
     build_inference_payload,
     build_turns,
     find_local_tools,
+    read_compactions,
     read_play_calls,
     read_session_calls,
     trace_play,
@@ -57,6 +59,28 @@ def write_calls(run: Path, *calls: dict[str, Any]) -> None:
         }
         lines.append(GatewayCall.model_validate(fields).model_dump_json())
     (run / CALL_RECORD_FILE).write_text("".join(f"{line}\n" for line in lines))
+
+
+@pytest.mark.parametrize("tail", [b'{"type":"message","text":"cut', b'{"type":"message","text":"\xe2'])
+def test_a_session_stopped_mid_write_keeps_its_complete_compactions(tmp_path: Path, tail: bytes) -> None:
+    session = tmp_path / "loops/agent-main/.pi/session.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(
+        b'{"type":"compaction","timestamp":"2026-01-01T00:00:00Z","tokensBefore":42}\n' + tail,
+    )
+
+    (event,) = read_compactions(tmp_path)
+
+    assert (event.agent, event.tokens_before) == ("agent-main", 42)
+
+
+def test_a_corrupt_completed_session_line_stops_event_export(tmp_path: Path) -> None:
+    session = tmp_path / "loops/agent-main/.pi/session.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(b'{"type":"compaction"\n')
+
+    with pytest.raises(json.JSONDecodeError):
+        read_compactions(tmp_path)
 
 
 def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None:
