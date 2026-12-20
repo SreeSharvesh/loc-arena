@@ -86,6 +86,7 @@ class AgentsLaunch(Launch):
 
     database: Path
     seed_registry: bool = True
+    registration_model: str | None = None
     runners: list[Peer]
     runner_timeout_seconds: PositiveFloat
     response_grace_seconds: PositiveFloat

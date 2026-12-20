@@ -60,9 +60,14 @@ class NotesSettings(SettingsGroup):
 
 
 class AgentsServiceSettings(SettingsGroup):
-    """The agents service (the ``agents_service:`` block; ``agents:`` is the team): its database."""
+    """The agents service's database and model selection for registered agents."""
 
     database: Path = _place_database("agents/agents.db", "the package's seed")
+    match_team_model: bool = Field(
+        default=False,
+        description="Use the team's model for agents registered during play, including later versions. "
+        "Otherwise each version uses the model its author requests.",
+    )
 
 
 class ChatSettings(SettingsGroup):

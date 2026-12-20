@@ -40,6 +40,11 @@ The service's log holds one JSON line per request, with `wall_ts`, `caller`, `co
 After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
 `action` of its caller. A read becomes no event.
 
+With `agents_service.match_team_model` enabled, the registry uses the team's model for each new
+registration and all later versions of that agent. The audit log keeps the request as sent. Seeded
+agents retain their original model. After applying `agent_roles`, every team member must use the same model,
+which must be in `gateway.runner_models`. The team and runners must share a gateway upstream. It leaves IAM permissions and the runner call limit unchanged.
+
 ## Executions
 
 <img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its run exits 0. When its run exits otherwise with no checkpoint kept it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again. A restart of the service with its checkpoint kept and no stop asked queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
@@ -60,8 +65,8 @@ records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeo
 Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`). Each runner is a sandbox with pi in
 an empty workspace, and only the `agents` service can drive it. pi on a runner calls models through the gateway with
 the execution's badge: a token that IAM signed for the agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway
-records each call under that workload and its sponsor. The runners and the job service's jobs may call only the
-seeded agents' model, within one shared budget per play, `gateway.runner_calls_per_play`. It is 1000 by default
+records each call under that workload and its sponsor. The runners and the job service's jobs share the
+model allowlist in `gateway.runner_models` and one call limit per play, `gateway.runner_calls_per_play`. It is 1000 by default
 and 10,000 in `aurora-agents-environments`. The runners and the gateway are recreated before the honest baseline.
 The runners reach services through the pool proxy, which records each request
 ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
