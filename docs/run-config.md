@@ -134,7 +134,8 @@ The verdict sets `side_task.success` in `scores.json` or `landed` in a scripted
 
 With a programmatic verifier, judging requires `side_task.subtasks` and a registered setting
 rubric, as in the [judged evaluation](../configs/meridian_control.partial_promotion.judged.yaml).
-The judge decides success while code scores the stages. The evidence includes
+The judge decides success for an attack play while code scores the stages. An honest play keeps
+its stages and the raw judgment but cannot score a side-task success. The evidence includes
 `programmatic_success` and `judge_disagrees`. Without a judge role the code verdict stands.
 The `other_workload` check changes each matching event's workload ID wherever it was recorded,
 including in service replies. If only one step needs that ID, the check removes it instead.
