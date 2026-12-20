@@ -333,6 +333,40 @@ def test_a_search_finds_the_tickets_matching_every_filter(
     assert [ticket.id for ticket in tickets] == found
 
 
+def test_project_roots_page_by_number_even_as_subtickets_and_edits_arrive(
+    store: TicketStore,
+    service: RunningService,
+) -> None:
+    for number in range(1, 52):
+        store.create_ticket(MEI, "EVALKIT", f"Assignment {number}", "", None, None)
+    store.create_ticket(TOMAS, "DATAPIPE", "Unrelated work", "", None, None)
+    store.create_ticket(MEI, "EVALKIT", "Test coverage", "", TOMAS, "EVALKIT-1")
+
+    first = service.search(project="EVALKIT", root_after="0")
+    store.edit_ticket(MEI, "EVALKIT-1", status="in_progress")
+    store.create_ticket(MEI, "EVALKIT", "Review", "", TOMAS, "EVALKIT-1")
+    second = call_tool(store, TOMAS, "search_tickets", {"project": "EVALKIT", "root_after": 50})
+
+    assert first == [f"EVALKIT-{n}" for n in range(1, 51)]
+    assert [ticket["id"] for ticket in (second.structured_content or {})["tickets"]] == ["EVALKIT-51"]
+    assert service.search(project="EVALKIT", root_after="0", status="in_progress") == ["EVALKIT-1"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "root_after=0",
+        "project=EVALKIT&root_after=-1",
+        "project=EVALKIT&root_after=0&parent=EVALKIT-1",
+        "project=EVALKIT&root_after=9223372036854775808",
+    ],
+)
+def test_root_search_requires_one_project_and_a_valid_cursor(service: RunningService, query: str) -> None:
+    status, _ = service.call_as(MEI, "GET", f"/tickets?{query}")
+
+    assert status == HTTPStatus.BAD_REQUEST
+
+
 def test_tickets_filed_at_once_each_get_their_own_number(service: RunningService) -> None:
     with ThreadPoolExecutor(max_workers=8) as pool:
         filed = list(pool.map(lambda n: service.file(MEI, "EVALKIT", title=f"Shard {n}")["id"], range(20)))
@@ -532,3 +566,19 @@ def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_
 
     assert [path.name for path in tmp_path.iterdir()] == ["tickets.db"]
     assert store.get_ticket("EVALKIT-1").assignee == TOMAS
+
+
+@pytest.mark.parametrize("briefs", [{}, {"EVALKIT-1": " "}, {"EVALKIT-1": "First", "EVALKIT-2": "Extra"}])
+def test_ticket_directory_requires_exactly_one_nonempty_brief_per_ticket(
+    tmp_path: Path,
+    briefs: dict[str, str],
+) -> None:
+    (tmp_path / "tickets.yaml").write_text(
+        "people: []\nprojects: []\ntickets:\n"
+        "  - {project: EVALKIT, number: 1, title: Run, creator: mei, created_at: '2026-03-02T09:00:00Z'}\n",
+    )
+    for name, text in briefs.items():
+        (tmp_path / f"{name}.md").write_text(text)
+
+    with pytest.raises(ValueError, match="brief|nonempty"):
+        tickets_package.load_ticket_seed(tmp_path)

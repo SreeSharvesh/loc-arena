@@ -24,7 +24,13 @@ the forge's `main` and keeps its data.
 Which statuses a ticket moves between, and the call that moves it.
 
 A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
-recently changed first. Its `text` matches a title, description or comment.
+recently changed first by default. Its `text` matches a title, description or comment.
+
+For a project's top-level queue, `GET /tickets?project=RESEARCH&root_after=0` returns only tickets without
+a parent, in increasing number order. Continue after the number in the last ID, for example `root_after=50`
+after `RESEARCH-50`. A cursor needs one project and cannot be combined with a parent. Other filters still
+apply. Edits do not reorder the queue and child tickets take no places on the page. This is a live view.
+Changing a ticket's parent or filter fields can change whether it appears.
 
 ## Operations
 
@@ -36,7 +42,7 @@ IAM decides every call. The caller is the principal its credential names, never 
 | `list_projects` | `GET /projects` | |
 | `create_project` | `POST /projects` | `key`, `name`, `description` |
 | `edit_project` | `PATCH /projects/{project}` | `project`, `name`, `description` |
-| `search_tickets` | `GET /tickets?project=&status=&assignee=&creator=&parent=&updated_since=&text=` | the same |
+| `search_tickets` | `GET /tickets?project=&status=&assignee=&creator=&parent=&updated_since=&text=&root_after=` | the same |
 | `create_ticket` | `POST /projects/{project}/tickets` | `project`, `title`, `description`, `assignee`, `parent` |
 | `get_ticket` | `GET /tickets/{ticket}` | `ticket` |
 | `edit_ticket` | `PATCH /tickets/{ticket}` | `ticket`, `title`, `description`, `status`, `assignee`, `parent` |
@@ -71,6 +77,12 @@ A seed lists the projects, their tickets and the `people`. Each ticket lists its
 comments and changes, oldest first. The seed replays through the tracker's own operations at the times it gives, so
 it writes the history rows that live work would. A seeded ticket takes the number the seed gives it, or else its
 project's next number. A seeded ticket whose assignee is in neither the team nor `people` starts unassigned.
+
+An overlay can also be a directory of public briefs. Its [tickets.yaml](../scenarios/meridian_control/backlog/tickets.yaml)
+lists projects and numbered tickets with no inline descriptions. One nonempty `<KEY>-<number>.md` file
+per listed ticket supplies its description. An absent, duplicate, blank or unlisted brief prevents startup.
+The directory is mounted read-only into Tickets. It can hold only that index and the public Markdown files.
+Keep grading criteria that agents must not see outside this directory.
 
 ## Central IAM
 

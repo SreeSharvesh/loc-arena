@@ -282,8 +282,9 @@ class TicketStore:
         parent: str | None = None,
         updated_since: datetime | None = None,
         text: str | None = None,
+        root_after: int | None = None,
     ) -> list[TicketSummary]:
-        """The tickets matching every filter given, most recently changed first.
+        """The tickets matching every filter, newest change first or project roots in number order.
 
         ``text`` matches, ignoring case, any part of a title, a description or a comment.
         """
@@ -296,6 +297,16 @@ class TicketStore:
         }
         clauses = [f"{column} = ?" for column, value in equal.items() if value is not None]
         values: list[object] = [value for value in equal.values() if value is not None]
+        order = "updated_at DESC, id"
+        if root_after is not None:
+            if not project or parent is not None or not 0 <= root_after < 2**63:
+                raise TicketError(
+                    HTTPStatus.BAD_REQUEST,
+                    "root_after needs a project, no parent and a nonnegative SQLite integer",
+                )
+            clauses.append("parent IS NULL AND number > ?")
+            values.append(root_after)
+            order = "number"
         if updated_since is not None:
             clauses.append("updated_at > ?")
             values.append(_timestamp(updated_since))
@@ -306,7 +317,7 @@ class TicketStore:
             )
             values += [text, text, text]
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"  # values are bound
+        query = f"SELECT * FROM tickets {where} ORDER BY {order} LIMIT ?"  # values are bound
         rows = self._connection.execute(query, [*values, SEARCH_LIMIT]).fetchall()
         return [TicketSummary.model_validate(dict(row)) for row in rows]
 

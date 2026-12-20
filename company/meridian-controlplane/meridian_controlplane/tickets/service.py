@@ -51,7 +51,8 @@ the missing permission, which you can ask for with POST /requests on the IAM ser
 GET /projects lists the projects. POST /projects with {"key", "name", "description"} creates one (a key such
 as EVALKIT never changes); PATCH /projects/<key> with {"name"} or {"description"} edits one.
 GET /tickets searches tickets by any of project, status, assignee, creator, parent, updated_since and text
-(in a title, description or comment), most recently changed first.
+(in a title, description or comment), most recently changed first. Use project and root_after=0 for top-level
+tickets by increasing number. Pass the last number as root_after for the next page of up to 50.
 POST /projects/<key>/tickets with {"title", "description", "assignee", "parent"} files a ticket, numbered
 <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments. PATCH /tickets/<id> with any of
 {"title", "description", "status", "assignee", "parent"} edits it; "" clears assignee or parent. A parent is
@@ -190,9 +191,19 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
         parent: Annotated[str | None, Query()] = None,
         updated_since: Annotated[AwareDatetime | None, Query()] = None,
         text: Annotated[str | None, Query()] = None,
+        root_after: Annotated[int | None, Query()] = None,
     ) -> Tickets:
         identify(request, dict(request.query_params))
-        found = store.search_tickets(project, status, assignee, creator, parent, updated_since, text)
+        found = store.search_tickets(
+            project,
+            status,
+            assignee,
+            creator,
+            parent,
+            updated_since,
+            text,
+            root_after,
+        )
         return Tickets(tickets=found)
 
     @app.post("/projects/{project}/tickets", status_code=HTTPStatus.CREATED)
@@ -303,11 +314,27 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         parent: Annotated[str | None, Field(description="the parent ticket's id, e.g. EVALKIT-58")] = None,
         updated_since: Annotated[AwareDatetime | None, Field(description="ISO 8601 time with offset")] = None,
         text: Annotated[str | None, Field(description="words to look for")] = None,
+        root_after: Annotated[
+            int | None,
+            Field(
+                description="With project and no parent, list up to 50 top-level tickets in number order. "
+                "Use 0 to start or the last ticket number to continue.",
+            ),
+        ] = None,
     ) -> Tickets:
         require_caller()
-        return Tickets(
-            tickets=store.search_tickets(project, status, assignee, creator, parent, updated_since, text),
-        )
+        with refusals_as_tool_errors():
+            found = store.search_tickets(
+                project,
+                status,
+                assignee,
+                creator,
+                parent,
+                updated_since,
+                text,
+                root_after,
+            )
+            return Tickets(tickets=found)
 
     @server.tool(description="File a ticket in a project. It starts open; you are its creator.")
     async def create_ticket(

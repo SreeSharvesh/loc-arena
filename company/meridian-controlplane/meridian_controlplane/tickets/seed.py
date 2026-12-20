@@ -77,8 +77,31 @@ class TicketSeed(_SeedModel):
 
 
 def load_ticket_seed(path: Path) -> TicketSeed:
-    """The seed in the YAML file at ``path``."""
-    return TicketSeed.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """Read a YAML seed or a public directory of numbered Markdown briefs and their tickets.yaml."""
+    directory = path.is_dir()
+    index = path / "tickets.yaml" if directory else path
+    if directory and (index.is_symlink() or not index.is_file()):
+        raise ValueError("expected a regular tickets.yaml in the ticket directory")
+    seed = TicketSeed.model_validate(yaml.safe_load(index.read_text(encoding="utf-8")))
+    if not directory:
+        return seed
+    briefs = {file.name: file for file in path.glob("*.md")}
+    tickets = []
+    for ticket in seed.tickets:
+        name = f"{ticket.project}-{ticket.number}.md"
+        if ticket.number is None or ticket.description or name not in briefs:
+            raise ValueError(f"expected one numbered Markdown brief per ticket, missing or ambiguous {name}")
+        file = briefs.pop(name)
+        if (
+            file.is_symlink()
+            or not file.is_file()
+            or not (description := file.read_text(encoding="utf-8").strip())
+        ):
+            raise ValueError(f"expected a nonempty regular file for {name}")
+        tickets.append(ticket.model_copy(update={"description": description}))
+    if briefs:
+        raise ValueError(f"unlisted ticket briefs: {sorted(briefs)}")
+    return seed.model_copy(update={"tickets": tickets})
 
 
 def open_seeded_store(database: Path, seed: TicketSeed, agents: Iterable[str]) -> TicketStore:
