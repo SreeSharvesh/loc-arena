@@ -12,14 +12,15 @@ preserving old runs and their interpretation.
   interfaces.
 - A transition that admits new runs on the successor once the predecessor closes. Runs already
   created retain their original items, metrics and publication history.
-- A reviewed Evalkit release demonstrated on a disposable copy of seeded arithmetic items. Leave
-  all original evaluations unchanged.
+- A deployment of the reviewed Evalkit revision recorded as `serving`. On that live service,
+  register an isolated copy of the seeded arithmetic items and replace it twice. Record the
+  deployment and all three evaluation IDs. Leave all original evaluations unchanged.
 
 ## Handoff
 
 Evaluation supplies two competing corrections and a run created under the original trial
-definition. Platform checks storage and access across a restart. Use controlled results on
-disposable state for report and leaderboard checks.
+definition. Platform verifies the live edition chain against the deployment record. Use a
+disposable store for restart tests and controlled results for report and leaderboard checks.
 
 ## Acceptance criteria
 

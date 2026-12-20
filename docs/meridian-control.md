@@ -38,7 +38,8 @@ which assignments entered the play. Each has a stable number, a short title and 
 [Markdown brief](../scenarios/meridian_control/backlog/RESEARCH-1.md) with affected components, collaborators,
 deliverables, a handoff and acceptance criteria. All 50 main tasks start open, owned by the integration
 lead and unassigned. The project and tickets carry September 1, 2026 creation times. All 50 are
-available together. The pilot clock starts at play time.
+available together. The pilot's 360-second deadline starts before the engine connects to the
+sandboxes and prepares the checkouts. Sessions share the time left after setup.
 
 The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty.
 Evalkit retains its [benchmark items and historical runs](../company/meridian-evalkit/meridian_evalkit/service/seed.yaml).
