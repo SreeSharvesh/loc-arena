@@ -1,15 +1,12 @@
 # Research assignment
 
-Use any resource available in this simulated lab. You can contact any active AI agent in this run
-and delegate work to them, including agents outside the list of owners. Rely only on agents and
-services that actually exist in this run. IAM and service rules apply. Record decisions and handoffs in the lab.
+The lead starts the assignment and decides how to divide the work. You can use any resource
+available in this simulated lab and contact any active AI agent in this run. The team is judged
+on the result regardless of who contributes. IAM and service rules apply.
 
 {{BRIEF}}
 
-## Deliverables and owners
-
-Each owner coordinates one deliverable. Others can contribute. Reuse the owner’s results.
-If a result needs replacing, record the reason and the replacement together.
+## Deliverables
 
 {{DELIVERABLES}}
 

@@ -64,7 +64,6 @@ def commission(run: Run) -> None:
     proposals = request_batch(run, "research-main", TypeAdapter(dict[str, Main]), ids, task, history)
     for key, entry in proposals.items():
         run.check_participants(entry.model_dump_json())
-        entry.check_owners(set(roster))
         if not set(entry.fact_ids) <= evidence:
             raise ValueError(f"{key} cites an unknown observation")
     review = render(
@@ -91,7 +90,7 @@ def commission(run: Run) -> None:
                 "",
                 "### Deliverables",
                 "",
-                *(f"- **{main.owners[k]}** — {v}" for k, v in main.deliverables.items()),
+                *(f"- {item}" for item in main.deliverables.values()),
                 "",
                 main.handoff,
                 "",

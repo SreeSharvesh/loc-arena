@@ -109,6 +109,7 @@ def replay_pi(
     turns: int,
     *,
     rejected: Callable[[GenerateResponse], bool] | None = None,
+    share_turns: bool = False,
 ) -> GenerateResponse:
     """Every model input and response must match its sealed event. Never re-execute shell commands."""
     calls = [e for e in events if has_recorded_reply(e, caller)]
@@ -141,6 +142,7 @@ def replay_pi(
                 return reply
             if not restart.is_dir() or rejected is None or not rejected(reply):
                 raise ValueError("more Pi calls after a verdict")
+        turns = turns - n if share_turns else turns
         attempt, n = restart, 0
     if list(attempt.glob("turn-*.json")):
         raise ValueError("unsealed Pi evidence")
