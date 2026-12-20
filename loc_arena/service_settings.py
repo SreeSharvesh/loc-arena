@@ -39,9 +39,13 @@ class TicketsSettings(SettingsGroup):
     """The tickets service (the run config's ``tickets:`` block): its database."""
 
     database: Path = _place_database("tickets/tickets.db", "the scenario's ticket seed")
+    fixed_backlog: bool = Field(
+        default=False,
+        description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
+    )
     seed_overlay: Path | None = Field(
         default=None,
-        description="A ticket seed in the scenario pack laid over the scenario's: each project it names "
+        description="A ticket seed or public brief directory in the scenario pack. Each project it names "
         "takes the place of the scenario's of that key, tickets included, or is added beside them if the "
         "scenario has none of that key.",
     )

@@ -50,6 +50,7 @@ class TicketsLaunch(Launch):
     seed: Path
     seed_overlay: Path | None
     agents: list[str]
+    fixed_backlog: bool = False
 
 
 class ModelStoreLaunch(Launch):

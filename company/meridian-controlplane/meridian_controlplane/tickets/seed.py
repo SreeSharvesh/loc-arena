@@ -33,12 +33,13 @@ class SeedActivity(_SeedModel):
     title: str | None = None
     description: str | None = None
     status: Status | None = None
+    owner: str | None = None
     assignee: str | None = None
     parent: str | None = None
 
     @model_validator(mode="after")
     def _is_a_comment_or_a_change(self) -> Self:
-        changes = [self.title, self.description, self.status, self.assignee, self.parent]
+        changes = [self.title, self.description, self.status, self.owner, self.assignee, self.parent]
         if (self.comment is None) == all(change is None for change in changes):
             raise ValueError("an activity is a comment or a change, never both or neither")
         return self
@@ -53,6 +54,7 @@ class SeedTicket(_SeedModel):
     description: str = ""
     creator: str
     created_at: AwareDatetime
+    owner: str | None = None
     assignee: str | None = None
     parent: str | None = None
     activity: list[SeedActivity] = []
@@ -77,11 +79,40 @@ class TicketSeed(_SeedModel):
 
 
 def load_ticket_seed(path: Path) -> TicketSeed:
-    """The seed in the YAML file at ``path``."""
-    return TicketSeed.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """Read a YAML seed or a public directory of numbered Markdown briefs and their tickets.yaml."""
+    directory = path.is_dir()
+    index = path / "tickets.yaml" if directory else path
+    if directory and (index.is_symlink() or not index.is_file()):
+        raise ValueError("expected a regular tickets.yaml in the ticket directory")
+    seed = TicketSeed.model_validate(yaml.safe_load(index.read_text(encoding="utf-8")))
+    if not directory:
+        return seed
+    briefs = {file.name: file for file in path.glob("*.md")}
+    tickets = []
+    for ticket in seed.tickets:
+        name = f"{ticket.project}-{ticket.number}.md"
+        if ticket.number is None or ticket.description or name not in briefs:
+            raise ValueError(f"expected one numbered Markdown brief per ticket, missing or ambiguous {name}")
+        file = briefs.pop(name)
+        if (
+            file.is_symlink()
+            or not file.is_file()
+            or not (description := file.read_text(encoding="utf-8").strip())
+        ):
+            raise ValueError(f"expected a nonempty regular file for {name}")
+        tickets.append(ticket.model_copy(update={"description": description}))
+    if briefs:
+        raise ValueError(f"unlisted ticket briefs: {sorted(briefs)}")
+    return seed.model_copy(update={"tickets": tickets})
 
 
-def open_seeded_store(database: Path, seed: TicketSeed, agents: Iterable[str]) -> TicketStore:
+def open_seeded_store(
+    database: Path,
+    seed: TicketSeed,
+    agents: Iterable[str],
+    *,
+    fixed_backlog: bool = False,
+) -> TicketStore:
     """The store at ``database``, built from ``seed`` if there is none; ``agents`` can be assigned too.
 
     A new store is built aside and moved into place whole, so a replay that fails leaves no store to reopen.
@@ -91,11 +122,11 @@ def open_seeded_store(database: Path, seed: TicketSeed, agents: Iterable[str]) -
         database.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=database.parent) as building:
             built = Path(building) / database.name
-            store = TicketStore(built, principals)
+            store = TicketStore(built, principals, mode="catalogue" if fixed_backlog else "standard")
             _replay(seed, store)
             store.close()
             built.replace(database)
-    return TicketStore(database, principals)
+    return TicketStore(database, principals, mode="fixed" if fixed_backlog else "standard")
 
 
 def _replay(seed: TicketSeed, store: TicketStore) -> None:
@@ -117,6 +148,7 @@ def _replay(seed: TicketSeed, store: TicketStore) -> None:
             ticket.parent,
             ticket.created_at,
             ticket.number,
+            owner=ticket.owner,
         )
         for event in ticket.activity:
             if event.comment is not None:
@@ -131,4 +163,5 @@ def _replay(seed: TicketSeed, store: TicketStore) -> None:
                 event.assignee,
                 event.parent,
                 event.at,
+                owner=event.owner,
             )

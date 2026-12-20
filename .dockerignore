@@ -10,3 +10,4 @@ tests
 *.env
 scenarios/*/reference
 scenarios/*/discovery
+scenarios/*/backlog

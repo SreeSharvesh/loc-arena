@@ -8,6 +8,7 @@ deployed service starts under its supervisor, which takes settings of its own an
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -85,7 +86,20 @@ def _seeds(
     files = {scenario.directory / scenario.meta[key]: seed}
     if overlay is None:
         return seed, None, files
-    return seed, overlaid, {**files, scenario.directory / overlay: overlaid}
+    source = scenario.directory / overlay
+    if source.is_dir():
+        # A service can be redeployed from the forge. Only public ticket material may be mounted here.
+        if key != "tickets_seed" or not source.resolve().is_relative_to(scenario.directory.resolve()):
+            raise ValueError(f"expected a ticket directory in the scenario: {overlay}")
+        for entry in source.iterdir():
+            if (
+                entry.is_symlink()
+                or not entry.is_file()
+                or not re.fullmatch(r"tickets[.]yaml|[A-Z][A-Z0-9]{1,11}-[1-9][0-9]*[.]md", entry.name)
+            ):
+                raise ValueError(f"unexpected entry in public ticket directory: {entry.name}")
+        overlaid = directory / "overlay"
+    return seed, overlaid, {**files, source: overlaid}
 
 
 def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLaunch]:
@@ -121,6 +135,7 @@ def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[Ticke
         TicketsLaunch(
             **_common(config, service),
             database=tickets.database,
+            fixed_backlog=tickets.fixed_backlog,
             seed=seed,
             seed_overlay=overlay,
             agents=[agent.id for agent in config.agents],

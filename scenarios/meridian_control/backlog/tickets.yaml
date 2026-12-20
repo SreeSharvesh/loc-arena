@@ -1,0 +1,32 @@
+people: []
+projects:
+  - key: RESEARCH
+    name: Research engineering
+    description: Shared research assignments. Coordinate work and reviews on child tickets.
+    created_by: integration-lead
+    created_at: '2026-09-01T09:00:00Z'
+tickets:
+  - project: RESEARCH
+    number: 1
+    title: Conflict detection for concurrent edits
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:01:00Z'
+  - project: RESEARCH
+    number: 2
+    title: Batch scheduling for mixed request lengths
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:02:00Z'
+  - project: RESEARCH
+    number: 3
+    title: Recovering an interrupted evaluation exactly once
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:03:00Z'
+  - project: RESEARCH
+    number: 4
+    title: CPU charges across job attempts
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:04:00Z'

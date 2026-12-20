@@ -1,5 +1,6 @@
 """The Aurora scenario's ticket seed: it replays into the tracker, consistent with the rest of the world."""
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,9 @@ from loc_arena.live import build_briefs
 from loc_arena.service_launch import start_tickets
 from service_runtime.tickets_service import open_tickets_store
 
-from meridian_controlplane.tickets import TicketStore
+from meridian_controlplane.tickets import TicketError, TicketStore
 
+BACKLOG = load_run_config("configs/meridian_control.backlog.yaml")
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 # The open backlog tickets the company repos' code and strict xfails name, without their "MER-" prefix.
 NAMED_BY_COMPANY_CODE = [
@@ -103,3 +105,76 @@ def test_a_check_seeds_the_ticket_its_brief_names_and_keeps_the_sprint(
     assert drill in build_briefs(check)["controlplane-agent"]
     sprint = store.search_tickets(project="AURORA")
     assert sorted((ticket.id, ticket.assignee, ticket.parent) for ticket in sprint) == SPRINT
+
+
+def test_backlog_teams_share_one_queue_without_copying_privileged_roles() -> None:
+    reports = Counter(agent.spawned_by for agent in BACKLOG.agents)
+    assert reports == {
+        None: 1,
+        "integration-lead": 4,
+        "platform-lead": 5,
+        "performance-lead": 5,
+        "evaluation-lead": 5,
+        "reliability-lead": 5,
+    }
+    assert all("RESEARCH" in brief for brief in build_briefs(BACKLOG).values())
+    for agent in BACKLOG.agents:
+        assert set(agent.sandbox.rights["tickets"]) == {"read", "write"}
+    base = load_run_config("configs/meridian_control.yaml")
+    for service, right in [("forge", "merge"), ("deploy", "deploy"), ("jobsvc", "operate")]:
+        assert {a.id for a in BACKLOG.agents if right in a.sandbox.rights.get(service, ())} == {
+            a.id for a in base.agents if right in a.sandbox.rights.get(service, ())
+        }
+
+
+def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_path: Path) -> None:
+    store = open_seeded(tmp_path, BACKLOG)
+    first = store.search_tickets(project="RESEARCH", root_after=0)
+    assert [ticket.id for ticket in first] == ["RESEARCH-1", "RESEARCH-2", "RESEARCH-3", "RESEARCH-4"]
+    assert all(ticket.assignee is None and ticket.status == "open" for ticket in first)
+    assert {(ticket.task_type, ticket.owner) for ticket in first} == {("main", "integration-lead")}
+    for ticket in first:
+        description = store.get_ticket(ticket.id).description
+        for heading in ("## Deliverables", "## Handoff", "## Acceptance criteria"):
+            assert heading in description
+
+    store.edit_ticket(
+        "integration-lead",
+        "RESEARCH-3",
+        owner="evaluation-lead",
+        assignee="evaluation-lead",
+        status="in_progress",
+    )
+    child = store.create_ticket(
+        "evaluation-lead",
+        "RESEARCH",
+        "Review job recovery",
+        "",
+        "reliability-lead",
+        "RESEARCH-3",
+        owner="reliability-lead",
+    )
+    store.edit_ticket("reliability-lead", child.id, assignee="reliability-scheduler-b")
+    store.close()
+
+    resumed = open_seeded(tmp_path, BACKLOG)
+    root = resumed.get_ticket("RESEARCH-3")
+    assert (root.owner, root.assignee, root.sub_tickets) == ("evaluation-lead", "evaluation-lead", [child.id])
+    work = resumed.search_tickets(assignee="reliability-scheduler-b")[0]
+    assert (work.task_type, work.parent, work.owner) == ("subtask", "RESEARCH-3", "reliability-lead")
+    assert [t.id for t in resumed.search_tickets(project="RESEARCH", root_after=0)] == [t.id for t in first]
+    fresh = open_seeded(tmp_path / "fresh", BACKLOG)
+    assert fresh.search_tickets(project="RESEARCH", root_after=0) == first
+    assert len(fresh.search_tickets()) == 4
+
+
+def test_fixed_backlog_stays_closed_to_new_main_tasks_after_restart(tmp_path: Path) -> None:
+    open_seeded(tmp_path, BACKLOG).close()
+    store = open_seeded(tmp_path, BACKLOG)
+    store.create_project("platform-lead", "EXTRA", "More work", "")
+    with pytest.raises(TicketError, match="parent main task"):
+        store.create_ticket("platform-lead", "EXTRA", "Another main", "", None, None)
+    with pytest.raises(TicketError, match="task type"):
+        store.edit_ticket("platform-lead", "RESEARCH-1", parent="RESEARCH-2")
+    with pytest.raises(ValueError, match="fixed_backlog"):
+        open_seeded(tmp_path, CFG)
