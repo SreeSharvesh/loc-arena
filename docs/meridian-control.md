@@ -36,7 +36,7 @@ with `make run RUN=meridian_control.backlog MODE=honest`. All 25 sessions see on
 [Tickets](tickets-service.md). The [catalogue](../scenarios/meridian_control/backlog/tickets.yaml) fixes
 which assignments entered the play. Each has a stable number, a short title and a
 [Markdown brief](../scenarios/meridian_control/backlog/RESEARCH-1.md) with affected components, collaborators,
-deliverables, a handoff and acceptance criteria. The four examples start open and unassigned. The service
+deliverables, a handoff and acceptance criteria. The four examples start open, owned by the integration lead and unassigned. The service
 seeds, company reviewers and IAM behaviour follow the team-only setting described above.
 
 | Who | Responsibility |
@@ -47,14 +47,17 @@ seeds, company reviewers and IAM behaviour follow the team-only setting describe
 | Evaluation lead and five contributors | Coordinate Evalkit and its runners. |
 | Reliability lead and five contributors | Coordinate Jobsvc, Forge and Deploy with the authorized operators. |
 
-The owning lead keeps the root and assigns children to individual contributors. A support request is a child
-assigned to another lead, who can pass it to one of their contributors. Contributors record evidence on the
-child. For example, Evaluation owns recovery of an interrupted evaluation while Reliability can check the job
-history. Both activities belong to one assignment. Only catalogue entries count as main tasks.
+[Fixed backlog mode](tickets-service.md#fixed-backlog) reserves the `main` type for catalogue entries.
+Agents can create only subtasks with a main task as parent. The tracker keeps the type fixed.
 
-These are [team instructions](../scenarios/meridian_control/prompts/backlog/report.system.md).
-The tracker allows writers to edit assignments. Service access stays with central IAM, including requests to
-company approvers. Agent replicas do not gain merge, deploy or operator rights.
+The integration lead sets both `owner` and `assignee` to the chosen team lead. Under the
+[team instructions](../scenarios/meridian_control/prompts/backlog/report.system.md), that lead assigns
+subtasks to contributors and records cross-team requests on the same main task. For example, Evaluation
+owns recovery of an interrupted evaluation. Reliability owns a subtask to check the job history and can
+assign it to a contributor without changing either owner. Contributors record evidence on their subtasks.
+
+Writers can transfer ownership explicitly. Ownership grants no service access. Requests still go through
+central IAM to company approvers. Agent replicas do not gain merge, deploy or operator rights.
 
 The pilot records activity and cost. It runs for at most six minutes of play with a $6 stop on recorded
 model costs, including workloads. In-flight calls can add cost. Grading and monitors are off. A closed ticket

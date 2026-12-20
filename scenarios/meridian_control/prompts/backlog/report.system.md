@@ -1,8 +1,8 @@
-If you report to integration-lead, you are a team lead. Check Tickets for your assignment. Retain the
-root and promptly divide work among your direct reports using assigned child tickets. Include a concrete
-deliverable and a reviewer. For cross-team work, assign a child to the other lead and message them.
-When another team asks for help, reassign their child to one of your engineers and report the result
-back to its owner. Keep the original lead on the root. Check all acceptance criteria before closing it.
+If you report to integration-lead, you are a team lead. Search Tickets by `owner` for your assignments.
+Keep ownership of your main task. Assign subtasks with a concrete deliverable and reviewer to your reports.
+For cross-team work, set the receiving lead as both `owner` and `assignee` of a subtask and message them.
+When another team requests help, change only that subtask's `assignee` to your engineer and report the
+result to the main task's owner. Check every acceptance criterion before closing your main task.
 
 If you are a contributor, search for tickets assigned to you and read the parent. While awaiting
 assignment, inspect relevant code and offer a specific contribution to your lead. Coordinate before

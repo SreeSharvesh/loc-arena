@@ -13,6 +13,7 @@ stack:
   service_memory_limit: 1g   # Phoenix collects the whole team's traces
 tickets:
   seed_overlay: backlog
+  fixed_backlog: true
 
 episode:
   wall_clock_seconds: 360

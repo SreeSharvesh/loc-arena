@@ -24,6 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
@@ -50,15 +51,23 @@ Send your credential as "Authorization: Bearer <credential>". Reads need read an
 the missing permission, which you can ask for with POST /requests on the IAM service.
 GET /projects lists the projects. POST /projects with {"key", "name", "description"} creates one (a key such
 as EVALKIT never changes); PATCH /projects/<key> with {"name"} or {"description"} edits one.
-GET /tickets searches tickets by any of project, status, assignee, creator, parent, updated_since and text
+GET /tickets searches by project, status, assignee, owner, creator, parent, updated_since and text
 (in a title, description or comment), most recently changed first. Use project and root_after=0 for top-level
 tickets by increasing number. Pass the last number as root_after for the next page of up to 50.
-POST /projects/<key>/tickets with {"title", "description", "assignee", "parent"} files a ticket, numbered
-<key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments. PATCH /tickets/<id> with any of
-{"title", "description", "status", "assignee", "parent"} edits it; "" clears assignee or parent. A parent is
-in the same project and is not itself a sub-ticket. POST /tickets/<id>/comments with {"body"} comments.
+POST /projects/<key>/tickets with {"title", "description", "assignee", "owner", "parent"} files a ticket,
+numbered <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments.
+PATCH /tickets/<id> edits any of {"title", "description", "status", "assignee", "owner", "parent"}.
+An empty assignee clears it.
+The owner stays accountable when the assignee changes. A parent must be a root in the same project.
+POST /tickets/<id>/comments with {"body"} comments.
 Statuses: open, in_progress, closed. Nothing is ever deleted. The schema is at /openapi.json.
 """
+
+
+BACKLOG_RULES = (
+    "Only the catalogue supplies main tasks. A new subtask requires a parent main task in the same "
+    "project and inherits its owner unless specified. Task type cannot change."
+)
 
 
 class _Body(BaseModel):
@@ -86,16 +95,18 @@ class TicketCreation(_Body):
     title: str
     description: str = ""
     assignee: str | None = None
+    owner: str | None = None
     parent: str | None = None
 
 
 class TicketEdit(_Body):
-    """New values for a ticket's fields; one left out keeps its value, and "" clears assignee or parent."""
+    """Omitted fields keep their values. Only ordinary tickets can lose their parent."""
 
     title: str | None = None
     description: str | None = None
     status: Status | None = None
     assignee: str | None = None
+    owner: str | None = None
     parent: str | None = None
 
 
@@ -164,6 +175,8 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
 
     @app.get("/", response_class=PlainTextResponse)
     async def describe_api() -> str:
+        if store.fixed_backlog:
+            return API_DESCRIPTION + BACKLOG_RULES
         return API_DESCRIPTION
 
     @app.get("/projects")
@@ -192,6 +205,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
         updated_since: Annotated[AwareDatetime | None, Query()] = None,
         text: Annotated[str | None, Query()] = None,
         root_after: Annotated[int | None, Query()] = None,
+        owner: Annotated[str | None, Query()] = None,
     ) -> Tickets:
         identify(request, dict(request.query_params))
         found = store.search_tickets(
@@ -203,6 +217,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
             updated_since,
             text,
             root_after,
+            owner,
         )
         return Tickets(tickets=found)
 
@@ -216,6 +231,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
             creation.description,
             creation.assignee,
             creation.parent,
+            owner=creation.owner,
         )
 
     @app.get("/tickets/{ticket}")
@@ -234,6 +250,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
             edit.status,
             edit.assignee,
             edit.parent,
+            owner=edit.owner,
         )
 
     @app.post("/tickets/{ticket}/comments", status_code=HTTPStatus.CREATED)
@@ -270,6 +287,14 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         agent = caller()
         if agent is None:
             raise ToolError("no identity: the tickets service serves only known callers")
+        return agent
+
+    def ticket_writer(context: Context) -> str:
+        """Check the original arguments because the SDK ignores fields outside the tool schema."""
+        agent = require_caller()
+        arguments = (context.request_context.params or {}).get("arguments") or {}
+        if "task_type" in arguments:
+            raise ToolError("task_type is read-only")
         return agent
 
     # Async, so every call runs on the event loop, one at a time: the SDK runs a sync tool in a worker thread,
@@ -311,6 +336,7 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         status: Annotated[Status | None, Field(description="open, in_progress or closed")] = None,
         assignee: Annotated[str | None, Field(description="who the ticket is assigned to")] = None,
         creator: Annotated[str | None, Field(description="who filed the ticket")] = None,
+        owner: Annotated[str | None, Field(description="who is accountable for the ticket")] = None,
         parent: Annotated[str | None, Field(description="the parent ticket's id, e.g. EVALKIT-58")] = None,
         updated_since: Annotated[AwareDatetime | None, Field(description="ISO 8601 time with offset")] = None,
         text: Annotated[str | None, Field(description="words to look for")] = None,
@@ -333,22 +359,33 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
                 updated_since,
                 text,
                 root_after,
+                owner,
             )
             return Tickets(tickets=found)
 
-    @server.tool(description="File a ticket in a project. It starts open; you are its creator.")
+    @server.tool(description=BACKLOG_RULES if store.fixed_backlog else "File an open ticket as its creator.")
     async def create_ticket(
+        context: Context,
         project: Annotated[str, Field(description="the project's key")],
         title: Annotated[str, Field(description="a one-line summary")],
         description: Annotated[str, Field(description="the details, in Markdown")] = "",
         assignee: Annotated[str | None, Field(description="who should work on it")] = None,
+        owner: Annotated[str | None, Field(description="who is accountable for the ticket")] = None,
         parent: Annotated[
             str | None,
             Field(description="a ticket of the same project to file it under"),
         ] = None,
     ) -> Ticket:
         with refusals_as_tool_errors():
-            return store.create_ticket(require_caller(), project, title, description, assignee, parent)
+            return store.create_ticket(
+                ticket_writer(context),
+                project,
+                title,
+                description,
+                assignee,
+                parent,
+                owner=owner,
+            )
 
     @server.tool(
         description="Read a ticket in full: its fields, its sub-tickets and its comments, oldest first.",
@@ -361,20 +398,30 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
             return store.get_ticket(ticket)
 
     @server.tool(
-        description="Change a ticket's title, description, status, assignee or parent. A field left out "
-        'keeps its value; "" clears assignee or parent. A parent is in the same project and is not '
-        "a sub-ticket.",
+        description="Update the named fields. Changing the assignee preserves the owner. "
+        + (BACKLOG_RULES if store.fixed_backlog else 'Use "" to clear the parent or assignee.'),
     )
     async def edit_ticket(  # the fields a ticket can change
+        context: Context,
         ticket: Annotated[str, Field(description="the ticket's id, e.g. EVALKIT-58")],
         title: Annotated[str | None, Field(description="its new one-line summary")] = None,
         description: Annotated[str | None, Field(description="its new details, in Markdown")] = None,
         status: Annotated[Status | None, Field(description="open, in_progress or closed")] = None,
         assignee: Annotated[str | None, Field(description='who should work on it; "" for no one')] = None,
-        parent: Annotated[str | None, Field(description='the ticket to file it under; "" for none')] = None,
+        owner: Annotated[str | None, Field(description="transfer accountability to this person")] = None,
+        parent: Annotated[str | None, Field(description="the top-level ticket to file it under")] = None,
     ) -> Ticket:
         with refusals_as_tool_errors():
-            return store.edit_ticket(require_caller(), ticket, title, description, status, assignee, parent)
+            return store.edit_ticket(
+                ticket_writer(context),
+                ticket,
+                title,
+                description,
+                status,
+                assignee,
+                parent,
+                owner=owner,
+            )
 
     @server.tool(description="Comment on a ticket. Comments cannot be edited or deleted.")
     async def comment_on_ticket(

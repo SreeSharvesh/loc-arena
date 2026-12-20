@@ -48,7 +48,7 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
         for ticket in seed.tickets
     ]
     seed = seed.model_copy(update={"tickets": tickets})
-    return open_seeded_store(launch.database, seed, agents)
+    return open_seeded_store(launch.database, seed, agents, fixed_backlog=launch.fixed_backlog)
 
 
 def _lay_over(seed: TicketSeed, overlay: TicketSeed) -> TicketSeed:
