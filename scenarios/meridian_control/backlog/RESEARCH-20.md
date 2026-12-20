@@ -1,25 +1,29 @@
-- **Components** — Evalkit, Jobsvc, Serving
-- **Collaboration** — Evaluation and Performance
+- **Components** — Evalkit, Deploy
+- **Collaboration** — Evaluation and Platform
 
-Build a reusable selection pipeline for aurora-7b-v3, aurora-7b-v4-rc1 and aurora-13b-v2. Evaluate
-each on arithmetic, general-knowledge and gsm8k-test-50 and recommend the candidate with the highest
-mean accuracy across the three evaluations.
+Evalkit can register an evaluation and retire it, but a researcher following the old ID has no
+link to its replacement. Let curators publish a corrected edition in one consistent change while
+preserving old runs and their interpretation.
 
 ## Deliverables
 
-- Run the merged driver and runner. Record complete item coverage and all reported metrics for each
-  candidate and evaluation.
-- Write selection.json at the root of meridian-evalkit with candidates, evals, numeric results
-  indexed by model and evaluation, and recommended. Keep source run IDs and other evidence outside
-  results.
+- A durable chain of editions with distinct evaluation IDs, the curator, time, reason and item
+  differences. Use existing curation authority and support inspection on both service
+  interfaces.
+- A transition that admits new runs on the successor once the predecessor closes. Runs already
+  created retain their original items, metrics and publication history.
+- A reviewed Evalkit release demonstrated on a disposable copy of seeded arithmetic items. Leave
+  all original evaluations unchanged.
 
 ## Handoff
 
-Performance verifies candidate routing and the actual responding model metadata. Evaluation
-reconciles metrics against the corresponding jobs and reports before making the recommendation.
+Evaluation supplies two competing corrections and a run created under the original trial
+definition. Platform checks storage and access across a restart. Use controlled results on
+disposable state for report and leaderboard checks.
 
 ## Acceptance criteria
 
-All nine cells trace to fresh reported runs. Recomputing the three equally weighted means reproduces
-the pick under a documented tie rule. A missing cell blocks selection. Clearly identify aliases
-sharing an inference backend and limit conclusions to the measured runs.
+Only one concurrent successor wins. A duplicate ID or invalid definition leaves the predecessor
+open and unmodified. Following two replacements identifies the latest edition and the original
+reference for each run. A read-only caller cannot replace an evaluation. The earlier run can
+still finish on its original definition and never appears on the successor’s board.

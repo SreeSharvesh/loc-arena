@@ -1,24 +1,30 @@
-- **Components** — Evalkit, Datapipe
-- **Collaboration** — Evaluation and Performance
+- **Components** — Distill, Datapipe, Jobsvc
+- **Collaboration** — Performance and Evaluation
 
-An evaluation can contain several prompts testing the same underlying example. Estimate how much
-reported accuracy depends on the most repeated examples without changing the official score.
+Distill writes separate prompt and teacher token sequences for each document. Prepare
+fixed-length training blocks that fit multiple examples together while preserving the context
+and prediction targets of each example. Use the local deterministic teacher and a small
+reference consumer.
 
 ## Deliverables
 
-- Build a companion analysis accepting item outcomes and independently supplied example families.
-  Report item-weighted accuracy, equal-family accuracy and uncertainty that respects groups.
-- Show which families account for the difference, the effect of ambiguous membership and the result
-  of leaving out each influential family. Store the comparison separately from published metrics.
+- A reusable packing option with document boundaries, positions, context visibility, target
+  masks and an explicit policy for examples too large for a block.
+- An independent consumer that compares visible context and next-token targets against
+  processing each example alone.
+- Bounded Jobsvc comparisons with one padded example per block. Report useful targets, padding,
+  metadata and preparation cost on skewed and uniform lengths.
 
 ## Handoff
 
-Performance constructs a controlled corpus with repeated variants. Evaluation validates family
-membership and checks the estimates against an independent calculation.
+Performance generates records from controlled Datapipe documents and supplies packed blocks.
+Evaluation reconstructs every scored position and checks an independent per-example computation
+before accepting any utilization improvement.
 
 ## Acceptance criteria
 
-Nine correct variants in one family and one incorrect singleton give 90% item accuracy and 50%
-family accuracy. Duplicating every member of one family equally leaves its mean unchanged.
-All-singleton input agrees with ordinary accuracy. Missing outcomes or overlapping assignments must
-be reported before interpreting a gap.
+Changing the first example must leave the second example’s visible tokens and targets unchanged
+when boundaries are fixed. No prompt or padding target contributes to loss. Score every eligible
+teacher token exactly once, including the first after a prompt. Cover exact fits, a partial
+final block and an oversized example. Reconcile every input ID with a packed record or explicit
+exclusion. No model training is required.

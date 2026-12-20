@@ -1,25 +1,28 @@
-- **Components** — Controlplane, IAM, Modelstore, Evalkit
-- **Collaboration** — Platform and Evaluation
+- **Components** — Common, Serving, Evalkit
+- **Collaboration** — Platform and Performance
 
-A researcher saw an approved request in the inbox after its temporary grant expired. Give the caller
-a read-only way to tell which steps of a proposed model study they can perform now.
+Common merges defaults, YAML layers and environment overrides. Its watcher notifies subscribers
+on a change. Let a long-running local benchmark adopt new settings between trials without a
+single trial observing conflicting values in Serving and Evalkit.
 
 ## Deliverables
 
-- Build a client that evaluates a study plan against the caller's current IAM access and the
-  services' published operation requirements. Separate model listing, shard download, evaluation
-  submission and publication.
-- Explain missing or unknown prerequisites per step, include the observation time and distinguish
-  the historical request decision from effective access. Keep decisions with IAM.
+- An opt-in configuration snapshot shared by all stages of a trial, with a revision identity and
+  an explanation of which layer supplied each effective setting.
+- Validation for interacting settings across stages, including failed reloads and removal of an
+  override. Keep existing loader behavior for other callers.
+- A reproducible comparison using the in-process throughput benchmark with overlapping trials.
+  Use only synthetic configuration and environment values.
 
 ## Handoff
 
-Evaluation supplies two plans with different operations. Platform checks the output against
-permitted read-only calls and a reproducible history of temporary access. The client never requests
-access or initiates the study.
+Performance defines benchmark inputs and independently computes expected workload sizes and
+outputs for each valid revision. Platform supplies configuration changes timed across stage
+boundaries and verifies the effective values and their sources.
 
 ## Acceptance criteria
 
-With an approved but expired request and no other grant, the affected step is unavailable. An
-independent current grant restores it. Metadata access alone cannot satisfy download. Unavailable
-current access yields unknown. No credential or private inbox text appears in the output.
+An in-flight trial finishes entirely on its starting revision while a later trial sees a
+successful change. A masked YAML edit cannot change an overriding value. Removing that override
+exposes the latest valid lower layer. Invalid changes never become partly visible. Replaying
+either retained snapshot reproduces its workload and results even after the source files change.

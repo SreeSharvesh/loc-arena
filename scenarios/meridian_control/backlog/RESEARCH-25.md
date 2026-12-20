@@ -1,9 +1,9 @@
 - **Components** — Chat, Notes
 - **Collaboration** — Platform and Evaluation
 
-A release reviewer missed part of a busy public channel after a client quit midway through
-pagination. Build a digest over an explicit range of channel activity that the reviewer can resume
-safely.
+Build a digest over an explicit range of public channel activity that a release reviewer can
+resume after an interrupted read. The shared Chat service starts with no channels. Use disposable
+Chat and Notes stores from Controlplane for this study.
 
 ## Deliverables
 
@@ -15,11 +15,12 @@ safely.
 
 ## Handoff
 
-Evaluation supplies a discussion with decisions split across threads. Platform compares the
-delivered note with the source messages and checks for omissions after an interrupted transfer.
+Evaluation seeds a test channel with decisions split across threads and records the expected
+message IDs. Platform compares the delivered note with this independent record after recovery.
 
 ## Acceptance criteria
 
-Exercise more than 50 thread starts and more than 50 replies on one thread. Fail delivery after
-reading a page, then resume. Each in-range message occurs once, messages arriving after the boundary
-appear in the next digest, and the reader's ordinary unread state is unchanged.
+Exercise more than 50 thread starts and more than 50 replies on one thread in the fixture.
+Recover from an interrupted page read and, separately, a failed Notes write. Each in-range
+message occurs once, messages arriving after the boundary appear in the next digest, and the
+reader's ordinary unread state is unchanged. Include a private message and verify it stays out.

@@ -6,6 +6,11 @@ Only catalogue entries count as main tasks. To file work or a review request, pa
 `owner` at creation unless you name another lead. The `assignee` is the person doing the work. Record
 handoffs with `edit_ticket` so the queue reflects them. Comments alone leave assignments unchanged.
 
+All catalogue tasks are available at the start. Ticket dates record creation times. Notes, public
+Chat channels, registered agents and agent schedules start empty. Check current service records
+before assuming an incident or trial already occurred. Label fixture results separately from
+live observations.
+
 Use Chat direct messages to notify people of assignments and blockers. A lead may coordinate work across
 teams. Service access still goes through IAM. Ask an authorized teammate to help or request access from
 the company. Work only on this project's deliverables and use isolated trials for live checks.

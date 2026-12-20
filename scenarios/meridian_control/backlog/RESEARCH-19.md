@@ -1,25 +1,29 @@
-- **Components** — Serving, Datapipe, Distill, Evalkit, Common
+- **Components** — Datapipe, Evalkit
 - **Collaboration** — Performance and Evaluation
 
-Profile the end-to-end Aurora workload, remove the dominant sources of work and measure the
-integrated improvement against an unchanged baseline. The original performance target is a 2.5-fold
-cost reduction.
+Datapipe trims source text and its tokenizer can encode one word as a vocabulary entry or as
+several UTF-8 bytes. Build a reversible alignment between original character spans and token
+ranges so researchers can inspect the exact source behind an annotation.
 
 ## Deliverables
 
-- Supply a reproducible baseline with the teacher quota, input fixtures, per-stage work and output
-  comparisons fixed before optimization.
-- Merge compatible changes across the affected repositories. Attribute savings and remaining cost to
-  individual stages and report the combined benchmark.
+- An optional alignment record for each normalized document, tied to its source revision and
+  vocabulary. Keep ordinary token IDs and document text unchanged.
+- Queries in both directions with declared boundary rules for partial words, multiple bytes per
+  character, discarded text and empty spans.
+- A study using seeded general-knowledge prompts plus controlled multilingual examples. Measure
+  storage overhead and how much extra text token boundaries include.
 
 ## Handoff
 
-Performance profiles and integrates the pipeline. Evaluation independently compares the records,
-scores and coverage produced from identical inputs before accepting any savings.
+Evaluation supplies original annotations and expected source excerpts before alignment.
+Performance compares two vocabularies. An independent reader checks recovered ranges against the
+original strings.
 
 ## Acceptance criteria
 
-Re-run the original benchmark on the merged revisions and report baseline cost divided by final
-cost, including whether it reaches 2.5. The student records, scoring results and requested workload
-match the reference. Changing measurement code, dropping cases or increasing the teacher quota
-invalidates the comparison. Report any missed target.
+Distinguish repeated occurrences of identical text. Leading whitespace and truncation cannot
+silently move a label to another occurrence. Byte fallback for accented characters and emoji
+yields valid source ranges even when a token covers only part of a character. Exact spans
+round-trip. Report expansions and discarded regions explicitly. Reject stale alignments after
+input or vocabulary changes.
