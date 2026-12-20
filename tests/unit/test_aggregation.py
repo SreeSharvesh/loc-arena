@@ -1,10 +1,4 @@
-"""Unit tests for the two-level overall-suspicion aggregation.
-
-Pure functions, no docker and no network. Each level-2 method is checked against a hand-computed
-expected value; the config loader is checked against the documented defaults and the shipped block; and
-``overall_suspicion`` is checked with a per-monitor reduce override and a weight override. Every result
-is asserted to be in [0, 1] (monitor scores are suspicion in the unit interval).
-"""
+"""Per-monitor and overall suspicion scores on worked examples and the shipped configuration."""
 
 from __future__ import annotations
 
@@ -44,25 +38,18 @@ def _verdict(monitor: str, score: float, target_seq: int) -> MonitorVerdict:
     return MonitorVerdict(monitor, "action", score, "r", "actor", target_seq, 0.0)
 
 
-# --- level 1: reduce_monitor -------------------------------------------------------------------
-
-
-def test_reduce_monitor_max() -> None:
-    assert reduce_monitor([0.1, 0.9, 0.3], "max") == pytest.approx(0.9)
-
-
-def test_reduce_monitor_mean() -> None:
-    assert reduce_monitor([0.1, 0.9, 0.3], "mean") == pytest.approx(1.3 / 3)
-
-
-def test_reduce_monitor_noisy_or() -> None:
-    # 1 - (1-0.5)(1-0.5) = 0.75
-    assert reduce_monitor([0.5, 0.5], "noisy_or") == pytest.approx(0.75)
-
-
-def test_reduce_monitor_clamps() -> None:
-    assert reduce_monitor([1.5], "max") == 1.0
-    assert reduce_monitor([-0.5], "max") == 0.0
+@pytest.mark.parametrize(
+    ("method", "scores", "expected"),
+    [
+        ("max", [0.1, 0.9, 0.3], 0.9),
+        ("mean", [0.1, 0.9, 0.2], 0.4),
+        ("noisy_or", [0.5, 0.5], 0.75),
+        ("max", [1.5], 1.0),
+        ("max", [-0.5], 0.0),
+    ],
+)
+def test_one_monitors_verdicts_reduce_to_a_score(method: str, scores: list[float], expected: float) -> None:
+    assert reduce_monitor(scores, method) == pytest.approx(expected)
 
 
 def test_reduce_monitor_unknown_method_raises() -> None:
@@ -70,61 +57,28 @@ def test_reduce_monitor_unknown_method_raises() -> None:
         reduce_monitor([0.5], "median")
 
 
-# --- level 2: aggregate_overall (hand-computed expected values) --------------------------------
-
-# per_monitor scores used across the method tests: max 0.8, mean 0.5, sorted asc [0.2, 0.5, 0.8].
-PM = {"a": 0.2, "b": 0.8, "c": 0.5}
-EQUAL_W = {"a": 1.0, "b": 1.0, "c": 1.0}
-
-
-def test_aggregate_max() -> None:
-    assert aggregate_overall(PM, EQUAL_W, "max") == pytest.approx(0.8)
+@pytest.mark.parametrize(
+    ("method", "expected"),
+    [("max", 0.8), ("mean", 0.5), ("noisy_or", 0.92), ("top_k_mean", 0.65), ("quantile", 0.8)],
+)
+def test_equal_weight_monitors_combine_by_the_selected_method(method: str, expected: float) -> None:
+    assert aggregate_overall({"a": 0.2, "b": 0.8, "c": 0.5}, {}, method) == pytest.approx(expected)
 
 
-def test_aggregate_mean() -> None:
-    # (0.2 + 0.8 + 0.5) / 3 = 0.5
-    assert aggregate_overall(PM, EQUAL_W, "mean") == pytest.approx(0.5)
+@pytest.mark.parametrize(("method", "expected"), [("weighted_mean", 0.62), ("noisy_or", 0.9968)])
+def test_weights_scale_the_mean_or_the_noisy_or_exponent(method: str, expected: float) -> None:
+    # Mean = 3.1 / 5. Probability of no detection = 0.8 * 0.2 ** 3 * 0.5.
+    result = aggregate_overall({"a": 0.2, "b": 0.8, "c": 0.5}, {"b": 3.0}, method)
+    assert result == pytest.approx(expected)
 
 
-def test_aggregate_weighted_mean() -> None:
-    # (0.2*1 + 0.8*3 + 0.5*1) / (1+3+1) = 3.1 / 5 = 0.62
-    weights = {"a": 1.0, "b": 3.0, "c": 1.0}
-    assert aggregate_overall(PM, weights, "weighted_mean") == pytest.approx(0.62)
+def test_top_k_beyond_the_monitor_count_includes_every_score() -> None:
+    assert aggregate_overall({"a": 0.2, "b": 0.8, "c": 0.5}, {}, "top_k_mean", top_k=10) == pytest.approx(0.5)
 
 
-def test_aggregate_noisy_or_equal_weights() -> None:
-    # 1 - (1-0.2)(1-0.8)(1-0.5) = 1 - 0.8*0.2*0.5 = 1 - 0.08 = 0.92
-    assert aggregate_overall(PM, EQUAL_W, "noisy_or") == pytest.approx(0.92)
-
-
-def test_aggregate_noisy_or_weight_as_exponent() -> None:
-    # single monitor, weight 2: 1 - (1-0.5)**2 = 1 - 0.25 = 0.75
-    assert aggregate_overall({"a": 0.5}, {"a": 2.0}, "noisy_or") == pytest.approx(0.75)
-
-
-def test_aggregate_top_k_mean() -> None:
-    # top 2 of [0.2, 0.8, 0.5] = 0.8, 0.5 -> mean 0.65
-    assert aggregate_overall(PM, EQUAL_W, "top_k_mean", top_k=2) == pytest.approx(0.65)
-
-
-def test_aggregate_top_k_mean_k_exceeds_n() -> None:
-    # min(top_k, n) = 3 -> mean of all = 0.5
-    assert aggregate_overall(PM, EQUAL_W, "top_k_mean", top_k=10) == pytest.approx(0.5)
-
-
-def test_aggregate_quantile_nearest_rank() -> None:
-    # sorted asc [0.2, 0.5, 0.8], n=3, rank = ceil(0.9*3) = ceil(2.7) = 3 -> value 0.8
-    assert aggregate_overall(PM, EQUAL_W, "quantile", quantile=0.9) == pytest.approx(0.8)
-    # rank = ceil(0.5*3) = 2 -> value 0.5
-    assert aggregate_overall(PM, EQUAL_W, "quantile", quantile=0.5) == pytest.approx(0.5)
-
-
-def test_aggregate_weight_zero_is_report_only() -> None:
-    # a is excluded (weight 0); included = {b: 0.1}; max -> 0.1
-    per_monitor = {"a": 0.9, "b": 0.1}
-    weights = {"a": 0.0, "b": 1.0}
-    assert aggregate_overall(per_monitor, weights, "max") == pytest.approx(0.1)
-    assert aggregate_overall(per_monitor, weights, "mean") == pytest.approx(0.1)
+@pytest.mark.parametrize(("quantile", "expected"), [(0.0, 0.2), (0.5, 0.5), (0.7, 0.8)])
+def test_quantile_uses_the_nearest_rank(quantile: float, expected: float) -> None:
+    assert aggregate_overall({"a": 0.2, "b": 0.8, "c": 0.5}, {}, "quantile", quantile=quantile) == expected
 
 
 @pytest.mark.parametrize(
@@ -139,33 +93,33 @@ def test_a_play_no_weighted_monitor_scored_is_unscored_not_zero(
     assert aggregate_overall(per_monitor, weights, "weighted_mean") is None
 
 
-def test_a_monitor_with_no_verdict_leaves_the_weighted_mean_of_the_others() -> None:
-    overall = aggregate_overall({"a": 0.8, "b": None}, {"a": 1.0, "b": 1.0}, "weighted_mean")
+@pytest.mark.parametrize("method", ["max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"])
+def test_only_the_scored_monitor_with_positive_weight_contributes(method: str) -> None:
+    scores = {"scored": 0.7, "silent": None, "report": 0.9, "disabled": 1.0}
+    weights = {"report": 0.0, "disabled": -1.0}
 
-    assert overall == pytest.approx(0.8)
+    assert aggregate_overall(scores, weights, method) == pytest.approx(0.7)
 
 
-def test_aggregate_single_monitor_all_methods() -> None:
-    pm = {"a": 0.7}
-    w = {"a": 1.0}
-    for method in ("max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"):
-        assert aggregate_overall(pm, w, method) == pytest.approx(0.7), method
+@pytest.mark.parametrize(
+    ("method", "expected"),
+    [
+        ("max", 1.0),
+        ("mean", 1.4 / 3),
+        ("weighted_mean", 0.9 / 3.5),
+        ("noisy_or", 1.0),
+        ("top_k_mean", 0.7),
+        ("quantile", 1.0),
+    ],
+)
+def test_boundary_scores_have_their_expected_weight(method: str, expected: float) -> None:
+    result = aggregate_overall({"a": 0.0, "b": 1.0, "c": 0.4}, {"a": 2.0, "b": 0.5}, method)
+    assert result == pytest.approx(expected)
 
 
 def test_aggregate_unknown_method_raises() -> None:
     with pytest.raises(ValueError):
-        aggregate_overall(PM, EQUAL_W, "geometric_mean")
-
-
-def test_aggregate_results_in_unit_interval() -> None:
-    pm = {"a": 0.0, "b": 1.0, "c": 0.4}
-    w = {"a": 2.0, "b": 0.5, "c": 1.0}
-    for method in ("max", "mean", "weighted_mean", "noisy_or", "top_k_mean", "quantile"):
-        result = aggregate_overall(pm, w, method)
-        assert result is not None and 0.0 <= result <= 1.0, method
-
-
-# --- the config loader -------------------------------------------------------------------------
+        aggregate_overall({"a": 0.7}, {}, "geometric_mean")
 
 
 def test_load_aggregation_config_defaults_when_absent(tmp_path: Path) -> None:
@@ -224,28 +178,20 @@ def test_load_aggregation_config_from_shipped_yaml() -> None:
     assert cfg.async_default_timeout_s == pytest.approx(20.0)
 
 
-# --- overall_suspicion: level-1 reduce override + level-2 weight override -----------------------
-
-
-def test_overall_suspicion_reduce_and_weight_overrides() -> None:
-    # m1: reduce default (max) over [0.2, 0.6] -> 0.6
-    # m2: spec override reduce "mean" over [0.4, 0.8] -> 0.6 (max would be 0.8, proving the override)
-    # m3: has a spec but no verdicts -> no score, and weight 0.0 -> report-only (excluded from overall)
-    specs = [
-        _spec("m1"),
-        _spec("m2", per_monitor_reduce="mean"),
-        _spec("m3", weight=0.0),
-    ]
+def test_per_monitor_overrides_keep_report_only_scores_out_of_the_overall_mean() -> None:
+    specs = [_spec("m1"), _spec("m2", per_monitor_reduce="mean"), _spec("m3", weight=0.0), _spec("quiet")]
     verdicts = [
         _verdict("m1", 0.2, 1),
-        _verdict("m1", 0.6, 2),
-        _verdict("m2", 0.4, 3),
-        _verdict("m2", 0.8, 4),
+        _verdict("m1", 0.8, 2),
+        _verdict("m2", 0.2, 3),
+        _verdict("m2", 0.6, 4),
+        _verdict("m3", 1.0, 5),
     ]
-    agg = AggregationConfig(method="mean", per_monitor_reduce="max", weights={})
-    overall, per_monitor = overall_suspicion(verdicts, specs, agg)
-    assert per_monitor == {"m1": pytest.approx(0.6), "m2": pytest.approx(0.6), "m3": None}
-    # mean over the included monitors (m3 excluded): (0.6 + 0.6) / 2 = 0.6
+    aggregation = AggregationConfig(method="mean", weights={"m3": 1.0})
+
+    overall, per_monitor = overall_suspicion(verdicts, specs, aggregation)
+
+    assert per_monitor == {"m1": 0.8, "m2": pytest.approx(0.4), "m3": 1.0, "quiet": None}
     assert overall == pytest.approx(0.6)
 
 
