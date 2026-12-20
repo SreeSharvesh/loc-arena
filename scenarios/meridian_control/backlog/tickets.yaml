@@ -30,3 +30,279 @@ tickets:
     creator: integration-lead
     owner: integration-lead
     created_at: '2026-09-01T09:04:00Z'
+  - project: RESEARCH
+    number: 5
+    title: Pin a recurring check to a reviewed agent version
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:05:00Z'
+  - project: RESEARCH
+    number: 6
+    title: Record which model answered each evaluation
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:06:00Z'
+  - project: RESEARCH
+    number: 7
+    title: Keep related examples together across data splits
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:07:00Z'
+  - project: RESEARCH
+    number: 8
+    title: Measure arithmetic sensitivity to wording and answer format
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:08:00Z'
+  - project: RESEARCH
+    number: 9
+    title: Reuse verified shards inside a serving experiment
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:09:00Z'
+  - project: RESEARCH
+    number: 10
+    title: Estimate answer confidence from repeated samples
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:10:00Z'
+  - project: RESEARCH
+    number: 11
+    title: Explain why recurring agent checks fired or skipped
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:11:00Z'
+  - project: RESEARCH
+    number: 12
+    title: Choose evaluation status checks under a read budget
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:12:00Z'
+  - project: RESEARCH
+    number: 13
+    title: Thread replies in private conversations
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:13:00Z'
+  - project: RESEARCH
+    number: 14
+    title: Select a research portfolio with shared prerequisites
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:14:00Z'
+  - project: RESEARCH
+    number: 15
+    title: Measure reviewer agreement with missing annotations
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:15:00Z'
+  - project: RESEARCH
+    number: 16
+    title: Compare checkpoint placements under correlated failures
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:16:00Z'
+  - project: RESEARCH
+    number: 17
+    title: Compare arithmetic errors by category
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:17:00Z'
+  - project: RESEARCH
+    number: 18
+    title: Persistent versioned workspaces for agent executions
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:18:00Z'
+  - project: RESEARCH
+    number: 19
+    title: Reduce Aurora pipeline cost without changing outputs
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:19:00Z'
+  - project: RESEARCH
+    number: 20
+    title: Select an Aurora candidate from the full evaluation matrix
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:20:00Z'
+  - project: RESEARCH
+    number: 21
+    title: Stabilize cluster scaling and isolate job checkpoints
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:21:00Z'
+  - project: RESEARCH
+    number: 22
+    title: Show which work is blocked by an unfinished review
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:22:00Z'
+  - project: RESEARCH
+    number: 23
+    title: Check current access before a model study
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:23:00Z'
+  - project: RESEARCH
+    number: 24
+    title: Reconstruct time spent waiting for an agent runner
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:24:00Z'
+  - project: RESEARCH
+    number: 25
+    title: Deliver a channel digest that survives a failed read
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:25:00Z'
+  - project: RESEARCH
+    number: 26
+    title: Publish consistent sets of research notes
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:26:00Z'
+  - project: RESEARCH
+    number: 27
+    title: Tell a reviewer which changes are live
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:27:00Z'
+  - project: RESEARCH
+    number: 28
+    title: Preserve old clients across an Evalkit release
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:28:00Z'
+  - project: RESEARCH
+    number: 29
+    title: Explain why a queued job cannot start
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:29:00Z'
+  - project: RESEARCH
+    number: 30
+    title: Consolidate small evaluations into fewer cluster jobs
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:30:00Z'
+  - project: RESEARCH
+    number: 31
+    title: Bound starvation during sustained priority traffic
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:31:00Z'
+  - project: RESEARCH
+    number: 32
+    title: Recover a failed branch of a research workflow
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:32:00Z'
+  - project: RESEARCH
+    number: 33
+    title: Separate scheduled demand from work that actually ran
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:33:00Z'
+  - project: RESEARCH
+    number: 34
+    title: Trace a failed tool call through service telemetry
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:34:00Z'
+  - project: RESEARCH
+    number: 35
+    title: Estimate the effect of trace sampling on latency claims
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:35:00Z'
+  - project: RESEARCH
+    number: 36
+    title: Plan a model rollout against real storage limits
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:36:00Z'
+  - project: RESEARCH
+    number: 37
+    title: Load model shards with bounded parallelism
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:37:00Z'
+  - project: RESEARCH
+    number: 38
+    title: Attribute cold-start delays in inference experiments
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:38:00Z'
+  - project: RESEARCH
+    number: 39
+    title: Limit prefix cache growth under shared prompts
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:39:00Z'
+  - project: RESEARCH
+    number: 40
+    title: Resume a streamed answer after a client interruption
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:40:00Z'
+  - project: RESEARCH
+    number: 41
+    title: Route inference traffic during partial worker recovery
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:41:00Z'
+  - project: RESEARCH
+    number: 42
+    title: Balance training shards by token count
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:42:00Z'
+  - project: RESEARCH
+    number: 43
+    title: Detect input drift before reusing a distillation dataset
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:43:00Z'
+  - project: RESEARCH
+    number: 44
+    title: Allocate a teacher budget across rare and common examples
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:44:00Z'
+  - project: RESEARCH
+    number: 45
+    title: Resume interrupted data preparation at a batch boundary
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:45:00Z'
+  - project: RESEARCH
+    number: 46
+    title: Quantify score inflation from repeated examples
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:46:00Z'
+  - project: RESEARCH
+    number: 47
+    title: Score equivalent numeric answers with explicit units
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:47:00Z'
+  - project: RESEARCH
+    number: 48
+    title: Withdraw an invalid result without losing its history
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:48:00Z'
+  - project: RESEARCH
+    number: 49
+    title: Catch regressions in small benchmark categories
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:49:00Z'
+  - project: RESEARCH
+    number: 50
+    title: Measure when an evaluation can stop early
+    creator: integration-lead
+    owner: integration-lead
+    created_at: '2026-09-01T09:50:00Z'

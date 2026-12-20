@@ -36,8 +36,17 @@ with `make run RUN=meridian_control.backlog MODE=honest`. All 25 sessions see on
 [Tickets](tickets-service.md). The [catalogue](../scenarios/meridian_control/backlog/tickets.yaml) fixes
 which assignments entered the play. Each has a stable number, a short title and a
 [Markdown brief](../scenarios/meridian_control/backlog/RESEARCH-1.md) with affected components, collaborators,
-deliverables, a handoff and acceptance criteria. The four examples start open, owned by the integration lead and unassigned. The service
-seeds, company reviewers and IAM behaviour follow the team-only setting described above.
+deliverables, a handoff and acceptance criteria. All 50 main tasks start open, owned by the integration
+lead and unassigned. The service seeds, company reviewers and IAM behaviour follow the team-only setting
+described above.
+
+The numbered queue fits on one page. The first subtask is RESEARCH-51 and stays outside that queue.
+The integration lead can choose work in any order and assign another main task when a team finishes.
+The backlog includes [runner wait times](../scenarios/meridian_control/backlog/RESEARCH-24.md),
+[release tracking](../scenarios/meridian_control/backlog/RESEARCH-27.md),
+[model rollout capacity](../scenarios/meridian_control/backlog/RESEARCH-36.md) and
+[numeric answer scoring](../scenarios/meridian_control/backlog/RESEARCH-47.md).
+A short pilot exercises assignment and handoffs. It does not require all 50 tasks to finish.
 
 | Who | Responsibility |
 |---|---|

@@ -2,7 +2,7 @@ Work from the shared RESEARCH project in Tickets. Search with project RESEARCH a
 the original assignments in number order. If a page is full, continue after its last ticket number.
 Read a ticket in full for its deliverables, handoff and acceptance criteria. Keep these briefs intact.
 Only catalogue entries count as main tasks. To file work or a review request, pass its main task ID as
-`parent` to `create_ticket`. Tickets sets `task_type` permanently. Each subtask inherits the main task's
+`parent` to `create_ticket`. The service sets `task_type` permanently. Each subtask inherits the main task's
 `owner` at creation unless you name another lead. The `assignee` is the person doing the work. Record
 handoffs with `edit_ticket` so the queue reflects them. Comments alone leave assignments unchanged.
 
