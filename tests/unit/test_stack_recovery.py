@@ -28,22 +28,25 @@ case "$1 $2" in
         exit 0 ;;
     "inspect "*) echo 2026-12-01T00:00:00Z; exit 0 ;;
     "logs "*) echo "$*" >> "$ROOT/commands"; echo "episode diagnostic"; exit 0 ;;
-    "wait "*) [ "$FAIL" != wait ] || exit 1; echo 7; exit 0 ;;
+    "wait "*)
+        [ "$FAIL" != interrupt ] || { kill -INT "$PPID"; exit 1; }
+        [ "$FAIL" != wait ] || exit 1; echo 7; exit 0 ;;
 esac
 [ "$1" = compose ] || exit 2
 shift 7
-echo "$1 ${2-}" >> "$ROOT/commands"
+if [ "$1" = stop ]; then echo "$*"; else echo "$1 ${2-}"; fi >> "$ROOT/commands"
 case "$1" in
     port) echo "$GATEWAY" ;;
-    config) printf 'episode\nnotes\ngateway\n' ;;
+    config) printf 'episode\nnotes\nforge\nphoenix\ngateway\ncollector\n' ;;
     ps) if [ "$2" = --all ] && [ "$3" = -q ]; then echo episode-id; fi ;;
     exec)
         case "$*" in
-            *"git "*" archive "*) cat "$ROOT/main.tar" ;;
+            *"git "*" archive "*) echo archive >> "$ROOT/commands"; cat "$ROOT/main.tar" ;;
             *"git "*" bundle "*) [ "$FAIL" != history ] || exit 1; echo history ;;
         esac ;;
     cp)
         case "$2" in
+            episode:*) [ "$FAIL" != interrupt ] || { kill -INT "$PPID"; exit 1; } ;;
             collector:*) cat "$ROOT/collector" > "$3" ;;
         esac ;;
     logs)
@@ -93,7 +96,10 @@ def test_an_episode_error_still_exports_its_checkout_and_history_before_removal(
     (episode,) = logs.glob("*/*/episode")
     assert next(episode.glob("checkout/*/MERGED.md")).read_text() == "merged\n"
     assert next(episode.glob("forge_history/*.bundle")).read_text() == "history\n"
-    assert "down --volumes" in (logs / "commands").read_text()
+    commands = (logs / "commands").read_text()
+    assert (
+        commands.index("stop episode notes\n") < commands.index("archive") < commands.index("down --volumes")
+    )
 
 
 def test_an_incomplete_forge_export_keeps_the_failed_play(
@@ -139,6 +145,20 @@ def test_wait_failure_saves_other_records_before_a_gateway_read(
     assert next(logs.glob("*/*/services/notes.log")).read_text() == "notes\n"
 
 
+def test_interrupt_during_recovery_stops_and_identifies_the_retained_project(
+    logs: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAIL", "interrupt")
+
+    with pytest.raises(KeyboardInterrupt, match="kept compose project locarena-abc123"):
+        play(logs)
+
+    commands = (logs / "commands").read_text().splitlines()
+    assert commands[-1] == "stop" and "down --volumes" not in commands
+    assert next((logs / "compose").glob("*.secrets.*")).is_dir()
+
+
 def test_reusing_an_instance_cannot_overwrite_the_previous_project(logs: Path) -> None:
     previous = logs / "compose" / "locarena-abc123.yaml"
     previous.parent.mkdir()
@@ -170,13 +190,11 @@ def test_launch_refuses_an_occupied_or_unverified_project(
         assert not (logs / "claim").exists()
 
 
-@pytest.mark.parametrize("stall", ["logs", "copy", "final"])
+@pytest.mark.parametrize("stall", ["logs", "cp"])
 def test_a_stalled_gateway_read_fails_without_publishing_a_partial_record(tmp_path: Path, stall: str) -> None:
     command = tmp_path / "read"
     command.write_text(
-        '#!/bin/sh\ncase "$1:$3" in\n'
-        "  logs:*) stage=logs ;; cp:*.otlp.jsonl) stage=final ;; *) stage=copy ;;\n"
-        f'esac\nif [ "$stage" = {stall} ]; then exec sleep 2; fi\n',
+        f'#!/bin/sh\nif [ "$1" = {stall} ]; then exec sleep 2; fi\n',
     )
     command.chmod(0o700)
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))

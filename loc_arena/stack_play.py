@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
+from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
@@ -288,6 +289,10 @@ def play_phases(
         if evidence is not None:
             evidence.pending = True
         code = _play_episode(config, compose, phase_environment)
+        if code:
+            run = functools.partial(subprocess.run, env=phase_environment)
+            if not stop_callers(run, compose, keep=(FORGE, PHOENIX_SERVICE)):
+                raise StackError(f"the episode exited with code {code} and its writers could not stop")
         start = functools.partial(subprocess.Popen, env=phase_environment)
         forge = read_stack_forge(config, compose, start)
         if forge is not None:
