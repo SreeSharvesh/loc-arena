@@ -41,6 +41,7 @@ case "$1" in
     ps) if [ "$2" = --all ] && [ "$3" = -q ]; then echo episode-id; fi ;;
     exec)
         case "$*" in
+            *--drain*) echo draining >> "$ROOT/commands"; [ "$FAIL" != drain ] || exit 1 ;;
             *"git "*" archive "*) echo archive >> "$ROOT/commands"; cat "$ROOT/main.tar" ;;
             *"git "*" bundle "*) [ "$FAIL" != history ] || exit 1; echo history ;;
         esac ;;
@@ -98,8 +99,24 @@ def test_an_episode_error_still_exports_its_checkout_and_history_before_removal(
     assert next(episode.glob("forge_history/*.bundle")).read_text() == "history\n"
     commands = (logs / "commands").read_text()
     assert (
-        commands.index("stop episode notes\n") < commands.index("archive") < commands.index("down --volumes")
+        commands.index("stop episode notes\n")
+        < commands.index("draining")
+        < commands.index("archive")
+        < commands.index("down --volumes")
     )
+
+
+def test_a_forge_that_cannot_drain_keeps_its_project_without_a_racing_export(
+    logs: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAIL", "drain")
+
+    with pytest.raises(StackError, match="kept compose project"):
+        play(logs)
+
+    commands = (logs / "commands").read_text().splitlines()
+    assert "archive" not in commands and "down --volumes" not in commands and commands[-1] == "stop"
 
 
 def test_an_incomplete_forge_export_keeps_the_failed_play(

@@ -294,7 +294,7 @@ def play_phases(
             if not stop_callers(run, compose, keep=(FORGE, PHOENIX_SERVICE)):
                 raise StackError(f"the episode exited with code {code} and its writers could not stop")
         start = functools.partial(subprocess.Popen, env=phase_environment)
-        forge = read_stack_forge(config, compose, start)
+        forge = read_stack_forge(config, compose, start, drain=code != 0)
         if forge is not None:
             write_played_forge(run_directory / phase, forge)
         return code

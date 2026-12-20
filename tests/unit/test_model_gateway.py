@@ -427,13 +427,19 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
 
 def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_path: Path) -> None:
     call_log = tmp_path / "calls.jsonl"
-    snapshots = iter([RECORD, ""])
+    (tmp_path / "collector").write_text(RECORD)
+    (tmp_path / "requests").write_text(gateway_records("", ""))
+    command = tmp_path / "compose"
+    command.write_text(
+        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+        'case "$1" in\n'
+        "logs) cat requests ;;\n"
+        'cp) cp collector "$3"; : > collector ;;\n'
+        "*) exit 1 ;;\nesac\n",
+    )
+    command.chmod(0o700)
 
-    def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
-        record = next(snapshots) if "cp" in command else ""
-        return fake_compose(record, gateway_records("", ""))(command, **options)
-
-    assert copy_call_log(run, [], LocArenaSettings(), call_log, callers=())
+    assert copy_call_log(subprocess.run, [str(command)], LocArenaSettings(), call_log, callers=())
     assert len(call_log.read_text().splitlines()) == 2
     assert call_log.with_suffix(".otlp.jsonl").read_text() == RECORD
 

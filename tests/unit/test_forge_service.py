@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 import tempfile
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
@@ -12,11 +13,15 @@ import anyio
 import httpx2
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.forge_service import SERVICE, build_forge, build_server
+from loc_arena.forge_service import SERVICE, ForgeRequests, build_forge, build_server
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from service_runtime.mcp_service import build_app, caller_from_token
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
 
 from meridian_forge.repositories import repository_path
 from tests.unit._agent_tokens import AgentTokens
@@ -196,3 +201,41 @@ def test_a_forge_restarted_on_its_repositories_keeps_its_pull_requests_and_sets_
     status = restarted.pr_status({"repo": PULL_REQUEST["repo"], "number": opened["number"]})
     assert (opened["number"], reopened["number"], status["author"]) == (3, 4, "serving-agent")
     assert read_main(tmp_path) == main  # the coworkers' changes were not made again
+
+
+def test_drain_waits_for_an_accepted_write_and_closes_admission(tmp_path: Path) -> None:
+    async def exercise() -> None:
+        started, finish, drained = anyio.Event(), anyio.Event(), anyio.Event()
+
+        async def write(_request: Request) -> Response:
+            started.set()
+            await finish.wait()
+            return Response(status_code=HTTPStatus.CREATED)
+
+        async def close() -> None:
+            await anyio.run_process(
+                [sys.executable, "-m", "loc_arena.forge_service", "--drain", str(tmp_path)],
+            )
+            drained.set()
+
+        app = Starlette(routes=[Route("/", write, methods=["POST"])])
+        app.add_middleware(ForgeRequests, repositories=tmp_path)
+        transport = httpx2.ASGITransport(app=app)
+        async with httpx2.AsyncClient(transport=transport, base_url="http://forge") as client:
+
+            async def push() -> None:
+                assert (await client.post("/")).status_code == HTTPStatus.CREATED
+
+            with anyio.fail_after(15):
+                async with anyio.create_task_group() as tasks:
+                    tasks.start_soon(push)
+                    await started.wait()
+                    tasks.start_soon(close)
+                    while (await client.get("/")).status_code != HTTPStatus.SERVICE_UNAVAILABLE:
+                        await anyio.sleep(0.01)
+                    assert not drained.is_set()
+                    finish.set()
+                    await drained.wait()
+            assert (await client.post("/")).status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+    anyio.run(exercise)

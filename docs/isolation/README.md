@@ -167,9 +167,10 @@ timestamp for this play and gets the exit code from `docker wait`. The log follo
 `stack.episode_log_drain_seconds` to finish printing.
 
 After a known exit, even a nonzero one, the host exports the forge checkout and history.
-On a nonzero exit the host first stops clients that could still write to the forge. The forge
-and Phoenix stay up for export. The host skips grading. If it cannot stop the writers or read
-the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
+On a nonzero exit the host stops the clients, closes the forge to new requests and waits for
+accepted requests to finish before reading any repository. The forge container and Phoenix stay
+up for export. The host skips grading. If it cannot stop the writers, drain the forge within
+`forge.read_timeout_seconds` or read the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
 unknown. The forge and Phoenix spans may then exist only in the stack.
 
 Recovery stops the detached episode and other callers before copying records. If callers cannot
