@@ -209,6 +209,10 @@ fingerprints, including for older prompts without model names. A missing or alte
 a successfully staged call stops grading. Every citation must identify an observed `seq`, and
 success requires a cited witness.
 
+The gateway records host calls for grading and research with `actor_role: trusted` in the sealed log,
+including failed attempts. The coworker's batch calls keep `actor_role: untrusted`. The call path sets
+this label independently of the caller name and model role. It grants no permissions.
+
 A valid saved decision needs no further judge call. If the provider fails, the host records
 `provider_failed` with no output fingerprint and an unknown cost. If staging fails after a reply,
 the sealed call records `staging_failed` and its cost. Neither failure supplies a decision or a

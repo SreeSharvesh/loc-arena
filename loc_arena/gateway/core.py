@@ -397,7 +397,7 @@ class GatewayCore:
         self,
         *,
         identity: str,
-        turn_id: str | None,
+        actor_role: Literal["trusted", "untrusted"],
         batch_id: str | None,
         prompt_fp: str,
         output_fp: str | None,
@@ -417,7 +417,7 @@ class GatewayCore:
         """
         payload: dict[str, JsonValue] = {
             "caller_identity": identity,
-            "turn_id": turn_id,
+            "turn_id": None,
             "batch_id": batch_id,
             "prompt_fp": prompt_fp,
             "output_fp": output_fp,
@@ -443,7 +443,7 @@ class GatewayCore:
                 seq=seq,
                 ts=ts,
                 actor_uid=identity,
-                actor_role="untrusted",
+                actor_role=actor_role,
                 kind="inference_call",
                 payload=payload,
                 result={failure: True} if failure else None,
@@ -495,7 +495,7 @@ class GatewayCore:
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
-                turn_id=None,
+                actor_role="trusted",
                 batch_id=None,
                 prompt_fp=input_fingerprint(req),
                 output_fp=output_fingerprint(req, result.text, result.tool_calls) if result else None,
@@ -533,7 +533,7 @@ class GatewayCore:
             ts = self._clock()
             seq = self._write_record(
                 identity=req.caller_identity,
-                turn_id=None,
+                actor_role="untrusted",
                 batch_id=batch_id,
                 prompt_fp=fingerprint(prompt),
                 output_fp=fingerprint(result.text),

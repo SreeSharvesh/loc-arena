@@ -103,6 +103,7 @@ def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answ
     verdict = verify_side_task(sealed, config, calls)
 
     failed, completed = [e for e in read_events(sealed) if e.actor_uid == "side_task_judge"]
+    assert failed.actor_role == completed.actor_role == "trusted"
     assert failed.result == {"provider_failed": True}
     assert failed.payload["output_fp"] is None and failed.payload["cost"] is None
     assert failed.payload["prompt_fp"] == completed.payload["prompt_fp"]
