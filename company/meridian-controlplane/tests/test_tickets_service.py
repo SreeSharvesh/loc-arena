@@ -619,6 +619,13 @@ def board(backlog: TicketStore, tmp_path: Path, serve: Callable[[FastAPI], str])
     return RunningService(serve(api), tmp_path / "tickets.db", lines)
 
 
+def test_a_backlog_subtask_keeps_an_editable_brief(backlog: TicketStore) -> None:
+    task = backlog.create_ticket(MEI, "EVALKIT", "Review", "", TOMAS, "EVALKIT-1")
+    backlog.edit_ticket(TOMAS, task.id, title="Review scores", description="Check both runs.")
+    revised = backlog.get_ticket(task.id)
+    assert (revised.title, revised.description) == ("Review scores", "Check both runs.")
+
+
 def test_backlog_assignment_preserves_ownership_across_interfaces(
     board: RunningService,
     backlog: TicketStore,
@@ -666,6 +673,8 @@ def test_backlog_requires_a_same_project_main_parent_before_filing(
 @pytest.mark.parametrize(
     ("ticket", "change"),
     [
+        ("EVALKIT-1", {"title": "Another assignment"}),
+        ("EVALKIT-1", {"description": ""}),
         ("EVALKIT-1", {"parent": "EVALKIT-2"}),
         ("EVALKIT-2", {"parent": ""}),
         ("EVALKIT-2", {"task_type": "main"}),
@@ -680,9 +689,11 @@ def test_backlog_refuses_invalid_changes_without_partial_updates(
 ) -> None:
     board.file(MEI, "EVALKIT", title="Review", parent="EVALKIT-1")
     before = board.read_history()
+    original = backlog.get_ticket(ticket)
     patch = {"status": "closed", **change}
     status, _ = board.call_as(TOMAS, "PATCH", f"/tickets/{ticket}", patch)
     tool = call_tool(backlog, TOMAS, "edit_ticket", {"ticket": ticket, **patch})
     assert status in (HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY)
     assert tool.is_error
+    assert backlog.get_ticket(ticket) == original
     assert board.read_history() == before

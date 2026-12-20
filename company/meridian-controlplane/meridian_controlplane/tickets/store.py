@@ -307,6 +307,12 @@ class TicketStore:
     ) -> Ticket:
         """Apply the given fields together. Only ordinary tickets can lose their parent."""
         current = self.get_ticket(ticket_id)
+        if (
+            self.fixed_backlog
+            and current.task_type == "main"
+            and (title is not None or description is not None)
+        ):
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a main task's title and description are read-only")
         if title is not None:
             _require_text(title, "title")
         if assignee:

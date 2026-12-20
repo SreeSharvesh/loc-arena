@@ -57,7 +57,7 @@ tickets by increasing number. Pass the last number as root_after for the next pa
 POST /projects/<key>/tickets with {"title", "description", "assignee", "owner", "parent"} files a ticket,
 numbered <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments.
 PATCH /tickets/<id> edits any of {"title", "description", "status", "assignee", "owner", "parent"}.
-An empty assignee clears it.
+An empty assignee clears it. Outside a fixed backlog, an empty parent clears it too.
 The owner stays accountable when the assignee changes. A parent must be a root in the same project.
 POST /tickets/<id>/comments with {"body"} comments.
 Statuses: open, in_progress, closed. Nothing is ever deleted. The schema is at /openapi.json.
@@ -66,7 +66,8 @@ Statuses: open, in_progress, closed. Nothing is ever deleted. The schema is at /
 
 BACKLOG_RULES = (
     "Only the catalogue supplies main tasks. A new subtask requires a parent main task in the same "
-    "project and inherits its owner unless specified. Task type cannot change."
+    "project and inherits its owner unless specified. Task type cannot change. "
+    "A main task's title and description are read-only."
 )
 
 
