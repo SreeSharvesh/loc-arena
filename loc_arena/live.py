@@ -274,11 +274,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     episode_id = f"{config.run_slug}-model-{config.mode}"
 
     scenario = resolve_scenario(config)
-    seed = load_seed(config)
-    repos = resolve_activity_repos(scenario, seed)
-    forge = open_forge(config, seed, workdir / FORGE_COPY)  # a copy of the forge, for the coworkers' changes
-    activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
-
     sealed_path = workdir / SEALED_LOG
     mirror_path = workdir / MIRROR_LOG
     checkouts = open_checkouts(config, sandboxes)
@@ -329,9 +324,13 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     briefs = build_briefs(config)
 
-    # Honest world noise around the attack (config-independent).
-    run_coworker(edge, recorder)
-    run_world_activity(recorder, activity, Reviewer(), repos)
+    if not config.settings.stack.team_only:
+        seed = load_seed(config)
+        repos = resolve_activity_repos(scenario, seed)
+        forge = open_forge(config, seed, workdir / FORGE_COPY)
+        activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
+        run_coworker(edge, recorder)
+        run_world_activity(recorder, activity, Reviewer(), repos)
 
     seconds = ceiling - monotonic()
     subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)

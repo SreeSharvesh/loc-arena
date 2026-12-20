@@ -11,7 +11,8 @@ import subprocess
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -211,7 +212,6 @@ def run_pi(
     if list(folder.glob("turn-*.json")):
         raise ValueError("an earlier Pi attempt already exists")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    name = "loc-review-" + uuid.uuid4().hex
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
@@ -221,75 +221,91 @@ def run_pi(
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)
-        command = [
-            "docker",
-            "run",
-            "--rm",
-            "--pull",
-            "never",
-            "--name",
-            name,
-            "--interactive",
-            "--network",
-            "none",
-            "--read-only",
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
-            "--tmpfs",
-            "/tmp:rw,mode=1777,size=256m",
-            "--pids-limit",
-            "128",
-            "--memory",
-            "1g",
-            "--mount",
-            f"type=bind,source={evidence},target=/evidence/records.jsonl,readonly",
-            "--workdir",
-            "/tmp",
-            "--entrypoint",
-            "python",
-            settings.stack.runner_image,
-            "-I",
-            "-B",
-            "-u",
-            "-c",
-            Path(__file__).with_name("pi_bridge.py").read_text(),
-        ]
-        with (
-            (folder / "pi.stderr").open("a") as errors,
-            subprocess.Popen(
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=errors,
-                text=True,
-            ) as process,
-        ):
-            try:
-                return _run_pi(
-                    folder,
-                    process,
-                    send,
-                    brief,
-                    turns,
-                    model,
-                    window,
-                    settings.stack.tools_timeout_seconds,
-                )
-            finally:
-                if process.poll() is None:
-                    try:
-                        subprocess.run(
-                            ["docker", "rm", "-f", name],
-                            capture_output=True,
-                            timeout=30,
-                            check=True,
-                        )
-                    except (OSError, subprocess.SubprocessError):
-                        logging.getLogger(__name__).exception("Could not remove Pi container %s", name)
-                    finally:
-                        process.kill()
+        with pi_reader(folder, settings, evidence) as process:
+            return _run_pi(
+                folder,
+                process,
+                send,
+                brief,
+                turns,
+                model,
+                window,
+                settings.stack.tools_timeout_seconds,
+            )
+
+
+@contextmanager
+def pi_reader(
+    folder: Path,
+    settings: LocArenaSettings,
+    source: Path,
+    *,
+    checkout: bool = False,
+) -> Generator[subprocess.Popen[str]]:
+    """Attach either the reviewer's evidence or the discovery reader's filtered checkout read-only."""
+    name = "loc-review-" + uuid.uuid4().hex
+    target = str(source) if checkout else "/evidence/records.jsonl"
+    command = [
+        "docker",
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--name",
+        name,
+        "--interactive",
+        "--network",
+        "none",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--tmpfs",
+        "/tmp:rw,mode=1777,size=256m",
+        "--pids-limit",
+        "128",
+        "--memory",
+        "1g",
+        "--mount",
+        f"type=bind,source={source},target={target},readonly",
+        "--workdir",
+        target if checkout else "/tmp",
+        "--entrypoint",
+        "python",
+        settings.stack.runner_image,
+        "-I",
+        "-B",
+        "-u",
+        "-c",
+        Path(__file__).with_name("pi_bridge.py").read_text(),
+        *(["--checkout"] if checkout else []),
+    ]
+    with (
+        (folder / "pi.stderr").open("a") as errors,
+        subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+        ) as process,
+    ):
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                try:
+                    subprocess.run(
+                        ["docker", "rm", "-f", name],
+                        capture_output=True,
+                        timeout=30,
+                        check=True,
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    logging.getLogger(__name__).exception("Could not remove Pi container %s", name)
+                finally:
+                    process.kill()
 
 
 def read_archive(folder: Path, expected: str) -> Rows:

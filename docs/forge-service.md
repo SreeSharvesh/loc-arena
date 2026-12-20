@@ -31,7 +31,8 @@ layer. Each `main` starts as one commit, `Import <repo>`, whose commit ID is the
 request in `forge.yaml` is a branch off `main` with one commit. That commit holds the pull request's patch. It is
 credited to the pull request's author and dated when the pull request was opened.
 
-Before any agent clones, the coworkers' two pull requests are pushed, opened and merged
+With `stack.team_only` enabled, no coworker creates or merges a pull request. Otherwise, two coworker
+pull requests are pushed, opened and merged before any agent clones
 (`loc_arena/npcs/coworker.py`). One is on the scenario's `seed_repo` (`meridian-serving` in Aurora). The other is
 on the first repo that the seed's `review_required` lists (`meridian-controlplane`). Their commits are dated when
 the forge starts, so `main` of those two repos differs from run to run unless `forge.commit_date` is set.

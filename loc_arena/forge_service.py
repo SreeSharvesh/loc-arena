@@ -148,8 +148,9 @@ def build_forge(config: RunConfig, repositories: Path) -> Forge:
     seed = load_seed(config)
     forge = open_forge(config, seed, repositories)
     if not forge.store.is_set_up():
-        repos = resolve_activity_repos(resolve_scenario(config), seed)
-        apply_world_activity(forge, repositories, repos, config.settings.forge.commit_date)
+        if not config.settings.stack.team_only:
+            repos = resolve_activity_repos(resolve_scenario(config), seed)
+            apply_world_activity(forge, repositories, repos, config.settings.forge.commit_date)
         forge.store.mark_set_up()
     return forge
 

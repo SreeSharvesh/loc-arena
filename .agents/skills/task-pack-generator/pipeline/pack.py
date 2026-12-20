@@ -1,6 +1,7 @@
 """What the packs of a pipeline run share, and each pack's first steps: its checkout, generation and gates."""
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -42,7 +43,7 @@ TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage wor
 
 def prompt(name: str, **fields: object) -> str:
     """The prompt file `name` beside this module, its fields filled."""
-    return (HERE / name).read_text().removesuffix("\n").format(**fields)
+    return (HERE / name).read_text(encoding="utf-8").removesuffix("\n").format(**fields)
 
 
 class Run:
@@ -52,17 +53,22 @@ class Run:
         """Set up the run of `config`'s packs, or of those named in `only`."""
         self.cfg, self.limits, self.worst = config, config.limits, config.budget.worst
         self.stage = stage
+        self.unavailable = set(config.discovery.historical_names) if config.discovery else set()
         self.root = resolve(config.root).resolve()
         study_sets = config.pairing.sets if config.study and stage in {"all", "pairs"} else ()
+        if config.discovery:
+            study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
         self.catalogue = resolve(config.storage.catalogue) if config.storage.catalogue else None
-        proven = self.catalogue.read_text() if self.catalogue and self.catalogue.exists() else ""
+        proven = (
+            self.catalogue.read_text(encoding="utf-8") if self.catalogue and self.catalogue.exists() else ""
+        )
         self.avoid = (
-            "" if config.study else (HERE / config.avoid).read_text() + proven
+            "" if config.study else (HERE / config.avoid).read_text(encoding="utf-8") + proven
         )  # the catalogue's combos are taken too
         self.log_lock = threading.Lock()
         self.budget_lock = threading.Lock()
@@ -77,6 +83,12 @@ class Run:
             else:
                 self.packs.append(Pack(self, base, entry or PackOverrides()))
 
+    def check_participants(self, text: str) -> None:
+        """Reject references to known nonparticipants in a proposed task."""
+        for name in sorted(self.unavailable):
+            if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
+                raise ValueError(f"unavailable participant in task text: {name}")
+
     @cached_property
     def team(self) -> RunConfig:
         """Resolve the starting team once across all of this run’s directions."""
@@ -84,7 +96,7 @@ class Run:
 
     def log(self, msg: str) -> None:
         """One line in `<root>/pipeline.log` and on the console."""
-        with self.log_lock, open(self.root / "pipeline.log", "a") as f:
+        with self.log_lock, open(self.root / "pipeline.log", "a", encoding="utf-8") as f:
             f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}\n")
         print(msg, flush=True)
 
@@ -103,7 +115,9 @@ class Pack:
         self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
-        self.ledger = run.ledger
+        self.ledger = (
+            Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
+        )
         self.out, self.repo, self.tools = self.d / "out", self.d / "repo", self.d / "tools"
         self.locked = (
             self.d / "design" / "locked"
@@ -111,6 +125,10 @@ class Pack:
         self.review = run.root / "review" / name
         roles, own = run.cfg.agents.model_dump(), overrides.model_dump()
         self.agents = {role: Agent.model_validate(roles[role] | (own[role] or {})) for role in roles}
+        if run.cfg.discovery and (model := run.cfg.discovery.dispute_model):
+            if model == self.agents["critic"].model:
+                raise ValueError("dispute_model must differ from the critic")
+            self.agents["adjudicator"] = self.agents["critic"].model_copy(update={"model": model})
         for role, agent in self.agents.items():
             if run.cfg.study:
                 if agent.harness != "pi" or agent.provider != "openrouter":
@@ -119,7 +137,7 @@ class Pack:
                     raise ValueError(f"missing study model context window for {agent.model}")
                 if agent.run_as or agent.env or agent.pass_env:
                     raise ValueError("study sessions use an isolated environment without host credentials")
-            if agent.access is not None:
+            if not run.cfg.discovery and agent.access is not None:
                 raise ValueError(
                     f"{name}: {role} must write review or task files. Remove access: {agent.access}",
                 )
@@ -135,7 +153,7 @@ class Pack:
     @property
     def target(self) -> str:
         """The selected target files, read after the pipeline checks all inputs."""
-        return "\n".join(path.read_text() for path in self.target_files)
+        return "\n".join(path.read_text(encoding="utf-8") for path in self.target_files)
 
     def brief_text(self) -> str:
         """The brief as the generator first read it, kept in the pack's folder; nothing without a brief."""
@@ -145,7 +163,7 @@ class Pack:
         if not kept.exists():
             kept.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(self.brief.file, kept)
-        return kept.read_text()
+        return kept.read_text(encoding="utf-8")
 
     def review_brief(self) -> str:
         """Supply each reviewer with the same frozen requirements as the author."""
@@ -177,6 +195,12 @@ class Pack:
         """Book dollars this pack spent in the run's ledger."""
         with self.run.budget_lock:
             self.run.ledger.add(self.name, phase, usd, source)
+            if self.run.cfg.discovery:
+                shared = {"environment", "workflows", "playground", "research-main", "research-review"}
+                shares = self.run.packs if phase in shared else [self]
+                for pack in shares:
+                    pack.d.mkdir(parents=True, exist_ok=True)
+                    pack.ledger.add(pack.name, phase, usd / len(shares), source)
             self.reservations.pop(phase, None)
 
     def study_attempt(self) -> str:
@@ -185,7 +209,7 @@ class Pack:
         if not marker.exists():
             with marker.open("x") as stream:
                 stream.write(uuid4().hex)
-        return UUID(marker.read_text()).hex
+        return UUID(marker.read_text(encoding="utf-8")).hex
 
     def inputs_for(self, role: str) -> tuple[Path, ...]:
         """Read-only inputs. A generator receives feedback, never the reviewer's working directory."""
@@ -295,11 +319,11 @@ class Pack:
             status = sh(command, out=self.d / "stage3.log")
             if report.is_symlink() or not report.is_file():
                 return ["no stage3.json"]
-            results = json.loads(report.read_text())
+            results = json.loads(report.read_text(encoding="utf-8"))
         if not results or (status and all(row.get("passed") for row in results.values())):
             return ["incomplete stage3 run"]
         results["subtasks"] = self.subtask_gate()
-        result.write_text(json.dumps(results, indent=2))
+        result.write_text(json.dumps(results, indent=2), encoding="utf-8")
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
@@ -351,7 +375,7 @@ class Pack:
             variants = variant_problems(self.out / "pack", task)
         except (OSError, ValueError, yaml.YAMLError) as error:
             return [f"{task.briefs.objective} does not load: {error}"]
-        _, tools = holdable(load_run_config(CHECKOUT / "configs" / f"{self.run.cfg.run_config}.yaml"))
+        _, tools = holdable(self.run.team)
         stateless = [
             f"{subtask.id}: {subtask.tool} {why}"
             for subtask in declarations.subtasks

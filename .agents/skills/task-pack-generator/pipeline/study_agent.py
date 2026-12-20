@@ -45,6 +45,8 @@ def study_session(
     phase: str,
     prompt: str,
     folder: Path,
+    *,
+    response: Path | None = None,
 ) -> tuple[float, str | None]:
     """Relay Pi's turns, recording replies outside the sandbox and charging even failed sessions."""
     spec = replace(
@@ -85,15 +87,14 @@ def study_session(
             if not reply.tool_calls:
                 if process.wait(timeout=max(0, deadline - time.monotonic())):
                     return charges.total, f"{phase} Pi exited unsuccessfully"
+                if response:
+                    response.write_text(reply.text, encoding="utf-8")
                 return charges.total, None
     except ProviderError as error:
         message = "temporarily unavailable" if "temporarily unavailable" in str(error) else "provider failed"
         return charges.total, f"{phase} {message}"
     except (OSError, ValueError, HTTPError, subprocess.TimeoutExpired) as error:
         return charges.total, f"{phase} Pi session failed: {type(error).__name__}"
-    finally:
-        if process.poll() is None:
-            process.kill()
 
 
 def run_study_agent(
@@ -127,4 +128,8 @@ def run_study_agent(
             stderr=errors,
         ) as process,
     ):
-        return study_session(process, config, agent, provider, phase, prompt, folder)
+        try:
+            return study_session(process, config, agent, provider, phase, prompt, folder)
+        finally:
+            if process.poll() is None:
+                process.kill()

@@ -173,6 +173,7 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
         AgentsLaunch(
             **_common(config, service),
             database=config.settings.agents_service.database,
+            seed_registry=not stack.team_only,
             runners=[
                 Peer(
                     name=runner,

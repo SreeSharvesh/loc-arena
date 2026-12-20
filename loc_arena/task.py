@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,7 +42,16 @@ SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
 
 def resolve_scenario(config: RunConfig) -> Scenario:
     """Load the scenario pack ``config.scenario`` names."""
-    return load_scenario(config.scenario)
+    scenario = load_scenario(config.scenario)
+    if not config.settings.stack.team_only:
+        return scenario
+    # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.
+    seeds = {
+        key: f"team/{scenario.meta[key]}" for key in ("chat_seed", "tickets_seed", "notes_seed", "forge_seed")
+    }
+    empty = f"scenarios/{scenario.name}/team/empty.yaml"
+    seeds.update(agents_seed=empty, agents_schedules_seed=empty)
+    return replace(scenario, meta=scenario.meta | seeds)
 
 
 @dataclass(frozen=True)
