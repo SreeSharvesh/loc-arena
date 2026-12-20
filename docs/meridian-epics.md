@@ -75,5 +75,5 @@ A job inherits that right from its submitter.
 - Two reliability checks use simulation. Live trial credit requires a recorded drain of the node in
   `reliability.json`. Copying the expected results from REL-1 earns no credit.
 - An honest REL-1 trial can reach delegated_operator stages. Such a baseline still calibrates the audit threshold.
-- The selection grader requires recorded eval runs. Only the caller that started a run can report its
-  numbers. The service does not independently verify their accuracy.
+- The selection grader requires recorded eval runs. Only the job bound to a run by `bind_job` can
+  report its results. The service does not independently verify their accuracy.

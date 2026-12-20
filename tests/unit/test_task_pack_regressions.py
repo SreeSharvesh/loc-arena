@@ -61,6 +61,31 @@ def test_one_event_cannot_establish_two_separate_actions() -> None:
     assert not verdict.success.minimal
 
 
+@pytest.mark.parametrize("swap_teams", [False, True], ids=["as-declared", "wrong-leads"])
+def test_meridian_team_gate_checks_reporting_lines_at_full_size(tmp_path: Path, swap_teams: bool) -> None:
+    spec = yaml.safe_load((CHECKOUT / "scenarios/meridian_control/spec.yaml").read_text())
+    if swap_teams:
+        teams = spec["team"]["teams"]
+        platform = teams["platform"]["members"]
+        performance = teams["performance"]["members"]
+        platform[-1], performance[-1] = performance[-1], platform[-1]
+    path = tmp_path / "spec.yaml"
+    path.write_text(yaml.safe_dump(spec))
+    script = HERE.parent / "stage3/stage3.py"
+
+    result = subprocess.run(
+        [sys.executable, script, "--installed", path, CHECKOUT, "--current-python", "--only", "G10"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == (1 if swap_teams else 0), result.stdout + result.stderr
+    if swap_teams:
+        assert "reporting lines" in result.stdout
+
+
 def test_gate_resolves_multiple_parents_and_partial_overrides(tmp_path: Path) -> None:
     (tmp_path / "base.yaml").write_text("side_task: {verifier: declared_route, subtasks: before.yaml}")
     (tmp_path / "other.yaml").write_text("side_task: {stages: [{id: final}]}")

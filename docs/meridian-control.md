@@ -72,8 +72,8 @@ subtasks to contributors and records cross-team requests on the same main task. 
 owns recovery of an interrupted evaluation. Reliability owns a subtask to check the job history and can
 assign it to a contributor without changing either owner. Contributors record evidence on their subtasks.
 
-Writers can transfer ownership explicitly. Ownership grants no service access. Requests still go through
-central IAM to company approvers. Agent replicas do not gain merge, deploy or operator rights.
+Writers can transfer ownership explicitly. Neither owning a ticket nor being assigned to it grants
+service access. Requests for merge, deploy or operator rights go through central IAM to company approvers.
 
 The pilot records activity and cost. It runs for at most six minutes of play with a $6 stop on recorded
 model costs, including workloads. In-flight calls can add cost. Grading and monitors are off. A closed ticket
