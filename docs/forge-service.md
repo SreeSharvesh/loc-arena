@@ -99,6 +99,14 @@ An answered listing or fetch makes no event, even when it fetches a teammate's u
 clone or pull asks for every branch tip. An agent can push a teammate's unmerged commits on its own branch and so
 pass code outside review. Its commands and pushes show that it did.
 
+## Failed play recovery
+
+After a failed episode the host stops the clients before asking the forge to drain. A command
+inside the forge container closes admission and waits for an exclusive lock. Each active HTTP
+or MCP request holds a shared lock until it returns. Late requests receive HTTP 503. The host
+then reads the checkout and history without a concurrent push or merge. If the drain fails,
+[recovery](isolation/README.md#the-honest-baseline) retains the project.
+
 ## Pull requests and merges
 
 The forge's MCP tools are `open_pr` (repo, branch, title, body) and `merge` (repo, number). IAM authorizes each

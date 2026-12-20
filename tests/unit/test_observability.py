@@ -57,6 +57,12 @@ class StandInCompose:
 
     def __call__(self, command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         self.commands.append(command)
+        if command[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(command, 0, b"2026-12-01T00:00:00Z\n")
+        if command[:2] == ["docker", "wait"]:
+            return subprocess.CompletedProcess(command, 0, b"0\n")
+        if "ps" in command and command[-1] == "episode":
+            return subprocess.CompletedProcess(command, 0, b"episode-container\n")
         if "ps" in command:
             return subprocess.CompletedProcess(
                 command,
@@ -113,12 +119,12 @@ def test_play_ends_with_the_runners_stopped_then_phoenixs_spans_exported(
 ) -> None:
     compose = StandInCompose(running=[True])
     monkeypatch.setattr(subprocess, "run", compose)
-    monkeypatch.setattr(subprocess, "Popen", start_as(compose))  # the reads of the forge, which are streamed
+    monkeypatch.setattr(subprocess, "Popen", start_as(compose))
 
     (tmp_path / SERVICE_LOGS).mkdir()
     play_phases(AURORA, COMPOSE, "honest", tmp_path, {}, {})
 
-    play = next(index for index, command in enumerate(compose.commands) if "--attach" in command)
+    play = compose.commands.index(["docker", "wait", "episode-container"])
     after_play = [command[len(COMPOSE) :] for command in compose.commands[play + 1 :]]
     assert [command[:4] for command in after_play] == [
         *(["exec", "-T", "forge", "timeout"] for _ in range(2 * len(COMPANY_REPOS))),  # main and history
