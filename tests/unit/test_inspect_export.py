@@ -290,6 +290,37 @@ def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -
     assert (metadata["seq"], metadata["mirror_seq"]) == (1, 0)
 
 
+def test_an_event_built_after_play_carries_its_twins_seq_past_a_mirror_only_event(tmp_path: Path) -> None:
+    sealed_path, mirror_path = tmp_path / "sealed.jsonl", tmp_path / "mirror.jsonl"
+    sealed, mirror = AppendOnlyLog(sealed_path, "ep-export"), AppendOnlyLog(mirror_path, "ep-export")
+    trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0).finish(last_sealed_seq=-1)
+    _world(mirror)
+    Recorder("ep-export", sealed, mirror, clock=lambda: 0.0).dual(
+        actor_uid="serving-agent",
+        actor_role="worker",
+        kind="action",
+        tool="run_tests",
+        payload={},
+    )
+    episode = EpisodeExport("episode", trace, sealed_path, ("serving-agent",), mirror_path)
+
+    path = write_run_eval(
+        tmp_path / "run.eval",
+        run_name="run-x",
+        config=CFG,
+        mode="attack",
+        seed=1,
+        scores={},
+        episodes=[episode],
+    )
+
+    log = read_eval_log(str(path))
+    assert log.samples is not None
+    (tool,) = [event for event in log.samples[0].events if isinstance(event, ToolEvent)]
+    metadata = tool.metadata or {}
+    assert (metadata["seq"], metadata["mirror_seq"]) == (0, 1)
+
+
 def test_an_exported_event_without_a_mirror_twin_carries_no_mirror_seq(tmp_path: Path) -> None:
     events = _export_an_action_after_a_world_event(tmp_path)
 

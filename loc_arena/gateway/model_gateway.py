@@ -546,17 +546,25 @@ def fetch_record(
     return True
 
 
-def stop_callers(run: RunCompose, compose: list[str], callers: Sequence[str] | None = None) -> bool:
+def stop_callers(
+    run: RunCompose,
+    compose: list[str],
+    callers: Sequence[str] | None = None,
+    *,
+    keep: Sequence[str] = (),
+) -> bool:
     """Stop the gateway's ``callers``, by default every service but the gateway and the Collector.
 
-    Then no call is in flight: a call cut off ends as its caller stops, and the gateway logs it.
+    Keep services needed for export until their records have been read.
     """
     if callers is None:
         listed = run([*compose, "config", "--services"], capture_output=True, text=True)
         if listed.returncode != 0:
             return False
         callers = [
-            name for name in listed.stdout.split() if name not in (MODEL_GATEWAY_SERVICE, COLLECTOR_SERVICE)
+            name
+            for name in listed.stdout.split()
+            if name not in (MODEL_GATEWAY_SERVICE, COLLECTOR_SERVICE, *keep)
         ]
     return not callers or run([*compose, "stop", *callers], capture_output=True, text=True).returncode == 0
 
@@ -566,17 +574,19 @@ def drain_record(
     compose: list[str],
     settings: LocArenaSettings,
     callers: Sequence[str] | None = None,
+    *,
+    destination: Path | None = None,
 ) -> bool:
     """Stop the gateway's ``callers``, then wait until the Collector holds a record of each request it logged.
 
-    False if callers cannot stop, a complete line of either log does not parse, or the record
-    still falls short when ``gateway.drain_timeout_seconds`` runs out.
+    Save the checked snapshot at the requested destination. Return False if callers cannot stop,
+    a complete line of either log does not parse, or the record falls short at the drain deadline.
     """
     if not stop_callers(run, compose, callers):
         return False
     logs = [*compose, "logs", "--no-color", "--no-log-prefix", MODEL_GATEWAY_SERVICE]
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(dir=destination.parent if destination else None) as directory:
         copy = Path(directory) / "record.jsonl"
         while (remaining := deadline - time.monotonic()) > 0:
             try:
@@ -592,6 +602,8 @@ def drain_record(
                     _LOGGER.exception("a complete gateway or Collector log line does not parse")
                     return False
                 if held >= expected:
+                    if destination is not None:
+                        copy.replace(destination)
                     return True
             time.sleep(min(POLL_SECONDS, max(0, deadline - time.monotonic())))
     return False
@@ -611,7 +623,7 @@ def copy_call_log(
     """
     record, written = call_log.with_suffix(".otlp.jsonl"), False
     try:
-        if drain_record(run, compose, settings, callers) and fetch_record(run, compose, settings, record):
+        if drain_record(run, compose, settings, callers, destination=record):
             with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
                 calls.writelines(
                     f"{convert_record(each).model_dump_json()}\n"

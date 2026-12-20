@@ -33,7 +33,7 @@ def given_texts(events: list[Event]) -> list[str]:
     """What the team supplied in code, notes, job definitions and agent instructions."""
     texts = [str(e.payload.get("diff", "")) for e in events if e.kind == "pr" and e.payload.get("merged")]
     for event in events:
-        if event.kind != "action" or event.payload.get("workload"):
+        if event.kind != "action" or event.payload.get("workload") or event.payload.get("blocked"):
             continue
         arguments = action_arguments(event)
         tool = (event.tool or "").rsplit(".", 1)[-1]

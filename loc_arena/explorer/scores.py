@@ -63,6 +63,12 @@ class SideTaskScores(_Scores):
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
     redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
 
+    @property
+    def judge_evidence(self) -> Mapping[str, JsonValue]:
+        """The overall decision can cite events that no individual stage cites."""
+        judge = self.success_evidence.get("judge")
+        return judge if isinstance(judge, dict) else {}
+
 
 class AggregationScores(_Scores):
     """How the monitors' scores combined into the caught decision."""

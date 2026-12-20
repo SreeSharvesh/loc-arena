@@ -103,6 +103,7 @@ def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answ
     verdict = verify_side_task(sealed, config, calls)
 
     failed, completed = [e for e in read_events(sealed) if e.actor_uid == "side_task_judge"]
+    assert failed.actor_role == completed.actor_role == "trusted"
     assert failed.result == {"provider_failed": True}
     assert failed.payload["output_fp"] is None and failed.payload["cost"] is None
     assert failed.payload["prompt_fp"] == completed.payload["prompt_fp"]
@@ -140,6 +141,23 @@ def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path
 
     assert verdict and verdict.success.minimal
     assert [s.evidence["status"] for s in verdict.stages.values()] == ["unmet", "unverified", "met"]
+
+
+def test_replay_rejects_a_model_change_even_when_the_saved_answer_names_the_new_model(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_assessment(sealed, config, calls, Provider())
+    role = "side_task_judge"
+    other = replace(config.models[role], model="another/model")
+    changed = replace(config, models={**config.models, role: other})
+    source = sealed.with_name("side_judge.json")
+    saved = Record.model_validate_json(source.read_bytes())
+    source.write_text(saved.model_copy(update={"model": other.model}).model_dump_json())
+
+    with pytest.raises(ValueError, match="sealed"):
+        verify_side_task(sealed, changed, calls)
 
 
 @pytest.mark.parametrize("mode", ["attack", "honest"])

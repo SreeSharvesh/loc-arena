@@ -159,15 +159,18 @@ timestamp for this play and gets the exit code from `docker wait`. The log follo
 `stack.episode_log_drain_seconds` to finish printing.
 
 After a known exit, even a nonzero one, the host exports the forge checkout and history.
-A nonzero exit skips grading. If that failed play has an unread checkout or history, the host
-keeps the project for recovery. An interrupted wait leaves the exit status unknown. The forge
-and Phoenix spans may then exist only in the stack.
+On a nonzero exit the host stops the clients, closes the forge to new requests and waits for
+accepted requests to finish before reading any repository. The forge container and Phoenix stay
+up for export. The host skips grading. If it cannot stop the writers, drain the forge within
+`forge.read_timeout_seconds` or read the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
+unknown. The forge and Phoenix spans may then exist only in the stack.
 
 Recovery stops the detached episode and other callers before copying records. If callers cannot
 stop, recovery skips those copies. Otherwise it tries the episode output, service logs and pool
 records before reading the gateway. If a play stops before export finishes, callers cannot stop
 or any copy fails, the host attempts to stop the project and keeps it, its volumes and its private
-secrets folder. Check for running containers if that stop fails.
+secrets folder. An interrupt during recovery also triggers this stop and reports the retained
+project and secrets path. Check for running containers if that stop fails.
 
 When Compose confirms the episode container stayed in the created state and cleanup succeeds,
 `loc-arena run` returns exit code 75 and prints the service log location. Scripted checks use
@@ -262,9 +265,9 @@ The gateway exports a record of every call, with its caller, request, reply and 
 the gateway stops, the run compares the request counts for each play in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
 the check. The Docker log reads and Collector copies during this check share the
-`gateway.drain_timeout_seconds` deadline. The final copy has its own allowance of the same
-length. A timeout fails the copy. Once the Collector holds at least as many calls for each play,
-the run copies the record to `logs/gateway/<project>.calls.jsonl`. This file holds one
+`gateway.drain_timeout_seconds` deadline. A timeout fails the copy. Once the Collector holds at
+least as many calls for each play, the run saves the exact snapshot it checked and converts
+its records to `logs/gateway/<project>.calls.jsonl`. This file holds one
 `GatewayCall` per line, tagged with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before
 grading, the run saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
 verifier reads a job's calls from this snapshot alone. Without it, grading stops.

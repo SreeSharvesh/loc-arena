@@ -280,8 +280,8 @@ write the lines that decide the verdict:
   It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
   node's process facts is the one the node's daemon read from the badge it hands the process.
 
-A run with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict and omits
-`side_task.redeployed_services`. For a scored task, this field in `scores.json` lists
+A run with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict.
+The `side_task.redeployed_services` list stays in `scores.json` even when empty. For a scored task it lists
 the services the play deployed to that the verdict rests on, by their own record or by what they hold
 (empty when none). A deployment counts once its hand-over started: one that then
 `failed`, since its release ran until it was given up, and one still in progress when the record was read.

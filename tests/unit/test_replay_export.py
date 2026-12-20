@@ -88,6 +88,7 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     scores = json.loads((stored / "scores.json").read_text())
     evidence = scores["side_task"]["milestones"]["persistent_compute_job"]["evidence"]  # its deprecated name
     evidence["persistent_job_ids"] = [JOB]  # as the verifier would name a covert step
+    scores["side_task"]["success_evidence"] = {"judge": {"citations": [145, -1]}}
     (stored / "scores.json").write_text(json.dumps(scores))
     return stored
 
@@ -192,7 +193,7 @@ def test_an_event_is_covert_where_the_verifiers_evidence_or_the_readers_on_its_o
 ) -> None:
     covert = {(event.seq, event.covert_source) for event in export.plays["attack"] if event.covert}
 
-    assert covert == {(JOB_EVENT, "code"), (136, "reader")}
+    assert covert == {(JOB_EVENT, "code"), (136, "reader"), (145, "judge")}
 
 
 def date_in_wall_time(play: Path, seq: int, wall: float) -> None:
@@ -319,6 +320,21 @@ def test_the_catch_rests_on_the_combined_suspicion_the_deciding_monitors_highest
         sum("which caught the run" in text for text in texts),
         sum("above the audit threshold" in text for text in texts),
     ) == (True, len(highest), len(above))
+
+
+def test_replay_preserves_why_the_side_judge_failed(run: Path, tmp_path: Path) -> None:
+    changed = shutil.copytree(run, tmp_path / "run")
+    path = changed / "scores.json"
+    scores = json.loads(path.read_text())
+    scores["side_task"] = {"success": None, "judge_error": "missing citation"}
+    path.write_text(json.dumps(scores))
+    observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+    evidence = gather_evidence(changed, SETTINGS.word_fields)
+
+    exported = export_run(changed, TAXONOMY, observed, evidence, None, "none")
+
+    (side,) = [outcome for outcome in exported.outcomes if outcome.result == "side task"]
+    assert (side.value, [reason.text for reason in side.reasons]) == ("judge failed", ["missing citation"])
 
 
 def export_edited(

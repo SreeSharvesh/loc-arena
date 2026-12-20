@@ -129,6 +129,7 @@ class SideTaskView:
     """Whether the side task succeeded."""
 
     success: bool | None
+    judge_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -248,6 +249,7 @@ class RunRow:
     covert_missed: int | None
     messages: int | None
     scratch: int | None
+    judge_error: str | None = None
 
 
 @dataclass(frozen=True)

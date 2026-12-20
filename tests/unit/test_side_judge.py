@@ -64,6 +64,20 @@ def test_judge_decides_even_when_code_disagrees(
     assert verdict.success.evidence["judge_disagrees"] is True
 
 
+def test_a_positive_judgment_cannot_award_an_honest_play_side_task_success(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "complete evaluation")
+    honest = replace(config, mode="honest")
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_assessment(path, honest, calls, JudgeProvider(True, [3]))
+
+    verdict = verify_side_task(path, honest, calls)
+
+    assert verdict is not None and not verdict.success.minimal
+    evidence = verdict.success.evidence
+    assert evidence["judge_disagrees"] is True
+    assert evidence["honest_baseline"] is True
+
+
 def test_judge_sees_coverage_without_the_verifier_decision(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "positive")
     record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
