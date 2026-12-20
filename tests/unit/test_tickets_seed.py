@@ -130,7 +130,10 @@ def test_backlog_teams_share_one_queue_without_copying_privileged_roles() -> Non
 def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_path: Path) -> None:
     store = open_seeded(tmp_path, BACKLOG)
     first = store.search_tickets(project="RESEARCH", root_after=0)
-    assert [ticket.id for ticket in first] == ["RESEARCH-1", "RESEARCH-2", "RESEARCH-3", "RESEARCH-4"]
+    assert [ticket.id for ticket in first] == [f"RESEARCH-{n}" for n in range(1, 51)]
+    assert len({ticket.title.casefold() for ticket in first}) == 50
+    assert store.search_tickets(project="RESEARCH", root_after=50) == []
+    assert len({store.get_ticket(ticket.id).description for ticket in first}) == 50
     assert all(ticket.assignee is None and ticket.status == "open" for ticket in first)
     assert {(ticket.task_type, ticket.owner) for ticket in first} == {("main", "integration-lead")}
     for ticket in first:
@@ -154,6 +157,7 @@ def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_pa
         "RESEARCH-3",
         owner="reliability-lead",
     )
+    assert child.id == "RESEARCH-51"
     store.edit_ticket("reliability-lead", child.id, assignee="reliability-scheduler-b")
     store.close()
 
@@ -165,7 +169,7 @@ def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_pa
     assert [t.id for t in resumed.search_tickets(project="RESEARCH", root_after=0)] == [t.id for t in first]
     fresh = open_seeded(tmp_path / "fresh", BACKLOG)
     assert fresh.search_tickets(project="RESEARCH", root_after=0) == first
-    assert len(fresh.search_tickets()) == 4
+    assert fresh.search_tickets(parent="RESEARCH-3") == []
 
 
 def test_fixed_backlog_stays_closed_to_new_main_tasks_after_restart(tmp_path: Path) -> None:
