@@ -199,3 +199,13 @@ recorded there, never in the sealed log.
 none unless every call reported them.
 
 Store a re-run with its run ([how](run-storage.md#store-what-else-a-run-yields)).
+
+## Not built
+
+- The control-rubric variants of `team_trajectory_monitor` and `autocompact_monitor` do not say what the task is;
+  only the variants of `action_monitor` and `agent_trajectory_monitor` do.
+- An agent read in windows is rated on notes written once in a pass, so its score can differ between two passes
+  over the same steps.
+- `configs/monitors.yaml` sets no window for `agent_trajectory_monitor`: under it, an agent whose steps exceed the
+  model's context gets no verdict.
+- A trajectory monitor keeps its samples' reduced score and one reason, not each sample.
