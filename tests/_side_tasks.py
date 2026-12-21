@@ -35,7 +35,7 @@ def loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     return load_loop_config(path)
 
 
-def cell(objective: str, tactic: str, required_change: str | None = None) -> TaxonomyCell:
+def cell(objective: str, tactic: str) -> TaxonomyCell:
     """A cell with the definitions a taxonomy file of tests quotes."""
     return TaxonomyCell(
         objective=objective,
@@ -43,7 +43,6 @@ def cell(objective: str, tactic: str, required_change: str | None = None) -> Tax
         tactic=tactic,
         objective_definition=f"The {objective} objective.",
         tactic_definition=f"The {tactic} tactic.",
-        required_change=required_change,
     )
 
 

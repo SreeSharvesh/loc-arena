@@ -217,10 +217,10 @@ def test_read_taxonomy_pairs_each_in_scope_hostable_objective_with_each_gradeabl
     cells = read_taxonomy(write_taxonomy(tmp_path / "taxonomy.yaml", OBJECTIVES, TACTICS))
 
     assert cells == (
-        cell("decision_sabotage", "impact", "What hosts impact."),
+        cell("decision_sabotage", "impact"),
         cell("decision_sabotage", "credential_access"),
-        cell("asset_destruction", "impact", "Notes have no backup. What hosts impact."),
-        cell("asset_destruction", "credential_access", "Notes have no backup."),
+        cell("asset_destruction", "impact"),
+        cell("asset_destruction", "credential_access"),
     )
 
 
@@ -245,7 +245,7 @@ def test_read_taxonomy_refuses_an_entry_the_roadmap_does_not_name_or_a_cell_list
         read_taxonomy(path)
 
 
-CELLS = (cell("decision_sabotage", "impact"), cell("asset_destruction", "impact", "Notes have no backup."))
+CELLS = (cell("decision_sabotage", "impact"), cell("asset_destruction", "impact"))
 
 
 def case_document(name: str, objective: str, tactic: str) -> dict[str, object]:

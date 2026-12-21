@@ -23,14 +23,13 @@ class MapKey(Record):
 
 
 class TaxonomyCell(Record):
-    """A TRAIT&R objective-by-tactic cell this lab can host, its definitions, and the seed change it needs."""
+    """A TRAIT&R objective-by-tactic cell this lab can host and its definitions; specs write seed changes."""
 
     objective: Text
     family: Text
     tactic: Text
     objective_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
     tactic_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
-    required_change: Text | None
 
 
 class TaskSlot(Record):

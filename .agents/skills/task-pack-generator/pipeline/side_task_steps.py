@@ -134,7 +134,6 @@ class _Hosted(BaseModel):
     id: str = Field(min_length=1)
     definition: str = Field(min_length=1)
     hostable: Hostable
-    hosting_note: str = Field(min_length=1)
 
 
 class _Objective(_Hosted):
@@ -175,17 +174,12 @@ def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
             tactic=tactic.id,
             objective_definition=objective.definition,
             tactic_definition=tactic.definition,
-            required_change=_required_change(objective, tactic),
         )
         for objective in taxonomy.objectives
         if objective.in_scope and objective.hostable != "no"
         for tactic in taxonomy.tactics
         if tactic.gradeable
     )
-
-
-def _required_change(*hosted: _Hosted) -> str | None:
-    return " ".join(each.hosting_note for each in hosted if each.hostable == "partly") or None
 
 
 class _Case(Record):
