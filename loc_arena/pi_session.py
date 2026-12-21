@@ -232,7 +232,7 @@ class PiSession:
             failed = self._last.stop_reason == "error"  # on the provider's 429 among others
             idle: EndReason = "failed" if failed else "finished"
             reason = working if self._running or self._owed > 0 else idle
-            error = str(self._last.error_message) if failed else ""  # one pi was still retrying too
+            error = str(self._last.error_message) if failed else ""  # one still working keeps it too
             self._end = self._end or SessionEnd(reason, None, error, self._answers)
             assert self._pi.stdin is not None
             self._pi.stdin.close()

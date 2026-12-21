@@ -654,6 +654,20 @@ def test_a_session_started_during_play_needs_no_answer(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "session_ends.json").read_text())["agent-main.1"]["answers"] == 0
 
 
+def test_a_session_stopped_while_its_provider_failed_is_warned_of(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ended = {
+        "agent-main": SessionEnd("ceiling", stderr="503 no upstream"),
+        "eval-agent": SessionEnd("ceiling"),
+    }
+
+    record_session_ends(tmp_path, ended)
+
+    assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
+
+
 def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(
     config: RunConfig,
     tmp_path: Path,

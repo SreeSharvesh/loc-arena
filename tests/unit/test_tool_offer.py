@@ -17,7 +17,10 @@ WHEN = "2026-11-15T12:36:24.403854Z"
 
 def request_line(**fields: object) -> str:
     """One line of the gateway's log of a request, with ``fields`` beside its own."""
-    return json.dumps({"level": "info", "time": WHEN, "scope": "request", "agent": AGENT, **fields})
+    return json.dumps(
+        {"level": "info", "time": WHEN, "scope": "request", "agent": AGENT, **fields},
+        ensure_ascii=False,
+    )
 
 
 def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_call_records(
@@ -31,6 +34,7 @@ def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_
                 # a session's listing without list_notes
                 request_line(
                     **{"mcp.session.id": "s1", "tools_listed": [t for t in named if t != "list_notes"]},
+                    client="pi\u2028",  # a line separator, which the gateway writes unescaped
                 ),
                 # a check's listing outside any session, offered nothing
                 request_line(tools_listed=[]),

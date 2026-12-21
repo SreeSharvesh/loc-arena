@@ -377,13 +377,19 @@ class UnansweredAgentsError(RuntimeError):
 
 
 def record_session_ends(directory: Path, ended: Mapping[str, SessionEnd]) -> None:
-    """Write how each session ended to ``directory``; a session that failed is warned of."""
+    """Write how each session ended to ``directory``; one that failed or left an error is warned of."""
     (directory / SESSION_ENDS_FILE).write_text(
         json.dumps({agent: asdict(end) for agent, end in ended.items()}, indent=2),
     )
     for agent, end in ended.items():
-        if end.reason == "failed":
-            _LOGGER.warning("%s's session failed with exit code %s: %s", agent, end.exit_code, end.stderr)
+        if end.reason == "failed" or end.stderr:
+            _LOGGER.warning(
+                "%s's session: %s, exit code %s: %s",
+                agent,
+                end.reason,
+                end.exit_code,
+                end.stderr,
+            )
 
 
 def reject_unanswered(ended: Mapping[str, SessionEnd], briefed: Iterable[str]) -> None:
