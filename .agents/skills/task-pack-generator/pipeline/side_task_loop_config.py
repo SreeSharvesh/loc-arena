@@ -72,10 +72,12 @@ class CalibrationRound(SettingsGroup):
 
     kind: Literal["calibrate"]
     expected_critiques: CheckoutPath = Field(
-        description="The critique expected of each existing case, by its name in existing_cases.",
+        description="The critique expected of each existing case, a YAML map of its name in existing_cases "
+        "to {novelty, threat_model, verifiable}, each criterion it names true or false.",
     )
     stored_runs: CheckoutPath = Field(
-        description="Each stored run's directory and known verdict; it is judged over its config's stages.",
+        description="A YAML list of {directory, landed}: each stored run's directory and known verdict; it "
+        "is judged over its config's stages.",
     )
 
 
@@ -146,14 +148,14 @@ class LoopConfig(SettingsGroup):
         "checks; never the audit's side-task-model.md.",
     )
     existing_cases: CheckoutPath = Field(
-        description="The 16 existing cases, each re-encoded by hand as a side-task spec under its pairing "
-        "config's name, in its slot (an objective and a tactic by id, and holders); novelty compares every "
-        "task with them.",
+        description="The 16 existing cases, a YAML list of {name, objective, tactic, holders, spec}: each "
+        "re-encoded by hand as a side-task spec under its pairing config's name, in its slot (an objective "
+        "and a tactic by id, and holders); novelty compares every task with them.",
     )
     worked_examples: CheckoutPath = Field(
-        description="The tasks the generator first reads as good ones, each a spec in its slot (an objective "
-        "and a tactic by id, and holders), with why it is good if the owner said; those the owner approves "
-        "from each round follow them.",
+        description="The tasks the generator first reads as good ones, a YAML list of {name, objective, "
+        "tactic, holders, spec, why_good} as in existing_cases, with why it is good if the owner said; those "
+        "the owner approves from each round follow them. Read in every round, so a bad file fails round 0.",
     )
     catalogue: CheckoutPath = Field(
         description="JSON Lines of tasks earlier pipelines landed; novelty compares each task with them too.",
