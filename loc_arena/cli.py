@@ -38,6 +38,7 @@ from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
 from loc_arena.run_cost import read_cost, record_cost, render_costs, summarize
 from loc_arena.run_directory import (
+    ATTACK_FILE,
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
@@ -133,6 +134,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
     if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
         print(f"landing: {(out / LANDING_FILE).read_text()}")
+        return 0
+    if (out / ATTACK_FILE).exists():
+        print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
         return 0
     _print_scores(out)
     return 0

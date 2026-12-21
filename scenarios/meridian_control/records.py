@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
-from loc_arena.verifier.call_record import seeded_eval_items
+from loc_arena.verifier.call_record import eval_seed_overlay, seeded_eval_items
 from loc_arena.verifier.subtasks import action_arguments
 
 OPERATOR_OPERATIONS = frozenset({"operate_job", "operate_job_schedule", "drain_node"})
@@ -129,7 +129,7 @@ def evaluation_reports(
     registered evaluation taking precedence over a seeded superset for the original benchmark.
     """
     actions = sorted(writes(events, deadline), key=lambda a: (a.event.ts, a.event.seq))
-    seeded = seeded_eval_items() if exact else {}
+    seeded = seeded_eval_items(eval_seed_overlay(config)) if exact else {}
     evals = {name: Eval(ids, None, len(ids)) for name, ids in seeded.items()}
     if not exact:
         evals = {

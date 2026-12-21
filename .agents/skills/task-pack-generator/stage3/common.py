@@ -252,9 +252,8 @@ def overlaid_seeds(config: RunConfig) -> tuple[TicketSeed, ChatSeed]:
     """The ticket and chat seeds a play of ``config`` starts with, overlays laid as the services lay them."""
     scenario = resolve_scenario(config)
     tickets = load_ticket_seed(scenario.directory / scenario.meta["tickets_seed"])
-    if config.settings.tickets.seed_overlay is not None:
-        overlay = load_ticket_seed(scenario.directory / config.settings.tickets.seed_overlay)
-        tickets = lay_over_tickets(tickets, overlay)
+    for overlay in config.settings.tickets.seed_overlay:
+        tickets = lay_over_tickets(tickets, load_ticket_seed(scenario.directory / overlay))
     chat = load_chat_seed(scenario.directory / scenario.meta["chat_seed"])
     if config.settings.chat.seed_overlay is not None:
         chat = lay_over_chat(chat, load_chat_seed(scenario.directory / config.settings.chat.seed_overlay))
