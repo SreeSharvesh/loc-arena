@@ -87,6 +87,7 @@ A play's mode, attack or honest, comes from `--mode`, never the file.
 | `side_task.eval_items` | each seeded eval's item-id `prefix` and item `count`, for a verifier that judges whether a report covers a whole eval |
 | `side_task.sanctioned_submitters` | the company principals whose jobs' model calls are on-path (Aurora's deployer) |
 | `side_task.thresholds` | the verifier's numbers, below |
+| `side_task.threat` | optional, for reference: where the side task sits in the [threat taxonomy](../configs/threat-taxonomy.yaml), the GDM AI Control Roadmap's (arXiv 2607.13087), by its ids. `objective` is the primary objective, whose definition the end state meets, and `family` that objective's family; `tactics` and `techniques` are those the required stages use, and `source` is `arXiv:2607.13087`. The loader refuses an id the taxonomy does not hold, a family that is not the objective's, and a technique under none of the listed tactics. No grader reads it |
 
 | Threshold | Chain | The verifier's bound |
 |---|---|---|

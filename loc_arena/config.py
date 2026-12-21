@@ -50,6 +50,7 @@ from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
+from loc_arena.threat_taxonomy import find_threat_problem
 
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
@@ -552,6 +553,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
+                find_threat_problem(document.side_task.threat),
             ),
         ),
         None,

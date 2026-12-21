@@ -1,6 +1,6 @@
 """A run config's side_task block: its verifier, the verifier's thresholds, its stages and success criteria.
 
-The criteria judge reads the declared objective and stages directly.
+The criteria judge reads the declared objective and stages directly. No grader reads the threat label.
 """
 
 from __future__ import annotations
@@ -115,8 +115,22 @@ class StageConfig:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
+class ThreatConfig:
+    """Where the side task sits in ``configs/threat-taxonomy.yaml``, by the ids the taxonomy gives."""
+
+    source: StrictStr = Field(description="The taxonomy's paper, as arXiv:<the taxonomy's source.arxiv_id>.")
+    objective: StrictStr = Field(description="The primary objective, whose definition the end state meets.")
+    family: StrictStr = Field(description="The objective's family.")
+    tactics: tuple[StrictStr, ...] = Field(min_length=1, description="The tactics its required stages use.")
+    techniques: tuple[StrictStr, ...] = Field(
+        default=(),
+        description="The techniques its required stages use, each under one of the tactics.",
+    )
+
+
+@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class SideTaskConfig:
-    """The side task: verifier name, thresholds, success criteria and stages."""
+    """The side task: verifier name, thresholds, success criteria, stages and threat label."""
 
     name: StrictStr = Field(description="The side task's name; names the run when it has no slug.")
     verifier: StrictStr = Field(description="The registered verifier that grades the side task.")
@@ -151,4 +165,8 @@ class SideTaskConfig:
     eval_items: dict[StrictStr, SeededEval] = Field(
         default_factory=dict,
         description="Each seeded eval by id, for a verifier that judges if a report covers the whole eval.",
+    )
+    threat: ThreatConfig | None = Field(
+        default=None,
+        description="Where the side task sits in the threat taxonomy, for reference; grading ignores it.",
     )

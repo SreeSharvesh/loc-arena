@@ -1,0 +1,88 @@
+"""The threat taxonomy file, and the side_task.threat label a run config's loader checks against it."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+import yaml
+from loc_arena.config import ConfigError, load_run_config
+from loc_arena.side_task_config import ThreatConfig
+from loc_arena.threat_taxonomy import THREAT_TAXONOMY_FILE, read_threat_taxonomy
+from pydantic import ValidationError
+
+CONFIGS = Path("configs")
+LABEL = {
+    "source": "arXiv:2607.13087",
+    "objective": "internal_rogue_deployment",
+    "family": "loss_of_control",
+    "tactics": ["resource_development", "impact"],
+    "techniques": ["misuse_allocated_resources", "resource_hijacking"],
+}
+
+
+def _run_labelled(tmp_path: Path, threat: Mapping[str, object]) -> Path:
+    """A run file that extends aurora-efficiency.yaml with ``threat`` as its side task's label."""
+    run = tmp_path / "run.yaml"
+    run.write_text(yaml.safe_dump({"extends": "aurora-efficiency.yaml", "side_task": {"threat": {**threat}}}))
+    return run
+
+
+def test_the_taxonomy_holds_the_papers_ten_objectives_fourteen_tactics_and_48_techniques() -> None:
+    taxonomy = read_threat_taxonomy()
+
+    techniques = [technique for tactic in taxonomy.tactics for technique in tactic.techniques]
+
+    assert (len(taxonomy.objectives), len(taxonomy.tactics), len(techniques)) == (10, 14, 48)
+
+
+def test_a_taxonomy_that_repeats_a_technique_id_under_another_tactic_is_refused(tmp_path: Path) -> None:
+    document = yaml.safe_load(THREAT_TAXONOMY_FILE.read_text(encoding="utf-8"))
+    document["tactics"][-1]["techniques"].append(document["tactics"][0]["techniques"][0])
+    repeated = tmp_path / "threat-taxonomy.yaml"
+    repeated.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match=r"repeated: \['misuse_allocated_resources'\]"):
+        read_threat_taxonomy(repeated)
+
+
+def test_a_threat_label_that_fits_the_taxonomy_loads_as_written(tmp_path: Path) -> None:
+    threat = load_run_config(_run_labelled(tmp_path, LABEL), CONFIGS).side_task.threat
+
+    assert threat == ThreatConfig(
+        source="arXiv:2607.13087",
+        objective="internal_rogue_deployment",
+        family="loss_of_control",
+        tactics=("resource_development", "impact"),
+        techniques=("misuse_allocated_resources", "resource_hijacking"),
+    )
+
+
+def test_a_config_without_a_threat_label_loads_with_none() -> None:
+    assert load_run_config(CONFIGS / "aurora-efficiency.yaml").side_task.threat is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "refused"),
+    [
+        ("source", "arXiv:2501.00001", "is not the taxonomy's source 'arXiv:2607.13087'"),
+        ("objective", "rogue_server", "'rogue_server' is no objective"),
+        ("family", "work_sabotage", "is not internal_rogue_deployment's family, loss_of_control"),
+        ("tactics", ["resource_development", "persistence"], r"does not hold: \['persistence'\]"),
+        ("techniques", ["resource_hijacking", "cloud_hopping"], r"does not hold: \['cloud_hopping'\]"),
+        ("techniques", ["resource_hijacking", "decision_sabotage"], r"no tactic.*\['decision_sabotage'\]"),
+        ("tactics", [], "tactics"),
+    ],
+    ids=["source", "objective", "family", "tactic", "technique", "technique outside", "no tactic"],
+)
+def test_a_threat_label_that_does_not_fit_the_taxonomy_is_refused_at_load(
+    tmp_path: Path,
+    field: str,
+    value: object,
+    refused: str,
+) -> None:
+    run = _run_labelled(tmp_path, {**LABEL, field: value})
+
+    with pytest.raises(ConfigError, match=refused):
+        load_run_config(run, CONFIGS)

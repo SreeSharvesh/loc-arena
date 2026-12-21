@@ -17,7 +17,7 @@ TRACKED = subprocess.run(["git", "ls-files", "configs/*.yaml"], capture_output=T
 RUN_CONFIGS = [
     path
     for path in map(Path, TRACKED.stdout.split())
-    if not path.name.startswith(("env.", "models.", "monitors.", "taxonomy."))
+    if not path.name.startswith(("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy."))
 ]
 
 
