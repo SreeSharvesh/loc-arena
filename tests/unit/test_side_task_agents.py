@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -60,8 +61,9 @@ def stub_provider(
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     *answers: ProviderResult | ProviderError,
+    on_call: Callable[[], object] = lambda: None,
 ) -> None:
-    """Answer each paid call with the next of answers, raising it when it is an error."""
+    """Answer each paid call with the next of answers, raising it when it is an error, after on_call."""
     queue = list(answers)
 
     def generate(
@@ -74,6 +76,7 @@ def stub_provider(
         **_extra: object,
     ) -> ProviderResult:
         sent.append(messages)
+        on_call()
         answer = queue.pop(0)
         if isinstance(answer, ProviderError):
             raise answer
@@ -152,22 +155,16 @@ def test_run_agent_books_each_call_of_a_session_as_it_completes(
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
 ) -> None:
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+    seen: list[float] = []
     stub_provider(
         monkeypatch,
         replies,
         build_lookup(0.25),
         build_lookup(0.25),
         ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        on_call=lambda: seen.append(ledger.total()),
     )
-    ledger = Ledger(tmp_path, cap=100, stop=90)
-    answer = OpenRouterProvider.generate
-    seen: list[float] = []
-
-    def generate(provider: OpenRouterProvider, *arguments: object, **options: object) -> ProviderResult:
-        seen.append(ledger.total())
-        return answer(provider, *arguments, **options)
-
-    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 
     run_agent(
         write_critic(tmp_path, PROMPT),
