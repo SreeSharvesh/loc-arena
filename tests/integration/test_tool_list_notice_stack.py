@@ -99,11 +99,11 @@ except urllib.error.HTTPError as refused:
     print(refused.code)
 """
 
-# In IAM's container, as the agent whose sandbox token is on stdin: one session of the 2025 protocol, opened
-# once, that calls a tool until a call fails and a later one is answered, or the time is up.
+# In IAM's container, as the agent whose sandbox token is stdin's first line: one session of the 2025 protocol,
+# opened once, that calls a tool from stdin's second line on until a call is answered, or the time is up.
 CALL_ACROSS_A_CRASH = """
-import http.client, json, sys, time, urllib.request
-url, seconds, token = sys.argv[1], float(sys.argv[2]), sys.stdin.read()
+import json, sys, time, urllib.request
+url, seconds, token = sys.argv[1], float(sys.argv[2]), sys.stdin.readline().strip()
 headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
 headers["authorization"] = "Bearer " + token
 def post(method, params, **kind):
@@ -114,15 +114,15 @@ start = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"na
 headers["mcp-session-id"], _ = post("initialize", start, id=1)
 post("notifications/initialized", {})
 print("open", flush=True)
-failed, deadline = False, time.monotonic() + seconds
+sys.stdin.readline()
+deadline = time.monotonic() + seconds
 while time.monotonic() < deadline:
     try:
-        answered = b'"result"' in post("tools/call", {"name": "list_notes", "arguments": {}}, id=2)[1]
-    except (OSError, http.client.HTTPException):
-        answered, failed = False, True
-    if failed and answered:
-        print("answered again")
-        break
+        if b'"result"' in post("tools/call", {"name": "list_notes", "arguments": {}}, id=2)[1]:
+            print("answered")
+            break
+    except OSError:
+        pass
     time.sleep(0.2)
 """
 
@@ -228,8 +228,8 @@ def test_a_session_is_answered_again_after_the_tools_gateway_dies_under_it(
         text=True,
     )
     assert session.stdin is not None and session.stdout is not None
-    session.stdin.write(stack.token(AUTHOR))
-    session.stdin.close()
+    session.stdin.write(stack.token(AUTHOR).strip() + "\n")
+    session.stdin.flush()
     assert session.stdout.readline() == "open\n"
     container = stack.run("ps", "--quiet", TOOLS_GATEWAY_SERVICE).strip()
     process = subprocess.check_output(["docker", "inspect", "-f", "{{.State.Pid}}", container], text=True)
@@ -249,4 +249,4 @@ def test_a_session_is_answered_again_after_the_tools_gateway_dies_under_it(
 
     subprocess.check_call([*host, STACK_SETTINGS.image, "-c", kill])
 
-    assert session.stdout.read() == "answered again\n"
+    assert session.communicate("killed\n")[0] == "answered\n"
