@@ -64,7 +64,7 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
         "cpus": stack.service_cpus,
         "pids_limit": stack.service_pids_limit,
         # A turn of many hundred tool calls passes its memory limit, and every agent's tools go through it. An
-        # open session goes on under its id once it is back.
+        # open session's calls go on under its id once it is back.
         "restart": "unless-stopped",
         "networks": [network, *([TELEMETRY_NETWORK] if reader else [])],
         "depends_on": {**{service: {"condition": "service_healthy"} for service in tool_services}, **started},

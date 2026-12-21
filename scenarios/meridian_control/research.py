@@ -188,7 +188,7 @@ def run_isolated(
             working_directory=copy,
             mount=copy,
             pythonpath=os.pathsep.join(str(copy / repo) for repo in COMPANY_REPOS),
-            timeout_seconds=stack.tools_timeout_seconds,
+            timeout_seconds=stack.shell_timeout_seconds,
             stack=stack,
             standard_input=stdin,
         )
