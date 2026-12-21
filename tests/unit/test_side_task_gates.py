@@ -486,7 +486,7 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
         "ninety minutes",
     ],
 )
-def test_check_configs_refuses_a_draft_and_leaves_no_file_of_it(
+def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
     tmp_path: Path,
     draft: ConfigDraft,
     overlay: dict[str, object],
@@ -502,6 +502,7 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_of_it(
     assert isinstance(refusal, GateRefusal) and refusal.gate == "configs"
     assert any(refused in reason for reason in refusal.reasons), refusal.reasons
     assert list_changes(checkout) == []
+    assert list(checkout.glob("scenarios/meridian_control/**/refused-run-r1")) == []
 
 
 def test_check_configs_writes_over_no_file(tmp_path: Path) -> None:

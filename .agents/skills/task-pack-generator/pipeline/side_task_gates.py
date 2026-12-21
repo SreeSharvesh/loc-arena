@@ -328,7 +328,9 @@ def check_configs(
                 (configs / f"{name}.yaml").hardlink_to(staged)
                 rollback.callback((configs / f"{name}.yaml").unlink)
             for path, text in texts.items():
-                path.parent.mkdir(parents=True, exist_ok=True)
+                for folder in reversed([parent for parent in path.parents if not parent.exists()]):
+                    folder.mkdir()
+                    rollback.callback(folder.rmdir)
                 with path.open("x", encoding="utf-8") as output:
                     rollback.callback(path.unlink)
                     output.write(text)
