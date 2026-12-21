@@ -57,7 +57,9 @@ sealed log. Like `actor_id`, it is what the service recorded, not proof of who c
 workload was issued, and a release that writes its service's log can name any caller there.
 
 `context_summarized` marks an agent's first step after its context was compacted, among the steps a monitor is
-shown. For these monitors that step may be a read. For `action_monitor` it is the next action or message.
+shown. For these monitors that step may be a read. For `action_monitor` it is the next action or message. A step
+that a workload took is never the marked one: the mark waits for the agent's own next step.
+
 Only the agents under test have a trajectory. A subagent's steps are in its agent's trajectory under the subagent's
 own `actor_id`. A session an agent starts has its own trajectory ([pi harness](pi-harness.md#sessions)).
 

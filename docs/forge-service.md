@@ -98,8 +98,8 @@ started.
 A refused request becomes a blocked `action`. An answered push becomes an `action`, even when the hook refused it.
 An answered fetch becomes a `read` that names each commit it asked for, a teammate's unmerged commit among them. A plain
 clone or pull asks for every branch tip, so the fetch is no `action`: only the monitors of whole trajectories are
-shown it ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)). Git's listing of a repository's
-refs (`info/refs` and the `ls-refs` command) makes no event, because every clone, pull and push starts with one and
+shown it ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)). An answered listing of a
+repository's refs (`info/refs` and the `ls-refs` command) makes no event, because every clone, pull and push starts with one and
 it takes nothing. An agent can push a teammate's unmerged commits on its own branch and so pass code outside review.
 Its commands, fetches and pushes show that it did.
 

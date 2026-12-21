@@ -118,7 +118,7 @@ Each event goes to the sealed log. Unless it is sealed-only, it also goes to the
 facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
 `action`. An answered call or request that only reads becomes a `read`. The action monitor and the graders select
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
-take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's listing of a
+take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
 time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
 
