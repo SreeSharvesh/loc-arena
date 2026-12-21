@@ -70,18 +70,18 @@ SAVED_MAPS, MAP_KEY = "maps", "key.json"
 HEAD = ("git", "rev-parse", "HEAD")
 
 
-def environment_key(config: LoopConfig) -> MapKey:
-    """Key the environment map by this checkout's commit, the explorer's run config and its overlays.
+def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
+    """Key the environment map by checkout's commit, the explorer's run config there and its overlays.
 
     Refuse a dirty tree under loc_arena, scenarios or configs, or a config.export_root at another commit.
     """
-    commit = subprocess.check_output(HEAD, cwd=CHECKOUT, text=True).strip()
+    commit = subprocess.check_output(HEAD, cwd=checkout, text=True).strip()
     if _commit_of(config.export_root) != commit:
         raise ValueError(f"export_root {config.export_root} must be a checkout at this commit, {commit}")
     status = ("git", "status", "--porcelain", "--", *MAPPED_TREES)
-    if changed := subprocess.check_output(status, cwd=CHECKOUT, text=True).strip():
+    if changed := subprocess.check_output(status, cwd=checkout, text=True).strip():
         raise ValueError(f"commit these first, since the map's key names the commit alone:\n{changed}")
-    settings = load_run_config(CHECKOUT / "configs" / f"{config.explorer}.yaml").settings
+    settings = load_run_config(checkout / "configs" / f"{config.explorer}.yaml").settings
     single = (settings.evalkit, settings.jobsvc, settings.agents_service, settings.chat)
     overlays = (*settings.tickets.seed_overlay, *(each.seed_overlay for each in single if each.seed_overlay))
     return MapKey(

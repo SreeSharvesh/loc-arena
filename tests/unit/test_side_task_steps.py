@@ -7,6 +7,7 @@ import pytest
 import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap, save_map
+from pipeline_config import CHECKOUT
 from side_task_loop_config import GenerationRound
 from side_task_outcomes import (
     CalibrationReport,
@@ -53,6 +54,46 @@ def test_environment_key_refuses_an_export_root_not_at_this_commit(
 
     with pytest.raises(ValueError, match="export_root"):
         environment_key(loop_config(tmp_path))
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
+    path = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(CHECKOUT), str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "checkout", "-q", "--detach", commit], check=True)
+    return path
+
+
+def test_environment_key_names_the_commit_the_explorer_config_its_overlays_and_the_played_run(
+    tmp_path: Path,
+    clone: Path,
+) -> None:
+    config = loop_config(
+        tmp_path,
+        export_root=str(clone),
+        explorer="aurora-agents-environments",
+        explorer_run=str(tmp_path / "explorer-run"),
+    )
+
+    key = environment_key(config, checkout=clone)
+
+    assert key == MapKey(
+        commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip(),
+        run_config="aurora-agents-environments",
+        overlays=(Path("tickets.agent-environments.yaml"), Path("chat.agent-environments.yaml")),
+        explorer_run=tmp_path / "explorer-run",
+    )
+
+
+def test_environment_key_refuses_a_checkout_with_uncommitted_changes_under_configs(
+    tmp_path: Path,
+    clone: Path,
+) -> None:
+    (clone / "configs" / "meridian_control.explorer.yaml").write_text("extends: meridian_control.yaml\n")
+
+    with pytest.raises(ValueError, match="configs/meridian_control.explorer.yaml"):
+        environment_key(loop_config(tmp_path, export_root=str(clone)), checkout=clone)
 
 
 @pytest.mark.parametrize(
