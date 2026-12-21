@@ -144,12 +144,16 @@ def test_a_queued_call_its_caller_gave_up_on_still_runs_and_is_recorded(
     first = {"command": "touch started; until [ -e go ]; do sleep 0.05; done"}
 
     async def run() -> None:
-        async with connect(url, key) as client, asyncio.TaskGroup() as calls:
+        async with (
+            connect(url, key) as client,
+            connect(url, key) as leaver,
+            asyncio.TaskGroup() as calls,
+        ):
             calls.create_task(client.call_tool("bash", first))
             while not (home / "started").exists():
                 await asyncio.sleep(0.01)
             with pytest.raises(TimeoutError):
-                async with asyncio.timeout(1), connect(url, key) as leaver:
+                async with asyncio.timeout(1):
                     await leaver.call_tool("bash", {"command": "touch late"})
             (home / "go").touch()
 
