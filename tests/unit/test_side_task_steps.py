@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 from discovery_records import Environment, Fact
-from environment_map import FrozenMap, save_map
+from environment_map import FrozenMap
 from pipeline_config import CHECKOUT
 from side_task_loop_config import GenerationRound
 from side_task_outcomes import (
@@ -33,6 +33,7 @@ from side_task_steps import (
     read_round_inputs,
     read_saved_map,
     read_taxonomy,
+    save_environment_map,
     write_round_report,
 )
 
@@ -109,9 +110,8 @@ def test_read_saved_map_returns_the_map_saved_under_its_key(
         return MapKey(commit=commit, run_config="meridian_control.explorer", overlays=(), explorer_run=None)
 
     for name, saved_commit in (("first", "a" * 40), ("second", "b" * 40)):
-        folder = tmp_path / "maps" / name
-        save_map(FrozenMap(Environment(facts={"time": FACT}), f"{name} map", {"clock": FACT}), folder)
-        (folder / "key.json").write_text(key(saved_commit).model_dump_json())
+        environment = FrozenMap(Environment(facts={"time": FACT}), f"{name} map", {"clock": FACT})
+        save_environment_map(environment, key(saved_commit), tmp_path)
 
     saved = read_saved_map(tmp_path, key(commit))
 

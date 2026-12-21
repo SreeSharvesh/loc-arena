@@ -61,7 +61,10 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
-    """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play."""
+    """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
+
+    save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds.
+    """
     raise NotImplementedError
 
 

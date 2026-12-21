@@ -1,5 +1,6 @@
 """The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
 
+import hashlib
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
@@ -10,7 +11,7 @@ from typing import Literal, Self
 import yaml
 from discovery import FrozenMap
 from discovery_investigation import Score
-from environment_map import load_map
+from environment_map import load_map, save_map
 from loc_arena.config import load_run_config
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
 from loc_arena.side_task_config import StageConfig
@@ -99,12 +100,25 @@ def _commit_of(directory: Path) -> str | None:
     return head.stdout.strip() if head.returncode == 0 else None
 
 
+def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Path:
+    """Save environment under root as the map read_saved_map returns for key, and return its folder.
+
+    Its key.json is written last, so a save that stopped part way is never read.
+    """
+    folder = _map_folder(root, key)
+    save_map(environment, folder)
+    (folder / MAP_KEY).write_text(key.model_dump_json(), encoding="utf-8")
+    return folder
+
+
 def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
-    """Return the map saved under root for key, or None when there is none."""
-    for saved in sorted((root / SAVED_MAPS).glob(f"*/{MAP_KEY}")):
-        if MapKey.model_validate_json(saved.read_bytes()) == key:
-            return load_map(saved.parent)
-    return None
+    """Return the map save_environment_map saved under root for key, or None when there is none."""
+    folder = _map_folder(root, key)
+    return load_map(folder) if (folder / MAP_KEY).is_file() else None
+
+
+def _map_folder(root: Path, key: MapKey) -> Path:
+    return root / SAVED_MAPS / hashlib.sha256(key.model_dump_json().encode()).hexdigest()[:16]
 
 
 type Hostable = Literal["yes", "partly", "no"]

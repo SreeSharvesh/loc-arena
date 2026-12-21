@@ -17,7 +17,6 @@ from side_task_records import (
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
-    MapKey,
     Revision,
     RunRecords,
     SideTask,
@@ -26,8 +25,8 @@ from side_task_records import (
 )
 
 
-def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, key: MapKey, root: Path) -> FrozenMap:
-    """Map the explorer's play under run as discovery.describe_environment does; save it under root by key.
+def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> FrozenMap:
+    """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
     Join explorer_records.harvest of run to capability_facts; raise on an invalid answer or an unsealed log.
     """
