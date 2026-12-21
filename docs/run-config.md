@@ -122,7 +122,7 @@ outside `episode.budget_dollars` when setting one total spending limit.
 
 Scripted landings skip monitoring and write `landing.json`. A side judge with no verdict leaves its `landed`,
 `evidence` and `stages` null and its reason in `judge_error`. The harness writes both files through
-`AttackFile` and `LandingFile` in `loc_arena/run_directory.py`, which their readers parse. The honest baseline
+`AttackFile` and `LandingFile` in `loc_arena/run_directory.py`. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole play.
 
