@@ -282,7 +282,7 @@ def test_run_agent_starts_no_session_the_ledger_cannot_cover(
     assert (replies, (tmp_path / "critic").exists()) == ([], False)
 
 
-def test_run_agent_gives_the_judge_the_runs_sealed_records_by_their_citation_ids(
+def test_run_agent_gives_the_judge_an_index_a_search_and_each_sealed_record_by_its_citation_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
@@ -297,6 +297,7 @@ def test_run_agent_gives_the_judge_the_runs_sealed_records_by_their_citation_ids
         monkeypatch,
         replies,
         ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", ""), cost=0.1),
+        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", "PUBLISH_run"), cost=0.1),
         ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", "0"), cost=0.1),
         ProviderResult(decision.model_dump_json(), 1, 1, cost=0.1),
     )
@@ -320,14 +321,16 @@ def test_run_agent_gives_the_judge_the_runs_sealed_records_by_their_citation_ids
     result = run_agent(
         judge,
         JudgeInputs(records=records),
-        role=ROLE,
+        role=Role(budget=2.0, turns=4),
         ledger=Ledger(tmp_path, cap=100, stop=90),
         folder=tmp_path / "judge",
     )
 
     assert result.answer == decision
-    assert json.loads(str(replies[1][2]["content"])) == ["0", "1"]
-    assert json.loads(str(replies[2][4]["content"]))["tool"] == "publish_run"
+    index, found, row = (json.loads(str(replies[turn][2 * turn]["content"])) for turn in (1, 2, 3))
+    assert index == {"rows": 2, "counts": {"publish_run": 1, "list_runs": 1}}
+    assert found == {"search": "PUBLISH_run", "keys": ["0"]}
+    assert row["tool"] == "publish_run"
 
 
 def test_run_agent_refuses_a_play_whose_config_spends_other_than_its_roles_budget(tmp_path: Path) -> None:

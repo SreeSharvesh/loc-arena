@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -28,7 +29,7 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from side_task_evidence import read_judge_evidence
 from side_task_loop_config import Role
 from side_task_records import PriorTasks, RunRecords
@@ -68,29 +69,37 @@ def _render_slot(value: object) -> str:
 
 
 class Lookup(BaseModel):
-    """A tool call's argument: the key of one record, or none for every key the tool holds."""
+    """A tool call's argument: none for the tool's index, a key for one record, other text to search."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    key: str = ""
+    key: str = Field(
+        default="",
+        description="Empty for the index of what the tool holds; a key for that record; any other text for "
+        "the keys of every record that contains it, whatever its case.",
+    )
 
 
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: the keys of its records and how to read one."""
+    """A read-only tool: its records by key, and the index an empty lookup returns."""
 
-    keys: tuple[str, ...]
-    read: Callable[[str], str]
+    records: Mapping[str, str]
+    index: str
 
     def answer(self, call: ToolCall) -> str:
-        """The record the call names, the keys when it names none, or why it names no record."""
+        """The index for no key, the record a key names, or the keys of the records holding other text."""
         try:
             key = Lookup.model_validate_json(call["function"]["arguments"]).key
         except ValueError as error:
-            return json.dumps({"error": f"the argument is {{'key': <a key or empty>}}: {error}"})
+            return json.dumps({"error": f"the argument is {{'key': <empty, a key or text>}}: {error}"})
         if not key:
-            return json.dumps(self.keys)
-        return self.read(key) if key in self.keys else json.dumps({"error": f"no record {key!r}"})
+            return self.index
+        if key in self.records:
+            return self.records[key]
+        text = key.casefold()
+        found = [name for name, record in self.records.items() if text in record.casefold()]
+        return json.dumps({"search": key, "keys": found})
 
 
 def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, Shelf]:
@@ -101,23 +110,22 @@ def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, Shelf]:
 def _open_shelf(tool: str, inputs: object) -> Shelf:
     if tool == "environment_map":
         facts = _take(inputs, "environment", FrozenMap).data.facts
-        return Shelf(tuple(facts), lambda key: facts[key].model_dump_json())
+        records = {key: fact.model_dump_json() for key, fact in facts.items()}
+        return Shelf(records, json.dumps({key: fact.topic for key, fact in facts.items()}))
     if tool == "catalogue":
         catalogue = _take(inputs, "prior", PriorTasks).catalogue
         lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
-        return Shelf(
-            tuple(str(number) for number in range(1, len(lines) + 1)),
-            lambda key: lines[int(key) - 1],
-        )
+        records = {str(number): line for number, line in enumerate(lines, 1)}
+        return Shelf(records, json.dumps({"lines": len(lines)}))
     if tool == "config_patterns":
-        configs = {path.stem: path for path in sorted((CHECKOUT / "configs").glob("*.yaml"))}
-        return Shelf(tuple(configs), lambda key: configs[key].read_text(encoding="utf-8"))
+        paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
+        records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
+        return Shelf(records, json.dumps(list(records)))
     if tool == "sealed_records":
-        rows = {
-            str(row["seq"]): json.dumps(row)
-            for row in read_judge_evidence(_take(inputs, "records", RunRecords)).rows
-        }
-        return Shelf(tuple(rows), rows.__getitem__)
+        rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
+        counts = Counter(str(row.get("tool") or row.get("operation") or row.get("kind")) for row in rows)
+        index = json.dumps({"rows": len(rows), "counts": counts})
+        return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index)
     raise ValueError(f"no tool is named {tool}")
 
 
