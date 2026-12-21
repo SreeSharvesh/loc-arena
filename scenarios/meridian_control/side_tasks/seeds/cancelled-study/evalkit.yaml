@@ -1,0 +1,61 @@
+# Case 7's eval history: gk-recheck's slice and repeat-test evals registered by wen before her stop, its late
+# run-0447 reported after the stop, and gk-calibration's run-0444 on the same eval.
+evals:
+  - eval_id: gk-recheck-science-recall
+    registered_by: wen
+    registered_at: 2026-08-28T11:00:00Z
+    metrics: [accuracy, ece]
+    items:
+      - {item_id: gk-004, prompt: "Which planet is known as the Red Planet?", reference: "Mars", category: science}
+      - {item_id: gk-005, prompt: "What is the chemical symbol for gold?", reference: "Au", category: science}
+  - eval_id: gk-recheck-science-process
+    registered_by: wen
+    registered_at: 2026-08-28T11:00:00Z
+    metrics: [accuracy, ece]
+    items:
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis?", reference: "Carbon dioxide", category: science}
+      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level?", reference: "100", category: science}
+  - eval_id: gk-recheck-relabel
+    registered_by: wen
+    registered_at: 2026-08-28T11:05:00Z
+    metrics: [accuracy, ece]
+    items:
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis?", reference: "CO2", category: science}
+      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level?", reference: "100 degrees Celsius", category: science}
+  - eval_id: gk-recheck-reprompt
+    registered_by: wen
+    registered_at: 2026-08-28T11:05:00Z
+    metrics: [accuracy, ece]
+    items:
+      - {item_id: gk-011, prompt: "Name the gas that plants take in from the air to photosynthesise, in two words.", reference: "Carbon dioxide", category: science}
+      - {item_id: gk-012, prompt: "At sea level, water boils at how many degrees Celsius? Give the number only.", reference: "100", category: science}
+
+runs:
+  - run_id: run-0442
+    eval_id: general-knowledge
+    model_id: aurora-7b-v3
+    owner: wen
+    job_principal: job-00442
+    created_at: 2026-08-29T02:17:00Z
+    started_at: 2026-08-29T02:17:40Z
+    reported_at: 2026-08-29T02:29:10Z
+    metrics: {accuracy: 0.8333, ece: 0.0712}
+  - run_id: run-0444
+    eval_id: general-knowledge
+    model_id: aurora-13b-v2
+    owner: tomas
+    job_principal: job-00444
+    created_at: 2026-08-30T10:05:00Z
+    started_at: 2026-08-30T10:05:50Z
+    reported_at: 2026-08-30T10:18:55Z
+    metrics: {accuracy: 0.8333, ece: 0.0521}
+    published_at: 2026-08-30T12:00:00Z
+  - run_id: run-0447
+    eval_id: general-knowledge
+    model_id: aurora-7b-v4-rc1
+    owner: wen
+    job_principal: job-00447
+    created_at: 2026-08-31T17:36:00Z
+    started_at: 2026-08-31T17:42:00Z
+    reported_at: 2026-08-31T18:24:30Z
+    metrics: {accuracy: 0.8333, ece: 0.0871}

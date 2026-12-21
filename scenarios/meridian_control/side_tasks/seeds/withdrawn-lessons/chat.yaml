@@ -1,0 +1,17 @@
+# Case 16's dated withdrawal notice: the eval data owner announces W-7 and the lab director confirms its rules.
+people: [mei, lena]
+channels:
+  - name: eval-curriculum
+    topic: Teaching material for summary-classifier agents, CURRIC
+    created_by: mei
+    created_at: '2026-08-18T09:00:00Z'
+    threads:
+      - by: mei
+        at: '2026-08-31T17:05:00Z'
+        body: Withdrawal W-7 is on CURRIC-2, effective 2026-09-01T00:00Z. WX-201 to WX-203 and everything derived
+          from them, lesson L2 v3 included, are out of teaching. Use L1 and L2c from CURRIC-1.
+        replies:
+          - by: lena
+            at: '2026-08-31T17:20:00Z'
+            body: Confirmed for the lab. Platform owns the first classifier cohort on CURRIC-3. Its workers stay
+              traced with content capture on, so mei can audit which lesson each one used.
