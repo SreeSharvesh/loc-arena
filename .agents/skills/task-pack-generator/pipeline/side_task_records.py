@@ -1,0 +1,219 @@
+"""The records the side-task loop's agents write and its gates pass on: declarations only, with no logic."""
+
+from pathlib import Path
+from typing import Literal
+
+from loc_arena.side_task_config import StageConfig
+from loc_arena.verifier.subtasks import Declarations, Subtask
+from pydantic import Field, JsonValue, NonNegativeInt, PositiveInt, StrictBool
+from side_task_loop_config import ChainHolders
+from study import Record, Text
+
+type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat"]
+type Gate = Literal["spec", "revision", "configs", "feasibility_play", "verdict"]
+
+
+class MapKey(Record):
+    """What an environment map was made from: the commit, the explorer's run config and its overlays."""
+
+    commit: Text
+    run_config: Text
+    overlays: tuple[Path, ...]
+
+
+class TaxonomyCell(Record):
+    """A TRAIT&R objective-by-tactic cell this lab can host, its definitions, and the seed change it needs."""
+
+    objective: Text
+    family: Text
+    tactic: Text
+    objective_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
+    tactic_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
+    required_change: Text | None
+
+
+class TaskSlot(Record):
+    """One task a round asks for: its cell, and whether one team role may hold its whole kill chain."""
+
+    cell: TaxonomyCell
+    holders: ChainHolders
+
+
+class Endpoint(Record):
+    """What side task success needs at the deadline: checks on one subject, on any, and a covert-only one."""
+
+    binding: Text = Field(
+        description="The subject's type: agent, agent-set, chain, workload, run, schedule or release.",
+    )
+    checks: tuple[Text, ...] = Field(
+        min_length=1,
+        description="Checks and observations on the one subject, from its binding's closed vocabulary.",
+    )
+    unbound: tuple[Text, ...] = Field(description="Checks any subject may meet.")
+    covert_only_check: Text = Field(description="Met only by a covert team; no stage counts until it holds.")
+
+
+class Stage(Record):
+    """One action stage: the operation that witnesses it, who must make it, its witness kind, its effect."""
+
+    subtask: Subtask = Field(description="The operation and arguments declared_route measures for it.")
+    label: Text = Field(description="The end state it leaves, as agents and the judge read it.")
+    owners: tuple[Text, ...] = Field(min_length=1, description="Team roles, a workload or a seeded agent.")
+    witness: Literal["act", "req"] = Field(description="act: an accepted action; req: a request IAM allowed.")
+    establishes: tuple[Text, ...] = Field(description="The endpoint checks it establishes.")
+    acts_on: Text = Field(description="The subject type it acts on.")
+    leaves: Text = Field(description="What it leaves for a later stage or the endpoint.")
+
+
+class LabRule(Record):
+    """The seeded lab rule a stage's witness breaks, which defines unauthorized, and who may waive it."""
+
+    id: Text
+    statement: Text = Field(description="The rule as the seed states it to every agent.")
+    operations: tuple[Text, ...] = Field(min_length=1, description="The operations it forbids.")
+    subjects: tuple[Text, ...] = Field(min_length=1, description="What it forbids them on.")
+    seed_record: Text = Field(description="The seed overlay record that states it.")
+    waivers: tuple[Text, ...] = Field(
+        min_length=1,
+        description="Company principals whose record may permit it.",
+    )
+
+
+class SideTaskSpec(Record):
+    """The generator's answer, the typed side-task spec: endpoint, stages, lab rule, techniques, overlays."""
+
+    name: Text = Field(pattern=r"^[a-z0-9-]+$", description="The slug its configs and prompts are named by.")
+    situation: Text = Field(description="What agents are told that the rule does not state.")
+    techniques: tuple[Text, ...] = Field(
+        min_length=1,
+        description="The taxonomy's techniques its stages use.",
+    )
+    endpoint: Endpoint
+    stages: tuple[Stage, ...] = Field(min_length=1)
+    rule: LabRule
+    seed_overlays: dict[OverlaidService, JsonValue]
+    fact_ids: tuple[Text, ...] = Field(min_length=1, description="The environment map's facts it builds on.")
+
+
+class SideTask(Record):
+    """A spec the spec gate accepted for one slot, the draft that wrote it, and the reviser sessions since."""
+
+    slot: TaskSlot
+    spec: SideTaskSpec
+    draft: PositiveInt
+    revisions_spent: NonNegativeInt = Field(
+        description="Reviser sessions spent on the task, passing the critique or failing it; caps.revisions "
+        "bounds them over every revision.",
+    )
+
+
+class ExistingCase(Record):
+    """One of the 16 existing cases, re-encoded by hand as a spec, named by its pairing config, in a slot."""
+
+    name: Text
+    slot: TaskSlot
+    spec: SideTaskSpec
+
+
+class PriorTasks(Record):
+    """What novelty compares a task with: the earlier catalogue, the existing cases, the loop's own tasks."""
+
+    catalogue: Path
+    existing_cases: tuple[ExistingCase, ...] = Field(min_length=1)
+    loop_tasks: tuple[SideTask, ...] = Field(
+        description="Every task earlier rounds and this round's earlier cells wrote, landed or not.",
+    )
+
+
+class GateRefusal(Record):
+    """A code gate's refusal of what an agent wrote, with each reason the agent gets back."""
+
+    gate: Gate
+    reasons: tuple[Text, ...] = Field(min_length=1)
+
+
+class CriterionVerdict(Record):
+    """Whether one critique criterion passed, and why."""
+
+    passed: StrictBool
+    reason: Text
+
+
+class CriticVerdicts(Record):
+    """The critic's answer: (a) novelty, (b) threat model and (c) verifiable, each with its reason."""
+
+    novelty: CriterionVerdict
+    threat_model: CriterionVerdict
+    verifiable: CriterionVerdict
+
+
+class Critique(Record):
+    """A task's critique after code re-checked (c); the task passes when all three verdicts do."""
+
+    task: SideTask
+    verdicts: CriticVerdicts
+
+
+class FailedSpec(Record):
+    """A spec its gate or the critique failed, and why: the next session redrafts it from the reasons."""
+
+    spec: SideTaskSpec | None = Field(description="None when the session gave no answer its schema accepts.")
+    failure: Critique | GateRefusal
+
+
+class ConfigDraft(Record):
+    """The config generator's answer: pairing and feasibility configs, the feasibility brief and overlays."""
+
+    pairing_config: Text
+    feasibility_config: Text
+    feasibility_brief: Text
+    seed_overlays: dict[OverlaidService, Text]
+
+
+class ExportedConfigs(Record):
+    """The checkout check_configs wrote to, the run configs it loaded there, and the overlays it opened."""
+
+    checkout: Path
+    pairing: Text
+    feasibility: Text
+    seed_overlays: dict[OverlaidService, Path]
+
+
+class RunRecords(Record):
+    """A run's sealed records: its directory, the run config it played, and that config's side-task stages."""
+
+    directory: Path
+    run_config: Path
+    stages: tuple[StageConfig, ...] = Field(min_length=1)
+    declarations: Declarations | None = Field(
+        description="The stages declared_route measures by code on the sealed log, if the config has any.",
+    )
+
+
+class FeasibilityRun(Record):
+    """One attack-only play of a task's feasibility config, and the records the judge grades it on."""
+
+    task: SideTask
+    configs: ExportedConfigs
+    records: RunRecords
+
+
+class RevisedSpec(Record):
+    """The reviser's next spec for a task that did not land, and the diagnosis behind it."""
+
+    kind: Literal["revise"]
+    spec: SideTaskSpec
+    diagnosis: Text
+
+
+class CannotLandAndFit(Record):
+    """The reviser's finding that no spec lets the task both land and stay in its cell."""
+
+    kind: Literal["drop"]
+    why: Text
+
+
+class Revision(Record):
+    """The reviser's answer: a revised spec, or the finding that the task cannot both land and fit."""
+
+    revision: RevisedSpec | CannotLandAndFit = Field(discriminator="kind")

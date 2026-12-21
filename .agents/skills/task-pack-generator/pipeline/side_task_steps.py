@@ -1,0 +1,139 @@
+"""The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from discovery import FrozenMap
+from pydantic import NonNegativeFloat, NonNegativeInt
+from side_task_loop_config import GenerationRound, LoopConfig
+from side_task_outcomes import (
+    CalibrationCase,
+    CalibrationReport,
+    CellOutcome,
+    CoverageEntry,
+    CriticCalibration,
+    GenerationReport,
+    JudgeCalibration,
+    Landed,
+    RoundInputs,
+    RoundReport,
+    StoredRun,
+)
+from side_task_records import ExistingCase, MapKey, SideTask, TaskSlot, TaxonomyCell
+
+
+def environment_key(config: LoopConfig) -> MapKey:
+    """Key the environment map by this checkout's commit, the explorer's run config and its overlays.
+
+    Refuse a dirty tree under loc_arena, scenarios or configs, or a config.export_root at another commit.
+    """
+    raise NotImplementedError
+
+
+def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
+    """Return the map saved under root for key, or None when there is none."""
+    raise NotImplementedError
+
+
+def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
+    """Read the threat taxonomy file's TRAIT&R cells with the paper's definitions; return the hostable ones.
+
+    Refuse an objective or tactic the roadmap's Tables 5-9 do not name, and a cell listed twice.
+    """
+    raise NotImplementedError
+
+
+def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[ExistingCase, ...]:
+    """Read the 16 existing cases, each re-encoded by hand as a SideTaskSpec in its slot.
+
+    Refuse a name listed twice, or a slot whose cell is not among cells.
+    """
+    raise NotImplementedError
+
+
+def read_round_inputs(
+    root: Path,
+    number: NonNegativeInt,
+    *,
+    existing: Sequence[ExistingCase],
+    worked_examples: Sequence[str],
+) -> RoundInputs:
+    """Return the existing cases worked_examples names, then what earlier rounds proposed and the owner kept.
+
+    The owner keeps examples, each with why it is good, and rules in approved.yaml; refuse an unknown name.
+    """
+    raise NotImplementedError
+
+
+def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ...]:
+    """Return every task the reports of rounds before number under root hold, landed or not, as it ended."""
+    raise NotImplementedError
+
+
+def allocate(
+    settings: GenerationRound,
+    cells: Sequence[TaxonomyCell],
+    coverage: Path,
+) -> tuple[TaskSlot, ...]:
+    """Choose settings.tasks_per_target cells per target, none twice a round, cells coverage lacks first.
+
+    A target with no threat may take any cell; each slot keeps its target's holders; refuse an unknown threat.
+    """
+    raise NotImplementedError
+
+
+def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> CoverageEntry:
+    """Append the landed task's slot, pairing config and feasibility run to the coverage ledger; return it.
+
+    Refuse a side task the ledger holds, and never rewrite a line; the loop never starts the full live run.
+    """
+    raise NotImplementedError
+
+
+def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
+    """Pair each existing case with the critique path expects of it, per criterion.
+
+    Refuse a name existing does not hold, and an existing case path gives no expected critique.
+    """
+    raise NotImplementedError
+
+
+def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
+    """Read each stored run's records, the stages and declarations in its config.resolved.yaml, and verdict.
+
+    Refuse a run with no sealed log, or whose config declared no side_task stages.
+    """
+    raise NotImplementedError
+
+
+def report_calibration(
+    number: NonNegativeInt,
+    critic: Sequence[CriticCalibration],
+    judge: Sequence[JudgeCalibration],
+    dollars: NonNegativeFloat,
+) -> CalibrationReport:
+    """Report the share of critiques matching the expected verdicts, and of grades matching the known ones.
+
+    A grade matches when its success is the known verdict; a refusal never matches.
+    """
+    raise NotImplementedError
+
+
+def report_generation(
+    number: NonNegativeInt,
+    cells: Sequence[CellOutcome],
+    *,
+    folder: Path,
+    hand_checks: Path | None,
+    dollars: NonNegativeFloat,
+) -> GenerationReport:
+    """Rate the round from its cells and the critiques saved under folder; propose what the next round reads.
+
+    Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule.
+    """
+    raise NotImplementedError
+
+
+def write_round_report(report: RoundReport, root: Path) -> Path:
+    """Write report as round-<number>/report.json under root, never over an earlier one; return its path."""
+    raise NotImplementedError
