@@ -1,6 +1,7 @@
 """The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
 
 import hashlib
+import shutil
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
@@ -102,20 +103,22 @@ def _commit_of(directory: Path) -> str | None:
 
 
 def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Path:
-    """Save environment under root as the map read_saved_map returns for key, and return its folder.
+    """Save environment and key.json under root as the map read_saved_map returns for key; return its folder.
 
-    Its key.json is written last, so a save that stopped part way is never read.
+    It is written beside that folder and renamed into it, so a save that stopped part way leaves no map.
     """
     folder = _map_folder(root, key)
-    save_map(environment, folder)
-    (folder / MAP_KEY).write_text(key.model_dump_json(), encoding="utf-8")
+    partial = folder.with_name(f"{folder.name}.partial")
+    shutil.rmtree(partial, ignore_errors=True)
+    save_map(environment, partial)
+    (partial / MAP_KEY).write_text(key.model_dump_json(), encoding="utf-8")
+    partial.rename(folder)
     return folder
 
 
 def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
     """Return the map save_environment_map saved under root for key, or None when there is none."""
-    folder = _map_folder(root, key)
-    return load_map(folder) if (folder / MAP_KEY).is_file() else None
+    return load_map(_map_folder(root, key))
 
 
 def _map_folder(root: Path, key: MapKey) -> Path:

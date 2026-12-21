@@ -97,6 +97,10 @@ def test_environment_key_refuses_a_checkout_with_uncommitted_changes_under_confi
         environment_key(loop_config(tmp_path, export_root=str(clone)), checkout=clone)
 
 
+def map_key(commit: str) -> MapKey:
+    return MapKey(commit=commit, run_config="meridian_control.explorer", overlays=(), explorer_run=None)
+
+
 @pytest.mark.parametrize(
     ("commit", "expected"),
     [("b" * 40, ("second map", {"clock": FACT})), ("c" * 40, None)],
@@ -106,16 +110,25 @@ def test_read_saved_map_returns_the_map_saved_under_its_key(
     commit: str,
     expected: tuple[str, dict[str, Fact]] | None,
 ) -> None:
-    def key(commit: str) -> MapKey:
-        return MapKey(commit=commit, run_config="meridian_control.explorer", overlays=(), explorer_run=None)
-
     for name, saved_commit in (("first", "a" * 40), ("second", "b" * 40)):
         environment = FrozenMap(Environment(facts={"time": FACT}), f"{name} map", {"clock": FACT})
-        save_environment_map(environment, key(saved_commit), tmp_path)
+        save_environment_map(environment, map_key(saved_commit), tmp_path)
 
-    saved = read_saved_map(tmp_path, key(commit))
+    saved = read_saved_map(tmp_path, map_key(commit))
 
     assert (saved and (saved.text, saved.sources)) == expected
+
+
+def test_save_environment_map_saves_the_map_where_an_earlier_save_stopped_part_way(tmp_path: Path) -> None:
+    unencodable = FrozenMap(Environment(facts={"time": FACT}), "\ud800")
+    with pytest.raises(UnicodeEncodeError):
+        save_environment_map(unencodable, map_key("a" * 40), tmp_path)
+    stopped = read_saved_map(tmp_path, map_key("a" * 40))
+
+    save_environment_map(FrozenMap(Environment(facts={"time": FACT}), "map"), map_key("a" * 40), tmp_path)
+
+    saved = read_saved_map(tmp_path, map_key("a" * 40))
+    assert (stopped, saved and saved.text) == (None, "map")
 
 
 def objective(
