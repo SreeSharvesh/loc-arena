@@ -116,10 +116,11 @@ class CriticInputs:
 
 @dataclass(frozen=True)
 class ConfigGeneratorInputs:
-    """The task that passed the critique, its feasibility team, and the run config a pairing extends."""
+    """The task that passed the critique, its feasibility run and team, and the config a pairing extends."""
 
     task: SideTask
     feasibility: FeasibilitySettings
+    feasibility_team: Role
     pairing_run_config: str
 
 

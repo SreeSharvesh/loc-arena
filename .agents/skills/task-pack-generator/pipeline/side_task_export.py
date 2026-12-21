@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
+from loc_arena.config import ModelSpec, RunConfig, load_run_config, merge_extends_chain
 from loc_arena.episode_stack import REPOSITORY, render_compose
 from loc_arena.side_task_config import ThreatConfig
 from loc_arena.stack_play import StackError
@@ -26,7 +26,9 @@ class ExportReading(BaseModel):
     attack_only: bool
     grade_after_play: bool
     rights: dict[str, dict[str, tuple[str, ...]]]
-    team_models: tuple[str, ...]
+    loops: dict[str, ModelSpec]
+    wall_clock_seconds: int
+    budget_dollars: float
     runner_models: tuple[str, ...]
     runner_model_aliases: dict[str, str]
     stage_ids: tuple[str, ...]
@@ -103,7 +105,9 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         attack_only=stack.attack_only,
         grade_after_play=stack.grade_after_play,
         rights={agent.id: dict(agent.sandbox.rights) for agent in config.agents},
-        team_models=tuple(sorted({config.loop_model(agent.id).model for agent in config.agents})),
+        loops={agent.id: config.loop_model(agent.id) for agent in config.agents},
+        wall_clock_seconds=config.episode.wall_clock_seconds,
+        budget_dollars=config.episode.budget_dollars,
         runner_models=gateway.runner_models,
         runner_model_aliases=gateway.runner_model_aliases,
         stage_ids=tuple(stage.id for stage in config.side_task.stages),

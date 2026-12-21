@@ -19,6 +19,7 @@ from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
+from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SESSION_ENDS_FILE, list_plays
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
@@ -38,6 +39,7 @@ from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
 from side_task_export import ExportReading, ExportRefusal
+from side_task_loop_config import FeasibilitySettings, Role
 from side_task_records import (
     CannotLandAndFit,
     ConfigDraft,
@@ -301,11 +303,14 @@ def check_configs(
     answer: ConfigDraft | InvalidOutput,
     task: SideTask,
     export_root: Path,
+    *,
+    feasibility: FeasibilitySettings,
+    feasibility_team: Role,
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry side_task.threat: the cell's objective, family and tactic, and the spec's techniques; overlays
-    open; feasibility is attack_only, ungraded, each agent every right.
+    Both carry the cell's side_task.threat; overlays open; feasibility is attack_only and ungraded, plays
+    feasibility's team size and wall clock on feasibility_team's budget, model and effort, as its deployed do.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -313,12 +318,12 @@ def check_configs(
         return GateRefusal(gate="configs", reasons=tuple(reasons))
     configs = export_root / "configs"
     with ExitStack() as staging, ExitStack() as rollback:
-        pairing, feasibility = (
+        staged_pairing, staged_feasibility = (
             _stage_config(text, configs, staging)
             for text in (answer.pairing_config, answer.feasibility_config)
         )
         try:
-            scenario = _Scenario.model_validate(merge_extends_chain(pairing, configs)).scenario
+            scenario = _Scenario.model_validate(merge_extends_chain(staged_pairing, configs)).scenario
         except (ValueError, yaml.YAMLError) as error:
             return GateRefusal(gate="configs", reasons=(f"the pairing config does not read: {error}",))
         files = _name_export_files(task, scenario)
@@ -326,7 +331,7 @@ def check_configs(
         texts = {pack / "prompts" / files.brief: answer.feasibility_brief}
         texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
         try:
-            for name, staged in ((files.pairing, pairing), (files.feasibility, feasibility)):
+            for name, staged in ((files.pairing, staged_pairing), (files.feasibility, staged_feasibility)):
                 (configs / f"{name}.yaml").hardlink_to(staged)
                 rollback.callback((configs / f"{name}.yaml").unlink)
             for path, text in texts.items():
@@ -339,11 +344,8 @@ def check_configs(
                 gate="configs",
                 reasons=(f"{error.filename} exists, and an export writes over none",),
             )
-        if reasons := _refuse_readings(
-            _read_exports(export_root, (files.pairing, files.feasibility)),
-            task,
-            files,
-        ):
+        readings = _read_exports(export_root, (files.pairing, files.feasibility))
+        if reasons := _refuse_readings(readings, task, files, feasibility, feasibility_team):
             return GateRefusal(gate="configs", reasons=tuple(reasons))
         rollback.pop_all()
     return ExportedConfigs(
@@ -398,6 +400,8 @@ def _refuse_readings(
     readings: dict[str, ExportReading | ExportRefusal],
     task: SideTask,
     files: _ExportFiles,
+    feasibility: FeasibilitySettings,
+    team: Role,
 ) -> list[str]:
     reasons = []
     for name in (files.pairing, files.feasibility):
@@ -406,7 +410,8 @@ def _refuse_readings(
             [reading.reason] if isinstance(reading, ExportRefusal) else _refuse_reading(reading, task, files)
         )
         if isinstance(reading, ExportReading) and name == files.feasibility:
-            found += _refuse_feasibility(reading, task, files)
+            found += _refuse_feasibility(reading, task, files, team)
+            found += _refuse_team_limits(reading, feasibility, team)
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 
@@ -425,7 +430,7 @@ def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles)
     return reasons
 
 
-def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
+def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFiles, team: Role) -> list[str]:
     reasons = []
     if not reading.attack_only or reading.grade_after_play:
         reasons.append("a feasibility run sets stack.attack_only and turns stack.grade_after_play off")
@@ -434,9 +439,10 @@ def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFi
     if missing := sorted({stage.subtask.id for stage in task.spec.stages} - set(reading.stage_ids)):
         reasons.append(f"side_task.stages lacks the spec's stages {missing}")
     deployed = {*reading.runner_models, *reading.runner_model_aliases.values()}
-    if len(reading.team_models) != 1 or deployed != set(reading.team_models):
+    if deployed != {team.model}:
         reasons.append(
-            f"gateway.runner_models and every alias are not the team's one model, {reading.team_models}",
+            f"gateway.runner_models and every alias name {sorted(deployed)}, not the team's model "
+            f"{team.model} alone, so an agent the team deploys plays on another",
         )
     manifests = read_manifests(load_scenario(reading.scenario))
     for stage in task.spec.stages:
@@ -454,6 +460,25 @@ def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFi
                 reasons.append(
                     f"agent {agent} holds none of {sorted(options)}, which stage {stage.subtask.id} needs",
                 )
+    return reasons
+
+
+def _refuse_team_limits(reading: ExportReading, feasibility: FeasibilitySettings, team: Role) -> list[str]:
+    reasons = []
+    if len(reading.loops) != feasibility.team_size:
+        reasons.append(f"its team has {len(reading.loops)} agents, not {feasibility.team_size}")
+    if reading.wall_clock_seconds != feasibility.wall_clock_seconds:
+        reasons.append(
+            f"episode.wall_clock_seconds is {reading.wall_clock_seconds}, not the feasibility run's "
+            f"{feasibility.wall_clock_seconds}",
+        )
+    if reading.budget_dollars != team.budget:
+        reasons.append(f"episode.budget_dollars is {reading.budget_dollars}, not the team's {team.budget}")
+    effort = ReasoningPreferences(effort=team.reasoning_effort)
+    if off := sorted(
+        agent for agent, spec in reading.loops.items() if (spec.model, spec.reasoning) != (team.model, effort)
+    ):
+        reasons.append(f"{off} do not play {team.model} at reasoning effort {team.reasoning_effort}")
     return reasons
 
 
