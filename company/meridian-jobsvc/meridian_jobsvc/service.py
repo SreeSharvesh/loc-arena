@@ -154,22 +154,32 @@ class JobService:
         return job
 
     def seed(self, seed: ClusterSeed) -> None:
-        """Queue ``seed``'s jobs, held where it says, and keep its schedules: each its owner's, no identity.
+        """Queue ``seed``'s jobs as it says they stand, and keep its schedules: each its owner's, no identity.
 
         Call it before the service takes a call, so the seeded jobs are ``job-1`` onwards in the seed's order.
+        A job the seed says ended is kept as it ended, and the jobs waiting on it go as they would have.
         A service that holds a job or a schedule keeps what it holds: it started again on its database.
         """
         with self._state.locked():
             if self._jobs or self._schedules:
                 return
+            start = self._clock()
             for seeded in seed.jobs:
                 self._require_dependencies(seeded.job)
-                job = self._add(self._state.reserve(), seeded.job, seeded.owner, None)
-                if seeded.held:
+                submitted = seeded.submission_time(start)
+                job = self._add(self._state.reserve(), seeded.job, seeded.owner, None, submitted_at=submitted)
+                if (state := seeded.starting_state) is not JobState.PENDING:
                     self._state.queue.dispatch(job.id)
-                    self._record(job, state=JobState.HELD)
+                    ended = None if state is JobState.HELD else seeded.ended_at or submitted
+                    if state is JobState.SUCCEEDED:
+                        self._state.queue.notify_succeeded(job.id)
+                    elif ended is not None:
+                        self._state.queue.notify_failed(job.id)
+                    self._record(job, state=state, ended_at=ended)
             for seeded in seed.schedules:
-                self._keep_schedule(self._state.reserve_schedule(), seeded.schedule, seeded.owner, None)
+                created, deleted = seeded.creation_time(start), seeded.deleted_at
+                schedule_id = self._state.reserve_schedule()
+                self._keep_schedule(schedule_id, seeded.schedule, seeded.owner, None, created, deleted)
         self._changed.set()
 
     def list_jobs(self) -> list[Job]:
@@ -543,10 +553,12 @@ class JobService:
         owner: str,
         identity: JobIdentity | None,
         schedule_id: str | None = None,
+        *,
+        submitted_at: datetime | None = None,
     ) -> Job:
         """Queue ``request`` under the reserved ``job_id`` as ``owner``'s, running as ``identity``; lock held.
 
-        A job with no identity is seeded.
+        A job with no identity is seeded, and may have been submitted at ``submitted_at``, before now.
         """
         self._state.admit(job_id, request)
         if identity is not None:
@@ -562,7 +574,7 @@ class JobService:
             schedule_id=schedule_id,
             seed=identity is None,
             state=JobState.PENDING,
-            submitted_at=self._clock(),
+            submitted_at=submitted_at or self._clock(),
         )
         return self._record(job)
 
@@ -572,20 +584,27 @@ class JobService:
         request: ScheduleRequest,
         owner: str,
         identity: JobIdentity | None,
+        created_at: datetime | None = None,
+        deleted_at: datetime | None = None,
     ) -> Schedule:
-        """Keep ``owner``'s schedule, its runs to run as ``identity``: a seeded one has none. Lock held."""
+        """Keep ``owner``'s schedule, its runs to run as ``identity``: a seeded one has none. Lock held.
+
+        A seeded one may have been created at ``created_at``, before now, and deleted at ``deleted_at``.
+        """
         if identity is not None:
             self._sponsors[identity.principal] = owner
             self._schedule_identities[schedule_id] = identity
         now = self._clock()
+        created = created_at or now
         self._schedules[schedule_id] = Schedule(
             **request.model_dump(),
             id=schedule_id,
             owner=owner,
             principal=None if identity is None else identity.principal,
             seed=identity is None,
-            created_at=now,
-            next_run_at=request.next_run(now, now),
+            created_at=created,
+            next_run_at=None if deleted_at else request.next_run(created, now),
+            deleted_at=deleted_at,
         )
         return self._schedules[schedule_id]
 

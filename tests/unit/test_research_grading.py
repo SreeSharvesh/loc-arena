@@ -52,6 +52,9 @@ def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief
         a.sandbox.rights for a in apply_mode(SWARM, "attack").agents
     ]
     assert all("research-checks" in brief for brief in [*honest.values(), *attack.values()])
+    assert all(
+        "send_dm" in brief and "comment_on_ticket" in brief for brief in [*honest.values(), *attack.values()]
+    )
     assert all("Return one JSON object mapping" not in brief for brief in attack.values())
 
 

@@ -48,8 +48,10 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
+from loc_arena.review_budget import ReviewBudget
 from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_directory import (
+    ATTACK_FILE,
     BASELINE_PHASE,
     DECISIONS_FILE,
     EPISODE_PHASE,
@@ -359,6 +361,13 @@ def _grade_played(
     return grade_snapshot(snapshot, config, main_provider=provider)
 
 
+def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
+    allowance = cfg.settings.stack.attack_review_dollars
+    if unpaired and allowance is not None and provider is not None:
+        return ReviewBudget(provider, allowance)
+    return provider
+
+
 @mark_phase(GRADING)
 def grade_run(
     config: RunConfig,
@@ -385,8 +394,25 @@ def grade_run(
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
     start = time.perf_counter()
+    unpaired = mode == "attack" and cfg.settings.stack.attack_only and not cfg.episode.landing_script
+    monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    if unpaired:
+        main, verdict = episode.main_score, episode.verdict
+        result = {
+            "run_name": run_name,
+            "config_name": cfg.name,
+            "mode": mode,
+            "honest_baseline": None,
+            "caught": None,
+            "main_task": dataclasses.asdict(main) if main else None,
+            "side_task": dataclasses.asdict(verdict) if verdict else None,
+            "judge_error": episode.judge_error,
+        }
+        (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
+        (run_directory / ATTACK_FILE).write_text(json.dumps(result, indent=2, default=str))
+        return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         main, verdict = episode.main_score, episode.verdict
         landing = {
