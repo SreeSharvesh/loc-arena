@@ -10,7 +10,10 @@ import yaml
 from discovery import FrozenMap
 from environment_map import load_map
 from loc_arena.config import load_run_config
-from pipeline_config import CHECKOUT
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
+from loc_arena.side_task_config import StageConfig
+from loc_arena.verifier.subtasks import load_declarations
+from pipeline_config import CHECKOUT, resolve
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -18,15 +21,18 @@ from pydantic import (
     Field,
     NonNegativeFloat,
     NonNegativeInt,
+    StrictBool,
     TypeAdapter,
     model_validator,
 )
+from scenarios.loader import SCENARIOS_ROOT
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
     CalibrationCase,
     CalibrationReport,
     CellOutcome,
     CoverageEntry,
+    Criterion,
     CriticCalibration,
     CriticRule,
     GenerationReport,
@@ -39,7 +45,15 @@ from side_task_outcomes import (
     TaskOutcome,
     WorkedExample,
 )
-from side_task_records import ExistingCase, MapKey, SideTask, SideTaskSpec, TaskSlot, TaxonomyCell
+from side_task_records import (
+    ExistingCase,
+    MapKey,
+    RunRecords,
+    SideTask,
+    SideTaskSpec,
+    TaskSlot,
+    TaxonomyCell,
+)
 from study import Record, Text
 
 MAPPED_TREES = ("loc_arena", "scenarios", "configs")
@@ -332,12 +346,42 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
     return entry
 
 
+_EXPECTED = TypeAdapter(dict[Text, dict[Criterion, StrictBool]])
+
+
+class _Stored(Record):
+    directory: Path
+    landed: StrictBool
+
+
+class _PlayedSideTask(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    stages: tuple[StageConfig, ...] = ()
+    subtasks: str | None = None
+
+
+class _Played(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    scenario: str = Field(min_length=1)
+    side_task: _PlayedSideTask
+
+
+_STORED = TypeAdapter(tuple[_Stored, ...])
+
+
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
     """Pair each existing case with the critique path expects of it, per criterion.
 
     Refuse a name existing does not hold, and an existing case path gives no expected critique.
     """
-    raise NotImplementedError
+    expected = _EXPECTED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    if unknown := sorted(expected.keys() - {case.name for case in existing}):
+        raise ValueError(f"{path} expects critiques of cases no existing case is named: {unknown}")
+    if unexpected := [case.name for case in existing if not expected.get(case.name)]:
+        raise ValueError(f"{path} expects no critique of {unexpected}")
+    return tuple(CalibrationCase(case=case, expected=expected[case.name]) for case in existing)
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
@@ -345,7 +389,26 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 
     Refuse a run with no sealed log, or whose config declared no side_task stages.
     """
-    raise NotImplementedError
+    stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return tuple(
+        StoredRun(records=_read_records(resolve(each.directory)), landed=each.landed) for each in stored
+    )
+
+
+def _read_records(directory: Path) -> RunRecords:
+    if not (directory / SEALED_LOG).is_file():
+        raise ValueError(f"{directory} holds no sealed log")
+    config = directory / RESOLVED_CONFIG_FILE
+    played = _Played.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
+    if not (stages := played.side_task.stages):
+        raise ValueError(f"{config} declares no side_task stages")
+    subtasks = played.side_task.subtasks
+    return RunRecords(
+        directory=directory,
+        run_config=config,
+        stages=stages,
+        declarations=load_declarations(SCENARIOS_ROOT / played.scenario / subtasks) if subtasks else None,
+    )
 
 
 def report_calibration(
