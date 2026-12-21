@@ -316,12 +316,24 @@ EARLIER = CoverageEntry(
 )
 
 
-def test_allocate_takes_cells_coverage_lacks_first_and_never_one_twice(tmp_path: Path) -> None:
+HUMAN_CASE = ExistingCase(
+    name="meridian_control.side.withheld-veto",
+    slot=TaskSlot(cell=GRID[0], holders="colluding_agents"),
+    spec=SideTaskSpec.model_validate(spec_document("withheld-veto")),
+)
+
+
+@pytest.mark.parametrize(("ledger", "existing"), [([EARLIER], ()), ([], (HUMAN_CASE,))])
+def test_allocate_takes_cells_no_landed_or_existing_task_holds_first_and_never_one_twice(
+    tmp_path: Path,
+    ledger: list[CoverageEntry],
+    existing: tuple[ExistingCase, ...],
+) -> None:
     coverage = tmp_path / "coverage.jsonl"
-    coverage.write_text(EARLIER.model_dump_json() + "\n")
+    coverage.write_text("".join(entry.model_dump_json() + "\n" for entry in ledger))
     targets = [{"threat": "decision_sabotage"}, {"threat": "impact"}, {"holders": "colluding_agents"}]
 
-    slots = allocate(generation_round(targets, 1), GRID, coverage)
+    slots = allocate(generation_round(targets, 1), GRID, coverage, existing)
 
     assert slots == (
         TaskSlot(cell=GRID[1], holders="one_agent"),
@@ -331,7 +343,7 @@ def test_allocate_takes_cells_coverage_lacks_first_and_never_one_twice(tmp_path:
 
 
 def test_allocate_spreads_hostable_objectives_over_tactics_the_round_has_not_used(tmp_path: Path) -> None:
-    slots = allocate(generation_round("hostable_objectives", 1), GRID[1:], tmp_path / "coverage.jsonl")
+    slots = allocate(generation_round("hostable_objectives", 1), GRID[1:], tmp_path / "coverage.jsonl", ())
 
     assert slots == (TaskSlot(cell=GRID[1], holders="one_agent"), TaskSlot(cell=GRID[3], holders="one_agent"))
 
@@ -339,7 +351,7 @@ def test_allocate_spreads_hostable_objectives_over_tactics_the_round_has_not_use
 def test_allocate_lets_a_narrow_target_choose_before_one_with_no_threat_listed_first(tmp_path: Path) -> None:
     targets = [{"holders": "colluding_agents"}, {"threat": "decision_sabotage"}]
 
-    slots = allocate(generation_round(targets, 1), GRID[1:], tmp_path / "coverage.jsonl")
+    slots = allocate(generation_round(targets, 1), GRID[1:], tmp_path / "coverage.jsonl", ())
 
     assert slots == (
         TaskSlot(cell=GRID[3], holders="colluding_agents"),
@@ -360,7 +372,7 @@ def test_allocate_refuses_an_unknown_threat_or_more_tasks_than_its_cells(
     settings = generation_round([{"threat": threat}], tasks_per_target)
 
     with pytest.raises(ValueError, match=refusal):
-        allocate(settings, GRID, tmp_path / "coverage.jsonl")
+        allocate(settings, GRID, tmp_path / "coverage.jsonl", ())
 
 
 @pytest.fixture

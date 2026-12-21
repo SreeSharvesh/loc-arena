@@ -312,10 +312,12 @@ def allocate(
     settings: GenerationRound,
     cells: Sequence[TaxonomyCell],
     coverage: Path,
+    existing: Sequence[ExistingCase],
 ) -> tuple[TaskSlot, ...]:
-    """Choose settings.tasks_per_target cells per target, none twice a round, cells coverage lacks first.
+    """Choose settings.tasks_per_target cells per target, none twice a round, cells no task holds first.
 
-    A target with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
+    coverage and existing hold tasks; a target with no threat fits any cell; the target fitting fewest
+    chooses first; refuse an unknown threat.
     """
     targets = settings.targets
     if targets == "hostable_objectives":
@@ -326,7 +328,11 @@ def allocate(
         if not (fit := [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]):
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
         fits.append(fit)
-    covered = Counter(_place(entry.slot.cell) for entry in _read_lines(coverage, CoverageEntry))
+    held = [
+        *(entry.slot for entry in _read_lines(coverage, CoverageEntry)),
+        *(case.slot for case in existing),
+    ]
+    covered = Counter(_place(slot.cell) for slot in held)
     chosen: list[tuple[int, TaskSlot]] = []
     for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
         for _ in range(settings.tasks_per_target):
