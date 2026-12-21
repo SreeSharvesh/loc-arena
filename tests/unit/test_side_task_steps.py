@@ -504,12 +504,30 @@ def test_read_round_inputs_returns_the_worked_examples_file_then_what_the_owner_
 
 
 @pytest.mark.usefixtures("proposing_round")
-def test_read_round_inputs_refuses_to_keep_what_the_round_did_not_propose(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("approved", "refusal"),
+    [({"worked_examples": {"swarm": "Wide."}}, "swarm"), (None, "keep any in")],
+)
+def test_read_round_inputs_refuses_to_keep_what_the_round_did_not_propose_or_a_missing_approval(
+    tmp_path: Path,
+    approved: dict[str, object] | None,
+    refusal: str,
+) -> None:
     examples = tmp_path / "worked-examples.yaml"
     examples.write_text(yaml.safe_dump([]))
-    (tmp_path / "round-1" / "approved.yaml").write_text(
-        yaml.safe_dump({"worked_examples": {"swarm": "Wide."}}),
-    )
+    if approved is not None:
+        (tmp_path / "round-1" / "approved.yaml").write_text(yaml.safe_dump(approved))
 
-    with pytest.raises(ValueError, match="swarm"):
+    with pytest.raises(ValueError, match=refusal):
         read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)
+
+
+def test_read_round_inputs_needs_no_approval_of_a_round_that_proposed_nothing(tmp_path: Path) -> None:
+    examples = tmp_path / "worked-examples.yaml"
+    examples.write_text(yaml.safe_dump([]))
+    write_round_report(calibration_report(), tmp_path)
+    write_round_report(generation_report(1), tmp_path)
+
+    inputs = read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)
+
+    assert inputs == NO_PROPOSALS

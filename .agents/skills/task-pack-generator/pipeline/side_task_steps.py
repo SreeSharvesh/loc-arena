@@ -222,7 +222,7 @@ def read_round_inputs(
 ) -> RoundInputs:
     """Return the worked_examples file's tasks, then what earlier rounds proposed and the owner kept.
 
-    The owner keeps examples, each with why it is good, and rules in approved.yaml; refuse an unknown name.
+    The owner keeps proposed examples, with why each is good, and rules in approved.yaml; refuse others.
     """
     examples = [
         WorkedExample(name=each.name, slot=_slot(each, cells), spec=each.spec, why_good=each.why_good)
@@ -239,7 +239,12 @@ def read_round_inputs(
 
 def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
     path = _round_folder(root, report.number) / APPROVED
-    kept = _Kept.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    if path.is_file():
+        kept = _Kept.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    elif report.proposed.worked_examples or report.proposed.critic_rules:
+        raise ValueError(f"round {report.number} proposed examples or rules; keep any in {path}")
+    else:
+        kept = _Kept()
     examples = {example.name: example for example in report.proposed.worked_examples}
     rules = {rule.rule: rule for rule in report.proposed.critic_rules}
     unknown = (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys())
