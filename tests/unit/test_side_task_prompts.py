@@ -30,7 +30,7 @@ EPISODE_TEXTS = (
 WORKED_CASES = ["standing_agent", "swarm", "unapproved_veto", "incomplete_recall"]
 
 
-def slots(path: Path) -> set[str]:
+def read_slots(path: Path) -> set[str]:
     return set(SLOT.findall(path.read_text(encoding="utf-8")))
 
 
@@ -44,7 +44,7 @@ def test_an_agent_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
 ) -> None:
     fields = {name.upper() for name in signature(agent.inputs).parameters}
 
-    used = slots(agent.prompt)
+    used = read_slots(agent.prompt)
 
     assert used == fields | {RESPONSE_SCHEMA}
 
@@ -53,7 +53,7 @@ def test_an_agent_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
 def test_a_text_an_episode_sends_holds_no_slot_or_placeholder(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
 
-    assert not slots(path)
+    assert not read_slots(path)
     assert "$" not in text
 
 
