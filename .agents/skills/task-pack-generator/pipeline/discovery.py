@@ -4,7 +4,6 @@ import json
 import subprocess
 from collections.abc import Iterator, Mapping
 from copy import copy
-from dataclasses import dataclass, field
 from itertools import batched
 
 from discovery_critic import Critic, normalize, summarize_pairs, summarize_side
@@ -21,6 +20,7 @@ from discovery_records import (
     Review,
     Side,
 )
+from environment_map import FrozenMap, save_map
 from explorer_records import read_explorer
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import list_deployed_services
@@ -56,15 +56,6 @@ def ask(pack: Pack, phase: str, body: str, schema: object, *, critic: Critic | N
         (folder / "response.txt").write_text(answer, encoding="utf-8")
     answer = (folder / "response.txt").read_text(encoding="utf-8").strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
-
-
-@dataclass(frozen=True)
-class FrozenMap:
-    """The critic and its citation checks use the same snapshot."""
-
-    data: Environment
-    text: str
-    sources: dict[str, Fact] = field(default_factory=dict)
 
 
 def source_records(config: RunConfig) -> dict[str, Fact]:
@@ -274,19 +265,11 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
     else:
         lines, visible = _describe_checkout(run, config, visible | (measurements or {}))
     data = Environment(facts=observed | visible)
-    folder = run.main.parent / f"{run.main.name}-environment"
-    folder.mkdir()
-    (folder / "environment.json").write_text(data.model_dump_json(indent=2), encoding="utf-8")
     for key, fact in data.facts.items():
         lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
-    result = "\n\n".join(lines)
-    (folder / "ENVIRONMENT.md").write_text(result, encoding="utf-8")
-    sources = source_records(config)
-    (folder / "sources.json").write_text(
-        Environment(facts=sources).model_dump_json(indent=2),
-        encoding="utf-8",
-    )
-    return FrozenMap(data, result, sources)
+    snapshot = FrozenMap(data, "\n\n".join(lines), source_records(config))
+    save_map(snapshot, run.main.parent / f"{run.main.name}-environment")
+    return snapshot
 
 
 class InvalidBatchError(ValueError):

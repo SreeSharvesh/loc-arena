@@ -129,6 +129,11 @@ class LoopConfig(SettingsGroup):
         "prompts, and plays the feasibility runs, so this checkout and its map key never change.",
     )
     explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
+    explorer_run: CheckoutPath | None = Field(
+        default=None,
+        description="A played explorer run's directory, which the map harvests in place of a new play, "
+        "joined to explorer's capability facts.",
+    )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
         "definitions, its TRAIT&R tactics and techniques, and each objective marked hostable here or not. "

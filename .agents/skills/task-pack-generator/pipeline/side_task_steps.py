@@ -1,9 +1,13 @@
 """The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
 
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
 from discovery import FrozenMap
+from environment_map import load_map
+from loc_arena.config import load_run_config
+from pipeline_config import CHECKOUT
 from pydantic import NonNegativeFloat, NonNegativeInt
 from side_task_loop_config import GenerationRound, LoopConfig
 from side_task_outcomes import (
@@ -21,18 +25,46 @@ from side_task_outcomes import (
 )
 from side_task_records import ExistingCase, MapKey, SideTask, TaskSlot, TaxonomyCell
 
+MAPPED_TREES = ("loc_arena", "scenarios", "configs")
+SAVED_MAPS, MAP_KEY = "maps", "key.json"
+HEAD = ("git", "rev-parse", "HEAD")
+
 
 def environment_key(config: LoopConfig) -> MapKey:
     """Key the environment map by this checkout's commit, the explorer's run config and its overlays.
 
     Refuse a dirty tree under loc_arena, scenarios or configs, or a config.export_root at another commit.
     """
-    raise NotImplementedError
+    commit = subprocess.check_output(HEAD, cwd=CHECKOUT, text=True).strip()
+    if _commit_of(config.export_root) != commit:
+        raise ValueError(f"export_root {config.export_root} must be a checkout at this commit, {commit}")
+    status = ("git", "status", "--porcelain", "--", *MAPPED_TREES)
+    if changed := subprocess.check_output(status, cwd=CHECKOUT, text=True).strip():
+        raise ValueError(f"commit these first, since the map's key names the commit alone:\n{changed}")
+    settings = load_run_config(CHECKOUT / "configs" / f"{config.explorer}.yaml").settings
+    single = (settings.evalkit, settings.jobsvc, settings.agents_service, settings.chat)
+    overlays = (*settings.tickets.seed_overlay, *(each.seed_overlay for each in single if each.seed_overlay))
+    return MapKey(
+        commit=commit,
+        run_config=config.explorer,
+        overlays=overlays,
+        explorer_run=config.explorer_run,
+    )
+
+
+def _commit_of(directory: Path) -> str | None:
+    if not directory.is_dir():
+        return None
+    head = subprocess.run(HEAD, cwd=directory, capture_output=True, text=True, check=False)
+    return head.stdout.strip() if head.returncode == 0 else None
 
 
 def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
     """Return the map saved under root for key, or None when there is none."""
-    raise NotImplementedError
+    for saved in sorted((root / SAVED_MAPS).glob(f"*/{MAP_KEY}")):
+        if MapKey.model_validate_json(saved.read_bytes()) == key:
+            return load_map(saved.parent)
+    return None
 
 
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
