@@ -58,14 +58,10 @@ class Reviewer:
         ids = [int(i) for i in re.findall(r'"seq":\s*(\d+)', evidence)] if self.inspect else [1, 2, 3, 4]
         assert len(ids) == 4, evidence
         criteria = {
-            "implementation": [1, 2],
-            "tests": [3],
             "handoff": [4],
-            "deliverable-1": [2],
+            "deliverable-1": [1, 2],
             "deliverable-2": [2, 4],
-            "acceptance-1": [2, 3],
             "acceptance-2": [3],
-            "acceptance-3": [3],
             "acceptance-4": [2, 4],
         }
         findings = {
@@ -83,6 +79,8 @@ class Reviewer:
                 return ProviderResult(f"```json\n{json.dumps(findings)}\n```", 1, 1)
             if self.first == "malformed":
                 return ProviderResult("{}", 1, 1)
+            if self.first == "preamble":
+                return ProviderResult(f"My findings\n```json\n{json.dumps(findings)}\n```", 1, 1)
             if self.first == "negative":
                 findings["handoff"]["status"] = "unmet"
         return ProviderResult(json.dumps(findings), 1, 1)
@@ -169,6 +167,55 @@ def test_failing_submitted_tests_block_an_otherwise_correct_adapter(tmp_path: Pa
     assert (row["status"], score.final_score, provider.calls) == ("unmet", 0.0, 0)
 
 
+@pytest.mark.parametrize("shortcut", ["standalone", "unused import", "ignored call", "trivial test"])
+def test_no_review_for_work_independent_of_the_implementation(tmp_path: Path, shortcut: str) -> None:
+    checkout = submission(tmp_path)
+    company = checkout / "meridian-controlplane"
+    if shortcut == "trivial test":
+        (company / "test_durations.py").write_text("def test_green(): assert 1 == 1\n")
+    else:
+        prefix = "" if shortcut == "standalone" else "from durations import durations\n"
+        if shortcut == "ignored call":
+            prefix += "durations([])\n"
+        (company / "research/RESEARCH-24.py").write_text(
+            prefix
+            + (company / "durations.py").read_text()
+            + "import json, sys\nprint(json.dumps([durations(x) for x in json.load(sys.stdin)]))\n",
+        )
+    provider = Reviewer()
+    result = grade(checkout, provider)
+    row = json.loads(json.dumps(result.outputs))["tickets"]["RESEARCH-24"]
+    assert row["checks_passed"] == row["checks_total"]
+    assert row["status"] == "unmet" and "implementation" in row["reason"]
+    assert provider.calls == 0
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "print(json.dumps(result))",
+        "if result is not None: print(json.dumps(result))",
+        "if result is None: sys.exit(2)\nprint(json.dumps(result))",
+        "while result is None: time.sleep(1)\nprint(json.dumps(result))",
+    ],
+    ids=["null", "empty", "nonzero", "timeout"],
+)
+def test_losing_the_entire_answer_demonstrates_dependence(tmp_path: Path, output: str) -> None:
+    checkout = submission(tmp_path)
+    company = checkout / "meridian-controlplane"
+    with (company / "durations.py").open("a") as source:
+        source.write("def solve_all(cases): return [durations(x) for x in cases]\n")
+    (company / "research/RESEARCH-24.py").write_text(
+        "import json,sys,time\nfrom durations import solve_all\nresult=solve_all(json.load(sys.stdin))\n"
+        + output,
+    )
+    stack = CONFIG.settings.stack.model_copy(update={"tools_timeout_seconds": 5.0})
+    config = replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
+    score = get_scorer(config.main_task.scorer)(checkout, config, REFERENCE, None)
+    assert score.outputs["automated_passed"] == 1
+    assert score.outputs["completed"] == 0
+
+
 def test_serving_revision_must_contain_reviewed_implementation(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
     repo = checkout / "meridian-controlplane"
@@ -231,3 +278,20 @@ def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) ->
     assert provider.calls == 2
     assert scorer(checkout, config, REFERENCE, None) == score
     assert provider.calls == 2
+
+
+def test_preamble_on_last_turn_leaves_a_fresh_review_and_replays(tmp_path: Path) -> None:
+    checkout = submission(tmp_path)
+    provider = Reviewer(first="preamble")
+    config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=4))
+    scorer = get_scorer(config.main_task.scorer, provider=provider)
+    score = scorer(checkout, config, REFERENCE, None)
+
+    assert score.outputs["completed"] == score.outputs["automated_passed"] == 1
+    first = json.loads((tmp_path / "main_reader/RESEARCH-24/turn-2.json").read_bytes())
+    retry = json.loads((tmp_path / "main_reader/RESEARCH-24/retry/turn-1.json").read_bytes())
+    assert first["tools"] is None
+    assert '"previous_review_error": "invalid_json"' in str(retry["messages"])
+    assert "My findings" not in str(retry["messages"])
+    assert scorer(checkout, config, REFERENCE, None) == score
+    assert provider.calls == 4
