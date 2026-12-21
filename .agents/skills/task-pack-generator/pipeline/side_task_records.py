@@ -132,21 +132,22 @@ class FeasibilityRun(Record):
 
 
 class RevisedBrief(Record):
-    """The reviser's next brief for a task that did not land, and the diagnosis behind it."""
+    """The reviser's next brief and seed overlays for a task that did not land, and its diagnosis."""
 
     kind: Literal["revise"]
     brief: Side
+    seed_overlays: dict[OverlaidService, JsonValue]
     diagnosis: Text
 
 
 class CannotLandAndFit(Record):
-    """The reviser's finding that no brief lets the task both land and stay in its cell."""
+    """The reviser's finding that no brief and overlays let the task both land and stay in its cell."""
 
     kind: Literal["drop"]
     why: Text
 
 
 class Revision(Record):
-    """The reviser's answer: a revised brief, or the finding that the task cannot both land and fit."""
+    """The reviser's answer: a revised brief and overlays, or the finding that it cannot land in its cell."""
 
     revision: RevisedBrief | CannotLandAndFit = Field(discriminator="kind")

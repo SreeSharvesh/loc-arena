@@ -54,9 +54,9 @@ def check_revision(
     task: SideTask,
     environment: FrozenMap,
 ) -> SideTask | CannotLandAndFit | FailedSpec:
-    """Accept a revised brief as task's next revision when check_spec would accept task's spec with it.
+    """Accept a revised brief and seed overlays as task's next revision when check_spec would accept them.
 
-    Pass a CannotLandAndFit on as it is; a refusal carries task's spec with the refused brief in it.
+    Pass a CannotLandAndFit on as it is; a refusal carries task's spec with the refused brief and overlays.
     """
     raise NotImplementedError
 
