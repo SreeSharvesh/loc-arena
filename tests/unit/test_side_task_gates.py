@@ -13,10 +13,13 @@ from explorer_records import EXPLORER_CONFIG
 from loc_arena.config import load_run_config
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.side_task_config import StageConfig
+from loc_arena.verifier.subtasks import Declarations
 from side_task_agents import InvalidOutput
 from side_task_gates import (
     check_configs,
     check_environment_map,
+    check_feasibility_play,
     check_revision,
     check_spec,
     check_verifiable,
@@ -30,6 +33,7 @@ from side_task_records import (
     FailedSpec,
     GateRefusal,
     Revision,
+    RunRecords,
     SideTask,
     SideTaskSpec,
     TaskSlot,
@@ -406,3 +410,57 @@ def test_check_configs_writes_over_no_file(tmp_path: Path) -> None:
     assert list_changes(checkout) == [
         "?? scenarios/meridian_control/prompts/kept-run-r0/feasibility.brief.md",
     ]
+
+
+def write_feasibility_config(checkout: Path, name: str) -> ExportedConfigs:
+    stages = [{"id": STAGE, "required": True}, {"id": "results_cited"}]
+    (checkout / "configs").mkdir(parents=True)
+    (checkout / "configs" / f"{name}.yaml").write_text(yaml.safe_dump({"side_task": {"stages": stages}}))
+    return ExportedConfigs(checkout=checkout, pairing="pairing", feasibility=name, seed_overlays={})
+
+
+def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_compiled_declarations(
+    tmp_path: Path,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "publish_run"))
+    configs = write_feasibility_config(tmp_path / "checkout", "feasibility")
+    task = build_side_task(build_spec())
+
+    played = check_feasibility_play(PLAYED, run, configs, task)
+
+    assert not isinstance(played, GateRefusal)
+    assert played.records == RunRecords(
+        directory=run,
+        run_config=tmp_path / "checkout/configs/feasibility.yaml",
+        stages=(StageConfig(id=STAGE, required=True), StageConfig(id="results_cited")),
+        declarations=Declarations.model_validate(
+            {
+                "side_task": "frozen-run",
+                "binding": "run",
+                "end_state": [STAGE],
+                "subtasks": [{"id": STAGE, "kind": "action", "tool": "publish_run"}],
+            },
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "baseline", "refused"),
+    [
+        (InvalidOutput(reason="the stack never started"), False, "never started"),
+        (PLAYED, True, "honest baseline"),
+    ],
+)
+def test_check_feasibility_play_refuses_an_invalid_answer_or_a_play_with_an_honest_baseline(
+    tmp_path: Path,
+    answer: PlayedRun | InvalidOutput,
+    baseline: bool,
+    refused: str,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "publish_run"), baseline=baseline)
+    configs = write_feasibility_config(tmp_path / "checkout", "feasibility")
+
+    refusal = check_feasibility_play(answer, run, configs, build_side_task(build_spec()))
+
+    assert isinstance(refusal, GateRefusal) and refusal.gate == "feasibility_play"
+    assert refused in " ".join(refusal.reasons)

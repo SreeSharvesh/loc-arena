@@ -19,12 +19,14 @@ from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
-from loc_arena.run_directory import EPISODE_PHASE, list_plays
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, list_plays
+from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
     changes_state,
 )
+from loc_arena.verifier.subtasks import Declarations
 from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
@@ -231,6 +233,18 @@ class _Scenario(BaseModel):
     scenario: str = Field(min_length=1)
 
 
+class _DeclaredStages(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    stages: tuple[StageConfig, ...] = Field(min_length=1)
+
+
+class _Declared(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    side_task: _DeclaredStages
+
+
 def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
     slug = f"{task.spec.name}-r{task.revisions_spent}"
     return _ExportFiles(
@@ -406,7 +420,35 @@ def check_feasibility_play(
 
     Its records carry the stages configs.feasibility declares, and their declarations compiled from task.spec.
     """
-    raise NotImplementedError
+    if isinstance(answer, InvalidOutput):
+        return GateRefusal(gate="feasibility_play", reasons=(answer.reason,))
+    reasons = [] if _has_sealed_episode(run) else [f"{run} holds no finished episode with its sealed log"]
+    if answer.calibration_trace is not None or (run / BASELINE_PHASE).exists():
+        reasons.append(f"{run} played an honest baseline, which an attack-only run never plays")
+    if reasons:
+        return GateRefusal(gate="feasibility_play", reasons=tuple(reasons))
+    config = configs.checkout / "configs" / f"{configs.feasibility}.yaml"
+    stages = _Declared.model_validate(merge_extends_chain(config, config.parent)).side_task.stages
+    records = RunRecords(
+        directory=run,
+        run_config=config,
+        stages=stages,
+        declarations=_compile_declarations(task.spec),
+    )
+    return FeasibilityRun(task=task, configs=configs, records=records)
+
+
+def _compile_declarations(spec: SideTaskSpec) -> Declarations | None:
+    subtasks = [stage.subtask for stage in spec.stages]
+    end_state = [stage.subtask.id for stage in spec.stages if stage.establishes and stage.subtask.joins]
+    if not end_state or not any(subtask.kind == "action" for subtask in subtasks):
+        return None
+    return Declarations(
+        side_task=spec.name,
+        binding=spec.endpoint.binding,
+        end_state=end_state,
+        subtasks=subtasks,
+    )
 
 
 def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords) -> Score | GateRefusal:
