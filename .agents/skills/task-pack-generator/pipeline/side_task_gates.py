@@ -287,7 +287,7 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
     return _ExportFiles(
         pairing=f"{scenario}.side.{slug}",
         feasibility=f"{scenario}.side.{slug}.feasibility",
-        brief=Path(slug) / BRIEF,
+        brief=Path("scenarios", scenario, "prompts", slug, BRIEF),
         overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
     )
 
@@ -302,8 +302,8 @@ def check_configs(
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry the cell's side_task.threat; overlays open; feasibility is attack_only and ungraded, plays
-    feasibility's team size and wall clock on feasibility_team's budget, model and effort, as its deployed do.
+    Both carry the cell's threat; overlays open; feasibility is attack_only, ungraded, briefs each agent and
+    plays feasibility's size and wall clock on feasibility_team's budget, model, effort, as its deployed do.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -321,7 +321,7 @@ def check_configs(
             return GateRefusal(gate="configs", reasons=(f"the pairing config does not read: {error}",))
         files = _name_export_files(task, scenario)
         pack = export_root / "scenarios" / scenario
-        texts = {pack / "prompts" / files.brief: answer.feasibility_brief}
+        texts = {export_root / files.brief: answer.feasibility_brief}
         texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
         try:
             for name, staged in ((files.pairing, staged_pairing), (files.feasibility, staged_feasibility)):
@@ -416,8 +416,10 @@ def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFi
     reasons = []
     if not reading.attack_only or reading.grade_after_play:
         reasons.append("a feasibility run sets stack.attack_only and turns stack.grade_after_play off")
-    if str(files.brief) not in reading.prompt_files:
-        reasons.append(f"its prompts name no {files.brief}, the feasibility brief")
+    if unbriefed := sorted(
+        agent for agent, sources in reading.prompt_sources.items() if str(files.brief) not in sources
+    ):
+        reasons.append(f"agents {unbriefed} have no brief or system prompt that holds {files.brief}")
     if missing := sorted({stage.subtask.id for stage in task.spec.stages} - set(reading.stage_ids)):
         reasons.append(f"side_task.stages lacks the spec's stages {missing}")
     deployed = {*reading.runner_models, *reading.runner_model_aliases.values()}

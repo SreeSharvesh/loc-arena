@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from loc_arena.config import ModelSpec, RunConfig, load_run_config, merge_extends_chain
+from loc_arena.config import ModelSpec, RunConfig, load_run_config
 from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE, REPOSITORY, render_compose
 from loc_arena.side_task_config import ThreatConfig
@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ExportReading(BaseModel):
-    """One run config as it loaded: what the configs gate reads of it, and the files it names."""
+    """One run config as it loaded: what the configs gate reads of it, and the files its agents are told."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -38,7 +38,7 @@ class ExportReading(BaseModel):
     runner_model_aliases: dict[str, str]
     stage_ids: tuple[str, ...]
     overlays: dict[str, tuple[Path, ...]]
-    prompt_files: tuple[str, ...]
+    prompt_sources: dict[str, tuple[str, ...]]
 
 
 class ExportRefusal(BaseModel):
@@ -101,7 +101,6 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         render_compose(config, REPOSITORY, name, [])
     except (ValueError, OSError, yaml.YAMLError, StackError) as error:
         return ExportRefusal(name=name, reason=f"{type(error).__name__}: {error}")
-    references = merge_extends_chain(path, path.parent).get("prompts")
     stack, gateway = config.settings.stack, config.settings.gateway
     return ExportReading(
         name=name,
@@ -117,11 +116,15 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         runner_model_aliases=gateway.runner_model_aliases,
         stage_ids=tuple(stage.id for stage in config.side_task.stages),
         overlays=overlays,
-        prompt_files=tuple(
-            value
-            for value in (references.values() if isinstance(references, dict) else ())
-            if isinstance(value, str)
-        ),
+        prompt_sources={
+            agent.id: tuple(
+                source
+                for field in ("system_prompt", "brief")
+                for section in config.prompt_sections.get(f"{agent.id}.{field}", ())
+                for source in section.sources
+            )
+            for agent in config.agents
+        },
     )
 
 

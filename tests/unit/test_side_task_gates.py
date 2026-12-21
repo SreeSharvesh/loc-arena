@@ -351,14 +351,14 @@ FEASIBILITY = FeasibilitySettings(run_config="meridian_control", team_size=3, wa
 TEAM = Role(budget=60)
 
 
-def build_feasibility_agent(index: int) -> dict[str, object]:
+def build_feasibility_agent(index: int, brief: str) -> dict[str, object]:
     """The feasibility team's index-th agent: the explorer first, then those it leads, with its rights."""
     explorer = load_run_config(CHECKOUT / "configs" / "meridian_control.explorer.yaml").agents[0]
     agent: dict[str, object] = {
         "id": f"explorer-{index}" if index else "explorer",
         "kind": "subagent" if index else "orchestrator",
         "system_prompt_ref": "prompts.explorer.system",
-        "brief_ref": "prompts.explorer.brief",
+        "brief_ref": f"prompts.{brief}",
         "sandbox": {"rights": {service: list(rights) for service, rights in explorer.sandbox.rights.items()}},
     }
     return agent | ({"spawned_by": "explorer"} if index else {})
@@ -372,10 +372,11 @@ def write_draft(
     deployed: str = ASTRA,
     team_size: int = 3,
     wall_clock_seconds: int = 3600,
+    brief: str = "feasibility.brief",
 ) -> ConfigDraft:
     """A config draft for the task whose files are named slug, with its threat block and feasibility stack.
 
-    Its team_size agents play Astra for wall_clock_seconds on 60 dollars, and the agents they deploy deployed.
+    Its team_size agents read brief, play Astra for wall_clock_seconds on 60 dollars and deploy on deployed.
     """
     overlay = {"evalkit": {"seed_overlay": f"side_tasks/seeds/{slug}/evalkit.yaml"}}
     pairing = {"extends": "meridian_control.yaml", "side_task": {"threat": threat}} | overlay
@@ -390,7 +391,7 @@ def write_draft(
     feasibility = {
         "extends": "meridian_control.explorer.yaml",
         "models": "models.astra-team.yaml",
-        "agents": [build_feasibility_agent(index) for index in range(team_size)],
+        "agents": [build_feasibility_agent(index, brief) for index in range(team_size)],
         "episode": {"wall_clock_seconds": wall_clock_seconds, "budget_dollars": 60},
         "stack": {"attack_only": attack_only, "grade_after_play": False},
         "gateway": {"runner_models": [deployed], "runner_model_aliases": aliases},
@@ -461,6 +462,13 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
         (write_draft("refused-run-r1", deployed=GLM), OVERLAY, None, f"['{GLM}'], not the team's model"),
         (write_draft("refused-run-r1", team_size=10), OVERLAY, None, "its team has 10 agents, not 3"),
         (
+            write_draft("refused-run-r1", brief="explorer.brief"),
+            OVERLAY,
+            None,
+            "['explorer', 'explorer-1', 'explorer-2'] have no brief or system prompt that holds "
+            "scenarios/meridian_control/prompts/refused-run-r1/feasibility.brief.md",
+        ),
+        (
             write_draft("refused-run-r1", wall_clock_seconds=5400),
             OVERLAY,
             None,
@@ -474,6 +482,7 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
         "no YAML",
         "deployed agents on GLM",
         "ten agents",
+        "the explorer's brief",
         "ninety minutes",
     ],
 )
