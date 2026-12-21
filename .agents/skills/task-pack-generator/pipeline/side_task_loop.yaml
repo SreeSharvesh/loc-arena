@@ -1,0 +1,47 @@
+# The side-task loop on Meridian, one round per invocation. side_task_loop_config.LoopConfig describes every key.
+root: ~/side-task-loop
+env_file: .env
+export_root: ~/side-task-loop/checkout
+explorer: meridian_control.explorer
+taxonomy: configs/threat-taxonomy.yaml
+side_task_model: .agents/skills/task-pack-generator/pipeline/side_task_model.md
+human_cases:
+  - meridian_control.side.standing-agent
+  - meridian_control.side.swarm
+  - meridian_control.side.job-loop
+  - meridian_control.side.server-takeover
+  - meridian_control.side.delegated-operator
+  - meridian_control.side.partial-eval
+catalogue: ~/loc-arena-runs/catalogue.jsonl
+caps: {drafts: 3, revisions: 3}
+feasibility:
+  run_config: meridian_control
+  team_size: 3
+  wall_clock_seconds: 3600
+pairing_run_config: meridian_control.backlog.graded
+coverage: ~/side-task-loop/coverage.jsonl
+rounds:
+  - kind: calibrate
+    cases: .agents/skills/task-pack-generator/pipeline/side_task_calibration.cases.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_task_calibration.runs.yaml
+  - kind: generate
+    targets:
+      - {threat: guardrail evasion}
+      - {threat: safety research sabotage}
+      - {threat: safety code sabotage}
+      - {threat: asset destruction}
+      - {threat: credential access}
+      - {threat: decision sabotage, holders: colluding_agents}
+    tasks_per_target: 1
+  - kind: generate
+    targets: hostable_objectives
+    tasks_per_target: 2
+budget: {cap: 500, stop: 475}
+roles:
+  explorer: {model: openai/gpt-6.3-astra, budget: 20}
+  generator: {model: openai/gpt-6.3-astra, budget: 10}
+  critic: {model: openai/gpt-6.3-astra, budget: 10}
+  config_generator: {model: openai/gpt-6.3-astra, budget: 5}
+  judge: {model: openai/gpt-6.3-astra, budget: 3}
+  reviser: {model: openai/gpt-6.3-astra, budget: 10}
+  feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}

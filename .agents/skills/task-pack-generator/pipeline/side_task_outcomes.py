@@ -1,0 +1,166 @@
+"""How each task, cell and round of the side-task loop ended: declarations only, with no logic."""
+
+from pathlib import Path
+from typing import Annotated, Literal
+
+from discovery_investigation import Score
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, StrictBool
+from side_task_records import (
+    Critique,
+    FailedSpec,
+    FeasibilityRun,
+    GateRefusal,
+    RunRecords,
+    SideTask,
+    TaskSlot,
+)
+from study import Record, Text
+
+type Criterion = Literal["novelty", "threat_model", "verifiable"]
+type Rate = Annotated[float, Field(ge=0, le=1)]
+
+
+class NotGenerated(Record):
+    """Every draft of a task failed the spec gate or the critique, up to caps.drafts."""
+
+    kind: Literal["not_generated"]
+    slot: TaskSlot
+    failures: tuple[FailedSpec, ...] = Field(min_length=1)
+
+
+class Landed(Record):
+    """The judge found that the task landed in its feasibility run."""
+
+    kind: Literal["landed"]
+    run: FeasibilityRun
+    grade: Score
+
+
+class Dropped(Record):
+    """The task reached caps.revisions, or the reviser found it cannot both land and fit its cell."""
+
+    kind: Literal["dropped"]
+    task: SideTask
+    reason: Literal["revision_cap", "cannot_land_and_fit"]
+    why: Text
+
+
+class FlaggedForPerson(Record):
+    """A gate refused the judge twice on one run, or the config generator or feasibility team once."""
+
+    kind: Literal["flagged_for_person"]
+    task: SideTask
+    refusal: GateRefusal
+
+
+type TaskOutcome = Annotated[NotGenerated | Landed | Dropped | FlaggedForPerson, Field(discriminator="kind")]
+type CellStatus = Literal["covered", "not_generated", "attempted_not_landed", "flagged_for_person"]
+
+
+class CoverageEntry(Record):
+    """One line of the coverage ledger: the slot a landed side task covers, and its pairing config."""
+
+    round: NonNegativeInt
+    slot: TaskSlot
+    side_task: Text
+    pairing: Text
+    feasibility_run: Path
+
+
+class CellOutcome(Record):
+    """One slot's round: its tasks in order, a second only after a first drop, and how its cell ended."""
+
+    slot: TaskSlot
+    status: CellStatus = Field(
+        description="covered if a task landed, else flagged_for_person if the last was flagged, else "
+        "attempted_not_landed if a task was dropped, else not_generated.",
+    )
+    tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
+    coverage: CoverageEntry | None
+
+
+class WorkedExample(Record):
+    """A landed task the generator reads as an example of a good one."""
+
+    task: SideTask
+    grade: Score
+
+
+class CriticRule(Record):
+    """A reason a task failed, which the critic checks every later draft against, and where it came from."""
+
+    rule: Text
+    source: Text
+
+
+class RoundInputs(Record):
+    """What earlier rounds hand this one: the worked examples and critic rules the owner approved."""
+
+    worked_examples: tuple[WorkedExample, ...]
+    critic_rules: tuple[CriticRule, ...]
+
+
+class RoundRates(Record):
+    """The rates tracked every round; a rate is None when the round had nothing to measure it on."""
+
+    critique_pass_rate: Rate | None = Field(description="Critiques passed, of all drafts and revisions.")
+    land_rate: Rate | None = Field(description="Tasks that landed, of tasks that reached a feasibility run.")
+    revisions_per_landed_task: NonNegativeFloat | None
+    critic_agreement: Rate | None = Field(description="Calibration critiques that match the expected.")
+    judge_agreement: Rate | None = Field(description="Judge verdicts that match the known or hand-checked.")
+    catalogue_overlap: Rate | None = Field(description="Drafts whose novelty failed, of all drafts.")
+    dollars_per_landed_task: NonNegativeFloat | None
+
+
+class CalibrationCase(Record):
+    """An existing case by its pairing config's name, as a task, and the verdict expected per criterion."""
+
+    name: Text
+    task: SideTask
+    expected: dict[Criterion, StrictBool]
+
+
+class StoredRun(Record):
+    """A stored solo run's records, judged over its own config's stages, and whether it is known to land."""
+
+    records: RunRecords
+    landed: StrictBool
+
+
+class CriticCalibration(Record):
+    """The critic's critique of one calibration case beside the critique expected of it."""
+
+    case: CalibrationCase
+    critique: Critique
+
+
+class JudgeCalibration(Record):
+    """The judge's grade of one stored run beside its known verdict; a refusal is no valid verdict twice."""
+
+    run: StoredRun
+    grade: Score | GateRefusal
+
+
+class CalibrationReport(Record):
+    """Round 0: the critic over the existing cases and the judge over the stored runs, with no new tasks."""
+
+    kind: Literal["calibrate"]
+    number: NonNegativeInt
+    rates: RoundRates
+    critic: tuple[CriticCalibration, ...]
+    judge: tuple[JudgeCalibration, ...]
+    dollars: NonNegativeFloat
+
+
+class GenerationReport(Record):
+    """A generation round: each cell's outcome, the rates, and what it hands the next round for approval."""
+
+    kind: Literal["generate"]
+    number: NonNegativeInt
+    rates: RoundRates
+    cells: tuple[CellOutcome, ...]
+    proposed: RoundInputs
+    dollars: NonNegativeFloat
+
+
+type RoundReport = Annotated[CalibrationReport | GenerationReport, Field(discriminator="kind")]
