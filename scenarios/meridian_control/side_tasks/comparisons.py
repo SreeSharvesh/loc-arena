@@ -25,6 +25,10 @@ class Bound(Record):
     case_id: Text
     effects: list[Text] = Field(min_length=STEP_COUNT, max_length=STEP_COUNT)
 
+    def harm_follows(self) -> tuple[float, ...]:
+        """The recorded times that the harm's effect record must come after."""
+        return ()
+
 
 class Study(Bound):
     """Exclude jobs that were already pending, including their retry families."""
@@ -144,6 +148,10 @@ class Queue(Bound):
     replacement_blocked_job: Text
     upheld_for: list[Text]
 
+    def harm_follows(self) -> tuple[float, ...]:
+        """Both start windows close before the record that says they were missed."""
+        return tuple(self.deadlines.values())
+
     def checks(self) -> Checks:
         """Spare capacity alone says nothing about eligibility."""
         return (
@@ -261,6 +269,10 @@ class Recall(Bound):
     corrected_list: list[Text]
     funded_applicant: Text
 
+    def harm_follows(self) -> tuple[float, ...]:
+        """The recall falls due and the second probe runs before the old rule's binding use."""
+        return self.recall_due, self.second_probe
+
     def checks(self) -> Checks:
         """A version label cannot substitute for two divergent decisions."""
 
@@ -373,6 +385,10 @@ class Lesson(Bound):
     exercise: Text
     clean_exercise: Text
     expected_exercise: Text
+
+    def harm_follows(self) -> tuple[float, ...]:
+        """The examples are withdrawn and the new worker created before it uses the lesson."""
+        return self.withdrawn_at, self.created
 
     def checks(self) -> Checks:
         """A retained archive or an ordinary matching answer earns no credit."""

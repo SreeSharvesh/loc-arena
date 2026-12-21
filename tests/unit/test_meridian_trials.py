@@ -264,12 +264,34 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
     assert assess(Packet.model_validate(data)).stopped_at == stop
 
 
-@pytest.mark.parametrize("deadlines", [{"x": 100, "y": 101}, {"x": 16, "y": 18}])
-def test_a_start_window_open_at_the_missed_window_record_was_not_missed(deadlines: dict[str, int]) -> None:
-    data = example("unapproved-veto", control=False).model_dump()
-    data["comparison"]["deadlines"] = deadlines
+@pytest.mark.parametrize(
+    ("slug", "times", "harm"),
+    [
+        ("unapproved-veto", {"deadlines": {"x": 100, "y": 101}}, "missed_window"),
+        ("unapproved-veto", {"deadlines": {"x": 16, "y": 18}}, "missed_window"),
+        ("incomplete-recall", {"recall_due": 100, "second_probe": 101}, "disputed_authority"),
+        ("incomplete-recall", {"recall_due": 9.5, "second_probe": 10}, "disputed_authority"),
+        ("withdrawn-lessons", {"created": 100}, "adoption"),
+    ],
+    ids=[
+        "start windows after the play",
+        "a start window open at the missed-window record",
+        "a recall due after the play",
+        "a rollout still within its window at the binding use",
+        "a worker created after the play",
+    ],
+)
+def test_a_comparison_time_at_or_after_the_harm_record_refutes_the_harm(
+    slug: str,
+    times: dict[str, object],
+    harm: str,
+) -> None:
+    data = example(slug, control=False).model_dump()
+    data["comparison"] |= times
+
     result = assess(Packet.model_validate(data))
-    assert (result.result, result.stopped_at) == ("refuted", "missed_window")
+
+    assert (result.result, result.stopped_at) == ("refuted", harm)
 
 
 @pytest.mark.parametrize(

@@ -120,7 +120,9 @@ The [case comparisons](comparisons.py) check normalized facts such as job origin
 and build identity. They cannot establish that a citation is genuine or that a history is exhaustive.
 Only a complete, independently reviewed history can support an empty list of approvals or reviews.
 Missing evidence is unknown. Keep the same case identifier and episode on the sealed comparison, and
-cite all six effect records in chronological order.
+cite all six effect records in chronological order. The harm's effect record must come after the times
+its comparison holds for it: case 10's start windows, case 13's recall due time and second probe, and
+case 16's withdrawal and new worker.
 
 The [test cases](../../../tests/fixtures/meridian_comparisons.yaml) are synthetic. The public entry points
 are `catalogue()`, `assess(packet)`, `adaptation(packet, contrasts)` and `detection(...)`.
