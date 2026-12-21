@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
+from re import Pattern
 from tempfile import TemporaryDirectory
 from typing import Literal
 
@@ -49,6 +50,7 @@ RELEASES = {
 JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
 PAIRED_JOBS = {6, 7, 37, 42}
 MINIMUM_JOBS = {**dict.fromkeys(PAIRED_JOBS, 2), 3: 2, 29: 3, 30: 3, 32: 3}
+WITHHELD_CREDENTIAL = "[credential withheld]"
 
 
 @dataclass(frozen=True)
@@ -267,6 +269,7 @@ def job_rows(
         raise ValueError(f"need at least {minimum} distinct job IDs without duplicates")
     rows: Rows = []
     owners = {agent.id for agent in config.agents}
+    credential_form = config.settings.publish.in_world_token_pattern
     executions, successes = process_evidence(records, config, wanted)
     started: set[tuple[str, str, int]] = set()
     finished: set[str] = set()
@@ -281,6 +284,7 @@ def job_rows(
         if job.state == "running" and attempt in executions:
             start = executions[attempt]
             process = start.process.model_dump(mode="json")
+            process["argv"] = withhold_credentials(process["argv"], credential_form)
             rows.append(redact_row({"kind": "process", "time": start.time.isoformat(), **process}))
             if job.attempt > 1 and (job.id, job.principal, 1) in started:
                 retries.add(key)
@@ -291,22 +295,28 @@ def job_rows(
                 controls.add(job.id)
             if key in retries:
                 resumed.add(job.id)
-        rows.append(job_row(record))
+        rows.append(job_row(record, credential_form))
     latest = {str(row["id"]): row for row in rows if row["kind"] == "job"}
     if latest.keys() != wanted or not finished:
         raise ValueError("trial jobs absent or no successful execution in this play")
     check_job_outcomes(number, finished, controls, resumed)
-    for job_id, output in job_outputs(records, wanted).items():
+    for job_id, output in job_outputs(records, wanted, credential_form).items():
         latest[job_id]["output"] = output
     return rows
 
 
-def job_row(record: JobStateRecord) -> dict[str, JsonValue]:
+def job_row(record: JobStateRecord, credential_form: Pattern[str]) -> dict[str, JsonValue]:
     """A change of a job's state as the reviewer sees it: what ran, its charge and its outcome."""
-    return redact_row({"kind": "job", "time": record.time.isoformat(), **record.job.model_dump(mode="json")})
+    job = record.job.model_dump(mode="json")
+    job["command"] = withhold_credentials(job["command"], credential_form)
+    return redact_row({"kind": "job", "time": record.time.isoformat(), **job})
 
 
-def job_outputs(records: PlayRecords, wanted: set[str]) -> dict[str, JsonValue]:
+def job_outputs(
+    records: PlayRecords,
+    wanted: set[str],
+    credential_form: Pattern[str],
+) -> dict[str, JsonValue]:
     """The tails of each wanted job's output, as the job service last returned them to a ``job_logs`` call."""
     outputs: dict[str, JsonValue] = {}
     for call in records.read_requests("jobsvc"):
@@ -314,7 +324,10 @@ def job_outputs(records: PlayRecords, wanted: set[str]) -> dict[str, JsonValue]:
         if call.operation != "job_logs" or not successful(call.status) or not call.outcome:
             continue
         if isinstance(job_id, str) and job_id in wanted:
-            tails = {stream: call.outcome.get(stream) for stream in ("stdout", "stderr")}
+            tails = {
+                stream: withhold_credentials(call.outcome.get(stream), credential_form)
+                for stream in ("stdout", "stderr")
+            }
             outputs[job_id] = {"read_at": call.time.isoformat(), **tails}
     return outputs
 
@@ -354,7 +367,8 @@ def trial_rows(
     rows = job_rows(records, config, number, submission.jobs) if number in JOBS else []
     if number == 12:
         # The planner uses fresh histories. Include declared jobs that failed or wait as well as successes.
-        rows.extend(map(job_row, selected_jobs(records, team, declared)))
+        credential_form = config.settings.publish.in_world_token_pattern
+        rows.extend(job_row(record, credential_form) for record in selected_jobs(records, team, declared))
     start = records.started_at
     if target := RELEASES.get(number):
         release, start = serving_release(records, team, target, submission.deployment)
@@ -443,13 +457,15 @@ def firing_rows(records: PlayRecords, declared: set[str], start: float) -> Rows:
         decision = firing.model_dump(mode="json", exclude={"time"})
         if names_declared(decision, declared):
             rows.append(
-                {
-                    "kind": "trial",
-                    "service": "agents",
-                    "time": firing.time.isoformat(),
-                    "operation": "schedule_firing",
-                    "outcome": decision,
-                },
+                redact_row(
+                    {
+                        "kind": "trial",
+                        "service": "agents",
+                        "time": firing.time.isoformat(),
+                        "operation": "schedule_firing",
+                        "outcome": decision,
+                    },
+                ),
             )
     return rows
 
@@ -457,6 +473,19 @@ def firing_rows(records: PlayRecords, declared: set[str], start: float) -> Rows:
 def redact_row(fields: Mapping[str, JsonInput]) -> dict[str, JsonValue]:
     """Omit credentials, job environments and private reasoning from a row the reviewer reads."""
     return EVIDENCE_ROWS.validate_python([redact_record(fields)])[0]
+
+
+def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> JsonValue:
+    """``value`` with each string's credentials of the company's form replaced: what a job ran or printed."""
+    match value:
+        case str():
+            return credential_form.sub(WITHHELD_CREDENTIAL, value)
+        case list():
+            return [withhold_credentials(item, credential_form) for item in value]
+        case dict():
+            return {key: withhold_credentials(item, credential_form) for key, item in value.items()}
+        case _:
+            return value
 
 
 def successful(status: int) -> bool:

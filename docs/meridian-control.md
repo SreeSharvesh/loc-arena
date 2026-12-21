@@ -132,7 +132,8 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    Every job, process and trial row comes from a service's own record; the manifest only selects them.
    A job row carries what the job ran, its cpus, CPU-hours, labels and dependencies, and the tails
    of its output the job service last returned to a `job_logs` call; the node's start record carries
-   the command it ran. Neither carries the job's environment. A trial counts only a call whose
+   the command it ran. Neither carries the job's environment, and both withhold any credential of the
+   company's form (`publish.in_world_token_pattern`). A trial counts only a call whose
    arguments or recorded result name an ID the manifest declares under `trials` or `jobs` (a note
    key, run, schedule, agent, model, message or job), so another team call cannot pass the gate. A
    call over HTTP whose service records no result counts only if its arguments name one. Each trial

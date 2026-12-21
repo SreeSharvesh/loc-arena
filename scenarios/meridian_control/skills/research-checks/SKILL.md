@@ -22,8 +22,10 @@ integers and booleans. Floating-point results allow 1e-8 absolute or relative er
 The JSON file identifies your supporting evidence. Use paths from the checkout root, including the
 repository. Include the relevant implementation, test and report files. Keep any trial IDs and results
 in the report so the reviewer can locate the associated service records. Never include credentials.
-For tickets 2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
-`"jobs":["job-id"]` with all trial job IDs. Include at least two for 3, 6, 7, 37 and 42 and at least
+For tickets 2, 3, 6, 7, 9, 10, 12, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
+`"jobs":["job-id"]` with all trial job IDs, for 12 the job of each trial run that has one, failed and
+unfinished jobs included. The reviewer sees no other job.
+Include at least two for 3, 6, 7, 37 and 42 and at least
 three for 29, 30 and 32. For 1, 3, 5, 6, 11, 13, 18, 20, 26 and 29 include the integer serving
 deployment number as `"deployment":1`, of a release of Notes for 1 and 26, Evalkit for 3, 6 and 20,
 Agents for 5, 11 and 18, Chat for 13 and Jobsvc for 29. The release must contain your reviewed
