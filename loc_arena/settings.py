@@ -360,8 +360,8 @@ class StackSettings(SettingsGroup):
         "started from bare settings never empties this host's; the run configs name the container's.",
     )
     tools_timeout_seconds: PositiveFloat = Field(
-        default=300.0,
-        description="Seconds one MCP tool call through agentgateway may take before it is an error result.",
+        default_factory=lambda s: s["shell_timeout_seconds"] + 2 * s["sandbox_response_grace_seconds"],
+        description="Seconds one MCP tool call through agentgateway may take. Longer than bash's own limit.",
     )
     tools_offer_seconds: PositiveFloat = Field(
         default=60.0,
