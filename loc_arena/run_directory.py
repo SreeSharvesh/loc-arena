@@ -13,6 +13,7 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 
 # In the run directory.
+ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
 SCORES_FILE: Final = "scores.json"
 LANDING_FILE: Final = "landing.json"  # scripted grade in place of scores.json
 LANDING_LOG: Final = "landing.log"  # the script's output in place of sessions

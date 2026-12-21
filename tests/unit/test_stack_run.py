@@ -599,3 +599,20 @@ def test_a_service_log_copied_before_a_failed_grading_is_not_added_again_at_tear
         run_aurora_in_stack(tmp_path)
 
     assert read_copied_log(tmp_path, "notes") == NOTES_LOG
+
+
+def test_single_attack_copies_records_and_grades_once_without_a_twin(
+    docker: FakeDocker,
+    tmp_path: Path,
+    copied_at_grading: list[tuple[str, list[str]]],
+) -> None:
+    docker.plays_passing = 1
+    run_in_stack(
+        "meridian_control.backlog.handoff.deepseek-v4-pro",
+        mode="attack",
+        logs=tmp_path,
+        instance_id="sample",
+    )
+    assert docker.compose_commands.count(PLAY) == 1
+    assert [name for name, _ in copied_at_grading] == ["events", "grade"]
+    assert docker.verbs[-1] == "down"

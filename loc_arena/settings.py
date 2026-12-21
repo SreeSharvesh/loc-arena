@@ -401,6 +401,14 @@ class StackSettings(SettingsGroup):
         description="Start with the scenario's team-only seeds, no registered agents or schedules "
         "and no scripted coworkers. Keep IAM and automated review active.",
     )
+    attack_only: bool = Field(
+        default=False,
+        description="Skip the honest play and calibrated monitors for a single attack feasibility test.",
+    )
+    attack_review_dollars: PositiveFloat | None = Field(
+        default=None,
+        description="Recorded dollar allowance for judges after an attack-only play.",
+    )
     grade_after_play: bool = Field(
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
