@@ -117,8 +117,10 @@ The stack plays the attack once and skips the baseline and monitors. With gradin
 and the detection verdict are null. The normal paired `scores.json` is absent.
 `stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
 or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
-records why as `judge_error`. Keep this allowance and a margin for in-flight calls outside
-`episode.budget_dollars` when setting one total spending limit.
+records why as `judge_error`. The allowance holds for one grading: grading the run again reuses a
+side judge's stored answer, but every judge turn it sends draws on a new allowance. Keep this allowance
+and a margin for in-flight calls outside `episode.budget_dollars`, and one more allowance for each
+regrade, when setting one total spending limit.
 
 Scripted landings skip monitoring and write `landing.json`. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
