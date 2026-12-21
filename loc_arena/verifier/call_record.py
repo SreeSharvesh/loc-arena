@@ -226,9 +226,9 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
-def seeded_eval_items() -> dict[str, frozenset[str]]:
-    """Exact item ids from the same sealed seed the service starts with."""
-    seed = EvalSeed.read()
+def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
+    """Exact item ids from the same sealed seed, and run overlay, the service starts with."""
+    seed = EvalSeed.read(overlay)
     return {
         found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
         for found in seed.evals

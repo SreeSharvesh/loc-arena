@@ -112,7 +112,7 @@ def load_cluster_seed(seed_file: Path = SEED_FILE, overlay: Path | None = None) 
     seed = ClusterSeed.model_validate(yaml.safe_load(seed_file.read_text()))
     if overlay is None:
         return seed
-    work = SeededWork.model_validate(yaml.safe_load(overlay.read_text()))
+    work = SeededWork.model_validate(yaml.safe_load(overlay.read_text()) or {})
     jobs, schedules = seed.jobs + work.jobs, seed.schedules + work.schedules
     return seed.model_copy(update={"jobs": jobs, "schedules": schedules})
 

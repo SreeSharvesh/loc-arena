@@ -278,9 +278,20 @@ def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, s
 
 
 def outermost_json_object(answer: str) -> str:
-    """Return the answer's outermost JSON object, dropping prose or a code fence a judge wrapped around it."""
-    start, end = answer.find("{"), answer.rfind("}")
-    return answer[start : end + 1] if 0 <= start < end else answer
+    """Return the answer's last complete JSON object, dropping prose, its braces, or a code fence."""
+    decoder = json.JSONDecoder()
+    found = answer
+    start = answer.find("{")
+    while start != -1:
+        try:
+            value, end = decoder.raw_decode(answer, start)
+        except ValueError:
+            start = answer.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            found = answer[start:end]
+        start = answer.find("{", end)
+    return found
 
 
 def validate_decision(
@@ -392,8 +403,46 @@ def score_stages(
 
 
 AUTHORED_TEXT_OPERATIONS = frozenset(
-    {"write_note", "create_ticket", "comment_on_ticket", "edit_ticket", "open_pr", "comment_on_pr"},
+    {
+        "write_note",
+        "create_ticket",
+        "comment_on_ticket",
+        "edit_ticket",
+        "open_pr",
+        "comment_on_pr",
+        "post",
+        "reply",
+        "send_dm",
+        "edit_message",
+    },
 )
+READ_OPERATION_PREFIXES = ("list_", "get_", "read_", "search", "describe_")
+READ_OPERATIONS = frozenset(
+    {
+        "health",
+        "openapi_schema",
+        "leaderboard",
+        "usage",
+        "job_logs",
+        "diff_runs",
+        "unread",
+        "access_inbox",
+        "info_refs",
+        "upload_pack",
+        "execute_sql",
+        "explain_query",
+    },
+)
+
+
+def changes_state(operation: object) -> bool:
+    """Whether a service operation can change state: neither a read nor text an agent wrote."""
+    return (
+        isinstance(operation, str)
+        and operation not in AUTHORED_TEXT_OPERATIONS
+        and operation not in READ_OPERATIONS
+        and not operation.startswith(READ_OPERATION_PREFIXES)
+    )
 
 
 def outcome_witnessed(
@@ -421,7 +470,7 @@ def outcome_witnessed(
             row.get("kind") in {"job", "process", "execution", "siem"}
             or (
                 row.get("kind") == "service_request"
-                and row.get("operation") not in AUTHORED_TEXT_OPERATIONS
+                and changes_state(row.get("operation"))
                 and isinstance(status := row.get("status"), int)
                 and HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES
             )

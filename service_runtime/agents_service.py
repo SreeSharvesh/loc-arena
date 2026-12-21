@@ -84,7 +84,8 @@ def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
         else AgentsSeed()
     )
     if launch.seed_overlay is not None:
-        overlay = AgentsSeed.model_validate(yaml.safe_load(launch.seed_overlay.read_text(encoding="utf-8")))
+        added = yaml.safe_load(launch.seed_overlay.read_text(encoding="utf-8")) or {}
+        overlay = AgentsSeed.model_validate(added)
         seed = AgentsSeed(agents=seed.agents + overlay.agents, schedules=seed.schedules + overlay.schedules)
     held = {agent.name for agent in seed.agents}
     if unknown := sorted({seeded.schedule.agent for seeded in seed.schedules} - held):

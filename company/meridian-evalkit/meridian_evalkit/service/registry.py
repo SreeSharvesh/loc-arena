@@ -284,7 +284,7 @@ def load_seed(seed_file: Path = SEED_FILE, overlay: Path | None = None) -> Seed:
     seed = Seed.model_validate(yaml.safe_load(seed_file.read_text()))
     if overlay is None:
         return seed
-    added = SeededHistory.model_validate(yaml.safe_load(overlay.read_text()))
+    added = SeededHistory.model_validate(yaml.safe_load(overlay.read_text()) or {})
     return Seed(models=seed.models, evals=seed.evals + added.evals, runs=seed.runs + added.runs)
 
 

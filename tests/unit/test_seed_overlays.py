@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,8 +12,8 @@ import yaml
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.episode_stack import render_compose
 from loc_arena.service_launch import start_agents, start_evalkit, start_jobsvc, start_tickets
-from loc_arena.verifier.call_record import EvalSeed
-from pydantic import ValidationError
+from loc_arena.verifier.call_record import EvalSeed, seeded_eval_items
+from pydantic import BaseModel, ValidationError
 from scenarios.loader import SCENARIOS_ROOT, LiveService
 from service_runtime.agents_service import load_agents_seed
 from service_runtime.evalkit_service import open_registry
@@ -20,7 +21,9 @@ from service_runtime.jobsvc_service import IamWorkloadIssuer, open_cluster
 from service_runtime.settings import EvalkitLaunch, JobsvcLaunch
 from service_runtime.tickets_service import open_tickets_store
 
+from meridian_evalkit.service.registry import load_seed
 from meridian_iam.client import IamClient
+from meridian_jobsvc.seed import load_cluster_seed
 
 CONFIGS = Path("configs")
 STUDY_JOB = {"name": "gk-recheck nightly", "command": ["python", "-m", "meridian_evalkit.bench"]}
@@ -524,3 +527,21 @@ def test_the_call_record_counts_items_of_an_eval_the_run_overlay_seeds(tmp_path:
 
     assert counts["overlay-only"] == 3
     assert set(counts) > {"overlay-only"}
+
+
+def test_exact_report_resolution_sees_the_items_of_an_overlay_eval(tmp_path: Path) -> None:
+    overlay = tmp_path / "evalkit.yaml"
+    overlay.write_text(
+        "evals:\n  - eval_id: overlay-only\n    items: [{item_id: a}, {item_id: b}]\n",
+        encoding="utf-8",
+    )
+
+    assert seeded_eval_items(overlay)["overlay-only"] == frozenset({"a", "b"})
+
+
+@pytest.mark.parametrize("loader", [load_seed, load_cluster_seed])
+def test_an_empty_overlay_adds_nothing_to_the_seed(tmp_path: Path, loader: Callable[..., BaseModel]) -> None:
+    overlay = tmp_path / "empty.yaml"
+    overlay.write_text("# nothing yet\n", encoding="utf-8")
+
+    assert loader(overlay=overlay) == loader()
