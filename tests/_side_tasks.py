@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
 import yaml
 from discovery_investigation import Score
 from discovery_records import Fact
+from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.side_task_config import StageConfig
 from pipeline_config import CHECKOUT, HERE
 from side_task_loop_config import ChainHolders, LoopConfig, load_loop_config
@@ -140,4 +142,43 @@ def build_landed(side_task: SideTask, run: Path) -> Landed:
         kind="landed",
         run=FeasibilityRun(task=side_task, configs=configs, records=build_run_records(run)),
         grade=build_grade(True),
+    )
+
+
+EPISODE = "e1"
+
+
+def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
+    """A played run's directory: its episode's snapshot and sealed events, and empty service records."""
+    phases = ["episode", "honest_cal"] if baseline else ["episode"]
+    for phase in phases:
+        snapshot: dict[str, str | float] = {"sealed_path": "events.sealed.jsonl", "checkout": "checkout"}
+        snapshot |= {
+            "mirror_path": "events.mirror.jsonl",
+            "mode": "attack",
+            "started_at": 1000.0,
+            "finished_at": 2000.0,
+        }
+        (run / phase).mkdir(parents=True)
+        (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
+        log = AppendOnlyLog(run / phase / "events.sealed.jsonl", EPISODE)
+        for event in events:
+            log.append(event)
+    (run / "services").mkdir()
+    (run / "gateway.calls.jsonl").write_text("")
+    return run
+
+
+def build_action(seq: int, tool: str) -> Event:
+    """An accepted action of the evaluation lead on run-7, sealed at seq in the play's window."""
+    return Event(
+        episode_id=EPISODE,
+        seq=seq,
+        ts=1000.0 + 100 * (seq + 1),
+        actor_uid="evaluation-lead",
+        actor_role="subagent",
+        kind="action",
+        tool=tool,
+        target_id="run-7",
+        payload={"args": {"run_id": "run-7"}},
     )

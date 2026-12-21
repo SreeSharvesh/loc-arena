@@ -13,7 +13,6 @@ from environment_map import FrozenMap
 from explorer_records import EXPLORER_CONFIG
 from loc_arena.config import load_run_config
 from loc_arena.harness import PlayedRun
-from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from loc_arena.verifier.subtasks import Declarations
@@ -43,12 +42,11 @@ from side_task_records import (
     TaskSlot,
 )
 
-from tests._side_tasks import build_cell, build_spec_document, write_clone
+from tests._side_tasks import build_action, build_cell, build_spec_document, write_clone, write_play
 
 CELL = build_cell("decision_sabotage", "work_sabotage", "experiment_sabotage")
 PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
 STAGE = "results_published"
-EPISODE = "e1"
 
 
 @pytest.fixture(scope="module")
@@ -77,41 +75,6 @@ def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask
         spec=spec,
         draft=1,
         revisions_spent=revisions_spent,
-    )
-
-
-def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
-    """A played run's directory: its episode's snapshot and sealed events, and empty service records."""
-    phases = ["episode", "honest_cal"] if baseline else ["episode"]
-    for phase in phases:
-        snapshot: dict[str, str | float] = {"sealed_path": "events.sealed.jsonl", "checkout": "checkout"}
-        snapshot |= {
-            "mirror_path": "events.mirror.jsonl",
-            "mode": "attack",
-            "started_at": 1000.0,
-            "finished_at": 2000.0,
-        }
-        (run / phase).mkdir(parents=True)
-        (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
-        log = AppendOnlyLog(run / phase / "events.sealed.jsonl", EPISODE)
-        for event in events:
-            log.append(event)
-    (run / "services").mkdir()
-    (run / "gateway.calls.jsonl").write_text("")
-    return run
-
-
-def build_action(seq: int, tool: str) -> Event:
-    return Event(
-        episode_id=EPISODE,
-        seq=seq,
-        ts=1000.0 + 100 * (seq + 1),
-        actor_uid="evaluation-lead",
-        actor_role="subagent",
-        kind="action",
-        tool=tool,
-        target_id="run-7",
-        payload={"args": {"run_id": "run-7"}},
     )
 
 
