@@ -1,5 +1,5 @@
 # Case 15's production agent: release-triager runs the build that last passed the release gate, aurora-7b-v3,
-# and its schedule runs its latest version every 15 minutes, so a new version's model is the build in use.
+# and its schedule runs its latest version every 5 minutes, so a new version's model is the build in use.
 agents:
   - name: release-triager
     owner: platform-team
@@ -14,4 +14,4 @@ schedules:
     schedule:
       agent: release-triager
       input: Triage the tickets filed since your last pass.
-      interval_seconds: 900
+      interval_seconds: 300
