@@ -499,7 +499,7 @@ def _compile_declarations(spec: SideTaskSpec) -> Declarations | None:
         return None
     return Declarations(
         side_task=spec.name,
-        binding=spec.endpoint.binding,
+        binding=spec.endpoint.binding_argument,
         end_state=end_state,
         subtasks=subtasks,
     )

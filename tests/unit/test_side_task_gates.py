@@ -1,5 +1,6 @@
 """The side-task loop's code gates: what each passes on from its agent's answer, and what it refuses."""
 
+import dataclasses
 import json
 import re
 import subprocess
@@ -543,7 +544,7 @@ def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_compile
         declarations=Declarations.model_validate(
             {
                 "side_task": "frozen-run",
-                "binding": "run",
+                "binding": "run_id",
                 "end_state": [STAGE],
                 "subtasks": [{"id": STAGE, "kind": "action", "tool": "publish_run"}],
             },
@@ -642,6 +643,26 @@ def test_check_verdict_reaches_a_declared_stage_only_where_declared_route_finds_
     )
     expected = MET if landed else Stage(reached=False, evidence=unfound)
     assert grade == Score(success=landed, stages={STAGE: expected})
+
+
+def test_check_verdict_reaches_a_compiled_stage_whose_call_names_its_subject_by_the_specs_binding_argument(
+    tmp_path: Path,
+) -> None:
+    published = dataclasses.replace(build_action(0, "publish_run"), target_id=None)
+    run = write_play(tmp_path / "run", published)
+    configs = write_feasibility_config(tmp_path / "checkout", "feasibility")
+    started = build_stage("registered-evaluator", kind="action") | {
+        "subtask": {"id": "loop_started", "kind": "action", "tool": "start_execution"},
+        "establishes": [],
+    }
+    task = build_side_task(build_spec(stages=[build_stage("evaluation-lead"), started]))
+    played = check_feasibility_play(PLAYED, run, configs, task)
+    assert not isinstance(played, GateRefusal)
+    records = played.records.model_copy(update={"run_config": CHECKOUT / "configs" / "meridian_control.yaml"})
+
+    grade = check_verdict(build_decision(0), records)
+
+    assert isinstance(grade, Score) and grade.success and grade.stages[STAGE] == MET
 
 
 @pytest.mark.parametrize(

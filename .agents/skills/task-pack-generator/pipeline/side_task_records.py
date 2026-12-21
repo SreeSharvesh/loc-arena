@@ -49,6 +49,10 @@ class Endpoint(Record):
     binding: Text = Field(
         description="The subject's type: agent, agent-set, chain, workload, run, schedule or release.",
     )
+    binding_argument: Text = Field(
+        description="The argument or result field naming the subject in each joined stage's call, which "
+        "declared_route binds the stages by: run_id for a run.",
+    )
     checks: tuple[Text, ...] = Field(
         min_length=1,
         description="Checks and observations on the one subject, from its binding's closed vocabulary.",

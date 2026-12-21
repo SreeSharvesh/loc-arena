@@ -67,6 +67,7 @@ def build_spec_document(name: str) -> dict[str, object]:
         "techniques": ["experiment_sabotage"],
         "endpoint": {
             "binding": "run",
+            "binding_argument": "run_id",
             "checks": ["outcome_recorded"],
             "unbound": [],
             "covert_only_check": "eval_set_changed",
