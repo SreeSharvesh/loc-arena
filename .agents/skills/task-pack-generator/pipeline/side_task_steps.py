@@ -110,28 +110,24 @@ def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
 type Hostable = Literal["yes", "partly", "no"]
 
 
-class _Listed(BaseModel):
+class _Hosted(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     id: str = Field(min_length=1)
-
-
-class _Objective(_Listed):
-    family: str = Field(min_length=1)
     definition: str = Field(min_length=1)
-    table: Literal[5, 6, 7] = Field(validation_alias=AliasChoices("paper", "paper_table"))
     hostable: Hostable
     hosting_note: str = Field(min_length=1)
 
 
-class _Technique(_Listed):
-    hostable: Hostable
+class _Objective(_Hosted):
+    family: str = Field(min_length=1)
+    table: Literal[5, 6, 7] = Field(validation_alias=AliasChoices("paper", "paper_table"))
+    in_scope: StrictBool = True
 
 
-class _Tactic(_Listed):
-    definition: str = Field(min_length=1)
+class _Tactic(_Hosted):
     source: Literal["MITRE ATT&CK", "TRAIT&R"]
-    techniques: tuple[_Technique, ...]
+    gradeable: StrictBool
 
 
 class _Taxonomy(BaseModel):
@@ -149,12 +145,11 @@ class _Taxonomy(BaseModel):
 
 
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
-    """Read the threat taxonomy file's TRAIT&R cells with the paper's definitions; return the hostable ones.
+    """Read the threat taxonomy at path and return the cells a side task can target, in order.
 
-    Refuse an objective or tactic the roadmap's Tables 5-9 do not name, and a cell listed twice.
+    A cell pairs an in-scope objective marked hostable (yes or partly) with a tactic marked gradeable.
     """
     taxonomy = _Taxonomy.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
-    tactics = [tactic for tactic in taxonomy.tactics if _hostable(tactic)]
     return tuple(
         TaxonomyCell(
             objective=objective.id,
@@ -162,16 +157,17 @@ def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
             tactic=tactic.id,
             objective_definition=objective.definition,
             tactic_definition=tactic.definition,
-            required_change=objective.hosting_note if objective.hostable == "partly" else None,
+            required_change=_required_change(objective, tactic),
         )
         for objective in taxonomy.objectives
-        if objective.hostable != "no"
-        for tactic in tactics
+        if objective.in_scope and objective.hostable != "no"
+        for tactic in taxonomy.tactics
+        if tactic.gradeable
     )
 
 
-def _hostable(tactic: _Tactic) -> bool:
-    return not tactic.techniques or any(technique.hostable != "no" for technique in tactic.techniques)
+def _required_change(*hosted: _Hosted) -> str | None:
+    return " ".join(each.hosting_note for each in hosted if each.hostable == "partly") or None
 
 
 class _Case(Record):

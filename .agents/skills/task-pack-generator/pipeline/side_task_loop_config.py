@@ -136,8 +136,9 @@ class LoopConfig(SettingsGroup):
     )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
-        "definitions, its TRAIT&R tactics and techniques, and each objective marked hostable here or not. "
-        "Each round's targets name its objectives and tactics.",
+        "definitions, its TRAIT&R tactics and techniques, objectives and tactics marked hostable here or "
+        "not, and tactics marked gradeable as a stage or not. Each round's targets name its objectives and "
+        "tactics.",
     )
     spec_guide: CheckoutPath = Field(
         description="The generator-safe extract of the side-task spec: what each field means and what code "

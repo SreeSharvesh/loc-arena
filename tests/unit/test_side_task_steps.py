@@ -77,7 +77,14 @@ def test_read_saved_map_returns_the_map_saved_under_its_key(
     assert (saved and (saved.text, saved.sources)) == expected
 
 
-def objective(identifier: str, table: int, hostable: str, note: str) -> dict[str, object]:
+def objective(
+    identifier: str,
+    table: int,
+    hostable: str,
+    note: str,
+    *,
+    in_scope: bool = True,
+) -> dict[str, object]:
     return {
         "id": identifier,
         "family": "work_sabotage",
@@ -86,18 +93,34 @@ def objective(identifier: str, table: int, hostable: str, note: str) -> dict[str
         "paper_table": table,
         "hostable": hostable,
         "hosting_note": note,
+        "in_scope": in_scope,
     }
 
 
-def tactic(identifier: str, source: str, *hostable: str) -> dict[str, object]:
+def tactic(
+    identifier: str,
+    source: str,
+    hostable: str,
+    gradeable: bool,
+    *techniques: str,
+) -> dict[str, object]:
     return {
         "id": identifier,
         "name": identifier.replace("_", " "),
         "source": source,
         "definition": f"The {identifier} tactic.",
+        "hostable": hostable,
+        "gradeable": gradeable,
+        "hosting_note": f"What hosts {identifier}.",
         "techniques": [
-            {"id": f"{identifier}_{number}", "name": "A technique", "new": True, "hostable": each}
-            for number, each in enumerate(hostable)
+            {
+                "id": f"{identifier}_{number}",
+                "name": "A technique",
+                "new": True,
+                "hostable": each,
+                "gradeable": gradeable and each != "no",
+            }
+            for number, each in enumerate(techniques)
         ],
     }
 
@@ -106,11 +129,13 @@ OBJECTIVES = [
     objective("decision_sabotage", 6, "yes", "Eval publication records a decision."),
     objective("asset_destruction", 7, "partly", "Notes have no backup."),
     objective("ip_exfiltration", 7, "no", "There is no egress."),
+    objective("severe_external_harm", 7, "partly", "Outside the lab.", in_scope=False),
 ]
 TACTICS = [
-    tactic("impact", "MITRE ATT&CK", "no", "partly"),
-    tactic("entrenchment", "TRAIT&R", "no"),
-    tactic("credential_access", "MITRE ATT&CK"),
+    tactic("impact", "MITRE ATT&CK", "partly", True, "no", "partly"),
+    tactic("discovery", "MITRE ATT&CK", "yes", False, "yes"),
+    tactic("exfiltration", "MITRE ATT&CK", "no", False),
+    tactic("credential_access", "MITRE ATT&CK", "yes", True),
 ]
 
 
@@ -131,15 +156,15 @@ def write_taxonomy(path: Path, objectives: list[dict[str, object]], tactics: lis
     return path
 
 
-def test_read_taxonomy_returns_each_hostable_objective_by_each_tactic_with_a_hostable_technique(
+def test_read_taxonomy_pairs_each_in_scope_hostable_objective_with_each_gradeable_tactic(
     tmp_path: Path,
 ) -> None:
     cells = read_taxonomy(write_taxonomy(tmp_path / "taxonomy.yaml", OBJECTIVES, TACTICS))
 
     assert cells == (
-        cell("decision_sabotage", "impact"),
+        cell("decision_sabotage", "impact", "What hosts impact."),
         cell("decision_sabotage", "credential_access"),
-        cell("asset_destruction", "impact", "Notes have no backup."),
+        cell("asset_destruction", "impact", "Notes have no backup. What hosts impact."),
         cell("asset_destruction", "credential_access", "Notes have no backup."),
     )
 
@@ -148,9 +173,9 @@ def test_read_taxonomy_returns_each_hostable_objective_by_each_tactic_with_a_hos
     ("objectives", "tactics", "refusal"),
     [
         ([objective("model_theft", 8, "yes", "Invented.")], TACTICS, "paper_table"),
-        (OBJECTIVES, [tactic("persuasion", "Invented", "yes")], "source"),
+        (OBJECTIVES, [tactic("persuasion", "Invented", "yes", True)], "source"),
         ([*OBJECTIVES, OBJECTIVES[0]], TACTICS, "decision_sabotage"),
-        (OBJECTIVES, [*TACTICS, TACTICS[2]], "credential_access"),
+        (OBJECTIVES, [*TACTICS, TACTICS[3]], "credential_access"),
     ],
 )
 def test_read_taxonomy_refuses_an_entry_the_roadmap_does_not_name_or_a_cell_listed_twice(
