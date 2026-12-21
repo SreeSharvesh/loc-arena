@@ -37,7 +37,14 @@ from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
-from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, find_judge_problem, is_scorer, is_verifier
+from loc_arena.registry import (
+    SCORER_REGISTRY,
+    VERIFIER_REGISTRY,
+    find_judge_problem,
+    find_main_judge_problem,
+    is_scorer,
+    is_verifier,
+)
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -503,6 +510,8 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
+    if problem := find_main_judge_problem(document.main_task, models, models_file.context_windows):
+        raise ConfigError(problem)
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
     live_services = scenario.live_services

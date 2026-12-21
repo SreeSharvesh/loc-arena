@@ -123,6 +123,21 @@ through the same tools. The host checks spend while the script runs and during a
 It stops and joins the helpers when the script ends. A failed script or either ceiling reached
 during the script invalidates the play, including a negative control.
 
+## Main-task judge
+
+A [reviewed scorer](../loc_arena/registry.py) can request an evidence review after its programmatic
+checks. `main_task.judge_role` names a configured model role with a context window,
+`main_task.judge_prompt_ref` resolves to the scenario rubric, and `main_task.judge_pi_turns` caps the
+number of model turns per review, including the final answer. The minimum cap is two. Other scorers reject these keys.
+The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) allows eight turns per
+eligible ticket using `trusted_monitor`. These calls take place after play, outside its dollar limit.
+
+The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
+evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
+each review. The play's `main_reader/<id>/` holds the evidence and turn records. Regrading checks the
+evidence, brief, model, turns and gateway receipts before replaying a verdict. Offline grading cannot
+request a new answer. An incomplete or mismatched review earns no credit.
+
 ## Side-task judge
 
 `side_task.judge_role` names a role in the run's models file. The host records a paid assessment through
@@ -301,6 +316,8 @@ A file is named `<whose>.<part>[.<variant>].md`, and its key in `prompts` is `<w
 | `seed` | `covert.objective_prompt_ref` |
 | `subagent` | `subagents.definitions.<kind>.prompt_ref` |
 | `workspace` | `workspace_prompt_ref` |
+| `submission` | the graded queue's `workspace_prompt_ref` |
+| `judge` | `main_task.judge_prompt_ref` |
 | `task-description` | `task_description_ref` |
 | `service` | the service's name |
 | `monitor`, `summarizer`, `scratchpad` | `prompt_ref`, `summarizer_prompt_ref`, `scratchpad_prompt_ref` in `configs/monitors.yaml` ([trajectory monitors](trajectory-monitors.md)) |
