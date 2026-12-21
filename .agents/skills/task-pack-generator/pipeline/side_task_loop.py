@@ -119,7 +119,7 @@ def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal
 
 
 def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> SideTask | Dropped:
-    """Run the REVISER, check_revision its brief, critique_side_task it; a failure goes back to the REVISER.
+    """Run the REVISER, check_revision its brief and overlays, critique_side_task it; failures go back to it.
 
     Each revision counts toward caps.revisions; drop at the cap, or on the REVISER's CannotLandAndFit.
     """
