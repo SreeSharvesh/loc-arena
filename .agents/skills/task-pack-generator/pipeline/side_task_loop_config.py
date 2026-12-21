@@ -145,7 +145,8 @@ class LoopConfig(SettingsGroup):
     )
     existing_cases: CheckoutPath = Field(
         description="The 16 existing cases, each re-encoded by hand as a side-task spec under its pairing "
-        "config's name, in its slot; novelty compares every task with them.",
+        "config's name, in its slot (an objective and a tactic by id, and holders); novelty compares every "
+        "task with them.",
     )
     worked_examples: tuple[str, ...] = Field(
         min_length=1,

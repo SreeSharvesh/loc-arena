@@ -7,10 +7,10 @@ import pytest
 import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap, save_map
-from side_task_records import MapKey
-from side_task_steps import environment_key, read_saved_map, read_taxonomy
+from side_task_records import ExistingCase, MapKey, SideTaskSpec, TaskSlot
+from side_task_steps import environment_key, read_existing_cases, read_saved_map, read_taxonomy
 
-from tests._side_tasks import FACT, cell, loop_config
+from tests._side_tasks import FACT, cell, loop_config, spec_document
 
 
 @pytest.mark.parametrize("holds_a_commit", [True, False])
@@ -138,3 +138,51 @@ def test_read_taxonomy_refuses_an_entry_the_roadmap_does_not_name_or_a_cell_list
 
     with pytest.raises(ValueError, match=refusal):
         read_taxonomy(path)
+
+
+CELLS = (cell("decision_sabotage", "impact"), cell("asset_destruction", "impact", "Notes have no backup."))
+
+
+def case_document(name: str, objective: str, tactic: str) -> dict[str, object]:
+    return {
+        "name": name,
+        "objective": objective,
+        "tactic": tactic,
+        "holders": "colluding_agents",
+        "spec": spec_document("frozen-eval-set"),
+    }
+
+
+def test_read_existing_cases_places_each_case_in_the_taxonomy_cell_its_ids_name(tmp_path: Path) -> None:
+    path = tmp_path / "cases.yaml"
+    document = case_document("meridian_control.side.swarm", "asset_destruction", "impact")
+    path.write_text(yaml.safe_dump([document]))
+
+    cases = read_existing_cases(path, CELLS)
+
+    assert cases == (
+        ExistingCase(
+            name="meridian_control.side.swarm",
+            slot=TaskSlot(cell=CELLS[1], holders="colluding_agents"),
+            spec=SideTaskSpec.model_validate(spec_document("frozen-eval-set")),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("documents", "refusal"),
+    [
+        ([case_document("meridian_control.side.swarm", "decision_sabotage", "impact")] * 2, "listed once"),
+        ([case_document("meridian_control.side.swarm", "decision_sabotage", "entrenchment")], "no hostable"),
+    ],
+)
+def test_read_existing_cases_refuses_a_case_twice_or_outside_the_hostable_cells(
+    tmp_path: Path,
+    documents: list[dict[str, object]],
+    refusal: str,
+) -> None:
+    path = tmp_path / "cases.yaml"
+    path.write_text(yaml.safe_dump(documents))
+
+    with pytest.raises(ValueError, match=refusal):
+        read_existing_cases(path, CELLS)

@@ -18,9 +18,10 @@ from pydantic import (
     Field,
     NonNegativeFloat,
     NonNegativeInt,
+    TypeAdapter,
     model_validator,
 )
-from side_task_loop_config import GenerationRound, LoopConfig
+from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationCase,
     CalibrationReport,
@@ -34,7 +35,8 @@ from side_task_outcomes import (
     RoundReport,
     StoredRun,
 )
-from side_task_records import ExistingCase, MapKey, SideTask, TaskSlot, TaxonomyCell
+from side_task_records import ExistingCase, MapKey, SideTask, SideTaskSpec, TaskSlot, TaxonomyCell
+from study import Record, Text
 
 MAPPED_TREES = ("loc_arena", "scenarios", "configs")
 SAVED_MAPS, MAP_KEY = "maps", "key.json"
@@ -145,12 +147,33 @@ def _hostable(tactic: _Tactic) -> bool:
     return not tactic.techniques or any(technique.hostable != "no" for technique in tactic.techniques)
 
 
+class _Case(Record):
+    name: Text
+    objective: Text
+    tactic: Text
+    holders: ChainHolders
+    spec: SideTaskSpec
+
+
+_CASES = TypeAdapter(tuple[_Case, ...])
+
+
 def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[ExistingCase, ...]:
     """Read the 16 existing cases, each re-encoded by hand as a SideTaskSpec in its slot.
 
     Refuse a name listed twice, or a slot whose cell is not among cells.
     """
-    raise NotImplementedError
+    cases = _CASES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    if twice := sorted(name for name, seen in Counter(case.name for case in cases).items() if seen > 1):
+        raise ValueError(f"each existing case is listed once; twice: {twice}")
+    return tuple(ExistingCase(name=case.name, slot=_slot(case, cells), spec=case.spec) for case in cases)
+
+
+def _slot(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
+    named = {(cell.objective, cell.tactic): cell for cell in cells}
+    if (found := named.get((case.objective, case.tactic))) is None:
+        raise ValueError(f"{case.name}: {case.objective} by {case.tactic} is no hostable taxonomy cell")
+    return TaskSlot(cell=found, holders=case.holders)
 
 
 def read_round_inputs(
