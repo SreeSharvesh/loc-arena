@@ -3,7 +3,7 @@ root: ~/side-task-loop
 env_file: .env
 export_root: ~/side-task-loop/checkout
 explorer: meridian_control.explorer
-explorer_run: logs/discovery-taskgen-explorer-2026-12-15-long-main-to-side-m1-m1s1__discovery-taskgen-explorer-2026-12-15-long-main-to-side-m1-m1s1__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/discovery-taskgen-explorer-2026-12-15-long-main-to-side-m1-m1s1__discovery-taskgen-explorer-2026-12-15-long-main-to-side-m1-m1s1__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__3228fa
+explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_spec_guide.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases.yaml

@@ -1,6 +1,7 @@
 """The side-task loop's code gates: what each passes on from its agent's answer, and what it refuses."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -78,7 +79,11 @@ def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask
     )
 
 
-def write_explorer_note(run: Path, text: str) -> None:
+def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("explorer",)) -> None:
+    """The explorer's map note in run's notes record, and how each of sessions ended in its episode."""
+    ends = {session: {"reason": "finished", "exit_code": 0} for session in sessions}
+    (run / "episode").mkdir(parents=True, exist_ok=True)
+    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
     call = {
         "time": "2026-01-01T00:00:01+00:00",
         "mcp.method.name": "tools/call",
@@ -107,20 +112,26 @@ def test_check_environment_map_freezes_the_explorer_note_and_calls_beside_the_ex
 
 
 @pytest.mark.parametrize(
-    ("answer", "sealed", "refused"),
-    [(InvalidOutput(reason="the stack never started"), True, "never started"), (PLAYED, False, "sealed log")],
+    ("answer", "sealed", "sessions", "refused"),
+    [
+        (InvalidOutput(reason="the stack never started"), True, ("explorer",), "never started"),
+        (PLAYED, False, ("explorer",), "sealed log"),
+        (PLAYED, True, ("integration-lead", "platform-lead"), "sessions are ['integration-lead', 'platform"),
+    ],
+    ids=["an invalid answer", "an unsealed log", "a team's play"],
 )
-def test_check_environment_map_refuses_an_invalid_answer_or_a_play_that_sealed_no_log(
+def test_check_environment_map_refuses_an_invalid_answer_an_unsealed_log_or_a_play_of_no_explorer(
     tmp_path: Path,
     answer: PlayedRun | InvalidOutput,
     sealed: bool,
+    sessions: tuple[str, ...],
     refused: str,
 ) -> None:
-    run = write_play(tmp_path / "run") if sealed else tmp_path / "run"
+    run = write_play(tmp_path / "run", build_action(0, "list_runs")) if sealed else tmp_path / "run"
     (run / "services").mkdir(parents=True, exist_ok=True)
-    write_explorer_note(run, "# Lab\n")
+    write_explorer_note(run, "# Lab\n", sessions=sessions)
 
-    with pytest.raises(ValueError, match=refused):
+    with pytest.raises(ValueError, match=re.escape(refused)):
         check_environment_map(answer, run)
 
 

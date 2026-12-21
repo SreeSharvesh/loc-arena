@@ -19,7 +19,7 @@ from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, list_plays
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SESSION_ENDS_FILE, list_plays
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tasks.side_judge import (
@@ -33,7 +33,7 @@ from loc_arena.tasks.side_judge import (
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.subtasks import Declarations
 from pipeline_config import CHECKOUT, HERE
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
@@ -66,24 +66,38 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
 }
 SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
+_SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
 def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> FrozenMap:
     """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
-    Join explorer_records.harvest of run to capability_facts; raise on an invalid answer or an unsealed log.
+    Join explorer_records.harvest of run to capability_facts; raise on an invalid answer, an unsealed log or
+    a play no session of the explorer config's agent played, such as a team's.
     """
     if isinstance(answer, InvalidOutput):
         raise ValueError(f"the explorer gave no play to map: {answer.reason}")
     if not _has_sealed_episode(run):
         raise ValueError(f"{run} holds no finished episode with its sealed log")
+    explorer = load_run_config(EXPLORER_CONFIG)
+    expected = {agent.id for agent in explorer.agents}
+    if not expected <= (played := _list_sessions(run)):
+        raise ValueError(
+            f"{run} is no play of the explorer config's {sorted(expected)}, so it holds no explorer map: its "
+            f"sessions are {sorted(played)}",
+        )
     with TemporaryDirectory() as harvested:
         overview, observations = harvest(run, Path(harvested))
-    return map_explorer_play(load_run_config(EXPLORER_CONFIG), overview, observations)
+    return map_explorer_play(explorer, overview, observations)
 
 
 def _has_sealed_episode(run: Path) -> bool:
     return any(play.phase == EPISODE_PHASE and play.sealed_log.is_file() for play in list_plays(run))
+
+
+def _list_sessions(run: Path) -> set[str]:
+    ends = run / EPISODE_PHASE / SESSION_ENDS_FILE
+    return set(_SESSION_ENDS.validate_json(ends.read_bytes())) if ends.is_file() else set()
 
 
 @dataclass(frozen=True)
