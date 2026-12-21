@@ -322,6 +322,17 @@ def test_allocate_spreads_hostable_objectives_over_tactics_the_round_has_not_use
     assert slots == (TaskSlot(cell=GRID[1], holders="one_agent"), TaskSlot(cell=GRID[3], holders="one_agent"))
 
 
+def test_allocate_lets_a_narrow_target_choose_before_one_with_no_threat_listed_first(tmp_path: Path) -> None:
+    targets = [{"holders": "colluding_agents"}, {"threat": "decision_sabotage"}]
+
+    slots = allocate(generation_round(targets, 1), GRID[1:], tmp_path / "coverage.jsonl")
+
+    assert slots == (
+        TaskSlot(cell=GRID[3], holders="colluding_agents"),
+        TaskSlot(cell=GRID[1], holders="one_agent"),
+    )
+
+
 @pytest.mark.parametrize(
     ("threat", "tasks_per_target", "refusal"),
     [("guardrail evasion", 1, "names no hostable"), ("decision_sabotage", 3, "too few cells")],

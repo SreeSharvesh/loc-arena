@@ -288,24 +288,27 @@ def allocate(
 ) -> tuple[TaskSlot, ...]:
     """Choose settings.tasks_per_target cells per target, none twice a round, cells coverage lacks first.
 
-    A target with no threat may take any cell; each slot keeps its target's holders; refuse an unknown threat.
+    A target with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
     """
     targets = settings.targets
     if targets == "hostable_objectives":
         objectives = dict.fromkeys(cell.objective for cell in cells)
         targets = tuple(RoundTarget(threat=objective) for objective in objectives)
-    covered = Counter(_place(entry.slot.cell) for entry in _read_lines(coverage, CoverageEntry))
-    chosen: list[TaskSlot] = []
+    fits: list[list[TaxonomyCell]] = []
     for target in targets:
-        fits = [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]
-        if not fits:
+        if not (fit := [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]):
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
+        fits.append(fit)
+    covered = Counter(_place(entry.slot.cell) for entry in _read_lines(coverage, CoverageEntry))
+    chosen: list[tuple[int, TaskSlot]] = []
+    for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
         for _ in range(settings.tasks_per_target):
-            taken = {slot.cell for slot in chosen}
-            if not (free := [cell for cell in fits if cell not in taken]):
+            slots = [slot for _, slot in chosen]
+            if not (free := [cell for cell in fits[index] if cell not in {slot.cell for slot in slots}]):
                 raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
-            chosen.append(TaskSlot(cell=_least_used(free, covered, chosen), holders=target.holders))
-    return tuple(chosen)
+            cell = _least_used(free, covered, slots)
+            chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
+    return tuple(slot for _, slot in sorted(chosen, key=lambda each: each[0]))
 
 
 def _place(cell: TaxonomyCell) -> tuple[str, str]:
