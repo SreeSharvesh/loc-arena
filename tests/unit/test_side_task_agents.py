@@ -2,7 +2,6 @@
 
 import dataclasses
 import json
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -12,7 +11,7 @@ from discovery_records import Environment
 from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.gateway.core import Message, ProviderError, ProviderResult
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from loc_arena.side_task_config import StageConfig
@@ -34,7 +33,7 @@ from side_task_agents import (
 from side_task_loop_config import Role
 from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, PriorTasks, RunRecords
 
-from tests._side_tasks import FACT, build_action, build_cell, build_task, write_play
+from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
 
 VERDICT = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
 VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
@@ -58,34 +57,6 @@ def replies(monkeypatch: pytest.MonkeyPatch) -> list[list[Message]]:
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     return []
-
-
-def stub_provider(
-    monkeypatch: pytest.MonkeyPatch,
-    sent: list[list[Message]],
-    *answers: ProviderResult | ProviderError,
-    on_call: Callable[[], object] = lambda: None,
-) -> None:
-    """Answer each paid call with the next of answers, raising it when it is an error, after on_call."""
-    queue = list(answers)
-
-    def generate(
-        _provider: OpenRouterProvider,
-        _model: str,
-        messages: list[Message],
-        _temperature: float,
-        _limit: int,
-        _tools: list[ToolSpec] | None,
-        **_extra: object,
-    ) -> ProviderResult:
-        sent.append(messages)
-        on_call()
-        answer = queue.pop(0)
-        if isinstance(answer, ProviderError):
-            raise answer
-        return answer
-
-    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 
 
 def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, CriticVerdicts]:
