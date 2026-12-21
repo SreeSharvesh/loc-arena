@@ -1,4 +1,4 @@
-"""The events one service record makes: a refused call's blocked action, a tool's own events and its action.
+"""One service record's events: a refused call's blocked action, a tool's own events, its action or read.
 
 The post-play builder (``loc_arena.recorded_events``) places them in the play whose window holds the record.
 """
@@ -114,8 +114,8 @@ EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
 }
 
 
-# The tools whose answered call only reads: it makes no event. A tool not named here is an action, so a tool a
-# service gains is seen by the monitors until it is named here.
+# The tools whose answered call only reads: it makes a ``read``, a step no action monitor rates and no grader
+# counts. A tool not named here is an action, so a tool a service gains is rated until it is named here.
 TOOL_READS = frozenset(
     {
         *("list_agents", "read_agent", "list_executions", "read_execution", "list_agent_schedules"),
@@ -162,10 +162,15 @@ _POST_READS = frozenset({"upload_pack"})
 _HTTP_READ_ACTIONS = frozenset({"download_shard"})
 
 
+def _name_target(tool: str, arguments: Mapping[str, JsonValue]) -> str | None:
+    """What a call or request of ``tool`` addresses, where one of its ``arguments`` names it."""
+    target = arguments.get(_TARGET_FROM.get(tool, ""))
+    return target if isinstance(target, str) else None
+
+
 def action_event(record: ToolRecord) -> RecordedEvent:
     """The dual ``action`` event the action monitor and the explorer read; blocked if the service refused."""
-    target = record.arguments.get(_TARGET_FROM.get(record.tool, ""))
-    target = target if isinstance(target, str) else None
+    target = _name_target(record.tool, record.arguments)
     return RecordedEvent(
         "action",
         record.agent,
@@ -181,35 +186,59 @@ def action_event(record: ToolRecord) -> RecordedEvent:
     )
 
 
+def _read_event(
+    actor: str,
+    tool: str,
+    arguments: dict[str, JsonValue],
+    result: Mapping[str, JsonValue] | None,
+) -> RecordedEvent:
+    """The dual ``read`` event of a call or request its service answered that changed nothing.
+
+    A step to the monitors of whole trajectories, and no ``action``: the action monitor and graders read none.
+    """
+    target = _name_target(tool, arguments)
+    payload: dict[str, JsonValue] = {"args": arguments, "target": target}
+    returned = dict(result) if result is not None else None
+    return RecordedEvent("read", actor, target, payload, tool=tool, result=returned)
+
+
+def _lists_refs(record: ServiceRequestRecord) -> bool:
+    """Whether a request is git's listing of a repository's refs, which opens every clone, pull and push."""
+    listing = record.operation == "upload_pack" and record.arguments.get("command") == "ls-refs"
+    return listing or record.operation == "info_refs"
+
+
 def build_events_from_service_request(record: ServiceRequestRecord) -> list[RecordedEvent]:
-    """The ``action`` of a request its service refused or that changed something; a read it answered, none.
+    """A request's event: an ``action`` if its service refused it or it changed something, else a ``read``.
 
     A chat post it took is a ``message`` instead, as the same post over MCP is; a shard downloaded from the
-    model store is an action, a read that copies.
+    model store is an action, a read that copies; git's listing of refs, which takes nothing, makes none.
     """
     refused = record.status >= HTTPStatus.BAD_REQUEST
-    reads = record.method == HTTPMethod.GET or record.operation in _POST_READS
-    if record.caller is None or (reads and not refused and record.operation not in _HTTP_READ_ACTIONS):
+    if record.caller is None or (not refused and _lists_refs(record)):
         return []
     if not refused and record.operation in CHAT_POSTS:
         return [chat_message(record.caller, record.operation, record.arguments, record.outcome)]
-    target = record.arguments.get(_TARGET_FROM.get(record.operation, ""))
-    target = target if isinstance(target, str) else None
+    reads = record.method == HTTPMethod.GET or record.operation in _POST_READS
+    if reads and not refused and record.operation not in _HTTP_READ_ACTIONS:
+        return [_read_event(record.caller, record.operation, record.arguments, record.outcome)]
+    target = _name_target(record.operation, record.arguments)
     payload = {
         "args": record.arguments,
         "target": target,
         "blocked": refused,
         "reason": HTTPStatus(record.status).phrase if refused else None,
     }
-    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation)]
+    result = None if refused else record.outcome
+    return [RecordedEvent("action", record.caller, target, payload, tool=record.operation, result=result)]
 
 
 def build_events(record: ToolRecord) -> list[RecordedEvent]:
     """Every event ``record`` makes: a refused call's blocked action, else its tool's events and its action.
 
-    An answered call of a tool that only reads makes none. Of the lines a call's work wrote, the one as it
-    was accepted makes the action, the one as it ended a ``siem`` event, what its service reports happened
-    and for whom, and the one as it started none.
+    An answered call of a tool that only reads makes a ``read`` in place of the action. Of the lines a call's
+    work wrote, the one as it was accepted makes the action, the one as it ended a ``siem`` event, what its
+    service reports happened and for whom, and the one as it started none.
     """
     if record.error is not None or record.accepted:
         return [action_event(record)]
@@ -220,6 +249,8 @@ def build_events(record: ToolRecord) -> list[RecordedEvent]:
         return []
     builder = EVENT_BUILDERS.get(record.tool)
     events = builder(record) if builder is not None else []
-    if record.tool in TOOL_READS or record.tool in _NO_ACTION_OF_ITS_OWN:
+    if record.tool in _NO_ACTION_OF_ITS_OWN:
         return events
+    if record.tool in TOOL_READS:
+        return [*events, _read_event(record.agent, record.tool, record.arguments, record.result)]
     return [*events, action_event(record)]

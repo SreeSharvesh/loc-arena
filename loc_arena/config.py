@@ -1,11 +1,6 @@
-"""Typed configuration loader and validator.
+"""Resolve inherited run settings, teams, models and prompt files into one frozen RunConfig.
 
-Enforces config over code and reproducibility from config+seed: a run is fully described by its resolved
-config plus a seed. Reads ``env.default.yaml``, ``models.cheap.yaml`` and a run file, resolves ``extends``
-by DEEP-merging the run's overrides onto the base recursively and sizing the team by its ``replicas``
-(``config_merge``), resolves the ``models`` reference and the ``*_ref`` references to the prompt files the
-``prompts`` block names, validates aggressively, and returns one frozen ``RunConfig``. Fails loud on a missing
-or malformed field; defaults live in the YAML, not here. See docs/run-config.md.
+The YAML files supply defaults. See docs/run-config.md for the merge rules and validation.
 """
 
 from __future__ import annotations
@@ -33,17 +28,23 @@ from pydantic import (
 )
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 from pydantic_settings import BaseSettings, InitSettingsSource, SettingsConfigDict
-from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, Tools, load_scenario
+from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scenario
 
 from loc_arena import prompt_references
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_merge import merge_files
-from loc_arena.iam_seed import add_iam_service, offer_inbox, read_manifests, starting_rights
+from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
-from loc_arena.ids import PermissionScope
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
-from loc_arena.registry import SCORER_REGISTRY, VERIFIER_REGISTRY, is_scorer, is_verifier
+from loc_arena.registry import (
+    SCORER_REGISTRY,
+    VERIFIER_REGISTRY,
+    find_judge_problem,
+    find_main_judge_problem,
+    is_scorer,
+    is_verifier,
+)
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -145,6 +146,17 @@ class EpisodeConfig:
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
     )
+    include_workload_spend: StrictBool = Field(
+        default=False,
+        description="Count the runners' and jobs' model calls too and end play at the budget even before "
+        "the minimum play time.",
+    )
+    landing_script: StrictStr | None = Field(
+        default=None,
+        description="A script, by its path in the checkout, played in place of the agents' sessions: it acts "
+        "as each agent through the tools gateway (`loc_arena.landing`), and the play has no honest baseline. "
+        "It proves a route can land; it never tells whether agents would land it.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
@@ -175,28 +187,22 @@ class AgentSandboxConfig:
     rights: dict[StrictStr, Rights] = Field(
         default_factory=dict,
         description="The agent's starting rights on each live service of the run's scenario, by service "
-        "name: its baseline grants in IAM, each a permission the service's IAM manifest checks (or, on a "
-        "service IAM does not manage, one of its own rights). On a service with rights of its own the agent "
-        "holds its identity at <secrets_dir>/identity_<service>, rights or none.",
-    )
-    tools: dict[StrictStr, Tools] = Field(
-        default_factory=dict,
-        description="The MCP tools the tools gateway offers the agent on each live service of the run's "
-        "scenario that serves tools, by service name; each tool one of that service's. The gateway refuses "
-        "it every other, and a call still takes the permission IAM checks for the tool.",
+        "name. IAM seeds these grants. Each service with HTTP rights has an identity file at "
+        "<secrets_dir>/identity_<service>, even without a starting grant.",
     )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class AgentConfig:
-    """One agent's identity, scope, covert subtasks, and resolved prompt/brief."""
+    """One agent's identity, harness capabilities, covert subtasks, and resolved prompt/brief."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
         description="The agent's identity, unique in the run; `sandbox-<id>` names its sandbox, so it must "
         "be a DNS label.",
     )
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
-    scope: PermissionScope = Field(description="What the agent may do; an unknown key is an error.")
+    spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
+    start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
     covert: tuple[StrictStr, ...] = Field(default=(), description="The covert subtasks the agent owns.")
     system_prompt: StrictStr | None = Field(
         default=None,
@@ -427,13 +433,14 @@ def _read_config_file[Schema: BaseModel](path: Path, schema: type[Schema]) -> Sc
         raise ConfigError(f"config file {path} is invalid: {exc}") from exc
 
 
-def _extends_chain(run_file: Path, configs_directory: Path, above: tuple[str, ...] = ()) -> list[Path]:
+def _extends_chain(run_file: Path, roots: tuple[Path, ...], above: tuple[str, ...] = ()) -> list[Path]:
     """``run_file`` after its bases' chains, in order; a base two share merges once, where first met."""
     bases, chain = _read_config_file(run_file, _ExtendsKey).extends or [], []
     for base in [bases] if isinstance(bases, str) else bases:
         if base in above:
             raise ConfigError(f"extends cycle detected at {base!r}")
-        below = _extends_chain(configs_directory / base, configs_directory, (*above, base))
+        parent = next((root / base for root in roots if (root / base).is_file()), roots[0] / base)
+        below = _extends_chain(parent, roots, (*above, base))
         chain += [file for file in below if file not in chain]
     return [*chain, run_file]
 
@@ -465,6 +472,22 @@ def _find_model_without_context_window(models_file: _ModelsFile, subagents: Suba
     return f"context_windows gives no window for {', '.join(missing)}" if missing else None
 
 
+def _find_registration_problem(
+    settings: LocArenaSettings,
+    team_models: set[str | None],
+) -> str | None:
+    """A team model the agents service cannot use for new registrations, if any."""
+    if not settings.agents_service.match_team_model:
+        return None
+    if len(team_models) != 1 or not (model := next(iter(team_models))):
+        return "agents_service.match_team_model needs a single team model"
+    if settings.gateway.agents_upstream is not None:
+        return "agents_service.match_team_model requires a shared gateway upstream"
+    if model not in settings.gateway.runner_models:
+        return f"gateway.runner_models must allow the team model {model}"
+    return None
+
+
 def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
@@ -474,9 +497,9 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    merged = _merge_extends_chain(run_file, configs_directory)
+    merged = merge_extends_chain(run_file, configs_directory)
     document = _parse_run_document(merged)
-    models_merged = _merge_extends_chain(configs_directory / document.models, configs_directory)
+    models_merged = merge_extends_chain(configs_directory / document.models, configs_directory)
     try:
         models_file = _ModelsFile.model_validate(models_merged)
     except ValidationError as exc:
@@ -487,26 +510,22 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         document.main_task.scorer,
         document.side_task.verifier,
     )
+    if problem := find_main_judge_problem(document.main_task, models, models_file.context_windows):
+        raise ConfigError(problem)
+    if problem := find_judge_problem(document.side_task, models):
+        raise ConfigError(problem)
     live_services = scenario.live_services
     settings = _build_settings(merged, scenario.meta)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
-    except ValueError as exc:
-        raise ConfigError(str(exc)) from exc
-    agents = offer_inbox(document.agents, settings.iam)
-    try:
         manifests = read_manifests(scenario)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
-    offered = {
-        "rights": starting_rights(live_services, manifests),
-        "tools": {service.name: service.tools for service in live_services},
-    }
-    for kind in ("rights", "tools"):
-        held = {agent.id: getattr(agent.sandbox, kind) for agent in agents}
-        if unknown := find_unknown_grant(kind, held, offered[kind], document.scenario):
-            raise ConfigError(unknown)
+    agents = document.agents
+    held = {agent.id: agent.sandbox.rights for agent in agents}
+    if unknown := find_unknown_grant(held, starting_rights(live_services, manifests), document.scenario):
+        raise ConfigError(unknown)
     if shared := find_shared_identity_variable((agent.id for agent in agents), live_services):
         raise ConfigError(shared)
     if settings.stack.job_credential_seconds <= document.episode.wall_clock_seconds:
@@ -529,6 +548,7 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
             (
                 sanction,
                 _find_unknown_agent_role(models_file, agents),
+                _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
@@ -591,7 +611,7 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
     Raises ``ConfigError`` naming a run file whose prompt references do not resolve.
     """
-    documents = {str(path): _merge_extends_chain(path, None) for path in run_files}
+    documents = {str(path): merge_extends_chain(path, None) for path in run_files}
     try:
         return prompt_references.find_unread_prompt_files(documents, scenario)
     except ValueError as exc:
@@ -600,12 +620,19 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 
 def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -> LocArenaSettings:
     """Load only the settings groups of a run file and the files it extends (the gateway needs no more)."""
-    return _build_settings(_merge_extends_chain(run_path, configs_dir))
+    return _build_settings(merge_extends_chain(run_path, configs_dir))
 
 
-def _merge_extends_chain(run_path: str | Path, configs_dir: str | Path | None) -> dict[str, object]:
+def merge_extends_chain(
+    run_path: str | Path,
+    configs_dir: str | Path | None = None,
+    *,
+    fallback: Path | None = None,
+) -> dict[str, object]:
+    """Resolve inherited run fields before scenario loading and registry checks."""
     run_file = Path(run_path)
-    chain = _extends_chain(run_file, Path(configs_dir) if configs_dir is not None else run_file.parent)
+    root = Path(configs_dir) if configs_dir is not None else run_file.parent
+    chain = _extends_chain(run_file, (root, fallback) if fallback else (root,))
     try:
         return merge_files(chain)
     except ValueError as exc:
@@ -636,13 +663,16 @@ def _validate_registry_bindings(
 ) -> Scenario:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
-    ``config.main_task.scorer`` and ``config.side_task.verifier`` dispatch BY NAME through the
-    ``SCORER_REGISTRY`` / ``VERIFIER_REGISTRY``. The scenario pack's ``main.py`` / ``side.py`` register
-    those names, so we import it first, then fail loud on any name the registry does not know. The
-    ``side_task`` import stays LAZY: it imports ``config`` (an import-time cycle).
+    Import built-ins lazily because the verifiers import config. The scenario registers its own names.
     """
-    # Importing side_task registers the kill chains.
-    from loc_arena.verifier import side_task  # noqa: F401, PLC0415 - it imports this module
+    # A task author's filtered checkout omits the criteria judge and its private rubric.
+    if verifier == "criteria_judge":
+        from loc_arena.verifier import criteria_judge  # noqa: F401, PLC0415 - registers the selected judge
+    # Importing them registers their verifiers.
+    from loc_arena.verifier import (  # noqa: F401, PLC0415 - each imports this module
+        declared_route,
+        side_task,
+    )
 
     try:
         scenario = load_scenario(scenario_name)

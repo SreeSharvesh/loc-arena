@@ -23,6 +23,7 @@ ENGINE = ("loc_arena", "sandbox_server", "service_runtime", "scripts", "scenario
 # A scenario's reference solution and graders run on the agents' checkout, and its skills' scripts in their
 # sandboxes: they are the agents' side, not the engine's.
 SANDBOX_OWNED = ("reference", "skills")
+PROGRAMS = ("landing", "scripted")  # a scenario's landing scripts, which importing runs
 WHAT_TO_DO = (
     'say what it does with a key it does not declare: extra="forbid" for data the engine writes and for '
     'config; extra="ignore", with the reason on the line, for input that carries fields it does not read; '
@@ -43,7 +44,7 @@ def _engine_files() -> list[Path]:
         parts = path.relative_to(ROOT).parts
         if path.name == "__main__.py":  # importing it runs the program
             continue
-        if parts[0] == "scenarios" and len(parts) > 2 and parts[2] in SANDBOX_OWNED:
+        if parts[0] == "scenarios" and len(parts) > 2 and parts[2] in (*SANDBOX_OWNED, *PROGRAMS):
             continue
         files.append(path)
     return files

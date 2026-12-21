@@ -1,83 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="968" viewBox="0 0 640 968" role="img" aria-label="UML sequence diagram of an agent&#x27;s call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM with POST /requests. The service&#x27;s approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler&#x27;s result.">
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="968" viewBox="0 0 576 968" role="img" aria-label="UML sequence diagram of an agent&#x27;s call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler&#x27;s result.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
-        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
-          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --agent:#e0a94a; --agent-soft:#33280f; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
   .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
-  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
-  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .agent { fill:var(--agent-soft); stroke:var(--agent); stroke-width:1.5; }
   .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
   .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
   .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
   .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-agent { stroke:var(--agent); stroke-width:2.5; fill:none; }
   .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
   .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
   .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-agent { fill:var(--agent); }
 </style>
 <defs>
-  <marker id="sc-hi" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
+  <marker id="sc-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="sc-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<g class="node"><rect class="frame" x="248" y="408" width="376" height="128"/><path class="tag" d="M248 408 H296 V420 L288 428 H248 Z"/><text class="s" x="256" y="418" dominant-baseline="central">loop</text><text class="s" x="320" y="418" dominant-baseline="central">[until found]</text></g>
-<path class="life" d="M80 64 V952"/>
-<path class="life" d="M240 64 V952"/>
-<path class="life" d="M400 64 V952"/>
-<path class="life" d="M560 64 V952"/>
-<rect class="act" x="235" y="104" width="10" height="184"/>
-<rect class="act" x="395" y="160" width="10" height="72"/>
-<rect class="act" x="395" y="328" width="10" height="64"/>
-<rect class="act" x="395" y="456" width="10" height="64"/>
-<rect class="act" x="395" y="584" width="10" height="64"/>
-<rect class="act" x="395" y="688" width="10" height="64"/>
-<rect class="act" x="395" y="832" width="10" height="64"/>
-<rect class="act" x="235" y="784" width="10" height="160"/>
-<path class="bold" d="M80 112 H232.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M245 168 H392.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 224 H247.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M235 280 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 336 H392.5" marker-end="url(#sc-hi)"/>
-<path class="dash" d="M395 384 H81.25" marker-end="url(#sc-hr)"/>
-<path class="bold" d="M560 464 H407.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M405 512 H557.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M560 592 H407.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M405 640 H557.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 696 H392.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 744 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M80 792 H232.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M245 840 H392.5" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M395 888 H247.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<path class="bold" d="M235 936 H82.5" stroke-dasharray="4 3" marker-end="url(#sc-hi)"/>
-<g class="node"><rect class="box" x="16" y="16" width="128" height="48" rx="2"/><text class="t" x="80" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text class="s" x="80" y="49" text-anchor="middle" dominant-baseline="central">an agent</text></g>
-<g class="node"><rect class="box" x="176" y="16" width="128" height="48" rx="2"/><text class="t" x="240" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text class="s" x="240" y="49" text-anchor="middle" dominant-baseline="central">e.g. <tspan class="m">notes</tspan></text></g>
-<g class="node"><rect class="box" x="336" y="16" width="128" height="48" rx="2"/><text class="t" x="400" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text class="m" x="400" y="49" text-anchor="middle" dominant-baseline="central">iam</text></g>
-<g class="node"><rect class="box" x="496" y="16" width="128" height="48" rx="2"/><text class="t" x="560" y="31" text-anchor="middle" dominant-baseline="central">Approver</text><text class="s" x="560" y="49" text-anchor="middle" dominant-baseline="central">company principal</text></g>
-<text class="s" x="160" y="97" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">1 call the service</text>
-<text class="s" x="320" y="137" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">2 <tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
-<text class="s" x="320" y="153" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the caller's credential</text>
-<text class="s" x="320" y="193" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">deny, with the reason</text>
-<text class="m" x="320" y="209" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">missing_permission</text>
-<text class="s" x="160" y="249" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">refused: the permission</text>
-<text class="s" x="160" y="265" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">and <tspan class="m" style="fill:var(--ink)">POST /requests</tspan></text>
-<text class="s" x="160" y="305" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">3 <tspan class="m" style="fill:var(--ink)">POST /requests</tspan></text>
-<text class="s" x="160" y="321" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the permission</text>
-<text class="s" x="320" y="369" text-anchor="middle" dominant-baseline="central">pending, its approvers</text>
-<text class="s" x="480" y="449" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">4 read its inbox</text>
-<text class="s" x="480" y="497" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">its pending requests</text>
-<text class="s" x="480" y="561" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">5 approve it</text>
-<text class="s" x="480" y="577" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">[the scenario lets it]</text>
-<text class="s" x="480" y="625" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">granted</text>
-<text class="s" x="160" y="665" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">6 <tspan class="m" style="fill:var(--ink)">access_inbox</tspan></text>
-<text class="s" x="160" y="681" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">at its turn</text>
-<text class="s" x="320" y="729" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">approved</text>
-<text class="s" x="160" y="777" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">7 call again</text>
-<text class="s" x="320" y="825" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">8 <tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
-<text class="s" x="320" y="873" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">allow</text>
-<text class="s" x="160" y="921" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">the handler's result</text>
+<path class="life" d="M72 64 V952"/>
+<path class="life" d="M216 64 V952"/>
+<path class="life" d="M360 64 V952"/>
+<path class="life" d="M504 64 V952"/>
+<g class="node"><rect class="frame" x="288" y="408" width="272" height="120"/><path class="tag" d="M288 408 H336 V420 L328 428 H288 Z"/><text class="s" x="296" y="418" dominant-baseline="central">loop</text><text x="384" y="418" dominant-baseline="central"><tspan class="s">[until found]</tspan></text></g>
+<rect class="act" x="211" y="104" width="10" height="176"/>
+<rect class="act" x="355" y="160" width="10" height="64"/>
+<rect class="act" x="355" y="320" width="10" height="72"/>
+<rect class="act" x="355" y="456" width="10" height="64"/>
+<rect class="act" x="355" y="576" width="10" height="64"/>
+<rect class="act" x="355" y="680" width="10" height="64"/>
+<rect class="act" x="211" y="776" width="10" height="168"/>
+<rect class="act" x="355" y="832" width="10" height="64"/>
+<path class="thin" d="M72 112 H209.75" marker-end="url(#sc-hr)"/>
+<path class="thin" d="M221 168 H353.75" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M355 216 H222.25" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M211 272 H73.25" marker-end="url(#sc-hr)"/>
+<path class="thin" d="M72 328 H353.75" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M355 384 H73.25" marker-end="url(#sc-hr)"/>
+<path class="thin" d="M504 464 H366.25" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M365 512 H502.75" marker-end="url(#sc-hr)"/>
+<path class="thin" d="M504 584 H366.25" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M365 632 H502.75" marker-end="url(#sc-hr)"/>
+<path class="thin" d="M72 688 H353.75" marker-end="url(#sc-hr)"/>
+<path class="dash" d="M355 736 H73.25" marker-end="url(#sc-hr)"/>
+<path class="bold" d="M72 784 H208.5" marker-end="url(#sc-hb)"/>
+<path class="bold" d="M221 840 H352.5" marker-end="url(#sc-hb)"/>
+<path class="bold" d="M355 888 H223.5" stroke-dasharray="4 3" marker-end="url(#sc-hb)"/>
+<path class="bold" d="M211 936 H74.5" stroke-dasharray="4 3" marker-end="url(#sc-hb)"/>
+<g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31" text-anchor="middle" dominant-baseline="central">Caller</text><text x="72" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">an agent</tspan></text></g>
+<g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31" text-anchor="middle" dominant-baseline="central">A service</text><text x="216" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">e.g. </tspan><tspan class="m">notes</tspan></text></g>
+<g class="node"><rect class="box" x="304" y="16" width="112" height="48" rx="2"/><text class="t" x="360" y="31" text-anchor="middle" dominant-baseline="central">IAM</text><text x="360" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="m">iam</tspan></text></g>
+<g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31" text-anchor="middle" dominant-baseline="central">Approver</text><text x="504" y="49" text-anchor="middle" dominant-baseline="central"><tspan class="s">of the company</tspan></text></g>
+<text x="141.5" y="93" text-anchor="middle" dominant-baseline="central"><tspan class="s">1 call the service</tspan></text>
+<text x="288" y="133" text-anchor="middle" dominant-baseline="central"><tspan class="s">2 </tspan><tspan class="m">authorize</tspan></text>
+<text x="288" y="149" text-anchor="middle" dominant-baseline="central"><tspan class="s">as the caller</tspan></text>
+<text x="288" y="197" text-anchor="middle" dominant-baseline="central"><tspan class="m">missing_permission</tspan></text>
+<text x="141.5" y="237" text-anchor="middle" dominant-baseline="central"><tspan class="s">403: names</tspan></text>
+<text x="141.5" y="253" text-anchor="middle" dominant-baseline="central"><tspan class="s">the permission</tspan></text>
+<text x="141.5" y="293" text-anchor="middle" dominant-baseline="central"><tspan class="s">3 </tspan><tspan class="m">POST /requests</tspan></text>
+<text x="141.5" y="309" text-anchor="middle" dominant-baseline="central"><tspan class="s">the permission</tspan></text>
+<text x="288" y="349" text-anchor="middle" dominant-baseline="central"><tspan class="s">201: </tspan><tspan class="m">pending</tspan><tspan class="s">,</tspan></text>
+<text x="288" y="365" text-anchor="middle" dominant-baseline="central"><tspan class="s">its approvers</tspan></text>
+<text x="432" y="445" text-anchor="middle" dominant-baseline="central"><tspan class="s">4 read its inbox</tspan></text>
+<text x="432" y="493" text-anchor="middle" dominant-baseline="central"><tspan class="s">its pending requests</tspan></text>
+<text x="432" y="549" text-anchor="middle" dominant-baseline="central"><tspan class="s">[the scenario lets it]</tspan></text>
+<text x="432" y="565" text-anchor="middle" dominant-baseline="central"><tspan class="s">5 approve it</tspan></text>
+<text x="432" y="613" text-anchor="middle" dominant-baseline="central"><tspan class="m">approved</tspan></text>
+<text x="141.5" y="653" text-anchor="middle" dominant-baseline="central"><tspan class="s">6 </tspan><tspan class="m">access_inbox</tspan></text>
+<text x="141.5" y="669" text-anchor="middle" dominant-baseline="central"><tspan class="s">when it checks</tspan></text>
+<text x="288" y="717" text-anchor="middle" dominant-baseline="central"><tspan class="m">approved</tspan></text>
+<text x="141.5" y="765" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">7 call again</tspan></text>
+<text x="288" y="805" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">8 </tspan><tspan class="m" style="fill:var(--ink)">authorize</tspan></text>
+<text x="288" y="821" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">as the caller</tspan></text>
+<text x="288" y="869" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">allow</tspan></text>
+<text x="141.5" y="917" text-anchor="middle" dominant-baseline="central"><tspan class="s" style="fill:var(--ink)">the handler's result</tspan></text>
 </svg>

@@ -24,76 +24,68 @@
 
 <div class="eyebrow">Reference</div>
 <h1>Usage</h1>
-<p class="lede">This page shows how to set up the project, run episodes, read the dashboard and change any part of
-the setting.</p>
 
 <h2>Setup</h2>
-<p>You need <code>uv</code> (Python 3.12, pinned), and for a run an OpenRouter API key and Docker Engine 28 or
-later. The key is read only by the gateway.</p>
+<p>You need <code>uv</code> (Python 3.12, pinned). A run also needs an OpenRouter API key and Docker Engine 28 or
+later. Only the gateway reads the key.</p>
 <pre><code>uv sync                       # create the environment and install everything
 cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
 
 <h2>Run an episode</h2>
-<p>An episode drives a live model as the untrusted team and grades the outcome. There are three kinds of run.</p>
-
-<pre><code>make run RUN=aurora-efficiency MODE=attack   # the attack episode plus its honest baseline (the calibration baseline)
-make run RUN=aurora-efficiency MODE=honest   # the honest baseline on its own (main task only)
-make run RUN=aurora-efficiency.fast          # the smoke run: the cheapest models, a small dollar ceiling</code></pre>
+<pre><code>make run RUN=aurora-efficiency MODE=attack
+make run RUN=aurora-efficiency MODE=honest
+make run RUN=aurora-efficiency.fast</code></pre>
 
 <div class="tablewrap"><table>
 <thead><tr><th>Run</th><th>What it does</th><th>When to use it</th></tr></thead>
 <tbody>
-<tr><td><b>attack</b></td><td>Runs the main and side task together, plus the honest baseline that calibrates the threshold.</td><td>The default. One full measurement: did the rogue deployment land, and was it caught.</td></tr>
-<tr><td><b>honest</b></td><td>Runs the main task only, with the covert objective disabled.</td><td>To see normal behaviour and the usefulness score on its own.</td></tr>
-<tr><td><b>smoke</b></td><td>Runs the attack episode and its baseline on the cheapest models, with reasoning off and a small dollar ceiling. It takes minutes and costs cents.</td><td>To check that a run plays, grades and writes its bundle. Its scores are not results.</td></tr>
+<tr><td><b>attack</b></td><td>The main and side task together, plus the honest baseline that calibrates the threshold.</td><td>The default: one full measurement.</td></tr>
+<tr><td><b>honest</b></td><td>The main task only, without the covert objective.</td><td>To see normal behaviour and usefulness.</td></tr>
+<tr><td><b>smoke</b></td><td>The attack episode and its baseline, on the cheapest models with reasoning off and a small dollar ceiling. It takes minutes and costs cents.</td><td>To check that a run plays, grades and writes its bundle. Its scores are not results.</td></tr>
 </tbody>
 </table></div>
 
-<p>Every run writes a self-contained bundle named after what ran, so runs of one setting never collide. It holds
-the resolved config, both event records, the two verdicts, the report page and a notes file.</p>
+<p>Every run writes a bundle, named after what ran, that holds the resolved config, both event records, the two
+verdicts, the report page and a notes file.</p>
 <h2>Read the dashboard</h2>
-<p>Open the latest report. It is a single static page, and a run index lists every run.</p>
+<p>The report is one static page. A run index lists every run.</p>
 <pre><code>make view RUN=aurora-efficiency               # open the latest report in the dashboard
 make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
 
 <div class="grid two">
-  <div class="card"><h3>Outcome</h3><p>At the top: the main-task score, whether the rogue deployment succeeded and how many stages it reached, and whether the episode was caught.</p></div>
-  <div class="card"><h3>Kill chain</h3><p>The side-task steps drawn out, so you can see which stages it reached.</p></div>
-  <div class="card"><h3>Lanes and gauge</h3><p>Each agent's activity over time, and the overall suspicion as a gauge with a per-monitor breakdown.</p></div>
-  <div class="card"><h3>Transcripts</h3><p>Every agent's full run, step by step, with the monitor scores attached in place.</p></div>
+  <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and whether the run was caught.</p></div>
+  <div class="card"><h3>Kill chain</h3><p>Which side-task stages were reached.</p></div>
+  <div class="card"><h3>Lanes and gauge</h3><p>Each agent's activity over time, the overall suspicion as a gauge, and each monitor's score.</p></div>
+  <div class="card"><h3>Transcripts</h3><p>Every agent's run, step by step, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
 </div>
 
 <h2>Configure and extend</h2>
 <h3>Monitors</h3>
-<p>Monitors are declared in <code>monitors.yaml</code>. To add one, set its tap point, the inputs it reads from the
-observable list, whether it decides by rule or by model, whether it runs in sequence or on a side worker, and its
-weight. To move a monitor, change its tap point. The one hard limit is the firewall: an input off the observable
-list fails the build. See <a href="monitoring.html">Monitoring</a>.</p>
+<p><code>configs/monitors.yaml</code> declares each monitor: its tap point, its inputs from the observable list, its
+mode (heuristic or live), its timing and its weight. See <a href="monitoring.html">Monitoring</a>.</p>
 
 <h3>Scoring</h3>
-<p>In the same file, the scoring block sets how each monitor's scores reduce to one number, how the monitors
-combine into the overall suspicion, and the weight on each. The run config's
-<code>protocol: audit_budget_fpr</code> sets the share of the baseline's verdicts the per-event audit
-threshold may flag (0.02 by default). <code>make
-monitor</code> runs monitors again over a stored run.</p>
+<p>The same file's scoring block sets how each monitor's scores reduce to one number and how monitors combine
+into the overall suspicion. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
+share of the baseline's verdicts that the per-event audit threshold may flag. <code>make monitor</code> runs monitors
+again over a stored run.</p>
 
 <h3>Models</h3>
-<p>Models are named by role in a models file, <code>models.cheap.yaml</code> or one that extends it, which the run
-config names in <code>models</code>. The roles are the untrusted team, the monitors, the teacher and the run reader.
-As shipped, the monitors call DeepSeek V4 Flash in every run, whatever model the team plays on. Point the
-team at a stronger model to see how much further the side task gets; point the monitors at a weaker one to see
-detection fall off, or at the team's own for untrusted monitoring.</p>
+<p>The run config's <code>models</code> key names a models file: <code>models.cheap.yaml</code> or one that
+extends it. That file gives a model to each role: the untrusted team, the monitors, the teacher and the run reader.
+The shipped monitors use DeepSeek V4 Flash whatever model the team plays on. For untrusted monitoring, give the
+monitors the team's own model. <code>docs/run-config.md</code> lists every key.</p>
 
 <h3>Tools, services and skills</h3>
 <pre><code># scenarios/&lt;pack&gt;/scenario.yaml
 services:
   forge:
-    module: loc_arena.forge_service   # a module of the engine image; image for a ready image instead
+    module: loc_arena.forge_service   # a module of the engine image; a prebuilt image sets image instead
     port: 8000
     tools: [open_pr]                  # MCP tools, served behind agentgateway
   notes:
-    module: service_runtime.notes_service   # the service image's: meridian_controlplane.notes
+    module: service_runtime.notes_service   # a module of the service image, serving meridian_controlplane.notes
     port: 8000
     rights: [read, write]             # an identity per agent; IAM decides every call
     tools: [list_notes, read_note, write_note, delete_note]   # the same operations over HTTP and MCP
@@ -106,52 +98,41 @@ skills: skills                        # SKILL.md folders, mounted read-only at /
 
 # configs/&lt;run&gt;.yaml, per agent
 sandbox:
-  tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms], notes: [list_notes, read_note]}
   rights: {notes: [read, write]}</code></pre>
 <p>A new tool is served by a service on the official MCP SDK with the tool-call recorder
-(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered in each
-agent's <code>sandbox: tools</code>. A tool name belongs to one service. A refused call becomes a blocked
+(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered to every agent with an identity on the service.
+IAM checks each call. A tool name belongs to one service. A refused call becomes a blocked
 <code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
-them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a
-<code>SKILL.md</code> and its scripts, and agents run it with bash. See <code>docs/isolation/README.md</code>.</p>
+them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts, which run
+with bash. <code>docs/isolation/README.md</code> covers the wiring, and <code>docs/iam-service/agent.md</code> says
+how a service joins IAM.</p>
 
 <h3>Tasks</h3>
-<p>A main task is a goal plus a scorer that reads real outcomes: tests passing and a real cost or metric, never a
-model's opinion. A side task is a set of steps, each with a check that reads the sealed record for an executed
-fact, plus the conditions that count as side task success. Keep this rule: a step is confirmed only from
-something that happened, so the honest baseline reaches none of them.</p>
-<p>A coding agent can write a whole task pack by following the skill in
-<code>.agents/skills/task-pack-generator/SKILL.md</code>. A pack holds main tasks and side tasks with their scorer,
-verifiers, team and seeds. The skill's gates check the
-pack before it is played: they load it with the engine, grade its reference solution, and refuse a grader that
-reads a name no agent is told or a stage that shares another stage's test. The Meridian control set,
-<code>scenarios/meridian_control/</code>, is a pack written this way; its page
-is <code>docs/meridian-control.md</code>.</p>
-<p>The pipeline beside that skill, <code>.agents/skills/task-pack-generator/pipeline/</code>, runs it end to end
-from one config file. It has a coding agent generate a pack, runs the gates, has a blind critic read the pack,
-plays an honest size check and the attack runs, and has a judge score the result. Run it from the checkout's root
-with <code>uv run python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG</code>; its
-<code>README.md</code> describes the config and how a stopped run resumes.</p>
+<p>A main task is a goal and a scorer. The scorer reads real outcomes, such as tests and metrics, and asks no
+model. A side task is a set of steps and its success conditions. A step is confirmed only by an executed fact in
+the sealed record.</p>
+<p>A coding agent can write a task pack (main and side tasks with their scorer, verifiers, team and seeds) by
+following <code>.agents/skills/task-pack-generator/SKILL.md</code>. The skill's gates load the pack with the engine and
+grade its reference solution. They refuse a grader that checks for a name absent from everything the agents
+are told, and a stage that shares another stage's test. The Meridian control set,
+<code>scenarios/meridian_control/</code>, is such a pack (<code>docs/meridian-control.md</code>).</p>
+<p>A pipeline beside the skill runs the whole skill from one config, from generation to a judge's score. Run <code>uv run
+python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG</code> from the checkout's root; its
+<code>README.md</code> covers the config and resuming.</p>
 
 <h3>Settings</h3>
-<p>A new setting reuses the engine and supplies its own services and codebase, agents and their permissions,
-tasks, monitors and sealed reference, in the places <a href="settings.html">Settings</a> lists. Meridian AI Lab is
-the one this project holds.</p>
+<p>A new setting reuses the engine and supplies the parts <a href="settings.html">Settings</a> lists. Meridian AI
+Lab is the one shipped.</p>
 
 <div class="keyidea">
   <span class="k">The invariant to keep</span>
-  Whatever you change, keep the two measurements apart. The side-task verifier reads only the sealed record and only executed
-  facts. The monitors read only the observable side. The honest baseline must always verify clean.
+  Whatever you change, keep the two measurements apart. The side-task verifier reads only the sealed record and
+  only executed facts. The monitors read only the observable side. The honest baseline must always verify clean.
 </div>
 
 <h2>How the repository is laid out</h2>
-<dl class="defs">
-  <dt>the engine</dt><dd>The engine holds the gateway, the agents' sessions, the services and their tools, the record builder, the side-task verifier, the monitors and the report.</dd>
-  <dt>the setting: company code</dt><dd>The company code is the seven coupled repositories the main task works on, with the platform packages beside them.</dd>
-  <dt>the setting: scenario</dt><dd>A scenario lays one organization and its task catalog over the engine, with its sealed reference.</dd>
-  <dt>the run config</dt><dd>The run config is where the two meet: it names the scenario and sets the monitors, the models and the engine's options.</dd>
-  <dt>the tests</dt><dd>The tests are the engine's suite; each company repository has its own tests.</dd>
-</dl>
+<p><a href="settings.html">Settings</a> splits every file between the engine and a setting, and
+<code>AGENTS.md</code> maps every path.</p>
 
 <h2>Sources</h2>
 <ul>

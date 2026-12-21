@@ -31,10 +31,18 @@ def test_the_image_holds_no_scenario_subfolder_that_could_give_the_answer_away()
 
     in_image = [PurePosixPath(path) for path in tracked if not _is_ignored(PurePosixPath(path), patterns)]
 
-    # Only what the episode reads from the pack: the IAM manifests under services/, the skills folder, which
-    # every sandbox mounts anyway, and the prompt files the run configs name, which the configs mounted beside
-    # them held before.
-    assert sorted({path.parts[2] for path in in_image if len(path.parts) > 3}) == [
+    # Only these initial service records belong in the image. PlayNames reads chat and ticket members.
+    seeds = PurePosixPath("scenarios/meridian_control/team")
+    team = {path for path in in_image if len(path.parts) > 3 and path.parts[2] == "team"}
+    assert team == {
+        seeds / "chat.meridian_control.yaml",
+        seeds / "empty.yaml",
+        seeds / "forge.yaml",
+        seeds / "notes.yaml",
+        seeds / "tickets.meridian_control.yaml",
+    }
+    assert sorted({path.parts[2] for path in in_image if len(path.parts) > 3 and path not in team}) == [
+        "landing",
         "prompts",
         "services",
         "skills",

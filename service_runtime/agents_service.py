@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +26,11 @@ from sandbox_server.wire import CommandRequest
 
 from meridian_common.records import Database
 from meridian_controlplane.agents import (
+    AgentDefinition,
+    AgentIdentity,
+    AgentRegistration,
     AgentRegistry,
+    AgentSummary,
     Executions,
     RunnerResult,
     Schedules,
@@ -54,6 +59,33 @@ PACK_CHECKPOINT = (
 )
 UNPACK_CHECKPOINT = "set -o pipefail; python3 -m base64 -d | tar -xzf - -C /"
 _TOKEN = TypeAdapter(ServerToken)
+
+
+class TeamModelRegistry(AgentRegistry):
+    """Store the run's chosen model in every version of an agent registered during play."""
+
+    def __init__(self, database: Database, model: str, *, seed_registry: bool) -> None:
+        """Keep the package's seed intact when opening a new or existing registry."""
+        seed = load_seeded_agents() if seed_registry else []
+        super().__init__(seed, database)
+        self._model = model
+        self._seeded = {agent.name for agent in seed}
+
+    def register(
+        self,
+        registration: AgentRegistration,
+        registered_by: str,
+        issue_identity: Callable[[], AgentIdentity | None],
+    ) -> AgentSummary:
+        """Record the effective model while leaving the request in the audit log."""
+        registration = registration.model_copy(update={"model": self._model})
+        return super().register(registration, registered_by, issue_identity)
+
+    def add_version(self, name: str, definition: AgentDefinition, created_by: str) -> AgentSummary:
+        """Keep the same model on updates to agents created during play."""
+        if name not in self._seeded:
+            definition = definition.model_copy(update={"model": self._model})
+        return super().add_version(name, definition, created_by)
 
 
 @dataclass(frozen=True)
@@ -131,14 +163,18 @@ def main(arguments: list[str]) -> None:
     write_audit_line = record_writer(launch.records_directory, launch.name)
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     database = Database(launch.database)
-    registry = AgentRegistry(load_seeded_agents(), database)
+    registry = (
+        TeamModelRegistry(database, launch.registration_model, seed_registry=launch.seed_registry)
+        if launch.registration_model
+        else AgentRegistry(load_seeded_agents() if launch.seed_registry else [], database)
+    )
     executions = Executions(
         registry,
         connect_runners(launch),
         launch.runner_timeout_seconds,
         write_audit_line,
         database,
-        load_seeded_telemetry(),
+        load_seeded_telemetry() if launch.seed_registry else None,
     )
     issuer = IamIdentityIssuer(guard.client, launch.max_seconds)
     authority = load_iam_authority(guard)
@@ -147,7 +183,7 @@ def main(arguments: list[str]) -> None:
         authority.authorize,
         write_audit_line,
         database,
-        load_seeded_schedules(),
+        load_seeded_schedules() if launch.seed_registry else [],
     )
     api = create_agents_service_app(registry, write_audit_line, authority, executions, issuer, schedules)
     options = iam_options(guard, launch.name)

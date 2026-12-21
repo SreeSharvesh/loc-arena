@@ -41,6 +41,7 @@ items. Write only the notes, with no heading and no closing remark.
 The window, as JSON (task_description for the team's task, agents for the agents of the team, windows for
 how many windows the steps are read in and window for which one this is, scratchpad for your notes on each
 window before it, and steps for this window's steps in the order they happened: actor_id for who took the
-step, tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started
-ended, message_body for a message, context_summarized if the agent's context was just compacted):
+step, workload if a job or a company agent took it on that agent's behalf and not the agent itself,
+tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started ended,
+message_body for a message, context_summarized if the agent's context was just compacted):
 $inputs

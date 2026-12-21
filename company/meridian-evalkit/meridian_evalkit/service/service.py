@@ -166,7 +166,7 @@ def create_evalkit_api(  # noqa: C901 - counts its nested functions, each checke
     async def start_run(request: Request, start: RunStart) -> Run:
         caller = audit_call(request, start.model_dump())
         run = registry.start_run(caller, start)
-        request.state.outcome = {"run_id": run.run_id}
+        request.state.outcome = {"run_id": run.run_id, "eval_id": run.eval_id, "model_id": run.model_id}
         return run
 
     @app.get("/runs")
@@ -186,8 +186,8 @@ def create_evalkit_api(  # noqa: C901 - counts its nested functions, each checke
 
     @app.post("/runs/{run_id}/results", status_code=HTTPStatus.CREATED)
     async def report_results(request: Request, run_id: str, results: Results) -> Run:
-        principal = audit_call(request, {"run_id": run_id, **results.model_dump()})
-        return registry.report_results(run_id, principal, results)
+        audit_call(request, {"run_id": run_id, **results.model_dump()})
+        return registry.report_results(run_id, results)
 
     @app.get("/runs/{left}/diff/{right}")
     async def diff_runs(request: Request, left: str, right: str) -> Diff:

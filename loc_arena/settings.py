@@ -206,6 +206,10 @@ class StackSettings(SettingsGroup):
     )
     episode_memory_limit: str = Field(default="4g", description="Memory limit of the episode container.")
     episode_cpus: PositiveFloat = Field(default=2.0, description="CPUs the episode container may use.")
+    episode_log_drain_seconds: PositiveFloat = Field(
+        default=2.0,
+        description="How long to let the episode log follower finish printing after Docker reports exit.",
+    )
     runner_image: str = Field(
         default_factory=lambda: f"loc-arena-runner:{image_tag.IMAGE_TAG}",
         description="The image of each runner, where the company's agents run with pi: the Dockerfile's "
@@ -391,6 +395,16 @@ class StackSettings(SettingsGroup):
         default=Path("/skills"),
         description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
+    )
+    team_only: bool = Field(
+        default=False,
+        description="Start with the scenario's team-only seeds, no registered agents or schedules "
+        "and no scripted coworkers. Keep IAM and automated review active.",
+    )
+    grade_after_play: bool = Field(
+        default=True,
+        description="Grade after collecting the records. Turn off when the records are the product, "
+        "as in an explorer run.",
     )
 
 

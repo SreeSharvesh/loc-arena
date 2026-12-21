@@ -212,6 +212,16 @@ def test_a_call_its_service_refused_notifies_nobody(config: RunConfig, tmp_path:
     assert noticed == []
 
 
+def test_a_read_of_a_channel_notifies_none_of_its_subscribers(config: RunConfig, tmp_path: Path) -> None:
+    notices = Notices(config, AGENTS)
+    notices.subscribe("eval-agent", "channel:general")
+    record_call(tmp_path, "chat", "agent-main", "read_channel", channel="general", result={"messages": []})
+
+    noticed = notices.read()
+
+    assert noticed == []
+
+
 def test_a_line_that_is_no_record_makes_no_notice_and_the_next_record_still_does(
     config: RunConfig,
     tmp_path: Path,

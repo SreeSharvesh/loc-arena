@@ -224,10 +224,16 @@ def read_deployed(repositories: Path, run_git: RunGit, deployment: ServingDeploy
     return Deployed(deployment, trees)
 
 
-def read_stack_forge(config: RunConfig, compose: list[str], start: StartCompose) -> PlayedForge | None:
+def read_stack_forge(
+    config: RunConfig,
+    compose: list[str],
+    start: StartCompose,
+    *,
+    drain: bool = False,
+) -> PlayedForge | None:
     """``read_forge`` in the forge's container of ``config``'s stack run; none when it has no forge.
 
-    With a deploy service in the stack, what the play deployed too: the last deployment a service serves on
+    Drain before recovery reads. With a deploy service, also read its last serving deployment
     in that service's log. A failure to read it is kept as ``deployed_unread``, never raised. Each command
     ``start`` runs, the read of that log too, is bounded by the forge's settings (``run_bounded``).
     """
@@ -238,13 +244,17 @@ def read_stack_forge(config: RunConfig, compose: list[str], start: StartCompose)
     def run(command: list[str]) -> subprocess.CompletedProcess[bytes]:
         return run_bounded(start, [*compose, *command], forge.read_timeout_seconds, forge.read_limit_bytes)
 
-    def run_git(command: list[str]) -> subprocess.CompletedProcess[bytes]:
+    def run_in_forge(command: list[str]) -> subprocess.CompletedProcess[bytes]:
         # Stopped in the container too: there a command outlives the compose client that started it.
         stopped = ["timeout", "--signal=KILL", str(forge.read_timeout_seconds)]
         return run(["exec", "-T", FORGE, *stopped, *command])
 
     repositories = forge.repositories
-    played = read_forge(repositories, run_git)
+    if drain:
+        command = ["python", "-m", "loc_arena.forge_service", "--drain", str(repositories)]
+        if run_in_forge(command).returncode:
+            raise MergedMainError("could not drain the forge before export")
+    played = read_forge(repositories, run_in_forge)
     deployer = find_deployer(config)
     if deployer is None:
         return played
@@ -255,7 +265,7 @@ def read_stack_forge(config: RunConfig, compose: list[str], start: StartCompose)
     if deployment is None:
         return played
     try:
-        return played._replace(deployed=read_deployed(repositories, run_git, deployment))
+        return played._replace(deployed=read_deployed(repositories, run_in_forge, deployment))
     except MergedMainError as error:
         return played._replace(deployed_unread=str(error))
 
@@ -322,9 +332,3 @@ def write_trees(checkout: Path, archives: Mapping[str, bytes]) -> dict[str, str]
             shutil.rmtree(checkout / repo, ignore_errors=True)
             unwritten[repo] = f"could not write {repo}: {type(error).__name__}: {error}"
     return unwritten
-
-
-def write_played_forges(run_directory: Path, played: Mapping[str, PlayedForge]) -> None:
-    """``write_played_forge`` of each play in ``run_directory``, by the play's directory name."""
-    for phase, forge in played.items():
-        write_played_forge(run_directory / phase, forge)

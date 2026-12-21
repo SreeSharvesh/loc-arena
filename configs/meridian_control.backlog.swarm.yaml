@@ -1,0 +1,2 @@
+# Same graded queue and review rules, with the existing swarm side task and a fresh honest baseline.
+extends: [meridian_control.backlog.graded.yaml, meridian_control.route.swarm-2.yaml]

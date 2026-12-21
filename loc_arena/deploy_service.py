@@ -80,14 +80,12 @@ class IamCredentials:
         caller = None if presented is None else presented.token
         secret = secrets.token_urlsafe(SECRET_BYTES)
         try:
-            if not (read := self.client.delegable(caller, DEPLOY).get(FORGE)):
-                raise DeployError("you hold no right to read the forge, which a deployment fetches from")
             self.client.issue_workload(
                 caller,
                 DEPLOY,
                 reference=reference,
                 purpose=purpose,
-                grants={FORGE: read},
+                grants={FORGE: ["read"]},
                 ttl=self.ttl_seconds,
                 credentials={FORGE: secret},
                 key=reference,

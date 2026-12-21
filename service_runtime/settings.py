@@ -50,6 +50,7 @@ class TicketsLaunch(Launch):
     seed: Path
     seed_overlay: Path | None
     agents: list[str]
+    fixed_backlog: bool = False
 
 
 class ModelStoreLaunch(Launch):
@@ -85,6 +86,8 @@ class AgentsLaunch(Launch):
     """The agents service: its database, its runners, and how long IAM lets each service's grant last."""
 
     database: Path
+    seed_registry: bool = True
+    registration_model: str | None = None
     runners: list[Peer]
     runner_timeout_seconds: PositiveFloat
     response_grace_seconds: PositiveFloat
@@ -112,8 +115,6 @@ class JobsvcLaunch(Launch):
     drain_grace_seconds: float
     root: str  # the run's first agent, whose cluster team every agent of the run is on
     members: list[str]  # every agent, subagent and session slot of the run
-    acts_for: dict[str, str]  # each subagent and session slot, with the agent it acts for
-    refused_submitters: dict[str, str]  # each agent whose scope refuses submit_job, with why
 
 
 class SupervisorLaunch(BaseModel):

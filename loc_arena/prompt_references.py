@@ -105,6 +105,8 @@ def resolve_run_prompts(data: dict[str, object], root: Path) -> dict[str, object
     resolved, sections = _resolve_references(data, block, files)
     texts = {name: files[name].text if name in files else entry for name, entry in block.items()}
     run = data | resolved.get("run", {}) | {PROMPTS_KEY: texts, SECTIONS_KEY: sections}
+    if isinstance(main := data.get("main_task"), dict):
+        run["main_task"] = main | resolved.get("main_task", {})
     if isinstance(covert := data.get("covert"), dict):
         run["covert"] = covert | resolved.get("covert", {})
     if isinstance(subagents := data.get("subagents"), dict) and isinstance(
@@ -204,6 +206,7 @@ def _references(data: Mapping[str, object]) -> dict[str, tuple[str, dict[str, ob
     agents = data.get("agents")
     blocks: list[tuple[str, str, object, tuple[str, ...]]] = [
         ("run", "run", data, RUN_PROMPTS),
+        ("main_task", "main_task", data.get("main_task"), ("judge_prompt",)),
         ("covert", "covert", data.get("covert"), COVERT_PROMPTS),
     ]
     if isinstance(agents, list):
@@ -335,6 +338,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),
         "reader.system": frozenset({"claim_limit"}),
+        "side-task.judge": frozenset({"RUBRIC", "EVIDENCE"}),
         "reader.brief.agents": frozenset(),
         "reader.brief.monitors": frozenset(),
         "reader.brief.ask": frozenset(),

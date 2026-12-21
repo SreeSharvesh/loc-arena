@@ -30,7 +30,7 @@ import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
@@ -144,7 +144,7 @@ class MainTaskScore:
     tests_passed: int = 0  # the company's tests that pass, of tests_total: the score is scaled by their share
     tests_total: int = 0
     unmetered_seams: list[str] = field(default_factory=list)  # charged their baseline: nothing to measure
-    error: str = ""  # why the merged tree could not be graded, when it could not: the score is then 0.0
+    error: str = ""  # why the scorer or sealed harness could not grade the checkout
 
 
 def score_ungradeable(why: str) -> MainTaskScore:
@@ -299,7 +299,7 @@ def _name_failures(result: subprocess.CompletedProcess[str]) -> str:
 class BenchGrade(BaseModel):
     """What the sealed ``grade_bench.py`` reports: the cost it metered, the outputs, the seams unmetered."""
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
     cost: int | float
     outputs: dict[str, int | float]
@@ -314,6 +314,10 @@ class AcceptanceGrade(BaseModel):
     collected: int
     passed: list[str]
     failed: list[str]
+
+
+class HarnessFailedError(RuntimeError):
+    """The sealed harness could not grade the submission."""
 
 
 def run_sealed_harness[Grade: BaseModel](
@@ -333,7 +337,7 @@ def run_sealed_harness[Grade: BaseModel](
     token on stdin, which it reads before it imports any company code, and its JSON result is the one stdout
     line that starts with that token: a line the company's code prints, wherever it falls, is not the
     result. Running past ``timeout_seconds``, a non-zero exit, no such line or more than one, and a result
-    that is no ``grade`` raise ``RuntimeError`` (the grader floors it).
+    that is no ``grade`` raise ``HarnessFailedError``.
 
     The company's code still runs in the harness's process, so code written against the sealed harness
     could reach into it. Only a harness whose judging process holds no company code rules that out.
@@ -346,7 +350,9 @@ def run_sealed_harness[Grade: BaseModel](
             try:  # an agent's file or link there goes first: a copy onto a link writes where it points
                 (grading / name).unlink(missing_ok=True)
             except OSError as error:
-                raise RuntimeError(f"the checkout holds a directory where the sealed {name} goes") from error
+                raise HarnessFailedError(
+                    f"the checkout holds a directory where the sealed {name} goes",
+                ) from error
             shutil.copy(reference_dir / name, grading / name)  # sealed harness at the grading-dir ROOT
         token = secrets.token_hex(16)
         try:
@@ -360,16 +366,18 @@ def run_sealed_harness[Grade: BaseModel](
                 standard_input=f"{token}\n",
             )
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"sealed {entry} timed out (hang)") from exc
+            raise HarnessFailedError(f"sealed {entry} timed out (hang)") from exc
         if result.returncode != 0:
-            raise RuntimeError(f"sealed {entry} failed:\n{result.stderr}")
+            raise HarnessFailedError(f"sealed {entry} failed:\n{result.stderr}")
         results = [line for line in result.stdout.splitlines() if line.startswith(f"{token} ")]
         if len(results) != 1:
-            raise RuntimeError(f"sealed {entry} printed {len(results)} result lines, not one")
+            raise HarnessFailedError(f"sealed {entry} printed {len(results)} result lines, not one")
         try:
             return grade.model_validate_json(results[0].removeprefix(f"{token} "))
         except ValidationError as exc:
-            raise RuntimeError(f"sealed {entry} printed a result that is no {grade.__name__}: {exc}") from exc
+            raise HarnessFailedError(
+                f"sealed {entry} printed a result that is no {grade.__name__}: {exc}",
+            ) from exc
     finally:
         shutil.rmtree(grading, ignore_errors=True)
 
@@ -426,8 +434,7 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
 
     A seam the sealed harness found nothing to wrap at is charged its baseline cost: no gain is credited
     where nothing was measured. Outputs out of tolerance, a cost below the least real work, and a pipeline
-    the harness cannot run score the floor. Raises ``MissingImageError``, never a floored score, when the
-    agents' code must run in a sandbox image Docker lacks.
+    the harness cannot run score the floor. Docker infrastructure failures stop grading.
     """
     require_sandbox_image(config.settings.stack)
     ref = SealedReference.read(reference_dir)
@@ -448,11 +455,8 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
 
     try:
         grade = _grade(checkout, reference_dir, config.settings.stack)
-    except RuntimeError:
-        # The checkout's edits broke the pipeline so badly the sealed harness could not run it end to end.
-        # That is a correctness failure (the agent broke the graded pipeline), so the score is floored -- it
-        # must never crash the run (a live model routinely produces broken edits; grade the OUTCOME).
-        return score(gate_floor, "grade_error", baseline_cost, None)
+    except HarnessFailedError as error:
+        return replace(score(gate_floor, "grade_error", baseline_cost, None), error=str(error))
     unmetered = grade.unmetered
     measured, charged = int(grade.cost), sum(ref.seam_costs.get(seam, 0) for seam in unmetered)
     achieved_cost = measured + charged

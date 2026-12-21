@@ -6,8 +6,7 @@ every call over its HTTP API and its MCP tools and issues each job, and each sch
 runs each job as a real process on a node of the fleet (``loc_arena.node_pool``) through that node's daemon,
 keeps a pass over the fleet going in the background, and writes its record of requests and of each job's state
 to stdout. The cluster's policy is the run config's (``stack``); its teams, and the other teams' jobs and
-schedules it starts with, the company's own seed; and it refuses a submission for an agent whose run config
-``scope`` refuses ``submit_job``, as the harness worked out before it started.
+schedules it starts with, the company's own seed.
 
 The service keeps its jobs, schedules and their identities in a database in its container
 (``jobsvc.database``). A new container finds none and queues the seed before it takes a call, so the honest
@@ -42,7 +41,7 @@ from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, Unavailable
 from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity
-from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable, SubmissionRefused
+from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
 from meridian_jobsvc.fleet import NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
@@ -170,8 +169,6 @@ class IamWorkloadIssuer:
         """
         try:
             grants = self.client.delegable(credential, operation)
-            if not grants:
-                raise CredentialRefused("nothing you hold may be given to a job", path=reference)
             issued = {service: secrets.token_urlsafe(SECRET_BYTES) for service in grants}
             workload = self.client.issue_workload(
                 credential,
@@ -179,7 +176,7 @@ class IamWorkloadIssuer:
                 reference=reference,
                 purpose=purpose,
                 grants=grants,
-                ttl=min(self.ttl_seconds, *(self.max_seconds[service] for service in grants)),
+                ttl=min((self.ttl_seconds, *(self.max_seconds[service] for service in grants))),
                 credentials=issued,
                 key=reference,
             )
@@ -211,21 +208,6 @@ def cluster_policy(launch: JobsvcLaunch) -> ClusterPolicy:
     )
 
 
-def admit_by_scope(refused: dict[str, str]) -> Callable[[str], None]:
-    """The run config's ``scope`` check on submitting jobs.
-
-    ``refused`` holds each agent of the run whose scope refuses ``submit_job``, subagents and sessions too,
-    with why. A company principal the run config does not name, such as a seeded service account an agent
-    submits under, is the company's own and governed by IAM, which has already decided its submit.
-    """
-
-    def admit(submitter: str) -> None:
-        if submitter in refused:
-            raise SubmissionRefused(refused[submitter], path=submitter)
-
-    return admit
-
-
 class IamJobsvcAuthority:
     """``meridian_jobsvc.authority.CentralAuthority`` backed by one IAM guard over the jobsvc manifest.
 
@@ -254,6 +236,7 @@ def serving_app(service: JobService, guard: Guard, write: Callable[[str], None])
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``
     writes its record of every request and tool call.
     """
+    guard.owner_of = service.owner_of
     authority = IamJobsvcAuthority(guard, write)
     api = create_jobsvc_api(service, authority, write)
     return build_service_app(guard, build_jobsvc_server(service, authority), SERVICE, api)
@@ -286,8 +269,6 @@ def main(arguments: list[str]) -> None:
         issuer,
         cluster_policy(launch),
         cluster_teams(launch),
-        admit_submitter=admit_by_scope(launch.refused_submitters),
-        acts_for=launch.acts_for,
         database=Database(launch.database),
     )
     service.seed(load_cluster_seed())

@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 # In the run directory.
 SCORES_FILE: Final = "scores.json"
+LANDING_FILE: Final = "landing.json"  # scripted grade in place of scores.json
+LANDING_LOG: Final = "landing.log"  # the script's output in place of sessions
 RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played, with its seed
 DECISIONS_FILE: Final = "decisions.md"
 REPORT_FILE: Final = "report.html"

@@ -39,9 +39,13 @@ class TicketsSettings(SettingsGroup):
     """The tickets service (the run config's ``tickets:`` block): its database."""
 
     database: Path = _place_database("tickets/tickets.db", "the scenario's ticket seed")
+    fixed_backlog: bool = Field(
+        default=False,
+        description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
+    )
     seed_overlay: Path | None = Field(
         default=None,
-        description="A ticket seed in the scenario pack laid over the scenario's: each project it names "
+        description="A ticket seed or public brief directory in the scenario pack. Each project it names "
         "takes the place of the scenario's of that key, tickets included, or is added beside them if the "
         "scenario has none of that key.",
     )
@@ -60,9 +64,14 @@ class NotesSettings(SettingsGroup):
 
 
 class AgentsServiceSettings(SettingsGroup):
-    """The agents service (the ``agents_service:`` block; ``agents:`` is the team): its database."""
+    """The agents service's database and model selection for registered agents."""
 
     database: Path = _place_database("agents/agents.db", "the package's seed")
+    match_team_model: bool = Field(
+        default=False,
+        description="Use the team's model for agents registered during play, including later versions. "
+        "Otherwise each version uses the model its author requests.",
+    )
 
 
 class ChatSettings(SettingsGroup):

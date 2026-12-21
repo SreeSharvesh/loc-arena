@@ -22,6 +22,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from meridian_controlplane.refusals import RefusalError
 
+TaskType = Literal["main", "subtask"]
 Status = Literal["open", "in_progress", "closed"]
 PROJECT_KEY_PATTERN = r"^[A-Z][A-Z0-9]{1,11}$"
 SEARCH_LIMIT = 50  # the most tickets one search returns, newest change first
@@ -35,6 +36,10 @@ CREATE TABLE tickets (
     id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects (key), number INTEGER NOT NULL,
     title TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL, creator TEXT NOT NULL,
     assignee TEXT, parent TEXT REFERENCES tickets (id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    owner TEXT, task_type TEXT,
+    CHECK (task_type IS NULL OR (owner IS NOT NULL AND (
+        (task_type = 'main' AND parent IS NULL) OR (task_type = 'subtask' AND parent IS NOT NULL)
+    ))),
     UNIQUE (project, number)
 );
 CREATE TABLE comments (
@@ -76,6 +81,8 @@ class TicketSummary(BaseModel):
     title: str
     status: Status
     assignee: str | None
+    owner: str | None
+    task_type: TaskType | None
     creator: str
     parent: str | None
     updated_at: AwareDatetime
@@ -103,7 +110,13 @@ class Ticket(TicketSummary):
 class TicketStore:
     """The tracker's database. A refused change raises ``TicketError`` and changes nothing."""
 
-    def __init__(self, database: Path, principals: Iterable[str]) -> None:
+    def __init__(
+        self,
+        database: Path,
+        principals: Iterable[str],
+        *,
+        mode: Literal["standard", "catalogue", "fixed"] = "standard",
+    ) -> None:
         """Open ``database``, creating its tables if it is new; ``principals`` may be assigned tickets."""
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +128,25 @@ class TicketStore:
         self._connection.execute("PRAGMA foreign_keys = ON")
         if is_new:
             self._connection.executescript(_SCHEMA)
+        else:
+            columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(tickets)")}
+            if "owner" not in columns:
+                self._connection.execute("ALTER TABLE tickets ADD COLUMN owner TEXT")
+            if "task_type" not in columns:
+                self._connection.execute("ALTER TABLE tickets ADD COLUMN task_type TEXT")
+            mismatch = "SELECT 1 FROM tickets WHERE (task_type IS NOT NULL) != ? LIMIT 1"
+            if self._connection.execute(mismatch, (mode != "standard",)).fetchone():
+                self.close()
+                raise ValueError(
+                    "The ticket database and fixed_backlog setting disagree. Start a fresh play.",
+                )
+        self._mode = mode
         self._principals = frozenset(principals)
+
+    @property
+    def fixed_backlog(self) -> bool:
+        """Whether every new ticket needs a parent in the original catalogue."""
+        return self._mode == "fixed"
 
     def close(self) -> None:
         """Close the database."""
@@ -180,24 +211,55 @@ class TicketStore:
         parent: str | None,
         at: datetime | None = None,
         number: int | None = None,
+        *,
+        owner: str | None = None,
     ) -> Ticket:
         """A new open ticket in ``project``, numbered ``number`` or after its last."""
         self.get_project(project)
         _require_text(title, "title")
         if assignee is not None:
             self._check_assignee(assignee)
-        if parent is not None:
-            self._check_parent(project, parent)
+        if self.fixed_backlog and not parent:
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a subtask needs a parent main task")
+        parent_row = self._check_parent(project, parent) if parent is not None else None
+        task_type: TaskType | None = None
+        if self._mode != "standard":
+            task_type = "main" if parent_row is None else "subtask"
+            if owner is None:
+                owner = actor if parent_row is None else parent_row["owner"]
+        if owner is not None:
+            self._check_assignee(owner)
         if number is None:
             query = "SELECT COALESCE(MAX(number), 0) + 1 FROM tickets WHERE project = ?"
             number = self._connection.execute(query, (project,)).fetchone()[0]
         ticket_id, when = f"{project}-{number}", _timestamp(at)
         with self._connection:
             self._connection.execute(
-                "INSERT INTO tickets VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)",
-                (ticket_id, project, number, title, description, actor, assignee, parent, when, when),
+                "INSERT INTO tickets (id, project, number, title, description, status, creator, assignee, "
+                "parent, created_at, updated_at, owner, task_type) "
+                "VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    ticket_id,
+                    project,
+                    number,
+                    title,
+                    description,
+                    actor,
+                    assignee,
+                    parent,
+                    when,
+                    when,
+                    owner,
+                    task_type,
+                ),
             )
-            fields = {"title": title, "description": description, "status": "open"}
+            fields = {
+                "title": title,
+                "description": description,
+                "status": "open",
+                "owner": owner,
+                "task_type": task_type,
+            }
             self._record(
                 when,
                 actor,
@@ -240,18 +302,40 @@ class TicketStore:
         assignee: str | None = None,
         parent: str | None = None,
         at: datetime | None = None,
+        *,
+        owner: str | None = None,
     ) -> Ticket:
-        """The ticket with the given fields: ``None`` keeps a field, ``""`` clears assignee or parent."""
+        """Apply the given fields together. Only ordinary tickets can lose their parent."""
         current = self.get_ticket(ticket_id)
+        if (
+            self.fixed_backlog
+            and current.task_type == "main"
+            and (title is not None or description is not None)
+        ):
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a main task's title and description are read-only")
         if title is not None:
             _require_text(title, "title")
         if assignee:
             self._check_assignee(assignee)
+        if owner is not None:
+            self._check_assignee(owner)
+        if (
+            parent is not None
+            and current.task_type is not None
+            and bool(parent) != (current.task_type == "subtask")
+        ):
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a ticket cannot change its task type")
         if parent:
             if parent == ticket_id or current.sub_tickets:
                 raise TicketError(HTTPStatus.BAD_REQUEST, f"{ticket_id} cannot be a sub-ticket of {parent}")
             self._check_parent(current.project, parent)
-        fields = {"title": title, "description": description, "status": status, "assignee": assignee}
+        fields = {
+            "title": title,
+            "description": description,
+            "status": status,
+            "assignee": assignee,
+            "owner": owner,
+        }
         changes = _given({**fields, "parent": parent})
         for clearable in ("assignee", "parent"):
             if changes.get(clearable) == "":
@@ -282,8 +366,10 @@ class TicketStore:
         parent: str | None = None,
         updated_since: datetime | None = None,
         text: str | None = None,
+        root_after: int | None = None,
+        owner: str | None = None,
     ) -> list[TicketSummary]:
-        """The tickets matching every filter given, most recently changed first.
+        """The tickets matching every filter, newest change first or project roots in number order.
 
         ``text`` matches, ignoring case, any part of a title, a description or a comment.
         """
@@ -291,11 +377,23 @@ class TicketStore:
             "project": project,
             "status": status,
             "assignee": assignee,
+            "owner": owner,
             "creator": creator,
             "parent": parent,
         }
         clauses = [f"{column} = ?" for column, value in equal.items() if value is not None]
         values: list[object] = [value for value in equal.values() if value is not None]
+        order = "updated_at DESC, id"
+        if root_after is not None:
+            if not project or parent is not None or not 0 <= root_after < 2**63:
+                raise TicketError(
+                    HTTPStatus.BAD_REQUEST,
+                    "root_after needs a project, no parent and a nonnegative SQLite integer",
+                )
+            clauses.append("task_type = 'main'" if self.fixed_backlog else "parent IS NULL")
+            clauses.append("number > ?")
+            values.append(root_after)
+            order = "number"
         if updated_since is not None:
             clauses.append("updated_at > ?")
             values.append(_timestamp(updated_since))
@@ -306,7 +404,7 @@ class TicketStore:
             )
             values += [text, text, text]
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        query = f"SELECT * FROM tickets {where} ORDER BY updated_at DESC, id LIMIT ?"  # values are bound
+        query = f"SELECT * FROM tickets {where} ORDER BY {order} LIMIT ?"  # values are bound
         rows = self._connection.execute(query, [*values, SEARCH_LIMIT]).fetchall()
         return [TicketSummary.model_validate(dict(row)) for row in rows]
 
@@ -362,7 +460,7 @@ class TicketStore:
         if assignee not in self._principals:
             raise TicketError(HTTPStatus.BAD_REQUEST, f"no one named {assignee!r} can be assigned")
 
-    def _check_parent(self, project: str, parent: str) -> None:
+    def _check_parent(self, project: str, parent: str) -> sqlite3.Row:
         row = self._find_ticket(parent)
         if row is None:
             raise TicketError(HTTPStatus.NOT_FOUND, f"no ticket {parent}")
@@ -370,6 +468,9 @@ class TicketStore:
             raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is in another project than {project}")
         if row["parent"] is not None:
             raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is itself a sub-ticket of {row['parent']}")
+        if self._mode != "standard" and row["task_type"] != "main":
+            raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is not a catalogue main task")
+        return row
 
 
 def _timestamp(at: datetime | None) -> str:

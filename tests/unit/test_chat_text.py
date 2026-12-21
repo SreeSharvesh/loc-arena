@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import json
+
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from pydantic import JsonValue
+
+OPENING: dict[str, JsonValue] = {
+    "index": 0,
+    "id": "call_1",
+    "function": {"name": "bash", "arguments": '{"command'},
+}
 
 
 def test_a_reply_whose_tool_calls_are_null_keeps_its_content() -> None:
@@ -23,3 +31,17 @@ def test_a_request_replaying_a_message_whose_tool_calls_are_null_keeps_every_mes
     }
 
     assert read_prompt(request) == "Go.\nDone."
+
+
+def test_a_streamed_reply_renders_its_joined_tool_calls_after_its_text() -> None:
+    chunks = [
+        {"id": "gen-1", "choices": [{"delta": {"content": "Checking "}}]},
+        {"id": "gen-1", "choices": [{"delta": {"content": "the cache.", "tool_calls": [OPENING]}}]},
+        {
+            "id": "gen-1",
+            "choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": '": "ls"}'}}]}}],
+        },
+    ]
+    stream = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
+
+    assert read_reply(stream) == 'Checking the cache.\nbash({"command":"ls"})'

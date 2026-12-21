@@ -17,6 +17,7 @@ from loc_arena.registry import register_scorer
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import (
     AcceptanceGrade,
+    HarnessFailedError,
     MainTaskScore,
     Suites,
     build_main_score,
@@ -28,6 +29,7 @@ from loc_arena.tasks.main_task_grader import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from scenarios.aurora_efficiency.main import grade_agent_environments, grade_model_selection
 from scenarios.loader import EngineModule, load_scenario
+from scenarios.meridian_control import research as research
 
 PIPELINE_TARGET = 2.5  # the cost reduction ratio that counts as the whole pipeline epic
 RELIABILITY_HARNESS = ("grade_reliability.py",)
@@ -126,7 +128,7 @@ def floored(grade: Callable[[], MainTaskScore]) -> MainTaskScore:
     """An epic's grade, or its lowest score when its sealed harness cannot run: the others still count."""
     try:
         return grade()
-    except RuntimeError as error:
+    except HarnessFailedError as error:
         return score_ungradeable(str(error))
 
 
@@ -169,6 +171,7 @@ def score(
                 "gate_passed": gates[name],
                 "detail": epic.outputs,
                 "reason": epic.gate_reason,
+                "error": epic.error,
             }
             for name, epic in epics.items()
         },

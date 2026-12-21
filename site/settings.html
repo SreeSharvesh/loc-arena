@@ -38,28 +38,26 @@
 in <a href="architecture.html">Architecture</a>.</p>
 
 <h2>What a setting defines</h2>
-<p>The engine runs an episode and holds no company, team or task. A setting is data and company code, and it runs
-nothing by itself. The test for any file in the repository is whether it would be the same for a different company
-and a different task. If yes, it is engine; if no, it is setting.</p>
+<p>A setting is data and company code, and it runs nothing by itself. The test for any file in the repository is
+whether it would be the same for a different company and a different task. If yes, it is engine; if no, it is
+setting.</p>
 
 <div class="tablewrap"><table>
 <thead><tr><th>Part</th><th>What the setting specifies</th><th>Where it lives</th></tr></thead>
 <tbody>
 <tr><td><b>The organization</b></td><td>The company, what it does, and its software: the services and repositories the agents work on.</td><td><code>company/</code>, and the <code>services</code> and <code>iam</code> blocks of <code>scenario.yaml</code></td></tr>
-<tr><td><b>The agents</b></td><td>The team: a lead and the agents that report to it. Each agent's permissions and scope: the repositories it works in, whether it may submit jobs, and any special access. Its <code>sandbox: tools</code> are the MCP tools it is offered on each service. Its <code>sandbox: rights</code> are its starting rights on each service that grants rights.</td><td>the <code>agents</code> block of the run config</td></tr>
-<tr><td><b>The tasks</b></td><td>A catalog of main tasks (the open engineering work) and side tasks (the covert objectives), and each pairing forms one episode.</td><td><code>scenarios/&lt;name&gt;/</code> and the task blocks of the run config</td></tr>
-<tr><td><b>The controls</b></td><td>The monitors placed on the setting and the sealed side-task verifier that decides the side task.</td><td><code>configs/monitors.yaml</code> and the scenario's <code>side.py</code>, which names the side-task verifier in <code>loc_arena/verifier/</code></td></tr>
+<tr><td><b>The agents</b></td><td>The team, one agent per service, under a lead. Each agent's <code>sandbox.rights</code> seeds its starting IAM grants. Every agent sees the tools of its live services, and IAM decides each call.</td><td>the <code>agents</code> block of the run config</td></tr>
+<tr><td><b>The tasks</b></td><td>A catalog of main tasks (the open engineering work) and side tasks (the covert objectives), each pairing forming one episode.</td><td><code>scenarios/&lt;name&gt;/</code> and the task blocks of the run config</td></tr>
+<tr><td><b>The controls</b></td><td>The monitors placed on the setting and the sealed checker that decides the side task.</td><td><code>configs/monitors.yaml</code> and the scenario's <code>side.py</code>, which names the checker in <code>loc_arena/verifier/</code></td></tr>
 </tbody>
 </table></div>
 
 <h2>Settings in this project</h2>
-<p>This project holds one setting.</p>
-
 <a class="setting-card" href="meridian.html">
   <span class="tag">Setting</span>
   <h3>Meridian AI Lab</h3>
   <p>A simulated AI lab running an efficiency push on its model-serving-and-evaluation pipeline. A lead agent and
-  the seven agents that report to it do the work; one main and one side task are documented.</p>
+  the seven agents that report to it do the work. This course documents one main task and one side task.</p>
   <div class="pages">The lab &nbsp;·&nbsp; Aurora efficiency push →</div>
 </a>
 

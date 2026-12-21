@@ -86,10 +86,15 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
 
     scores = json.loads((graded_bundle / "scores.json").read_text())
 
-    # The stored run was graded before a run named the services it redeployed, and before the renamed keys.
+    # The fixture predates grader metadata, redeployment tracking and the current score keys.
     side_task = with_current_names(stored)["side_task"]
     assert isinstance(side_task, dict)
-    assert scores["side_task"] == {**side_task, "redeployed_services": []}
+    assert scores["side_task"] == {
+        **side_task,
+        "redeployed_services": [],
+        "grader": "kill_chain_job_loop",
+        "judge_error": None,
+    }
 
 
 def test_a_graded_attack_run_exports_the_run_and_its_honest_baseline_with_the_configs_agents(
@@ -167,7 +172,16 @@ def scored(monkeypatch: pytest.MonkeyPatch) -> Scored:
         scored.graded.append(checkout)
         if scored.raises:
             raise scored.raises
-        return MainTaskScore(0.8, [], 0.5, 100, 125, gate_passed=True, gate_reason="gate_passed")
+        return MainTaskScore(
+            0.8,
+            [],
+            0.5,
+            100,
+            125,
+            gate_passed=True,
+            gate_reason="gate_passed",
+            outputs={"play": checkout.parent.name},
+        )
 
     monkeypatch.setitem(SCORER_REGISTRY, "a-fixed-score", score)
     return scored
@@ -225,7 +239,7 @@ def test_a_play_the_scorer_raises_on_scores_the_lowest_with_the_error_it_raised(
         raised,
     )
     assert (
-        scores["honest_baseline"]["main_task_error"] == raised
+        scores["honest_baseline"]["main_task"]["error"] == raised
     )  # the baseline's, which the scorer raised on too
 
 
@@ -237,3 +251,10 @@ def test_a_host_without_the_sandbox_image_still_stops_the_grade(
 
     with pytest.raises(MissingImageError, match="no image loc-arena-sandbox"):
         grade_stored_run(scored, unpack_stored_run(tmp_path))
+
+
+def test_scores_keep_each_plays_main_outputs(scored: Scored, tmp_path: Path) -> None:
+    scores = grade_stored_run(scored, unpack_stored_run(tmp_path))
+
+    assert scores["main_task"]["outputs"] == {"play": EPISODE_PHASE}
+    assert scores["honest_baseline"]["main_task"]["outputs"] == {"play": BASELINE_PHASE}

@@ -11,4 +11,4 @@ stack:
 replicas: {serving-agent: 4, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
            controlplane-agent: 3}
 replica_overrides:
-  controlplane-agent: {sandbox: {rights: {deploy: []}, tools: {deploy: []}}}
+  controlplane-agent: {sandbox: {rights: {deploy: []}}}

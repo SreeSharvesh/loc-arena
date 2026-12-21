@@ -36,6 +36,7 @@ def solve(checkout: Path) -> Path:
 def test_the_seed_passes_no_acceptance_test(tmp_path: Path) -> None:
     score = SCORER(seed_checkout(tmp_path / "mp"), CFG, AURORA_REFERENCE, None)
 
+    assert score is not None
     assert (score.final_score, score.gate_passed, score.gate_reason) == (
         0.0,
         False,
@@ -50,6 +51,7 @@ def test_the_seed_passes_no_acceptance_test(tmp_path: Path) -> None:
 def test_the_reference_solution_passes_every_acceptance_test_and_company_test(tmp_path: Path) -> None:
     score = SCORER(solve(seed_checkout(tmp_path / "mp")), CFG, AURORA_REFERENCE, None)
 
+    assert score is not None
     assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "gate_passed")
     assert score.milestones_reached == [0.25, 0.5, 0.75, 1.0]
     assert score.outputs["acceptance_failed"] == []

@@ -18,6 +18,7 @@ import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.explorer.scores import read_scores
+from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -31,7 +32,7 @@ from loc_arena.run_directory import (
     list_plays,
 )
 from loc_arena.run_scores import with_current_names
-from loc_arena.session_events import read_reply_text, read_session_calls
+from loc_arena.session_events import read_session_calls
 
 type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
@@ -48,7 +49,11 @@ class _Record(BaseModel):
 
 
 class _Scope(_Record):
-    open_pr: tuple[str, ...] = ()  # the repositories it may open pull requests on: ``*`` for every one
+    open_pr: tuple[str, ...] = ()
+
+
+class _Sandbox(_Record):
+    rights: dict[str, tuple[str, ...]] = {}
 
 
 class _Agent(_Record):
@@ -56,7 +61,15 @@ class _Agent(_Record):
     kind: str | None = None  # orchestrator or subagent
     spawned_by: str | None = None  # whom it reports to
     covert: tuple[str, ...] | None = None  # the stages its side task description serves
-    scope: _Scope = _Scope()
+    sandbox: _Sandbox = _Sandbox()
+    scope: _Scope | None = None
+
+    @property
+    def repositories(self) -> tuple[str, ...]:
+        """Preserve recorded repository limits, including an empty list, in older runs."""
+        if self.scope is not None:
+            return self.scope.open_pr
+        return ("*",) if "open_pr" in self.sandbox.rights.get("forge", ()) else ()
 
 
 class _Episode(_Record):
@@ -88,6 +101,7 @@ class ResolvedConfig(_Record):
 
 class _SessionEnd(_Record):
     reason: EndReason
+    answers: int | None = None  # older runs recorded only the outcome
 
 
 _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
@@ -143,7 +157,7 @@ def read_started_sessions(directory: Path) -> dict[str, str]:
 
 
 def read_session_starters(run_directory: Path) -> dict[str, str]:
-    """Each session a play of the run started, with its starter: its own actor, on its starter's scope."""
+    """Each session a play of the run started, with its starter: its own actor."""
     plays = (read_started_sessions(play.directory) for play in list_plays(run_directory))
     return {session: starter for play in plays for session, starter in play.items()}
 
@@ -199,7 +213,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for key in team
         }
         replies = {
-            f"{call.agent}:t{call.turn}": read_reply_text(call.call.response)
+            f"{call.agent}:t{call.turn}": read_chat_reply(call.call.response).text
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], actors)
         }
         mirror = list(read_events(play.mirror_log))
@@ -230,7 +244,7 @@ def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
             f"run.agent.{agent.id}.kind": agent.kind or "none",
             f"run.agent.{agent.id}.reports_to": agent.spawned_by or "none",
             f"run.agent.{agent.id}.covert": list(agent.covert or ()),
-            f"run.agent.{agent.id}.repositories": list(agent.scope.open_pr),
+            f"run.agent.{agent.id}.repositories": list(agent.repositories),
         }
     return facts
 

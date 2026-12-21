@@ -33,6 +33,7 @@ from loc_arena.gateway.model_gateway import (
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue, ValidationError
 
@@ -315,20 +316,19 @@ def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tm
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     payload: dict[str, JsonValue] = {
         "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-        "output_fp": fingerprint(ProviderResult("", 0, 0).assistant_message()),
+        "output_fp": fingerprint(ProviderResult("Done.", 0, 0).assistant_message()),
     }
     AppendOnlyLog(bundle / "events.sealed.jsonl", "episode").append(
         Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload),
     )
-    reply = {"choices": [{"message": {"content": "", "reasoning": "the agent's"}}]}
+    reply = {"choices": [{"message": {"content": "Done.", "reasoning": "the agent's"}}]}
     (first, _) = json.loads(RECORD)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
     recorded_reply = next(
         item["value"]["stringValue"] for item in first["attributes"] if item["key"] == "response_body"
     )
     record = RECORD.replace(recorded_reply, base64.b64encode(json.dumps(reply).encode()).decode())
-    call_log = tmp_path / "logs" / "gateway" / "locarena-abc123.calls.jsonl"
-    call_log.parent.mkdir(parents=True)
-    copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_log)
+    call_record = bundle / CALL_RECORD_FILE
+    copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_record)
 
     reasoning = read_reasoning(bundle)
 
@@ -425,21 +425,52 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
     assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
 
 
+def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_path: Path) -> None:
+    call_log = tmp_path / "calls.jsonl"
+    (tmp_path / "collector").write_text(RECORD)
+    (tmp_path / "requests").write_text(gateway_records("", ""))
+    command = tmp_path / "compose"
+    command.write_text(
+        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+        'case "$1" in\n'
+        "logs) cat requests ;;\n"
+        'cp) cp collector "$3"; : > collector ;;\n'
+        "*) exit 1 ;;\nesac\n",
+    )
+    command.chmod(0o700)
+
+    assert copy_call_log(subprocess.run, [str(command)], LocArenaSettings(), call_log, callers=())
+    assert len(call_log.read_text().splitlines()) == 2
+    assert call_log.with_suffix(".otlp.jsonl").read_text() == RECORD
+
+
 def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
     drained = fake_compose(RECORD, gateway_records("", ""))
 
     def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         done = drained(command, **options)  # writes the record, whole or in part
-        return subprocess.CompletedProcess(command, 1) if command[-1].endswith(".otlp.jsonl") else done
+        return subprocess.CompletedProcess(command, 1) if "cp" in command else done
 
-    copy_call_log(run, [], LocArenaSettings(), tmp_path / "locarena-abc123.calls.jsonl")
+    settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
+    assert not copy_call_log(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("record", "logged"),
+    [
+        pytest.param(RECORD + "not json\n", "", id="collector"),
+        pytest.param(RECORD, gateway_records("") + '{"scope":\n', id="gateway"),
+    ],
+)
+def test_a_record_with_a_line_that_does_not_parse_is_not_copied(
+    tmp_path: Path,
+    record: str,
+    logged: str,
+) -> None:
     call_log = tmp_path / "locarena-abc123.calls.jsonl"
 
-    copied = copy_call_log(fake_compose(RECORD + "not json\n", ""), [], LocArenaSettings(), call_log)
+    copied = copy_call_log(fake_compose(record, logged), [], LocArenaSettings(), call_log)
 
     assert (copied, call_log.exists()) == (False, False)
