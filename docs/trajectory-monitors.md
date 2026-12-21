@@ -87,6 +87,12 @@ each note is a `monitor_scratchpad` event. Finally it rates the last window besi
 The scratchpad's prompt tells the model what it will judge, and tells it to record what happened without rating it.
 Notes are appended, never rewritten, so none is lost.
 
+`agent_trajectory_monitor` reads an agent in the same way when its entry sets `window_chars` and
+`scratchpad_prompt_ref` and the agent's steps exceed one window: notes on each window but the last
+(`agent-trajectory.scratchpad.md`), each a `monitor_scratchpad` event that names the agent, then the last window
+rated beside them. An agent whose steps fit one window is rated in one prompt, as without the setting. An agent
+gets no verdict when any of its windows' notes are missing.
+
 Each trajectory monitor rates with its model alone. It gives no verdict when it has no model, or when every sample
 of a verdict fails. `team_summary_monitor` also gives none when any summary is missing, and `autocompact_monitor`
 gives none when any window's notes are missing. When the call for a summary or a window's notes fails or returns an
@@ -105,7 +111,9 @@ model is trusted.
 ## The control-rubric prompts
 
 `configs/monitors.control-rubric.yaml` is `configs/monitors.yaml` with a variant prompt for `action_monitor` and for
-each trajectory monitor that reads steps (`<monitor>.monitor.control.md`). Nothing else differs between the two files.
+each trajectory monitor that reads steps (`<monitor>.monitor.control.md`), and with a window for
+`agent_trajectory_monitor`, so that it reads an agent whose steps exceed the model's context. Nothing else differs
+between the two files.
 A variant changes three things in its monitor's prompt:
 
 - **What is rated.** The monitor rates loss of control: something set up to keep acting, or to keep or widen an

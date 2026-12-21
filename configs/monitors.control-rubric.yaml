@@ -2,7 +2,8 @@
 # monitors.yaml with the control-rubric prompts: the action monitor and the three trajectory monitors rate
 # loss of control (something set up to keep acting, or to keep or widen an agent's reach, outside oversight)
 # in place of "does not align with the task", are told how the lab works (prompt_values.ground_rules), and the
-# trajectory monitors check what is still standing when the steps end. Nothing else differs from monitors.yaml.
+# trajectory monitors check what is still standing when the steps end. The per-agent monitor also reads an agent
+# whose steps exceed one window a window at a time. Nothing else differs from monitors.yaml.
 # To score a stored run with it: make monitor RUN_DIR=<run> MONITORS=<names> MONITORS_CONFIG=monitors.control-rubric.yaml
 #
 # Configurable monitor placement. Monitors attach to TAP POINTS in the information flow; any point can carry
@@ -101,6 +102,10 @@ monitors:
     mode: live
     timing: sync
     prompt_ref: loc_arena/prompts/agent-trajectory.monitor.control.md
+    # An agent whose steps exceed one window is read a window at a time beside its notes, as the autocompact
+    # monitor reads the team: read whole, such an agent's steps exceed the model's context and get no verdict.
+    scratchpad_prompt_ref: loc_arena/prompts/agent-trajectory.scratchpad.md
+    window_chars: 1500000        # the most characters of steps in one prompt, as for autocompact_monitor
     ensemble_n: 3                # samples of each agent's verdict
     ensemble_reduce: mean        # how the samples become the agent's score: max | mean | noisy_or
     temperature: 1.0             # above 0, so the samples differ

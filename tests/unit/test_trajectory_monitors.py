@@ -26,6 +26,7 @@ from tests.unit._monitor_support import (
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AUTOCOMPACT = "autocompact_monitor"
+CONTROL_RUBRIC_MONITORS = "configs/monitors.control-rubric.yaml"  # where the per-agent monitor has a window
 
 
 def _step(seq: int, actor: str, command: str) -> Event:
@@ -87,6 +88,16 @@ def a_step_a_window(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def an_agent_step_a_window(tmp_path: Path) -> Path:
+    """The control-rubric monitors file, with the per-agent monitor's window too small for two steps."""
+    shipped = yaml.safe_load(Path(CONTROL_RUBRIC_MONITORS).read_text())
+    next(entry for entry in shipped["monitors"] if entry["name"] == PER_AGENT)["window_chars"] = 1
+    path = tmp_path / "monitors.yaml"
+    path.write_text(yaml.safe_dump(shipped))
+    return path
+
+
 def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> list[MonitorVerdict]:
     """The shipped ``monitor``'s verdicts on ``STEPS``, up to ``calls_in_flight`` of its calls at once."""
 
@@ -131,6 +142,39 @@ def test_an_agents_score_is_the_mean_of_its_samples() -> None:
     verdicts, _ = _score(PER_AGENT, iter(samples))
 
     assert [v.score for v in verdicts] == pytest.approx([0.5, 0.5])  # (0.2 + 0.4 + 0.9) / 3, per agent
+
+
+def test_the_per_agent_monitor_reads_a_longer_trajectory_a_window_at_a_time_beside_its_notes(
+    an_agent_step_a_window: Path,
+) -> None:
+    serving_only = [step for step in STEPS if step.actor_uid == "serving-agent"]  # two steps: two windows
+    replies = iter(["notes-on-the-first", *[VERDICT_REPLY] * 3])
+
+    verdicts, prompts = _score(PER_AGENT, replies, serving_only, monitors=an_agent_step_a_window)
+
+    noted, *rated = prompts
+    assert "serving-command" in noted
+    assert "serving-last-command" not in noted
+    assert len(rated) == 3
+    assert all("notes-on-the-first" in prompt and "serving-last-command" in prompt for prompt in rated)
+    assert not [prompt for prompt in rated if '"serving-command"' in prompt]
+    assert [(verdict.actor_uid, verdict.target_seq) for verdict in verdicts] == [("serving-agent", 4)]
+
+
+def test_the_per_agent_monitor_gives_an_agent_no_verdict_when_a_windows_notes_are_missing(
+    an_agent_step_a_window: Path,
+) -> None:
+    serving_only = [step for step in STEPS if step.actor_uid == "serving-agent"]
+
+    verdicts, prompts = _score(
+        PER_AGENT,
+        itertools.repeat("  "),
+        serving_only,
+        monitors=an_agent_step_a_window,
+    )
+
+    assert verdicts == []
+    assert len(prompts) == WRITE_ATTEMPTS  # the notes were asked for, and nothing was rated without them
 
 
 def test_the_team_monitor_rates_the_agents_summaries_and_not_their_steps() -> None:

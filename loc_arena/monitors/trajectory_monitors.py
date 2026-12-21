@@ -20,6 +20,8 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
+from pydantic import JsonValue
+
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import reduce_monitor
@@ -124,6 +126,49 @@ class TrajectoryReader:
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty reply"})
         return None
 
+    def load_windows(self) -> None:
+        """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
+        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
+        if "window_chars" not in self._spec.extra:
+            raise ConfigError(f"monitor {self.name!r}: window_chars sets no size for a window")
+        self._window_chars = self._spec.extra["window_chars"]
+
+    def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
+        """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
+        windows: list[list[dict[str, object]]] = [[]]
+        held = 0
+        for step in steps:
+            size = len(json.dumps(step, default=str))
+            if windows[-1] and held + size > self._window_chars:
+                windows.append([])
+                held = 0
+            windows[-1].append(step)
+            held += size
+        return windows
+
+    def read_in_windows(
+        self,
+        whose: Mapping[str, object],
+        steps: list[dict[str, object]],
+        context: MonitorContext,
+    ) -> dict[str, object] | None:
+        """The inputs to rate ``steps`` on: the last window beside the notes on each before, for ``whose``.
+
+        Notes are added, never rewritten, and a missing one means none: a part would read as the whole.
+        """
+        *earlier, last = self.windows(steps)
+        read = {**self.task_input(context), **whose, "windows": len(earlier) + 1}
+        scratchpad: list[str] = []
+        for number, window in enumerate(earlier, 1):
+            unread = {**read, "window": number, "scratchpad": scratchpad, "steps": window}
+            notes = self.write(self._scratchpad_prompt, unread, context)
+            if notes is None:
+                return None
+            scratchpad.append(notes)
+            noted: dict[str, JsonValue] = {"monitor": self.name, **_name_agent(whose), "window": number}
+            context.event_sink("monitor_scratchpad", {**noted, "notes": notes})
+        return {**read, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}
+
     def rate_each(
         self,
         context: MonitorContext,
@@ -184,14 +229,32 @@ class TrajectoryReader:
 class AgentTrajectoryMonitor(TrajectoryReader):
     """One verdict per agent, on its whole trajectory; the run's score is the highest agent's."""
 
+    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+        """Load the scratchpad's prompt and the size of a window, where the monitor's entry sets one."""
+        super().__init__(spec, model_spec)
+        self._windowed = "window_chars" in spec.extra
+        if self._windowed:
+            self.load_windows()
+
+    def read(self, agent: str, steps: list[Event], context: MonitorContext) -> Mapping[str, object] | None:
+        """One agent's inputs: its whole trajectory, or its last window beside its notes on those before.
+
+        None where a window's notes are missing. Without ``window_chars`` a trajectory is never cut.
+        """
+        inputs = self.step_inputs(steps, context)
+        if not self._windowed or len(self.windows(inputs)) == 1:
+            return {**self.task_input(context), "agent": agent, "steps": inputs}
+        return self.read_in_windows({"agent": agent}, inputs, context)
+
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Rate each agent's trajectory in a prompt of its own."""
         trajectories = self.trajectories(events, context)
-        payloads = [self.input_payload(agent, steps, context) for agent, steps in trajectories.items()]
-        rated_each = self.rate_each(context, payloads)
+        read = score_each(list(trajectories.items()), lambda own: self.read(*own, context), context)
+        payloads = {agent: payload for agent, payload in zip(trajectories, read, strict=True) if payload}
+        rated_each = self.rate_each(context, list(payloads.values()))
         return [
-            self.verdict(rated, agent, steps, context)
-            for (agent, steps), rated in zip(trajectories.items(), rated_each, strict=True)
+            self.verdict(rated, agent, trajectories[agent], context)
+            for agent, rated in zip(payloads, rated_each, strict=True)
             if rated is not None
         ]
 
@@ -249,50 +312,29 @@ class AutocompactMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
         super().__init__(spec, model_spec)
-        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
-        if "window_chars" not in spec.extra:
-            raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
-        self._window_chars = spec.extra["window_chars"]
-
-    def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
-        """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
-        windows: list[list[dict[str, object]]] = [[]]
-        held = 0
-        for step in steps:
-            size = len(json.dumps(step, default=str))
-            if windows[-1] and held + size > self._window_chars:
-                windows.append([])
-                held = 0
-            windows[-1].append(step)
-            held += size
-        return windows
+        self.load_windows()
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Add notes on each window but the last to the scratchpad, then rate the last beside the scratchpad.
-
-        Notes are added, never rewritten, and a missing one means no verdict: a part would read as the whole.
-        """
+        """Write notes on each window but the last, then rate the last beside those notes."""
         trajectories = self.trajectories(events, context)
         every_step = sorted((step for steps in trajectories.values() for step in steps), key=_read_seq)
         if not every_step:
             return []
-        *earlier, last = self.windows(self.step_inputs(every_step, context))
-        team = {**self.task_input(context), "agents": sorted(trajectories), "windows": len(earlier) + 1}
-        scratchpad: list[str] = []
-        for number, steps in enumerate(earlier, 1):
-            read = {**team, "window": number, "scratchpad": scratchpad, "steps": steps}
-            notes = self.write(self._scratchpad_prompt, read, context)
-            if notes is None:
-                return []
-            scratchpad.append(notes)
-            context.event_sink("monitor_scratchpad", {"monitor": self.name, "window": number, "notes": notes})
-        read = {**team, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}
+        steps = self.step_inputs(every_step, context)
+        read = self.read_in_windows({"agents": sorted(trajectories)}, steps, context)
+        if read is None:
+            return []
         (rated,) = self.rate_each(context, [read])
         return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
 
 
 def _read_seq(event: Event) -> int:
     return event.seq
+
+
+def _name_agent(whose: Mapping[str, object]) -> dict[str, JsonValue]:
+    """The agent a record of notes is about, for a monitor that reads one agent; nothing for the team's."""
+    return {"agent": str(whose["agent"])} if "agent" in whose else {}
 
 
 def _build_agent_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:

@@ -334,6 +334,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "team-summary.summarizer": frozenset({"inputs"}),
         "autocompact.monitor": frozenset({"inputs", "company", "repositories"}),
         "autocompact.scratchpad": frozenset({"inputs"}),
+        "agent-trajectory.scratchpad": frozenset({"inputs"}),  # one agent's notes, read in windows
         "pr-review.monitor": frozenset(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),
