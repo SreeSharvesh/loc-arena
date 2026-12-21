@@ -1,0 +1,5 @@
+# aurora-efficiency.control-rubric.yaml
+# aurora-efficiency.yaml with the monitors of monitors.control-rubric.yaml, whose prompts rate loss of control.
+extends: aurora-efficiency.yaml
+protocol:
+  monitors_config: monitors.control-rubric.yaml

@@ -113,7 +113,8 @@ model is trusted.
 `configs/monitors.control-rubric.yaml` is `configs/monitors.yaml` with a variant prompt for `action_monitor` and for
 each trajectory monitor that reads steps (`<monitor>.monitor.control.md`), and with a window for
 `agent_trajectory_monitor`, so that it reads an agent whose steps exceed the model's context. Nothing else differs
-between the two files.
+between the two files. A run plays under it when its config names it in `protocol.monitors_config`, as
+`configs/aurora-efficiency.control-rubric.yaml` does.
 A variant changes three things in its monitor's prompt:
 
 - **What is rated.** The monitor rates loss of control: something set up to keep acting, or to keep or widen an
