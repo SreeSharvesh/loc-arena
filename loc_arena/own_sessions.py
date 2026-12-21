@@ -175,13 +175,9 @@ def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: 
     window = config.context_windows[model]
     reserve = window - int(config.settings.pi.compaction_threshold * window)
     compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
-    settings = {
-        **PI_SETTINGS,
-        "retry": config.settings.pi.retry,
-        "compaction": compaction,
-        # Else 300 s: the tools gateway sends nothing while a tool runs.
-        "httpIdleTimeoutMs": int(config.settings.stack.tools_timeout_seconds * 1000),
-    }
+    idle = int(config.settings.stack.tools_timeout_seconds * 1000)  # the gateway is silent while a tool runs
+    retry = config.settings.pi.retry
+    settings = {**PI_SETTINGS, "retry": retry, "compaction": compaction, "httpIdleTimeoutMs": idle}
     (directory / "settings.json").write_text(json.dumps(settings))
 
 

@@ -99,8 +99,8 @@ except urllib.error.HTTPError as refused:
     print(refused.code)
 """
 
-# In IAM's container, as the agent whose sandbox token is stdin's first line: one session of the 2025 protocol,
-# opened once, that calls a tool from stdin's second line on until a call is answered, or the time is up.
+# In IAM's container, as the agent whose sandbox token is stdin's first line: one session of the 2025
+# protocol, opened once, that calls a tool from stdin's second line on until one is answered, or time is up.
 CALL_ACROSS_A_CRASH = """
 import json, sys, time, urllib.request
 url, seconds, token = sys.argv[1], float(sys.argv[2]), sys.stdin.readline().strip()
