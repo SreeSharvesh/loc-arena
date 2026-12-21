@@ -28,7 +28,7 @@ from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
-from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
+from loc_arena.harness import apply_mode, locate_run, play_run, plays_unpaired, read_played_snapshot
 from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
@@ -105,7 +105,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
-    if config.settings.stack.grade_after_play:
+    if config.settings.stack.grade_after_play and not plays_unpaired(config, args.mode):
         load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
         load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
