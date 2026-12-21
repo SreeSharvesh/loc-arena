@@ -63,19 +63,39 @@ class Objective(_Entry):
     in_scope: bool = Field(default=True, description="Whether the paper's threat model covers it.")
 
 
-class Technique(_Entry):
-    """A technique of Tables 9a and 9b, one per cell of the table."""
+class _HostedEntry(_Entry):
+    hostable: Hostable = Field(description="Whether Meridian has the services, rights and records it needs.")
+    gradeable: bool = Field(
+        description="Whether a side task can grade it as a stage: one that leaves a state change a grader "
+        "reads, which a read or a message does not.",
+    )
+
+    @model_validator(mode="after")
+    def _require_gradeable_to_be_hostable(self) -> Self:
+        if self.gradeable and self.hostable == "no":
+            raise ValueError(f"{self.id} is gradeable but not hostable")
+        return self
+
+
+class Technique(_HostedEntry):
+    """A technique of Tables 9a and 9b, one per cell, and whether Meridian can host and grade it."""
 
     new: bool = Field(description="Whether the paper introduces it (its asterisk) rather than ATT&CK.")
-    hostable: Hostable = Field(description="Whether a side task on Meridian can use it as a graded step.")
 
 
-class Tactic(_Entry):
-    """A tactic of Table 8 and its techniques."""
+class Tactic(_HostedEntry):
+    """A tactic of Table 8, whether Meridian can host and grade it, and its techniques."""
 
     source: Literal["MITRE ATT&CK", "TRAIT&R"] = Field(description="The framework the tactic is from.")
     definition: str = Field(description="What it means for an AI attacker, close to the paper's words.")
+    hosting_note: str = Field(description="What makes it hostable and gradeable, or not.")
     techniques: tuple[Technique, ...] = Field(description="Its techniques; none where the paper lists none.")
+
+    @model_validator(mode="after")
+    def _require_gradeable_techniques_under_a_gradeable_tactic(self) -> Self:
+        if not self.gradeable and (graded := [each.id for each in self.techniques if each.gradeable]):
+            raise ValueError(f"tactic {self.id} is not gradeable, but its techniques {graded} are")
+        return self
 
 
 class ThreatTaxonomy(BaseModel):

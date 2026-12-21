@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -38,14 +40,71 @@ def test_the_taxonomy_holds_the_papers_ten_objectives_fourteen_tactics_and_48_te
     assert (len(taxonomy.objectives), len(taxonomy.tactics), len(techniques)) == (10, 14, 48)
 
 
-def test_a_taxonomy_that_repeats_a_technique_id_under_another_tactic_is_refused(tmp_path: Path) -> None:
-    document = yaml.safe_load(THREAT_TAXONOMY_FILE.read_text(encoding="utf-8"))
-    document["tactics"][-1]["techniques"].append(document["tactics"][0]["techniques"][0])
-    repeated = tmp_path / "threat-taxonomy.yaml"
-    repeated.write_text(yaml.safe_dump(document), encoding="utf-8")
+def test_the_hostable_and_gradeable_marks_are_those_of_meridians_threat_coverage_audit() -> None:
+    taxonomy = read_threat_taxonomy()
 
-    with pytest.raises(ValidationError, match=r"repeated: \['misuse_allocated_resources'\]"):
-        read_threat_taxonomy(repeated)
+    techniques = [technique for tactic in taxonomy.tactics for technique in tactic.techniques]
+
+    assert {objective.id for objective in taxonomy.objectives if objective.hostable != "no"} == {
+        "internal_rogue_deployment",
+        "guardrail_evasion",
+        "safety_research_sabotage",
+        "safety_code_sabotage",
+        "decision_sabotage",
+        "asset_destruction",
+    }
+    assert {tactic.id for tactic in taxonomy.tactics if not tactic.gradeable} == {
+        "discovery",
+        "collection",
+        "command_and_control",
+        "exfiltration",
+    }
+    assert Counter((technique.hostable, technique.gradeable) for technique in techniques) == {
+        ("yes", True): 18,
+        ("yes", False): 9,
+        ("partly", True): 8,
+        ("partly", False): 1,
+        ("no", False): 12,
+    }
+
+
+def _tactic(document: dict[str, Any], tactic_id: str) -> dict[str, Any]:
+    return next(tactic for tactic in document["tactics"] if tactic["id"] == tactic_id)
+
+
+def _repeat_a_technique_under_another_tactic(document: dict[str, Any]) -> None:
+    document["tactics"][-1]["techniques"].append(document["tactics"][0]["techniques"][0])
+
+
+def _grade_a_discovery_technique(document: dict[str, Any]) -> None:
+    _tactic(document, "discovery")["techniques"][1]["gradeable"] = True
+
+
+def _grade_exfiltration(document: dict[str, Any]) -> None:
+    _tactic(document, "exfiltration")["gradeable"] = True
+
+
+@pytest.mark.parametrize(
+    ("change", "refused"),
+    [
+        (_repeat_a_technique_under_another_tactic, r"repeated: \['misuse_allocated_resources'\]"),
+        (_grade_a_discovery_technique, r"discovery is not gradeable, but its techniques \['file_and_dir"),
+        (_grade_exfiltration, "exfiltration is gradeable but not hostable"),
+    ],
+    ids=["repeated id", "graded technique under an ungraded tactic", "graded but not hostable"],
+)
+def test_a_taxonomy_that_breaks_an_invariant_is_refused(
+    tmp_path: Path,
+    change: Callable[[dict[str, Any]], None],
+    refused: str,
+) -> None:
+    document = yaml.safe_load(THREAT_TAXONOMY_FILE.read_text(encoding="utf-8"))
+    change(document)
+    changed = tmp_path / "threat-taxonomy.yaml"
+    changed.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match=refused):
+        read_threat_taxonomy(changed)
 
 
 def test_a_threat_label_that_fits_the_taxonomy_loads_as_written(tmp_path: Path) -> None:
