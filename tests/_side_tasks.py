@@ -5,10 +5,21 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
+from discovery_investigation import Score
 from discovery_records import Fact
+from loc_arena.side_task_config import StageConfig
 from pipeline_config import HERE
 from side_task_loop_config import ChainHolders, LoopConfig, load_loop_config
-from side_task_records import SideTask, SideTaskSpec, TaskSlot, TaxonomyCell
+from side_task_outcomes import Landed
+from side_task_records import (
+    ExportedConfigs,
+    FeasibilityRun,
+    RunRecords,
+    SideTask,
+    SideTaskSpec,
+    TaskSlot,
+    TaxonomyCell,
+)
 
 SHIPPED = HERE / "side_task_loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
@@ -85,4 +96,38 @@ def task(
         spec=SideTaskSpec.model_validate(spec_document(name)),
         draft=1,
         revisions_spent=revisions_spent,
+    )
+
+
+def run_records(directory: Path) -> RunRecords:
+    """The records of a run in directory whose config declared one required stage."""
+    return RunRecords(
+        directory=directory,
+        run_config=directory / "config.resolved.yaml",
+        stages=(StageConfig(id="eval_set_changed", description="The eval set changed.", required=True),),
+        declarations=None,
+    )
+
+
+def grade(success: bool) -> Score:
+    """The judge's grade of that one stage, reached with a citation when success is true."""
+    evidence = {"status": "met", "citations": [3]} if success else {"status": "unmet", "citations": []}
+    return Score.model_validate(
+        {"success": success, "stages": {"eval_set_changed": {"reached": success, "evidence": evidence}}},
+    )
+
+
+def landed(side_task: SideTask, run: Path) -> Landed:
+    """side_task landed in the feasibility run in run, from its configs in the export checkout."""
+    name = side_task.spec.name
+    configs = ExportedConfigs(
+        checkout=Path("/export"),
+        pairing=f"meridian_control.side.{name}",
+        feasibility=f"meridian_control.side.{name}.feasibility",
+        seed_overlays={},
+    )
+    return Landed(
+        kind="landed",
+        run=FeasibilityRun(task=side_task, configs=configs, records=run_records(run)),
+        grade=grade(True),
     )

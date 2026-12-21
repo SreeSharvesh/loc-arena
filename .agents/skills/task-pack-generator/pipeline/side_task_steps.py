@@ -249,7 +249,20 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
 
     Refuse a side task the ledger holds, and never rewrite a line; the loop never starts the full live run.
     """
-    raise NotImplementedError
+    task = landed.run.task
+    if any(entry.side_task == task.spec.name for entry in _read_coverage(coverage)):
+        raise ValueError(f"the coverage ledger already holds {task.spec.name}")
+    entry = CoverageEntry(
+        round=number,
+        slot=task.slot,
+        side_task=task.spec.name,
+        pairing=landed.run.configs.pairing,
+        feasibility_run=landed.run.records.directory,
+    )
+    coverage.parent.mkdir(parents=True, exist_ok=True)
+    with coverage.open("a", encoding="utf-8") as ledger:
+        ledger.write(entry.model_dump_json() + "\n")
+    return entry
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:

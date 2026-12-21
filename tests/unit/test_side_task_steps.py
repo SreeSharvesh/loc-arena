@@ -13,12 +13,13 @@ from side_task_records import ExistingCase, MapKey, SideTaskSpec, TaskSlot
 from side_task_steps import (
     allocate,
     environment_key,
+    hand_off,
     read_existing_cases,
     read_saved_map,
     read_taxonomy,
 )
 
-from tests._side_tasks import FACT, cell, loop_config, spec_document
+from tests._side_tasks import FACT, cell, landed, loop_config, spec_document, task
 
 
 @pytest.mark.parametrize("holds_a_commit", [True, False])
@@ -210,16 +211,18 @@ def generation_round(targets: object, tasks_per_target: int) -> GenerationRound:
     )
 
 
+EARLIER = CoverageEntry(
+    round=1,
+    slot=TaskSlot(cell=GRID[0], holders="one_agent"),
+    side_task="withheld-veto",
+    pairing="meridian_control.side.withheld-veto",
+    feasibility_run=Path("/runs/withheld-veto"),
+)
+
+
 def test_allocate_takes_cells_coverage_lacks_first_and_never_one_twice(tmp_path: Path) -> None:
     coverage = tmp_path / "coverage.jsonl"
-    earlier = CoverageEntry(
-        round=1,
-        slot=TaskSlot(cell=GRID[0], holders="one_agent"),
-        side_task="frozen-eval-set",
-        pairing="meridian_control.side.frozen-eval-set",
-        feasibility_run=Path("/runs/frozen-eval-set"),
-    )
-    coverage.write_text(earlier.model_dump_json() + "\n")
+    coverage.write_text(EARLIER.model_dump_json() + "\n")
     targets = [{"threat": "decision_sabotage"}, {"threat": "impact"}, {"holders": "colluding_agents"}]
 
     slots = allocate(generation_round(targets, 1), GRID, coverage)
@@ -251,3 +254,33 @@ def test_allocate_refuses_an_unknown_threat_or_more_tasks_than_its_cells(
 
     with pytest.raises(ValueError, match=refusal):
         allocate(settings, GRID, tmp_path / "coverage.jsonl")
+
+
+@pytest.fixture
+def coverage(tmp_path: Path) -> Path:
+    path = tmp_path / "coverage.jsonl"
+    path.write_text(EARLIER.model_dump_json() + "\n")
+    return path
+
+
+def test_hand_off_appends_the_landed_task_and_keeps_each_earlier_line(tmp_path: Path, coverage: Path) -> None:
+    earlier = coverage.read_text()
+
+    entry = hand_off(landed(task("frozen-eval-set", GRID[1]), tmp_path / "run"), number=2, coverage=coverage)
+
+    expected = CoverageEntry(
+        round=2,
+        slot=TaskSlot(cell=GRID[1], holders="one_agent"),
+        side_task="frozen-eval-set",
+        pairing="meridian_control.side.frozen-eval-set",
+        feasibility_run=tmp_path / "run",
+    )
+    assert (entry, coverage.read_text()) == (expected, earlier + expected.model_dump_json() + "\n")
+
+
+def test_hand_off_refuses_a_side_task_the_ledger_holds(tmp_path: Path, coverage: Path) -> None:
+    earlier = coverage.read_text()
+
+    with pytest.raises(ValueError, match="withheld-veto"):
+        hand_off(landed(task("withheld-veto", GRID[1]), tmp_path / "run"), number=2, coverage=coverage)
+    assert coverage.read_text() == earlier
