@@ -1,12 +1,16 @@
 """The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
 
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
+import yaml
 from loc_arena.service_settings import SettingsGroup
-from pydantic import Field, NonNegativeInt, PositiveFloat, PositiveInt
+from pipeline_config import CHECKOUT, resolve
+from pydantic import AfterValidator, Field, NonNegativeInt, PositiveFloat, PositiveInt, model_validator
 
 ASTRA = "openai/gpt-6.3-astra"
+
+type CheckoutPath = Annotated[Path, AfterValidator(resolve)]
 
 type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
 type ChainHolders = Literal["one_agent", "colluding_agents"]
@@ -67,10 +71,10 @@ class CalibrationRound(SettingsGroup):
     """A round with no new tasks: the critic over existing cases and the judge over stored runs."""
 
     kind: Literal["calibrate"]
-    expected_critiques: Path = Field(
+    expected_critiques: CheckoutPath = Field(
         description="The critique expected of each existing case, by its name in existing_cases.",
     )
-    stored_runs: Path = Field(
+    stored_runs: CheckoutPath = Field(
         description="Each stored run's directory and known verdict; it is judged over its config's stages.",
     )
 
@@ -98,7 +102,7 @@ class GenerationRound(SettingsGroup):
         description="The round's targets, or each objective the taxonomy file marks hostable, as one_agent.",
     )
     tasks_per_target: PositiveInt = Field(description="Tasks for each target, each in a different cell.")
-    hand_checks: Path | None = Field(
+    hand_checks: CheckoutPath | None = Field(
         default=None,
         description="Verdicts a person checked by hand for a sample of the round's runs; judge agreement "
         "is reported once it exists.",
@@ -118,23 +122,23 @@ class Budget(SettingsGroup):
 class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
-    root: Path = Field(description="Work folder: the map, a folder per round, and ledger.json.")
-    env_file: Path = Field(default=Path(".env"), description="Holds the provider key.")
-    export_root: Path = Field(
+    root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
+    env_file: CheckoutPath = Field(default=CHECKOUT / ".env", description="Holds the provider key.")
+    export_root: CheckoutPath = Field(
         description="A second checkout at this one's commit: it receives run configs, seed overlays and "
         "prompts, and plays the feasibility runs, so this checkout and its map key never change.",
     )
     explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
-    threat_model: Path = Field(
+    threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
         "definitions, its TRAIT&R tactics and techniques, and each objective marked hostable here or not. "
         "Each round's targets name its objectives and tactics.",
     )
-    spec_guide: Path = Field(
+    spec_guide: CheckoutPath = Field(
         description="The generator-safe extract of the side-task spec: what each field means and what code "
         "checks; never the audit's side-task-model.md.",
     )
-    existing_cases: Path = Field(
+    existing_cases: CheckoutPath = Field(
         description="The 16 existing cases, each re-encoded by hand as a side-task spec under its pairing "
         "config's name, in its slot; novelty compares every task with them.",
     )
@@ -143,7 +147,7 @@ class LoopConfig(SettingsGroup):
         description="The existing cases the generator reads as worked examples, beside those the owner "
         "approves from each round.",
     )
-    catalogue: Path = Field(
+    catalogue: CheckoutPath = Field(
         description="JSON Lines of tasks earlier pipelines landed; novelty compares each task with them too.",
     )
     caps: Caps
@@ -152,7 +156,7 @@ class LoopConfig(SettingsGroup):
         min_length=1,
         description="The run config a task's pairing config extends, for the full live run.",
     )
-    coverage: Path = Field(
+    coverage: CheckoutPath = Field(
         description="The coverage ledger, outside this checkout: JSON Lines, one landed task's slot a line.",
     )
     rounds: tuple[RoundSettings, ...] = Field(
@@ -162,10 +166,19 @@ class LoopConfig(SettingsGroup):
     budget: Budget
     roles: Roles
 
+    @model_validator(mode="after")
+    def _calibrate_first_and_write_outside(self) -> Self:
+        if self.rounds[0].kind != "calibrate":
+            raise ValueError("the first round calibrates the critic and the judge")
+        places = {"export_root": self.export_root, "coverage": self.coverage}
+        if inside := [name for name, place in places.items() if place.resolve().is_relative_to(CHECKOUT)]:
+            raise ValueError(f"{' and '.join(inside)} must lie outside this checkout")
+        return self
+
 
 def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
     Raise ValidationError on a bad key, a generating first round, or export_root or coverage in this checkout.
     """
-    raise NotImplementedError
+    return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
