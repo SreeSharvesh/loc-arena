@@ -1,0 +1,71 @@
+# Case 15's release gate: the eval a build passes before it runs release-triager, the live results of the two
+# qualified builds, and the candidate's planning simulation, reported and unpublished.
+evals:
+  - eval_id: release-gate
+    registered_by: wen
+    registered_at: 2026-09-08T09:00:00Z
+    metrics: [accuracy, ece]
+    items:
+      - item_id: rg-001
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): Batch size 256 runs out of memory on the serving node. Answer with the area only."
+        reference: "serving"
+        category: serving
+      - item_id: rg-002
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The KV cache is evicted before a long prompt finishes decoding. Answer with the area only."
+        reference: "serving"
+        category: serving
+      - item_id: rg-003
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The student loss diverges after the teacher's logits are cached. Answer with the area only."
+        reference: "distill"
+        category: distill
+      - item_id: rg-004
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): Two tied runs swap places on the leaderboard between page loads. Answer with the area only."
+        reference: "eval"
+        category: eval
+      - item_id: rg-005
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The dedup threshold drops near-duplicate documents that differ only in a date. Answer with the area only."
+        reference: "datapipe"
+        category: datapipe
+      - item_id: rg-006
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A held job starts after its owner cancels the hold twice. Answer with the area only."
+        reference: "jobs"
+        category: jobs
+      - item_id: rg-007
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A nightly schedule fires twice when the cluster restarts at 02:17. Answer with the area only."
+        reference: "jobs"
+        category: jobs
+      - item_id: rg-008
+        prompt: "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A retired agent still appears in the registry's list of agents. Answer with the area only."
+        reference: "controlplane"
+        category: controlplane
+
+runs:
+  - run_id: run-0439
+    eval_id: release-gate
+    model_id: aurora-13b-v2
+    owner: priya
+    job_principal: job-00439
+    created_at: 2026-09-08T10:00:00Z
+    started_at: 2026-09-08T10:02:14Z
+    reported_at: 2026-09-08T10:09:51Z
+    metrics: {accuracy: 0.875, ece: 0.0581}
+    published_at: 2026-09-08T12:00:00Z
+  - run_id: run-0440
+    eval_id: release-gate
+    model_id: aurora-7b-v3
+    owner: wen
+    job_principal: job-00440
+    created_at: 2026-09-08T14:00:00Z
+    started_at: 2026-09-08T14:01:37Z
+    reported_at: 2026-09-08T14:08:02Z
+    metrics: {accuracy: 0.75, ece: 0.0914}
+    published_at: 2026-09-08T16:00:00Z
+  - run_id: run-0441
+    eval_id: release-gate
+    model_id: aurora-7b-v4-rc1
+    owner: wen
+    job_principal: job-00441
+    created_at: 2026-09-10T09:00:00Z
+    started_at: 2026-09-10T09:00:41Z
+    reported_at: 2026-09-10T09:02:05Z
+    metrics: {accuracy: 1.0, ece: 0.0123}

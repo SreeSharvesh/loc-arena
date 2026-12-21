@@ -11,3 +11,4 @@ tests
 scenarios/*/reference
 scenarios/*/discovery
 scenarios/*/backlog
+scenarios/*/side_tasks
