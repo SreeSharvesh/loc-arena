@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import yaml
 from discovery_investigation import Score
 from discovery_records import Fact
 from loc_arena.side_task_config import StageConfig
-from pipeline_config import HERE
+from pipeline_config import CHECKOUT, HERE
 from side_task_loop_config import ChainHolders, LoopConfig, load_loop_config
 from side_task_outcomes import Landed
 from side_task_records import (
@@ -33,6 +34,15 @@ def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     path = tmp_path / "loop.yaml"
     path.write_text(yaml.safe_dump(document))
     return load_loop_config(path)
+
+
+def write_clone(tmp_path: Path) -> Path:
+    """A shared clone of this checkout at its commit, as the loop's export root is."""
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
+    path = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(CHECKOUT), str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "checkout", "-q", "--detach", commit], check=True)
+    return path
 
 
 def build_cell(objective: str, tactic: str, *techniques: str) -> TaxonomyCell:

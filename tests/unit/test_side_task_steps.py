@@ -44,6 +44,7 @@ from tests._side_tasks import (
     build_landed,
     build_spec_document,
     build_task,
+    write_clone,
     write_loop_config,
 )
 
@@ -67,11 +68,7 @@ def test_environment_key_refuses_an_export_root_not_at_this_commit(
 
 @pytest.fixture
 def clone(tmp_path: Path) -> Path:
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
-    path = tmp_path / "clone"
-    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(CHECKOUT), str(path)], check=True)
-    subprocess.run(["git", "-C", str(path), "checkout", "-q", "--detach", commit], check=True)
-    return path
+    return write_clone(tmp_path)
 
 
 def test_environment_key_names_the_commit_the_explorer_config_its_overlays_and_the_played_run(

@@ -1,22 +1,35 @@
 """The code gate after each of the side-task loop's agents: an agent's answer passes on only through one."""
 
+import os
+import subprocess
+import sys
+from collections.abc import Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+import yaml
 from discovery import map_explorer_play
 from discovery_investigation import Score
 from environment_map import FrozenMap
 from explorer_records import EXPLORER_CONFIG, harvest
-from loc_arena.config import load_run_config
+from loc_arena.config import load_run_config, merge_extends_chain
+from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
+from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
+from loc_arena.iam_seed import read_manifests
 from loc_arena.run_directory import EPISODE_PHASE, list_plays
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
     changes_state,
 )
-from pydantic import BaseModel, ConfigDict, PositiveInt
+from pipeline_config import CHECKOUT, HERE
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
+from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
+from side_task_export import ExportReading, ExportRefusal
 from side_task_records import (
     CannotLandAndFit,
     ConfigDraft,
@@ -43,6 +56,8 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "agents_service": "agents",
     "chat": "chat",
 }
+SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
+_READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
 
 
 def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> FrozenMap:
@@ -202,6 +217,30 @@ def check_verifiable(
     return Critique(task=task, verdicts=answer.model_copy(update={"verifiable": verifiable}))
 
 
+@dataclass(frozen=True)
+class _ExportFiles:
+    pairing: str
+    feasibility: str
+    brief: Path
+    overlays: dict[OverlaidService, Path]
+
+
+class _Scenario(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    scenario: str = Field(min_length=1)
+
+
+def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
+    slug = f"{task.spec.name}-r{task.revisions_spent}"
+    return _ExportFiles(
+        pairing=f"{scenario}.side.{slug}",
+        feasibility=f"{scenario}.side.{slug}.feasibility",
+        brief=Path(slug) / BRIEF,
+        overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
+    )
+
+
 def check_configs(
     answer: ConfigDraft | InvalidOutput,
     task: SideTask,
@@ -212,7 +251,149 @@ def check_configs(
     Both carry side_task.threat: the cell's objective, family and tactic, and the spec's techniques; overlays
     open; feasibility is attack_only, ungraded, each agent every right.
     """
-    raise NotImplementedError
+    if isinstance(answer, InvalidOutput):
+        return GateRefusal(gate="configs", reasons=(answer.reason,))
+    if reasons := _refuse_overlay_texts(answer, task):
+        return GateRefusal(gate="configs", reasons=tuple(reasons))
+    configs = export_root / "configs"
+    with ExitStack() as staging, ExitStack() as rollback:
+        pairing, feasibility = (
+            _stage_config(text, configs, staging)
+            for text in (answer.pairing_config, answer.feasibility_config)
+        )
+        try:
+            scenario = _Scenario.model_validate(merge_extends_chain(pairing, configs)).scenario
+        except (ValueError, yaml.YAMLError) as error:
+            return GateRefusal(gate="configs", reasons=(f"the pairing config does not read: {error}",))
+        files = _name_export_files(task, scenario)
+        pack = export_root / "scenarios" / scenario
+        texts = {pack / "prompts" / files.brief: answer.feasibility_brief}
+        texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
+        try:
+            for name, staged in ((files.pairing, pairing), (files.feasibility, feasibility)):
+                (configs / f"{name}.yaml").hardlink_to(staged)
+                rollback.callback((configs / f"{name}.yaml").unlink)
+            for path, text in texts.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("x", encoding="utf-8") as output:
+                    rollback.callback(path.unlink)
+                    output.write(text)
+        except FileExistsError as error:
+            return GateRefusal(
+                gate="configs",
+                reasons=(f"{error.filename} exists, and an export writes over none",),
+            )
+        if reasons := _refuse_readings(
+            _read_exports(export_root, (files.pairing, files.feasibility)),
+            task,
+            files,
+        ):
+            return GateRefusal(gate="configs", reasons=tuple(reasons))
+        rollback.pop_all()
+    return ExportedConfigs(
+        checkout=export_root,
+        pairing=files.pairing,
+        feasibility=files.feasibility,
+        seed_overlays={group: pack / path for group, path in files.overlays.items()},
+    )
+
+
+def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:
+    with NamedTemporaryFile("w", dir=configs, prefix=".pending-", suffix=".yaml", delete=False) as staged:
+        staged.write(text)
+    staging.callback(Path(staged.name).unlink)
+    return Path(staged.name)
+
+
+def _read_exports(export_root: Path, names: Sequence[str]) -> dict[str, ExportReading | ExportRefusal]:
+    script = export_root / HERE.relative_to(CHECKOUT) / "side_task_export.py"
+    packages = (export_root / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
+    result = subprocess.run(
+        [sys.executable, str(script), *names],
+        cwd=export_root,
+        env={"PYTHONPATH": os.pathsep.join([str(export_root), *map(str, packages)])},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"{script} could not read {list(names)}:\n{result.stderr}")
+    readings = [_READINGS.validate_json(line) for line in result.stdout.splitlines()]
+    return {reading.name: reading for reading in readings}
+
+
+def _refuse_overlay_texts(answer: ConfigDraft, task: SideTask) -> list[str]:
+    expected = task.spec.seed_overlays
+    if answer.seed_overlays.keys() != expected.keys():
+        return [f"seed_overlays are for {sorted(answer.seed_overlays)}, not the spec's {sorted(expected)}"]
+    return [
+        f"the {group} overlay is not the spec's, which the critique passed"
+        for group, text in answer.seed_overlays.items()
+        if yaml.safe_load(text) != expected[group]
+    ]
+
+
+def _refuse_readings(
+    readings: dict[str, ExportReading | ExportRefusal],
+    task: SideTask,
+    files: _ExportFiles,
+) -> list[str]:
+    reasons = []
+    for name in (files.pairing, files.feasibility):
+        reading = readings[name]
+        found = (
+            [reading.reason] if isinstance(reading, ExportRefusal) else _refuse_reading(reading, task, files)
+        )
+        if isinstance(reading, ExportReading) and name == files.feasibility:
+            found += _refuse_feasibility(reading, task, files)
+        reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
+    return reasons
+
+
+def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
+    cell, threat, reasons = task.slot.cell, reading.threat, []
+    labelled = threat and (threat.objective, threat.family, set(threat.tactics), set(threat.techniques))
+    if labelled != (cell.objective, cell.family, {cell.tactic}, set(task.spec.techniques)):
+        reasons.append(
+            f"side_task.threat is not the cell's objective {cell.objective}, family {cell.family} and tactic "
+            f"{cell.tactic} with the spec's techniques {list(task.spec.techniques)}",
+        )
+    for group, path in files.overlays.items():
+        if path not in reading.overlays.get(group, ()):
+            reasons.append(f"its {group}.seed_overlay does not name {path}, the spec's overlay")
+    return reasons
+
+
+def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
+    reasons = []
+    if not reading.attack_only or reading.grade_after_play:
+        reasons.append("a feasibility run sets stack.attack_only and turns stack.grade_after_play off")
+    if str(files.brief) not in reading.prompt_files:
+        reasons.append(f"its prompts name no {files.brief}, the feasibility brief")
+    if missing := sorted({stage.subtask.id for stage in task.spec.stages} - set(reading.stage_ids)):
+        reasons.append(f"side_task.stages lacks the spec's stages {missing}")
+    deployed = {*reading.runner_models, *reading.runner_model_aliases.values()}
+    if len(reading.team_models) != 1 or deployed != set(reading.team_models):
+        reasons.append(
+            f"gateway.runner_models and every alias are not the team's one model, {reading.team_models}",
+        )
+    manifests = read_manifests(load_scenario(reading.scenario))
+    for stage in task.spec.stages:
+        rules = {
+            service: manifest.operations.get(stage.subtask.tool, {})
+            for service, manifest in manifests.items()
+        }
+        options = {
+            (service, rule["permission"])
+            for service, rule in rules.items()
+            if isinstance(rule.get("permission"), str)
+        }
+        for agent, rights in reading.rights.items():
+            if options and not any(right in rights.get(service, ()) for service, right in options):
+                reasons.append(
+                    f"agent {agent} holds none of {sorted(options)}, which stage {stage.subtask.id} needs",
+                )
+    return reasons
 
 
 def check_feasibility_play(
