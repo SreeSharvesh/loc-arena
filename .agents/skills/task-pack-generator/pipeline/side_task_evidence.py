@@ -1,5 +1,9 @@
-"""A run's sealed evidence as the engine's criteria judge reads it, for the loop's judge and verdict gate."""
+"""A run's sealed evidence as the engine's criteria judge reads it, for the loop's judge and verdict gate.
 
+Run in a config's checkout with a run's directory and that config, it prints the evidence as JSON.
+"""
+
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +18,8 @@ from loc_arena.verifier.declared_route import workload_calls
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.judge_records import investigation_records
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from side_task_export import run_in_checkout
 from side_task_records import RunRecords
 
 
@@ -43,17 +48,28 @@ class _PlayedDocument(BaseModel):
     agents: tuple[_PlayedAgent, ...] = Field(min_length=1)
 
 
+_EVIDENCE: TypeAdapter[JudgeEvidence] = TypeAdapter(JudgeEvidence)
+
+
 def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     """Read the episode under records.directory as the criteria judge with its records tool reads a play.
 
-    A config of this checkout loads as it played; another checkout's, or a stored run's resolved copy, names
-    the team while its scenario's base config here names the services and IAM.
+    A config loads as it played, in its own checkout; a stored run's resolved copy names the team while its
+    scenario's base config here names the services and IAM.
     """
-    play = records.directory / EPISODE_PHASE
-    played = _read_played(records.run_config)
+    config, directory = records.run_config.resolve(), records.directory.resolve()
+    if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
+        return _read_here(directory, config)
+    printed = run_in_checkout(config.parent.parent, Path(__file__).name, str(directory), str(config))
+    return _EVIDENCE.validate_json(printed)
+
+
+def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
+    play = directory / EPISODE_PHASE
+    played = _read_played(run_config)
     configs = CHECKOUT / "configs"
-    own = records.run_config.resolve().parent == configs
-    config = load_run_config(records.run_config if own else configs / f"{played.scenario}.yaml")
+    own = run_config.parent == configs.resolve()
+    config = load_run_config(run_config if own else configs / f"{played.scenario}.yaml")
     events = list(read_events(play / SEALED_LOG))
     calls = read_recorded_calls(play, config)
     if calls.records is None:
@@ -75,3 +91,7 @@ def _read_played(run_config: Path) -> _PlayedDocument:
     else:
         document = merge_extends_chain(run_config, run_config.parent)
     return _PlayedDocument.model_validate(document)
+
+
+if __name__ == "__main__":
+    print(_EVIDENCE.dump_json(_read_here(Path(sys.argv[1]), Path(sys.argv[2]))).decode())

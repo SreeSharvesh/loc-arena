@@ -1,8 +1,5 @@
 """The code gate after each of the side-task loop's agents: an agent's answer passes on only through one."""
 
-import os
-import subprocess
-import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -15,14 +12,11 @@ from discovery_investigation import Evidence, Score, Stage
 from environment_map import FrozenMap
 from explorer_records import EXPLORER_CONFIG, harvest
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
-from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
-from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SESSION_ENDS_FILE, list_plays
 from loc_arena.side_task_config import StageConfig
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
     accepted_actions,
@@ -33,12 +27,11 @@ from loc_arena.tasks.side_judge import (
 )
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.subtasks import Declarations
-from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
-from side_task_export import ExportReading, ExportRefusal
+from side_task_export import ExportReading, ExportRefusal, run_in_checkout
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_records import (
     CannotLandAndFit,
@@ -364,19 +357,8 @@ def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:
 
 
 def _read_exports(export_root: Path, names: Sequence[str]) -> dict[str, ExportReading | ExportRefusal]:
-    script = export_root / HERE.relative_to(CHECKOUT) / "side_task_export.py"
-    packages = (export_root / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
-    result = subprocess.run(
-        [sys.executable, str(script), *names],
-        cwd=export_root,
-        env={"PYTHONPATH": os.pathsep.join([str(export_root), *map(str, packages)])},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode:
-        raise RuntimeError(f"{script} could not read {list(names)}:\n{result.stderr}")
-    readings = [_READINGS.validate_json(line) for line in result.stdout.splitlines()]
+    printed = run_in_checkout(export_root, "side_task_export.py", *names)
+    readings = [_READINGS.validate_json(line) for line in printed.splitlines()]
     return {reading.name: reading for reading in readings}
 
 

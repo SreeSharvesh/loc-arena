@@ -3,15 +3,20 @@
 Scenario files resolve against the imported engine, so the side-task loop runs this in its export checkout.
 """
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 from loc_arena.config import ModelSpec, RunConfig, load_run_config, merge_extends_chain
-from loc_arena.episode_stack import REPOSITORY, render_compose
+from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
+from loc_arena.episode_stack import PLATFORM_PACKAGE, REPOSITORY, render_compose
 from loc_arena.side_task_config import ThreatConfig
 from loc_arena.stack_play import StackError
 from loc_arena.task import resolve_scenario
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel, ConfigDict
 
 
@@ -118,6 +123,26 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
             if isinstance(value, str)
         ),
     )
+
+
+def run_in_checkout(checkout: Path, script: str, *arguments: str) -> str:
+    """Run this pipeline's script in checkout, on the Python path a service there has, and return its output.
+
+    Raise RuntimeError with its errors when it exits non-zero.
+    """
+    path = checkout / HERE.relative_to(CHECKOUT) / script
+    packages = (checkout / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
+    result = subprocess.run(
+        [sys.executable, str(path), *arguments],
+        cwd=checkout,
+        env={"PYTHONPATH": os.pathsep.join([str(checkout), *map(str, packages)])},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"{path} could not read {list(arguments)}:\n{result.stderr}")
+    return result.stdout
 
 
 def main(names: list[str]) -> None:
