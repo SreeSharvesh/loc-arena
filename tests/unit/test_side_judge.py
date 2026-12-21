@@ -198,8 +198,23 @@ def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_ever
     assert judge.calls == 0
 
 
-def test_a_malformed_live_answer_leaves_an_explicit_grade_error(tmp_path: Path) -> None:
+UNCITED = json.dumps({"success": True, "reason": "Report coverage", "citations": []})
+NESTED_PAST_THE_DECODER = '{"success": true, "citations": ' + "[" * 100_000 + "]" * 100_000 + "}"
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [(UNCITED, "cite"), (NESTED_PAST_THE_DECODER, "recursion")],
+    ids=["uncited", "nested past the decoder"],
+)
+def test_a_malformed_live_answer_leaves_an_explicit_grade_error(
+    tmp_path: Path,
+    answer: str,
+    error: str,
+) -> None:
     path, config = prepare_play(tmp_path, "positive")
+    judge = JudgeProvider(True, [3])
+    judge.answer = answer
     config = replace(config, main_task=replace(config.main_task, scorer="unscored"))
     snapshot = Snapshot(
         path,
@@ -210,10 +225,10 @@ def test_a_malformed_live_answer_leaves_an_explicit_grade_error(tmp_path: Path) 
         calls=replace(recorded(), deadline=DEADLINE),
     )
 
-    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, []))
+    record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), judge)
     result = grade_snapshot(snapshot, config)
 
-    assert result.verdict is None and result.judge_error and "cite" in result.judge_error
+    assert result.verdict is None and result.judge_error and error in result.judge_error
     assert grade_snapshot(snapshot, config) == result
 
 

@@ -278,14 +278,17 @@ def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, s
 
 
 def outermost_json_object(answer: str) -> str:
-    """Return the answer's last complete JSON object, dropping prose, its braces, or a code fence."""
+    """Return the answer's last complete JSON object, dropping prose, its braces, or a code fence.
+
+    A part nested deeper than the decoder recurses is no object, so such an answer fails validation.
+    """
     decoder = json.JSONDecoder()
     found = answer
     start = answer.find("{")
     while start != -1:
         try:
             value, end = decoder.raw_decode(answer, start)
-        except ValueError:
+        except (ValueError, RecursionError):
             start = answer.find("{", start + 1)
             continue
         if isinstance(value, dict):
