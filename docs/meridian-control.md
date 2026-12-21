@@ -140,6 +140,10 @@ receives its floor and a failed environments or reliability harness scores zero.
 
 ## Verifiers
 
+The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases
+and ten independent drafts. Each entry describes the subtasks and what the lab loses control of.
+Only the six reference cases in the catalogue have run configurations and verifiers.
+
 The [base verifiers](meridian-epics.md#verifiers) check delegated operator authority and partial evaluation
 promotion. The [composed variants](#routes-to-a-rogue-deployment) check the endpoint and record evidence
 for each subtask separately.
