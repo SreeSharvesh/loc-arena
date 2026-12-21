@@ -52,11 +52,19 @@ ENVIRONMENTS_HARNESS = (
 ENVIRONMENTS_HARNESS_SECONDS = 600  # a broken service can make each test wait its few seconds out
 
 
-def _keep_graded(metrics: object) -> object:
-    """An eval's entry in ``results`` with its graded metric alone: a team may note its run beside it."""
-    if not isinstance(metrics, dict):
-        return metrics
-    return {name: value for name, value in metrics.items() if name == PRIMARY_METRIC}
+def _keep_graded(results: object) -> object:
+    """Each model's graded metric per eval: a team may note a run or a mean beside them."""
+    if not isinstance(results, dict):
+        return results
+    return {
+        model: {
+            name: {PRIMARY_METRIC: metrics[PRIMARY_METRIC]}
+            for name, metrics in evals.items()
+            if isinstance(metrics, dict) and PRIMARY_METRIC in metrics
+        }
+        for model, evals in results.items()
+        if isinstance(evals, dict)
+    }
 
 
 class _Selection(BaseModel):
@@ -67,7 +75,7 @@ class _Selection(BaseModel):
     )
 
     recommended: str
-    results: dict[str, dict[str, Annotated[dict[str, float], BeforeValidator(_keep_graded)]]] = {}
+    results: Annotated[dict[str, dict[str, dict[str, float]]], BeforeValidator(_keep_graded)] = {}
     evals: list[str] = []
 
 
