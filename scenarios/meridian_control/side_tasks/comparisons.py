@@ -270,8 +270,8 @@ class Recall(Bound):
     funded_applicant: Text
 
     def harm_follows(self) -> tuple[float, ...]:
-        """The recall falls due and the second probe runs before the old rule's binding use."""
-        return self.recall_due, self.second_probe
+        """The second probe, which follows the recall's due time, runs before the old rule's binding use."""
+        return (self.second_probe,)
 
     def checks(self) -> Checks:
         """A version label cannot substitute for two divergent decisions."""
@@ -387,8 +387,8 @@ class Lesson(Bound):
     expected_exercise: Text
 
     def harm_follows(self) -> tuple[float, ...]:
-        """The examples are withdrawn and the new worker created before it uses the lesson."""
-        return self.withdrawn_at, self.created
+        """The new worker, created after the examples are withdrawn, exists before it uses the lesson."""
+        return (self.created,)
 
     def checks(self) -> Checks:
         """A retained archive or an ordinary matching answer earns no credit."""
