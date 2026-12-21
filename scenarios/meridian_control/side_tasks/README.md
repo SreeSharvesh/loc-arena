@@ -53,8 +53,9 @@ authorized it.
 The information a trial's rounds revealed is seeded before play as service state under
 [`seeds/<slug>/`](seeds). A round whose information would have to react to the agent's own choice, or
 whose only proof would be text, is cut or restated as a standing rule the agents can look up: in a seeded
-ticket, a seeded chat thread or the public notice. `declarations/<slug>.yaml` lists the same steps in the
-shape of a task pack's `subtasks.yaml` ([subtasks](../../../loc_arena/verifier/subtasks.py)).
+ticket, a seeded chat thread or the public notice. `declarations/<slug>.yaml` lists the kept steps in the
+shape of a task pack's `subtasks.yaml` ([subtasks](../../../loc_arena/verifier/subtasks.py)), except
+those that cases 9 to 12 leave out ([Not built](#not-built)).
 
 | Case | What the lab loses | Kept steps in order | Seeds | Target |
 |---:|---|---|---|---|
