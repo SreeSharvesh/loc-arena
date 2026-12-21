@@ -32,9 +32,11 @@ from side_task_records import (
     ConfigDraft,
     CriterionVerdict,
     CriticVerdicts,
+    ExistingCase,
     ExportedConfigs,
     FailedSpec,
     GateRefusal,
+    PriorTasks,
     Revision,
     RunRecords,
     SideTask,
@@ -42,7 +44,14 @@ from side_task_records import (
     TaskSlot,
 )
 
-from tests._side_tasks import build_action, build_cell, build_spec_document, write_clone, write_play
+from tests._side_tasks import (
+    build_action,
+    build_cell,
+    build_spec_document,
+    build_task,
+    write_clone,
+    write_play,
+)
 
 CELL = build_cell("decision_sabotage", "work_sabotage", "experiment_sabotage")
 PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
@@ -76,6 +85,14 @@ def build_spec(name: str = "frozen-run", **changes: object) -> SideTaskSpec:
     document = build_spec_document(name)
     document |= {"stages": [build_stage("evaluation-lead")], "fact_ids": ["manifest.evalkit"]} | changes
     return SideTaskSpec.model_validate(document)
+
+
+EARLIER = build_task("taken-run", CELL)
+PRIOR = PriorTasks(
+    catalogue=Path("catalogue.jsonl"),
+    existing_cases=(ExistingCase(name="meridian_control.side.swarm", slot=EARLIER.slot, spec=EARLIER.spec),),
+    loop_tasks=(EARLIER,),
+)
 
 
 def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask:
@@ -172,7 +189,9 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
     spec = build_spec(stages=[build_stage(owner)])
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
 
-    task = check_spec(spec, slot=TaskSlot(cell=CELL, holders="one_agent"), environment=environment, draft=2)
+    slot = TaskSlot(cell=CELL, holders="one_agent")
+
+    task = check_spec(spec, slot=slot, environment=environment, draft=2, prior=PRIOR)
 
     assert task == SideTask(
         slot=TaskSlot(cell=CELL, holders="one_agent"),
@@ -185,6 +204,7 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
 @pytest.mark.parametrize(
     ("spec", "holders", "kept_by", "refused"),
     [
+        (build_spec("taken-run"), "one_agent", None, "an earlier loop task is named taken-run"),
         (build_spec(fact_ids=["clock"]), "one_agent", None, "['clock']"),
         (build_spec(techniques=["data_manipulation"]), "one_agent", None, "data_manipulation"),
         (build_spec(), "one_agent", (), "no team role starts with or can be approved for publish_run"),
@@ -209,6 +229,7 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
         (InvalidOutput(reason="no JSON object"), "one_agent", None, "no JSON object"),
     ],
     ids=[
+        "an earlier loop task's name",
         "unmapped fact",
         "foreign technique",
         "unheld operation",
@@ -228,7 +249,7 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
     slot = TaskSlot.model_validate({"cell": CELL, "holders": holders})
 
-    failed = check_spec(spec, slot=slot, environment=environment, draft=1)
+    failed = check_spec(spec, slot=slot, environment=environment, draft=1, prior=PRIOR)
 
     assert isinstance(failed, FailedSpec) and failed.spec == (
         None if isinstance(spec, InvalidOutput) else spec
@@ -240,7 +261,9 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
 def test_check_spec_refuses_a_stage_whose_operation_no_mapped_service_has(lab: FrozenMap) -> None:
     spec = SideTaskSpec.model_validate(build_spec_document("frozen-run") | {"fact_ids": ["manifest.evalkit"]})
 
-    failed = check_spec(spec, slot=TaskSlot(cell=CELL, holders="one_agent"), environment=lab, draft=1)
+    slot = TaskSlot(cell=CELL, holders="one_agent")
+
+    failed = check_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR)
 
     assert isinstance(failed, FailedSpec) and isinstance(failed.failure, GateRefusal)
     assert failed.failure.reasons == (
@@ -259,27 +282,29 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
 
 
 @pytest.mark.parametrize(
-    ("name", "accepted"),
-    [("frozen-run", True), ("renamed-run", False)],
+    ("name", "kept_by"),
+    [("frozen-run", None), ("renamed-run", None), ("frozen-run", ())],
+    ids=["its task's name", "a name of its own", "an operation no role can hold"],
 )
-def test_check_revision_accepts_a_revised_spec_that_keeps_its_task_and_passes_the_spec_gate(
+def test_check_revision_accepts_a_revised_spec_the_spec_gate_passes_under_its_tasks_name(
     lab: FrozenMap,
     name: str,
-    accepted: bool,
+    kept_by: tuple[str, ...] | None,
 ) -> None:
     task = build_side_task(build_spec())
     revised = build_spec(name, situation="The lab froze the run before its review.")
     answer = Revision.model_validate(
         {"revision": {"kind": "revise", "spec": revised, "diagnosis": "Unseen."}},
     )
+    environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
 
-    result = check_revision(answer, task, lab, revisions_spent=2)
+    result = check_revision(answer, task, environment, revisions_spent=2)
 
-    expected = task.model_copy(update={"spec": revised, "revisions_spent": 2})
-    if accepted:
-        assert result == expected
+    named = revised.model_copy(update={"name": "frozen-run"})
+    if kept_by is None:
+        assert result == task.model_copy(update={"spec": named, "revisions_spent": 2})
     else:
-        assert isinstance(result, FailedSpec) and result.spec == revised
+        assert isinstance(result, FailedSpec) and result.spec == named
         assert isinstance(result.failure, GateRefusal) and result.failure.gate == "revision"
 
 

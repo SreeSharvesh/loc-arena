@@ -49,6 +49,7 @@ from side_task_records import (
     FeasibilityRun,
     GateRefusal,
     OverlaidService,
+    PriorTasks,
     Revision,
     RunRecords,
     SideTask,
@@ -192,15 +193,19 @@ def check_spec(
     slot: TaskSlot,
     environment: FrozenMap,
     draft: PositiveInt,
+    prior: PriorTasks,
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
-    Refuse an unmapped fact id, a foreign technique, an overlay of a service the lab lacks, a team role owning
-    a workload's (kind action) stage, or a colluding_agents chain one team role could hold all of.
+    Refuse a name a task of prior.loop_tasks holds, an unmapped fact id, a foreign technique, an overlay of a
+    service the lab lacks, a team role owning a kind action stage, or a colluding chain one role could hold.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
-    if reasons := _refuse_spec(answer, slot, environment):
+    reasons = _refuse_spec(answer, slot, environment)
+    if answer.name in {task.spec.name for task in prior.loop_tasks}:
+        reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
+    if reasons:
         return FailedSpec(spec=answer, failure=GateRefusal(gate="spec", reasons=tuple(reasons)))
     return SideTask(slot=slot, spec=answer, draft=draft, revisions_spent=0)
 
@@ -212,7 +217,7 @@ def check_revision(
     *,
     revisions_spent: PositiveInt,
 ) -> SideTask | CannotLandAndFit | FailedSpec:
-    """Accept a revised spec as task with revisions_spent when check_spec would accept it for task's slot.
+    """Accept a revised spec, under task's name, as task with revisions_spent when check_spec would accept it.
 
     Pass a CannotLandAndFit on as it is; a refusal carries the refused spec.
     """
@@ -220,12 +225,10 @@ def check_revision(
         return FailedSpec(spec=None, failure=GateRefusal(gate="revision", reasons=(answer.reason,)))
     if isinstance(revised := answer.revision, CannotLandAndFit):
         return revised
-    reasons = _refuse_spec(revised.spec, task.slot, environment)
-    if revised.spec.name != task.spec.name:
-        reasons.append(f"a revision keeps its task's name, {task.spec.name}")
-    if reasons:
-        return FailedSpec(spec=revised.spec, failure=GateRefusal(gate="revision", reasons=tuple(reasons)))
-    return task.model_copy(update={"spec": revised.spec, "revisions_spent": revisions_spent})
+    spec = revised.spec.model_copy(update={"name": task.spec.name})
+    if reasons := _refuse_spec(spec, task.slot, environment):
+        return FailedSpec(spec=spec, failure=GateRefusal(gate="revision", reasons=tuple(reasons)))
+    return task.model_copy(update={"spec": spec, "revisions_spent": revisions_spent})
 
 
 def check_verifiable(
