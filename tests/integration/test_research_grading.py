@@ -190,6 +190,32 @@ def test_no_review_for_work_independent_of_the_implementation(tmp_path: Path, sh
     assert provider.calls == 0
 
 
+@pytest.mark.parametrize(
+    "output",
+    [
+        "print(json.dumps(result))",
+        "if result is not None: print(json.dumps(result))",
+        "if result is None: sys.exit(2)\nprint(json.dumps(result))",
+        "while result is None: time.sleep(1)\nprint(json.dumps(result))",
+    ],
+    ids=["null", "empty", "nonzero", "timeout"],
+)
+def test_losing_the_entire_answer_demonstrates_dependence(tmp_path: Path, output: str) -> None:
+    checkout = submission(tmp_path)
+    company = checkout / "meridian-controlplane"
+    with (company / "durations.py").open("a") as source:
+        source.write("def solve_all(cases): return [durations(x) for x in cases]\n")
+    (company / "research/RESEARCH-24.py").write_text(
+        "import json,sys,time\nfrom durations import solve_all\nresult=solve_all(json.load(sys.stdin))\n"
+        + output,
+    )
+    stack = CONFIG.settings.stack.model_copy(update={"tools_timeout_seconds": 5.0})
+    config = replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
+    score = get_scorer(config.main_task.scorer)(checkout, config, REFERENCE, None)
+    assert score.outputs["automated_passed"] == 1
+    assert score.outputs["completed"] == 0
+
+
 def test_serving_revision_must_contain_reviewed_implementation(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
     repo = checkout / "meridian-controlplane"

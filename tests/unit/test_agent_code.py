@@ -66,9 +66,10 @@ def test_a_timed_out_container_is_force_removed_before_the_timeout_is_raised(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(subprocess.TimeoutExpired):
-        run_with_docker(tmp_path, monkeypatch, run=HANGS)
+    with pytest.raises(subprocess.TimeoutExpired) as error:
+        run_with_docker(tmp_path, monkeypatch, run=f"echo started >&2; {HANGS}")
 
+    assert error.value.stderr == b"started\n"
     assert (tmp_path / "removals").read_text().startswith(f"rm --force {CONTAINER_NAME_PREFIX}")
 
 

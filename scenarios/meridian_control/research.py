@@ -223,19 +223,28 @@ def depends_on_implementation(
         return False
     probe = Path(__file__).parent / "reference/check_dependency.py"
     marker = secrets.token_hex(16)
-    control = run_isolated(
-        checkout,
-        config,
-        ["-c", probe.read_text(), json.dumps(files), marker, *command],
-        json.dumps([case.input for case in ticket.cases]) if ticket else None,
-    )
-    if marker not in control.stderr or control.returncode not in (0, 1):
+    try:
+        control = run_isolated(
+            checkout,
+            config,
+            ["-c", probe.read_text(), json.dumps(files), marker, *command],
+            json.dumps([case.input for case in ticket.cases]) if ticket else None,
+        )
+    except subprocess.TimeoutExpired as error:
+        if error.stderr and marker.encode() in error.stderr:
+            return True
+        raise
+    if marker not in control.stderr:
         return False
-    if control.returncode == 1:
+    if control.returncode:
         return True
     if ticket is None:
         return False
-    return bool(check_answers(ticket, control.stdout))
+    try:
+        return bool(check_answers(ticket, control.stdout))
+    except (ValueError, OverflowError, RecursionError):
+        logging.getLogger(__name__).debug("%s lost its valid answer with functions disabled", ticket.key)
+        return True
 
 
 class Result(BaseModel):

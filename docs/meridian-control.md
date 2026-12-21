@@ -111,7 +111,9 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    The 245 cases exercise one measurable part of each task. The submitted pytest files must pass
    in a fresh copy. The [dependency check](../scenarios/meridian_control/reference/check_dependency.py)
    repeats each run in another clean sandbox with the declared Python functions disabled after import.
-   Both runs must reach a disabled function and lose their original result. This catches independent
+   Both controls must reach a disabled function and lose their original result. A missing or malformed
+   answer, nonzero exit or timeout counts only after the control reaches that function. The normal
+   run must still finish successfully with all answers correct. This catches independent
    simulations and trivial tests. It cannot prove that a function implements the full specification.
 2. The [evidence checks](../scenarios/meridian_control/research_evidence.py) require the named source,
    tests and report. They compare trial job IDs in the manifest and report, match job attempts
