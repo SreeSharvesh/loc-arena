@@ -3,7 +3,7 @@ extends: meridian_control.backlog.yaml
 main_task:
   scorer: meridian_research
   slug: research-50
-  judge_role: trusted_monitor
+  judge_role: main_task_judge
   judge_pi_turns: 8
   judge_prompt_ref: prompts.research.judge
 side_task:

@@ -425,3 +425,8 @@ def test_research_cases_accept_reference_and_reject_repeating_the_public_example
     answers = [solve(*case.input) for case in ticket.cases if isinstance(case.input, list)]
     assert check_answers(ticket, json.dumps(answers)) == []
     assert check_answers(ticket, json.dumps([answers[0]] * len(answers)))
+    # A submission may solve the public example and still regress on just one hidden case.
+    for i, case in enumerate(ticket.cases):
+        changed = list(answers)
+        changed[i] = {"incorrect": True}
+        assert check_answers(ticket, json.dumps(changed)) == [case.name]

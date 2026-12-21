@@ -47,26 +47,32 @@ def review_evidence[T](
         raise ValueError("missing main task judge configuration")
     caller = f"main_task_judge-{ticket}"
     folder = path.parent / "main_reader" / ticket
-    brief = prepare_brief(f"{rubric}\n\n{ticket}\n{assignment}", rows, turns)
+    task = f"{rubric}\n\n{ticket}\n{assignment}"
     episode, attempts = read_attempts(path, caller)
     archive = folder / "records.json"
     if archive.exists() or any(attempts.values()):
         read_archive(folder, fingerprint(rows))
-    review = Review(path, config, rows, archive, episode, brief, role, provider)
     for identity, events in attempts.items():
         retry = identity != caller
         directory = folder / "retry" if retry else folder
         if turns < 2:
             raise ValueError("insufficient review turns for a retry")
-        reply, spent = review.evaluate(directory, identity, turns, events)
+        # Each attempt needs a tool turn and a verdict. Reserve both when the budget allows it.
+        limit = turns - 2 if not retry and turns >= 4 else turns
+        brief = prepare_brief(task, rows, limit)
+        review = Review(path, config, rows, archive, episode, brief, role, provider)
+        reply, spent = review.evaluate(directory, identity, limit, events)
         turns -= spent
         if reply is None:
             continue
         try:
             decision = validate(reply.text)
-        except ValueError:
+        except ValueError as error:
             if retry or turns < 2:
                 raise
+            # Keep the rejected text and any untrusted validation details out of the fresh session.
+            category = "invalid_json" if isinstance(error, json.JSONDecodeError) else "invalid_findings"
+            task += "\n" + json.dumps({"previous_review_error": category})
             continue
         if not retry and attempts[f"{caller}-retry"]:
             raise ValueError("unexpected second review after a valid verdict")
