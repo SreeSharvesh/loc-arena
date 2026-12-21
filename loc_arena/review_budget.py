@@ -7,6 +7,10 @@ from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
 
 
+class ReviewAllowanceError(ProviderError):
+    """The allowance is spent, or a previous reply was unpriced, so no further review turn is sent."""
+
+
 @dataclass
 class ReviewBudget:
     """Stop further reviews at the allowance or on missing cost information."""
@@ -26,7 +30,7 @@ class ReviewBudget:
     ) -> ProviderResult:
         """Account for each reply before the next review turn."""
         if self.remaining <= 0:
-            raise ProviderError("review allowance exhausted or previous reply unpriced")
+            raise ReviewAllowanceError("review allowance exhausted or previous reply unpriced")
         reply = self.provider.generate(model, messages, temperature, max_tokens, tools, spec=spec)
         cost = reply.cost
         if cost is None or not isfinite(cost) or cost < 0:

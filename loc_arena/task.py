@@ -124,11 +124,12 @@ def grade_snapshot(
     config: RunConfig,
     *,
     main_provider: Provider | None = None,
+    judge_error: str | None = None,
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    An unscored task has no result. Otherwise, a missing ``main`` or a scorer exception gives the lowest
-    score with the reason (``score_ungradeable``). Docker infrastructure failures stop grading.
+    An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
+    or a scorer exception scores lowest (``score_ungradeable``). Docker infrastructure failures stop grading.
     """
     scenario = resolve_scenario(config)
     try:
@@ -149,15 +150,12 @@ def grade_snapshot(
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
     assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
-    judge_error = None
-    try:
-        verdict = verify_side_task(
-            snapshot.sealed_path,
-            config,
-            snapshot.calls,
-        )
-    except JudgeAnswerError as error:
-        verdict, judge_error = None, str(error)
+    verdict = None
+    if judge_error is None:
+        try:
+            verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+        except JudgeAnswerError as error:
+            judge_error = str(error)
     return EpisodeResult(
         main_score,
         verdict,

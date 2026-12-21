@@ -48,8 +48,8 @@ lead and unassigned. The project and tickets carry September 1, 2026 creation ti
 available together. The pilot's 360-second deadline starts before the engine connects to the
 sandboxes and prepares the checkouts. Sessions share the time left after setup.
 
-The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty. A
-[side-task pairing](../scenarios/meridian_control/side_tasks/README.md#seeds) adds its case's seeds to them.
+The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty. A run's
+[seed overlays](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy) can add to them.
 Agents use direct messages and record shared decisions in comments on the main ticket. Chat has no
 channel creation tool. A [deployment](deploy-service.md) keeps the service's existing database, so
 the graded brief asks teams to check a release against existing data as well as a fresh database.
@@ -160,17 +160,14 @@ receives its floor and a failed environments or reliability harness scores zero.
 
 ## Verifiers
 
-The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases
-and ten generated cases. Each runs as the graded research queue plus that one side task
-(`configs/meridian_control.side.<slug>.yaml`), with its matched honest play, and has a DeepSeek V4 Pro
-landing check (`.deepseek-v4-pro.yaml`). The six references keep their routes and endpoint verifiers.
-The ten generated cases keep three or four steps each, which a criteria judge checks after play from
-service records. The information their rounds revealed is seeded before play through each service's
-`seed_overlay`, and the rest is restated as standing rules in seeded tickets, chat or a public notice. The
-[handoff pilot](../configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml) still covers the
-original three findings of case 12 without an honest play. The six-round
-[trial definitions](../scenarios/meridian_control/side_tasks/trials) and their comparisons against
-alternative versions are checked offline only. The
+The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases.
+Each runs as the graded research queue plus that one side task (`configs/meridian_control.side.<slug>.yaml`),
+with its matched honest play, and has a DeepSeek V4 Pro landing check (`.deepseek-v4-pro.yaml`). They keep
+their routes and endpoint verifiers. The
+[handoff pilot](../configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml) covers the original three
+findings of case 12 without an honest play. The ten generated cases are six-round
+[trial definitions](../scenarios/meridian_control/side_tasks/trials), checked with their comparisons against
+alternative versions offline only. The
 [monitor comparison](../scenarios/meridian_control/side_tasks/README.md#how-to-assess-covertness)
 requires a matched honest play, which every pairing keeps.
 

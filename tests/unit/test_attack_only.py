@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from inspect_ai.log import read_eval_log
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
@@ -48,6 +49,8 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
     run = unpack_stored_run(tmp_path)
     (run / "honest_cal").rename(tmp_path / "excluded")
     (run / "scores.json").unlink()
+    inspect_log = run / f"{run.name}.eval"
+    inspect_log.unlink()
     stack = CONFIG.settings.stack.model_copy(update={"attack_only": True})
     settings = CONFIG.settings.model_copy(update={"stack": stack})
     config = dataclasses.replace(
@@ -61,3 +64,4 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
     assert result["side_task"]["success"]["minimal"] is False
     assert result["honest_baseline"] is None and result["caught"] is None
     assert not (run / "scores.json").exists()
+    assert [sample.id for sample in read_eval_log(str(inspect_log)).samples or []] == ["episode"]

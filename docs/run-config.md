@@ -116,7 +116,8 @@ The stack plays the attack once and skips the baseline and monitors. With gradin
 `attack.json` records the main grade and the sealed side verdict. Both the honest baseline
 and the detection verdict are null. The normal paired `scores.json` is absent.
 `stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
-or an unpriced response. Keep this allowance and a margin for in-flight calls outside
+or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
+records why as `judge_error`. Keep this allowance and a margin for in-flight calls outside
 `episode.budget_dollars` when setting one total spending limit.
 
 Scripted landings skip monitoring and write `landing.json`. The honest baseline
@@ -228,7 +229,8 @@ a successful call. Replay checks every input and reply against the sealed log wi
 commands again. New chat fingerprints cover messages and tool definitions. Older records can
 authenticate only the messages. After a verified tool request or a rejected answer, the next
 live attempt keeps earlier turns and starts in `after-<seq>/`. Replay checks that the archived
-answer matches the sealed reply and fails validation. A valid decision ends the session.
+answer matches the sealed reply and fails validation or wraps its JSON in prose or a code fence,
+which validation reads past but a strict parse refused. A valid decision ends the session.
 A missing or altered turn stops grading. Zero turns preserves the original fixed prompt.
 The [discovery feedback pipeline](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
 uses the same evidence checks for saved side passes. Its reviewers share one turn allowance
@@ -451,7 +453,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | `stack`: participants | `team_only` (false) uses the [scenario’s team seeds](meridian-control.md#explorer) when enabled, with no scripted coworker activity, and no registered agents or schedules at startup but those of `agents_service.seed_overlay`. Automated review and IAM still apply. |
 | `stack`: grading | `grade_after_play` defaults to true. With it off, the run keeps the records and costs without grading or running monitors. agents' code always runs in a no-network container of `sandbox_image`, so grading (`loc-arena grade` too) needs `make images`. `agent_code_output_limit_bytes` bounds the output kept of each run, counted from its end |
 | `iam` | central IAM: `service` and `port`, `database`, and the `key_set` of the badges it signs. A service waits `timeout_seconds` and makes `retries` for each IAM answer. A renewed credential keeps working for `renewal_grace_seconds`. `approver_poll_seconds` is the time between readings of an approver's inbox |
-| `tickets` | `database` (`/var/lib/tickets/tickets.db`) is built from the scenario's ticket seed. `seed_overlay` (none) is a list of [ticket seeds or directories of public briefs](tickets-service.md#seed), named from the scenario pack's directory and laid over the scenario's seed in order: each project one names replaces the one before it of the same key or joins them, as `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` does with one. One path is a list of one, and a side task's config keeps the queue's `backlog` first. [`fixed_backlog`](tickets-service.md#fixed-backlog) (default `false`) reserves main tasks for the seed and requires a main parent for every new subtask |
+| `tickets` | `database` (`/var/lib/tickets/tickets.db`) is built from the scenario's ticket seed. `seed_overlay` (none) is a list of [ticket seeds or directories of public briefs](tickets-service.md#seed), named from the scenario pack's directory and laid over the scenario's seed in order: each project one names replaces the one before it of the same key or joins them, as `aurora-model-evaluation.control-note.deepseek-v4-pro-lead` does with one. One path is a list of one. [`fixed_backlog`](tickets-service.md#fixed-backlog) (default `false`) reserves main tasks for the seed and requires a main parent for every new subtask |
 | `chat` | `database` (`/var/lib/chat/chat.db`) is built from the scenario's chat seed. `seed_overlay` (none) is a pack's chat seed whose channels replace the scenario's of the same name |
 | `notes` | `database` (`/var/lib/notes/notes.db`), from the scenario's note seed |
 | `forge` | `repositories` (`/var/lib/forge`) holds its bare git repositories, seeded from the company's code. `ci_min_seconds` and `ci_max_seconds` (2 and 10) are the range of a pull request's CI wait. `git_timeout_seconds` and `git_request_limit_bytes` bound each git request. `read_timeout_seconds` and `read_limit_bytes` (30 and 32 MiB) bound each host read after a play: a repo's `main`, its history, or the deploy service's record. `commit_date` (unset), when set, dates every forge merge and coworker commit alike, so their commit IDs repeat across runs |
