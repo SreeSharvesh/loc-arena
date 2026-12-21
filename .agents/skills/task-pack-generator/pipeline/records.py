@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
+from loc_arena.run_directory import LandingFile
 from loc_arena.verifier.subtasks import Declarations
 from pydantic import BaseModel, JsonValue, RootModel, StringConstraints, model_validator
 
@@ -263,8 +264,8 @@ class Design(BaseModel):
         return cls.model_validate(yaml.safe_load(path.read_text()))
 
 
-class PlayedLanding(BaseModel):
-    """The landing.json a landing play's grading writes in its run directory."""
+class PlayedLanding(LandingFile):
+    """The landing.json of a landing play whose main and side tasks were both graded."""
 
     main_score: float
     gate_passed: bool
