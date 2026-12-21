@@ -352,6 +352,12 @@ def _read_lines[Line: BaseModel](path: Path, line: type[Line]) -> list[Line]:
     return [line.model_validate_json(each) for each in lines]
 
 
+def _append_line(path: Path, line: BaseModel) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as lines:
+        lines.write(line.model_dump_json() + "\n")
+
+
 def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> CoverageEntry:
     """Append the landed task's slot, pairing config and feasibility run to the coverage ledger; return it.
 
@@ -367,9 +373,7 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
         pairing=landed.run.configs.pairing,
         feasibility_run=landed.run.records.directory,
     )
-    coverage.parent.mkdir(parents=True, exist_ok=True)
-    with coverage.open("a", encoding="utf-8") as ledger:
-        ledger.write(entry.model_dump_json() + "\n")
+    _append_line(coverage, entry)
     return entry
 
 
@@ -489,6 +493,13 @@ def _matches_expected(calibration: CriticCalibration) -> bool:
 
 
 CRITIQUES = "critiques.jsonl"
+
+
+def record_critique(critique: Critique, folder: Path) -> None:
+    """Append critique to the critiques.jsonl in folder, a round's, which report_generation rates."""
+    _append_line(folder / CRITIQUES, critique)
+
+
 _HAND_CHECKS = TypeAdapter(dict[Path, StrictBool])
 
 

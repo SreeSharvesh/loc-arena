@@ -135,7 +135,7 @@ def critique_side_task(
     *,
     excluded_from_novelty: str | None,
 ) -> Critique:
-    """Run the CRITIC on a draft, revision or calibration case; check_verifiable re-checks (c) by code.
+    """Run the CRITIC on a draft, revision or calibration case; check_verifiable (c), then record_critique.
 
     Novelty compares it with every task in context.prior but itself and the excluded_from_novelty case.
     """

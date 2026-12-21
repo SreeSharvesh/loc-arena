@@ -26,7 +26,13 @@ from side_task_records import (
     GateRefusal,
     TaskSlot,
 )
-from side_task_steps import read_calibration_cases, read_stored_runs, report_calibration, report_generation
+from side_task_steps import (
+    read_calibration_cases,
+    read_stored_runs,
+    record_critique,
+    report_calibration,
+    report_generation,
+)
 
 from tests._side_tasks import cell, grade, landed, run_records, task
 
@@ -229,14 +235,14 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_hand_che
     round_cells: list[CellOutcome],
 ) -> None:
     folder = tmp_path / "round-1"
-    folder.mkdir()
     critiques = [
         Critique(task=task("frozen-eval-set", SLOT_CELL), verdicts=verdicts()),
         Critique(task=task("again-swarm", SLOT_CELL), verdicts=verdicts("novelty")),
         Critique(task=task("frozen-eval-set", SLOT_CELL, revisions_spent=1), verdicts=verdicts()),
         Critique(task=task("withheld-veto", SLOT_CELL, revisions_spent=2), verdicts=verdicts("verifiable")),
     ]
-    (folder / "critiques.jsonl").write_text("".join(each.model_dump_json() + "\n" for each in critiques))
+    for critique in critiques:
+        record_critique(critique, folder)
     hand_checks = tmp_path / "hand-checks.yaml"
     hand_checks.write_text(yaml.safe_dump({str(tmp_path / "frozen"): True, str(tmp_path / "veto"): True}))
 
