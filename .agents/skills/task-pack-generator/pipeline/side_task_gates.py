@@ -382,11 +382,16 @@ def _refuse_overlay_texts(answer: ConfigDraft, task: SideTask) -> list[str]:
     expected = task.spec.seed_overlays
     if answer.seed_overlays.keys() != expected.keys():
         return [f"seed_overlays are for {sorted(answer.seed_overlays)}, not the spec's {sorted(expected)}"]
-    return [
-        f"the {group} overlay is not the spec's, which the critique passed"
-        for group, text in answer.seed_overlays.items()
-        if yaml.safe_load(text) != expected[group]
-    ]
+    reasons = []
+    for group, text in answer.seed_overlays.items():
+        try:
+            written = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            reasons.append(f"the {group} overlay is no YAML: {error}")
+            continue
+        if written != expected[group]:
+            reasons.append(f"the {group} overlay is not the spec's, which the critique passed")
+    return reasons
 
 
 def _refuse_readings(

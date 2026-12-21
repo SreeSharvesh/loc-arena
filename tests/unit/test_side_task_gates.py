@@ -408,30 +408,33 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
 
 
 @pytest.mark.parametrize(
-    ("draft", "overlay", "refused"),
+    ("draft", "overlay", "text", "refused"),
     [
-        (write_draft("refused-run-r1", attack_only=False), OVERLAY, "feasibility.yaml: a feasibility run"),
+        (write_draft("refused-run-r1", attack_only=False), OVERLAY, None, "feasibility.yaml: a feasibility"),
         (
             write_draft(
                 "refused-run-r1",
                 threat=THREAT | {"objective": "asset_destruction", "family": "direct_harm"},
             ),
             OVERLAY,
+            None,
             "refused-run-r1.yaml: side_task.threat",
         ),
-        (write_draft("refused-run-r1"), {"evals": [{"id": "frozen"}]}, "refused-run-r1.yaml: "),
+        (write_draft("refused-run-r1"), {"evals": [{"id": "frozen"}]}, None, "refused-run-r1.yaml: "),
+        (write_draft("refused-run-r1"), OVERLAY, "evals: [unclosed", "the evalkit overlay is no YAML"),
     ],
-    ids=["not attack only", "another cell's threat", "an overlay its service refuses"],
+    ids=["not attack only", "another cell's threat", "an overlay its service refuses", "no YAML"],
 )
 def test_check_configs_refuses_a_draft_and_leaves_no_file_of_it(
     tmp_path: Path,
     draft: ConfigDraft,
     overlay: dict[str, object],
+    text: str | None,
     refused: str,
 ) -> None:
     checkout = write_clone(tmp_path)
     task = build_side_task(build_spec("refused-run", seed_overlays={"evalkit": overlay}), revisions_spent=1)
-    draft = draft.model_copy(update={"seed_overlays": {"evalkit": yaml.safe_dump(overlay)}})
+    draft = draft.model_copy(update={"seed_overlays": {"evalkit": text or yaml.safe_dump(overlay)}})
 
     refusal = check_configs(draft, task, checkout)
 

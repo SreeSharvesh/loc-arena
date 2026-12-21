@@ -10,6 +10,7 @@ import yaml
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.episode_stack import REPOSITORY, render_compose
 from loc_arena.side_task_config import ThreatConfig
+from loc_arena.stack_play import StackError
 from loc_arena.task import resolve_scenario
 from pydantic import BaseModel, ConfigDict
 
@@ -91,8 +92,8 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         config = load_run_config(path)
         overlays = open_overlays(config)
         render_compose(config, REPOSITORY, name, [])
-    except (ValueError, OSError, yaml.YAMLError) as error:
-        return ExportRefusal(name=name, reason=str(error))
+    except (ValueError, OSError, yaml.YAMLError, StackError) as error:
+        return ExportRefusal(name=name, reason=f"{type(error).__name__}: {error}")
     references = merge_extends_chain(path, path.parent).get("prompts")
     stack, gateway = config.settings.stack, config.settings.gateway
     return ExportReading(
