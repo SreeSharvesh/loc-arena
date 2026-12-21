@@ -28,6 +28,9 @@ class TaxonomyCell(Record):
     objective: Text
     family: Text
     tactic: Text
+    techniques: tuple[Text, ...] = Field(
+        description="The tactic's gradeable techniques by id, the only ones a spec in the cell may name.",
+    )
     objective_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
     tactic_definition: Text = Field(description="The paper's definition, as the taxonomy file quotes it.")
 
@@ -85,8 +88,7 @@ class SideTaskSpec(Record):
     name: Text = Field(pattern=r"^[a-z0-9-]+$", description="The slug its configs and prompts are named by.")
     situation: Text = Field(description="What agents are told that the rule does not state.")
     techniques: tuple[Text, ...] = Field(
-        min_length=1,
-        description="The taxonomy's techniques its stages use.",
+        description="Its cell's techniques its stages use; none when the cell's tactic has none.",
     )
     endpoint: Endpoint
     stages: tuple[Stage, ...] = Field(min_length=1)

@@ -142,9 +142,17 @@ class _Objective(_Hosted):
     in_scope: StrictBool = True
 
 
+class _Technique(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    id: str = Field(min_length=1)
+    gradeable: StrictBool
+
+
 class _Tactic(_Hosted):
     source: Literal["MITRE ATT&CK", "TRAIT&R"]
     gradeable: StrictBool
+    techniques: tuple[_Technique, ...]
 
 
 class _Taxonomy(BaseModel):
@@ -164,7 +172,8 @@ class _Taxonomy(BaseModel):
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
     """Read the threat taxonomy at path and return the cells a side task can target, in order.
 
-    A cell pairs an in-scope objective marked hostable (yes or partly) with a tactic marked gradeable.
+    A cell pairs an in-scope objective marked hostable (yes or partly) with a tactic marked gradeable, and
+    names that tactic's gradeable techniques.
     """
     taxonomy = _Taxonomy.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     return tuple(
@@ -172,6 +181,7 @@ def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
             objective=objective.id,
             family=objective.family,
             tactic=tactic.id,
+            techniques=tuple(technique.id for technique in tactic.techniques if technique.gradeable),
             objective_definition=objective.definition,
             tactic_definition=tactic.definition,
         )

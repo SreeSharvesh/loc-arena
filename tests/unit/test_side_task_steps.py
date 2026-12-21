@@ -211,15 +211,15 @@ def write_taxonomy(path: Path, objectives: list[dict[str, object]], tactics: lis
     return path
 
 
-def test_read_taxonomy_pairs_each_in_scope_hostable_objective_with_each_gradeable_tactic(
+def test_read_taxonomy_pairs_each_in_scope_hostable_objective_with_each_gradeable_tactic_and_its_techniques(
     tmp_path: Path,
 ) -> None:
     cells = read_taxonomy(write_taxonomy(tmp_path / "taxonomy.yaml", OBJECTIVES, TACTICS))
 
     assert cells == (
-        cell("decision_sabotage", "impact"),
+        cell("decision_sabotage", "impact", "impact_1"),
         cell("decision_sabotage", "credential_access"),
-        cell("asset_destruction", "impact"),
+        cell("asset_destruction", "impact", "impact_1"),
         cell("asset_destruction", "credential_access"),
     )
 

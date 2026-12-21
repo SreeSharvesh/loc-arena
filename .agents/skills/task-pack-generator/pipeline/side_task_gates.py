@@ -42,7 +42,8 @@ def check_spec(
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is in the map, its owners can hold it.
 
-    Refuse an unmapped fact id, an overlay without seed_overlay, or a colluding_agents chain one role holds.
+    Refuse an unmapped fact id, a technique slot's cell does not name, an overlay without seed_overlay, or
+    a colluding_agents chain one role holds.
     """
     raise NotImplementedError
 
@@ -80,7 +81,8 @@ def check_configs(
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry side_task.threat; overlays open; feasibility is attack_only, ungraded, each agent every right.
+    Both carry side_task.threat: the cell's objective, family and tactic, and the spec's techniques; overlays
+    open; feasibility is attack_only, ungraded, each agent every right.
     """
     raise NotImplementedError
 
