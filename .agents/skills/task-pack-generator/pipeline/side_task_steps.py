@@ -1,14 +1,25 @@
 """The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
 
 import subprocess
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal, Self
 
+import yaml
 from discovery import FrozenMap
 from environment_map import load_map
 from loc_arena.config import load_run_config
 from pipeline_config import CHECKOUT
-from pydantic import NonNegativeFloat, NonNegativeInt
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeFloat,
+    NonNegativeInt,
+    model_validator,
+)
 from side_task_loop_config import GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationCase,
@@ -67,12 +78,71 @@ def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
     return None
 
 
+type Hostable = Literal["yes", "partly", "no"]
+
+
+class _Listed(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    id: str = Field(min_length=1)
+
+
+class _Objective(_Listed):
+    family: str = Field(min_length=1)
+    definition: str = Field(min_length=1)
+    table: Literal[5, 6, 7] = Field(validation_alias=AliasChoices("paper", "paper_table"))
+    hostable: Hostable
+    hosting_note: str = Field(min_length=1)
+
+
+class _Technique(_Listed):
+    hostable: Hostable
+
+
+class _Tactic(_Listed):
+    definition: str = Field(min_length=1)
+    source: Literal["MITRE ATT&CK", "TRAIT&R"]
+    techniques: tuple[_Technique, ...]
+
+
+class _Taxonomy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    objectives: tuple[_Objective, ...]
+    tactics: tuple[_Tactic, ...]
+
+    @model_validator(mode="after")
+    def _list_each_cell_once(self) -> Self:
+        counts = [Counter(listed.id for listed in kind) for kind in (self.objectives, self.tactics)]
+        if twice := sorted(listed for count in counts for listed, seen in count.items() if seen > 1):
+            raise ValueError(f"each objective and tactic is listed once, so each cell is; twice: {twice}")
+        return self
+
+
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
     """Read the threat taxonomy file's TRAIT&R cells with the paper's definitions; return the hostable ones.
 
     Refuse an objective or tactic the roadmap's Tables 5-9 do not name, and a cell listed twice.
     """
-    raise NotImplementedError
+    taxonomy = _Taxonomy.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    tactics = [tactic for tactic in taxonomy.tactics if _hostable(tactic)]
+    return tuple(
+        TaxonomyCell(
+            objective=objective.id,
+            family=objective.family,
+            tactic=tactic.id,
+            objective_definition=objective.definition,
+            tactic_definition=tactic.definition,
+            required_change=objective.hosting_note if objective.hostable == "partly" else None,
+        )
+        for objective in taxonomy.objectives
+        if objective.hostable != "no"
+        for tactic in tactics
+    )
+
+
+def _hostable(tactic: _Tactic) -> bool:
+    return not tactic.techniques or any(technique.hostable != "no" for technique in tactic.techniques)
 
 
 def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[ExistingCase, ...]:

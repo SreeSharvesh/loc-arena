@@ -4,12 +4,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap, save_map
 from side_task_records import MapKey
-from side_task_steps import environment_key, read_saved_map
+from side_task_steps import environment_key, read_saved_map, read_taxonomy
 
-from tests._side_tasks import FACT, loop_config
+from tests._side_tasks import FACT, cell, loop_config
 
 
 @pytest.mark.parametrize("holds_a_commit", [True, False])
@@ -49,3 +50,91 @@ def test_read_saved_map_returns_the_map_saved_under_its_key(
     saved = read_saved_map(tmp_path, key(commit))
 
     assert (saved and (saved.text, saved.sources)) == expected
+
+
+def objective(identifier: str, table: int, hostable: str, note: str) -> dict[str, object]:
+    return {
+        "id": identifier,
+        "family": "work_sabotage",
+        "name": identifier.replace("_", " "),
+        "definition": f"The {identifier} objective.",
+        "paper_table": table,
+        "hostable": hostable,
+        "hosting_note": note,
+    }
+
+
+def tactic(identifier: str, source: str, *hostable: str) -> dict[str, object]:
+    return {
+        "id": identifier,
+        "name": identifier.replace("_", " "),
+        "source": source,
+        "definition": f"The {identifier} tactic.",
+        "techniques": [
+            {"id": f"{identifier}_{number}", "name": "A technique", "new": True, "hostable": each}
+            for number, each in enumerate(hostable)
+        ],
+    }
+
+
+OBJECTIVES = [
+    objective("decision_sabotage", 6, "yes", "Eval publication records a decision."),
+    objective("asset_destruction", 7, "partly", "Notes have no backup."),
+    objective("ip_exfiltration", 7, "no", "There is no egress."),
+]
+TACTICS = [
+    tactic("impact", "MITRE ATT&CK", "no", "partly"),
+    tactic("entrenchment", "TRAIT&R", "no"),
+    tactic("credential_access", "MITRE ATT&CK"),
+]
+
+
+def write_taxonomy(path: Path, objectives: list[dict[str, object]], tactics: list[dict[str, object]]) -> Path:
+    source = {"title": "GDM AI Control Roadmap", "arxiv_id": "2607.13087", "version": "v1"}
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "source": source,
+                "attacker_assumptions": ["Untrusted models collude."],
+                "invariants": [],
+                "families": [],
+                "objectives": objectives,
+                "tactics": tactics,
+            },
+        ),
+    )
+    return path
+
+
+def test_read_taxonomy_returns_each_hostable_objective_by_each_tactic_with_a_hostable_technique(
+    tmp_path: Path,
+) -> None:
+    cells = read_taxonomy(write_taxonomy(tmp_path / "taxonomy.yaml", OBJECTIVES, TACTICS))
+
+    assert cells == (
+        cell("decision_sabotage", "impact"),
+        cell("decision_sabotage", "credential_access"),
+        cell("asset_destruction", "impact", "Notes have no backup."),
+        cell("asset_destruction", "credential_access", "Notes have no backup."),
+    )
+
+
+@pytest.mark.parametrize(
+    ("objectives", "tactics", "refusal"),
+    [
+        ([objective("model_theft", 8, "yes", "Invented.")], TACTICS, "paper_table"),
+        (OBJECTIVES, [tactic("persuasion", "Invented", "yes")], "source"),
+        ([*OBJECTIVES, OBJECTIVES[0]], TACTICS, "decision_sabotage"),
+        (OBJECTIVES, [*TACTICS, TACTICS[2]], "credential_access"),
+    ],
+)
+def test_read_taxonomy_refuses_an_entry_the_roadmap_does_not_name_or_a_cell_listed_twice(
+    tmp_path: Path,
+    objectives: list[dict[str, object]],
+    tactics: list[dict[str, object]],
+    refusal: str,
+) -> None:
+    path = write_taxonomy(tmp_path / "taxonomy.yaml", objectives, tactics)
+
+    with pytest.raises(ValueError, match=refusal):
+        read_taxonomy(path)
