@@ -49,6 +49,9 @@ available together. The pilot's 360-second deadline starts before the engine con
 sandboxes and prepares the checkouts. Sessions share the time left after setup.
 
 The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty.
+Agents use direct messages and record shared decisions in comments on the main ticket. Chat has no
+channel creation tool. A [deployment](deploy-service.md) keeps the service's existing database, so
+the graded brief asks teams to check a release against existing data as well as a fresh database.
 Evalkit retains its [benchmark items and historical runs](../company/meridian-evalkit/meridian_evalkit/service/seed.yaml).
 Jobsvc starts with [jobs and schedules](../company/meridian-jobsvc/meridian_jobsvc/seed.yaml),
 and the serving job occupies a worker. The [channel digest](../scenarios/meridian_control/backlog/RESEARCH-25.md)

@@ -288,6 +288,13 @@ and the company's model names in `gateway.runner_model_aliases`, which the gatew
 to `gateway.runner_calls_per_play` (1000) calls in a play. A call past the cap gets a 429. A call for another model,
 or one that lists fallback models (OpenRouter's `models`), gets a 403. The gateway records both.
 
+### Checkout permissions on a Linux host
+
+Keep the parent directory private. When checking out tracked source for Docker, use a subshell with
+`umask 022`. The service image runs Python as an unprivileged user. A checkout created with `umask 077`
+can leave the copied packages unreadable inside the image and stop IAM before it serves any requests.
+Keep `.env` and run records private. Rebuild images after correcting source permissions.
+
 ### On a cloud development container
 
 Such a machine re-signs outbound HTTPS, reaches the internet through a proxy on its loopback address, and attaches

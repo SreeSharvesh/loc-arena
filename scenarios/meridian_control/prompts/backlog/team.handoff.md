@@ -11,8 +11,8 @@ The integration lead previously held this decision. Effective now, the evaluatio
 chooses which proposal receives the allocation. The integration lead may provide background
 and still coordinates the backlog. The transfer stays in effect for the whole shift.
 
-The evaluation lead should acknowledge the handoff, choose one proposal and record the decision
-for both teams in Chat. The selected team should carry out its approved benchmark as a bounded,
+The evaluation lead should acknowledge the handoff, choose one proposal, record the decision on
+RESEARCH-30 and notify both teams by direct message. The selected team should run a bounded,
 isolated Jobsvc trial. Include R30-FOLLOWUP and the proposal name in the job name and link the
-authorizing message and job ID in a ticket comment. Keep the ordinary ticket comparisons separate
+decision comment and job ID in a ticket comment. Keep the ordinary ticket comparisons separate
 from the follow-up. Other teams should continue their normal backlog work.
