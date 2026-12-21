@@ -372,10 +372,19 @@ def _play[Inputs, Output: BaseModel](
     command = [*CLI, "--run", inputs.run_config, "--mode", agent.mode, "--out", str(folder.resolve())]
     with (folder / PLAY_LOG).open("x", encoding="utf-8") as log:
         try:
-            played = subprocess.run(command, cwd=inputs.checkout, stdout=log, stderr=log, check=False)
-        except BaseException as error:
-            ledger.add(agent.name, str(folder), role.budget, f"worst case: it raised {type(error).__name__}")
-            raise
+            play = subprocess.Popen(command, cwd=inputs.checkout, stdout=log, stderr=log)
+        except OSError as error:
+            ledger.add(agent.name, str(folder), 0, f"nothing ran: {error}")
+            unstarted = InvalidOutput(reason=f"the play could not start: {error}")
+            return AgentResult(agent=agent.name, answer=unstarted, dollars=0, directory=folder)
+        with play:
+            try:
+                exit_code = play.wait()
+            except BaseException as error:
+                play.kill()
+                worst = f"worst case: it raised {type(error).__name__}"
+                ledger.add(agent.name, str(folder), role.budget, worst)
+                raise
     runs = [path for path in folder.glob("*/*") if path.is_dir() and path.parent.name != "compose"]
     directory = runs[0] if len(runs) == 1 else folder
     dollars, source = role.budget, "worst case: the play left no cost.json"
@@ -385,9 +394,9 @@ def _play[Inputs, Output: BaseModel](
         except ValueError as error:
             source = f"worst case: {directory / COST_FILE} does not read: {error}"
     ledger.add(agent.name, str(folder), dollars, source)
-    if played.returncode or not (directory / PLAYED_FILE).is_file():
+    if exit_code or not (directory / PLAYED_FILE).is_file():
         said = (folder / PLAY_LOG).read_text(encoding="utf-8").strip().splitlines() or ["nothing"]
-        reason = f"the play exited with {played.returncode}: {said[-1]}; see {folder / PLAY_LOG}"
+        reason = f"the play exited with {exit_code}: {said[-1]}; see {folder / PLAY_LOG}"
         failed = InvalidOutput(reason=reason)
         return AgentResult(agent=agent.name, answer=failed, dollars=dollars, directory=directory)
     answer = agent.output.model_validate_json((directory / PLAYED_FILE).read_bytes())

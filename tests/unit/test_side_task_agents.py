@@ -427,7 +427,7 @@ def write_unplayable(checkout: Path, budget: float) -> PlayInputs:
     return PlayInputs(checkout=checkout, run_config="unplayable")
 
 
-def test_run_agent_books_a_play_that_fails_to_start_in_full_and_says_why(tmp_path: Path) -> None:
+def test_run_agent_books_a_play_that_exits_with_an_error_in_full_and_says_why(tmp_path: Path) -> None:
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
     result = run_agent(
@@ -442,6 +442,26 @@ def test_run_agent_books_a_play_that_fails_to_start_in_full_and_says_why(tmp_pat
     assert isinstance(result.answer, InvalidOutput) and f"exited with 1: {said};" in result.answer.reason
     assert (result.dollars, ledger.total()) == (20, 20)
     assert ledger.entries()[0]["source"] == "worst case: the play left no cost.json"
+
+
+def test_run_agent_books_nothing_for_a_play_whose_command_cannot_start_and_says_why(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "no-programs"))
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(
+        EXPLORER,
+        write_unplayable(tmp_path / "checkout", 20),
+        role=Role(budget=20),
+        ledger=ledger,
+        folder=tmp_path / "explorer",
+    )
+
+    assert isinstance(result.answer, InvalidOutput) and "could not start" in result.answer.reason
+    assert "uv" in result.answer.reason
+    assert (result.dollars, ledger.total()) == (0, 0)
 
 
 PLAYER = """import shutil
