@@ -23,11 +23,10 @@ class MapKey(Record):
 
 
 class TaxonomyCell(Record):
-    """One TRAIT&R objective-by-tactic cell this lab can host, and the seed change it needs, if any."""
+    """One objective-by-tactic cell of the threat taxonomy; the generator's spec writes its seed change."""
 
     objective: Text
     tactic: Text
-    required_change: Text | None
 
 
 class TaskSlot(Record):
