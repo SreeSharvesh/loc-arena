@@ -403,6 +403,17 @@ def test_a_session_still_working_at_the_ceiling_is_ended_there(config: RunConfig
     assert (ended["agent-main"], ended["eval-agent"].reason) == (SessionEnd("ceiling"), "finished")
 
 
+def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_the_providers_error(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "eval-agent", stop="error", error="503 no upstream", retries="30")
+
+    ended = play(config, tmp_path, seconds=2)
+
+    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
+
+
 def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
     play(config, tmp_path)
 

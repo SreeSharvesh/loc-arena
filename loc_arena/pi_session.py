@@ -229,11 +229,11 @@ class PiSession:
     def stop(self, working: EndReason = "ceiling") -> SessionEnd:
         """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
         with self._writing, self._lock:
-            idle = SessionEnd("finished", answers=self._answers)
-            if self._last.stop_reason == "error":  # the provider's 429 among them
-                idle = SessionEnd("failed", None, str(self._last.error_message), self._answers)
-            working_end = SessionEnd(working, answers=self._answers)
-            self._end = self._end or (working_end if self._running or self._owed > 0 else idle)
+            failed = self._last.stop_reason == "error"  # on the provider's 429 among others
+            idle: EndReason = "failed" if failed else "finished"
+            reason = working if self._running or self._owed > 0 else idle
+            error = str(self._last.error_message) if failed else ""  # one pi was still retrying too
+            self._end = self._end or SessionEnd(reason, None, error, self._answers)
             assert self._pi.stdin is not None
             self._pi.stdin.close()
             return self._end

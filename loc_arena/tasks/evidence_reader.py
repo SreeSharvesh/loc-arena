@@ -136,7 +136,8 @@ def replay_pi(
             or event.payload.get("output_fp") != output_fingerprint(req, reply.text, reply.tool_calls)
             or not turn.messages
             # Earlier runs sealed a last turn without its own instruction.
-            or turn.messages[-1] not in (_notice(brief, n, turns), _last_notice(brief, turns))
+            or turn.messages[-1]
+            not in (_notice(brief, n, turns), *([_last_notice(brief, turns)] if n == turns else []))
         ):
             raise ValueError("Pi review does not match its sealed record")
         restart = folder / f"after-{event.seq}"

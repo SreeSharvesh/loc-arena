@@ -451,6 +451,21 @@ def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
     assert replayed == reply
 
 
+def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    role = "side_task_judge"
+    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
+    last = notice + PROMPTS["reviewer.last-turn"].substitute()
+    request = GenerateRequest(messages=[{"role": "user", "content": last}], caller_identity=role, role=role)
+    reply = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
+    Turn(messages=request.chat_messages(), tools=None, reply=reply).save(sealed.parent / "turn-1.json")
+
+    with pytest.raises(ValueError, match="does not match its sealed record"):
+        replay_pi(sealed.parent, list(read_events(sealed)), role, role, "Grade", 5)
+
+
 def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
     sealed: Path,
     config: RunConfig,

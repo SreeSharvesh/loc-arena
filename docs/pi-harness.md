@@ -108,7 +108,8 @@ budget includes model calls from jobs and runners. The play ends at the budget e
 Calls already in flight can take the total above the threshold. When
 the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
-The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each
+The play's `session_ends.json` holds each session's end reason, exit code, last error (one pi was still retrying
+at a `ceiling` or `budget` end included) and `answers` count. Each
 assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
