@@ -93,7 +93,8 @@ class Turns:
             with self._locks[agent]:
                 return None if self._ended else work()
 
-        return await anyio.to_thread.run_sync(run_in_turn, limiter=self._threads[agent])
+        with anyio.CancelScope(shield=True):  # a call whose caller gave up still runs, and is recorded
+            return await anyio.to_thread.run_sync(run_in_turn, limiter=self._threads[agent])
 
 
 def build_workspace_server(
