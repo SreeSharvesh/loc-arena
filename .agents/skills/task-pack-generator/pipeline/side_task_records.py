@@ -14,12 +14,13 @@ type Gate = Literal["spec", "revision", "configs", "feasibility_play", "verdict"
 
 
 class MapKey(Record):
-    """What an environment map was made from: commit, the explorer's run config, overlays, a stored run."""
+    """What an environment map was made from: commit, explorer's run config, overlays, a stored run, team."""
 
     commit: Text
     run_config: Text
     overlays: tuple[Path, ...]
     explorer_run: Path | None = Field(description="The played explorer run mapped in place of a new play.")
+    team: Text = Field(description="The run config whose team the map lists, the roles a spec's owners name.")
 
 
 class TaxonomyCell(Record):

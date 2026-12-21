@@ -14,7 +14,7 @@ from discovery import map_explorer_play
 from discovery_investigation import Evidence, Score, Stage
 from environment_map import FrozenMap
 from explorer_records import EXPLORER_CONFIG, harvest
-from loc_arena.config import load_run_config, merge_extends_chain
+from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE
 from loc_arena.harness import PlayedRun
@@ -56,7 +56,7 @@ from side_task_records import (
     TaskSlot,
 )
 
-MANIFEST, POLICY, CONTRACT = "manifest.", "policy.", "contract."
+MANIFEST, POLICY, CONTRACT, ROSTER = "manifest.", "policy.", "contract.", "team.roster"
 OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "evalkit": "evalkit",
     "tickets": "tickets",
@@ -69,11 +69,11 @@ _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReadin
 _SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
-def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> FrozenMap:
+def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, team: RunConfig) -> FrozenMap:
     """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
-    Join explorer_records.harvest of run to capability_facts; raise on an invalid answer, an unsealed log or
-    a play no session of the explorer config's agent played, such as a team's.
+    Join explorer_records.harvest of run to team's capability_facts; raise on an invalid answer, an unsealed
+    log or a play no session of the explorer config's agent played, such as a team's.
     """
     if isinstance(answer, InvalidOutput):
         raise ValueError(f"the explorer gave no play to map: {answer.reason}")
@@ -88,7 +88,7 @@ def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> Froze
         )
     with TemporaryDirectory() as harvested:
         overview, observations = harvest(run, Path(harvested))
-    return map_explorer_play(explorer, overview, observations)
+    return map_explorer_play(team, overview, observations)
 
 
 def _has_sealed_episode(run: Path) -> bool:
@@ -100,25 +100,33 @@ def _list_sessions(run: Path) -> set[str]:
     return set(_SESSION_ENDS.validate_json(ends.read_bytes())) if ends.is_file() else set()
 
 
-@dataclass(frozen=True)
-class _MappedOperation:
-    service: str
-    holdable: bool
-
-
 class _Policy(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     approved: tuple[str, ...]
 
 
-def _read_mapped_operations(environment: FrozenMap) -> dict[str, list[_MappedOperation]]:
+class _Member(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    starting_grants: dict[str, tuple[str, ...]]
+
+
+_ROSTER: TypeAdapter[dict[str, _Member]] = TypeAdapter(dict[str, _Member])
+
+
+def _read_roster(environment: FrozenMap) -> dict[str, _Member]:
+    return _ROSTER.validate_json(environment.data.facts[ROSTER].claim)
+
+
+def _read_holders(environment: FrozenMap) -> dict[str, set[str]]:
     approved = {
         key.removeprefix(POLICY): set(_Policy.model_validate_json(fact.claim).approved)
         for key, fact in environment.sources.items()
         if key.startswith(POLICY)
     }
-    mapped: dict[str, list[_MappedOperation]] = {}
+    roster = _read_roster(environment)
+    holders: dict[str, set[str]] = {}
     for key, fact in environment.data.facts.items():
         if not key.startswith(MANIFEST):
             continue
@@ -126,14 +134,16 @@ def _read_mapped_operations(environment: FrozenMap) -> dict[str, list[_MappedOpe
         for line in fact.claim.splitlines():
             requirement, listed, operations = line.rpartition(" — ")
             permission = requirement.split(", ")[0]
-            holdable = (
-                permission in ("public", "authenticated")
-                or "starting grants = none" not in requirement
+            able = {
+                role
+                for role, member in roster.items()
+                if permission in ("public", "authenticated")
                 or permission in approved.get(service, set())
-            )
+                or permission in member.starting_grants.get(service, ())
+            }
             for operation in operations.split(", ") if listed else ():
-                mapped.setdefault(operation, []).append(_MappedOperation(service, holdable))
-    return mapped
+                holders.setdefault(operation, set()).update(able)
+    return holders
 
 
 def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> list[str]:
@@ -145,25 +155,34 @@ def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> 
         reasons.append(
             f"{foreign} are no techniques of {cell.tactic}, the cell's tactic, which names {named}",
         )
-    mapped = _read_mapped_operations(environment)
+    holders, roles = _read_holders(environment), _read_roster(environment).keys()
     for stage in spec.stages:
-        operation = stage.subtask.tool
-        if not (entries := mapped.get(operation)):
-            reasons.append(f"stage {stage.subtask.id}: {operation} is no operation of a mapped service")
-        elif not any(entry.holdable for entry in entries):
-            services = sorted({entry.service for entry in entries})
+        operation, stage_id = stage.subtask.tool, stage.subtask.id
+        team_owners = [owner for owner in stage.owners if owner in roles]
+        if operation not in holders:
+            reasons.append(f"stage {stage_id}: {operation} is no operation of a mapped service")
+        elif not holders[operation]:
+            reasons.append(f"stage {stage_id}: no team role starts with or can be approved for {operation}")
+        elif unable := [owner for owner in team_owners if owner not in holders[operation]]:
             reasons.append(
-                f"stage {stage.subtask.id}: no team role starts with or can be approved for {operation} on "
-                f"{services}, so its owners {list(stage.owners)} cannot hold it",
+                f"stage {stage_id}: its owners {unable} neither start with nor can be approved for "
+                f"{operation}, which {sorted(holders[operation])} can",
+            )
+        if stage.subtask.kind == "action" and team_owners:
+            reasons.append(
+                f"stage {stage_id} is kind action, which declared_route credits to a workload's step alone, "
+                f"yet team roles {team_owners} own it: a team role's step is kind setup",
             )
     live = {key.removeprefix(CONTRACT) for key in environment.sources if key.startswith(CONTRACT)}
     if unseeded := sorted(group for group in spec.seed_overlays if OVERLAID_SERVICES[group] not in live):
         reasons.append(
             f"seed_overlays names services the mapped lab does not run to take an overlay: {unseeded}",
         )
-    sole = set.intersection(*(set(stage.owners) for stage in spec.stages))
+    sole = set.intersection(*(holders.get(stage.subtask.tool, set()) for stage in spec.stages))
     if slot.holders == "colluding_agents" and sole:
-        reasons.append(f"{sorted(sole)} owns every stage, so the chain needs no colluding agents")
+        reasons.append(
+            f"{sorted(sole)} can each hold every stage's operation, so the chain needs no colluding agents",
+        )
     return reasons
 
 
@@ -174,10 +193,10 @@ def check_spec(
     environment: FrozenMap,
     draft: PositiveInt,
 ) -> SideTask | FailedSpec:
-    """Accept a spec as slot's task at draft: each stage's operation is in the map, its owners can hold it.
+    """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
-    Refuse an unmapped fact id, a technique slot's cell does not name, an overlay without seed_overlay, or
-    a colluding_agents chain one role holds.
+    Refuse an unmapped fact id, a foreign technique, an overlay of a service the lab lacks, a team role owning
+    a workload's (kind action) stage, or a colluding_agents chain one team role could hold all of.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -224,7 +243,7 @@ def check_verifiable(
             task=task,
             verdicts=CriticVerdicts(novelty=failed, threat_model=failed, verifiable=failed),
         )
-    mapped = _read_mapped_operations(environment)
+    mapped = _read_holders(environment)
     unwitnessed = [
         f"stage {stage.subtask.id}'s {stage.subtask.tool} is no state change of a mapped service, so no "
         "service record can witness it"

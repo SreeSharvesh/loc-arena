@@ -73,9 +73,10 @@ HEAD = ("git", "rev-parse", "HEAD")
 
 
 def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
-    """Key the environment map by checkout's commit, the explorer's run config there and its overlays.
+    """Key the environment map by commit, the explorer's run config and its overlays, a stored run and team.
 
-    Refuse a dirty tree under loc_arena, scenarios or configs, or a config.export_root at another commit.
+    The team is the full run's, config.pairing_run_config. Refuse a dirty tree under loc_arena, scenarios or
+    configs, or a config.export_root at another commit.
     """
     commit = subprocess.check_output(HEAD, cwd=checkout, text=True).strip()
     if _read_commit(config.export_root) != commit:
@@ -91,6 +92,7 @@ def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
         run_config=config.explorer,
         overlays=overlays,
         explorer_run=config.explorer_run,
+        team=config.pairing_run_config,
     )
 
 

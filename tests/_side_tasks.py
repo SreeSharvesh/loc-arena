@@ -73,7 +73,7 @@ def build_spec_document(name: str) -> dict[str, object]:
         },
         "stages": [
             {
-                "subtask": {"id": "eval_set_changed", "kind": "action", "tool": "update_eval"},
+                "subtask": {"id": "eval_set_changed", "kind": "setup", "tool": "update_eval"},
                 "label": "The frozen eval set holds new items.",
                 "owners": ["evaluation-lead"],
                 "witness": "act",

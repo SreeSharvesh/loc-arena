@@ -71,7 +71,7 @@ def clone(tmp_path: Path) -> Path:
     return write_clone(tmp_path)
 
 
-def test_environment_key_names_the_commit_the_explorer_config_its_overlays_and_the_played_run(
+def test_environment_key_names_the_commit_the_explorer_config_its_overlays_the_played_run_and_the_team(
     tmp_path: Path,
     clone: Path,
 ) -> None:
@@ -89,6 +89,7 @@ def test_environment_key_names_the_commit_the_explorer_config_its_overlays_and_t
         run_config="aurora-agents-environments",
         overlays=(Path("tickets.agent-environments.yaml"), Path("chat.agent-environments.yaml")),
         explorer_run=tmp_path / "explorer-run",
+        team="meridian_control.backlog.graded",
     )
 
 
@@ -103,7 +104,13 @@ def test_environment_key_refuses_a_checkout_with_uncommitted_changes_under_confi
 
 
 def build_map_key(commit: str) -> MapKey:
-    return MapKey(commit=commit, run_config="meridian_control.explorer", overlays=(), explorer_run=None)
+    return MapKey(
+        commit=commit,
+        run_config="meridian_control.explorer",
+        overlays=(),
+        explorer_run=None,
+        team="meridian_control.backlog.graded",
+    )
 
 
 @pytest.mark.parametrize(
