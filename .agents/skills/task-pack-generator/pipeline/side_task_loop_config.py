@@ -74,7 +74,7 @@ class CalibrationRound(SettingsGroup):
 class RoundTarget(SettingsGroup):
     """An objective or tactic the taxonomy names, and whether one agent or colluding agents hold its chain."""
 
-    threat: str = Field(min_length=1, description="An objective or tactic the taxonomy file names.")
+    threat: str = Field(min_length=1, description="The id of an objective or tactic in the taxonomy file.")
     holders: ChainHolders = Field(
         default="one_agent",
         description="one_agent: every feasibility agent holds every right the kill chain needs; "
