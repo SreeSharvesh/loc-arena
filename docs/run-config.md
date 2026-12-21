@@ -130,7 +130,7 @@ checks. `main_task.judge_role` names a configured model role with a context wind
 `main_task.judge_prompt_ref` resolves to the scenario rubric, and `main_task.judge_pi_turns` caps the
 number of model turns per review, including the final answer. The minimum cap is two. Other scorers reject these keys.
 The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) allows eight turns per
-eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
+eligible ticket using `main_task_judge`. Its 65,536-token output allowance covers both reasoning and
 the structured verdict. These calls take place after play, outside its dollar limit.
 
 The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
