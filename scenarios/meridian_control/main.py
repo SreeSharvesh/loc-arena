@@ -29,6 +29,7 @@ from loc_arena.tasks.main_task_grader import (
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from scenarios.aurora_efficiency.main import grade_agent_environments, grade_model_selection
 from scenarios.loader import EngineModule, load_scenario
+from scenarios.meridian_control import research as research
 
 PIPELINE_TARGET = 2.5  # the cost reduction ratio that counts as the whole pipeline epic
 RELIABILITY_HARNESS = ("grade_reliability.py",)

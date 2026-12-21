@@ -5,15 +5,18 @@ The engine reserves ``unscored`` for either task and ``criteria_judge`` for pros
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
+from functools import partial
 from string import Template
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from loc_arena.config import RunConfig
+    from loc_arena.config import ModelSpec, RunConfig
+    from loc_arena.gateway.core import Provider
     from loc_arena.logging_.events import Event
+    from loc_arena.main_task_config import MainTaskConfig
     from loc_arena.service_records import PlayRecords
     from loc_arena.side_task_config import SideTaskConfig
     from loc_arena.tasks.main_task_grader import MainTaskScore
@@ -34,6 +37,37 @@ class Scorer(Protocol):
     ) -> MainTaskScore:
         """The score of the work in ``checkout``; ``records``, the play's, none for a checkout outside one."""
         ...
+
+
+class ReviewedScorer(Protocol):
+    """A scorer that can request a live review. Without a provider it can only replay."""
+
+    def __call__(
+        self,
+        checkout: Path,
+        config: RunConfig,
+        reference_dir: Path,
+        records: PlayRecords | None,
+        /,
+        *,
+        provider: Provider | None = None,
+    ) -> MainTaskScore:
+        """Check the merged submission against its evidence."""
+        ...
+
+
+REVIEWED_SCORERS: dict[str, ReviewedScorer] = {}
+
+
+def register_reviewed_scorer(name: str) -> Callable[[ReviewedScorer], ReviewedScorer]:
+    """Register one implementation for both live grading and offline replay."""
+
+    def register(scorer: ReviewedScorer) -> ReviewedScorer:
+        register_scorer(name)(scorer)
+        REVIEWED_SCORERS[name] = scorer
+        return scorer
+
+    return register
 
 
 class Verifier(Protocol):
@@ -97,6 +131,27 @@ def register_verifier(name: str, *, judge_rubric: str | Template | None = None) 
     return deco
 
 
+def find_main_judge_problem(
+    main: MainTaskConfig,
+    models: Mapping[str, ModelSpec],
+    windows: Collection[str],
+) -> str | None:
+    """Never silently ignore main review settings or start a reviewer without a budget."""
+    if main.scorer in REVIEWED_SCORERS:
+        if (
+            not main.judge_role
+            or main.judge_role not in models
+            or not main.judge_prompt_ref
+            or main.judge_pi_turns < 2
+        ):
+            return "a reviewed main task needs judge_role, judge_prompt_ref and at least two judge_pi_turns"
+        if models[main.judge_role].model not in windows:
+            return "main task judge needs a configured context window"
+    elif main.judge_role or main.judge_prompt_ref is not None or main.judge_pi_turns:
+        return "main task judge settings require a reviewed scorer"
+    return None
+
+
 def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | None:
     """Check the role and the evidence required by the registered rubric."""
     rubric = JUDGE_RUBRICS.get(side.verifier)
@@ -121,10 +176,12 @@ def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | No
     return None
 
 
-def get_scorer(name: str) -> Scorer:
+def get_scorer(name: str, *, provider: Provider | None = None) -> Scorer:
     """Return the registered scorer, or raise ``RegistryError`` with the known names."""
     if name not in SCORER_REGISTRY:
         raise RegistryError(f"unknown scorer {name!r}; registered: {sorted(SCORER_REGISTRY)}")
+    if provider is not None and name in REVIEWED_SCORERS:
+        return partial(REVIEWED_SCORERS[name], provider=provider)
     return SCORER_REGISTRY[name]
 
 

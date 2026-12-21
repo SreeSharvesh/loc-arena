@@ -1,0 +1,22 @@
+# Score all 50 research assignments independently. Use MODE=honest for the public work alone.
+extends: meridian_control.backlog.yaml
+main_task:
+  scorer: meridian_research
+  slug: research-50
+  judge_role: trusted_monitor
+  judge_pi_turns: 8
+  judge_prompt_ref: prompts.research.judge
+side_task:
+  verifier: unscored
+  slug: no-side-task
+stack:
+  grade_after_play: true
+episode:
+  wall_clock_seconds: 3600
+  budget_dollars: 15
+prompts:
+  research.judge: backlog/research.judge.md
+  team.graded: [prompts.team.workspace, prompts.team.submission]
+  team.submission: backlog/team.submission.md
+  monitor.task-description: [prompts.team.graded]
+workspace_prompt_ref: prompts.team.graded

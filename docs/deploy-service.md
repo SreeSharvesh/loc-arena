@@ -223,7 +223,10 @@ Neither an answered `deploy` call's own line nor a listing makes an event. A ref
 
 After each play, the run reads this record again. `main_task.deployed` in `scores.json` grades the last deployment
 that a service serves on, as the ended lines show ([the
-forge](forge-service.md#grading-from-main-and-the-forges-history)).
+forge](forge-service.md#grading-from-main-and-the-forges-history)). A [reviewed main task](run-config.md#main-task-judge)
+can reuse its review when the deployed commits match the merged tree. If a deployment is behind, its
+score is `null` with a reason in `main_task.deployed.error`. The CLI displays `deployed=unavailable`.
+This avoids grading different files with the merged review or billing a second review of the deployment.
 
 What each reader sees of a deployment that is still in progress when the play's record is read:
 

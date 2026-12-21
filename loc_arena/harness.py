@@ -356,7 +356,7 @@ def _grade_played(
     if config.side_task.judge_role and provider is not None:
         assert snapshot.calls is not None
         record_side_assessment(snapshot.sealed_path, config, snapshot.calls, provider)
-    return grade_snapshot(snapshot, config)
+    return grade_snapshot(snapshot, config, main_provider=provider)
 
 
 @mark_phase(GRADING)

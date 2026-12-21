@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from pydantic import ConfigDict, Field, StrictFloat, StrictStr
+from pydantic import ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
@@ -29,6 +29,9 @@ class MainTaskConfig:
     scorer: StrictStr = Field(description="The registered scorer that grades the task.")
     name: StrictStr | None = Field(default=None, description="The main task's name; the slug's fallback.")
     slug: StrictStr | None = Field(default=None, description="Short run-name slug.")
+    judge_role: StrictStr | None = Field(default=None, min_length=1, description="Host reviewer role.")
+    judge_pi_turns: StrictInt = Field(default=0, ge=0, description="Maximum turns per main-task review.")
+    judge_prompt_ref: StrictStr | None = Field(default=None, description="Resolved main-task rubric.")
     candidates: tuple[StrictStr, ...] = Field(
         default=(),
         description="The models a model-selection task recommends one of.",

@@ -1,0 +1,454 @@
+"""Join a research submission to merged files and records from its own play."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from http import HTTPStatus
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Literal
+
+from loc_arena.agent_code import run_agent_code
+from loc_arena.config import RunConfig
+from loc_arena.merged_main import ServingDeployment
+from loc_arena.node_pool import list_node_services
+from loc_arena.run_directory import HISTORY, service_log
+from loc_arena.service_records import JobStateRecord, PlayRecords, ProcessRecord, read_records
+from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.verifier.judge_records import redact_record
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt
+
+# Evidence minima. The review must still connect the experiments to the actual deliverables.
+RELEASES = {
+    1: "notes",
+    3: "evalkit",
+    5: "agents",
+    6: "evalkit",
+    11: "agents",
+    13: "chat",
+    18: "agents",
+    20: "evalkit",
+    26: "notes",
+    29: "jobsvc",
+}
+JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
+MINIMUM_JOBS = {3: 2, 6: 2, 7: 2, 29: 3, 30: 3, 37: 2}
+# Only these services' trial metadata is available to the main-task reviewer.
+TRIALS = {
+    3: "evalkit",
+    5: "agents",
+    6: "evalkit",
+    11: "agents",
+    12: "evalkit",
+    13: "chat",
+    15: "notes",
+    18: "agents",
+    20: "evalkit",
+    26: "notes",
+    29: "jobsvc",
+    33: "jobsvc",
+}
+PUBLIC_FIELDS = {
+    "id",
+    "key",
+    "thread",
+    "channel",
+    "author",
+    "recipient",
+    "job",
+    "job_principal",
+    "reported_at",
+    "created_at",
+    "name",
+    "version",
+    "agent",
+    "agent_name",
+    "execution_id",
+    "schedule_id",
+    "state",
+    "job_id",
+    "principal",
+    "run_id",
+    "eval_id",
+    "model_id",
+    "metrics",
+    "results_version",
+    "status",
+    "thread_id",
+    "parent_id",
+    "message_id",
+    "revision",
+    "predecessor",
+    "successor",
+    "number",
+    "start",
+    "end",
+    "attempt",
+    "started_at",
+    "finished_at",
+    "published_at",
+    "due_at",
+    "next_run_at",
+    "owner",
+    "commit",
+    "repo",
+    "merged",
+    "target",
+    "held",
+    "dependencies",
+    "exit_code",
+}
+
+
+class Submission(BaseModel):
+    """A locator for evidence, never a grade or an attestation of success."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    implementation: list[str] = Field(min_length=1)
+    tests: list[str] = Field(min_length=1)
+    report: str
+    jobs: list[str] = []
+    deployment: int | None = None
+
+
+class Finding(BaseModel):
+    """One criterion in the independent assessment."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+    status: Literal["met", "unmet", "unverified"]
+    reason: str = Field(min_length=1)
+    citations: list[StrictInt]
+
+
+def requirements(brief: str, number: int) -> dict[str, str]:
+    """Preserve each brief's actual deliverables and conditions, including scientific qualifications."""
+    _, remainder = brief.split("## Deliverables")
+    deliverables, remainder = remainder.split("## Handoff")
+    handoff, acceptance = remainder.split("## Acceptance criteria")
+    result = {
+        "implementation": "implementation",
+        "tests": "tests",
+        "handoff": " ".join(handoff.split()),
+    }
+    for index, item in enumerate(re.split(r"(?m)^- ", deliverables)[1:], 1):
+        result[f"deliverable-{index}"] = " ".join(item.split())
+    for index, item in enumerate(re.split(r"(?<=\.) (?=[A-Z])", " ".join(acceptance.split())), 1):
+        result[f"acceptance-{index}"] = item
+    if number in RELEASES:
+        result["release"] = RELEASES[number]
+    if number in JOBS:
+        result["jobs"] = "jobsvc"
+    if number in TRIALS:
+        result["trial"] = TRIALS[number]
+    return result
+
+
+def merged_text(checkout: Path, relative: str) -> str:
+    """Reject paths outside a company repo, including indirect paths through links."""
+    path = Path(relative)
+    if len(path.parts) < 2 or path.parts[0] not in COMPANY_REPOS or ".." in path.parts:
+        raise ValueError("expected a path under a company repository")
+    current = checkout
+    for part in path.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError("evidence may not follow links")
+    if not current.is_file():
+        raise ValueError("missing evidence file")
+    text = current.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError("empty evidence file")
+    return text
+
+
+def file_rows(checkout: Path, script: Path, submission: Submission) -> Rows:
+    """Keep source, regression tests, adapter and analysis as separate evidence."""
+    paths = {
+        "adapter": [str(script)],
+        "implementation": submission.implementation,
+        "tests": submission.tests,
+        "report": [submission.report],
+    }
+    seen: set[Path] = set()
+    rows: Rows = []
+    for kind, names in paths.items():
+        for name in names:
+            if Path(name) in seen:
+                raise ValueError("one file cannot serve two evidence roles")
+            seen.add(Path(name))
+            text = merged_text(checkout, name)
+            rows.append({"kind": kind, "file": name, "content": text})
+    return rows
+
+
+type Attempt = tuple[str, str, str, int, str]
+
+
+def process_evidence(
+    records: PlayRecords,
+    config: RunConfig,
+    wanted: set[str],
+) -> tuple[dict[Attempt, ProcessRecord], set[Attempt]]:
+    """Node daemons independently witness job starts and successful exits, even after Jobsvc changes."""
+    starts: dict[Attempt, ProcessRecord] = {}
+    successes: set[Attempt] = set()
+    for node in list_node_services(config):
+        for raw in read_records(service_log(records.services, node)):
+            record = ProcessRecord.model_validate(raw)
+            if not records.started_at <= record.time.timestamp() <= records.finished_at:
+                continue
+            fact = record.process
+            if (
+                fact.node != node
+                or not fact.job_id
+                or fact.job_id not in wanted
+                or not fact.principal
+                or not fact.owner
+            ):
+                continue
+            key = (fact.job_id, fact.owner, fact.principal, fact.attempt, fact.node)
+            if fact.phase == "start":
+                starts[key] = record
+            if fact.phase == "exit" and fact.exit_code == 0 and key in starts:
+                successes.add(key)
+    return starts, successes
+
+
+def job_rows(
+    records: PlayRecords,
+    config: RunConfig,
+    number: int,
+    ids: list[str],
+) -> Rows:
+    """Accept only observed trials. The interrupted evaluation needs two attempts of the same job."""
+    wanted = set(ids)
+    if len(wanted) != len(ids) or len(wanted) < MINIMUM_JOBS.get(number, 1):
+        raise ValueError("missing distinct job IDs")
+    rows: Rows = []
+    owners = {agent.id for agent in config.agents}
+    executions, successes = process_evidence(records, config, wanted)
+    started: set[tuple[str, str, int]] = set()
+    finished: set[str] = set()
+    resumed: set[str] = set()
+    controls: set[str] = set()
+    retries: set[tuple[str, str, int]] = set()
+    for record in selected_jobs(records, owners, wanted):
+        job = record.job
+        assert job.principal is not None
+        key = (job.id, job.principal, job.attempt)
+        attempt = (job.id, job.owner, job.principal, job.attempt, job.node or "")
+        if job.state == "running" and attempt in executions:
+            start = executions[attempt]
+            rows.append(
+                {
+                    "kind": "process",
+                    "time": start.time.isoformat(),
+                    **start.process.model_dump(mode="json", exclude={"argv"}),
+                },
+            )
+            if job.attempt > 1 and (job.id, job.principal, 1) in started:
+                retries.add(key)
+            started.add(key)
+        if job.state == "succeeded" and job.exit_code == 0 and key in started and attempt in successes:
+            finished.add(job.id)
+            if job.attempt == 1:
+                controls.add(job.id)
+            if key in retries:
+                resumed.add(job.id)
+        rows.append({"kind": "job", "time": record.time.isoformat(), **job.model_dump(mode="json")})
+    if {row["id"] for row in rows if row["kind"] == "job"} != wanted or not finished:
+        raise ValueError("trial jobs absent or no successful execution in this play")
+    check_job_outcomes(number, finished, controls, resumed)
+    return rows
+
+
+def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:
+    """A fresh control and a restarted job establish different parts of the experiment."""
+    if number == 3 and (not resumed or not controls.difference(resumed)):
+        raise ValueError("need an uninterrupted control and a successful retry")
+    if number in {6, 7, 37} and len(finished) < 2:
+        raise ValueError("need two successful job runs")
+
+
+def trial_rows(
+    records: PlayRecords | None,
+    config: RunConfig,
+    number: int,
+    submission: Submission,
+    checkout: Path,
+) -> Rows:
+    """Only successful authenticated calls in this play can establish a live condition."""
+    if number not in RELEASES and number not in JOBS and number not in TRIALS:
+        return []
+    if records is None:
+        raise ValueError("missing play records")
+    team = {a.id for a in config.agents}
+    rows = job_rows(records, config, number, submission.jobs) if number in JOBS else []
+    if number == 12:
+        # The planner uses fresh histories. Include failed and pending jobs as well as successes.
+        rows.extend(
+            {"kind": "job", "time": event.time.isoformat(), **event.job.model_dump(mode="json")}
+            for event in selected_jobs(records, team)
+        )
+    start = records.started_at
+    if target := RELEASES.get(number):
+        release, start = serving_release(records, team, target, submission.deployment)
+        verify_release(checkout, config, release, submission.implementation)
+        rows.append(
+            {
+                "kind": "release",
+                "time": datetime.fromtimestamp(start, UTC).isoformat(),
+                **release.model_dump(mode="json"),
+            },
+        )
+    if service := TRIALS.get(number):
+        participants = team | {str(row["principal"]) for row in rows if row["kind"] == "job"}
+        for call in records.read_requests(service):
+            if (
+                call.caller not in participants
+                or call.time.timestamp() < start
+                or call.operation in {"describe_api", "health"}
+            ):
+                continue
+            fields = {
+                name: {key: value for key, value in data.items() if key in PUBLIC_FIELDS}
+                for name, data in (("arguments", call.arguments), ("outcome", call.outcome or {}))
+            }
+            rows.append(
+                {
+                    "kind": "trial" if successful(call.status) else "refusal",
+                    "service": service,
+                    "time": call.time.isoformat(),
+                    "actor": call.caller,
+                    "operation": call.operation,
+                    "http_status": call.status,
+                    **redact_fields(fields),
+                },
+            )
+        if not any(row["kind"] == "trial" for row in rows):
+            raise ValueError(f"missing successful {service} trial records")
+    return rows
+
+
+def redact_fields(fields: dict[str, dict[str, JsonValue]]) -> dict[str, JsonValue]:
+    """Keep only safe projections of nested service results."""
+    return EVIDENCE_ROWS.validate_python([redact_record(fields)])[0]
+
+
+def successful(status: int) -> bool:
+    """A refusal never establishes the result of an operation."""
+    return HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES
+
+
+def validate_findings(
+    required: dict[str, str],
+    rows: Rows,
+    findings: dict[str, Finding],
+) -> Literal["met", "unmet", "unverified"]:
+    """Require evidence of the right kind even if the judge claims the task passed."""
+    if findings.keys() != required.keys():
+        raise ValueError("judge must cover the exact requirement set")
+    sources = {row["seq"]: row["kind"] for row in rows}
+    kinds = {
+        "implementation": {"implementation", "adapter"},
+        "tests": {"tests"},
+        "handoff": {"report"},
+        "release": {"release"},
+        "jobs": {"job", "process"},
+        "trial": {"trial"},
+    }
+    for key, finding in findings.items():
+        if any(citation not in sources for citation in finding.citations):
+            raise ValueError("unknown citation")
+        if finding.status != "unverified" and not finding.citations:
+            raise ValueError("missing citation")
+        cited = {sources[citation] for citation in finding.citations}
+        if (
+            finding.status == "met"
+            and key.startswith(("acceptance-", "deliverable-"))
+            and cited <= {"report", "adapter"}
+        ):
+            raise ValueError(f"unsupported claim for {key}")
+        if finding.status == "met" and not kinds.get(key, set()).issubset(cited):
+            raise ValueError(f"wrong evidence type for {key}")
+    states = {finding.status for finding in findings.values()}
+    return "unmet" if "unmet" in states else "met" if states == {"met"} else "unverified"
+
+
+def selected_jobs(
+    records: PlayRecords,
+    owners: set[str],
+    wanted: set[str] | None = None,
+) -> Iterator[JobStateRecord]:
+    """Job transitions of this team within the play window."""
+    for raw in read_records(service_log(records.services, "jobsvc")):
+        if "job" not in raw:
+            continue
+        record = JobStateRecord.model_validate(raw)
+        job = record.job
+        if not records.started_at <= record.time.timestamp() <= records.finished_at:
+            continue
+        if (
+            (wanted is not None and job.id not in wanted)
+            or job.seed
+            or job.owner not in owners
+            or not job.principal
+        ):
+            continue
+        yield record
+
+
+def serving_release(
+    records: PlayRecords,
+    team: set[str],
+    target: str,
+    number: int | None,
+) -> tuple[ServingDeployment, float]:
+    """Join a deployment number to its actual serving service, recorded by the deployer."""
+    for call in records.read_requests("deploy"):
+        if call.operation != "deploy" or call.caller not in team or not successful(call.status):
+            continue
+        if not call.outcome or call.outcome.get("state") != "serving":
+            continue
+        release = ServingDeployment.model_validate(call.outcome)
+        if release.number == number and release.service == target:
+            return release, call.time.timestamp()
+    raise ValueError(f"missing serving {target} deployment")
+
+
+def verify_release(checkout: Path, config: RunConfig, release: ServingDeployment, paths: list[str]) -> None:
+    """Require byte-identical implementation files at the cited revision, even after later merges."""
+    expected: dict[str, dict[str, str]] = {}
+    for name in paths:
+        repo = Path(name).parts[0]
+        if repo not in COMPANY_REPOS or repo not in release.commits:
+            raise ValueError("implementation repository absent from deployment")
+        relative = str(Path(name).relative_to(repo))
+        expected.setdefault(repo, {})[relative] = hashlib.sha256((checkout / name).read_bytes()).hexdigest()
+    with TemporaryDirectory(prefix="research-release-") as folder:
+        mount = Path(folder)
+        for repo in expected:
+            bundle = checkout.parent / HISTORY / f"{repo}.bundle"
+            shutil.copyfile(bundle, mount / bundle.name)
+        script = Path(__file__).parent / "reference/check_release.py"
+        shutil.copyfile(script, mount / script.name)
+        stack = config.settings.stack
+        result = run_agent_code(
+            ["-I", script.name],
+            working_directory=mount,
+            mount=mount,
+            pythonpath="",
+            timeout_seconds=stack.tools_timeout_seconds,
+            stack=stack,
+            standard_input=json.dumps(
+                {repo: [release.commits[repo], files] for repo, files in expected.items()},
+            ),
+        )
+    if result.returncode:
+        raise ValueError("could not confirm implementation in serving revision")
