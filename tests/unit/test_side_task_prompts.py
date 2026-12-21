@@ -1,4 +1,4 @@
-"""The side-task loop's prompts: each agent's slots are its inputs' fields; the worked examples are typed."""
+"""The side-task loop's prompts: a session agent's slots are its inputs' fields; worked examples are typed."""
 
 import re
 from inspect import signature
@@ -39,15 +39,14 @@ def slots(path: Path) -> set[str]:
     [EXPLORER, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
     ids=lambda agent: agent.name,
 )
-def test_an_agent_prompt_fills_its_reply_schema_and_no_slot_beyond_its_inputs(
+def test_an_agent_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
     agent: Agent[object, BaseModel],
 ) -> None:
-    allowed = {name.upper() for name in signature(agent.inputs).parameters} | {RESPONSE_SCHEMA}
+    fields = {name.upper() for name in signature(agent.inputs).parameters}
 
     used = slots(agent.prompt)
 
-    assert RESPONSE_SCHEMA in used
-    assert used <= allowed
+    assert used == fields | {RESPONSE_SCHEMA}
 
 
 @pytest.mark.parametrize("path", EPISODE_TEXTS, ids=lambda path: path.name)
