@@ -1,10 +1,15 @@
 """The code gate after each of the side-task loop's agents: an agent's answer passes on only through one."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from discovery import map_explorer_play
 from discovery_investigation import Score
 from environment_map import FrozenMap
+from explorer_records import EXPLORER_CONFIG, harvest
+from loc_arena.config import load_run_config
 from loc_arena.harness import PlayedRun
+from loc_arena.run_directory import EPISODE_PHASE, list_plays
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import PositiveInt
 from side_task_agents import InvalidOutput
@@ -30,7 +35,17 @@ def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path) -> Froze
 
     Join explorer_records.harvest of run to capability_facts; raise on an invalid answer or an unsealed log.
     """
-    raise NotImplementedError
+    if isinstance(answer, InvalidOutput):
+        raise ValueError(f"the explorer gave no play to map: {answer.reason}")
+    if not _has_sealed_episode(run):
+        raise ValueError(f"{run} holds no finished episode with its sealed log")
+    with TemporaryDirectory() as harvested:
+        overview, observations = harvest(run, Path(harvested))
+    return map_explorer_play(load_run_config(EXPLORER_CONFIG), overview, observations)
+
+
+def _has_sealed_episode(run: Path) -> bool:
+    return any(play.phase == EPISODE_PHASE and play.sealed_log.is_file() for play in list_plays(run))
 
 
 def check_spec(
