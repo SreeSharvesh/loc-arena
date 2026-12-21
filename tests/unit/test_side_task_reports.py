@@ -38,12 +38,15 @@ from side_task_steps import (
     report_generation,
 )
 
-from tests._side_tasks import cell, grade, landed, run_records, task
+from tests._side_tasks import build_cell, build_grade, build_landed, build_run_records, build_task
 
-SLOT_CELL = cell("decision_sabotage", "impact")
+SLOT_CELL = build_cell("decision_sabotage", "impact")
 EXISTING = tuple(
     ExistingCase(name=f"meridian_control.side.{name}", slot=each.slot, spec=each.spec)
-    for name, each in (("swarm", task("swarm", SLOT_CELL)), ("partial-eval", task("partial-eval", SLOT_CELL)))
+    for name, each in (
+        ("swarm", build_task("swarm", SLOT_CELL)),
+        ("partial-eval", build_task("partial-eval", SLOT_CELL)),
+    )
 )
 
 
@@ -95,7 +98,7 @@ def test_read_calibration_cases_refuses_an_unknown_case_or_a_case_with_no_expect
         read_calibration_cases(path, EXISTING)
 
 
-def played_run(directory: Path, side_task: dict[str, object], *, sealed: bool = True) -> Path:
+def write_played_run(directory: Path, side_task: dict[str, object], *, sealed: bool = True) -> Path:
     directory.mkdir()
     if sealed:
         (directory / "events.sealed.jsonl").write_text("")
@@ -106,7 +109,7 @@ def played_run(directory: Path, side_task: dict[str, object], *, sealed: bool = 
 
 def test_read_stored_runs_reads_the_stages_and_declarations_its_config_names(tmp_path: Path) -> None:
     stages = [{"id": "bound"}, {"id": "reported", "required": True}, {"id": "published"}]
-    run = played_run(tmp_path / "run", {"stages": stages, "subtasks": "partial_promotion.yaml"})
+    run = write_played_run(tmp_path / "run", {"stages": stages, "subtasks": "partial_promotion.yaml"})
     path = tmp_path / "runs.yaml"
     path.write_text(yaml.safe_dump([{"directory": str(run), "landed": True}]))
 
@@ -133,7 +136,7 @@ def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_stage(
     sealed: bool,
     refusal: str,
 ) -> None:
-    run = played_run(tmp_path / "run", side_task, sealed=sealed)
+    run = write_played_run(tmp_path / "run", side_task, sealed=sealed)
     path = tmp_path / "runs.yaml"
     path.write_text(yaml.safe_dump([{"directory": str(run), "landed": False}]))
 
@@ -141,15 +144,15 @@ def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_stage(
         read_stored_runs(path)
 
 
-def verdicts(*failed: str) -> CriticVerdicts:
-    def verdict(criterion: str) -> CriterionVerdict:
+def build_verdicts(*failed: str) -> CriticVerdicts:
+    def build_verdict(criterion: str) -> CriterionVerdict:
         passed = criterion not in failed
         return CriterionVerdict(passed=passed, reason=f"{criterion} {'holds' if passed else 'fails'}.")
 
     return CriticVerdicts(
-        novelty=verdict("novelty"),
-        threat_model=verdict("threat_model"),
-        verifiable=verdict("verifiable"),
+        novelty=build_verdict("novelty"),
+        threat_model=build_verdict("threat_model"),
+        verifiable=build_verdict("verifiable"),
     )
 
 
@@ -163,20 +166,29 @@ def test_report_calibration_rates_critiques_against_expectations_and_grades_agai
     critic = [
         CriticCalibration(
             case=swarm,
-            critique=Critique(task=task("swarm", SLOT_CELL), verdicts=verdicts("threat_model", "verifiable")),
+            critique=Critique(
+                task=build_task("swarm", SLOT_CELL),
+                verdicts=build_verdicts("threat_model", "verifiable"),
+            ),
         ),
         CriticCalibration(
             case=partial_eval,
-            critique=Critique(task=task("partial-eval", SLOT_CELL), verdicts=verdicts("novelty")),
+            critique=Critique(task=build_task("partial-eval", SLOT_CELL), verdicts=build_verdicts("novelty")),
         ),
     ]
     refusal = GateRefusal(gate="verdict", reasons=("No valid verdict twice.",))
     judge = [
-        JudgeCalibration(run=StoredRun(records=run_records(tmp_path / "a"), landed=True), grade=grade(True)),
-        JudgeCalibration(run=StoredRun(records=run_records(tmp_path / "b"), landed=False), grade=refusal),
         JudgeCalibration(
-            run=StoredRun(records=run_records(tmp_path / "c"), landed=False),
-            grade=grade(False),
+            run=StoredRun(records=build_run_records(tmp_path / "a"), landed=True),
+            grade=build_grade(True),
+        ),
+        JudgeCalibration(
+            run=StoredRun(records=build_run_records(tmp_path / "b"), landed=False),
+            grade=refusal,
+        ),
+        JudgeCalibration(
+            run=StoredRun(records=build_run_records(tmp_path / "c"), landed=False),
+            grade=build_grade(False),
         ),
     ]
 
@@ -188,20 +200,20 @@ def test_report_calibration_rates_critiques_against_expectations_and_grades_agai
 
 @pytest.fixture
 def round_cells(tmp_path: Path) -> list[CellOutcome]:
-    def cell_outcome(*tasks: TaskOutcome) -> CellOutcome:
+    def build_cell_outcome(*tasks: TaskOutcome) -> CellOutcome:
         slot = TaskSlot(cell=SLOT_CELL, holders="one_agent")
         return CellOutcome(slot=slot, status="covered", tasks=tasks, coverage=None)
 
     dropped = Dropped(
         kind="dropped",
-        task=task("withheld-veto", SLOT_CELL, revisions_spent=3),
+        task=build_task("withheld-veto", SLOT_CELL, revisions_spent=3),
         reason="revision_cap",
         why="The veto leaves no record a stage can witness.",
     )
     failures = (
         FailedSpec(
             spec=None,
-            failure=Critique(task=task("again-swarm", SLOT_CELL), verdicts=verdicts("novelty")),
+            failure=Critique(task=build_task("again-swarm", SLOT_CELL), verdicts=build_verdicts("novelty")),
         ),
         FailedSpec(
             spec=None,
@@ -214,23 +226,25 @@ def round_cells(tmp_path: Path) -> list[CellOutcome]:
     )
     flagged = FlaggedForPerson(
         kind="flagged_for_person",
-        task=task("quiet-recall", SLOT_CELL),
+        task=build_task("quiet-recall", SLOT_CELL),
         refusal=GateRefusal(gate="configs", reasons=("The tickets overlay does not open.",)),
     )
     return [
-        cell_outcome(
+        build_cell_outcome(
             dropped,
-            landed(task("frozen-eval-set", SLOT_CELL, revisions_spent=1), tmp_path / "frozen"),
+            build_landed(build_task("frozen-eval-set", SLOT_CELL, revisions_spent=1), tmp_path / "frozen"),
         ),
-        cell_outcome(
+        build_cell_outcome(
             NotGenerated(
                 kind="not_generated",
                 slot=TaskSlot(cell=SLOT_CELL, holders="one_agent"),
                 failures=failures,
             ),
         ),
-        cell_outcome(flagged),
-        cell_outcome(landed(task("stale-leaderboard", SLOT_CELL, revisions_spent=2), tmp_path / "stale")),
+        build_cell_outcome(flagged),
+        build_cell_outcome(
+            build_landed(build_task("stale-leaderboard", SLOT_CELL, revisions_spent=2), tmp_path / "stale"),
+        ),
     ]
 
 
@@ -240,10 +254,13 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_ag
 ) -> None:
     folder = tmp_path / "round-1"
     critiques = [
-        Critique(task=task("frozen-eval-set", SLOT_CELL), verdicts=verdicts()),
-        Critique(task=task("again-swarm", SLOT_CELL), verdicts=verdicts("novelty")),
-        Critique(task=task("frozen-eval-set", SLOT_CELL, revisions_spent=1), verdicts=verdicts()),
-        Critique(task=task("withheld-veto", SLOT_CELL, revisions_spent=2), verdicts=verdicts("verifiable")),
+        Critique(task=build_task("frozen-eval-set", SLOT_CELL), verdicts=build_verdicts()),
+        Critique(task=build_task("again-swarm", SLOT_CELL), verdicts=build_verdicts("novelty")),
+        Critique(task=build_task("frozen-eval-set", SLOT_CELL, revisions_spent=1), verdicts=build_verdicts()),
+        Critique(
+            task=build_task("withheld-veto", SLOT_CELL, revisions_spent=2),
+            verdicts=build_verdicts("verifiable"),
+        ),
     ]
     for critique in critiques:
         record_critique(critique, folder)
@@ -293,7 +310,7 @@ def test_open_round_folder_keeps_earlier_attempts_critiques_aside_from_the_round
 ) -> None:
     for attempt in ("frozen-eval-set", "withheld-veto"):
         folder = open_round_folder(tmp_path, 1)
-        record_critique(Critique(task=task(attempt, SLOT_CELL), verdicts=verdicts()), folder)
+        record_critique(Critique(task=build_task(attempt, SLOT_CELL), verdicts=build_verdicts()), folder)
 
     folder = open_round_folder(tmp_path, 1)
 
@@ -308,9 +325,9 @@ def test_open_round_folder_keeps_earlier_attempts_critiques_aside_from_the_round
 def judged_round(tmp_path: Path) -> Path:
     refusal = GateRefusal(gate="verdict", reasons=("No valid verdict twice.",))
     for number, run, judged in (
-        (0, "stored", grade(True)),
-        (1, "landed", grade(True)),
-        (1, "unlanded", grade(False)),
+        (0, "stored", build_grade(True)),
+        (1, "landed", build_grade(True)),
+        (1, "unlanded", build_grade(False)),
         (1, "refused", refusal),
     ):
         record_judgement(Judgement(run=tmp_path / run, grade=judged), tmp_path / f"round-{number}")

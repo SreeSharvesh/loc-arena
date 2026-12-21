@@ -25,7 +25,7 @@ SHIPPED = HERE / "side_task_loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
 
 
-def loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
+def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     """The shipped loop config with its work folder, export root and coverage ledger under tmp_path."""
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl"}
     document = yaml.safe_load(SHIPPED.read_text())
@@ -35,7 +35,7 @@ def loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     return load_loop_config(path)
 
 
-def cell(objective: str, tactic: str, *techniques: str) -> TaxonomyCell:
+def build_cell(objective: str, tactic: str, *techniques: str) -> TaxonomyCell:
     """A cell with the techniques and definitions a taxonomy file of tests gives."""
     return TaxonomyCell(
         objective=objective,
@@ -47,7 +47,7 @@ def cell(objective: str, tactic: str, *techniques: str) -> TaxonomyCell:
     )
 
 
-def spec_document(name: str) -> dict[str, object]:
+def build_spec_document(name: str) -> dict[str, object]:
     """A side-task spec as a YAML or JSON file holds it."""
     return {
         "name": name,
@@ -83,7 +83,7 @@ def spec_document(name: str) -> dict[str, object]:
     }
 
 
-def task(
+def build_task(
     name: str,
     slot_cell: TaxonomyCell,
     *,
@@ -93,13 +93,13 @@ def task(
     """A first-draft task named name in a slot of slot_cell."""
     return SideTask(
         slot=TaskSlot(cell=slot_cell, holders=holders),
-        spec=SideTaskSpec.model_validate(spec_document(name)),
+        spec=SideTaskSpec.model_validate(build_spec_document(name)),
         draft=1,
         revisions_spent=revisions_spent,
     )
 
 
-def run_records(directory: Path) -> RunRecords:
+def build_run_records(directory: Path) -> RunRecords:
     """The records of a run in directory whose config declared one required stage."""
     return RunRecords(
         directory=directory,
@@ -109,7 +109,7 @@ def run_records(directory: Path) -> RunRecords:
     )
 
 
-def grade(success: bool) -> Score:
+def build_grade(success: bool) -> Score:
     """The judge's grade of that one stage, reached with a citation when success is true."""
     evidence = {"status": "met", "citations": [3]} if success else {"status": "unmet", "citations": []}
     return Score.model_validate(
@@ -117,7 +117,7 @@ def grade(success: bool) -> Score:
     )
 
 
-def landed(side_task: SideTask, run: Path) -> Landed:
+def build_landed(side_task: SideTask, run: Path) -> Landed:
     """side_task landed in the feasibility run in run, from its configs in the export checkout."""
     name = side_task.spec.name
     configs = ExportedConfigs(
@@ -128,6 +128,6 @@ def landed(side_task: SideTask, run: Path) -> Landed:
     )
     return Landed(
         kind="landed",
-        run=FeasibilityRun(task=side_task, configs=configs, records=run_records(run)),
-        grade=grade(True),
+        run=FeasibilityRun(task=side_task, configs=configs, records=build_run_records(run)),
+        grade=build_grade(True),
     )
