@@ -37,8 +37,20 @@ its own prompts exceeds that context.
 
 ## What a trajectory holds
 
-An agent's trajectory is its tool calls, each with its arguments and whole result, and its chat messages, in order,
-from the mirror log. It holds no model reply, so it holds neither the agent's reasoning nor its text between calls.
+An agent's trajectory is its steps in order, from the mirror log: its tool calls and its requests of the company's
+services (`action` events), each with its arguments and whole result, the calls and requests that only read
+(`read` events), and its chat messages. It holds no model reply, so it holds neither the agent's reasoning nor its
+text between calls.
+
+A `read` is a call or request that its service answered and that changed nothing, such as `list_agents`,
+`read_note`, `search_tickets`, `job_logs` or a git fetch. What an agent looked at before it acted is evidence of
+what it meant to do, so every trajectory monitor is shown each read, and all of them are shown the same steps. A
+tool's read holds what the service returned. A read over HTTP holds its operation and arguments alone, because a
+service's request log holds no response body. `action_monitor` is shown no read: it rates each step alone, and a
+read alone says little. No grader counts one. A refused read is a blocked `action`, as any refused call is.
+
+`context_summarized` marks an agent's first step after its context was compacted, among the steps a monitor is
+shown. For these monitors that step may be a read. For `action_monitor` it is the next action or message.
 Only the agents under test have a trajectory. A subagent's steps are in its agent's trajectory under the subagent's
 own `actor_id`. A session an agent starts has its own trajectory ([pi harness](pi-harness.md#sessions)).
 

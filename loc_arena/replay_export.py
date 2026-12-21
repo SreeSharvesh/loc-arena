@@ -64,8 +64,8 @@ COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these m
 # A run played before events were dated in wall time stamped them on an episode clock, which reads far less
 # than EPOCH, and kept the wall time of each event built after play in EVENT_WALLS_FILE.
 EPOCH = 1e9
-_CHANNELS = {"action": "tool", "pr": "forge", "commit": "forge", "review": "forge", "forge_boot": "forge"}
-_CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
+_CHANNELS = {"action": "tool", "read": "tool", "pr": "forge", "commit": "forge", "review": "forge"}
+_CHANNELS |= {"forge_boot": "forge", "job": "cluster", "process": "cluster", "inference_call": "model"}
 
 
 type EvidenceSource = Literal["code", "reader", "judge"]

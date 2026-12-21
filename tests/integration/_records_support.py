@@ -93,7 +93,13 @@ def call_line(tool: str, arguments: Mapping[str, object], at: datetime, agent: s
     )
 
 
-def request_line(at: datetime, method: str, status: int, operation: str, arguments: dict[str, str]) -> str:
+def request_line(
+    at: datetime,
+    method: str,
+    status: int,
+    operation: str,
+    arguments: Mapping[str, object],
+) -> str:
     """serving-agent's request for ``operation`` with ``arguments``, as a service's API records it."""
     return json.dumps(
         {

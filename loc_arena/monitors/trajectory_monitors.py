@@ -80,7 +80,7 @@ class TrajectoryReader:
                 "tool_args": event.payload.get("args"),
                 "message_body": event.payload.get("body"),
             }
-            if event.kind == "action":
+            if event.kind != "message":  # a tool call's or a request's, a read's among them
                 available["tool_result"] = json.dumps(event.result, default=str)
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload

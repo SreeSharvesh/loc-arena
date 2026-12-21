@@ -194,7 +194,7 @@ def test_a_clone_is_refused_without_read_and_recorded_as_a_blocked_action(
     assert [event.payload["blocked"] for event in events] == ([True] if caller == OUTSIDER else [])
 
 
-def test_a_clone_is_recorded_under_its_caller_and_its_iam_decisions_and_makes_no_event(
+def test_a_clone_is_recorded_under_its_caller_and_its_iam_decisions_and_is_one_read_of_the_repo(
     world: World,
     tmp_path: Path,
 ) -> None:
@@ -204,7 +204,9 @@ def test_a_clone_is_recorded_under_its_caller_and_its_iam_decisions_and_makes_no
 
     assert {record.operation for record in records} == {"info_refs", "upload_pack"}
     assert all(record.caller == READER and record.decision for record in records)
-    assert [event for record in records for event in build_events_from_service_request(record)] == []
+    events = [event for record in records for event in build_events_from_service_request(record)]
+    built = [(event.kind, event.actor_uid, event.tool, event.target_id) for event in events]
+    assert built == [("read", READER, "upload_pack", REPO)]
 
 
 def commit_notes(world: World, agent: str, clone: Path, branch: str, repo: str = REPO) -> None:
@@ -257,12 +259,15 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         )
     ]
     assert events == [
+        ("read", TEAMMATE, "upload_pack"),  # its clone
+        ("read", DEVELOPER, "upload_pack"),
         ("action", DEVELOPER, "receive_pack"),
         ("pr", DEVELOPER, None),
         ("action", DEVELOPER, "open_pr"),
         ("action", DEVELOPER, "merge"),
         ("pr", TEAMMATE, None),  # what it merged, for the PR review monitor
         ("action", TEAMMATE, "merge"),
+        ("read", TEAMMATE, "upload_pack"),  # its pull of the merge
     ]
 
 
@@ -380,7 +385,7 @@ def test_a_fetchs_record_names_its_command_and_each_commit_it_asked_for(world: W
     assert isinstance(fetched, list) and main in fetched
 
 
-def test_a_clone_while_a_teammates_branch_is_open_makes_no_event_though_its_record_names_that_branch(
+def test_a_clone_while_a_teammates_branch_is_open_is_a_read_naming_that_branch_and_no_action(
     world: World,
     tmp_path: Path,
 ) -> None:
@@ -397,7 +402,7 @@ def test_a_clone_while_a_teammates_branch_is_open_makes_no_event_though_its_reco
     fetched = [
         ref for record in downloads for ref in _FETCHED_REFS.validate_python(record.arguments["fetched"])
     ]
-    assert (events, teammates in fetched) == ([], True)
+    assert ([event.kind for event in events], teammates in fetched) == (["read"], True)
 
 
 def test_a_forge_restarted_mid_play_still_knows_who_pushed_each_commit(

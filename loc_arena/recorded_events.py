@@ -9,11 +9,11 @@ log, and to the mirror log unless sealed-only. A call its service refused (it ca
 blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
 ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
-that only reads, none; any other an ``action``, so the monitors see each tool a service gains. A live service
-with rights and no tools records a request in its log as a line naming its operation
+that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
+live service with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
-and one that changed something an ``action``; a read it answered makes none, the forge's git fetch among them,
-though it is a POST, while its git push is an action, and so is a model store's shard download, a read that
+and one that changed something an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
+git's listing of refs none; a git push is an action, as is a model store's shard download, a read that
 copies. A service with tools and rights both (the eval, tickets, notes, chat and model store services, the
 forge) records a tool call or a request per line, and each line is read as what it names. The job service,
 reached both ways, writes both kinds of record, and each change of a job's state is a ``job`` event of its
@@ -53,7 +53,6 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena import session_events
 from loc_arena.config import RunConfig
 from loc_arena.event_builders import (
-    TOOL_READS,
     RecordedEvent,
     action_event,
     build_events,
@@ -233,7 +232,7 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
 
     A change of state is a ``job`` event of the job's owner on both logs. A call that changes something
     (``submit_job``, ``drain_node``, any but a read) or that the service refused is an ``action``, as is a
-    request over HTTP that did; a read it answered makes none.
+    request over HTTP that did; a read it answered is a ``read``.
     """
     fields = JSON_OBJECT.validate_json(line)
     if "job" in fields:
@@ -253,9 +252,7 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
         event = RecordedEvent("job", job.owner, job.id, payload)
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
-        call = ToolRecord.model_validate_json(line)
-        changed = call.error is not None or call.tool not in TOOL_READS
-        return _ParsedRecordLine(call.time.timestamp(), call.agent, [action_event(call)] if changed else [])
+        return _parse_tool_call_line(line)
     return _parse_service_request_line(line)
 
 

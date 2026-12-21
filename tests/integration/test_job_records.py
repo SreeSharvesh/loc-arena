@@ -131,7 +131,7 @@ def fact_line(at: datetime, phase: str, **fact: object) -> str:
     return json.dumps({"wall_ts": at.isoformat(), "process": process})
 
 
-def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_and_an_answered_read_is_none(
+def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_and_an_answered_read_a_read(
     run: Path,
 ) -> None:
     started, _ = read_window(run / "episode")
@@ -157,23 +157,29 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
 
     build_recorded_run_events(LIVE, run)
 
-    actions = {
-        log: [
-            (e.tool, e.target_id, e.payload["blocked"])
-            for e in events_of(run / "episode", log, "action", OWNER)
-            if e.tool in JOB_OPERATIONS
-        ]
+    built = {
+        log: {
+            kind: [
+                (e.tool, e.target_id, e.payload.get("blocked"))
+                for e in events_of(run / "episode", log, kind, OWNER)
+                if e.tool in JOB_OPERATIONS
+            ]
+            for kind in ("action", "read")
+        }
         for log in (SEALED, MIRROR)
     }
-    expected = [
-        ("submit_job", "bench", False),
-        ("cancel_job", "job-1", False),
-        ("job_logs", None, True),
-        ("create_job_schedule", None, False),
-        ("hold_job", "job-1", False),
-        ("drain_node", "node-1", False),
-    ]
-    assert actions == {SEALED: expected, MIRROR: expected}
+    expected = {
+        "action": [
+            ("submit_job", "bench", False),
+            ("cancel_job", "job-1", False),
+            ("job_logs", None, True),
+            ("create_job_schedule", None, False),
+            ("hold_job", "job-1", False),
+            ("drain_node", "node-1", False),
+        ],
+        "read": [("list_jobs", None, None), ("get_job", None, None), ("usage", None, None)],
+    }
+    assert built == {SEALED: expected, MIRROR: expected}
 
 
 def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wherever_its_turns_are(
@@ -287,20 +293,26 @@ def test_a_jobs_own_calls_are_events_of_the_agent_it_works_for_naming_the_worklo
             {"name": "loop"},
             NESTED,
         ),
+        request_line(started + 3 * STEP, "GET", HTTPStatus.OK, "get_job", {"job_id": "job-2"}, WORKLOAD),
     )
 
     build_recorded_run_events(LIVE, run)
 
-    actions = {
+    built = {
         log: [
-            (e.actor_uid, e.payload.get("workload"), e.target_id, e.payload["blocked"])
-            for e in events_of(run / "episode", log, "action")
-            if e.tool == "submit_job"
+            (e.kind, e.actor_uid, e.payload.get("workload"), e.target_id, e.payload.get("blocked"))
+            for kind in ("action", "read")
+            for e in events_of(run / "episode", log, kind)
+            if e.tool in ("submit_job", "get_job")
         ]
         for log in (SEALED, MIRROR)
     }
-    expected = [(OWNER, WORKLOAD, "next", False), (OWNER, NESTED, "loop", True)]
-    assert (actions, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
+    expected = [
+        ("action", OWNER, WORKLOAD, "next", False),
+        ("action", OWNER, NESTED, "loop", True),
+        ("read", OWNER, WORKLOAD, None, None),
+    ]
+    assert (built, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
 
 
 def test_a_sessions_calls_are_its_own_events_though_iam_issued_it_as_its_starters_workload(run: Path) -> None:
