@@ -55,7 +55,8 @@ def main(argv: list[str] | None = None) -> None:
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
-    map_environment, read_taxonomy, read_existing_cases, read_earlier_tasks, read_round_inputs: its context.
+    open_round_folder comes first, before map_environment spends; map_environment, read_taxonomy,
+    read_existing_cases, read_earlier_tasks and read_round_inputs give its context.
     """
     raise NotImplementedError
 

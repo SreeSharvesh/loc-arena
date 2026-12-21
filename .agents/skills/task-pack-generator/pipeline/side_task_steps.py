@@ -607,6 +607,21 @@ def _failure_reasons(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
     ]
 
 
+def open_round_folder(root: Path, number: NonNegativeInt) -> Path:
+    """Make round-<number>'s folder under root before the round spends, refusing a round with its report.
+
+    An earlier attempt's folder becomes round-<number>.attempt-<k>, so no report rates its critiques twice.
+    """
+    folder = _round_folder(root, number)
+    if (folder / REPORT).is_file():
+        raise FileExistsError(f"round {number} already has its report, {folder / REPORT}")
+    if folder.exists():
+        attempts = len(list(root.glob(f"{folder.name}.attempt-*")))
+        folder.rename(folder.with_name(f"{folder.name}.attempt-{attempts + 1}"))
+    folder.mkdir(parents=True)
+    return folder
+
+
 def write_round_report(report: RoundReport, root: Path) -> Path:
     """Write report as round-<number>/report.json under root, never over an earlier one; return its path."""
     path = _round_folder(root, report.number) / REPORT

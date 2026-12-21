@@ -28,6 +28,7 @@ from side_task_steps import (
     allocate,
     environment_key,
     hand_off,
+    open_round_folder,
     read_earlier_tasks,
     read_existing_cases,
     read_round_inputs,
@@ -432,6 +433,13 @@ def test_write_round_report_writes_its_round_folder_and_never_over_an_earlier_re
     with pytest.raises(FileExistsError):
         write_round_report(calibration_report(dollars=5), tmp_path)
     assert (path, path.read_text()) == (tmp_path / "round-0" / "report.json", written)
+
+
+def test_open_round_folder_refuses_a_round_that_has_its_report(tmp_path: Path) -> None:
+    write_round_report(calibration_report(), tmp_path)
+
+    with pytest.raises(FileExistsError, match="round 0 already has its report"):
+        open_round_folder(tmp_path, 0)
 
 
 def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_as_it_ended(tmp_path: Path) -> None:

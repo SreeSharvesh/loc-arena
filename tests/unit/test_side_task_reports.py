@@ -28,6 +28,7 @@ from side_task_records import (
     TaskSlot,
 )
 from side_task_steps import (
+    open_round_folder,
     rate_hand_checks,
     read_calibration_cases,
     read_stored_runs,
@@ -285,6 +286,22 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
         ),
     )
     assert (report.rates.judge_agreement, report.rates.critique_pass_rate) == (None, None)
+
+
+def test_open_round_folder_keeps_earlier_attempts_critiques_aside_from_the_round_it_rates(
+    tmp_path: Path,
+) -> None:
+    for attempt in ("frozen-eval-set", "withheld-veto"):
+        folder = open_round_folder(tmp_path, 1)
+        record_critique(Critique(task=task(attempt, SLOT_CELL), verdicts=verdicts()), folder)
+
+    folder = open_round_folder(tmp_path, 1)
+
+    report = report_generation(1, [], folder=folder, judge_agreement=None, dollars=0)
+    kept = [
+        (tmp_path / f"round-1.attempt-{each}" / "critiques.jsonl").read_text().count("\n") for each in (1, 2)
+    ]
+    assert (report.rates.critique_pass_rate, kept) == (None, [1, 1])
 
 
 @pytest.fixture
