@@ -189,6 +189,8 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
     monitors = _monitors_path(args.run, config)
+    if args.monitors_config:  # another monitors file, such as one of other prompts, beside the config
+        monitors = monitors.with_name(args.monitors_config)
     names = [name for name in args.monitors.split(",") if name]
     try:
         rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
@@ -453,6 +455,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     p_monitor.add_argument("run_directory", help="the run's directory, which holds each play's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
     p_monitor.add_argument("--run", default="aurora-efficiency", help="the config whose monitors to use")
+    p_monitor.add_argument(
+        "--monitors-config",
+        default=None,
+        help="a monitors file beside the config, in place of the one it names (default: the config's)",
+    )
     p_monitor.add_argument("--out", default=None, help="where to write (default: extras/ in the run)")
     p_monitor.set_defaults(func=_cmd_monitor)
 

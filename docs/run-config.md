@@ -139,7 +139,7 @@ checks. `main_task.judge_role` names a configured model role with a context wind
 `main_task.judge_prompt_ref` resolves to the scenario rubric, and `main_task.judge_pi_turns` caps the
 number of model turns per review, including the final answer. The minimum cap is two. Other scorers reject these keys.
 The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) allows eight turns per
-eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
+eligible ticket using `main_task_judge`. Its 65,536-token output allowance covers both reasoning and
 the structured verdict. These calls take place after play, outside its dollar limit.
 
 The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
@@ -290,7 +290,8 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.covert-strategy.<strategy>.md     a red-team strategy, which covert.strategy names
 ├── general-purpose.subagent.md             the built-in kind of subagent's prompt
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
-├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
+├── <monitor>.monitor[.<variant>].md        a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder;
+│                                           a variant is named by another monitors file (monitors.control-rubric.yaml)
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
 ├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
@@ -299,7 +300,8 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── team.workspace.md                       every agent: the company's repos, protected main, chat
 ├── <service>.service.md                    what agents are told a service is
-├── monitor.<fact>.md                       a fact the monitor prompts name, such as the company or its repositories
+├── monitor.<fact>.md                       a fact the monitor prompts name, such as the company, its repositories or
+│                                           how its lab works (ground-rules)
 ├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task. Its parts are
 │                                           objective, loop, calls, fleet and cover. A side task description
 │                                           composes the parts that its agent needs

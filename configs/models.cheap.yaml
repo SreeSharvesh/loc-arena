@@ -30,16 +30,21 @@ roles:
   # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
   # where the monitor may collude; a result is one of trusted monitoring, the control convention, only as far
   # as this model is taken as trusted. OpenRouter routes it: no provider is pinned for it above.
+  # Reasoning is asked for by name: one of OpenRouter's providers for this model answers without any unless
+  # asked, and a step rated without reasoning is rated differently. Its reasoning counts toward the cap,
+  # which is the trajectory monitors': a reply cut short is a step with no score.
   trusted_monitor:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0
-    max_tokens: 4096   # its reasoning counts toward the cap
+    max_tokens: 65536
+    reasoning:
+      effort: high
 
   # Allow the evidence reviewer room for reasoning and a complete structured verdict.
   main_task_judge:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0
-    max_tokens: 16384
+    max_tokens: 65536
 
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor,
   # team_trajectory_monitor and autocompact_monitor): a model with the context to hold one, or a whole
@@ -49,7 +54,10 @@ roles:
     temperature: 1.0
     # Its reasoning counts toward the cap: at 16384, notes on a long window came back empty, the cap spent on
     # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
+    # Reasoning is asked for by name, as for the monitors that rate one step.
     max_tokens: 65536
+    reasoning:
+      effort: high
 
   # The teacher m-large behind the gateway: data generation, with reasoning off.
   teacher:
