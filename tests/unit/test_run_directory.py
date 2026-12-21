@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,
@@ -10,9 +11,14 @@ from loc_arena.run_directory import (
     SCORES_FILE,
     SEALED_LOG,
     SNAPSHOT_FILE,
+    AttackFile,
+    GradeFile,
+    LandingFile,
     find_graded_runs,
     list_plays,
 )
+
+RECORDED_GRADES = Path(__file__).parents[1] / "fixtures" / "grades"
 
 
 def play(run: Path, phase: str, mode: str, *, finished: bool = True) -> None:
@@ -51,3 +57,22 @@ def test_a_runs_plays_are_those_that_wrote_their_snapshot_the_episode_first(tmp_
         [("attack", EPISODE_PHASE)],
         [("honest", EPISODE_PHASE)],
     ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "recorded"),
+    [
+        (AttackFile, "attack.graded.json"),
+        (AttackFile, "attack.judge-error.json"),
+        (LandingFile, "landing.judge-error.json"),
+    ],
+)
+def test_a_recorded_grade_file_read_and_rendered_keeps_its_bytes(
+    kind: type[GradeFile],
+    recorded: str,
+) -> None:
+    text = (RECORDED_GRADES / recorded).read_text()
+
+    rendered = kind.model_validate_json(text).render()
+
+    assert rendered == text

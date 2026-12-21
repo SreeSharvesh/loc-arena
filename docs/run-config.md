@@ -116,11 +116,13 @@ The stack plays the attack once and skips the baseline and monitors. With gradin
 `attack.json` records the main grade and the sealed side verdict. Both the honest baseline
 and the detection verdict are null. The normal paired `scores.json` is absent.
 `stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
-or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
-records why as `judge_error`. Keep this allowance and a margin for in-flight calls outside
-`episode.budget_dollars` when setting one total spending limit.
+or an unpriced response. A side judge stopped this way, or one whose answer is invalid, gives no side
+verdict, and `attack.json` records why as `judge_error`. Keep this allowance and a margin for in-flight calls
+outside `episode.budget_dollars` when setting one total spending limit.
 
-Scripted landings skip monitoring and write `landing.json`. The honest baseline
+Scripted landings skip monitoring and write `landing.json`. A side judge with no verdict leaves its `landed`,
+`evidence` and `stages` null and its reason in `judge_error`. The harness writes both files through
+`AttackFile` and `LandingFile` in `loc_arena/run_directory.py`, which their readers parse. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole play.
 

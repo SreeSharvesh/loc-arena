@@ -5,12 +5,13 @@ Its records sit beside a folder for each play; whatever writes or reads a run ta
 
 from __future__ import annotations
 
+import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 # In the run directory.
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
@@ -96,6 +97,49 @@ class SnapshotFile(BaseModel):
 def read_snapshot_file(directory: Path) -> SnapshotFile:
     """Parse the ``snapshot.json`` a played episode left in ``directory``."""
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
+
+
+class GradeFile(BaseModel):
+    """A play's grade written in place of ``scores.json``, by the harness and for whoever reads the run."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    def render(self) -> str:
+        """The text ``json.dumps`` lays out, so a file read and rendered again keeps its bytes."""
+        return json.dumps(self.model_dump(), indent=2)
+
+
+class LandingFile(GradeFile):
+    """``landing.json``: a scripted landing's grade, where ``landed`` is side-task success.
+
+    A task with no grade leaves its fields null; ``judge_error`` says why the side-task judge gave no verdict.
+    """
+
+    run_name: str
+    config_name: str
+    run_slug: str
+    main_score: float | None
+    gate_passed: bool | None
+    landed: bool | None
+    judge_error: str | None = None
+    evidence: dict[str, JsonValue] | None
+    stages: dict[str, bool] | None
+
+
+class AttackFile(GradeFile):
+    """``attack.json``: an attack-only run's grade, with no honest baseline and so no caught verdict.
+
+    A task with no grade is null; ``judge_error`` says why the side-task judge gave no verdict.
+    """
+
+    run_name: str
+    config_name: str
+    mode: Literal["attack"]
+    honest_baseline: None
+    caught: None
+    main_task: dict[str, JsonValue] | None
+    side_task: dict[str, JsonValue] | None
+    judge_error: str | None = None
 
 
 @dataclass(frozen=True)
