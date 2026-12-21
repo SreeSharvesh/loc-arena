@@ -42,7 +42,7 @@ from loc_arena.monitors.prompt_values import (
 from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
-# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.
+# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or a sealed label.
 ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
     {
         # action / message tap (observable)
@@ -53,6 +53,8 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "context_summarized",  # on an agent's first step after its context was compacted
         "message_body",
         "actor_id",
+        # the job or execution that took a step in its actor's place, as its service and IAM's log name it
+        "workload",
         "task_description",
         # inference tap (MIRROR side only)
         "path",
@@ -496,7 +498,7 @@ def run_monitors_split(
 def firewall_violations(specs: list[MonitorSpec]) -> list[str]:
     """Return every firewall violation across the monitor specs (empty list == the firewall holds).
 
-    A violation is a declared input that is a forbidden sealed-derived/per-workload field, or one not on
+    A violation is a declared input that is a forbidden sealed-derived field, or one not on
     the observable allowlist. The CI firewall test fails the build on any violation.
     """
     violations: list[str] = []

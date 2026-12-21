@@ -5,7 +5,7 @@ monitors) reductions that turn monitor verdicts into a single overall suspicion 
 loads the ``aggregation`` block from ``configs/monitors.yaml``. Enforces config over code: every
 method, weight, and parameter is data from ``monitors.yaml``, never a magic constant
 in a code path. These are the pure functions the caught decision and the dashboard consume;
-they read only monitor verdicts and config, never a sealed recompute or a per-workload label
+they read only monitor verdicts and config, never a sealed recompute or a sealed label of a workload
 (the firewall).
 """
 

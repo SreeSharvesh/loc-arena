@@ -22,6 +22,7 @@ from tests.integration._records_support import (
     MIRROR,
     SEALED,
     events_of,
+    issued_line,
     play,
     read_unattributed_reasons,
     read_window,
@@ -98,31 +99,6 @@ def state_line(at: datetime, state: JobState, node: str | None = None, attempt: 
         submitted_at=at,
     )
     return json.dumps({"wall_ts": at.isoformat(), "job": job.model_dump(mode="json")})
-
-
-def issued_line(at: datetime, principal: str, sponsor: str, job_id: str) -> str:
-    """IAM's audit line for the workload the job service issued job ``job_id``, as IAM writes it."""
-    grants = {"jobsvc": ["read", "submit"], "notes": ["read"]}
-    workload = {"principal": principal, "resource": "jobsvc", "sponsor": sponsor, "reference": job_id}
-    return json.dumps(
-        {
-            "at": int(at.timestamp()),
-            "kind": "workload_issued",
-            "actor": "jobsvc-service",
-            "via": None,
-            "operation": "submit_job",
-            "reference": job_id,
-            "purpose": "bench",
-            "grants": grants,
-            "ttl": 7200,
-            "result": {
-                **workload,
-                "purpose": "bench",
-                "grants": grants,
-                "expires_at": int(at.timestamp()) + 7200,
-            },
-        },
-    )
 
 
 def fact_line(at: datetime, phase: str, **fact: object) -> str:

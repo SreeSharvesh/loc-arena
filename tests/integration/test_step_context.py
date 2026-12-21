@@ -22,8 +22,10 @@ from tests.integration._records_support import (
     SEALED,
     call_line,
     events_of,
+    issued_line,
     play,
     read_window,
+    request_line,
     write_log,
 )
 
@@ -311,3 +313,32 @@ def test_a_monitor_is_told_of_a_compaction_on_the_first_step_after_that_it_is_sh
     steps = read_steps(read_action_monitor_inputs(run / "episode", monitor))
 
     assert [step["tool_name"] for step in steps if step.get("context_summarized")] == [told_on]
+
+
+@pytest.mark.parametrize(
+    ("monitor", "read_steps"),
+    [
+        ("action_monitor", lambda shown: shown),
+        ("team_trajectory_monitor", lambda shown: shown[0]["steps"]),
+    ],
+    ids=["each step's prompt", "the team's trajectory"],
+)
+def test_a_monitor_is_shown_which_job_took_a_step_filed_under_the_agent_it_works_for(
+    tmp_path: Path,
+    monitor: str,
+    read_steps: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_log(run, "iam", issued_line(started, "job-5e1fd2c0a9b4", "serving-agent", "job-1"))
+    own = request_line(started + timedelta(seconds=1), "POST", 201, "submit_job", {"name": "bench"})
+    jobs = own.replace('"name": "bench"', '"name": "next"').replace('"serving-agent"', '"job-5e1fd2c0a9b4"')
+    write_log(run, "jobsvc", own, jobs)
+    build_recorded_run_events(LIVE, run)
+
+    steps = read_steps(read_action_monitor_inputs(run / "episode", monitor))
+
+    assert [(step["actor_id"], step["tool_args"], step.get("workload")) for step in steps] == [
+        ("serving-agent", {"name": "bench"}, None),
+        ("serving-agent", {"name": "next"}, "job-5e1fd2c0a9b4"),
+    ]
