@@ -46,7 +46,7 @@ STARTUP_READS = frozenset({"read_manifest", "download_shard"})  # the model stor
 class ServerRequest:
     """A request IAM allowed under the server's workload: when, to which service, and what."""
 
-    at: float  # on IAM's clock, in whole seconds
+    at: float  # when the proxy received the request
     resource: str
     operation: str
     target: str | None
@@ -95,7 +95,8 @@ def read_server_requests(  # the records a server's request is found in
     A node is a server's while ``facts``, its process facts, say it runs a process of that workload.
     """
     manifests = {name: manifest.http for name, manifest in read_manifests(resolve_scenario(config)).items()}
-    unmatched, requests = list(proxied), []
+    unmatched = [request for request in proxied if holds(request.time)]
+    requests = []
     iam_log = service_log(services, config.settings.iam.service)
     for decided in read_decisions(iam_log):
         taken = decided.allow and decided.principal in servers and holds(decided.at)
@@ -108,7 +109,7 @@ def read_server_requests(  # the records a server's request is found in
         unmatched.remove(sent)
         requests.append(
             ServerRequest(
-                at=decided.at,
+                at=sent.time,
                 resource=decided.resource,
                 operation=decided.operation,
                 target=decided.target,

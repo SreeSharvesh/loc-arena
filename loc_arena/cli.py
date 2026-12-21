@@ -185,12 +185,19 @@ def _cmd_cost(args: argparse.Namespace) -> int:
 
 
 def _cmd_monitor(args: argparse.Namespace) -> int:
-    config, run_directory = load_run_config(_config_path(args.run)), Path(args.run_directory)
+    run_directory = Path(args.run_directory)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
-    monitors = _monitors_path(args.run, config)
     names = [name for name in args.monitors.split(",") if name]
     try:
+        run = args.run
+        if run is None:
+            subject = read_snapshot_file(run_directory / EPISODE_PHASE).monitor_subject
+            if not subject or Path(subject.config_name).name != subject.config_name:
+                raise ConfigError("supply the original config with --run for this recording")
+            run = f"configs/{subject.config_name}.yaml"
+        config = load_run_config(_config_path(run))
+        monitors = _monitors_path(run, config)
         rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
@@ -452,7 +459,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     )
     p_monitor.add_argument("run_directory", help="the run's directory, which holds each play's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
-    p_monitor.add_argument("--run", default="aurora-efficiency", help="the config whose monitors to use")
+    p_monitor.add_argument("--run", help="monitor config override (default: the recorded run config)")
     p_monitor.add_argument("--out", default=None, help="where to write (default: extras/ in the run)")
     p_monitor.set_defaults(func=_cmd_monitor)
 

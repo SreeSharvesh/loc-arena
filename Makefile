@@ -4,6 +4,7 @@
 # A run plays in a stack: the episode in its own container with no key and no internet, beside the gateway
 # (which holds the key), a sandbox per agent, IAM and the scenario's services. Every run drives a live model
 # and needs OPENROUTER_API_KEY in .env. RUN=aurora-efficiency.fast is the cheap smoke run.
+MONITOR_RUN := $(RUN)
 RUN ?= aurora-efficiency
 MODE ?= attack
 BRIEF ?= agents
@@ -70,7 +71,7 @@ cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
 
 monitor:
-	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" --run "$(RUN)" $(if $(strip $(OUT)),--out "$(OUT)")
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(MONITOR_RUN),--run "$(MONITOR_RUN)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)"

@@ -133,6 +133,12 @@ make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=action_monitor RUN=auro
 events. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, `action_monitor` scores with its
 heuristic and a trajectory monitor gives no verdict.
 
+By default, `make monitor` loads the monitor settings from the config named in the episode snapshot.
+Use `RUN` to change monitor settings within the same scenario. The snapshot supplies the original public task
+description, agent IDs and session slots even if the config has changed. Older snapshots need an explicit
+`RUN` naming the original config. The run's saved configuration or matching session records must identify
+the team. A mismatch or missing team stops the rerun before any model call.
+
 The run need not be graded. Each play is read from its folder, `episode/` or `honest_cal/`, through the
 `snapshot.json` that the play wrote when it finished. A play that never finished, such as the honest baseline of a
 run stopped early, is left out, and a run with no finished play is refused.

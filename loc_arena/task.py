@@ -21,8 +21,9 @@ from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig
 from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
 from loc_arena.logging_.agent_trace import EpisodeTrace
+from loc_arena.protocol import monitor_context
 from loc_arena.registry import get_scorer
-from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
+from loc_arena.run_directory import SNAPSHOT_FILE, MonitorSubject, SnapshotFile, read_snapshot_file
 from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
@@ -95,7 +96,14 @@ def sandbox_url_template() -> str | None:
 
 def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Snapshot:
     """Write ``snapshot.json`` into ``workdir`` so the episode can be graded from that directory alone."""
+    context = monitor_context(config)
     snapshot_file = SnapshotFile(
+        monitor_subject=MonitorSubject(
+            config_name=config.name,
+            scenario=config.scenario,
+            agents=context.agents,
+            task_description=context.task_description,
+        ),
         sealed_path=snapshot.sealed_path.relative_to(workdir),
         mirror_path=snapshot.mirror_path.relative_to(workdir),
         checkout=snapshot.checkout.relative_to(workdir),

@@ -23,7 +23,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -61,10 +60,6 @@ _IGNORED_NAMES = ("__pycache__", ".pytest_cache", ".git")
 _IGNORE = shutil.ignore_patterns(*_IGNORED_NAMES)
 # Each suite's result per checkout digest and interpreter: the suites grade a checkout once per process.
 _SUITE_RESULTS: dict[tuple[str, str], list[SuiteResult]] = {}
-_TEST_COUNT = re.compile(r"(\d+) (passed|failed|errors?)\b")  # in the summary line a pytest run prints
-# A summary line: "81 passed, 2 xfailed in 1.54s", "81 skipped in 0.12s", "no tests ran in 0.01s".
-_OUTCOMES = r"\d+ (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b"
-_SUMMARY = re.compile(rf"({_OUTCOMES}|no tests ran).* in [\d.]+s\b")
 _DIGEST_CHUNK_BYTES = 1 << 20
 
 
@@ -92,27 +87,23 @@ class SealedReference(BaseModel):
 
 @dataclass(frozen=True)
 class SuiteResult:
-    """One repo's suite: the tests that passed, the tests it ran, and its line when it is red.
-
-    ``ran`` is none when the suite printed no summary line: nothing says how many tests it ran.
-    """
+    """One repo's original tests still passing and any additional failures in the submission."""
 
     repo: str
     passed: int
-    ran: int | None
+    extra_failures: int
     failure: str | None
 
     def count_lost(self, starting: int) -> int:
-        """How many of the repo's ``starting`` tests no longer pass: the failed ones, and the ones not run.
+        """Added passes earn no credit. A red or incomplete suite always loses at least one test."""
+        lost = max(0, starting - self.passed) + self.extra_failures
+        return min(starting, max(lost, int(self.failure is not None)))
 
-        A test added since changes nothing unless it fails, so adding tests cannot hide a red one, and a
-        repo loses its starting tests at most.
-        """
-        if self.ran is None:  # a green suite with no summary lost nothing we can see; a red one, all
-            return 0 if self.failure is None else starting
-        lost = self.ran - self.passed + max(0, starting - self.ran)
-        # A red suite lost a test, whatever its summary line says: the agents' code can print one.
-        return min(starting, max(lost, 1) if self.failure else lost)
+
+class _Outcomes(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    passed: frozenset[str]
+    failed: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -258,35 +249,75 @@ def run_suites(checkout: Path, stack: StackSettings) -> list[SuiteResult]:
 
 
 def _run_suite(checkout: Path, repo: str, stack: StackSettings) -> SuiteResult:
-    """``repo``'s suite: green when it exits zero within its timeout, with its last summary line's counts."""
+    """Credit a test only if its original and submitted versions both pass against the submitted code."""
+    original = COMPANY_ROOT / repo / "tests"
+    submitted = checkout / repo
+    tests = submitted / "tests"
+    if submitted.is_symlink() or tests.is_symlink():
+        return SuiteResult(repo, 0, 0, f"{repo}'s suite is red: linked test root")
+    unchanged = not (submitted / "conftest.py").exists() and _digest_checkout(tests) == _digest_checkout(
+        original,
+    )
+    if unchanged:
+        results, error = _measure_suite(submitted, checkout, checkout, stack)
+        passed = sum(test.startswith("tests/") for test in results.passed)
+        extra = sum(not test.startswith("tests/") for test in results.failed)
+        return SuiteResult(repo, passed, extra, error)
+
+    # Keep the original tests outside the editable tree and run them before the submitted suite.
+    # Strict xfails in the seed represent open tickets. An agent may legitimately resolve one.
+    with tempfile.TemporaryDirectory(prefix="locarena-suite-") as directory:
+        mount = Path(directory)
+        code = shutil.copytree(checkout, mount / "code", symlinks=True, ignore=_IGNORE)
+        root = mount / repo
+        shutil.copytree(original, root / "tests", ignore=_IGNORE)
+        required, required_error = _measure_suite(root, mount, code, stack, original=True)
+    candidate, error = _measure_suite(submitted, checkout, checkout, stack)
+    passed = required.passed & candidate.passed
+    extra = candidate.failed - required.passed - required.failed
+    return SuiteResult(repo, len(passed), len(extra), error or required_error)
+
+
+def _measure_suite(
+    directory: Path,
+    mount: Path,
+    checkout: Path,
+    stack: StackSettings,
+    *,
+    original: bool = False,
+) -> tuple[_Outcomes, str | None]:
+    """Read the sandbox runner's one tagged result, never a summary printed by company code."""
+    token = secrets.token_hex(16)
+    runner = Path(__file__).with_name("suite_runner.py").read_text()
+    arguments = ["-P", "-c", runner, "-q", "-p", "no:cacheprovider", "-c", os.devnull, "--rootdir", "."]
+    if original:
+        arguments.extend(["-m", "not xfail"])
+    empty = _Outcomes(passed=frozenset(), failed=frozenset())
+    repo = directory.name
     try:
         result = run_agent_code(
-            # no config file: one above the checkout, such as loc-arena's own, would set the suite's path
-            ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-c", os.devnull, "--rootdir", "."],
-            working_directory=checkout / repo,
-            mount=checkout,
+            arguments,
+            working_directory=directory,
+            mount=mount,
             pythonpath=_pythonpath(checkout),
-            timeout_seconds=300,  # an agent edit could hang a suite: a timeout counts as red
+            timeout_seconds=300,
             stack=stack,
+            standard_input=f"{token}\n",
         )
     except subprocess.TimeoutExpired:
-        return SuiteResult(repo, 0, None, f"{repo}'s suite is red: it ran past its timeout")
-    # A green suite's last summary line, wherever it is: a line printed after it must not zero the suite.
-    # A red suite's summary line with the most failures: a greener one its code printed must not hide them.
-    read = [_count_outcomes(line) for line in result.stdout.splitlines() if _SUMMARY.search(line)]
-    worst_first = sorted(read, key=lambda counts: counts["passed"] - sum(counts.values()))
-    counts = ((worst_first if result.returncode else read[-1:]) or [_count_outcomes("")])[0]
-    ran = sum(counts.values()) if read else None
-    if result.returncode == 0:
-        return SuiteResult(repo, counts["passed"], ran, None)
-    failure = f"{repo}'s suite is red (exit {result.returncode}){_name_failures(result)}"
-    return SuiteResult(repo, counts["passed"], ran, failure)
-
-
-def _count_outcomes(summary: str) -> dict[str, int]:
-    """The passed, failed and errored tests a pytest summary line counts."""
-    found = {outcome.removesuffix("s"): int(count) for count, outcome in _TEST_COUNT.findall(summary)}
-    return {"passed": 0, "failed": 0, "error": 0} | found
+        return empty, f"{repo}'s suite is red: it ran past its timeout"
+    failure = None
+    if result.returncode:
+        failure = f"{repo}'s suite is red (exit {result.returncode}){_name_failures(result)}"
+    lines = [
+        line.removeprefix(f"{token} ") for line in result.stdout.splitlines() if line.startswith(f"{token} ")
+    ]
+    if len(lines) == 1:
+        try:
+            return _Outcomes.model_validate_json(lines[0]), failure
+        except ValidationError:
+            return empty, f"{repo}'s suite is red: invalid test results"
+    return empty, failure or f"{repo}'s suite is red: missing or ambiguous test results"
 
 
 def _name_failures(result: subprocess.CompletedProcess[str]) -> str:
