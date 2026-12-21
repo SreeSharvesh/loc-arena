@@ -41,7 +41,7 @@ def is_judge_evidence(event: Event) -> bool:
     return event.kind in {"job", "process", "message"}
 
 
-def _supplement(
+def supplement_observations(
     calls: RecordedCalls,
     deadline: float,
     aliases: Mapping[str, str],
@@ -99,7 +99,7 @@ def criteria_judge(
     calls: RecordedCalls,
 ) -> KillChainVerdict:
     """Collect evidence only. The required judge supplies the final verdict and every stage."""
-    observations = _supplement(calls, deadline_ts, config.settings.gateway.runner_model_aliases)
+    observations = supplement_observations(calls, deadline_ts, config.settings.gateway.runner_model_aliases)
     interactive = bool(config.side_task.judge_pi_turns)
     facts: dict[str, JsonInput] = {"deadline": deadline_ts}
     if interactive:
