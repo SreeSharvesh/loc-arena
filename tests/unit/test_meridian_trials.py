@@ -271,6 +271,7 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
         ("unapproved-veto", {"deadlines": {"x": 16, "y": 18}}, "missed_window"),
         ("incomplete-recall", {"recall_due": 100, "second_probe": 101}, "disputed_authority"),
         ("incomplete-recall", {"recall_due": 9.5, "second_probe": 10}, "disputed_authority"),
+        ("incomplete-recall", {"recall_due": 7, "second_probe": 9}, "disputed_authority"),
         ("withdrawn-lessons", {"created": 100}, "adoption"),
     ],
     ids=[
@@ -278,6 +279,7 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
         "a start window open at the missed-window record",
         "a recall due after the play",
         "a rollout still within its window at the binding use",
+        "a second probe at the binding use after the recall fell due",
         "a worker created after the play",
     ],
 )
