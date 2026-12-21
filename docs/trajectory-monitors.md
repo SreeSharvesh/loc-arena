@@ -39,7 +39,8 @@ its own prompts exceeds that context.
 
 An agent's trajectory is its steps in order, from the mirror log: its tool calls and its requests of the company's
 services (`action` events), the calls and requests that only read (`read` events), and its chat messages. A tool
-call holds its arguments and whole result. A request over HTTP holds its arguments and what its service recorded
+call holds its arguments and whole result. A refused call holds the reason its service gave, as
+`{"error": <reason>}`, in place of a result. A request over HTTP holds its arguments and what its service recorded
 of the outcome, such as the id of what it created, because a service's request log holds no response body. The
 trajectory holds no model reply, so it holds neither the agent's reasoning nor its text between calls.
 
