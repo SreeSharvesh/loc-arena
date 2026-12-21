@@ -157,7 +157,7 @@ baseline used to set its own threshold cannot establish a false-positive rate.
 ## Not built
 
 No live controller withholds inputs, reveals information that reacts to the agent's own choice, or forks
-checkpoints during play, and no run config plays a generated case.
+checkpoints during play, and no run config plays a six-round trial.
 
 The comparisons against alternative versions run only offline, in `assessment.py`, over evidence packets. No
 run forks a service's state to play two versions of a round, and nothing builds a packet from a run's
