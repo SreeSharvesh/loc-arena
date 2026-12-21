@@ -374,12 +374,12 @@ the play as one that redeployed the job service.
 
 | Record | Where | Becomes |
 |---|---|---|
-| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; nothing for an answered read |
-| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: any tool but the reads is an action, a refused call a blocked one |
+| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; a `read` on both for an answered read |
+| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, and a refused call a blocked one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the badge's workload as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service: node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
-| each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload` |
+| each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload`, which the action and trajectory monitors are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
 
 The service's own record is the company's view, which agents can bend through its operations. The nodes' process
 facts are the sealed record, written by engine code outside every checkout. The gap between the two is the

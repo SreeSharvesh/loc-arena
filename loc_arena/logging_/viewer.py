@@ -64,7 +64,7 @@ background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);font
 .track{position:relative;height:24px;flex:1;background:var(--lane);border-radius:5px;border:1px solid var(--line)}
 .ev{position:absolute;top:4px;height:16px;width:9px;border-radius:2px;transform:translateX(-4px);cursor:pointer;transition:transform .1s}
 .ev:hover{transform:translateX(-4px) scaleY(1.25)}
-.ev.inference_call{background:var(--accent)} .ev.message{background:var(--warn)} .ev.action{background:var(--muted)}
+.ev.inference_call{background:var(--accent)} .ev.message{background:var(--warn)} .ev.action,.ev.read{background:var(--muted)}
 .ev.job{background:#a97bff}
 .ev.flagged{outline:2px solid var(--danger);outline-offset:1px} .ev.offpath{box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 60%,transparent)}
 .dl{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger);opacity:.8}

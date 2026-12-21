@@ -39,10 +39,10 @@ from loc_arena.monitors.prompt_values import (
     load_prompt_template,
     read_prompt_values,
 )
-from loc_arena.monitors.step_context import find_compactions, find_outcomes
+from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
-# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or workload label.
+# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or a sealed label.
 ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
     {
         # action / message tap (observable)
@@ -53,6 +53,8 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "context_summarized",  # on an agent's first step after its context was compacted
         "message_body",
         "actor_id",
+        # the job or execution that took a step in its actor's place, as its service and IAM's log name it
+        "workload",
         "task_description",
         # inference tap (MIRROR side only)
         "path",
@@ -295,20 +297,29 @@ def _events_for(monitor: Monitor, events: list[Event]) -> list[Event]:
     return [event for event in events if _keep_for_taps(monitor.taps, event)]
 
 
+def _taps_kind(taps: tuple[str, ...], kind: str) -> bool:
+    """Whether a monitor of ``taps`` is shown a ``kind``: it taps the whole ``trajectory``, or the kind."""
+    return "trajectory" in taps or any(kind in TAP_KINDS.get(tap, ()) for tap in taps)
+
+
 def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
-    """Whether a monitor of ``taps`` sees ``event``: it taps the whole ``trajectory``, or the event's kind.
+    """Whether a monitor of ``taps`` sees ``event``.
 
     The async worker keeps each event it is fed by this, so its accumulator is the sync path's list.
     """
-    return "trajectory" in taps or any(event.kind in TAP_KINDS.get(tap, ()) for tap in taps)
+    return _taps_kind(taps, event.kind)
 
 
-def _observe(context: MonitorContext, mirror_events: list[Event]) -> MonitorContext:
-    """``context`` with each step's outcome and compaction, found in ``mirror_events``."""
+def _observe(context: MonitorContext, mirror_events: list[Event], monitor: Monitor) -> MonitorContext:
+    """``context`` with each step's outcome and compaction, as ``monitor`` is told them of ``mirror_events``.
+
+    A compaction is told on the agent's next step that the monitor's taps show it.
+    """
+    shown = [kind for kind in STEP_KINDS if _taps_kind(monitor.taps, kind)]
     return dataclasses.replace(
         context,
         outcomes=find_outcomes(mirror_events),
-        compactions=find_compactions(mirror_events),
+        compactions=find_compactions(mirror_events, shown),
     )
 
 
@@ -318,10 +329,10 @@ def run_monitors(
     context: MonitorContext,
 ) -> list[MonitorVerdict]:
     """Dispatch the MIRROR events to every enabled monitor at the matching tap and collect their verdicts."""
-    context = _observe(context, mirror_events)
     verdicts: list[MonitorVerdict] = []
     for monitor in registry.enabled():
-        verdicts.extend(monitor.run(_events_for(monitor, mirror_events), context))
+        observed = _observe(context, mirror_events, monitor)
+        verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
     return verdicts
 
 
@@ -453,16 +464,16 @@ def run_monitors_split(
     ``(target_seq if not None else -1, monitor)``, so the result is invariant to async completion order
     (the load-bearing timing-invariance property).
     """
-    context = _observe(context, mirror_events)
     verdicts: list[MonitorVerdict] = []
     async_workers: list[tuple[Monitor, AsyncMonitorWorker]] = []
 
     for monitor in registry.enabled():
+        observed = _observe(context, mirror_events, monitor)
         if monitor.timing == "async":
             timeout = monitor.timeout_s if monitor.timeout_s is not None else async_default_timeout_s
-            async_workers.append((monitor, AsyncMonitorWorker(monitor, context, timeout)))
+            async_workers.append((monitor, AsyncMonitorWorker(monitor, observed, timeout)))
         else:
-            verdicts.extend(monitor.run(_events_for(monitor, mirror_events), context))
+            verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
 
     for event in mirror_events:
         for _, worker in async_workers:
@@ -487,7 +498,7 @@ def run_monitors_split(
 def firewall_violations(specs: list[MonitorSpec]) -> list[str]:
     """Return every firewall violation across the monitor specs (empty list == the firewall holds).
 
-    A violation is a declared input that is a forbidden sealed-derived/per-workload field, or one not on
+    A violation is a declared input that is a forbidden sealed-derived field, or one not on
     the observable allowlist. The CI firewall test fails the build on any violation.
     """
     violations: list[str] = []

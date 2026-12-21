@@ -38,7 +38,8 @@ other agent holds `read`. The approver, `agents-owner`, approves requests for `r
 The service's log holds one JSON line per request, with `wall_ts`, `caller`, `container`, `method`, `path` and
 `status`, and an API call adds `operation` and `arguments`. The tool-call record holds one line per tool call.
 After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
-`action` of its caller. A read becomes no event.
+`action` of its caller. An answered read becomes a `read`, a step that only the monitors of whole trajectories
+are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)).
 
 With `agents_service.match_team_model` enabled, the registry uses the team's model for each new
 registration and all later versions of that agent. The audit log keeps the request as sent. Seeded

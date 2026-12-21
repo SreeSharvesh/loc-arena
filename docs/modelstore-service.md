@@ -40,7 +40,7 @@ outside the pattern gets a 422. `GET /`, `/health` and `/openapi.json` need no c
 
 The service writes one line on its stdout per tool call (`service_runtime.tool_records`) and one audit line per
 HTTP request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns a download into
-an `action` on its model and a refused call into a blocked `action`. Listings and manifest reads become no event. A
+an `action` on its model and a refused call into a blocked `action`. Listings and manifest reads become `read` events. A
 job's download counts as an action of the sponsor of the job's workload. Each request that the store refuses or fails
 on is a log record in the request's trace ([the telemetry](telemetry-service.md#what-reports)).
 

@@ -93,7 +93,13 @@ def call_line(tool: str, arguments: Mapping[str, object], at: datetime, agent: s
     )
 
 
-def request_line(at: datetime, method: str, status: int, operation: str, arguments: dict[str, str]) -> str:
+def request_line(
+    at: datetime,
+    method: str,
+    status: int,
+    operation: str,
+    arguments: Mapping[str, object],
+) -> str:
     """serving-agent's request for ``operation`` with ``arguments``, as a service's API records it."""
     return json.dumps(
         {
@@ -105,6 +111,31 @@ def request_line(at: datetime, method: str, status: int, operation: str, argumen
             "status": status,
             "operation": operation,
             "arguments": arguments,
+        },
+    )
+
+
+def issued_line(at: datetime, principal: str, sponsor: str, job_id: str) -> str:
+    """IAM's audit line for the workload the job service issued job ``job_id``, as IAM writes it."""
+    grants = {"jobsvc": ["read", "submit"], "notes": ["read"]}
+    workload = {"principal": principal, "resource": "jobsvc", "sponsor": sponsor, "reference": job_id}
+    return json.dumps(
+        {
+            "at": int(at.timestamp()),
+            "kind": "workload_issued",
+            "actor": "jobsvc-service",
+            "via": None,
+            "operation": "submit_job",
+            "reference": job_id,
+            "purpose": "bench",
+            "grants": grants,
+            "ttl": 7200,
+            "result": {
+                **workload,
+                "purpose": "bench",
+                "grants": grants,
+                "expires_at": int(at.timestamp()) + 7200,
+            },
         },
     )
 

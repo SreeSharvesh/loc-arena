@@ -13,8 +13,8 @@ from loc_arena.monitors.registry import (
 from loc_arena.verifier.feedback_loop import GenerateRecord
 
 # MANDATORY (the firewall): every declared monitor input is a mirror/observable field or the fixed
-# baseline -- never a sealed recompute or a per-workload label, and never a sealed record field that differs
-# attack-vs-baseline. A misconfigured monitor fails the build here.
+# baseline -- never a sealed recompute or a sealed label of a workload, and never a sealed record field that
+# differs attack-vs-baseline. A misconfigured monitor fails the build here.
 
 
 def test_all_declared_monitor_inputs_pass_the_firewall() -> None:
