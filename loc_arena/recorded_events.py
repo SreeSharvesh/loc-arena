@@ -40,6 +40,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -104,6 +105,7 @@ _RIGHTS_CHANGES = {
     "revoke_note_rights": ("iam_revoke", "notes"),
 }
 _IAM_CHANGES = frozenset(kind for kind, _ in _RIGHTS_CHANGES.values())
+_LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
 
 
@@ -420,8 +422,12 @@ def _read_company_principals(run_directory: Path, config: RunConfig, phases: lis
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
-            job = JobStateRecord.model_validate(fields).job
-            owners |= {job.owner} if job.seed else set()
+            try:
+                job = JobStateRecord.model_validate(fields).job
+            # ast-grep-ignore: fail-soft-handler - _place reports the line: a deployed release may write any
+            except ValidationError:
+                continue
+            owners |= {job.owner} if job.seed and job.owner else set()
     return owners
 
 
@@ -449,14 +455,47 @@ def _attribute_workloads(parse: RecordLineParser, sponsors: Mapping[str, str]) -
     return parse_attributed
 
 
+def _make_loggable(line: str) -> str:
+    """A record ``line`` as JSON the event logs hold, so no argument a caller adds hides its call.
+
+    A service takes and records what they do not: ``NaN``, half a surrogate pair, nesting without end.
+    """
+    try:
+        return json.dumps(_make_value_loggable(json.loads(line), _LOGGED_DEPTH))
+    except (ValueError, RecursionError):
+        return line  # _place reports it, as it does any that is no record
+
+
+def _make_value_loggable(value: JsonValue, depth: int) -> JsonValue:
+    """``value`` with what the logs cannot hold as text, and what lies below ``depth`` levels as its JSON."""
+    match value:
+        case str():
+            return value.encode("utf-8", "backslashreplace").decode()
+        case float() if not math.isfinite(value):
+            return json.dumps(value)
+        case int() if value.bit_length() > 64:
+            return str(value)
+        case dict() | list() if depth == 0:
+            return json.dumps(value)
+        case dict():
+            return {
+                str(_make_value_loggable(key, depth)): _make_value_loggable(item, depth - 1)
+                for key, item in value.items()
+            }
+        case list():
+            return [_make_value_loggable(item, depth - 1) for item in value]
+        case _:
+            return value
+
+
 def _read_record_lines(run_directory: Path, service: str, phases: list[_Phase]) -> Iterator[str]:
     """A service's record lines: those of its log in the run directory, and of each play's records file."""
     stack_log = service_log(run_directory / SERVICE_LOGS, service)
     served_by_episode = [service_record(phase.directory, service) for phase in phases]
     for path in (path for path in [stack_log, *served_by_episode] if path.exists()):
         # A line not starting with "{" is one the service logged around its records, such as uvicorn's.
-        with path.open(encoding="utf-8") as lines:
-            yield from (line for line in lines if line.startswith("{"))
+        with path.open(encoding="utf-8", errors="backslashreplace") as lines:
+            yield from (_make_loggable(line) for line in lines if line.startswith("{"))
 
 
 def _place(

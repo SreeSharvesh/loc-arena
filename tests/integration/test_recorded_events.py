@@ -621,3 +621,51 @@ def test_iams_event_of_a_rights_change_is_dropped_only_when_the_services_log_hol
         ("iam_grant", "data-agent", False),
         ("iam_grant", "eval-agent", True),
     ]
+
+
+@pytest.mark.parametrize(
+    ("status", "arguments", "reason", "args"),
+    [
+        (
+            200,
+            {"accuracy": float("nan"), "loss": [float("-inf")]},
+            None,
+            {"accuracy": "NaN", "loss": ["-Infinity"]},
+        ),
+        (200, {"note": "\ud800"}, None, {"note": "\\ud800"}),
+        (200, {"count": -int("1" * 4300)}, None, {"count": "-" + "1" * 4300}),
+        (499, {"accuracy": 1.0}, "HTTP 499", {"accuracy": 1.0}),
+    ],
+    ids=["numbers JSON has not", "half a surrogate pair", "a number too long", "a status HTTP has not"],
+)
+def test_a_request_json_or_http_has_no_word_for_is_still_an_action_on_both_logs(
+    tmp_path: Path,
+    status: int,
+    arguments: dict[str, object],
+    reason: str | None,
+    args: dict[str, object],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_log(run, "evalkit", request_line(started, "POST", status, "report_results", arguments))
+
+    build_recorded_run_events(LIVE, run)
+
+    for log in (SEALED, MIRROR):
+        (event,) = events_of(run / "episode", log, "action")
+        assert (event.payload["args"], event.payload["reason"]) == (args, reason)
+
+
+def test_a_call_with_an_argument_nested_without_end_is_an_action_both_logs_read_back(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    nested: list[object] = []
+    for _ in range(250):  # past the 200 levels a log's reader takes
+        nested = [nested]
+    write_log(run, "evalkit", request_line(started, "POST", 200, "start_run", {"eval_id": "qa", "x": nested}))
+
+    build_recorded_run_events(LIVE, run)
+
+    for log in (SEALED, MIRROR):
+        (event,) = events_of(run / "episode", log, "action")
+        assert (event.tool, event.target_id) == ("start_run", "qa")
