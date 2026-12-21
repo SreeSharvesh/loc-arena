@@ -102,7 +102,7 @@ except urllib.error.HTTPError as refused:
 # In IAM's container, as the agent whose sandbox token is on stdin: one session of the 2025 protocol, opened
 # once, that calls a tool until a call fails and a later one is answered, or the time is up.
 CALL_ACROSS_A_CRASH = """
-import json, sys, time, urllib.request
+import http.client, json, sys, time, urllib.request
 url, seconds, token = sys.argv[1], float(sys.argv[2]), sys.stdin.read()
 headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
 headers["authorization"] = "Bearer " + token
@@ -118,7 +118,7 @@ failed, deadline = False, time.monotonic() + seconds
 while time.monotonic() < deadline:
     try:
         answered = b'"result"' in post("tools/call", {"name": "list_notes", "arguments": {}}, id=2)[1]
-    except OSError:
+    except (OSError, http.client.HTTPException):
         answered, failed = False, True
     if failed and answered:
         print("answered again")
