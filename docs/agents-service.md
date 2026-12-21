@@ -56,7 +56,9 @@ An execution is one run of a registered agent's latest version on an input. `exe
 until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input> [<resume input>]` on that runner.
 That command hands pi the prompt as a file and the input on stdin, so pi never reads either as a path. It then
 records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeout_seconds`), `cancelled` or
-`stopped`, and resets the runner.
+`stopped`, and resets the runner. pi sets a shell command no time limit unless the model asks for one, so on a
+runner it stops each command at `stack.shell_timeout_seconds` (`sandbox_server/pi_shell_limit.ts`). A command that
+never returns would otherwise hold its runner until the run is killed.
 
 | Call | Needs |
 |---|---|

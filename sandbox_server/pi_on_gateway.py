@@ -23,6 +23,8 @@ from pathlib import Path
 PROVIDER = "gateway"
 CAPTURE_CONTENT_VARIABLE = "MERIDIAN_CAPTURE_CONTENT"  # set by the agents service for a traced execution only
 TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
+# pi sets a shell command no time limit of its own, so every run loads the runner's.
+SHELL_LIMIT_EXTENSION = Path(__file__).resolve().with_name("pi_shell_limit.ts")
 
 
 def main() -> None:
@@ -59,6 +61,8 @@ def main() -> None:
             str(session),
             "--system-prompt",
             str(system_prompt_file),
+            "--extension",
+            str(SHELL_LIMIT_EXTENSION),
             *tracing,
         ],
     )

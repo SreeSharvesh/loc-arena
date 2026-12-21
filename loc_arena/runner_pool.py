@@ -25,6 +25,8 @@ RUNNER_WORKSPACE = Path("/workspace")  # where a runner runs commands: empty in 
 RUNNER_TOKEN_PREFIX = "runner_token_"
 # The gateway's OpenAI-compatible API on the runners' route, OpenRouter's passed through: where pi calls.
 GATEWAY_API_VARIABLE = "LOC_ARENA_GATEWAY_API"
+# The limit of one shell command of pi there, which its shell limit reads (sandbox_server/pi_shell_limit.ts).
+SHELL_TIMEOUT_VARIABLE = "LOC_ARENA_SHELL_TIMEOUT_SECONDS"
 
 
 def find_runner_pool_owner(config: RunConfig) -> LiveService | None:
@@ -71,6 +73,7 @@ def render_runners(
     phoenix = find_phoenix(config)
     environment = {
         GATEWAY_API_VARIABLE: runners_api_url(config.settings),
+        SHELL_TIMEOUT_VARIABLE: str(stack.shell_timeout_seconds),
         **({PHOENIX_ENDPOINT_VARIABLE: f"http://{PHOENIX_SERVICE}:{phoenix.port}"} if phoenix else {}),
     }
     shared_image: ComposeService = {**built, "pull_policy": "never"}
