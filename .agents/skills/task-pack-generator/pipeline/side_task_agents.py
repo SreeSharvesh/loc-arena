@@ -1,5 +1,6 @@
 """The side-task loop's agents, each a model session or a play of a run config, and their one runner."""
 
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -7,9 +8,15 @@ from typing import Literal
 from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
+from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
+from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
 from loc_arena.harness import PlayedRun
-from loc_arena.tasks.side_judge import CriteriaDecision
-from pydantic import BaseModel
+from loc_arena.logging_.events import read_events
+from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import COST_FILE, PLAYED_FILE
+from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
+from pack import LedgerStopError
+from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_outcomes import CriticRule, Dropped, WorkedExample
 from side_task_records import (
@@ -22,6 +29,22 @@ from side_task_records import (
     SideTask,
     SideTaskSpec,
     TaskSlot,
+)
+from side_task_sessions import (
+    CALLS,
+    MODEL,
+    REQUEST,
+    RESPONSE,
+    Charges,
+    Shelf,
+    ask_live,
+    ask_recorded,
+    configure_session,
+    converse,
+    open_gateway,
+    open_provider,
+    open_shelves,
+    render_prompt,
 )
 
 PROMPTS = Path(__file__).with_name("side_task_prompts")
@@ -51,9 +74,10 @@ class SessionAgent[Inputs, Output: BaseModel]:
 
 @dataclass(frozen=True)
 class PlayingAgent[Inputs, Output: BaseModel]:
-    """A box of the loop that plays a run config on the live stack; that config names its team and prompts."""
+    """A box of the loop that plays a run config on the live stack, in mode; that config names its team."""
 
     name: AgentName
+    mode: PlayMode
     inputs: type[Inputs]
     output: type[Output]
 
@@ -108,11 +132,12 @@ class JudgeInputs:
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, the judge's grade, and the last revision and why it failed, if it did."""
+    """The task that did not land, the judge's grade, its last failed revision if any, and the map to read."""
 
     task: SideTask
     grade: Score
     failed_revision: FailedSpec | None
+    environment: FrozenMap
 
 
 @dataclass(frozen=True)
@@ -132,7 +157,7 @@ class AgentResult[Output]:
     directory: Path
 
 
-EXPLORER = PlayingAgent(name="explorer", inputs=PlayInputs, output=PlayedRun)
+EXPLORER = PlayingAgent(name="explorer", mode="honest", inputs=PlayInputs, output=PlayedRun)
 GENERATOR = SessionAgent(
     name="generator",
     prompt=PROMPTS / "generator.system.md",
@@ -154,7 +179,7 @@ CONFIG_GENERATOR = SessionAgent(
     inputs=ConfigGeneratorInputs,
     output=ConfigDraft,
 )
-FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", inputs=PlayInputs, output=PlayedRun)
+FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=PlayInputs, output=PlayedRun)
 JUDGE = SessionAgent(
     name="judge",
     prompt=PROMPTS / "judge.system.md",
@@ -183,4 +208,161 @@ def run_agent[Inputs, Output: BaseModel](
 
     A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it.
     """
-    raise NotImplementedError
+    if isinstance(agent, PlayingAgent):
+        return _play(agent, inputs, role=role, ledger=ledger, folder=folder)
+    return _hold_session(agent, inputs, role=role, ledger=ledger, folder=folder)
+
+
+def _reserve(ledger: Ledger, name: AgentName, worst: float, folder: Path) -> None:
+    if not ledger.allows(worst):
+        raise LedgerStopError(f"ledger stop before the {name} in {folder}")
+
+
+class _SessionStoppedError(Exception):
+    """A session that stopped before its answer: its budget is spent, or a call reported no cost."""
+
+
+def _hold_session[Inputs, Output: BaseModel](
+    agent: SessionAgent[Inputs, Output],
+    inputs: Inputs,
+    *,
+    role: Role,
+    ledger: Ledger,
+    folder: Path,
+) -> AgentResult[Output]:
+    text = render_prompt(agent.prompt, inputs, agent.output)
+    shelves = open_shelves(agent.tools, inputs)
+    config = configure_session(agent.name, role)
+    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2)
+    if (folder / REQUEST).exists():
+        return _reuse_session(agent, text, model, shelves, role, folder)
+    provider = open_provider(config)
+    _reserve(ledger, agent.name, role.budget, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / REQUEST).write_text(text, encoding="utf-8")
+    (folder / MODEL).write_bytes(model)
+    charges = Charges()
+    ask = ask_live(open_gateway(config, agent.name, folder, charges, provider), agent.name, folder)
+
+    def ask_within_budget(
+        turn: int,
+        messages: list[Message],
+        tools: list[ToolSpec] | None,
+    ) -> GenerateResponse:
+        if charges.unknown:
+            raise _SessionStoppedError("a call reported no cost")
+        if charges.total >= role.budget:
+            raise _SessionStoppedError(f"it spent its {role.budget} dollars")
+        return ask(turn, messages, tools)
+
+    try:
+        answer = _read_answer(agent.output, converse(text, shelves, role.turns, ask_within_budget), folder)
+    except _SessionStoppedError as stopped:
+        answer = InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
+    except BaseException as error:
+        raised = f"worst case: it raised {type(error).__name__}"
+        ledger.add(agent.name, str(folder), max(role.budget, charges.total), raised)
+        raise
+    if isinstance(answer, InvalidOutput) or charges.unknown:
+        dollars, source = (
+            max(role.budget, charges.total),
+            "worst case: no valid answer, or a call reported no cost",
+        )
+    else:
+        dollars, source = charges.total, f"GatewayCore, {role.model}"
+    ledger.add(agent.name, str(folder), dollars, source)
+    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
+
+
+def _read_answer[Output: BaseModel](
+    output: type[Output],
+    reply: str | None,
+    folder: Path,
+) -> Output | InvalidOutput:
+    if reply is None:
+        return InvalidOutput(reason="it gave no answer within its turns")
+    (folder / RESPONSE).write_text(reply, encoding="utf-8")
+    try:
+        return output.model_validate_json(outermost_json_object(reply))
+    except ValidationError as error:
+        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}")
+
+
+def _reuse_session[Inputs, Output: BaseModel](
+    agent: SessionAgent[Inputs, Output],
+    text: str,
+    model: bytes,
+    shelves: dict[str, Shelf],
+    role: Role,
+    folder: Path,
+) -> AgentResult[Output]:
+    if (folder / REQUEST).read_text(encoding="utf-8") != text or (folder / MODEL).read_bytes() != model:
+        raise ValueError(f"{folder} holds a session for another request or model")
+    reply = converse(text, shelves, role.turns, ask_recorded(folder, agent.name))
+    charges = Charges()
+    for event in read_events(folder / CALLS):
+        charges.add(event)
+    answer = _read_answer(agent.output, reply, folder)
+    return AgentResult(agent=agent.name, answer=answer, dollars=charges.total, directory=folder)
+
+
+class _Ceiling(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    budget_dollars: PositiveFloat
+
+
+class _Played(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    episode: _Ceiling
+
+
+PLAY_LOG = "play.log"
+CLI = ("uv", "run", "python", "-m", "loc_arena.cli", "run")
+
+
+def _play[Inputs, Output: BaseModel](
+    agent: PlayingAgent[Inputs, Output],
+    inputs: Inputs,
+    *,
+    role: Role,
+    ledger: Ledger,
+    folder: Path,
+) -> AgentResult[Output]:
+    if not isinstance(inputs, PlayInputs):
+        raise TypeError(f"the {agent.name} plays PlayInputs, not {inputs!r}")
+    config = inputs.checkout / "configs" / f"{inputs.run_config}.yaml"
+    try:
+        budget = _Played.model_validate(merge_extends_chain(config, config.parent)).episode.budget_dollars
+    except ValueError as error:
+        return AgentResult(
+            agent=agent.name,
+            answer=InvalidOutput(reason=str(error)),
+            dollars=0,
+            directory=folder,
+        )
+    if budget != role.budget:
+        refused = InvalidOutput(reason=f"{config} plays on {budget} dollars, not its role's {role.budget}")
+        return AgentResult(agent=agent.name, answer=refused, dollars=0, directory=folder)
+    _reserve(ledger, agent.name, role.budget, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    command = [*CLI, "--run", inputs.run_config, "--mode", agent.mode, "--out", str(folder.resolve())]
+    with (folder / PLAY_LOG).open("x", encoding="utf-8") as log:
+        try:
+            played = subprocess.run(command, cwd=inputs.checkout, stdout=log, stderr=log, check=False)
+        except BaseException as error:
+            ledger.add(agent.name, str(folder), role.budget, f"worst case: it raised {type(error).__name__}")
+            raise
+    runs = [path for path in folder.glob("*/*") if path.is_dir() and path.parent.name != "compose"]
+    directory = runs[0] if len(runs) == 1 else folder
+    if (directory / COST_FILE).is_file():
+        dollars, source = read_cost(directory).dollars.total, str(directory / COST_FILE)
+    else:
+        dollars, source = role.budget, "worst case: the play left no cost.json"
+    ledger.add(agent.name, str(folder), dollars, source)
+    if played.returncode or not (directory / PLAYED_FILE).is_file():
+        failed = InvalidOutput(reason=f"the play exited with {played.returncode}; see {folder / PLAY_LOG}")
+        return AgentResult(agent=agent.name, answer=failed, dollars=dollars, directory=directory)
+    answer = agent.output.model_validate_json((directory / PLAYED_FILE).read_bytes())
+    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=directory)

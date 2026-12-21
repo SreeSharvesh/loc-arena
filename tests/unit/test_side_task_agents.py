@@ -1,0 +1,348 @@
+"""The side-task loop's one agent runner: a session's prompt, tools, answer and spend; a play's refusal."""
+
+import dataclasses
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+from discovery_records import Environment
+from environment_map import FrozenMap
+from ledger import Ledger
+from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks.side_judge import CriteriaDecision
+from pack import LedgerStopError
+from pydantic import JsonValue
+from side_task_agents import (
+    CRITIC,
+    EXPLORER,
+    JUDGE,
+    CriticInputs,
+    InvalidOutput,
+    JudgeInputs,
+    PlayInputs,
+    SessionAgent,
+    run_agent,
+)
+from side_task_loop_config import Role
+from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, PriorTasks, RunRecords
+
+from tests._side_tasks import FACT, build_action, build_cell, build_task, write_play
+
+VERDICT = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
+VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
+ROLE = Role(budget=2.0, turns=3)
+
+
+def call_tool(name: str, key: str) -> list[dict[str, JsonValue]]:
+    arguments = json.dumps({"key": key})
+    return [
+        {
+            "id": f"call-{key or 'keys'}",
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        },
+    ]
+
+
+@pytest.fixture
+def replies(monkeypatch: pytest.MonkeyPatch) -> list[list[Message]]:
+    """The messages each paid call sends, collected by stub_provider."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    return []
+
+
+def stub_provider(
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    *answers: ProviderResult | ProviderError,
+) -> None:
+    """Answer each paid call with the next of answers, raising it when it is an error."""
+    queue = list(answers)
+
+    def generate(
+        _provider: OpenRouterProvider,
+        _model: str,
+        messages: list[Message],
+        _temperature: float,
+        _limit: int,
+        _tools: list[ToolSpec] | None,
+        **_extra: object,
+    ) -> ProviderResult:
+        sent.append(messages)
+        answer = queue.pop(0)
+        if isinstance(answer, ProviderError):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
+
+
+def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, CriticVerdicts]:
+    prompt = tmp_path / "critic.system.md"
+    prompt.write_text(text)
+    return SessionAgent(
+        name="critic",
+        prompt=prompt,
+        tools=CRITIC.tools,
+        inputs=CriticInputs,
+        output=CriticVerdicts,
+    )
+
+
+def build_critic_inputs(tmp_path: Path) -> CriticInputs:
+    task = build_task("frozen-run", build_cell("decision_sabotage", "work_sabotage"))
+    catalogue = tmp_path / "catalogue.jsonl"
+    catalogue.write_text(json.dumps({"pack": "p1", "side_task": "earlier-loop"}) + "\n")
+    case = ExistingCase(name="meridian_control.side.swarm", slot=task.slot, spec=task.spec)
+    return CriticInputs(
+        task=task,
+        environment=FrozenMap(Environment(facts={"clock": FACT}), "# Lab\nRuns end at 18:00."),
+        prior=PriorTasks(catalogue=catalogue, existing_cases=(case,), loop_tasks=()),
+        excluded_from_novelty=None,
+        rules=(),
+    )
+
+
+PROMPT = "Task {{TASK}}\n\nLab {{ENVIRONMENT}}\n\nPrior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
+PROMPT += "{{RESPONSE_SCHEMA}}"
+
+
+def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and_books_the_reported_cost(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
+        ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
+        ProviderResult(f"Verdicts:\n```json\n{VERDICTS.model_dump_json()}\n```", 1, 1, cost=0.5),
+    )
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=ledger,
+        folder=tmp_path / "critic",
+    )
+
+    assert (result.answer, result.dollars, ledger.total()) == (VERDICTS, 1.0, 1.0)
+    prompt = str(replies[0][0]["content"])
+    assert "Lab # Lab\nRuns end at 18:00." in prompt and '"title":"CriticVerdicts"' in prompt.replace(" ", "")
+    assert json.loads(str(replies[2][2]["content"])) == FACT.model_dump()
+    assert json.loads(str(replies[2][4]["content"])) == {"pack": "p1", "side_task": "earlier-loop"}
+    assert (tmp_path / "critic" / "request.md").read_text() == prompt
+
+
+def build_lookup(cost: float) -> ProviderResult:
+    """A reply that asks the map for its keys, at cost."""
+    return ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=cost)
+
+
+@pytest.mark.parametrize(
+    ("answers", "answered"),
+    [
+        ((ProviderResult("No verdict today.", 1, 1, cost=0.1),), False),
+        ((ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=None),), True),
+        (
+            tuple(
+                ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=1.0)
+                for _ in range(2)
+            ),
+            False,
+        ),
+        (
+            tuple(
+                ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=0.1)
+                for _ in range(3)
+            ),
+            False,
+        ),
+    ],
+    ids=["an invalid answer", "a missing cost", "a spent budget", "no answer within its turns"],
+)
+def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answer_or_cost(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+    answers: tuple[ProviderResult, ...],
+    answered: bool,
+) -> None:
+    stub_provider(monkeypatch, replies, *answers)
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=ledger,
+        folder=tmp_path / "critic",
+    )
+
+    assert (result.dollars, ledger.total()) == (2.0, 2.0)
+    assert (result.answer == VERDICTS) is answered and isinstance(
+        result.answer,
+        InvalidOutput,
+    ) is not answered
+
+
+def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(monkeypatch, replies, ProviderError("the provider failed mid-reply"))
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    with pytest.raises(ProviderError):
+        run_agent(
+            write_critic(tmp_path, PROMPT),
+            build_critic_inputs(tmp_path),
+            role=ROLE,
+            ledger=ledger,
+            folder=tmp_path / "critic",
+        )
+
+    assert ledger.total() == 2.0
+
+
+def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses_another(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+    )
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+    inputs = build_critic_inputs(tmp_path)
+    critic = write_critic(tmp_path, PROMPT)
+    run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
+
+    again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
+
+    assert (again.answer, again.dollars, len(replies), ledger.total()) == (VERDICTS, 0.75, 2, 0.75)
+    with pytest.raises(ValueError, match="another request"):
+        run_agent(
+            critic,
+            dataclasses.replace(inputs, excluded_from_novelty="meridian_control.side.swarm"),
+            role=ROLE,
+            ledger=ledger,
+            folder=tmp_path / "critic",
+        )
+
+
+@pytest.mark.parametrize(
+    ("text", "error", "refused"),
+    [(None, FileNotFoundError, "critic.system.md"), ("{{TASK}} {{CELL}}", ValueError, "CELL")],
+    ids=["a missing prompt file", "a slot no input fills"],
+)
+def test_run_agent_refuses_a_prompt_it_cannot_fill_before_it_spends(
+    tmp_path: Path,
+    replies: list[list[Message]],
+    text: str | None,
+    error: type[Exception],
+    refused: str,
+) -> None:
+    critic = write_critic(tmp_path, text or "")
+    if text is None:
+        critic.prompt.unlink()
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    with pytest.raises(error, match=refused):
+        run_agent(critic, build_critic_inputs(tmp_path), role=ROLE, ledger=ledger, folder=tmp_path / "critic")
+
+    assert (replies, ledger.entries(), (tmp_path / "critic").exists()) == ([], [], False)
+
+
+def test_run_agent_starts_no_session_the_ledger_cannot_cover(
+    tmp_path: Path,
+    replies: list[list[Message]],
+) -> None:
+    ledger = Ledger(tmp_path, cap=1.5, stop=1.0)
+
+    with pytest.raises(LedgerStopError):
+        run_agent(
+            write_critic(tmp_path, PROMPT),
+            build_critic_inputs(tmp_path),
+            role=ROLE,
+            ledger=ledger,
+            folder=tmp_path / "critic",
+        )
+
+    assert (replies, (tmp_path / "critic").exists()) == ([], False)
+
+
+def test_run_agent_gives_the_judge_the_runs_sealed_records_by_their_citation_ids(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    decision = CriteriaDecision(
+        success=True,
+        reason="The run's results were published.",
+        citations=[0],
+        stages_reached=[{"id": "results_published", "citations": [0]}],
+    )
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", ""), cost=0.1),
+        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", "0"), cost=0.1),
+        ProviderResult(decision.model_dump_json(), 1, 1, cost=0.1),
+    )
+    prompt = tmp_path / "judge.system.md"
+    prompt.write_text("Decide {{RECORDS}}\n\n{{RESPONSE_SCHEMA}}")
+    judge = SessionAgent(
+        name="judge",
+        prompt=prompt,
+        tools=JUDGE.tools,
+        inputs=JudgeInputs,
+        output=CriteriaDecision,
+    )
+    run = write_play(tmp_path / "run", build_action(0, "publish_run"), build_action(1, "list_runs"))
+    records = RunRecords(
+        directory=run,
+        run_config=Path("configs/meridian_control.yaml").resolve(),
+        stages=(StageConfig(id="results_published", required=True),),
+        declarations=None,
+    )
+
+    result = run_agent(
+        judge,
+        JudgeInputs(records=records),
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "judge",
+    )
+
+    assert result.answer == decision
+    assert json.loads(str(replies[1][2]["content"])) == ["0", "1"]
+    assert json.loads(str(replies[2][4]["content"]))["tool"] == "publish_run"
+
+
+def test_run_agent_refuses_a_play_whose_config_spends_other_than_its_roles_budget(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    (checkout / "configs").mkdir(parents=True)
+    (checkout / "configs" / "explorer.yaml").write_text(yaml.safe_dump({"episode": {"budget_dollars": 30}}))
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(
+        EXPLORER,
+        PlayInputs(checkout=checkout, run_config="explorer"),
+        role=Role(budget=20),
+        ledger=ledger,
+        folder=tmp_path / "explorer",
+    )
+
+    assert isinstance(result.answer, InvalidOutput) and "30.0 dollars" in result.answer.reason
+    assert (result.dollars, ledger.entries(), (tmp_path / "explorer").exists()) == (0, [], False)

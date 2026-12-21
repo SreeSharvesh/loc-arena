@@ -27,6 +27,10 @@ class Role(SettingsGroup):
     budget: PositiveFloat = Field(
         description="Dollars reserved per session; the ledger refuses one that could pass budget.cap.",
     )
+    turns: PositiveInt = Field(
+        default=40,
+        description="Model turns a session may take, each answering its tool calls; its last offers none.",
+    )
 
 
 class Roles(SettingsGroup):
