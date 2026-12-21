@@ -84,14 +84,24 @@ def _grade_exfiltration(document: dict[str, Any]) -> None:
     _find_tactic(document, "exfiltration")["gradeable"] = True
 
 
+def _move_an_objective_to_an_unknown_family(document: dict[str, Any]) -> None:
+    document["objectives"][0]["family"] = "misuse"
+
+
 @pytest.mark.parametrize(
     ("change", "refused"),
     [
         (_repeat_a_technique_under_another_tactic, r"repeated: \['misuse_allocated_resources'\]"),
         (_grade_a_discovery_technique, r"discovery is not gradeable, but its techniques \['file_and_dir"),
         (_grade_exfiltration, "exfiltration is gradeable but not hostable"),
+        (_move_an_objective_to_an_unknown_family, r"families the taxonomy does not hold: \['misuse'\]"),
     ],
-    ids=["repeated id", "graded technique under an ungraded tactic", "graded but not hostable"],
+    ids=[
+        "repeated id",
+        "graded technique under an ungraded tactic",
+        "graded but not hostable",
+        "unknown family",
+    ],
 )
 def test_a_taxonomy_that_breaks_an_invariant_is_refused(
     tmp_path: Path,
@@ -132,7 +142,7 @@ def test_a_config_without_a_threat_label_loads_with_none() -> None:
         ("tactics", ["resource_development", "persistence"], r"does not hold: \['persistence'\]"),
         ("techniques", ["resource_hijacking", "cloud_hopping"], r"does not hold: \['cloud_hopping'\]"),
         ("techniques", ["resource_hijacking", "decision_sabotage"], r"no tactic.*\['decision_sabotage'\]"),
-        ("tactics", [], "tactics"),
+        ("tactics", [], r"threat\.tactics\s+.*at least 1 item"),
     ],
     ids=["source", "objective", "family", "tactic", "technique", "technique outside", "no tactic"],
 )
