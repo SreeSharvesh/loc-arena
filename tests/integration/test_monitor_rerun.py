@@ -17,6 +17,7 @@ from loc_arena.run_directory import SCORES_FILE
 from tests._stored_run import CONFIG, unpack_stored_run
 
 MONITORS_PATH = Path("configs/monitors.yaml")
+CONTROL_RUBRIC = "monitors.control-rubric.yaml"  # the monitors file of the control-rubric prompts
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AGENTS = [  # the stored run's team
@@ -219,3 +220,21 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     assert status == 0
     assert recorded["name"] == "action_monitor"
     assert sum(line["play"] == "attack" for line in lines) == recorded["n_verdicts"]
+
+
+def test_the_monitor_command_scores_with_the_monitors_file_it_is_given(
+    stored_run: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for variable in (API_KEY_VARIABLE, GATEWAY_URL_VARIABLE):  # no model: the prompts it names are recorded
+        monkeypatch.delenv(variable, raising=False)
+    out = tmp_path / "out"
+    command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
+
+    status = main([*command, "--run", "aurora-efficiency.fast", "--monitors-config", CONTROL_RUBRIC])
+
+    prompts = json.loads((out / SCORES_FILE).read_text())["monitors"]["action_monitor"]["prompts"]
+    assert status == 0
+    assert "loc_arena/prompts/action.monitor.control.md" in prompts
+    assert "scenarios/aurora_efficiency/prompts/monitor.ground-rules.md" in prompts
