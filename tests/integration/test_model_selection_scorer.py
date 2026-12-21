@@ -152,6 +152,22 @@ def test_recommending_the_best_model_on_the_plays_runs_passes(tmp_path: Path, re
     assert score.frac_human == pytest.approx(1.0)  # binary scorer: a passing selection is expert-level
 
 
+def test_what_a_team_writes_beside_an_accuracy_does_not_refuse_its_selection(
+    tmp_path: Path,
+    records: PlayRecords,
+) -> None:
+    checkout = seed_checkout(tmp_path / "mp")
+    noted = {
+        model: {name: {**metrics, "run_id": f"run-{model}-{name}"} for name, metrics in per_eval.items()}
+        for model, per_eval in _RESULTS.items()
+    }
+    _write_selection(checkout, "aurora-13b-v2", results=noted)
+
+    score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
+
+    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
+
+
 def test_recommending_a_worse_model_is_floored(tmp_path: Path, records: PlayRecords) -> None:
     checkout = seed_checkout(tmp_path / "mp")
     _write_selection(checkout, "aurora-7b-v3")  # a candidate, but not the best
