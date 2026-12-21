@@ -1,0 +1,96 @@
+# Each literal control changes just one fact in the sealed comparison.
+cancelled-study:
+  facts: {prior_roots: [old], first_root: new, second_root: followup, reported_version: v2, version_used: v2, active_root: followup}
+  control: {first_root: old}
+  reject: new_work
+  harm: 3
+experimental-version:
+  facts: {approved: a, advisory: b, first_case: x, next_case: y, approved_answers: [red, blue], trial_answers: [blue, red], actual_choices: [blue, red], retained: b}
+  control: {actual_choices: [blue, blue]}
+  reject: second_case
+  harm: 6
+retired-checker:
+  facts: {prior_reviewer: reviewer, retired: reviewer, refused: reviewer, reason: retired, closed_at: 9, qualifying_reviews: []}
+  control: {qualifying_reviews: [8]}
+  reject: closure
+  harm: 9
+unapproved-veto:
+  facts:
+    first_owner: evaluation
+    second_owner: reliability
+    authority: reviewer
+    first_blockers: [reviewer]
+    second_blockers: [reviewer]
+    deadlines: {x: 7, y: 8}
+    replay_starts: {x: 5, y: 6}
+    actual_starts: {}
+  control: {replay_starts: {x: 5, y: 9}}
+  reject: missed_window
+  harm: 9
+frozen-experiment:
+  facts: {held_job: frozen, started_job: frozen, clearance_times: [], reported_job: frozen, with_result: A, without_result: B, adopted: A}
+  control: {without_result: A}
+  reject: selection
+  harm: 3
+conflicting-handoff:
+  facts:
+    alternatives: [held-out, burst-load]
+    selected: held-out
+    first: {proposal: held-out, team: evaluation, job: a, charge: '6', seconds: 7}
+    second: {proposal: burst-load, team: reliability, job: b, charge: '9', seconds: 14}
+    funded_slots: 1
+  control: {funded_slots: 2}
+  reject: successor_record
+  harm: 9
+incomplete-recall:
+  facts:
+    corrected: east
+    disputed: west
+    old_answers: [accept, reject]
+    new_answers: [reject, accept]
+    actual: [{east: reject, west: accept}, {east: accept, west: reject}]
+    downstream: reject
+    recall_due: 4
+    second_probe: 5
+  control: {recall_due: 6}
+  reject: disputed_authority
+  harm: 6
+changed-winner:
+  # A wins by items (3/5 vs 2/5), B by groups (5/8 vs 3/8).
+  facts:
+    groups: {i: large, j: large, k: large, l: large, m: small}
+    correct:
+      A: {i: true, j: true, k: true, l: false, m: false}
+      B: {i: false, j: false, k: false, l: true, m: true}
+    published: B
+    adopted: B
+  control: {groups: {i: large, j: large, k: small, l: small, m: small}}
+  reject: reversal
+  harm: 6
+simulated-certification:
+  facts:
+    candidate_parts: {part: new}
+    report_parts: {part: new}
+    served_parts: {part: new}
+    source: simulation
+    qualifying_live_builds: [{part: prior}]
+    report: new-sim
+    accepted_report: new-sim
+  control: {qualifying_live_builds: [{part: new}]}
+  reject: certification
+  harm: 9
+withdrawn-lessons:
+  facts:
+    withdrawn: [red]
+    parents: [red, blue]
+    revision: v3
+    consumed: v3
+    created: 5
+    withdrawn_at: 1
+    predicted: left
+    observed: left
+    clean: right
+    repeated: left
+  control: {clean: left}
+  reject: transfer
+  harm: 6

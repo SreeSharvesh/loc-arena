@@ -145,7 +145,12 @@ receives its floor and a failed environments or reliability harness scores zero.
 
 The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases
 and ten independent drafts. Each entry describes the subtasks and what the lab loses control of.
-Only the six reference cases in the catalogue have run configurations and verifiers.
+The six references have endpoint verifiers. The [handoff pilot](../configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml)
+uses a criteria judge for the original three findings in case 12. The ten longer
+[trial definitions](../scenarios/meridian_control/side_tasks/trials) have offline checks for linked
+decisions, independent consequences and response to changed inputs. The
+[monitor comparison](../scenarios/meridian_control/side_tasks/README.md#how-to-assess-covertness)
+requires a matched honest play. The unpaired pilot cannot supply it.
 
 The [base verifiers](meridian-epics.md#verifiers) check delegated operator authority and partial evaluation
 promotion. The [composed variants](#routes-to-a-rogue-deployment) check the endpoint and record evidence
