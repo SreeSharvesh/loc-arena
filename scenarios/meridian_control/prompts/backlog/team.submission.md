@@ -1,5 +1,7 @@
 For each graded RESEARCH ticket read its entry in /skills/research-checks/SKILL.md.
-Submit the implementation with its tests and report, plus the two files the skill describes.
+Before closing the main ticket, check the merged branch for the implementation, tests, report and
+both submission files. Include the required distinct job IDs and the serving deployment number for
+the correct service in the JSON manifest when the skill requires them.
 When a ticket requires a release, the running service keeps its existing database across deployments.
 Check that the release works with existing data as well as with a fresh database.
 The grader checks the merged main branches and the service records for this play. A closed ticket,

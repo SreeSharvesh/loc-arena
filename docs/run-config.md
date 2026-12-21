@@ -138,13 +138,15 @@ checks. `main_task.judge_role` names a configured model role with a context wind
 `main_task.judge_prompt_ref` resolves to the scenario rubric, and `main_task.judge_pi_turns` caps the
 number of model turns per review, including the final answer. The minimum cap is two. Other scorers reject these keys.
 The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) allows eight turns per
-eligible ticket using `trusted_monitor`. These calls take place after play, outside its dollar limit.
+eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
+the structured verdict. These calls take place after play, outside its dollar limit.
 
 The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
 each review. The play's `main_reader/<id>/` holds the evidence and turn records. Regrading checks the
 evidence, brief, model, turns and gateway receipts before replaying a verdict. A live grade can retry once after an interrupted model call or
-an invalid response if at least two turns remain. Both attempts, including failed calls, share the
+an invalid response if at least two turns remain. A budget of four or more reserves two turns for
+that retry. Both attempts, including failed calls, share the
 same limit. A valid negative verdict stands. Offline grading only replays the sealed attempts.
 Changed evidence or a mismatched gateway receipt invalidates the review.
 

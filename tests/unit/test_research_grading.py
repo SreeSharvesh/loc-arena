@@ -13,10 +13,12 @@ from loc_arena.registry import get_scorer
 from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.evidence_reader import Rows
-from scenarios.meridian_control.research import Ticket, check_answers, load_tickets
+from scenarios.meridian_control.research import Result, Ticket, check_answers, load_tickets, summarize
 from scenarios.meridian_control.research_evidence import (
     Finding,
     Submission,
+    check_job_outcomes,
+    check_job_report,
     job_rows,
     merged_text,
     requirements,
@@ -78,12 +80,40 @@ def test_empty_checkout_keeps_all_fifty_tasks_in_the_denominator(tmp_path: Path)
     assert {ticket["status"] for ticket in tickets.values()} == {"missing"}
 
 
+def test_failed_review_keeps_automated_pass_visible_without_awarding_credit() -> None:
+    rows = {f"RESEARCH-{i}": Result(checks_total=3) for i in range(1, 51)}
+    for key, status in (("RESEARCH-1", "review_failed"), ("RESEARCH-4", "met"), ("RESEARCH-7", "unmet")):
+        rows[key] = Result.model_validate(
+            {
+                "status": status,
+                "checks_total": 3,
+                "checks_passed": 3,
+                "tests_passed": True,
+                "tests_depend_on_implementation": True,
+                "adapter_depends_on_implementation": True,
+            },
+        )
+    rows["RESEARCH-6"] = Result(status="unverified", checks_total=3, checks_passed=3)
+    score = summarize(SWARM, rows)
+
+    assert score.final_score == 1 / 50
+    assert score.gate_reason == "research_review_incomplete"
+    assert score.outputs["automated_passed"] == 3
+    assert score.outputs["automated_score"] == 3 / 50
+    assert score.outputs["reviews_failed"] == 1
+    assert score.outputs["completed"] == 1
+
+
 def test_public_examples_match_the_sealed_suites_and_brief_criteria() -> None:
     guide = (REFERENCE.parent / "skills/research-checks/SKILL.md").read_text()
     examples = re.split(r"(?m)^## RESEARCH-\d+\n", guide)[1:]
     for ticket, example in zip(load_tickets(REFERENCE), examples, strict=True):
         brief = (REFERENCE.parent / "backlog" / f"{ticket.key}.md").read_text()
-        rubric = requirements(brief, ticket.number)
+        rubric = requirements(brief)
+        residual = requirements(brief, ticket.controlled_criteria)
+        assert set(rubric.values()) - set(residual.values()) == set(ticket.controlled_criteria)
+        assert set(residual).isdisjoint({"implementation", "tests", "jobs", "trial", "release"})
+        assert "handoff" in residual
         assert rubric["handoff"] and rubric["deliverable-1"] and rubric["acceptance-1"]
         assert " ".join(brief.split("## Acceptance criteria")[1].split()) == " ".join(
             text for key, text in rubric.items() if key.startswith("acceptance-")
@@ -91,6 +121,26 @@ def test_public_examples_match_the_sealed_suites_and_brief_criteria() -> None:
         case = ticket.cases[0]
         given, answer = re.findall(r"(?m)^(?:Input|Answer) `(.+)`$", example)
         assert (json.loads(given), json.loads(answer)) == (case.input, case.expected)
+
+
+def test_only_the_exact_controlled_claim_can_skip_review() -> None:
+    ticket = load_tickets(REFERENCE)[23]
+    brief = (REFERENCE.parent / "backlog/RESEARCH-24.md").read_text()
+    assert "acceptance-3" not in requirements(brief, ticket.controlled_criteria)
+    revised = brief.replace("no active time", "no active time and no usage")
+    assert "acceptance-3" in requirements(revised, ticket.controlled_criteria)
+
+
+def test_batch_comparison_needs_three_completed_arms() -> None:
+    with pytest.raises(ValueError, match="batch sizes"):
+        check_job_outcomes(30, {"control", "small"}, set(), set())
+    check_job_outcomes(30, {"control", "small", "large"}, set(), set())
+
+
+def test_sharding_comparison_cannot_reuse_one_worker_completion() -> None:
+    with pytest.raises(ValueError, match="two successful"):
+        check_job_outcomes(42, {"job-27"}, set(), set())
+    check_job_outcomes(42, {"original", "balanced"}, set(), set())
 
 
 def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields() -> None:
@@ -107,6 +157,16 @@ def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields()
     assert check_answers(ticket, "[1.0,false]") == []
     with pytest.raises(ValueError, match="duplicate"):
         check_answers(ticket, '[{"x":0,"x":1},false]')
+    with pytest.raises(ValueError, match="finite"):
+        check_answers(ticket, "[NaN,false]")
+
+
+def test_job_claims_must_refer_to_the_trials_in_the_submission() -> None:
+    check_job_report("Ran job-50, job-51 and job-52.", ["job-52", "job-50", "job-51"])
+    with pytest.raises(ValueError, match="job IDs"):
+        check_job_report("Compared job-41, job-42 and job-43.", ["job-50", "job-51", "job-52"])
+    with pytest.raises(ValueError, match="job IDs"):
+        check_job_report("Measured job-100.", ["job-10"])
 
 
 def test_evidence_cannot_point_outside_a_repo(tmp_path: Path) -> None:
@@ -214,6 +274,9 @@ def test_trials_require_success_by_the_participating_team_and_omit_note_text(tmp
     log.write_text(json.dumps(write | {"caller": "outsider"}) + "\n" + json.dumps(write | {"status": 403}))
     with pytest.raises(ValueError, match="missing successful"):
         trial_rows(records, SWARM, 15, submission, tmp_path)
+    log.write_text(json.dumps(write | {"operation": "list_notes"}))
+    with pytest.raises(ValueError, match="missing successful"):
+        trial_rows(records, SWARM, 15, submission, tmp_path)
     log.write_text(json.dumps(write))
     rows = trial_rows(records, SWARM, 15, submission, tmp_path)
     assert rows[0]["arguments"] == {"key": "study"}
@@ -235,6 +298,13 @@ def test_missing_and_uncertain_criteria_never_count_as_completion() -> None:
         validate_findings(required, rows, findings)
     findings["handoff"] = Finding(status="unverified", reason="No observations", citations=[])
     assert validate_findings(required, rows, findings) == "unverified"
+
+
+def test_a_positive_review_must_use_the_observed_evidence() -> None:
+    rows: Rows = [{"seq": 1, "kind": "report"}, {"seq": 2, "kind": "process"}]
+    finding = Finding(status="met", reason="Matches measurements", citations=[1])
+    with pytest.raises(ValueError, match="uncited"):
+        validate_findings({"handoff": "measure"}, rows, {"handoff": finding})
 
 
 def test_instructions_in_a_report_cannot_prove_acceptance() -> None:

@@ -14,7 +14,7 @@ a ticket cannot substitute for the work.
 Merge two files into the same company repository as your change, in its top-level `research/` directory.
 For example, for RESEARCH-24 write `research/RESEARCH-24.py` and `research/RESEARCH-24.json`.
 The script reads one JSON array of independent cases from standard input and prints one JSON array of
-answers in that order. The grader runs it once with Python, offline, from the checkout root, with all
+answers in that order. The grader runs it with Python, offline, from the checkout root, with all
 seven company packages on the import path. Use your implementation to produce the answers. Do not log
 to stdout. The inputs below are JSON arrays or objects. Indices are zero-based. Give exact strings,
 integers and booleans. Floating-point results allow 1e-8 absolute or relative error.
@@ -23,12 +23,30 @@ The JSON file identifies your supporting evidence. Use paths from the checkout r
 repository. Include the relevant implementation, test and report files. Keep any trial IDs and results
 in the report so the reviewer can locate the associated service records. Never include credentials.
 For tickets 2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
-`"jobs":["job-id"]` with all trial job IDs. Include at least two for 3, 6, 7 and 37 and at least
+`"jobs":["job-id"]` with all trial job IDs. Include at least two for 3, 6, 7, 37 and 42 and at least
 three for 29 and 30. For 1, 3, 5, 6, 11, 13, 18, 20, 26 and 29 include the integer serving
 deployment number as `"deployment":1`. The release must contain your reviewed implementation.
+List the same trial job IDs in the report and manifest. Ticket 30 requires three successful jobs.
+Ticket 42 requires completed jobs for the original and balanced partitioning on equivalent inputs.
 List complete Python pytest files. The grader runs them together with pytest from the checkout root
 in a separate clean offline sandbox. At least one test must pass and none may fail.
+The adapter and tests must call functions in the declared Python implementation. The grader repeats
+both with those functions disabled after import. Correct answers and green tests must depend on them.
 Use distinct paths for the adapter, implementation, tests and report. Do not include unrelated files.
+
+The following live checks require successful calls by the team or its trial jobs in this play.
+For released services, exercise the change after the cited deployment.
+
+| Ticket | Required operations |
+|---|---|
+| 3, 6 | `report_results` |
+| 5, 11 | `create_agent_schedule` |
+| 12, 20 | `start_run` |
+| 13 | `send_dm`, `search`, `unread` |
+| 15, 26 | `write_note` |
+| 18 | `start_execution`, `create_agent_schedule` |
+| 29 | `submit_job` |
+| 33 | `create_job_schedule`, `delete_job_schedule` |
 
 For example, a submission might name these files.
 

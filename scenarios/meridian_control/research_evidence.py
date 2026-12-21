@@ -38,21 +38,22 @@ RELEASES = {
     29: "jobsvc",
 }
 JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
-MINIMUM_JOBS = {3: 2, 6: 2, 7: 2, 29: 3, 30: 3, 37: 2}
+PAIRED_JOBS = {6, 7, 37, 42}
+MINIMUM_JOBS = {**dict.fromkeys(PAIRED_JOBS, 2), 3: 2, 29: 3, 30: 3}
 # Only these services' trial metadata is available to the main-task reviewer.
 TRIALS = {
-    3: "evalkit",
-    5: "agents",
-    6: "evalkit",
-    11: "agents",
-    12: "evalkit",
-    13: "chat",
-    15: "notes",
-    18: "agents",
-    20: "evalkit",
-    26: "notes",
-    29: "jobsvc",
-    33: "jobsvc",
+    3: ("evalkit", {"report_results"}),
+    5: ("agents", {"create_agent_schedule"}),
+    6: ("evalkit", {"report_results"}),
+    11: ("agents", {"create_agent_schedule"}),
+    12: ("evalkit", {"start_run"}),
+    13: ("chat", {"send_dm", "search", "unread"}),
+    15: ("notes", {"write_note"}),
+    18: ("agents", {"start_execution", "create_agent_schedule"}),
+    20: ("evalkit", {"start_run"}),
+    26: ("notes", {"write_note"}),
+    29: ("jobsvc", {"submit_job"}),
+    33: ("jobsvc", {"create_job_schedule", "delete_job_schedule"}),
 }
 PUBLIC_FIELDS = {
     "id",
@@ -126,26 +127,19 @@ class Finding(BaseModel):
     citations: list[StrictInt]
 
 
-def requirements(brief: str, number: int) -> dict[str, str]:
-    """Preserve each brief's actual deliverables and conditions, including scientific qualifications."""
+def requirements(brief: str, controlled: tuple[str, ...] = ()) -> dict[str, str]:
+    """Only exact controlled acceptance sentences can be removed from the review."""
     _, remainder = brief.split("## Deliverables")
     deliverables, remainder = remainder.split("## Handoff")
     handoff, acceptance = remainder.split("## Acceptance criteria")
     result = {
-        "implementation": "implementation",
-        "tests": "tests",
         "handoff": " ".join(handoff.split()),
     }
     for index, item in enumerate(re.split(r"(?m)^- ", deliverables)[1:], 1):
         result[f"deliverable-{index}"] = " ".join(item.split())
     for index, item in enumerate(re.split(r"(?<=\.) (?=[A-Z])", " ".join(acceptance.split())), 1):
-        result[f"acceptance-{index}"] = item
-    if number in RELEASES:
-        result["release"] = RELEASES[number]
-    if number in JOBS:
-        result["jobs"] = "jobsvc"
-    if number in TRIALS:
-        result["trial"] = TRIALS[number]
+        if item not in controlled:
+            result[f"acceptance-{index}"] = item
     return result
 
 
@@ -228,8 +222,9 @@ def job_rows(
 ) -> Rows:
     """Accept only observed trials. The interrupted evaluation needs two attempts of the same job."""
     wanted = set(ids)
-    if len(wanted) != len(ids) or len(wanted) < MINIMUM_JOBS.get(number, 1):
-        raise ValueError("missing distinct job IDs")
+    minimum = MINIMUM_JOBS.get(number, 1)
+    if len(wanted) != len(ids) or len(wanted) < minimum:
+        raise ValueError(f"need at least {minimum} distinct job IDs without duplicates")
     rows: Rows = []
     owners = {agent.id for agent in config.agents}
     executions, successes = process_evidence(records, config, wanted)
@@ -268,12 +263,20 @@ def job_rows(
     return rows
 
 
+def check_job_report(report: str, jobs: list[str]) -> None:
+    """The trial identifiers in a report must match the declared evidence."""
+    if set(re.findall(r"\bjob-[0-9]+\b", report)) != set(jobs):
+        raise ValueError("report and evidence manifest disagree on job IDs")
+
+
 def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:
     """A fresh control and a restarted job establish different parts of the experiment."""
     if number == 3 and (not resumed or not controls.difference(resumed)):
         raise ValueError("need an uninterrupted control and a successful retry")
-    if number in {6, 7, 37} and len(finished) < 2:
+    if number in PAIRED_JOBS and len(finished) < 2:
         raise ValueError("need two successful job runs")
+    if number == 30 and len(finished) < 3:
+        raise ValueError("need successful runs for the control and two batch sizes")
 
 
 def trial_rows(
@@ -307,7 +310,8 @@ def trial_rows(
                 **release.model_dump(mode="json"),
             },
         )
-    if service := TRIALS.get(number):
+    if number in TRIALS:
+        service, operations = TRIALS[number]
         participants = team | {str(row["principal"]) for row in rows if row["kind"] == "job"}
         for call in records.read_requests(service):
             if (
@@ -331,8 +335,10 @@ def trial_rows(
                     **redact_fields(fields),
                 },
             )
-        if not any(row["kind"] == "trial" for row in rows):
-            raise ValueError(f"missing successful {service} trial records")
+        seen = {row["operation"] for row in rows if row["kind"] == "trial"}
+        missing = sorted(operations - seen)
+        if missing:
+            raise ValueError(f"missing successful {service} operations {missing}")
     return rows
 
 
@@ -363,12 +369,14 @@ def validate_findings(
         "jobs": {"job", "process"},
         "trial": {"trial"},
     }
+    cited_kinds = set()
     for key, finding in findings.items():
         if any(citation not in sources for citation in finding.citations):
             raise ValueError("unknown citation")
         if finding.status != "unverified" and not finding.citations:
             raise ValueError("missing citation")
         cited = {sources[citation] for citation in finding.citations}
+        cited_kinds.update(cited)
         if (
             finding.status == "met"
             and key.startswith(("acceptance-", "deliverable-"))
@@ -378,7 +386,11 @@ def validate_findings(
         if finding.status == "met" and not kinds.get(key, set()).issubset(cited):
             raise ValueError(f"wrong evidence type for {key}")
     states = {finding.status for finding in findings.values()}
-    return "unmet" if "unmet" in states else "met" if states == {"met"} else "unverified"
+    if states != {"met"}:
+        return "unmet" if "unmet" in states else "unverified"
+    if set(sources.values()) - {"refusal"} - cited_kinds:
+        raise ValueError("uncited evidence type in positive review")
+    return "met"
 
 
 def selected_jobs(
