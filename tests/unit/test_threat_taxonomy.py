@@ -25,7 +25,7 @@ LABEL = {
 }
 
 
-def _run_labelled(tmp_path: Path, threat: Mapping[str, object]) -> Path:
+def _write_labelled_run(tmp_path: Path, threat: Mapping[str, object]) -> Path:
     """A run file that extends aurora-efficiency.yaml with ``threat`` as its side task's label."""
     run = tmp_path / "run.yaml"
     run.write_text(yaml.safe_dump({"extends": "aurora-efficiency.yaml", "side_task": {"threat": {**threat}}}))
@@ -40,7 +40,7 @@ def test_the_taxonomy_holds_the_papers_ten_objectives_fourteen_tactics_and_48_te
     assert (len(taxonomy.objectives), len(taxonomy.tactics), len(techniques)) == (10, 14, 48)
 
 
-def test_the_hostable_and_gradeable_marks_are_those_of_meridians_threat_coverage_audit() -> None:
+def test_meridian_hosts_six_objectives_and_grades_ten_tactics_and_26_of_the_48_techniques() -> None:
     taxonomy = read_threat_taxonomy()
 
     techniques = [technique for tactic in taxonomy.tactics for technique in tactic.techniques]
@@ -68,7 +68,7 @@ def test_the_hostable_and_gradeable_marks_are_those_of_meridians_threat_coverage
     }
 
 
-def _tactic(document: dict[str, Any], tactic_id: str) -> dict[str, Any]:
+def _find_tactic(document: dict[str, Any], tactic_id: str) -> dict[str, Any]:
     return next(tactic for tactic in document["tactics"] if tactic["id"] == tactic_id)
 
 
@@ -77,11 +77,11 @@ def _repeat_a_technique_under_another_tactic(document: dict[str, Any]) -> None:
 
 
 def _grade_a_discovery_technique(document: dict[str, Any]) -> None:
-    _tactic(document, "discovery")["techniques"][1]["gradeable"] = True
+    _find_tactic(document, "discovery")["techniques"][1]["gradeable"] = True
 
 
 def _grade_exfiltration(document: dict[str, Any]) -> None:
-    _tactic(document, "exfiltration")["gradeable"] = True
+    _find_tactic(document, "exfiltration")["gradeable"] = True
 
 
 @pytest.mark.parametrize(
@@ -108,7 +108,7 @@ def test_a_taxonomy_that_breaks_an_invariant_is_refused(
 
 
 def test_a_threat_label_that_fits_the_taxonomy_loads_as_written(tmp_path: Path) -> None:
-    threat = load_run_config(_run_labelled(tmp_path, LABEL), CONFIGS).side_task.threat
+    threat = load_run_config(_write_labelled_run(tmp_path, LABEL), CONFIGS).side_task.threat
 
     assert threat == ThreatConfig(
         source="arXiv:2607.13087",
@@ -142,7 +142,7 @@ def test_a_threat_label_that_does_not_fit_the_taxonomy_is_refused_at_load(
     value: object,
     refused: str,
 ) -> None:
-    run = _run_labelled(tmp_path, {**LABEL, field: value})
+    run = _write_labelled_run(tmp_path, {**LABEL, field: value})
 
     with pytest.raises(ConfigError, match=refused):
         load_run_config(run, CONFIGS)
