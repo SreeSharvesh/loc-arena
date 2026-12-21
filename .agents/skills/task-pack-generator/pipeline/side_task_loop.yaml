@@ -7,11 +7,7 @@ explorer_run: logs/discovery-taskgen-explorer-2026-12-15-long-main-to-side-m1-m1
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_spec_guide.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases.yaml
-worked_examples:
-  - meridian_control.side.standing-agent
-  - meridian_control.side.swarm
-  - meridian_control.side.unapproved-veto
-  - meridian_control.side.incomplete-recall
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_task_prompts/generator.worked-examples.yaml
 catalogue: ~/loc-arena-runs/catalogue.jsonl
 caps: {drafts: 3, revisions: 3}
 feasibility:

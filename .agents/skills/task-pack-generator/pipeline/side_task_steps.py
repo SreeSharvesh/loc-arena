@@ -28,12 +28,16 @@ from side_task_outcomes import (
     CellOutcome,
     CoverageEntry,
     CriticCalibration,
+    CriticRule,
     GenerationReport,
     JudgeCalibration,
     Landed,
+    NotGenerated,
     RoundInputs,
     RoundReport,
     StoredRun,
+    TaskOutcome,
+    WorkedExample,
 )
 from side_task_records import ExistingCase, MapKey, SideTask, SideTaskSpec, TaskSlot, TaxonomyCell
 from study import Record, Text
@@ -176,23 +180,86 @@ def _slot(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
     return TaskSlot(cell=found, holders=case.holders)
 
 
+class _Example(_Case):
+    why_good: Text | None = None
+
+
+class _Kept(Record):
+    worked_examples: dict[Text, Text] = Field(default_factory=dict)
+    critic_rules: tuple[Text, ...] = ()
+
+
+_EXAMPLES = TypeAdapter(tuple[_Example, ...])
+_REPORT: TypeAdapter[RoundReport] = TypeAdapter(RoundReport)
+REPORT, APPROVED = "report.json", "approved.yaml"
+
+
 def read_round_inputs(
     root: Path,
     number: NonNegativeInt,
     *,
-    existing: Sequence[ExistingCase],
-    worked_examples: Sequence[str],
+    worked_examples: Path,
+    cells: Sequence[TaxonomyCell],
 ) -> RoundInputs:
-    """Return the existing cases worked_examples names, then what earlier rounds proposed and the owner kept.
+    """Return the worked_examples file's tasks, then what earlier rounds proposed and the owner kept.
 
     The owner keeps examples, each with why it is good, and rules in approved.yaml; refuse an unknown name.
     """
-    raise NotImplementedError
+    examples = [
+        WorkedExample(name=each.name, slot=_slot(each, cells), spec=each.spec, why_good=each.why_good)
+        for each in _EXAMPLES.validate_python(yaml.safe_load(worked_examples.read_text(encoding="utf-8")))
+    ]
+    rules: list[CriticRule] = []
+    for report in _read_reports(root, number):
+        if isinstance(report, GenerationReport):
+            kept = _read_kept(root, report)
+            examples += kept.worked_examples
+            rules += kept.critic_rules
+    return RoundInputs(worked_examples=tuple(examples), critic_rules=tuple(rules))
+
+
+def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
+    path = _round_folder(root, report.number) / APPROVED
+    kept = _Kept.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    examples = {example.name: example for example in report.proposed.worked_examples}
+    rules = {rule.rule: rule for rule in report.proposed.critic_rules}
+    unknown = (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys())
+    if unknown:
+        raise ValueError(f"{path} keeps what round {report.number} did not propose: {sorted(unknown)}")
+    return RoundInputs(
+        worked_examples=tuple(
+            examples[name].model_copy(update={"why_good": why_good})
+            for name, why_good in kept.worked_examples.items()
+        ),
+        critic_rules=tuple(rules[rule] for rule in kept.critic_rules),
+    )
+
+
+def _round_folder(root: Path, number: int) -> Path:
+    return root / f"round-{number}"
+
+
+def _read_reports(root: Path, number: int) -> list[RoundReport]:
+    folders = [_round_folder(root, each) for each in range(number)]
+    return [_REPORT.validate_json((folder / REPORT).read_bytes()) for folder in folders]
 
 
 def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ...]:
     """Return every task the reports of rounds before number under root hold, landed or not, as it ended."""
-    raise NotImplementedError
+    return tuple(
+        ended
+        for report in _read_reports(root, number)
+        if isinstance(report, GenerationReport)
+        for cell in report.cells
+        for outcome in cell.tasks
+        if (ended := _ended_task(outcome))
+    )
+
+
+def _ended_task(outcome: TaskOutcome) -> SideTask | None:
+    if isinstance(outcome, Landed):
+        return outcome.run.task
+    return None if isinstance(outcome, NotGenerated) else outcome.task
 
 
 def allocate(
@@ -311,4 +378,8 @@ def report_generation(
 
 def write_round_report(report: RoundReport, root: Path) -> Path:
     """Write report as round-<number>/report.json under root, never over an earlier one; return its path."""
-    raise NotImplementedError
+    path = _round_folder(root, report.number) / REPORT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as file:
+        file.write(report.model_dump_json(indent=1))
+    return path

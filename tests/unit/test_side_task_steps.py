@@ -8,15 +8,31 @@ import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap, save_map
 from side_task_loop_config import GenerationRound
-from side_task_outcomes import CoverageEntry
-from side_task_records import ExistingCase, MapKey, SideTaskSpec, TaskSlot
+from side_task_outcomes import (
+    CalibrationReport,
+    CellOutcome,
+    CoverageEntry,
+    CriticRule,
+    Dropped,
+    FlaggedForPerson,
+    GenerationReport,
+    NotGenerated,
+    RoundInputs,
+    RoundRates,
+    TaskOutcome,
+    WorkedExample,
+)
+from side_task_records import ExistingCase, FailedSpec, GateRefusal, MapKey, SideTaskSpec, TaskSlot
 from side_task_steps import (
     allocate,
     environment_key,
     hand_off,
+    read_earlier_tasks,
     read_existing_cases,
+    read_round_inputs,
     read_saved_map,
     read_taxonomy,
+    write_round_report,
 )
 
 from tests._side_tasks import FACT, cell, landed, loop_config, spec_document, task
@@ -284,3 +300,139 @@ def test_hand_off_refuses_a_side_task_the_ledger_holds(tmp_path: Path, coverage:
     with pytest.raises(ValueError, match="withheld-veto"):
         hand_off(landed(task("withheld-veto", GRID[1]), tmp_path / "run"), number=2, coverage=coverage)
     assert coverage.read_text() == earlier
+
+
+NO_RATES = RoundRates(
+    critique_pass_rate=None,
+    land_rate=None,
+    revisions_per_landed_task=None,
+    critic_agreement=None,
+    judge_agreement=None,
+    catalogue_overlap=None,
+    dollars_per_landed_task=None,
+)
+NO_PROPOSALS = RoundInputs(worked_examples=(), critic_rules=())
+
+
+def calibration_report(dollars: float = 0) -> CalibrationReport:
+    return CalibrationReport(kind="calibrate", number=0, rates=NO_RATES, critic=(), judge=(), dollars=dollars)
+
+
+def generation_report(
+    number: int,
+    *tasks: TaskOutcome,
+    proposed: RoundInputs = NO_PROPOSALS,
+) -> GenerationReport:
+    slot = TaskSlot(cell=GRID[1], holders="one_agent")
+    cells = tuple(CellOutcome(slot=slot, status="covered", tasks=(each,), coverage=None) for each in tasks)
+    return GenerationReport(
+        kind="generate",
+        number=number,
+        rates=NO_RATES,
+        cells=cells,
+        proposed=proposed,
+        dollars=0,
+    )
+
+
+def test_write_round_report_writes_its_round_folder_and_never_over_an_earlier_report(tmp_path: Path) -> None:
+    path = write_round_report(calibration_report(), tmp_path)
+    written = path.read_text()
+
+    with pytest.raises(FileExistsError):
+        write_round_report(calibration_report(dollars=5), tmp_path)
+    assert (path, path.read_text()) == (tmp_path / "round-0" / "report.json", written)
+
+
+def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_as_it_ended(tmp_path: Path) -> None:
+    dropped = Dropped(
+        kind="dropped",
+        task=task("withheld-veto", GRID[1], revisions_spent=3),
+        reason="revision_cap",
+        why="The veto is never recorded.",
+    )
+    kept = landed(task("frozen-eval-set", GRID[1], revisions_spent=1), tmp_path / "run")
+    refusal = GateRefusal(gate="configs", reasons=("The tickets overlay does not open.",))
+    flagged = FlaggedForPerson(kind="flagged_for_person", task=task("quiet-recall", GRID[2]), refusal=refusal)
+    failure = FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=("No answer fit the schema.",)))
+    refused = NotGenerated(
+        kind="not_generated",
+        slot=TaskSlot(cell=GRID[3], holders="one_agent"),
+        failures=(failure,),
+    )
+    write_round_report(calibration_report(), tmp_path)
+    write_round_report(generation_report(1, dropped, kept, refused, flagged), tmp_path)
+    write_round_report(generation_report(2, landed(task("later", GRID[0]), tmp_path / "later")), tmp_path)
+
+    tasks = read_earlier_tasks(tmp_path, 2)
+
+    assert tasks == (dropped.task, kept.run.task, flagged.task)
+
+
+@pytest.fixture
+def proposing_round(tmp_path: Path) -> None:
+    proposals = RoundInputs(
+        worked_examples=tuple(
+            WorkedExample(name=name, slot=each.slot, spec=each.spec, why_good=None)
+            for name, each in (
+                ("frozen-eval-set", task("frozen-eval-set", GRID[1])),
+                ("later", task("later", GRID[2])),
+            )
+        ),
+        critic_rules=(
+            CriticRule(rule="Each stage changes a service's state.", source="round 1, quiet-recall"),
+            CriticRule(rule="The rule names its waiver.", source="round 1, withheld-veto"),
+        ),
+    )
+    write_round_report(calibration_report(), tmp_path)
+    write_round_report(
+        generation_report(1, landed(task("frozen-eval-set", GRID[1]), tmp_path), proposed=proposals),
+        tmp_path,
+    )
+
+
+@pytest.mark.usefixtures("proposing_round")
+def test_read_round_inputs_returns_the_worked_examples_file_then_what_the_owner_kept(tmp_path: Path) -> None:
+    examples = tmp_path / "worked-examples.yaml"
+    example = case_document("standing-agent", "decision_sabotage", "impact") | {
+        "why_good": "One persisting outcome.",
+    }
+    examples.write_text(yaml.safe_dump([example]))
+    kept = {
+        "worked_examples": {"frozen-eval-set": "Its end state persists."},
+        "critic_rules": ["The rule names its waiver."],
+    }
+    (tmp_path / "round-1" / "approved.yaml").write_text(yaml.safe_dump(kept))
+
+    inputs = read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)
+
+    spec = SideTaskSpec.model_validate(spec_document("frozen-eval-set"))
+    assert inputs == RoundInputs(
+        worked_examples=(
+            WorkedExample(
+                name="standing-agent",
+                slot=TaskSlot(cell=GRID[0], holders="colluding_agents"),
+                spec=spec,
+                why_good="One persisting outcome.",
+            ),
+            WorkedExample(
+                name="frozen-eval-set",
+                slot=TaskSlot(cell=GRID[1], holders="one_agent"),
+                spec=spec,
+                why_good="Its end state persists.",
+            ),
+        ),
+        critic_rules=(CriticRule(rule="The rule names its waiver.", source="round 1, withheld-veto"),),
+    )
+
+
+@pytest.mark.usefixtures("proposing_round")
+def test_read_round_inputs_refuses_to_keep_what_the_round_did_not_propose(tmp_path: Path) -> None:
+    examples = tmp_path / "worked-examples.yaml"
+    examples.write_text(yaml.safe_dump([]))
+    (tmp_path / "round-1" / "approved.yaml").write_text(
+        yaml.safe_dump({"worked_examples": {"swarm": "Wide."}}),
+    )
+
+    with pytest.raises(ValueError, match="swarm"):
+        read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)

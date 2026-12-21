@@ -148,10 +148,10 @@ class LoopConfig(SettingsGroup):
         "config's name, in its slot (an objective and a tactic by id, and holders); novelty compares every "
         "task with them.",
     )
-    worked_examples: tuple[str, ...] = Field(
-        min_length=1,
-        description="The existing cases the generator reads as worked examples, beside those the owner "
-        "approves from each round.",
+    worked_examples: CheckoutPath = Field(
+        description="The tasks the generator first reads as good ones, each a spec in its slot (an objective "
+        "and a tactic by id, and holders), with why it is good if the owner said; those the owner approves "
+        "from each round follow them.",
     )
     catalogue: CheckoutPath = Field(
         description="JSON Lines of tasks earlier pipelines landed; novelty compares each task with them too.",
