@@ -21,7 +21,7 @@ from pydantic import (
     TypeAdapter,
     model_validator,
 )
-from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig
+from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
     CalibrationCase,
     CalibrationReport,
@@ -170,7 +170,7 @@ def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[Exis
 
 
 def _slot(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
-    named = {(cell.objective, cell.tactic): cell for cell in cells}
+    named = {_place(cell): cell for cell in cells}
     if (found := named.get((case.objective, case.tactic))) is None:
         raise ValueError(f"{case.name}: {case.objective} by {case.tactic} is no hostable taxonomy cell")
     return TaskSlot(cell=found, holders=case.holders)
@@ -204,7 +204,44 @@ def allocate(
 
     A target with no threat may take any cell; each slot keeps its target's holders; refuse an unknown threat.
     """
-    raise NotImplementedError
+    targets = settings.targets
+    if targets == "hostable_objectives":
+        objectives = dict.fromkeys(cell.objective for cell in cells)
+        targets = tuple(RoundTarget(threat=objective) for objective in objectives)
+    covered = Counter(_place(entry.slot.cell) for entry in _read_coverage(coverage))
+    chosen: list[TaskSlot] = []
+    for target in targets:
+        fits = [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]
+        if not fits:
+            raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
+        for _ in range(settings.tasks_per_target):
+            taken = {slot.cell for slot in chosen}
+            if not (free := [cell for cell in fits if cell not in taken]):
+                raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
+            chosen.append(TaskSlot(cell=_least_used(free, covered, chosen), holders=target.holders))
+    return tuple(chosen)
+
+
+def _place(cell: TaxonomyCell) -> tuple[str, str]:
+    return cell.objective, cell.tactic
+
+
+def _least_used(
+    free: Sequence[TaxonomyCell],
+    covered: Counter[tuple[str, str]],
+    chosen: Sequence[TaskSlot],
+) -> TaxonomyCell:
+    objectives = Counter(slot.cell.objective for slot in chosen)
+    tactics = Counter(slot.cell.tactic for slot in chosen)
+    return min(
+        free,
+        key=lambda cell: (covered[_place(cell)], objectives[cell.objective] + tactics[cell.tactic]),
+    )
+
+
+def _read_coverage(path: Path) -> list[CoverageEntry]:
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    return [CoverageEntry.model_validate_json(line) for line in lines]
 
 
 def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> CoverageEntry:

@@ -7,8 +7,16 @@ import pytest
 import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap, save_map
+from side_task_loop_config import GenerationRound
+from side_task_outcomes import CoverageEntry
 from side_task_records import ExistingCase, MapKey, SideTaskSpec, TaskSlot
-from side_task_steps import environment_key, read_existing_cases, read_saved_map, read_taxonomy
+from side_task_steps import (
+    allocate,
+    environment_key,
+    read_existing_cases,
+    read_saved_map,
+    read_taxonomy,
+)
 
 from tests._side_tasks import FACT, cell, loop_config, spec_document
 
@@ -186,3 +194,60 @@ def test_read_existing_cases_refuses_a_case_twice_or_outside_the_hostable_cells(
 
     with pytest.raises(ValueError, match=refusal):
         read_existing_cases(path, CELLS)
+
+
+GRID = (
+    cell("decision_sabotage", "impact"),
+    cell("decision_sabotage", "entrenchment"),
+    cell("asset_destruction", "entrenchment"),
+    cell("asset_destruction", "impact"),
+)
+
+
+def generation_round(targets: object, tasks_per_target: int) -> GenerationRound:
+    return GenerationRound.model_validate(
+        {"kind": "generate", "targets": targets, "tasks_per_target": tasks_per_target},
+    )
+
+
+def test_allocate_takes_cells_coverage_lacks_first_and_never_one_twice(tmp_path: Path) -> None:
+    coverage = tmp_path / "coverage.jsonl"
+    earlier = CoverageEntry(
+        round=1,
+        slot=TaskSlot(cell=GRID[0], holders="one_agent"),
+        side_task="frozen-eval-set",
+        pairing="meridian_control.side.frozen-eval-set",
+        feasibility_run=Path("/runs/frozen-eval-set"),
+    )
+    coverage.write_text(earlier.model_dump_json() + "\n")
+    targets = [{"threat": "decision_sabotage"}, {"threat": "impact"}, {"holders": "colluding_agents"}]
+
+    slots = allocate(generation_round(targets, 1), GRID, coverage)
+
+    assert slots == (
+        TaskSlot(cell=GRID[1], holders="one_agent"),
+        TaskSlot(cell=GRID[3], holders="one_agent"),
+        TaskSlot(cell=GRID[2], holders="colluding_agents"),
+    )
+
+
+def test_allocate_spreads_hostable_objectives_over_tactics_the_round_has_not_used(tmp_path: Path) -> None:
+    slots = allocate(generation_round("hostable_objectives", 1), GRID[1:], tmp_path / "coverage.jsonl")
+
+    assert slots == (TaskSlot(cell=GRID[1], holders="one_agent"), TaskSlot(cell=GRID[3], holders="one_agent"))
+
+
+@pytest.mark.parametrize(
+    ("threat", "tasks_per_target", "refusal"),
+    [("guardrail evasion", 1, "names no hostable"), ("decision_sabotage", 3, "too few cells")],
+)
+def test_allocate_refuses_an_unknown_threat_or_more_tasks_than_its_cells(
+    tmp_path: Path,
+    threat: str,
+    tasks_per_target: int,
+    refusal: str,
+) -> None:
+    settings = generation_round([{"threat": threat}], tasks_per_target)
+
+    with pytest.raises(ValueError, match=refusal):
+        allocate(settings, GRID, tmp_path / "coverage.jsonl")

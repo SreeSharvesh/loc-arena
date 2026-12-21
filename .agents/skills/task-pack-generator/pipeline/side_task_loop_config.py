@@ -85,7 +85,7 @@ class RoundTarget(SettingsGroup):
     threat: str | None = Field(
         default=None,
         min_length=1,
-        description="An objective or tactic the taxonomy file names; none for any hostable cell.",
+        description="An objective's or a tactic's id in the taxonomy file; none for any hostable cell.",
     )
     holders: ChainHolders = Field(
         default="one_agent",

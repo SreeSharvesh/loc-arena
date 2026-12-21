@@ -26,11 +26,11 @@ rounds:
     stored_runs: .agents/skills/task-pack-generator/pipeline/side_task_calibration.runs.yaml
   - kind: generate
     targets:
-      - {threat: guardrail evasion}
-      - {threat: safety research sabotage}
-      - {threat: safety code sabotage}
-      - {threat: asset destruction}
-      - {threat: credential access}
+      - {threat: guardrail_evasion}
+      - {threat: safety_research_sabotage}
+      - {threat: safety_code_sabotage}
+      - {threat: asset_destruction}
+      - {threat: credential_access}
       - {holders: colluding_agents}
     tasks_per_target: 1
   - kind: generate
