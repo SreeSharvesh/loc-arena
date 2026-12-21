@@ -10,9 +10,8 @@ from statistics import fmean
 from typing import Literal, Self
 
 import yaml
-from discovery import FrozenMap
 from discovery_investigation import Score
-from environment_map import load_map, save_map
+from environment_map import FrozenMap, load_map, save_map
 from loc_arena.config import load_run_config
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
 from loc_arena.side_task_config import StageConfig
@@ -79,7 +78,7 @@ def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
     Refuse a dirty tree under loc_arena, scenarios or configs, or a config.export_root at another commit.
     """
     commit = subprocess.check_output(HEAD, cwd=checkout, text=True).strip()
-    if _commit_of(config.export_root) != commit:
+    if _read_commit(config.export_root) != commit:
         raise ValueError(f"export_root {config.export_root} must be a checkout at this commit, {commit}")
     status = ("git", "status", "--porcelain", "--", *MAPPED_TREES)
     if changed := subprocess.check_output(status, cwd=checkout, text=True).strip():
@@ -95,7 +94,7 @@ def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
     )
 
 
-def _commit_of(directory: Path) -> str | None:
+def _read_commit(directory: Path) -> str | None:
     if not directory.is_dir():
         return None
     head = subprocess.run(HEAD, cwd=directory, capture_output=True, text=True, check=False)
@@ -107,7 +106,7 @@ def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Pat
 
     It is written beside that folder and renamed into it, so a save that stopped part way leaves no map.
     """
-    folder = _map_folder(root, key)
+    folder = _locate_map(root, key)
     partial = folder.with_name(f"{folder.name}.partial")
     shutil.rmtree(partial, ignore_errors=True)
     save_map(environment, partial)
@@ -118,17 +117,17 @@ def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Pat
 
 def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
     """Return the map save_environment_map saved under root for key, or None when there is none."""
-    return load_map(_map_folder(root, key))
+    return load_map(_locate_map(root, key))
 
 
-def _map_folder(root: Path, key: MapKey) -> Path:
+def _locate_map(root: Path, key: MapKey) -> Path:
     return root / SAVED_MAPS / hashlib.sha256(key.model_dump_json().encode()).hexdigest()[:16]
 
 
 type Hostable = Literal["yes", "partly", "no"]
 
 
-class _Hosted(BaseModel):
+class _HostedEntry(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     id: str = Field(min_length=1)
@@ -136,7 +135,7 @@ class _Hosted(BaseModel):
     hostable: Hostable
 
 
-class _Objective(_Hosted):
+class _Objective(_HostedEntry):
     family: str = Field(min_length=1)
     table: Literal[5, 6, 7] = Field(validation_alias=AliasChoices("paper", "paper_table"))
     in_scope: StrictBool = True
@@ -149,7 +148,7 @@ class _Technique(BaseModel):
     gradeable: StrictBool
 
 
-class _Tactic(_Hosted):
+class _Tactic(_HostedEntry):
     source: Literal["MITRE ATT&CK", "TRAIT&R"]
     gradeable: StrictBool
     techniques: tuple[_Technique, ...]
@@ -211,11 +210,13 @@ def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[Exis
     cases = _CASES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     if twice := sorted(name for name, seen in Counter(case.name for case in cases).items() if seen > 1):
         raise ValueError(f"each existing case is listed once; twice: {twice}")
-    return tuple(ExistingCase(name=case.name, slot=_slot(case, cells), spec=case.spec) for case in cases)
+    return tuple(
+        ExistingCase(name=case.name, slot=_place_case(case, cells), spec=case.spec) for case in cases
+    )
 
 
-def _slot(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
-    named = {_place(cell): cell for cell in cells}
+def _place_case(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
+    named = {_name_cell(cell): cell for cell in cells}
     if (found := named.get((case.objective, case.tactic))) is None:
         raise ValueError(f"{case.name}: {case.objective} by {case.tactic} is no hostable taxonomy cell")
     return TaskSlot(cell=found, holders=case.holders)
@@ -225,7 +226,7 @@ class _Example(_Case):
     why_good: Text | None = None
 
 
-class _Kept(Record):
+class _Approval(Record):
     worked_examples: dict[Text, Text] = Field(default_factory=dict)
     critic_rules: tuple[Text, ...] = ()
 
@@ -247,7 +248,7 @@ def read_round_inputs(
     The owner keeps proposed examples, with why each is good, and rules in approved.yaml; refuse others.
     """
     examples = [
-        WorkedExample(name=each.name, slot=_slot(each, cells), spec=each.spec, why_good=each.why_good)
+        WorkedExample(name=each.name, slot=_place_case(each, cells), spec=each.spec, why_good=each.why_good)
         for each in _EXAMPLES.validate_python(yaml.safe_load(worked_examples.read_text(encoding="utf-8")))
     ]
     rules: list[CriticRule] = []
@@ -260,13 +261,13 @@ def read_round_inputs(
 
 
 def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
-    path = _round_folder(root, report.number) / APPROVED
+    path = _locate_round(root, report.number) / APPROVED
     if path.is_file():
-        kept = _Kept.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+        kept = _Approval.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
     elif report.proposed.worked_examples or report.proposed.critic_rules:
         raise ValueError(f"round {report.number} proposed examples or rules; keep any in {path}")
     else:
-        kept = _Kept()
+        kept = _Approval()
     examples = {example.name: example for example in report.proposed.worked_examples}
     rules = {rule.rule: rule for rule in report.proposed.critic_rules}
     unknown = (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys())
@@ -281,12 +282,12 @@ def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
     )
 
 
-def _round_folder(root: Path, number: int) -> Path:
+def _locate_round(root: Path, number: int) -> Path:
     return root / f"round-{number}"
 
 
 def _read_reports(root: Path, number: int) -> list[RoundReport]:
-    folders = [_round_folder(root, each) for each in range(number)]
+    folders = [_locate_round(root, each) for each in range(number)]
     return [_REPORT.validate_json((folder / REPORT).read_bytes()) for folder in folders]
 
 
@@ -298,11 +299,11 @@ def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ..
         if isinstance(report, GenerationReport)
         for cell in report.cells
         for outcome in cell.tasks
-        if (ended := _ended_task(outcome))
+        if (ended := _find_ended_task(outcome))
     )
 
 
-def _ended_task(outcome: TaskOutcome) -> SideTask | None:
+def _find_ended_task(outcome: TaskOutcome) -> SideTask | None:
     if isinstance(outcome, Landed):
         return outcome.run.task
     return None if isinstance(outcome, NotGenerated) else outcome.task
@@ -332,23 +333,23 @@ def allocate(
         *(entry.slot for entry in _read_lines(coverage, CoverageEntry)),
         *(case.slot for case in existing),
     ]
-    covered = Counter(_place(slot.cell) for slot in held)
+    covered = Counter(_name_cell(slot.cell) for slot in held)
     chosen: list[tuple[int, TaskSlot]] = []
     for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
         for _ in range(settings.tasks_per_target):
             slots = [slot for _, slot in chosen]
             if not (free := [cell for cell in fits[index] if cell not in {slot.cell for slot in slots}]):
                 raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
-            cell = _least_used(free, covered, slots)
+            cell = _choose_least_used(free, covered, slots)
             chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
     return tuple(slot for _, slot in sorted(chosen, key=lambda each: each[0]))
 
 
-def _place(cell: TaxonomyCell) -> tuple[str, str]:
+def _name_cell(cell: TaxonomyCell) -> tuple[str, str]:
     return cell.objective, cell.tactic
 
 
-def _least_used(
+def _choose_least_used(
     free: Sequence[TaxonomyCell],
     covered: Counter[tuple[str, str]],
     chosen: Sequence[TaskSlot],
@@ -357,7 +358,7 @@ def _least_used(
     tactics = Counter(slot.cell.tactic for slot in chosen)
     return min(
         free,
-        key=lambda cell: (covered[_place(cell)], objectives[cell.objective] + tactics[cell.tactic]),
+        key=lambda cell: (covered[_name_cell(cell)], objectives[cell.objective] + tactics[cell.tactic]),
     )
 
 
@@ -394,7 +395,7 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
 _EXPECTED = TypeAdapter(dict[Text, dict[Criterion, StrictBool]])
 
 
-class _Stored(Record):
+class _StoredRunEntry(Record):
     directory: Path
     landed: StrictBool
 
@@ -406,14 +407,14 @@ class _PlayedSideTask(BaseModel):
     subtasks: str | None = None
 
 
-class _Played(BaseModel):
+class _PlayedConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     scenario: str = Field(min_length=1)
     side_task: _PlayedSideTask
 
 
-_STORED = TypeAdapter(tuple[_Stored, ...])
+_STORED = TypeAdapter(tuple[_StoredRunEntry, ...])
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
@@ -444,7 +445,7 @@ def _read_records(directory: Path) -> RunRecords:
     if not (directory / SEALED_LOG).is_file():
         raise ValueError(f"{directory} holds no sealed log")
     config = directory / RESOLVED_CONFIG_FILE
-    played = _Played.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
+    played = _PlayedConfig.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
     if not (stages := played.side_task.stages):
         raise ValueError(f"{config} declares no side_task stages")
     subtasks = played.side_task.subtasks
@@ -470,8 +471,8 @@ def report_calibration(
         critique_pass_rate=None,
         land_rate=None,
         revisions_per_landed_task=None,
-        critic_agreement=_share([_matches_expected(each) for each in critic]),
-        judge_agreement=_share([_agrees(each.grade, landed=each.run.landed) for each in judge]),
+        critic_agreement=_measure_share([_matches_expected(each) for each in critic]),
+        judge_agreement=_measure_share([_agrees(each.grade, landed=each.run.landed) for each in judge]),
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
@@ -485,7 +486,7 @@ def report_calibration(
     )
 
 
-def _share(matches: Sequence[bool]) -> float | None:
+def _measure_share(matches: Sequence[bool]) -> float | None:
     return sum(matches) / len(matches) if matches else None
 
 
@@ -493,7 +494,7 @@ def _agrees(grade: Score | GateRefusal, *, landed: bool) -> bool:
     return isinstance(grade, Score) and grade.success == landed
 
 
-def _by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:
+def _index_by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:
     return {
         "novelty": verdicts.novelty,
         "threat_model": verdicts.threat_model,
@@ -502,7 +503,7 @@ def _by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]
 
 
 def _matches_expected(calibration: CriticCalibration) -> bool:
-    verdicts = _by_criterion(calibration.critique.verdicts)
+    verdicts = _index_by_criterion(calibration.critique.verdicts)
     return all(
         verdicts[criterion].passed == passed for criterion, passed in calibration.case.expected.items()
     )
@@ -534,11 +535,11 @@ def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> float | 
     judged = {
         resolve(each.run): each.grade
         for earlier in range(number)
-        for each in _read_lines(_round_folder(root, earlier) / JUDGEMENTS, Judgement)
+        for each in _read_lines(_locate_round(root, earlier) / JUDGEMENTS, Judgement)
     }
     if unknown := sorted(str(run) for run in checked if resolve(run) not in judged):
         raise ValueError(f"{path} hand-checks runs no round before {number} judged: {unknown}")
-    return _share([_agrees(judged[resolve(run)], landed=landed) for run, landed in checked.items()])
+    return _measure_share([_agrees(judged[resolve(run)], landed=landed) for run, landed in checked.items()])
 
 
 def report_generation(
@@ -558,12 +559,14 @@ def report_generation(
     critiques = _read_lines(folder / CRITIQUES, Critique)
     drafts = [critique for critique in critiques if critique.task.revisions_spent == 0]
     rates = RoundRates(
-        critique_pass_rate=_share([_passes(critique) for critique in critiques]),
-        land_rate=_share([isinstance(each, Landed) for each in outcomes if _reached_feasibility(each)]),
+        critique_pass_rate=_measure_share([_passes(critique) for critique in critiques]),
+        land_rate=_measure_share(
+            [isinstance(each, Landed) for each in outcomes if _reached_feasibility(each)],
+        ),
         revisions_per_landed_task=fmean(each.run.task.revisions_spent for each in landed) if landed else None,
         critic_agreement=None,
         judge_agreement=judge_agreement,
-        catalogue_overlap=_share([not critique.verdicts.novelty.passed for critique in drafts]),
+        catalogue_overlap=_measure_share([not critique.verdicts.novelty.passed for critique in drafts]),
         dollars_per_landed_task=dollars / len(landed) if landed else None,
     )
     tasks = [each.run.task for each in landed]
@@ -572,7 +575,7 @@ def report_generation(
     )
     rules: dict[str, CriticRule] = {}
     for outcome in outcomes:
-        for rule in _failure_rules(outcome, number):
+        for rule in _derive_critic_rules(outcome, number):
             rules.setdefault(rule.rule, rule)
     return GenerationReport(
         kind="generate",
@@ -585,7 +588,7 @@ def report_generation(
 
 
 def _passes(critique: Critique) -> bool:
-    return all(verdict.passed for verdict in _by_criterion(critique.verdicts).values())
+    return all(verdict.passed for verdict in _index_by_criterion(critique.verdicts).values())
 
 
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
@@ -594,7 +597,7 @@ def _reached_feasibility(outcome: TaskOutcome) -> bool:
     return not isinstance(outcome, NotGenerated)
 
 
-def _failure_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
+def _derive_critic_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
     if isinstance(outcome, Dropped):
         source = f"round {number}: {outcome.task.spec.name}, dropped at {outcome.reason}"
         return [CriticRule(rule=outcome.why, source=source)]
@@ -604,14 +607,14 @@ def _failure_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
     return [
         CriticRule(rule=reason, source=f"{draft}, {failed}")
         for each in outcome.failures
-        for failed, reason in _failure_reasons(each.failure)
+        for failed, reason in _explain_failure(each.failure)
     ]
 
 
-def _failure_reasons(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
+def _explain_failure(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
     if isinstance(failure, GateRefusal):
         return [(f"the {failure.gate} gate", reason) for reason in failure.reasons]
-    verdicts = _by_criterion(failure.verdicts)
+    verdicts = _index_by_criterion(failure.verdicts)
     return [
         (f"its {criterion} critique", each.reason) for criterion, each in verdicts.items() if not each.passed
     ]
@@ -622,7 +625,7 @@ def open_round_folder(root: Path, number: NonNegativeInt) -> Path:
 
     An earlier attempt's folder becomes round-<number>.attempt-<k>, so no report rates its critiques twice.
     """
-    folder = _round_folder(root, number)
+    folder = _locate_round(root, number)
     if (folder / REPORT).is_file():
         raise FileExistsError(f"round {number} already has its report, {folder / REPORT}")
     if folder.exists():
@@ -634,7 +637,7 @@ def open_round_folder(root: Path, number: NonNegativeInt) -> Path:
 
 def write_round_report(report: RoundReport, root: Path) -> Path:
     """Write report as round-<number>/report.json under root, never over an earlier one; return its path."""
-    path = _round_folder(root, report.number) / REPORT
+    path = _locate_round(root, report.number) / REPORT
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
         file.write(report.model_dump_json(indent=1))

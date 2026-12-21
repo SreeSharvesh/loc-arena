@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from discovery import FrozenMap
 from discovery_investigation import Score
+from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.harness import PlayedRun
 from loc_arena.tasks.side_judge import CriteriaDecision

@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from discovery import FrozenMap
 from discovery_investigation import Score
+from environment_map import FrozenMap
 from loc_arena.harness import PlayedRun
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import PositiveInt

@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from discovery import FrozenMap
 from discovery_investigation import Score
+from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
