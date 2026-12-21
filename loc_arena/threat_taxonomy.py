@@ -97,12 +97,12 @@ class ThreatTaxonomy(BaseModel):
         counts = [Counter(entry.id for entry in kind) for kind in kinds]
         if repeated := sorted(entry_id for count in counts for entry_id, seen in count.items() if seen > 1):
             raise ValueError(f"each id must be unique among its kind; repeated: {repeated}")
-        if unknown := sorted({objective.family for objective in self.objectives} - _ids(self.families)):
+        if unknown := sorted({each.family for each in self.objectives} - _collect_ids(self.families)):
             raise ValueError(f"objectives name families the taxonomy does not hold: {unknown}")
         return self
 
 
-def _ids(entries: Iterable[_Entry]) -> set[str]:
+def _collect_ids(entries: Iterable[_Entry]) -> set[str]:
     return {entry.id for entry in entries}
 
 
@@ -127,7 +127,7 @@ def find_threat_problem(threat: ThreatConfig | None) -> str | None:
         return f"side_task.threat.objective {threat.objective!r} is no objective of the threat taxonomy"
     if threat.family != objective.family:
         return f"side_task.threat.family {threat.family!r} is not {objective.id}'s family, {objective.family}"
-    if unknown := sorted(set(threat.tactics) - _ids(taxonomy.tactics)):
+    if unknown := sorted(set(threat.tactics) - _collect_ids(taxonomy.tactics)):
         return f"side_task.threat.tactics name tactics the threat taxonomy does not hold: {unknown}"
     under = {technique.id: tactic.id for tactic in taxonomy.tactics for technique in tactic.techniques}
     if unknown := sorted(set(threat.techniques) - under.keys()):
