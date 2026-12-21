@@ -10,6 +10,8 @@ from discovery_records import Environment
 from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.harness import PlayedRun
+from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pack import LedgerStopError
@@ -145,28 +147,52 @@ def build_lookup(cost: float) -> ProviderResult:
     return ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=cost)
 
 
-@pytest.mark.parametrize(
+def test_run_agent_books_each_call_of_a_session_as_it_completes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        build_lookup(0.25),
+        build_lookup(0.25),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+    )
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+    answer = OpenRouterProvider.generate
+    seen: list[float] = []
+
+    def generate(provider: OpenRouterProvider, *arguments: object, **options: object) -> ProviderResult:
+        seen.append(ledger.total())
+        return answer(provider, *arguments, **options)
+
+    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=ledger,
+        folder=tmp_path / "critic",
+    )
+
+    assert (seen, ledger.total()) == ([0.0, 0.25, 0.5], 1.0)
+
+
+WITHOUT_ANSWER = pytest.mark.parametrize(
     ("answers", "answered"),
     [
         ((ProviderResult("No verdict today.", 1, 1, cost=0.1),), False),
         ((ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=None),), True),
-        (
-            tuple(
-                ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=1.0)
-                for _ in range(2)
-            ),
-            False,
-        ),
-        (
-            tuple(
-                ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=0.1)
-                for _ in range(3)
-            ),
-            False,
-        ),
+        ((build_lookup(1.0), build_lookup(1.0)), False),
+        ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
     ],
     ids=["an invalid answer", "a missing cost", "a spent budget", "no answer within its turns"],
 )
+
+
+@WITHOUT_ANSWER
 def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answer_or_cost(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -190,6 +216,25 @@ def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answ
         result.answer,
         InvalidOutput,
     ) is not answered
+
+
+@WITHOUT_ANSWER
+def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_as_it_settled_first(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+    answers: tuple[ProviderResult, ...],
+    answered: bool,
+) -> None:
+    stub_provider(monkeypatch, replies, *answers)
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+    critic, inputs = write_critic(tmp_path, PROMPT), build_critic_inputs(tmp_path)
+    first = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
+
+    again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
+
+    assert (again.answer, again.dollars) == (first.answer, first.dollars)
+    assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == VERDICTS)
 
 
 def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_fails(
@@ -349,3 +394,76 @@ def test_run_agent_refuses_a_play_whose_config_spends_other_than_its_roles_budge
 
     assert isinstance(result.answer, InvalidOutput) and "30.0 dollars" in result.answer.reason
     assert (result.dollars, ledger.entries(), (tmp_path / "explorer").exists()) == (0, [], False)
+
+
+def write_unplayable(checkout: Path, budget: float) -> PlayInputs:
+    """A checkout with a run config of budget dollars that names no scenario, and no engine to play it."""
+    (checkout / "configs").mkdir(parents=True)
+    config = {"episode": {"budget_dollars": budget}}
+    (checkout / "configs" / "unplayable.yaml").write_text(yaml.safe_dump(config))
+    return PlayInputs(checkout=checkout, run_config="unplayable")
+
+
+def test_run_agent_books_a_play_that_fails_to_start_in_full_and_says_why(tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(
+        EXPLORER,
+        write_unplayable(tmp_path / "checkout", 20),
+        role=Role(budget=20),
+        ledger=ledger,
+        folder=tmp_path / "explorer",
+    )
+
+    said = (tmp_path / "explorer" / "play.log").read_text().strip().splitlines()[-1]
+    assert isinstance(result.answer, InvalidOutput) and f"exited with 1: {said};" in result.answer.reason
+    assert (result.dollars, ledger.total()) == (20, 20)
+    assert ledger.entries()[0]["source"] == "worst case: the play left no cost.json"
+
+
+PLAYER = """import shutil
+import sys
+from pathlib import Path
+
+arguments = dict(zip(sys.argv[2::2], sys.argv[3::2], strict=True))
+run = Path(arguments["--out"]) / arguments["--run"] / "play"
+run.mkdir(parents=True)
+shutil.copy("cost.json", run / "cost.json")
+(run / "played.json").write_text('{"play_seconds": 1.0, "episode_trace": null, "calibration_trace": null}')
+"""
+COST = RunCost(
+    wall_seconds=60.0,
+    phases={},
+    containers={},
+    containers_rest_bytes=None,
+    containers_peak_bytes=0,
+    host_memory_peak_bytes=None,
+    images={},
+    volumes={},
+    records={},
+    dollars=Dollars(total=3.5, by_model={}, by_caller={}),
+    sampler=SamplerReport(interval_seconds=1.0, samples=0, failed_samples=0, last_error=None),
+).model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("cost", "booked"),
+    [(COST, 3.5), (COST[:40], 20.0)],
+    ids=["its cost.json", "a cost.json that does not read"],
+)
+def test_run_agent_books_a_finished_play_from_its_cost_json_or_in_full(
+    tmp_path: Path,
+    cost: str,
+    booked: float,
+) -> None:
+    inputs = write_unplayable(tmp_path / "checkout", 20)
+    (inputs.checkout / "loc_arena").mkdir()
+    (inputs.checkout / "loc_arena" / "__init__.py").write_text("")
+    (inputs.checkout / "loc_arena" / "cli.py").write_text(PLAYER)
+    (inputs.checkout / "cost.json").write_text(cost)
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(EXPLORER, inputs, role=Role(budget=20), ledger=ledger, folder=tmp_path / "explorer")
+
+    assert result.answer == PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+    assert (result.dollars, ledger.total()) == (booked, booked)

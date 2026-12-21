@@ -221,8 +221,11 @@ def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
     return ask
 
 
-def ask_recorded(folder: Path, name: str) -> Ask:
-    """Answer each turn from folder's staged turns, only while each request matches its sealed call."""
+def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
+    """Answer each turn from folder's staged turns, only while each request matches its sealed call.
+
+    Count each answered turn's call in charges, as the session counted it live.
+    """
     events = [event for event in read_events(folder / CALLS) if has_recorded_reply(event, name)]
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
@@ -237,6 +240,7 @@ def ask_recorded(folder: Path, name: str) -> Ask:
             or event.payload.get("output_fp") != output_fingerprint(request, reply.text, reply.tool_calls)
         ):
             raise ValueError(f"{folder} holds a session for another request, at turn {turn}")
+        charges.add(event)
         return reply
 
     return ask

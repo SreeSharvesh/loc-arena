@@ -11,7 +11,6 @@ from ledger import Ledger
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
 from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
 from loc_arena.harness import PlayedRun
-from loc_arena.logging_.events import read_events
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
@@ -31,10 +30,10 @@ from side_task_records import (
     TaskSlot,
 )
 from side_task_sessions import (
-    CALLS,
     MODEL,
     REQUEST,
     RESPONSE,
+    Ask,
     Charges,
     Shelf,
     ask_live,
@@ -245,6 +244,36 @@ def _hold_session[Inputs, Output: BaseModel](
     charges = Charges()
     ask = ask_live(open_gateway(config, agent.name, folder, charges, provider), agent.name, folder)
 
+    def ask_and_book(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
+        booked = charges.total
+        try:
+            return ask(turn, messages, tools)
+        finally:
+            if charges.total > booked:
+                ledger.add(agent.name, str(folder), charges.total - booked, f"GatewayCore, {role.model}")
+
+    try:
+        answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
+    except BaseException as error:
+        worst = max(role.budget, charges.total) - charges.total
+        ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
+        raise
+    dollars = _settle(answer, charges, role)
+    if dollars > charges.total:
+        worst = "worst case: no valid answer, or a call reported no cost"
+        ledger.add(agent.name, str(folder), dollars - charges.total, worst)
+    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
+
+
+def _converse_within_budget[Inputs, Output: BaseModel](
+    agent: SessionAgent[Inputs, Output],
+    text: str,
+    shelves: dict[str, Shelf],
+    role: Role,
+    charges: Charges,
+    ask: Ask,
+    folder: Path,
+) -> Output | InvalidOutput:
     def ask_within_budget(
         turn: int,
         messages: list[Message],
@@ -257,22 +286,15 @@ def _hold_session[Inputs, Output: BaseModel](
         return ask(turn, messages, tools)
 
     try:
-        answer = _read_answer(agent.output, converse(text, shelves, role.turns, ask_within_budget), folder)
+        return _read_answer(agent.output, converse(text, shelves, role.turns, ask_within_budget), folder)
     except _SessionStoppedError as stopped:
-        answer = InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
-    except BaseException as error:
-        raised = f"worst case: it raised {type(error).__name__}"
-        ledger.add(agent.name, str(folder), max(role.budget, charges.total), raised)
-        raise
+        return InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
+
+
+def _settle(answer: BaseModel | InvalidOutput, charges: Charges, role: Role) -> float:
     if isinstance(answer, InvalidOutput) or charges.unknown:
-        dollars, source = (
-            max(role.budget, charges.total),
-            "worst case: no valid answer, or a call reported no cost",
-        )
-    else:
-        dollars, source = charges.total, f"GatewayCore, {role.model}"
-    ledger.add(agent.name, str(folder), dollars, source)
-    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
+        return max(role.budget, charges.total)
+    return charges.total
 
 
 def _read_answer[Output: BaseModel](
@@ -299,12 +321,11 @@ def _reuse_session[Inputs, Output: BaseModel](
 ) -> AgentResult[Output]:
     if (folder / REQUEST).read_text(encoding="utf-8") != text or (folder / MODEL).read_bytes() != model:
         raise ValueError(f"{folder} holds a session for another request or model")
-    reply = converse(text, shelves, role.turns, ask_recorded(folder, agent.name))
     charges = Charges()
-    for event in read_events(folder / CALLS):
-        charges.add(event)
-    answer = _read_answer(agent.output, reply, folder)
-    return AgentResult(agent=agent.name, answer=answer, dollars=charges.total, directory=folder)
+    ask = ask_recorded(folder, agent.name, charges)
+    answer = _converse_within_budget(agent, text, shelves, role, charges, ask, folder)
+    dollars = _settle(answer, charges, role)
+    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 
 
 class _Ceiling(BaseModel):
@@ -357,13 +378,17 @@ def _play[Inputs, Output: BaseModel](
             raise
     runs = [path for path in folder.glob("*/*") if path.is_dir() and path.parent.name != "compose"]
     directory = runs[0] if len(runs) == 1 else folder
+    dollars, source = role.budget, "worst case: the play left no cost.json"
     if (directory / COST_FILE).is_file():
-        dollars, source = read_cost(directory).dollars.total, str(directory / COST_FILE)
-    else:
-        dollars, source = role.budget, "worst case: the play left no cost.json"
+        try:
+            dollars, source = read_cost(directory).dollars.total, str(directory / COST_FILE)
+        except ValueError as error:
+            source = f"worst case: {directory / COST_FILE} does not read: {error}"
     ledger.add(agent.name, str(folder), dollars, source)
     if played.returncode or not (directory / PLAYED_FILE).is_file():
-        failed = InvalidOutput(reason=f"the play exited with {played.returncode}; see {folder / PLAY_LOG}")
+        said = (folder / PLAY_LOG).read_text(encoding="utf-8").strip().splitlines() or ["nothing"]
+        reason = f"the play exited with {played.returncode}: {said[-1]}; see {folder / PLAY_LOG}"
+        failed = InvalidOutput(reason=reason)
         return AgentResult(agent=agent.name, answer=failed, dollars=dollars, directory=directory)
     answer = agent.output.model_validate_json((directory / PLAYED_FILE).read_bytes())
     return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=directory)
