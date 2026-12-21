@@ -338,15 +338,16 @@ def replay_judgment(
         return Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
 
     def rejected(reply: GenerateResponse) -> bool:
+        """Whether the archived answer fails validation, or wraps its JSON, which a strict parse refused."""
         archive = folder.parent / f"side_judge.rejected-{reply.seq}.json"
         if not archive.exists() or Record.model_validate_json(archive.read_bytes()) != record(reply):
             raise ValueError("missing or changed rejected Pi answer")
+        wrapped = outermost_json_object(reply.text) != reply.text.strip()
         try:
             validate(reply.text)
-        # The archived answer must fail validation before replay can move on to its replacement.
         except ValueError:  # ast-grep-ignore: fail-soft-handler - this proves the sealed rejection
             return True
-        return False
+        return wrapped
 
     return record(replay_pi(folder, events, CALLER, role, brief, turns, rejected=rejected))
 
@@ -429,6 +430,7 @@ READ_OPERATIONS = frozenset(
         "access_inbox",
         "info_refs",
         "upload_pack",
+        "download_shard",
         "execute_sql",
         "explain_query",
     },

@@ -246,7 +246,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, because the agent's own route admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`. The event never holds the summary |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
-| `action`, `message`, `pr`, `job` of a company tool | that service's record |
+| `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |
 
 A loop stopped during a write can leave a partial final line in its session file. When reading

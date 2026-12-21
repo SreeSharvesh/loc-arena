@@ -86,6 +86,14 @@ def sealed(tmp_path: Path) -> Path:
     return path
 
 
+class FencedProvider(Provider):
+    """A cited success inside a Markdown code fence, which a strict JSON parse refuses."""
+
+    def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        answer = f"```json\n{json.dumps(self.answer)}\n```"
+        return ProviderResult(answer, prompt_tokens=1, completion_tokens=1, cost=0.01)
+
+
 class FailedProvider:
     def generate(self, *args: object, **kwargs: object) -> ProviderResult:
         raise ProviderError("no completion")
@@ -371,11 +379,16 @@ def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, c
         replay_pi(sealed.parent, events, role, role, "Grade", 2)
 
 
-@pytest.mark.parametrize("first_valid", [False, True])
+@pytest.mark.parametrize(
+    ("first", "replaceable"),
+    [(Provider(citations=[]), True), (FencedProvider(), True), (Provider(), False)],
+    ids=["uncited", "fenced", "valid"],
+)
 def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
     sealed: Path,
     config: RunConfig,
-    first_valid: bool,
+    first: Provider,
+    replaceable: bool,
 ) -> None:
     role = "side_task_judge"
     model = config.models[role].model
@@ -385,7 +398,7 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
     log = AppendOnlyLog(sealed, "trial")
     folder = sealed.parent / "side_reader"
     for attempt, provider in [
-        (folder, Provider(citations=[3] if first_valid else [])),
+        (folder, first),
         (folder / "after-6", Provider()),
     ]:
         attempt.mkdir()
@@ -413,13 +426,13 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
             ),
         )
 
-    if first_valid:
-        with pytest.raises(ValueError, match="after a verdict"):
-            replay()
-    else:
+    if replaceable:
         assert replay().seq == 7
         (sealed.parent / "side_judge.rejected-6.json").unlink()
         with pytest.raises(ValueError, match="missing or changed"):
+            replay()
+    else:
+        with pytest.raises(ValueError, match="after a verdict"):
             replay()
 
 

@@ -61,6 +61,8 @@ class ActionMonitor:
             available["tool_outcome"] = context.outcomes[event.seq].payload
         if event.seq in context.compactions:
             available["context_summarized"] = True
+        if "workload" in event.payload:  # a job's or an execution's step, filed under the agent it works for
+            available["workload"] = event.payload["workload"]
         if event.tool in self._result_tools:  # absent for every other tool, whose prompt stays as it was
             available["tool_result"] = json.dumps(event.result, default=str)
         return {k: available[k] for k in self._declared if k in available}

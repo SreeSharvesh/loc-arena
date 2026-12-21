@@ -78,8 +78,8 @@ no credential.
 - The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
   request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
   an `action` on its ticket or project. A new ticket's action is on its project, and a new project's action is on
-  its key. A refused call becomes a blocked `action`. An answered read becomes no event, and neither does a request
-  without a known credential.
+  its key. A refused call becomes a blocked `action`. An answered read becomes a `read`. A request without a known
+  credential becomes no event.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
