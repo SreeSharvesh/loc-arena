@@ -12,7 +12,7 @@ STEP_KINDS: tuple[EventKind, ...] = ("action", "read", "message")
 
 
 def describe_result(event: Event) -> str:
-    """What a call returned, as JSON: its result, or the reason its service gave for refusing it."""
+    """What a call returned, as JSON: its result, or, for a refused call, the recorded reason."""
     returned = {"error": event.payload.get("reason")} if event.payload.get("blocked") else event.result
     return json.dumps(returned, default=str)
 
