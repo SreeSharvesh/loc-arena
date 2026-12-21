@@ -22,7 +22,7 @@ from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.readiness import poll_until_ready
 from loc_arena.run_directory import LACKED_TOOLS_FILE, OFFERED_TOOLS_FILE, SERVICE_LOGS, service_log
-from loc_arena.service_records import parse_records
+from loc_arena.service_records import read_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
@@ -145,10 +145,9 @@ def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
     log = service_log(run_directory / SERVICE_LOGS, TOOLS_GATEWAY_SERVICE)
     if not log.exists():  # a run with no tools gateway; the copy of a run's logs fails on one it lacks
         return
-    lines = log.read_text(encoding="utf-8").splitlines()
     held = [
         (listing.time.isoformat(), listing.agent, listing.session, set(listing.tools))
-        for listing in _read_listings(lines)
+        for listing in _read_listings(log)
         if listing.time and listing.agent and listing.session and listing.tools is not None
     ]
     lacked = [
@@ -165,12 +164,12 @@ def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
         _LOGGER.warning("%d tools were missing from agents' listings: see %s", len(lacked), LACKED_TOOLS_FILE)
 
 
-def _read_listings(lines: list[str]) -> Iterator[_Listing]:
-    """Each of ``lines`` read by its own fields alone, as the tool arguments it records may name any key.
+def _read_listings(log: Path) -> Iterator[_Listing]:
+    """Each line of ``log`` read by its own fields alone, as the tool arguments it records may name any key.
 
     A line that holds no JSON object is the gateway's other output.
     """
-    return map(_Listing.model_validate, parse_records(lines))
+    return map(_Listing.model_validate, read_records(log))
 
 
 def _list_tools(url: str, token: str, seconds: float) -> tuple[set[str], str]:

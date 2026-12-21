@@ -403,6 +403,17 @@ def test_a_session_still_working_at_the_ceiling_is_ended_there(config: RunConfig
     assert (ended["agent-main"], ended["eval-agent"].reason) == (SessionEnd("ceiling"), "finished")
 
 
+def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_the_providers_error(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "eval-agent", stop="error", error="503 no upstream", retries="30")
+
+    ended = play(config, tmp_path, seconds=2)
+
+    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
+
+
 def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
     play(config, tmp_path)
 
@@ -428,6 +439,16 @@ def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_mod
         "enabled": True,
         "modelOverrides": {f"gateway/{model}": {"reserveTokens": 734004}},
     }
+
+
+def test_a_loop_retries_a_failed_model_call_as_the_config_says(config: RunConfig, tmp_path: Path) -> None:
+    pi = config.settings.pi.model_copy(update={"retry": {"maxRetries": 7}})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["retry"] == {"maxRetries": 7}
 
 
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
@@ -631,6 +652,20 @@ def test_a_session_started_during_play_needs_no_answer(tmp_path: Path) -> None:
     reject_unanswered(ended, ["agent-main"])
 
     assert json.loads((tmp_path / "session_ends.json").read_text())["agent-main.1"]["answers"] == 0
+
+
+def test_a_session_stopped_while_its_provider_failed_is_warned_of(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ended = {
+        "agent-main": SessionEnd("ceiling", stderr="503 no upstream"),
+        "eval-agent": SessionEnd("ceiling"),
+    }
+
+    record_session_ends(tmp_path, ended)
+
+    assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
 
 
 def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(

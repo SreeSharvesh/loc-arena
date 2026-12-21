@@ -172,13 +172,14 @@ def hand_over(
     tokens alone, stay in the environment: the episode plays the baseline in the container of the first
     play, started again, and compose writes a secret from the environment at each start but mounts a file
     once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
-    readable by the container that mounts it. A secret none mounts is handed to none: a document holds it.
+    readable by the container that mounts it. A secret no container or build names is handed to none.
     """
     held = {
         service: {name if isinstance(name, str) else name["source"] for name in body.get("secrets", [])}
         for service, body in document["services"].items()
     }
-    mounted = set().union(*held.values())
+    built = (body["build"].get("secrets", []) for body in document["services"].values() if "build" in body)
+    mounted = set().union(*held.values(), *built)
     variables = {  # of each secret a play issues
         name: source["environment"]
         for name, source in document["secrets"].items()
