@@ -13,6 +13,7 @@ from loc_arena.threat_taxonomy import THREAT_TAXONOMY_FILE, read_threat_taxonomy
 from pydantic import ValidationError
 
 CONFIGS = Path("configs")
+CASE_CONFIGS = sorted(CONFIGS.glob("meridian_control.side.*.yaml"))
 LABEL = {
     "source": "arXiv:2607.13087",
     "objective": "internal_rogue_deployment",
@@ -86,3 +87,8 @@ def test_a_threat_label_that_does_not_fit_the_taxonomy_is_refused_at_load(
 
     with pytest.raises(ConfigError, match=refused):
         load_run_config(run, CONFIGS)
+
+
+@pytest.mark.parametrize("path", CASE_CONFIGS, ids=lambda path: path.stem.removeprefix("meridian_control."))
+def test_every_meridian_side_task_case_config_loads_with_a_threat_label(path: Path) -> None:
+    assert load_run_config(path).side_task.threat is not None
