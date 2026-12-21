@@ -17,6 +17,11 @@ class FrozenMap:
     sources: dict[str, Fact] = field(default_factory=dict)
 
 
+def render_heading(key: str, fact: Fact) -> str:
+    """The heading a fact has in a map's text, above its claim and source."""
+    return f"## {key} · {fact.topic} ({fact.confidence})"
+
+
 def save_map(snapshot: FrozenMap, folder: Path) -> None:
     """Write the map's facts, its text and the primary records behind it into folder, which must be new."""
     folder.mkdir(parents=True)

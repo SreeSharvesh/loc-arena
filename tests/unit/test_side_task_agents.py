@@ -7,15 +7,18 @@ from pathlib import Path
 
 import pytest
 import yaml
+from discovery import map_explorer_play
 from discovery_records import Environment
 from environment_map import FrozenMap
 from ledger import Ledger
+from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pack import LedgerStopError
+from pipeline_config import CHECKOUT
 from pydantic import JsonValue
 from side_task_agents import (
     CRITIC,
@@ -143,6 +146,29 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
     assert json.loads(str(replies[2][2]["content"])) == FACT.model_dump()
     assert json.loads(str(replies[2][4]["content"])) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
+
+
+def test_run_agent_gives_a_map_as_its_overview_and_its_facts_by_key_for_its_tool_to_serve(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    team = load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml")
+    environment = map_explorer_play(team, "# Lab", {})
+    inputs = dataclasses.replace(build_critic_inputs(tmp_path), environment=environment)
+    stub_provider(monkeypatch, replies, ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5))
+
+    run_agent(
+        write_critic(tmp_path, "{{ENVIRONMENT}}"),
+        inputs,
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    prompt = str(replies[0][0]["content"])
+    assert prompt.startswith("# Lab\n\n")
+    assert all(key in prompt and fact.claim not in prompt for key, fact in environment.data.facts.items())
 
 
 def build_lookup(cost: float) -> ProviderResult:

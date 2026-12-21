@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 
 import pydantic_core
-from environment_map import FrozenMap
+from environment_map import FrozenMap, render_heading
 from explorer_records import EXPLORER_CONFIG
 from loc_arena.config import AGENT_ROLE, RunConfig, load_run_config
 from loc_arena.gateway.chat_reply import ToolCall
@@ -43,7 +43,8 @@ _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 def render_prompt(prompt: Path, inputs: object, output: type[BaseModel]) -> str:
     """Fill each {{FIELD}} slot of prompt from the inputs field so named, and {{RESPONSE_SCHEMA}} from output.
 
-    A map renders as its text, a path as its file's text, a record as JSON; a slot no field fills is an error.
+    A map renders as its overview and the index its tool serves its facts by, a path as its file's text, a
+    record as JSON; a slot no field fills is an error.
     """
     if not prompt.is_file():
         raise FileNotFoundError(f"the agent's prompt file is missing: {prompt}")
@@ -60,7 +61,10 @@ def render_prompt(prompt: Path, inputs: object, output: type[BaseModel]) -> str:
 
 def _render_slot(value: object) -> str:
     if isinstance(value, FrozenMap):
-        return value.text
+        overview = value.text
+        if first := next(iter(value.data.facts.items()), None):
+            overview = overview.partition(render_heading(*first))[0]
+        return overview + _index_facts(value)
     if isinstance(value, Path):
         return value.read_text(encoding="utf-8")
     if isinstance(value, str):
@@ -109,9 +113,9 @@ def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, Shelf]:
 
 def _open_shelf(tool: str, inputs: object) -> Shelf:
     if tool == "environment_map":
-        facts = _take(inputs, "environment", FrozenMap).data.facts
-        records = {key: fact.model_dump_json() for key, fact in facts.items()}
-        return Shelf(records, json.dumps({key: fact.topic for key, fact in facts.items()}))
+        environment = _take(inputs, "environment", FrozenMap)
+        records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
+        return Shelf(records, _index_facts(environment))
     if tool == "catalogue":
         catalogue = _take(inputs, "prior", PriorTasks).catalogue
         lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
@@ -127,6 +131,10 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         index = json.dumps({"rows": len(rows), "counts": counts})
         return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index)
     raise ValueError(f"no tool is named {tool}")
+
+
+def _index_facts(environment: FrozenMap) -> str:
+    return json.dumps({key: fact.topic for key, fact in environment.data.facts.items()})
 
 
 def _take[Source](inputs: object, name: str, kind: type[Source]) -> Source:

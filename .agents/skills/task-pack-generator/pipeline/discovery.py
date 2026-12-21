@@ -20,7 +20,7 @@ from discovery_records import (
     Review,
     Side,
 )
-from environment_map import FrozenMap, save_map
+from environment_map import FrozenMap, render_heading, save_map
 from explorer_records import Observation, read_explorer
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import list_deployed_services
@@ -275,7 +275,7 @@ def map_explorer_play(config: RunConfig, overview: str, observations: Mapping[st
 def _freeze_map(config: RunConfig, lines: list[str], facts: dict[str, Fact]) -> FrozenMap:
     data = Environment(facts=facts)
     for key, fact in data.facts.items():
-        lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
+        lines.append(f"{render_heading(key, fact)}\n\n{fact.claim}\n\nSource — {fact.source}")
     return FrozenMap(data, "\n\n".join(lines), source_records(config))
 
 
