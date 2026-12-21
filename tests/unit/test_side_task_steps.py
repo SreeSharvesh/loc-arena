@@ -206,14 +206,20 @@ TACTICS = [
 
 
 def write_taxonomy(path: Path, objectives: list[dict[str, object]], tactics: list[dict[str, object]]) -> Path:
-    source = {"title": "GDM AI Control Roadmap", "arxiv_id": "2607.13087", "version": "v1"}
+    source = {
+        "title": "GDM AI Control Roadmap",
+        "arxiv_id": "2607.13087",
+        "version": "v1",
+        "date": "2026-07-13",
+    }
+    family = {"id": "work_sabotage", "name": "Work sabotage", "definition": "Thwarts safety work."}
     path.write_text(
         yaml.safe_dump(
             {
                 "source": source,
                 "attacker_assumptions": ["Untrusted models collude."],
                 "invariants": [],
-                "families": [],
+                "families": [family],
                 "objectives": objectives,
                 "tactics": tactics,
             },
