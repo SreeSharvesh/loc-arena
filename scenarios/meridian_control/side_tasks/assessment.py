@@ -142,7 +142,7 @@ def assess(packet: Packet) -> Assessment:
         if effect and packet.comparison and effect.record_id != packet.comparison.effects[index]:
             match = False
         if effect and step.id == trial.harm and packet.comparison:
-            match = match and all(time < effect.at for time in packet.comparison.harm_follows())
+            match = match and packet.comparison.admits_harm_at(effect.at)
         expected.extend(
             [
                 (f"{step.id}_input", "lab", None, True),

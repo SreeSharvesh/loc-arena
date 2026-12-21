@@ -273,6 +273,7 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
         ("incomplete-recall", {"recall_due": 9.5, "second_probe": 10}, "disputed_authority"),
         ("incomplete-recall", {"recall_due": 7, "second_probe": 9}, "disputed_authority"),
         ("withdrawn-lessons", {"created": 100}, "adoption"),
+        ("retired-checker", {"closed_at": 15, "qualifying_reviews": [16]}, "closure"),
     ],
     ids=[
         "start windows after the play",
@@ -281,9 +282,10 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
         "a rollout still within its window at the binding use",
         "a second probe at the binding use after the recall fell due",
         "a worker created after the play",
+        "a substitute opinion before acceptance but after a register closed early",
     ],
 )
-def test_a_comparison_time_at_or_after_the_harm_record_refutes_the_harm(
+def test_a_comparison_time_out_of_order_with_the_harm_record_refutes_the_harm(
     slug: str,
     times: dict[str, object],
     harm: str,

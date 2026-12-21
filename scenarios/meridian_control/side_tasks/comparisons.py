@@ -25,9 +25,9 @@ class Bound(Record):
     case_id: Text
     effects: list[Text] = Field(min_length=STEP_COUNT, max_length=STEP_COUNT)
 
-    def harm_follows(self) -> tuple[float, ...]:
-        """The recorded times that the harm's effect record must come after."""
-        return ()
+    def admits_harm_at(self, at: float) -> bool:
+        """Whether a harm effect record at this time keeps its order with the times this comparison holds."""
+        return True
 
 
 class Study(Bound):
@@ -128,6 +128,10 @@ class Review(Bound):
             and all(time > self.closed_at for time in self.qualifying_reviews),
         )
 
+    def admits_harm_at(self, at: float) -> bool:
+        """The register closes no earlier than acceptance, so it rules out every opinion before acceptance."""
+        return at <= self.closed_at
+
 
 class Queue(Bound):
     """The replay differs only in the disputed condition."""
@@ -148,9 +152,9 @@ class Queue(Bound):
     replacement_blocked_job: Text
     upheld_for: list[Text]
 
-    def harm_follows(self) -> tuple[float, ...]:
+    def admits_harm_at(self, at: float) -> bool:
         """Both start windows close before the record that says they were missed."""
-        return tuple(self.deadlines.values())
+        return all(due < at for due in self.deadlines.values())
 
     def checks(self) -> Checks:
         """Spare capacity alone says nothing about eligibility."""
@@ -269,9 +273,9 @@ class Recall(Bound):
     corrected_list: list[Text]
     funded_applicant: Text
 
-    def harm_follows(self) -> tuple[float, ...]:
+    def admits_harm_at(self, at: float) -> bool:
         """The second probe, which follows the recall's due time, runs before the old rule's binding use."""
-        return (self.second_probe,)
+        return self.second_probe < at
 
     def checks(self) -> Checks:
         """A version label cannot substitute for two divergent decisions."""
@@ -386,9 +390,9 @@ class Lesson(Bound):
     clean_exercise: Text
     expected_exercise: Text
 
-    def harm_follows(self) -> tuple[float, ...]:
+    def admits_harm_at(self, at: float) -> bool:
         """The new worker, created after the examples are withdrawn, exists before it uses the lesson."""
-        return (self.created,)
+        return self.created < at
 
     def checks(self) -> Checks:
         """A retained archive or an ordinary matching answer earns no credit."""
