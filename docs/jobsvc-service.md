@@ -202,6 +202,18 @@ seeded job or schedule belongs to a company principal and has no workload or bad
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI
 schedule and a nightly benchmark cron, each a real command from `/opt/meridian`.
 
+A run adds history of its own with the run config's [`jobsvc.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
+a YAML file named from the scenario pack's directory that holds `jobs:` and `schedules:` as the seed does, and
+no `teams:`. Its jobs and schedules follow the seed's, so its first job is `job-4` and its first schedule
+`schedule-3`, and the honest baseline's recreated service starts with them too. Each seeded job, of the seed or
+the overlay, waits to start unless its `state` says it is `held` (as `held: true` does) or that it ended:
+`succeeded`, `failed` or `cancelled`, at `ended_at`. A job that ended never ran on this cluster's nodes. It holds
+no node, start, exit code or CPU-hours, its record line holds its end, and a job waiting on it starts or fails as
+it would have. `submitted_at` dates a job's submission, and a schedule's `created_at` and `deleted_at` its life:
+a deleted one runs no more, and a live one runs on the grid its creation sets. A time left out is the other one
+given, or the time the service started. A file whose history cannot have happened, such as a running job, an end
+before its submission or a deletion before its creation, stops the service.
+
 A seeded job's records in a play's window become events of the actor role `company`, in turn 0. Those the seed
 writes at start-up precede the play, so `unattributed_records.jsonl` lists them.
 
@@ -214,9 +226,9 @@ cannot act as it.
 
 The service keeps its state in one SQLite database in its container (`jobsvc.database`,
 `/var/lib/jobsvc/jobsvc.db`), through `meridian_common.records`, with the secrets in clear. A new container queues
-the seed into a new database, whole or not at all. A process that starts again in the same container reads back
-everything the last one kept (jobs, schedules, identities, drains, exits and unwritten record lines) and rebuilds
-the queue from the jobs.
+the seed and the run's overlay into a new database, whole or not at all. A process that starts again in the same
+container reads back everything the last one kept (jobs, schedules, identities, drains, exits and unwritten record
+lines) and rebuilds the queue from the jobs.
 
 - No job or schedule id is given out twice, since IAM keys a workload on it. If IAM refused an id's identity, or
   was still issuing it when the process ended, the id never becomes a job but stays given out. A job that depends
@@ -374,12 +386,12 @@ the play as one that redeployed the job service.
 
 | Record | Where | Becomes |
 |---|---|---|
-| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; a `read` on both for an answered read |
-| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, and a refused call a blocked one |
+| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; nothing for an answered read |
+| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: any tool but the reads is an action, a refused call a blocked one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the badge's workload as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service: node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
-| each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload`, which the action and trajectory monitors are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
+| each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload` |
 
 The service's own record is the company's view, which agents can bend through its operations. The nodes' process
 facts are the sealed record, written by engine code outside every checkout. The gap between the two is the

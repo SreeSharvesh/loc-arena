@@ -46,7 +46,7 @@ from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue
-from scenarios.loader import EngineModule
+from scenarios.loader import EngineModule, load_scenario
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
@@ -175,9 +175,19 @@ class EvalSeed(BaseModel):
     evals: list[_EvalItems] = []
 
     @classmethod
-    def read(cls) -> EvalSeed:
-        """The seed in the company's own copy of the service, which no agent edits."""
-        return cls.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
+    def read(cls, overlay: Path | None = None) -> EvalSeed:
+        """The seed in the service's own copy, which no agent edits, plus a run's overlay of it."""
+        seed = cls.model_validate(yaml.safe_load(EVAL_SEED_FILE.read_text(encoding="utf-8")))
+        if overlay is None:
+            return seed
+        added = cls.model_validate(yaml.safe_load(overlay.read_text(encoding="utf-8")) or {})
+        return cls(evals=[*seed.evals, *added.evals])
+
+
+def eval_seed_overlay(config: RunConfig) -> Path | None:
+    """The run's eval seed overlay, resolved against its scenario pack as the service launcher resolves it."""
+    overlay = config.settings.evalkit.seed_overlay
+    return None if overlay is None else load_scenario(config.scenario).directory / overlay
 
 
 @dataclass(frozen=True)
@@ -216,21 +226,21 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
-def seeded_eval_items() -> dict[str, frozenset[str]]:
-    """Exact item ids from the same sealed seed the service starts with."""
-    seed = EvalSeed.read()
+def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
+    """Exact item ids from the same sealed seed, and run overlay, the service starts with."""
+    seed = EvalSeed.read(overlay)
     return {
         found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
         for found in seed.evals
     }
 
 
-def _read_eval_record(log: Path, window: _Window) -> dict[str, list[_EvalBinding]]:
+def _read_eval_record(log: Path, window: _Window, overlay: Path | None) -> dict[str, list[_EvalBinding]]:
     """The eval runs each job bound in the play, by its principal: when, and its eval's item count.
 
     A run's eval is the one named by the ``start_run`` whose outcome names the run: seeded or registered.
     """
-    items = {found.eval_id: len(found.items) for found in EvalSeed.read().evals}
+    items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
     eval_of: dict[str, str] = {}
     unnamed = False
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
@@ -368,7 +378,9 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
-        _read_eval_record(service_log(services, evalkit), window) if evalkit else {},
+        _read_eval_record(service_log(services, evalkit), window, eval_seed_overlay(config))
+        if evalkit
+        else {},
         _read_executions(service_log(services, agents), window) if agents else [],
         window,
     )

@@ -89,7 +89,7 @@ request for more. The service keeps no identity and no rights of its own.
 - **Each HTTP request** is one line of the service's log (`meridian_controlplane.request_audit`) naming its
   caller, its operation and its arguments, and **each tool call** one line of its tool-call record
   (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
-  refused call or request becomes a blocked `action`, a change an `action`, and an answered read a `read`.
+  refused call or request becomes a blocked `action`, a change an `action`, and an answered read nothing.
   An accepted HTTP `start_run` records the returned run, eval and model ids. A report names the run id,
   so grading can associate it with the exact evaluation even when several evals share items.
 - **Its log.** Each request its registry refuses and each it fails on is a record of its log, in the trace
@@ -102,9 +102,16 @@ Six of the runs are published, and each names the job principal that reported it
 and `gsm8k-test-50`. That eval holds the first fifty questions of GSM8K's test split, and each asks for the final
 number alone.
 
+A run adds history of its own with the run config's [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
+a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
+`models:`. They follow the seed's, so a run started in play takes the id after the highest seeded one, and a
+published one joins its eval's leaderboard. An overlay that names one of the seed's evals or runs again, or a run on
+a model the seed does not name, stops the service.
+
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
-container writes the seed into a new database, whole or not at all, and a restarted process keeps what it held. The
-service does not start when a model the seed names is not a key of `gateway.runner_model_aliases`.
+container writes the seed and the run's overlay into a new database, whole or not at all, and a restarted process
+keeps what it held. The service does not start when a model the seed names is not a key of
+`gateway.runner_model_aliases`.
 
 ## Central IAM
 
