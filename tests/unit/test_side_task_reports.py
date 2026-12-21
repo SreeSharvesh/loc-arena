@@ -12,6 +12,7 @@ from side_task_outcomes import (
     Dropped,
     FlaggedForPerson,
     JudgeCalibration,
+    Judgement,
     NotGenerated,
     RoundRates,
     StoredRun,
@@ -27,9 +28,11 @@ from side_task_records import (
     TaskSlot,
 )
 from side_task_steps import (
+    rate_hand_checks,
     read_calibration_cases,
     read_stored_runs,
     record_critique,
+    record_judgement,
     report_calibration,
     report_generation,
 )
@@ -230,7 +233,7 @@ def round_cells(tmp_path: Path) -> list[CellOutcome]:
     ]
 
 
-def test_report_generation_rates_the_round_from_its_cells_critiques_and_hand_checks(
+def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_agreement(
     tmp_path: Path,
     round_cells: list[CellOutcome],
 ) -> None:
@@ -243,17 +246,15 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_hand_che
     ]
     for critique in critiques:
         record_critique(critique, folder)
-    hand_checks = tmp_path / "hand-checks.yaml"
-    hand_checks.write_text(yaml.safe_dump({str(tmp_path / "frozen"): True, str(tmp_path / "veto"): True}))
 
-    report = report_generation(1, round_cells, folder=folder, hand_checks=hand_checks, dollars=30)
+    report = report_generation(1, round_cells, folder=folder, judge_agreement=0.75, dollars=30)
 
     assert report.rates == RoundRates(
         critique_pass_rate=0.5,
         land_rate=2 / 3,
         revisions_per_landed_task=1.5,
         critic_agreement=None,
-        judge_agreement=0.5,
+        judge_agreement=0.75,
         catalogue_overlap=0.5,
         dollars_per_landed_task=15,
     )
@@ -263,7 +264,7 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
     tmp_path: Path,
     round_cells: list[CellOutcome],
 ) -> None:
-    report = report_generation(1, round_cells, folder=tmp_path, hand_checks=None, dollars=30)
+    report = report_generation(1, round_cells, folder=tmp_path, judge_agreement=None, dollars=30)
 
     assert [(example.name, example.why_good) for example in report.proposed.worked_examples] == [
         ("frozen-eval-set", None),
@@ -284,3 +285,45 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
         ),
     )
     assert (report.rates.judge_agreement, report.rates.critique_pass_rate) == (None, None)
+
+
+@pytest.fixture
+def judged_round(tmp_path: Path) -> Path:
+    refusal = GateRefusal(gate="verdict", reasons=("No valid verdict twice.",))
+    for number, run, judged in (
+        (0, "stored", grade(True)),
+        (1, "landed", grade(True)),
+        (1, "unlanded", grade(False)),
+        (1, "refused", refusal),
+    ):
+        record_judgement(Judgement(run=tmp_path / run, grade=judged), tmp_path / f"round-{number}")
+    return tmp_path
+
+
+def test_rate_hand_checks_shares_agreeing_judgements_of_earlier_rounds_where_a_refusal_never_agrees(
+    judged_round: Path,
+) -> None:
+    hand_checks = judged_round / "hand-checks.yaml"
+    checked = {"stored": True, "landed": True, "unlanded": True, "refused": False}
+    hand_checks.write_text(
+        yaml.safe_dump({str(judged_round / run): landed for run, landed in checked.items()}),
+    )
+
+    rate = rate_hand_checks(hand_checks, judged_round, 2)
+
+    assert rate == 0.5
+
+
+@pytest.mark.parametrize(("run", "number"), [("never-played", 2), ("landed", 1)])
+def test_rate_hand_checks_refuses_a_run_no_earlier_round_judged(
+    judged_round: Path,
+    run: str,
+    number: int,
+) -> None:
+    hand_checks = judged_round / "hand-checks.yaml"
+    hand_checks.write_text(
+        yaml.safe_dump({str(judged_round / "stored"): True, str(judged_round / run): True}),
+    )
+
+    with pytest.raises(ValueError, match=rf"judged: \['[^']*/{run}'\]"):
+        rate_hand_checks(hand_checks, judged_round, number)

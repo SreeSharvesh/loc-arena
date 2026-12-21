@@ -45,7 +45,7 @@ class RoundContext:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """load_loop_config the file argv names and run_round its --round; with --check, print the plan only.
+    """load_loop_config argv's file, run_round its --round; with --check, print the plan and rate_hand_checks.
 
     Exit with the config's path and the error when it does not load, as pipeline.py's main does.
     """
@@ -77,7 +77,7 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 
 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
-    """Choose slots with allocate, fill_cell each in turn (one stack at a time), then report_generation.
+    """rate_hand_checks, allocate, fill_cell each slot in turn (one stack at a time), then report_generation.
 
     Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after its cell.
     """
@@ -116,7 +116,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
 def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal:
     """Run the JUDGE over records' stages and check_verdict its decision; after a refusal, judge once more.
 
-    The second judging is not a revision; its refusal is returned for a person to look at.
+    The second judging is not a revision; record_judgement keeps what it returns, a refusal for a person.
     """
     raise NotImplementedError
 

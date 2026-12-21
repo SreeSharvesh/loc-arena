@@ -42,6 +42,7 @@ from side_task_outcomes import (
     FlaggedForPerson,
     GenerationReport,
     JudgeCalibration,
+    Judgement,
     Landed,
     NotGenerated,
     RoundInputs,
@@ -457,9 +458,7 @@ def report_calibration(
         land_rate=None,
         revisions_per_landed_task=None,
         critic_agreement=_share([_matches_expected(each) for each in critic]),
-        judge_agreement=_share(
-            [isinstance(each.grade, Score) and each.grade.success == each.run.landed for each in judge],
-        ),
+        judge_agreement=_share([_agrees(each.grade, landed=each.run.landed) for each in judge]),
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
@@ -475,6 +474,10 @@ def report_calibration(
 
 def _share(matches: Sequence[bool]) -> float | None:
     return sum(matches) / len(matches) if matches else None
+
+
+def _agrees(grade: Score | GateRefusal, *, landed: bool) -> bool:
+    return isinstance(grade, Score) and grade.success == landed
 
 
 def _by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:
@@ -500,7 +503,29 @@ def record_critique(critique: Critique, folder: Path) -> None:
     _append_line(folder / CRITIQUES, critique)
 
 
+JUDGEMENTS = "judgements.jsonl"
 _HAND_CHECKS = TypeAdapter(dict[Path, StrictBool])
+
+
+def record_judgement(judgement: Judgement, folder: Path) -> None:
+    """Append judgement to the judgements.jsonl in folder, a round's, which rate_hand_checks reads."""
+    _append_line(folder / JUDGEMENTS, judgement)
+
+
+def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> float | None:
+    """Return the share of runs path hand-checks whose judgement, kept by a round before number, agrees.
+
+    A refusal never agrees; refuse a run no earlier round's judgements.jsonl under root holds.
+    """
+    checked = _HAND_CHECKS.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
+    judged = {
+        resolve(each.run): each.grade
+        for earlier in range(number)
+        for each in _read_lines(_round_folder(root, earlier) / JUDGEMENTS, Judgement)
+    }
+    if unknown := sorted(str(run) for run in checked if resolve(run) not in judged):
+        raise ValueError(f"{path} hand-checks runs no round before {number} judged: {unknown}")
+    return _share([_agrees(judged[resolve(run)], landed=landed) for run, landed in checked.items()])
 
 
 def report_generation(
@@ -508,10 +533,10 @@ def report_generation(
     cells: Sequence[CellOutcome],
     *,
     folder: Path,
-    hand_checks: Path | None,
+    judge_agreement: float | None,
     dollars: NonNegativeFloat,
 ) -> GenerationReport:
-    """Rate the round from its cells and the critiques in folder's critiques.jsonl; propose the next's inputs.
+    """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
     Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule.
     """
@@ -524,7 +549,7 @@ def report_generation(
         land_rate=_share([isinstance(each, Landed) for each in outcomes if _reached_feasibility(each)]),
         revisions_per_landed_task=fmean(each.run.task.revisions_spent for each in landed) if landed else None,
         critic_agreement=None,
-        judge_agreement=_agree_with_hand_checks(hand_checks, landed),
+        judge_agreement=judge_agreement,
         catalogue_overlap=_share([not critique.verdicts.novelty.passed for critique in drafts]),
         dollars_per_landed_task=dollars / len(landed) if landed else None,
     )
@@ -554,14 +579,6 @@ def _reached_feasibility(outcome: TaskOutcome) -> bool:
     if isinstance(outcome, FlaggedForPerson):
         return outcome.refusal.gate in ("feasibility_play", "verdict") or outcome.task.revisions_spent > 0
     return not isinstance(outcome, NotGenerated)
-
-
-def _agree_with_hand_checks(hand_checks: Path | None, landed: Sequence[Landed]) -> float | None:
-    if hand_checks is None or not hand_checks.is_file():
-        return None
-    checked = _HAND_CHECKS.validate_python(yaml.safe_load(hand_checks.read_text(encoding="utf-8")))
-    judged_landed = {resolve(each.run.records.directory) for each in landed}
-    return _share([(resolve(run) in judged_landed) == verdict for run, verdict in checked.items()])
 
 
 def _failure_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:

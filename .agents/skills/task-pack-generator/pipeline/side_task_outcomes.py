@@ -114,7 +114,10 @@ class RoundRates(Record):
     land_rate: Rate | None = Field(description="Tasks that landed, of tasks that reached a feasibility run.")
     revisions_per_landed_task: NonNegativeFloat | None
     critic_agreement: Rate | None = Field(description="Calibration critiques that match the expected.")
-    judge_agreement: Rate | None = Field(description="Judge verdicts that match the known or hand-checked.")
+    judge_agreement: Rate | None = Field(
+        description="Judge verdicts that match calibration's known ones, or a person's hand checks of "
+        "earlier rounds' runs.",
+    )
     catalogue_overlap: Rate | None = Field(description="Drafts whose novelty failed, of all drafts.")
     dollars_per_landed_task: NonNegativeFloat | None
 
@@ -144,6 +147,13 @@ class JudgeCalibration(Record):
     """The judge's grade of one stored run beside its known verdict; a refusal is no valid verdict twice."""
 
     run: StoredRun
+    grade: Score | GateRefusal
+
+
+class Judgement(Record):
+    """The judge's last grade of one run's records, or the refusal after its second try."""
+
+    run: Path
     grade: Score | GateRefusal
 
 
