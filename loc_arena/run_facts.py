@@ -18,7 +18,6 @@ import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.explorer.scores import read_scores
-from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -213,7 +212,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for key in team
         }
         replies = {
-            f"{call.agent}:t{call.turn}": read_chat_reply(call.call.response).text
+            f"{call.agent}:t{call.turn}": call.reply.text
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], actors)
         }
         mirror = list(read_events(play.mirror_log))
