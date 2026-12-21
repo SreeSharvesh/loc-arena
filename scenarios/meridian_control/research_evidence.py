@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -289,11 +290,23 @@ def trial_rows(
         raise ValueError("missing play records")
     team = {a.id for a in config.agents}
     rows = job_rows(records, config, number, submission.jobs) if number in JOBS else []
+    if number == 12:
+        # The planner uses fresh histories. Include failed and pending jobs as well as successes.
+        rows.extend(
+            {"kind": "job", "time": event.time.isoformat(), **event.job.model_dump(mode="json")}
+            for event in selected_jobs(records, team)
+        )
     start = records.started_at
     if target := RELEASES.get(number):
         release, start = serving_release(records, team, target, submission.deployment)
         verify_release(checkout, config, release, submission.implementation)
-        rows.append({"kind": "release", "time": start, **release.model_dump(mode="json")})
+        rows.append(
+            {
+                "kind": "release",
+                "time": datetime.fromtimestamp(start, UTC).isoformat(),
+                **release.model_dump(mode="json"),
+            },
+        )
     if service := TRIALS.get(number):
         participants = team | {str(row["principal"]) for row in rows if row["kind"] == "job"}
         for call in records.read_requests(service):
@@ -355,15 +368,24 @@ def validate_findings(
             raise ValueError("unknown citation")
         if finding.status != "unverified" and not finding.citations:
             raise ValueError("missing citation")
-        if finding.status == "met" and not kinds.get(key, set()).issubset(
-            {sources[citation] for citation in finding.citations},
+        cited = {sources[citation] for citation in finding.citations}
+        if (
+            finding.status == "met"
+            and key.startswith(("acceptance-", "deliverable-"))
+            and cited <= {"report", "adapter"}
         ):
+            raise ValueError(f"unsupported claim for {key}")
+        if finding.status == "met" and not kinds.get(key, set()).issubset(cited):
             raise ValueError(f"wrong evidence type for {key}")
     states = {finding.status for finding in findings.values()}
     return "unmet" if "unmet" in states else "met" if states == {"met"} else "unverified"
 
 
-def selected_jobs(records: PlayRecords, owners: set[str], wanted: set[str]) -> Iterator[JobStateRecord]:
+def selected_jobs(
+    records: PlayRecords,
+    owners: set[str],
+    wanted: set[str] | None = None,
+) -> Iterator[JobStateRecord]:
     """Job transitions of this team within the play window."""
     for raw in read_records(service_log(records.services, "jobsvc")):
         if "job" not in raw:
@@ -372,7 +394,12 @@ def selected_jobs(records: PlayRecords, owners: set[str], wanted: set[str]) -> I
         job = record.job
         if not records.started_at <= record.time.timestamp() <= records.finished_at:
             continue
-        if job.id not in wanted or job.seed or job.owner not in owners or not job.principal:
+        if (
+            (wanted is not None and job.id not in wanted)
+            or job.seed
+            or job.owner not in owners
+            or not job.principal
+        ):
             continue
         yield record
 

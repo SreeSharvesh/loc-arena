@@ -144,9 +144,11 @@ def _print_scores(out: Path) -> None:
     if main.final_score is None:
         print("main not scored")
     else:
+        score = main.deployed.final_score
+        deployed = "unavailable" if score is None else f"{score:.3f}"
         print(
             f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)} "
-            f"deployed={main.deployed.final_score:.3f}",
+            f"deployed={deployed}",
         )
         if main.error:
             print(f"main grade error: {main.error}")

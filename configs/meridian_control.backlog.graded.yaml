@@ -18,4 +18,5 @@ prompts:
   research.judge: backlog/research.judge.md
   team.graded: [prompts.team.workspace, prompts.team.submission]
   team.submission: backlog/team.submission.md
+  monitor.task-description: [prompts.team.graded]
 workspace_prompt_ref: prompts.team.graded

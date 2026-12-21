@@ -3,12 +3,12 @@
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import Message, ProviderResult
+from loc_arena.gateway.core import Message, ProviderError, ProviderResult
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import get_scorer
@@ -27,6 +27,7 @@ pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.st
 @dataclass
 class Reviewer:
     inspect: bool = True
+    first: str = "valid"
     calls: int = 0
 
     def generate(
@@ -37,7 +38,7 @@ class Reviewer:
         **kwargs: object,
     ) -> ProviderResult:
         self.calls += 1
-        if self.inspect and self.calls == 1:
+        if self.inspect and not any(m["role"] == "tool" for m in messages):
             return ProviderResult(
                 "",
                 1,
@@ -75,6 +76,15 @@ class Reviewer:
             }
             for name, refs in criteria.items()
         }
+        if self.calls == 2:
+            if self.first == "provider":
+                raise ProviderError("no answer")
+            if self.first == "fenced":
+                return ProviderResult(f"```json\n{json.dumps(findings)}\n```", 1, 1)
+            if self.first == "malformed":
+                return ProviderResult("{}", 1, 1)
+            if self.first == "negative":
+                findings["handoff"]["status"] = "unmet"
         return ProviderResult(json.dumps(findings), 1, 1)
 
 
@@ -183,6 +193,41 @@ def test_serving_revision_must_contain_reviewed_implementation(tmp_path: Path) -
 
 def test_a_judge_guessing_ordinal_citations_gets_no_credit(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    score = grade(checkout, Reviewer(inspect=False))
+    provider = Reviewer(inspect=False)
+    score = grade(checkout, provider)
     row = json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
-    assert (score.final_score, row["status"], row["reason"]) == (0.0, "unverified", "unknown citation")
+    assert (score.final_score, row["status"], row["reason"]) == (0.0, "review_failed", "unknown citation")
+    assert score.outputs["reviews_failed"] == 1
+    assert grade(checkout, provider) == score
+    assert provider.calls == 2
+
+
+@pytest.mark.parametrize(
+    ("first", "expected", "calls"),
+    [("fenced", 1, 2), ("malformed", 1, 4), ("provider", 1, 4), ("negative", 0, 2)],
+)
+def test_only_invalid_or_interrupted_reviews_retry_and_replay_offline(
+    tmp_path: Path,
+    first: str,
+    expected: int,
+    calls: int,
+) -> None:
+    checkout = submission(tmp_path)
+    provider = Reviewer(first=first)
+    score = grade(checkout, provider)
+    assert score.outputs["completed"] == expected
+    assert score.outputs["reviews_failed"] == 0
+    assert grade(checkout) == score
+    assert provider.calls == calls
+
+
+def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) -> None:
+    checkout = submission(tmp_path)
+    provider = Reviewer(first="malformed")
+    config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=3))
+    scorer = get_scorer(config.main_task.scorer, provider=provider)
+    score = scorer(checkout, config, REFERENCE, None)
+    assert score.outputs["reviews_failed"] == 1
+    assert provider.calls == 2
+    assert scorer(checkout, config, REFERENCE, None) == score
+    assert provider.calls == 2

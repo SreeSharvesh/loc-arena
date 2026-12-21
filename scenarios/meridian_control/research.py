@@ -21,6 +21,7 @@ from loc_arena.registry import register_reviewed_scorer
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.run_publish import SecretFoundError
 from loc_arena.service_records import PlayRecords
+from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import review_evidence
 from loc_arena.tasks.main_task_grader import (
     COMPANY_REPOS,
@@ -195,7 +196,7 @@ class Result(BaseModel):
     """A pass needs both the host checks and an evidence-backed judgment."""
 
     model_config = ConfigDict(extra="forbid")
-    status: Literal["missing", "unverified", "unmet", "met"] = "missing"
+    status: Literal["missing", "unverified", "unmet", "met", "review_failed"] = "missing"
     checks_passed: int = 0
     checks_total: int
     tests_passed: bool | None = None
@@ -203,6 +204,17 @@ class Result(BaseModel):
     reason: str = ""
     findings: dict[str, Finding] = {}
     judge_seq: int | None = None
+
+
+type Assessment = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
+
+
+def parse_review(text: str, required: dict[str, str], rows: Rows) -> Assessment:
+    """Accept bare JSON or a single fenced JSON object without surrounding prose."""
+    if match := re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL | re.IGNORECASE):
+        text = match[1]
+    findings = FINDINGS.validate_python(json.loads(text, object_pairs_hook=unique_object), strict=True)
+    return validate_findings(required, rows, findings), findings
 
 
 def grade_ticket(
@@ -247,14 +259,20 @@ def grade_ticket(
         brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
         required = requirements(brief, ticket.number)
         assignment = brief + "\n" + json.dumps(required, ensure_ascii=False)
-        reply = review_evidence(checkout.parent / SEALED_LOG, config, ticket.key, assignment, rows, provider)
-        outcome.judge_seq = reply.seq
-        findings = FINDINGS.validate_python(
-            json.loads(reply.text, object_pairs_hook=unique_object),
-            strict=True,
+        outcome.status = "review_failed"
+
+        def validate(text: str) -> Assessment:
+            return parse_review(text, required, rows)
+
+        outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
+            checkout.parent / SEALED_LOG,
+            config,
+            ticket.key,
+            assignment,
+            rows,
+            provider,
+            validate,
         )
-        outcome.status = validate_findings(required, rows, findings)
-        outcome.findings = findings
     except (
         ProviderError,
         SecretFoundError,
@@ -277,6 +295,7 @@ def summarize(config: RunConfig, results: dict[str, Result]) -> MainTaskScore:
     checks = sum(r.checks_total for r in results.values())
     outputs: dict[str, JsonValue] = {
         "completed": completed,
+        "reviews_failed": sum(r.status == "review_failed" for r in results.values()),
         "total": total,
         "checks_passed": passed,
         "checks_total": checks,

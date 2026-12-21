@@ -24,7 +24,7 @@ from loc_arena.tasks.main_task_grader import MainTaskScore
 class DeployedScore:
     """The main-task score of what a play deployed: its last deployment a service serves on."""
 
-    final_score: float | None  # None only when the main task is unscored
+    final_score: float | None  # None for an unscored task or a tree with no applicable review
     deployment: int | None = None  # its number at the deploy service
     service: str | None = None  # the service it was handed to
     behind_main: tuple[str, ...] = ()  # the repos whose deployed commit is not the last of main
@@ -55,6 +55,8 @@ def grade_deployed(
         if merged is None or deployed.error:
             return DeployedScore(unavailable.final_score, *named, deployed.error)
         score = merged
+        if deployed.behind_main and config.main_task.judge_role:
+            return DeployedScore(None, *named, "the review of merged main does not cover this deployment")
         if deployed.behind_main:
             scorer = get_scorer(config.main_task.scorer)
             reference_dir = resolve_scenario(config).reference_dir
