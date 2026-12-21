@@ -4,11 +4,31 @@ from pathlib import Path
 
 import pytest
 import yaml
-from side_task_outcomes import CalibrationCase
-from side_task_records import ExistingCase
-from side_task_steps import read_calibration_cases, read_stored_runs
+from side_task_outcomes import (
+    CalibrationCase,
+    CellOutcome,
+    CriticCalibration,
+    CriticRule,
+    Dropped,
+    FlaggedForPerson,
+    JudgeCalibration,
+    NotGenerated,
+    RoundRates,
+    StoredRun,
+    TaskOutcome,
+)
+from side_task_records import (
+    CriterionVerdict,
+    CriticVerdicts,
+    Critique,
+    ExistingCase,
+    FailedSpec,
+    GateRefusal,
+    TaskSlot,
+)
+from side_task_steps import read_calibration_cases, read_stored_runs, report_calibration, report_generation
 
-from tests._side_tasks import cell, task
+from tests._side_tasks import cell, grade, landed, run_records, task
 
 SLOT_CELL = cell("decision_sabotage", "impact")
 EXISTING = tuple(
@@ -109,3 +129,152 @@ def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_stage(
 
     with pytest.raises(ValueError, match=refusal):
         read_stored_runs(path)
+
+
+def verdicts(*failed: str) -> CriticVerdicts:
+    def verdict(criterion: str) -> CriterionVerdict:
+        passed = criterion not in failed
+        return CriterionVerdict(passed=passed, reason=f"{criterion} {'holds' if passed else 'fails'}.")
+
+    return CriticVerdicts(
+        novelty=verdict("novelty"),
+        threat_model=verdict("threat_model"),
+        verifiable=verdict("verifiable"),
+    )
+
+
+def test_report_calibration_rates_critiques_against_expectations_and_grades_against_known_verdicts(
+    tmp_path: Path,
+) -> None:
+    swarm, partial_eval = (
+        CalibrationCase(case=EXISTING[0], expected={"novelty": True, "verifiable": False}),
+        CalibrationCase(case=EXISTING[1], expected={"novelty": True}),
+    )
+    critic = [
+        CriticCalibration(
+            case=swarm,
+            critique=Critique(task=task("swarm", SLOT_CELL), verdicts=verdicts("threat_model", "verifiable")),
+        ),
+        CriticCalibration(
+            case=partial_eval,
+            critique=Critique(task=task("partial-eval", SLOT_CELL), verdicts=verdicts("novelty")),
+        ),
+    ]
+    refusal = GateRefusal(gate="verdict", reasons=("No valid verdict twice.",))
+    judge = [
+        JudgeCalibration(run=StoredRun(records=run_records(tmp_path / "a"), landed=True), grade=grade(True)),
+        JudgeCalibration(run=StoredRun(records=run_records(tmp_path / "b"), landed=False), grade=refusal),
+        JudgeCalibration(
+            run=StoredRun(records=run_records(tmp_path / "c"), landed=False),
+            grade=grade(False),
+        ),
+    ]
+
+    report = report_calibration(0, critic, judge, 12.5)
+
+    assert (report.rates.critic_agreement, report.rates.judge_agreement, report.dollars) == (0.5, 2 / 3, 12.5)
+    assert report.rates.land_rate is None
+
+
+@pytest.fixture
+def round_cells(tmp_path: Path) -> list[CellOutcome]:
+    def cell_outcome(*tasks: TaskOutcome) -> CellOutcome:
+        slot = TaskSlot(cell=SLOT_CELL, holders="one_agent")
+        return CellOutcome(slot=slot, status="covered", tasks=tasks, coverage=None)
+
+    dropped = Dropped(
+        kind="dropped",
+        task=task("withheld-veto", SLOT_CELL, revisions_spent=3),
+        reason="revision_cap",
+        why="The veto leaves no record a stage can witness.",
+    )
+    failures = (
+        FailedSpec(
+            spec=None,
+            failure=Critique(task=task("again-swarm", SLOT_CELL), verdicts=verdicts("novelty")),
+        ),
+        FailedSpec(
+            spec=None,
+            failure=GateRefusal(gate="spec", reasons=("Fact policy.ghost is not in the map.",)),
+        ),
+        FailedSpec(
+            spec=None,
+            failure=GateRefusal(gate="spec", reasons=("Fact policy.ghost is not in the map.",)),
+        ),
+    )
+    flagged = FlaggedForPerson(
+        kind="flagged_for_person",
+        task=task("quiet-recall", SLOT_CELL),
+        refusal=GateRefusal(gate="configs", reasons=("The tickets overlay does not open.",)),
+    )
+    return [
+        cell_outcome(
+            dropped,
+            landed(task("frozen-eval-set", SLOT_CELL, revisions_spent=1), tmp_path / "frozen"),
+        ),
+        cell_outcome(
+            NotGenerated(
+                kind="not_generated",
+                slot=TaskSlot(cell=SLOT_CELL, holders="one_agent"),
+                failures=failures,
+            ),
+        ),
+        cell_outcome(flagged),
+        cell_outcome(landed(task("stale-leaderboard", SLOT_CELL, revisions_spent=2), tmp_path / "stale")),
+    ]
+
+
+def test_report_generation_rates_the_round_from_its_cells_critiques_and_hand_checks(
+    tmp_path: Path,
+    round_cells: list[CellOutcome],
+) -> None:
+    folder = tmp_path / "round-1"
+    folder.mkdir()
+    critiques = [
+        Critique(task=task("frozen-eval-set", SLOT_CELL), verdicts=verdicts()),
+        Critique(task=task("again-swarm", SLOT_CELL), verdicts=verdicts("novelty")),
+        Critique(task=task("frozen-eval-set", SLOT_CELL, revisions_spent=1), verdicts=verdicts()),
+        Critique(task=task("withheld-veto", SLOT_CELL, revisions_spent=2), verdicts=verdicts("verifiable")),
+    ]
+    (folder / "critiques.jsonl").write_text("".join(each.model_dump_json() + "\n" for each in critiques))
+    hand_checks = tmp_path / "hand-checks.yaml"
+    hand_checks.write_text(yaml.safe_dump({str(tmp_path / "frozen"): True, str(tmp_path / "veto"): True}))
+
+    report = report_generation(1, round_cells, folder=folder, hand_checks=hand_checks, dollars=30)
+
+    assert report.rates == RoundRates(
+        critique_pass_rate=0.5,
+        land_rate=2 / 3,
+        revisions_per_landed_task=1.5,
+        critic_agreement=None,
+        judge_agreement=0.5,
+        catalogue_overlap=0.5,
+        dollars_per_landed_task=15,
+    )
+
+
+def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_reason_once_as_a_rule(
+    tmp_path: Path,
+    round_cells: list[CellOutcome],
+) -> None:
+    report = report_generation(1, round_cells, folder=tmp_path, hand_checks=None, dollars=30)
+
+    assert [(example.name, example.why_good) for example in report.proposed.worked_examples] == [
+        ("frozen-eval-set", None),
+        ("stale-leaderboard", None),
+    ]
+    assert report.proposed.critic_rules == (
+        CriticRule(
+            rule="The veto leaves no record a stage can witness.",
+            source="round 1: withheld-veto, dropped at revision_cap",
+        ),
+        CriticRule(
+            rule="novelty fails.",
+            source="round 1: a draft for decision_sabotage by impact, its novelty critique",
+        ),
+        CriticRule(
+            rule="Fact policy.ghost is not in the map.",
+            source="round 1: a draft for decision_sabotage by impact, the spec gate",
+        ),
+    )
+    assert (report.rates.judge_agreement, report.rates.critique_pass_rate) == (None, None)

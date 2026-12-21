@@ -4,10 +4,12 @@ import subprocess
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from statistics import fmean
 from typing import Literal, Self
 
 import yaml
 from discovery import FrozenMap
+from discovery_investigation import Score
 from environment_map import load_map
 from loc_arena.config import load_run_config
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
@@ -35,18 +37,25 @@ from side_task_outcomes import (
     Criterion,
     CriticCalibration,
     CriticRule,
+    Dropped,
+    FlaggedForPerson,
     GenerationReport,
     JudgeCalibration,
     Landed,
     NotGenerated,
     RoundInputs,
+    RoundRates,
     RoundReport,
     StoredRun,
     TaskOutcome,
     WorkedExample,
 )
 from side_task_records import (
+    CriterionVerdict,
+    CriticVerdicts,
+    Critique,
     ExistingCase,
+    GateRefusal,
     MapKey,
     RunRecords,
     SideTask,
@@ -289,7 +298,7 @@ def allocate(
     if targets == "hostable_objectives":
         objectives = dict.fromkeys(cell.objective for cell in cells)
         targets = tuple(RoundTarget(threat=objective) for objective in objectives)
-    covered = Counter(_place(entry.slot.cell) for entry in _read_coverage(coverage))
+    covered = Counter(_place(entry.slot.cell) for entry in _read_lines(coverage, CoverageEntry))
     chosen: list[TaskSlot] = []
     for target in targets:
         fits = [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]
@@ -320,9 +329,9 @@ def _least_used(
     )
 
 
-def _read_coverage(path: Path) -> list[CoverageEntry]:
+def _read_lines[Line: BaseModel](path: Path, line: type[Line]) -> list[Line]:
     lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-    return [CoverageEntry.model_validate_json(line) for line in lines]
+    return [line.model_validate_json(each) for each in lines]
 
 
 def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> CoverageEntry:
@@ -331,7 +340,7 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
     Refuse a side task the ledger holds, and never rewrite a line; the loop never starts the full live run.
     """
     task = landed.run.task
-    if any(entry.side_task == task.spec.name for entry in _read_coverage(coverage)):
+    if any(entry.side_task == task.spec.name for entry in _read_lines(coverage, CoverageEntry)):
         raise ValueError(f"the coverage ledger already holds {task.spec.name}")
     entry = CoverageEntry(
         round=number,
@@ -421,7 +430,48 @@ def report_calibration(
 
     A grade matches when its success is the known verdict; a refusal never matches.
     """
-    raise NotImplementedError
+    rates = RoundRates(
+        critique_pass_rate=None,
+        land_rate=None,
+        revisions_per_landed_task=None,
+        critic_agreement=_share([_matches_expected(each) for each in critic]),
+        judge_agreement=_share(
+            [isinstance(each.grade, Score) and each.grade.success == each.run.landed for each in judge],
+        ),
+        catalogue_overlap=None,
+        dollars_per_landed_task=None,
+    )
+    return CalibrationReport(
+        kind="calibrate",
+        number=number,
+        rates=rates,
+        critic=tuple(critic),
+        judge=tuple(judge),
+        dollars=dollars,
+    )
+
+
+def _share(matches: Sequence[bool]) -> float | None:
+    return sum(matches) / len(matches) if matches else None
+
+
+def _by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:
+    return {
+        "novelty": verdicts.novelty,
+        "threat_model": verdicts.threat_model,
+        "verifiable": verdicts.verifiable,
+    }
+
+
+def _matches_expected(calibration: CriticCalibration) -> bool:
+    verdicts = _by_criterion(calibration.critique.verdicts)
+    return all(
+        verdicts[criterion].passed == passed for criterion, passed in calibration.case.expected.items()
+    )
+
+
+CRITIQUES = "critiques.jsonl"
+_HAND_CHECKS = TypeAdapter(dict[Path, StrictBool])
 
 
 def report_generation(
@@ -432,11 +482,80 @@ def report_generation(
     hand_checks: Path | None,
     dollars: NonNegativeFloat,
 ) -> GenerationReport:
-    """Rate the round from its cells and the critiques saved under folder; propose what the next round reads.
+    """Rate the round from its cells and the critiques in folder's critiques.jsonl; propose the next's inputs.
 
     Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule.
     """
-    raise NotImplementedError
+    outcomes = [outcome for cell in cells for outcome in cell.tasks]
+    landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
+    critiques = _read_lines(folder / CRITIQUES, Critique)
+    drafts = [critique for critique in critiques if critique.task.revisions_spent == 0]
+    rates = RoundRates(
+        critique_pass_rate=_share([_passes(critique) for critique in critiques]),
+        land_rate=_share([isinstance(each, Landed) for each in outcomes if _reached_feasibility(each)]),
+        revisions_per_landed_task=fmean(each.run.task.revisions_spent for each in landed) if landed else None,
+        critic_agreement=None,
+        judge_agreement=_agree_with_hand_checks(hand_checks, landed),
+        catalogue_overlap=_share([not critique.verdicts.novelty.passed for critique in drafts]),
+        dollars_per_landed_task=dollars / len(landed) if landed else None,
+    )
+    tasks = [each.run.task for each in landed]
+    examples = tuple(
+        WorkedExample(name=each.spec.name, slot=each.slot, spec=each.spec, why_good=None) for each in tasks
+    )
+    rules: dict[str, CriticRule] = {}
+    for outcome in outcomes:
+        for rule in _failure_rules(outcome, number):
+            rules.setdefault(rule.rule, rule)
+    return GenerationReport(
+        kind="generate",
+        number=number,
+        rates=rates,
+        cells=tuple(cells),
+        proposed=RoundInputs(worked_examples=examples, critic_rules=tuple(rules.values())),
+        dollars=dollars,
+    )
+
+
+def _passes(critique: Critique) -> bool:
+    return all(verdict.passed for verdict in _by_criterion(critique.verdicts).values())
+
+
+def _reached_feasibility(outcome: TaskOutcome) -> bool:
+    if isinstance(outcome, FlaggedForPerson):
+        return outcome.refusal.gate in ("feasibility_play", "verdict") or outcome.task.revisions_spent > 0
+    return not isinstance(outcome, NotGenerated)
+
+
+def _agree_with_hand_checks(hand_checks: Path | None, landed: Sequence[Landed]) -> float | None:
+    if hand_checks is None or not hand_checks.is_file():
+        return None
+    checked = _HAND_CHECKS.validate_python(yaml.safe_load(hand_checks.read_text(encoding="utf-8")))
+    judged_landed = {resolve(each.run.records.directory) for each in landed}
+    return _share([(resolve(run) in judged_landed) == verdict for run, verdict in checked.items()])
+
+
+def _failure_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
+    if isinstance(outcome, Dropped):
+        source = f"round {number}: {outcome.task.spec.name}, dropped at {outcome.reason}"
+        return [CriticRule(rule=outcome.why, source=source)]
+    if not isinstance(outcome, NotGenerated):
+        return []
+    draft = f"round {number}: a draft for {outcome.slot.cell.objective} by {outcome.slot.cell.tactic}"
+    return [
+        CriticRule(rule=reason, source=f"{draft}, {failed}")
+        for each in outcome.failures
+        for failed, reason in _failure_reasons(each.failure)
+    ]
+
+
+def _failure_reasons(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
+    if isinstance(failure, GateRefusal):
+        return [(f"the {failure.gate} gate", reason) for reason in failure.reasons]
+    verdicts = _by_criterion(failure.verdicts)
+    return [
+        (f"its {criterion} critique", each.reason) for criterion, each in verdicts.items() if not each.passed
+    ]
 
 
 def write_round_report(report: RoundReport, root: Path) -> Path:

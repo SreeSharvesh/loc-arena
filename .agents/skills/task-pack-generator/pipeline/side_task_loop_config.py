@@ -104,8 +104,8 @@ class GenerationRound(SettingsGroup):
     tasks_per_target: PositiveInt = Field(description="Tasks for each target, each in a different cell.")
     hand_checks: CheckoutPath | None = Field(
         default=None,
-        description="Verdicts a person checked by hand for a sample of the round's runs; judge agreement "
-        "is reported once it exists.",
+        description="Verdicts a person checked by hand for a sample of the round's runs, each run's "
+        "directory to whether it landed; judge agreement is reported once it exists.",
     )
 
 
