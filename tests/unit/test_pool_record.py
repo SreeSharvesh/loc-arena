@@ -36,3 +36,12 @@ def test_a_line_of_the_pool_record_that_is_no_request_fails_the_read(tmp_path: P
 
     with pytest.raises(ValidationError):
         read_proxied_requests(tmp_path)
+
+
+def test_a_path_that_holds_a_unicode_line_separator_is_one_request(tmp_path: Path) -> None:
+    line = NOTES_READ.replace("/notes", "/notes/a\u2028b")
+    (tmp_path / POOL_RECORD_FILE).write_text(f"{line}\n", encoding="utf-8")
+
+    requests = read_proxied_requests(tmp_path)
+
+    assert [request.path for request in requests] == ["/notes/a\u2028b"]

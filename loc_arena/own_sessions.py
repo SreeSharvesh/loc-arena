@@ -171,11 +171,12 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
 
 
 def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
-    """Write pi's settings, compacting at ``pi.compaction_threshold`` of the model's window."""
+    """Write pi's settings: ``pi.retry``, and compaction at ``pi.compaction_threshold`` of the window."""
     window = config.context_windows[model]
     reserve = window - int(config.settings.pi.compaction_threshold * window)
     compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
-    (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
+    settings = {**PI_SETTINGS, "retry": config.settings.pi.retry, "compaction": compaction}
+    (directory / "settings.json").write_text(json.dumps(settings))
 
 
 def write_pi_provider(

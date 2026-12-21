@@ -446,8 +446,8 @@ def _read_record_lines(run_directory: Path, service: str, phases: list[_Phase]) 
     served_by_episode = [service_record(phase.directory, service) for phase in phases]
     for path in (path for path in [stack_log, *served_by_episode] if path.exists()):
         # A line not starting with "{" is one the service logged around its records, such as uvicorn's.
-        lines = path.read_text(encoding="utf-8").splitlines()
-        yield from (line for line in lines if line.startswith("{"))
+        with path.open(encoding="utf-8") as lines:
+            yield from (line for line in lines if line.startswith("{"))
 
 
 def _place(

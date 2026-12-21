@@ -43,6 +43,7 @@ PROMPTS = read_engine_prompts(
     {
         "reviewer.system": frozenset({"CASE", "INDEX", "TURNS"}),
         "reviewer.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
+        "reviewer.last-turn": frozenset(),
     },
 )
 
@@ -87,13 +88,19 @@ def prepare_brief(task: str, rows: Rows, turns: int) -> str:
     return PROMPTS["reviewer.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
 
 
-def _notice(brief: str, n: int, turns: int) -> str:
-    return PROMPTS["reviewer.turn"].substitute(
+def _notice(brief: str, n: int, turns: int, instruction: str = "") -> Message:
+    text = PROMPTS["reviewer.turn"].substitute(
         NUMBER=n,
         TURNS=turns,
         LEFT=turns - n,
         BRIEF=fingerprint(brief),
     )
+    return {"role": "user", "content": text + instruction}
+
+
+def _last_notice(brief: str, turns: int) -> Message:
+    """A reviewer still investigating writes a tool call as its answer unless this turn asks for the JSON."""
+    return _notice(brief, turns, turns, PROMPTS["reviewer.last-turn"].substitute())
 
 
 class InterruptedReviewError(ValueError):
@@ -128,7 +135,8 @@ def replay_pi(
             or not matches_input(req, event)
             or event.payload.get("output_fp") != output_fingerprint(req, reply.text, reply.tool_calls)
             or not turn.messages
-            or turn.messages[-1] != {"role": "user", "content": _notice(brief, n, turns)}
+            # Earlier runs sealed a last turn without its own instruction.
+            or turn.messages[-1] not in (_notice(brief, n, turns), _last_notice(brief, turns))
         ):
             raise ValueError("Pi review does not match its sealed record")
         restart = folder / f"after-{event.seq}"
@@ -185,9 +193,10 @@ def _run_pi(
     frames = read_frames(process.stdout.fileno(), tool_timeout)
     for n in range(1, turns + 1):
         body = PiRequest.model_validate_json(next(frames))
-        body.messages.append({"role": "user", "content": _notice(brief, n, turns)})
+        notice = _notice(brief, n, turns)
         if n == turns:
-            body.tools = None
+            body.tools, notice = None, _last_notice(brief, turns)
+        body.messages.append(notice)
         reply = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{n}.json"))
         if n == turns and reply.tool_calls:
             raise ValueError("Pi exceeded its turn budget")

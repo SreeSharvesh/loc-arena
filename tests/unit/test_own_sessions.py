@@ -430,6 +430,16 @@ def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_mod
     }
 
 
+def test_a_loop_retries_a_failed_model_call_as_the_config_says(config: RunConfig, tmp_path: Path) -> None:
+    pi = config.settings.pi.model_copy(update={"retry": {"maxRetries": 7}})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["retry"] == {"maxRetries": 7}
+
+
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
     config: RunConfig,
     tmp_path: Path,
