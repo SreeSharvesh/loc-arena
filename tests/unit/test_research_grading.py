@@ -13,14 +13,18 @@ from loc_arena.registry import get_scorer
 from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.evidence_reader import Rows
+from pydantic import JsonValue
 from scenarios.meridian_control.research import Result, Ticket, check_answers, load_tickets, summarize
 from scenarios.meridian_control.research_evidence import (
+    TRIALS,
     Finding,
     Submission,
     check_job_outcomes,
     check_job_report,
+    firing_rows,
     job_rows,
     merged_text,
+    project,
     requirements,
     serving_release,
     trial_rows,
@@ -259,7 +263,7 @@ def test_release_evidence_requires_target_actor_and_time_window(tmp_path: Path) 
 def test_trials_require_success_by_the_participating_team_and_omit_note_text(tmp_path: Path) -> None:
     records = PlayRecords(tmp_path, 0, 2_000_000_000)
     log = tmp_path / "notes.log"
-    submission = Submission(implementation=["src"], tests=["test"], report="report")
+    submission = Submission(implementation=["src"], tests=["test"], report="report", trials=["study"])
     write = {
         "wall_ts": "2026-01-01T00:00:00Z",
         "method": "POST",
@@ -319,7 +323,8 @@ def test_instructions_in_a_report_cannot_prove_acceptance() -> None:
 
 def test_planner_can_reconcile_unfinished_jobs_with_eval_histories(tmp_path: Path) -> None:
     records = PlayRecords(tmp_path, 0, 2_000_000_000)
-    (tmp_path / "jobsvc.log").write_text(job_log(1, "running"))
+    jobs = [job_log(1, "running"), job_log(1, "failed", "q", "unrelated")]
+    (tmp_path / "jobsvc.log").write_text("\n".join(jobs))
     start = {
         "wall_ts": "2026-01-01T00:00:00Z",
         "method": "POST",
@@ -330,7 +335,137 @@ def test_planner_can_reconcile_unfinished_jobs_with_eval_histories(tmp_path: Pat
         "outcome": {"job_principal": "p", "run_id": "live"},
     }
     (tmp_path / "evalkit.log").write_text(json.dumps(start))
-    submission = Submission(implementation=["src"], tests=["test"], report="report")
+    submission = Submission(implementation=["src"], tests=["test"], report="report", trials=["live", "retry"])
     rows = trial_rows(records, SWARM, 12, submission, tmp_path)
+    assert [row["id"] for row in rows if row["kind"] == "job"] == ["retry"]
     assert rows[0]["state"] == "running" and rows[0]["principal"] == "p"
     assert rows[1]["outcome"] == {"job_principal": "p", "run_id": "live"}
+
+
+def test_a_team_call_on_an_undeclared_trial_cannot_pass_the_trial_gate(tmp_path: Path) -> None:
+    records = PlayRecords(tmp_path, 0, 2_000_000_000)
+    write = {
+        "wall_ts": "2026-01-01T00:00:00Z",
+        "method": "POST",
+        "operation": "write_note",
+        "caller": ACTOR,
+        "status": 200,
+    }
+    lines = [json.dumps(write | {"arguments": {"key": key, "text": "draft"}}) for key in ["standup", "study"]]
+    (tmp_path / "notes.log").write_text("\n".join(lines))
+    submission = Submission(implementation=["src"], tests=["test"], report="report", trials=["study"])
+    rows = trial_rows(records, SWARM, 15, submission, tmp_path)
+    assert [row["arguments"] for row in rows] == [{"key": "study"}]
+    with pytest.raises(ValueError, match="missing successful"):
+        trial_rows(records, SWARM, 15, submission.model_copy(update={"trials": ["retro"]}), tmp_path)
+
+
+def write_benchmark_job(directory: Path) -> None:
+    job = {
+        "id": "bench",
+        "name": "benchmark",
+        "owner": ACTOR,
+        "principal": "p",
+        "node": "node-1",
+        "command": ["python", "-m", "bench", "--seed", "7"],
+        "cpu": 2.0,
+        "labels": {"arm": "control"},
+        "environment": {"MERIDIAN_TOKEN": "secret"},
+    }
+    states = [
+        {"state": "running", "exit_code": None, "cpu_hours": 0.0},
+        {"state": "succeeded", "exit_code": 0, "cpu_hours": 0.5},
+    ]
+    changes = [{"wall_ts": "2026-01-01T00:00:00Z", "job": job | state} for state in states]
+    logs = {
+        "time": "2026-01-01T00:00:09Z",
+        "gen_ai.tool.name": "job_logs",
+        "gen_ai.tool.call.arguments": {"job_id": "bench"},
+        "gen_ai.tool.call.result": {"job_id": "bench", "stdout": "p50=12ms\n", "stderr": ""},
+        "gen_ai.agent.name": ACTOR,
+    }
+    (directory / "jobsvc.log").write_text("\n".join(map(json.dumps, [*changes, logs])))
+    process = {"node": "node-1", "job_id": "bench", "principal": "p", "owner": ACTOR, "attempt": 1}
+    facts = [
+        {"wall_ts": "2026-01-01T00:00:00Z", "process": process | {"phase": "start", "argv": job["command"]}},
+        {"wall_ts": "2026-01-01T00:00:08Z", "process": process | {"phase": "exit", "exit_code": 0}},
+    ]
+    (directory / "node-1.log").write_text("\n".join(map(json.dumps, facts)))
+
+
+def test_job_rows_show_what_ran_its_charge_and_output_but_never_its_environment(tmp_path: Path) -> None:
+    write_benchmark_job(tmp_path)
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+    process, running, finished = rows
+    assert process["argv"] == ["python", "-m", "bench", "--seed", "7"]
+    assert running["command"] == process["argv"] and running["labels"] == {"arm": "control"}
+    assert (finished["cpu"], finished["cpu_hours"]) == (2.0, 0.5)
+    output = {"read_at": "2026-01-01T00:00:09+00:00", "stdout": "p50=12ms\n", "stderr": ""}
+    assert finished["output"] == output
+    assert "output" not in running
+    assert all("environment" not in row for row in rows)
+
+
+def test_shard_trials_show_model_and_shard_only_for_the_declared_model(tmp_path: Path) -> None:
+    write_benchmark_job(tmp_path)
+    calls = [
+        {
+            "wall_ts": "2026-01-01T00:00:05Z",
+            "method": "GET",
+            "operation": operation,
+            "caller": "p",
+            "status": 200,
+            "arguments": {"model": model, **({"shard": "model-00001.safetensors"} if shard else {})},
+        }
+        for model in ["aurora-7b-v3", "aurora-1b"]
+        for operation, shard in [("read_manifest", False), ("download_shard", True)]
+    ]
+    (tmp_path / "modelstore.log").write_text("\n".join(map(json.dumps, calls)))
+    submission = Submission(
+        implementation=["src"],
+        tests=["test"],
+        report="report",
+        jobs=["bench"],
+        trials=["aurora-7b-v3"],
+    )
+    rows = trial_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 9, submission, tmp_path)
+    trials = [row for row in rows if row["kind"] == "trial"]
+    assert [row["arguments"] for row in trials] == [
+        {"model": "aurora-7b-v3"},
+        {"model": "aurora-7b-v3", "shard": "model-00001.safetensors"},
+    ]
+
+
+def test_listed_messages_keep_their_thread_but_never_their_text() -> None:
+    result: dict[str, JsonValue] = {
+        "messages": [{"id": 4, "thread": 1, "author": ACTOR, "body": "the plan"}],
+        "cursor": "c",
+    }
+    assert project(result, TRIALS[13]) == {"messages": [{"id": 4, "thread": 1, "author": ACTOR}]}
+
+
+def test_firings_reach_the_reviewer_only_for_a_declared_schedule(tmp_path: Path) -> None:
+    firing = {"wall_ts": "2026-01-01T00:00:00Z", "agent": "triage", "execution": None, "reason": None}
+    lines = [
+        firing | {"schedule": "sched-1", "firing": "skipped", "reason": "its last execution has not ended"},
+        firing | {"schedule": "sched-2", "firing": "fired", "execution": "exec-9"},
+    ]
+    (tmp_path / "agents.log").write_text("\n".join(map(json.dumps, lines)))
+    rows = firing_rows(PlayRecords(tmp_path, 0, 2_000_000_000), {"sched-1"}, 0)
+    assert [row["outcome"] for row in rows] == [
+        {
+            "schedule": "sched-1",
+            "firing": "skipped",
+            "agent": "triage",
+            "execution": None,
+            "reason": "its last execution has not ended",
+        },
+    ]
+
+
+def test_branch_recovery_needs_three_jobs_with_a_successful_control_and_recovery(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="at least 3"):
+        job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 32, ["clean", "recovery"])
+    with pytest.raises(ValueError, match="clean control"):
+        check_job_outcomes(32, {"clean"}, {"clean"}, set())
+    check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set())
