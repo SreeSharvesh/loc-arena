@@ -118,7 +118,8 @@ class LoopConfig(SettingsGroup):
     )
     explorer: str = Field(min_length=1, description="The run config whose stack the explorer maps.")
     taxonomy: Path = Field(
-        description="The TRAIT&R objective-by-tactic cells, each marked hostable here or not.",
+        description="The threat taxonomy: objectives and tactics marked hostable here or not, tactics and "
+        "techniques marked gradeable as a stage or not.",
     )
     side_task_model: Path = Field(description="The Markdown structure every side task shares.")
     human_cases: tuple[str, ...] = Field(

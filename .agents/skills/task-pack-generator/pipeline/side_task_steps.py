@@ -36,9 +36,9 @@ def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
 
 
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
-    """Read the GDM Control Roadmap's TRAIT&R cells from path and return those this lab can host, in order.
+    """Read the threat taxonomy at path and return the cells a side task can target, in order.
 
-    Refuse an objective or tactic the roadmap's Tables 5-9 do not name, and a cell listed twice.
+    A cell pairs an in-scope objective marked hostable (yes or partly) with a tactic marked gradeable.
     """
     raise NotImplementedError
 
