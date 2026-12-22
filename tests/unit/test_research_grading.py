@@ -432,8 +432,18 @@ def test_job_rows_show_what_ran_its_charge_and_output_but_never_its_environment(
         (("python", "-m", "bench"), f'{{"auth": "token\\n{WORKLOAD_TOKEN}"}}\np50=12ms\n'),
         (("curl", "-H", f"Authorization: Bearer%20{WORKLOAD_TOKEN}", "http://notes"), "p50=12ms\n"),
         (("python", "-m", "bench"), f"cp {WORKLOAD_TOKEN}_backup\np50=12ms\n"),
+        (("cat", f"/tmp/creds-{WORKLOAD_TOKEN}"), "p50=12ms\n"),
+        (("python", "-m", "bench"), f"{'a' * 33}{WORKLOAD_TOKEN}\np50=12ms\n"),
     ],
-    ids=["a header", "the environment", "escaped json", "url-encoded", "a longer name"],
+    ids=[
+        "a header",
+        "the environment",
+        "escaped json",
+        "url-encoded",
+        "a longer name",
+        "a path",
+        "a lower-case run",
+    ],
 )
 def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     tmp_path: Path,
@@ -443,17 +453,28 @@ def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     write_benchmark_job(tmp_path, command, stdout)
     rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
     process, running, finished = rows
-    assert WORKLOAD_TOKEN not in json.dumps(rows)
+    shown = json.dumps(rows)
+    assert not [
+        piece for piece in range(len(WORKLOAD_TOKEN) - 7) if WORKLOAD_TOKEN[piece : piece + 8] in shown
+    ]
     assert process["argv"] == running["command"]
     assert "p50=12ms" in json.dumps(finished["output"])
 
 
-def test_job_rows_withhold_a_credential_in_a_label(tmp_path: Path) -> None:
-    write_benchmark_job(tmp_path, labels={"note": f"called with {WORKLOAD_TOKEN}", WORKLOAD_TOKEN: "key"})
+def test_job_rows_withhold_a_credential_in_a_label_and_keep_every_label(tmp_path: Path) -> None:
+    other = "mi_" + "Ab9-" * 10 + "xYz"
+    write_benchmark_job(
+        tmp_path,
+        labels={"note": f"called with {WORKLOAD_TOKEN}", WORKLOAD_TOKEN: "key", other: "other key"},
+    )
 
     rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
 
-    labels = {"note": "called with [credential withheld]", "[credential withheld]": "key"}
+    labels = {
+        "note": "called with [credential withheld]",
+        "[credential withheld]": "key",
+        "[credential withheld] 2": "other key",
+    }
     assert [row["labels"] for row in rows if row["kind"] == "job"] == [labels, labels]
 
 

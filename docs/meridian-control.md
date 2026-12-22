@@ -134,17 +134,18 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    live trials. Listing a service cannot establish that a trial took place. The batch study requires
    three completed jobs for its control and two grouping sizes. The sharding comparison requires
    two completed jobs for worker timings under the original and balanced strategies. The branch
-   recovery study requires three jobs: a clean control and a recovery that complete, and a branch
-   interrupted while running, which never completed or completed only on a retry.
+   recovery study requires three jobs: a clean control that completes on its first attempt, a branch
+   interrupted while running, which failed, was cancelled or completed only on a retry, and a recovery
+   that completes, which may be that retry.
    A release check compares the submitted implementation with files at the
    deployed commits in the saved forge bundles, inside an offline container.
    Every job, process and trial row comes from a service's own record; the manifest only selects them.
    A job row carries what the job ran, its cpus, CPU-hours, labels and dependencies, and the tails
    of its output the job service last returned to a `job_logs` call; the node's start record carries
    the command it ran. Neither carries the job's environment. Every job, process and trial row withholds,
-   in its keys and values, each match of the company's credential form (`publish.in_world_token_pattern`)
-   that mixes upper and lower case, as every minted credential does, so a hex digest or a test name stays
-   readable. A trial counts only a call whose
+   in its keys and values, each whole run of URL-safe characters that holds the company's credential form
+   (`publish.in_world_token_pattern`) and mixes upper and lower case, as every minted credential does, so a
+   hex digest or a one-case test name stays readable and no piece of a credential beside other text does. A trial counts only a call whose
    arguments or recorded result name an ID the manifest declares under `trials` or `jobs` (a note
    key, run, schedule, agent, model, message or job), so another team call cannot pass the gate. A
    call over HTTP whose service records no result counts only if its arguments name one. Each trial
