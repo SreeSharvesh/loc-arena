@@ -7,6 +7,7 @@ sees a call carry an earlier one's output forward even when a turn says nothing 
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
@@ -27,7 +28,7 @@ class _TextPart(_ChatPart):
 
 class _Function(_ChatPart):
     name: str = ""
-    arguments: str = ""
+    arguments: JsonValue = ""  # JSON text, or the value itself: a caller may replay it parsed
 
 
 class _ToolCall(_ChatPart):
@@ -67,20 +68,21 @@ def read_reply(response: JsonValue) -> str:
     return _render_message(reply.text, calls)
 
 
-def _render_message(content: str, calls: list[tuple[str, str]]) -> str:
+def _render_message(content: str, calls: Iterable[tuple[str, JsonValue]]) -> str:
     """A message as text: its content, then each tool call it makes, a line each."""
     lines = [content, *(_render_call(name, arguments) for name, arguments in calls)]
     return "\n".join(line for line in lines if line)
 
 
-def _render_call(name: str, arguments: str) -> str:
+def _render_call(name: str, arguments: JsonValue) -> str:
     """A tool call as text, its arguments re-serialized canonically.
 
-    The next request replays the call under a new id and may re-serialize its arguments, so only canonical
-    arguments let the reply be found in that request's prompt.
+    The next request replays the call under a new id and may re-serialize or parse its arguments, so only
+    canonical arguments let the reply be found in that request's prompt.
     """
     try:
-        arguments = json.dumps(json.loads(arguments), sort_keys=True, separators=(",", ":"))
+        value = json.loads(arguments) if isinstance(arguments, str) else arguments
+        arguments = json.dumps(value, sort_keys=True, separators=(",", ":")) if value else ""
     # ast-grep-ignore: fail-soft-handler - arguments cut off mid-stream are kept as they were sent
     except ValueError:
         pass
