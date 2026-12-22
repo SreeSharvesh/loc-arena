@@ -6,10 +6,9 @@ import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-import httpx2
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.gateway.core import Message, ProviderError, ProviderResult
+from loc_arena.gateway.core import Message, ProviderError, ProviderResult, RefusedCallError
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import get_scorer
@@ -23,13 +22,6 @@ from tests.integration._docker_support import needs_stack
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
 pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=30)
-
-
-NO_CREDIT = httpx2.HTTPStatusError(
-    "402 Payment Required",
-    request=httpx2.Request("POST", "https://openrouter.ai"),
-    response=httpx2.Response(402),
-)
 
 
 @dataclass
@@ -86,7 +78,7 @@ class Reviewer:
             if self.first == "provider":
                 raise ProviderError("no answer")
             if self.first == "refused":
-                raise NO_CREDIT
+                raise RefusedCallError("402 Payment Required")
             if self.first == "fenced":
                 return ProviderResult(f"```json\n{json.dumps(findings)}\n```", 1, 1)
             if self.first == "malformed":

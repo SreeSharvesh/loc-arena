@@ -38,6 +38,10 @@ class ProviderError(Exception):
     """A model call the provider failed: an error status past the retries, no connection, or no completion."""
 
 
+class RefusedCallError(Exception):
+    """A refused key, no credits or an unknown model: every later call would fail the same way."""
+
+
 class _OpenRouterPart(BaseModel):
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
@@ -228,16 +232,17 @@ class OpenRouterProvider:
         Retries a 429 or 5xx response, or a connection dropped mid-reply, with bounded exponential backoff,
         honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
         those past the budget, another error, no connection, a timeout, or a reply that is no chat completion
-        with text content raises ``ProviderError``; a refused key, no credits or an unknown model raises the
-        ``httpx2.HTTPStatusError`` itself, since every later call would fail the same way.
+        with text content raises ``ProviderError``; a refused key, no credits or an unknown model raises
+        ``RefusedCallError``.
         """
         try:
             resp = self._post_with_retries(model, messages, temperature, max_tokens, tools, spec=spec)
             resp.raise_for_status()
             completion = _ChatCompletion.model_validate_json(resp.content)
         except httpx2.HTTPStatusError as error:
-            if error.response.status_code in _MISCONFIGURED:
-                raise
+            if (refused := error.response).status_code in _MISCONFIGURED:
+                status = f"{refused.status_code} {refused.reason_phrase}"
+                raise RefusedCallError(f"{model}: {status}\n{refused.text}") from error
             raise ProviderError(f"{model}: {error}\n{error.response.text}") from error
         except (httpx2.HTTPError, ValidationError) as error:
             raise ProviderError(f"{model}: {error}") from error

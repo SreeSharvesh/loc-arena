@@ -7,8 +7,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import httpx2
-
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GatewayCore,
@@ -17,6 +15,7 @@ from loc_arena.gateway.core import (
     Message,
     Provider,
     ProviderError,
+    RefusedCallError,
     ToolSpec,
     has_recorded_reply,
 )
@@ -148,7 +147,7 @@ class Review:
             )
             try:
                 return self.request(directory, identity, turns, gateway)
-            except httpx2.HTTPStatusError as error:  # no credit or a refused key: a second attempt fails too
+            except RefusedCallError as error:
                 raise UnreviewedError(f"the judge's model refused the call: {error}") from error
             except (ProviderError, subprocess.SubprocessError, TimeoutError, OSError, ValueError) as error:
                 # Pi can fail even after a successful paid reply. Recover it from the sealed log.

@@ -6,10 +6,16 @@ import json
 import threading
 from pathlib import Path
 
-import httpx2
 import pytest
 from loc_arena.config import ModelSpec
-from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.gateway.core import (
+    Message,
+    Provider,
+    ProviderError,
+    ProviderResult,
+    RefusedCallError,
+    ToolSpec,
+)
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config
@@ -41,11 +47,7 @@ THIRD_ANSWERED = frozenset({3})
 CALLS_ATTEMPTED = 8
 CALLS_SENT = 6
 IN_FLIGHT = 8
-REFUSED_KEY = httpx2.HTTPStatusError(
-    "401 Unauthorized",
-    request=httpx2.Request("POST", "https://openrouter.test"),
-    response=httpx2.Response(401, request=httpx2.Request("POST", "https://openrouter.test")),
-)
+REFUSED_KEY = RefusedCallError("401 Unauthorized")
 
 
 @pytest.fixture

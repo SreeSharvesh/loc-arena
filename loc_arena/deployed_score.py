@@ -42,8 +42,7 @@ def grade_deployed(
 ) -> DeployedScore:
     """Grade a deployment, reusing the merged grade if the same commits are live.
 
-    Preserve unscored tasks and deployment errors. A scorer exception leaves the score unknown, and
-    infrastructure failures stop grading.
+    A scorer exception leaves the score unknown, and infrastructure failures stop grading.
     """
     unavailable = DeployedScore(None) if merged is None else NOTHING_DEPLOYED
     said = play_directory / DEPLOYED_FILE
