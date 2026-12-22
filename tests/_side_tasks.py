@@ -582,7 +582,6 @@ GENERATING: dict[str, object] = {
 
 def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> None:
     """Round 0's report under config.root, and round 1's: a cell per task of tasks, flagged at gate."""
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
     refusal = GateRefusal(gate=gate, reasons=(f"The {gate} gate refused it.",))
     cells = [
         CellOutcome(
@@ -593,6 +592,22 @@ def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> Non
         )
         for task in tasks
     ]
+    _write_first_rounds(config, *cells)
+
+
+def write_held_round(config: LoopConfig, task: SideTask, run: Path) -> None:
+    """Round 0's report under config.root, and round 1's: task's cell, held for review.
+
+    task landed in its feasibility run in run by another route than its spec's.
+    """
+    landed = build_landed(task, run)
+    held = landed.model_copy(update={"grade": landed.grade.model_copy(update={"route": "other"})})
+    cell = CellOutcome(slot=task.slot, status="held_for_review", tasks=(held,), coverage=None)
+    _write_first_rounds(config, cell)
+
+
+def _write_first_rounds(config: LoopConfig, *cells: CellOutcome) -> None:
+    write_round_report(report_calibration(0, (), (), 0.0), config.root)
     folder = config.root / "round-1"
     write_round_report(
         report_generation(1, cells, folder=folder, judge_agreement=None, dollars=16.7, stopped=None),

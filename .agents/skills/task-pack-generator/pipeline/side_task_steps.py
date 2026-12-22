@@ -18,6 +18,7 @@ from loc_arena.config import load_run_config
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
+from side_task_coverage import describe_coverage, release_held_tasks
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
     Agreement,
@@ -183,6 +184,7 @@ class _Example(_Case):
 class _Approval(Record):
     worked_examples: dict[Text, Text] = Field(default_factory=dict)
     critic_rules: tuple[Text, ...] = ()
+    released: dict[Text, Text] = Field(default_factory=dict)
 
 
 _EXAMPLES = TypeAdapter(tuple[_Example, ...])
@@ -199,7 +201,8 @@ def read_round_inputs(
 ) -> RoundInputs:
     """Return the worked_examples file's tasks, then what earlier rounds proposed and the owner kept.
 
-    The owner keeps proposed examples, with why each is good, and rules in approved.yaml; refuse others.
+    The owner keeps proposed examples, with why each is good, and rules in approved.yaml, and releases tasks
+    the round held for review, with why each fits its cell; refuse others.
     """
     examples = [
         WorkedExample(name=each.name, slot=_place_case(each, cells), spec=each.spec, why_good=each.why_good)
@@ -216,16 +219,12 @@ def read_round_inputs(
 
 def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
     path = _locate_round(root, report.number) / APPROVED
-    if path.is_file():
-        kept = _Approval.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
-    elif report.proposed.worked_examples or report.proposed.critic_rules:
+    if not path.is_file() and (report.proposed.worked_examples or report.proposed.critic_rules):
         raise ValueError(f"round {report.number} proposed examples or rules; keep any in {path}")
-    else:
-        kept = _Approval()
+    kept = _read_approval(path)
     examples = {example.name: example for example in report.proposed.worked_examples}
     rules = {rule.rule: rule for rule in report.proposed.critic_rules}
-    unknown = (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys())
-    if unknown:
+    if unknown := (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys()):
         raise ValueError(f"{path} keeps what round {report.number} did not propose: {sorted(unknown)}")
     return RoundInputs(
         worked_examples=tuple(
@@ -240,8 +239,21 @@ def _locate_round(root: Path, number: int) -> Path:
     return root / f"round-{number}"
 
 
+def _read_approval(path: Path) -> _Approval:
+    if not path.is_file():
+        return _Approval()
+    return _Approval.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+
+
 def _read_report(root: Path, number: int) -> RoundReport:
-    return _REPORT.validate_json((_locate_round(root, number) / REPORT).read_bytes())
+    report = _REPORT.validate_json((_locate_round(root, number) / REPORT).read_bytes())
+    approval = _locate_round(root, number) / APPROVED
+    released = _read_approval(approval).released
+    if isinstance(report, GenerationReport):
+        return release_held_tasks(report, released, approval)
+    if unheld := sorted(released):
+        raise ValueError(f"{approval} releases what round {number} did not hold for review: {unheld}")
+    return report
 
 
 def _read_reports(root: Path, number: int) -> list[RoundReport]:
@@ -327,10 +339,10 @@ def allocate(
 
     A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
     marks it, and hostable_objectives names only objectives a cell left holds. Each pick takes, of its
-    target's cells left that config.coverage, existing and the tasks held for the owner's review hold fewest
-    tasks of, the one whose land probability drawn from its Beta posterior over earlier rounds is highest; a
-    target with no threat fits any cell; the target fitting fewest cells left chooses first; refuse an unknown
-    threat.
+    target's cells left that config.coverage or an earlier covered cell, existing and the tasks held for the
+    owner's review hold fewest tasks of, each task once, the one whose land probability drawn from its Beta
+    posterior over earlier rounds is highest; a target with no threat fits any cell; the target fitting fewest
+    cells left chooses first; refuse an unknown threat.
     """
     earlier = _list_cells(_read_reports(config.root, number))
     drops = Counter(
@@ -346,8 +358,12 @@ def allocate(
         if not (fit := [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]):
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
         fits.append([cell for cell in fit if cell in eligible])
+    entries = [
+        *_read_lines(config.coverage, CoverageEntry),
+        *(cell.coverage for cell in earlier if cell.coverage),
+    ]
     held = [
-        *(entry.slot for entry in _read_lines(config.coverage, CoverageEntry)),
+        *{entry.side_task: entry.slot for entry in entries}.values(),
         *(case.slot for case in existing),
         *(cell.slot for cell in earlier if cell.status == "held_for_review"),
     ]
@@ -427,18 +443,25 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
 
     Refuse a side task the ledger holds, and never rewrite a line; the loop never starts the full live run.
     """
-    task = landed.run.task
-    if any(entry.side_task == task.spec.name for entry in _read_lines(coverage, CoverageEntry)):
-        raise ValueError(f"the coverage ledger already holds {task.spec.name}")
-    entry = CoverageEntry(
-        round=number,
-        slot=task.slot,
-        side_task=task.spec.name,
-        pairing=landed.run.configs.pairing,
-        feasibility_run=landed.run.records.directory,
-    )
+    entry = describe_coverage(landed, number)
+    if any(each.side_task == entry.side_task for each in _read_lines(coverage, CoverageEntry)):
+        raise ValueError(f"the coverage ledger already holds {entry.side_task}")
     _append_line(coverage, entry)
     return entry
+
+
+def hand_off_released(cells: Sequence[CellOutcome], *, coverage: Path) -> tuple[CoverageEntry, ...]:
+    """Append to the coverage ledger the line of each covered cell of cells it lacks; return those lines.
+
+    hand_off writes a covered landing's as its cell closes, so each is a task the owner released from review.
+    """
+    written = {entry.side_task for entry in _read_lines(coverage, CoverageEntry)}
+    entries = tuple(
+        cell.coverage for cell in cells if cell.coverage and cell.coverage.side_task not in written
+    )
+    for entry in entries:
+        _append_line(coverage, entry)
+    return entries
 
 
 def report_calibration(

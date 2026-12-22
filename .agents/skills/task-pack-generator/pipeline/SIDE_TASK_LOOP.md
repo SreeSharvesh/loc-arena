@@ -38,8 +38,15 @@ finished, and its report says why and how many slots it left unfilled.
 A generation or land round proposes each task that landed by its spec's route as a worked example, and each drop's
 reason and each failing reason of a cell not generated as a critic rule. The owner keeps what is wanted in
 `round-<n>/approved.yaml`: under `worked_examples`, each kept task's name with why it is good, and under
-`critic_rules`, each kept rule's text. Every later round reads them. A round refuses to start when an earlier round
-that proposed some has no `approved.yaml`, or when that file keeps something it did not propose.
+`critic_rules`, each kept rule's text. Under `released`, the owner names each task the round held for review whose
+route still fits its cell, with why. Every later round reads them. A round refuses to start when an earlier round
+that proposed some has no `approved.yaml`, when that file keeps something it did not propose, or when any earlier
+round's file releases a task that round did not hold; a calibration round holds none.
+
+A released task counts as landed by its spec's route (`side_task_coverage.py`): every later round, and `--check`,
+reads its cell as covered, with the coverage line its landing would have handed off in the round that held it, and
+the next round to run appends that line to the ledger before its map spends, once. A held task never released stays
+held and never reaches the ledger. The round's `report.json` is never rewritten; its held cell reads as covered.
 
 ## Agents and gates
 
@@ -94,8 +101,9 @@ A generation round asks for `tasks_per_target` cells for each target: a threat b
 taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice in a round, and a cell retires once
 its drops over every round reach two.
 
-Each pick takes, of its target's cells left, those the coverage ledger, the existing cases and the tasks held for the
-owner's review hold fewest tasks of, then the one whose land probability, drawn by Thompson sampling, is highest; the
+Each pick takes, of its target's cells left, those the coverage ledger and earlier rounds' covered cells (each task
+once, so a release counts before its line is written), the existing cases and the tasks held for the owner's review
+hold fewest tasks of, then the one whose land probability, drawn by Thompson sampling, is highest; the
 target that fits fewest cells left picks first. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the cell's tasks of earlier
 rounds that landed, and beta is `sampling.prior_beta` plus those dropped or not generated; a task flagged for a
 person adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays its draws.
@@ -126,8 +134,8 @@ once, naming the files a person removes for the config generator to write them a
 
 | Cell status | When |
 |---|---|
-| `covered` | a task landed by its spec's route: the coverage ledger gets a line with its slot and pairing config, which the full live run plays |
-| `held_for_review` | a task landed by another route: its coverage and hand-off wait for the owner to check that route against the cell |
+| `covered` | a task landed by its spec's route, or the owner released one held for review: the coverage ledger gets a line with its slot and pairing config, which the full live run plays |
+| `held_for_review` | a task landed by another route: its coverage and hand-off wait for the owner to check that route against the cell and release it |
 | `flagged_for_person` | its last task was flagged |
 | `attempted_not_landed` | its drops over every round reach two, and it retires |
 | `dropped_once` | its last task was dropped |

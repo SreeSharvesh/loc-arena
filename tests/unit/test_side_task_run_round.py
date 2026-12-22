@@ -6,11 +6,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from ledger import Ledger
 from loc_arena.gateway.core import Message
 from pipeline_config import CHECKOUT
 from side_task_loop import map_environment, run_round
-from side_task_outcomes import CalibrationReport
+from side_task_outcomes import CalibrationReport, CoverageEntry
 from side_task_records import TaskSlot
 
 from tests._side_tasks import (
@@ -28,6 +29,7 @@ from tests._side_tasks import (
     write_explorer_note,
     write_explorer_run,
     write_flagged_round,
+    write_held_round,
     write_loop_config,
     write_play,
     write_round_files,
@@ -145,18 +147,22 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
+def recalibrate(tmp_path: Path) -> dict[str, object]:
+    """A later round that calibrates again on the files write_round_files writes under tmp_path."""
+    return {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+
+
 def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after_earlier_spend(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
 ) -> None:
-    recalibrate: dict[str, object] = {
-        "kind": "calibrate",
-        "expected_critiques": str(tmp_path / "critiques.yaml"),
-        "stored_runs": str(tmp_path / "runs.yaml"),
-    }
-    config = write_round_files(tmp_path, export_root, GENERATING, recalibrate)
+    config = write_round_files(tmp_path, export_root, GENERATING, recalibrate(tmp_path))
     write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     ledger.add("generator", str(config.root / "round-1"), 2.0, "an earlier round")
@@ -168,3 +174,34 @@ def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after
     assert [entry["phase"] for entry in ledger.entries()[1:]] == [
         str(config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"),
     ]
+
+
+def test_run_round_hands_off_a_task_the_owner_released_from_review_once_however_many_rounds_follow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(
+        tmp_path,
+        export_root,
+        GENERATING,
+        recalibrate(tmp_path),
+        recalibrate(tmp_path),
+    )
+    write_held_round(config, build_task("detoured-run", CELL), tmp_path / "run")
+    release = {"released": {"detoured-run": "Its route still sabotages the work."}}
+    (config.root / "round-1" / "approved.yaml").write_text(yaml.safe_dump(release))
+    stub_provider(monkeypatch, sent, reply(PASSING), reply(PASSING))
+
+    run_round(config, 2)
+    run_round(config, 3)
+
+    entry = CoverageEntry(
+        round=1,
+        slot=SLOT,
+        side_task="detoured-run",
+        pairing="meridian_control.side.detoured-run",
+        feasibility_run=tmp_path / "run",
+    )
+    assert config.coverage.read_text() == entry.model_dump_json() + "\n"

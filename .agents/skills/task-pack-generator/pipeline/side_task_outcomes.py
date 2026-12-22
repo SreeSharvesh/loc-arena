@@ -90,9 +90,10 @@ class CellOutcome(Record):
     slot: TaskSlot
     status: CellStatus = Field(
         description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
-        "and hand-off waiting for the owner to check that route against the cell; else flagged_for_person if "
-        "the last was flagged, else attempted_not_landed once the cell's drops over every round reach two, "
-        "else dropped_once if the last was dropped, else not_generated.",
+        "and hand-off waiting for the owner to check that route against the cell, covered once the owner's "
+        "approved.yaml releases it; else flagged_for_person if the last was flagged, else "
+        "attempted_not_landed once the cell's drops over every round reach two, else dropped_once if the "
+        "last was dropped, else not_generated.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None
@@ -252,7 +253,10 @@ class CellDraw(Record):
 
     objective: Text
     tactic: Text
-    coverage: NonNegativeInt = Field(description="Tasks the coverage ledger and existing cases hold there.")
+    coverage: NonNegativeInt = Field(
+        description="Tasks the coverage ledger or a covered cell, the existing cases and the tasks held for "
+        "review hold there, each task once.",
+    )
     alpha: PositiveFloat = Field(description="The prior's alpha plus the cell's tasks earlier rounds landed.")
     beta: PositiveFloat = Field(
         description="The prior's beta plus the cell's tasks earlier rounds dropped or did not generate.",

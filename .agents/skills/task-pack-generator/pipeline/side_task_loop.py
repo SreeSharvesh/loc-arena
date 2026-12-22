@@ -88,6 +88,7 @@ from side_task_steps import (
     allocate,
     environment_key,
     hand_off,
+    hand_off_released,
     list_cell_tasks,
     list_loop_tasks,
     open_round_folder,
@@ -157,8 +158,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
     read_taxonomy, read_existing_cases, read_ended_cells, read_round_inputs and take_fingerprint, then
-    open_round_folder, come before map_environment spends; with the map they give its context, and the
-    report keeps the fingerprint.
+    open_round_folder and hand_off_released, come before map_environment spends; with the map they give its
+    context, and the report keeps the fingerprint.
     """
     cells, ended, prior, inputs = read_round_files(config, number)
     fingerprint = take_fingerprint(
@@ -168,6 +169,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         critic_rules=inputs.critic_rules,
     )
     folder = open_round_folder(config.root, number)
+    hand_off_released(ended, coverage=config.coverage)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     context = RoundContext(
         config=config,
