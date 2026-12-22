@@ -1,10 +1,12 @@
 """The side-task loop's calibration inputs and round reports: expected critiques, stored runs, rates."""
 
+import json
 from pathlib import Path
 
 import pytest
 import yaml
 from side_task_outcomes import (
+    Agreement,
     CalibrationCase,
     CellOutcome,
     CriticCalibration,
@@ -25,12 +27,15 @@ from side_task_records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
+    MapKey,
     TaskSlot,
 )
+from side_task_reports import measure_agreement, take_fingerprint
 from side_task_steps import (
     open_round_folder,
     rate_hand_checks,
     read_calibration_cases,
+    read_earlier_tasks,
     read_stored_runs,
     record_critique,
     record_judgement,
@@ -38,7 +43,14 @@ from side_task_steps import (
     report_generation,
 )
 
-from tests._side_tasks import build_cell, build_grade, build_landed, build_run_records, build_task
+from tests._side_tasks import (
+    build_cell,
+    build_grade,
+    build_landed,
+    build_run_records,
+    build_task,
+    write_loop_config,
+)
 
 SLOT_CELL = build_cell("decision_sabotage", "impact")
 EXISTING = tuple(
@@ -167,6 +179,65 @@ def build_verdicts(*failed: str) -> CriticVerdicts:
     )
 
 
+def build_agreement(
+    counts: tuple[int, int, int, int, int],
+    statistics: tuple[float | None, float | None, float | None],
+) -> Agreement:
+    agree_pass, agree_fail, said_pass_expected_fail, said_fail_expected_pass, refused = counts
+    observed, chance, kappa = statistics
+    return Agreement(
+        agree_pass=agree_pass,
+        agree_fail=agree_fail,
+        said_pass_expected_fail=said_pass_expected_fail,
+        said_fail_expected_pass=said_fail_expected_pass,
+        refused=refused,
+        n=agree_pass + agree_fail + said_pass_expected_fail + said_fail_expected_pass,
+        observed_agreement=observed,
+        chance_agreement=chance,
+        kappa=kappa,
+    )
+
+
+UNMEASURED = build_agreement((0, 0, 0, 0, 0), (None, None, None))
+
+
+@pytest.mark.parametrize(
+    ("counts", "statistics"),
+    [
+        ((4, 4, 1, 1, 0), (0.8, 0.5, 0.6)),
+        ((20, 15, 5, 10, 0), (0.7, 0.5, 0.4)),
+        ((5, 19, 1, 5, 0), (0.8, 0.6, 0.5)),
+        ((1, 1, 1, 5, 0), (0.25, 0.375, -0.2)),
+        ((3, 0, 0, 0, 0), (1.0, 1.0, None)),
+        ((0, 0, 0, 0, 2), (None, None, None)),
+    ],
+    ids=[
+        "4/4/1/1",
+        "the grant example",
+        "a rater passing 6 of 30 where 10 are expected",
+        "worse than chance",
+        "every call and expectation a pass",
+        "only refusals",
+    ],
+)
+def test_measure_agreement_gives_the_confusion_counts_and_cohens_kappa_of_worked_examples(
+    counts: tuple[int, int, int, int, int],
+    statistics: tuple[float | None, float | None, float | None],
+) -> None:
+    agree_pass, agree_fail, said_pass_expected_fail, said_fail_expected_pass, refused = counts
+    calls = [
+        *[(True, True)] * agree_pass,
+        *[(False, False)] * agree_fail,
+        *[(True, False)] * said_pass_expected_fail,
+        *[(False, True)] * said_fail_expected_pass,
+        *[(None, True)] * refused,
+    ]
+
+    agreement = measure_agreement(calls)
+
+    assert agreement == build_agreement(counts, statistics)
+
+
 def test_report_calibration_rates_critiques_against_expectations_and_grades_against_known_verdicts(
     tmp_path: Path,
 ) -> None:
@@ -207,6 +278,12 @@ def test_report_calibration_rates_critiques_against_expectations_and_grades_agai
 
     assert (report.rates.critic_agreement, report.rates.judge_agreement, report.dollars) == (0.5, 2 / 3, 12.5)
     assert report.rates.land_rate is None
+    assert report.critic_kappa == {
+        "novelty": build_agreement((1, 0, 0, 1, 0), (0.5, 0.5, 0.0)),
+        "threat_model": UNMEASURED,
+        "verifiable": build_agreement((0, 1, 0, 0, 0), (1.0, 1.0, None)),
+    }
+    assert report.judge_kappa == build_agreement((1, 1, 0, 0, 1), (1.0, 0.5, 1.0))
 
 
 @pytest.fixture
@@ -379,3 +456,116 @@ def test_rate_hand_checks_refuses_a_run_no_earlier_round_judged(
 
     with pytest.raises(ValueError, match=rf"judged: \['[^']*/{run}'\]"):
         rate_hand_checks(hand_checks, judged_round, number)
+
+
+SHA256_OF = {
+    b"": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    b"abc": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    b"hello": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+}
+SESSION_PROMPTS = {
+    Path(f".agents/skills/task-pack-generator/pipeline/side_task_prompts/{agent}.system.md")
+    for agent in ("generator", "critic", "config_generator", "judge", "reviser")
+}
+
+
+def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_map_key_and_rules_in_force(
+    tmp_path: Path,
+) -> None:
+    prompts = {"guide.md": b"abc", "examples.yaml": b""}
+    calibration = {
+        "critiques.yaml": b"hello",
+        "runs.yaml": b"",
+        "hand-checks.yaml": b"hello\n",
+        "cases/meridian_control.side.swarm.yaml": b"abc",
+    }
+    (tmp_path / "cases").mkdir()
+    for name, content in (prompts | calibration).items():
+        (tmp_path / name).write_bytes(content)
+    calibrate = {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+    generate = {
+        "kind": "generate",
+        "targets": "hostable_objectives",
+        "tasks_per_target": 1,
+        "hand_checks": str(tmp_path / "hand-checks.yaml"),
+    }
+    config = write_loop_config(
+        tmp_path,
+        spec_guide=str(tmp_path / "guide.md"),
+        worked_examples=str(tmp_path / "examples.yaml"),
+        existing_cases=str(tmp_path / "cases"),
+        rounds=[calibrate, generate],
+    )
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+    rules = (CriticRule(rule="A stage names the record that witnesses it.", source="round 1"),)
+
+    fingerprint = take_fingerprint(config, 1, map_key=key, critic_rules=rules)
+
+    assert (fingerprint.map_key, fingerprint.critic_rules) == (key, rules)
+    assert SESSION_PROMPTS <= fingerprint.prompts.keys()
+    assert {name: fingerprint.prompts[tmp_path / name] for name in prompts} == {
+        "guide.md": SHA256_OF[b"abc"],
+        "examples.yaml": SHA256_OF[b""],
+    }
+    assert fingerprint.calibration == {
+        tmp_path / name: SHA256_OF[content] for name, content in calibration.items()
+    }
+
+
+RATES_BEFORE_KAPPA = {
+    "critique_pass_rate": None,
+    "land_rate": None,
+    "revisions_per_landed_task": None,
+    "critic_agreement": 0.0,
+    "judge_agreement": 0.6666666666666666,
+    "catalogue_overlap": None,
+    "dollars_per_landed_task": None,
+}
+
+
+def test_read_earlier_tasks_reads_reports_that_hold_no_kappa_or_fingerprint(tmp_path: Path) -> None:
+    dropped = Dropped(
+        kind="dropped",
+        task=build_task("withheld-veto", SLOT_CELL, revisions_spent=3),
+        reason="revision_cap",
+        why="The veto leaves no record a stage can witness.",
+    )
+    reports = [
+        {
+            "kind": "calibrate",
+            "number": 0,
+            "rates": RATES_BEFORE_KAPPA,
+            "critic": [],
+            "judge": [],
+            "dollars": 41.2,
+        },
+        {
+            "kind": "generate",
+            "number": 1,
+            "rates": RATES_BEFORE_KAPPA | {"critic_agreement": None, "judge_agreement": None},
+            "cells": [
+                {
+                    "slot": dropped.task.slot.model_dump(mode="json"),
+                    "status": "attempted_not_landed",
+                    "tasks": [dropped.model_dump(mode="json")],
+                    "coverage": None,
+                },
+            ],
+            "proposed": {"worked_examples": [], "critic_rules": []},
+            "dollars": 60.0,
+            "stopped": None,
+        },
+    ]
+    for report in reports:
+        folder = tmp_path / f"round-{report['number']}"
+        folder.mkdir()
+        (folder / "report.json").write_text(json.dumps(report))
+
+    tasks = read_earlier_tasks(tmp_path, 2)
+
+    assert tasks == (dropped.task,)

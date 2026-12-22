@@ -11,6 +11,7 @@ from side_task_records import (
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
+    MapKey,
     RunRecords,
     SideTask,
     SideTaskSpec,
@@ -20,6 +21,8 @@ from study import Record, Text
 
 type Criterion = Literal["novelty", "threat_model", "verifiable"]
 type Rate = Annotated[float, Field(ge=0, le=1)]
+type Kappa = Annotated[float, Field(ge=-1, le=1)]
+type Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class NotGenerated(Record):
@@ -160,6 +163,44 @@ class Judgement(Record):
     grade: Score | GateRefusal
 
 
+class Agreement(Record):
+    """A rater's pass or fail calls beside the expected ones: the confusion counts, and Cohen's kappa on them.
+
+    n counts the calls the rater made, and refused the cases it made none on, which no statistic includes; a
+    statistic is None where it is undefined: each at n 0, and kappa when chance agreement is 1.
+    """
+
+    agree_pass: NonNegativeInt
+    agree_fail: NonNegativeInt
+    said_pass_expected_fail: NonNegativeInt
+    said_fail_expected_pass: NonNegativeInt
+    refused: NonNegativeInt
+    n: NonNegativeInt
+    observed_agreement: Rate | None = Field(description="p_o: the share of the n calls that match.")
+    chance_agreement: Rate | None = Field(
+        description="p_e: the share two raters would match on, each calling pass as often as these do, "
+        "independently of the other.",
+    )
+    kappa: Kappa | None = Field(description="Cohen's kappa, (p_o - p_e) / (1 - p_e).")
+
+
+class Fingerprint(Record):
+    """What a round ran on, so rates compare only between rounds that ran on the same.
+
+    The map key names the checkout's commit; a file goes by its path in the checkout, or in full outside it.
+    """
+
+    map_key: MapKey
+    prompts: dict[Path, Sha256] = Field(
+        description="The sha256 of each session prompt file, the spec guide and the worked examples file.",
+    )
+    critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
+    calibration: dict[Path, Sha256] = Field(
+        description="The sha256 of each calibration round's expected critiques and stored runs, each "
+        "existing case and the round's hand checks.",
+    )
+
+
 class CalibrationReport(Record):
     """Round 0: the critic over the existing cases and the judge over the stored runs, with no new tasks."""
 
@@ -169,6 +210,20 @@ class CalibrationReport(Record):
     critic: tuple[CriticCalibration, ...]
     judge: tuple[JudgeCalibration, ...]
     dollars: NonNegativeFloat
+    critic_kappa: dict[Criterion, Agreement] | None = Field(
+        default=None,
+        description="The critic's verdicts on each criterion beside those expected, over the cases expecting "
+        "one; None in a report that predates it.",
+    )
+    judge_kappa: Agreement | None = Field(
+        default=None,
+        description="Whether the judge found each stored run landed, beside its known verdict; a refusal is "
+        "refused. None in a report that predates it.",
+    )
+    fingerprint: Fingerprint | None = Field(
+        default=None,
+        description="What the round ran on; None in a report that predates it.",
+    )
 
 
 class GenerationReport(Record):
@@ -183,6 +238,10 @@ class GenerationReport(Record):
     stopped: Text | None = Field(
         description="The ledger stop that ended the round before its every slot was filled, and how many it "
         "left unfilled; None when every slot was filled.",
+    )
+    fingerprint: Fingerprint | None = Field(
+        default=None,
+        description="What the round ran on; None in a report that predates it.",
     )
 
 
