@@ -28,12 +28,12 @@ rounds:
     targets:
       - {threat: safety_research_sabotage}
     tasks_per_target: 1
-budget: {cap: 200, stop: 180}
+budget: {cap: 350, stop: 330}
 roles:
   explorer: {model: openai/gpt-6.3-astra, budget: 20}
   generator: {model: openai/gpt-6.3-astra, budget: 10}
   critic: {model: openai/gpt-6.3-astra, budget: 10}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5}
-  judge: {model: openai/gpt-6.3-astra, budget: 3}
+  judge: {model: openai/gpt-6.3-astra, budget: 8}
   reviser: {model: openai/gpt-6.3-astra, budget: 10}
   feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}
