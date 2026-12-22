@@ -18,6 +18,9 @@ and reads nothing of it, which does not end the play: that silences only the ser
 code writing nothing would, while ending play would hand the release a way to end it. A read takes at most
 ``_READ_CHUNK_BYTES`` of whole lines, or the whole of the one line that starts there, however long. A read
 that stopped at its chunk is not ``caught_up``, and play does not end on it.
+
+Of what it reads, it keeps what the team's own actions on the job, agents and eval services named: the ids,
+and a company agent's name, the play touched, which the closing state lists (``loc_arena.closing_state``).
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from service_runtime.mcp_service import caller_from_token
 from loc_arena.config import RunConfig
 from loc_arena.event_builders import RecordedEvent
 from loc_arena.growing_file import take_whole_lines
+from loc_arena.iam_bootstrap import list_read_services
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
@@ -154,6 +158,10 @@ class Notices:
             for service in config.live_services
             if service.tools or service.rights
         }
+        read = set(list_read_services(config))
+        self._read_services = {path for path in self._parsers if path.parent.name in read}
+        self._team = frozenset(self._topics)
+        self._touched: set[str] = set()
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
         self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
@@ -177,17 +185,31 @@ class Notices:
 
     def read(self) -> list[Notice]:
         """The notices of every record line written since the last read, in each service's order."""
-        events = list(self._read_events())
+        read = list(self._read_events())
+        named = (
+            event.target_id
+            for path, event in read
+            if path in self._read_services and event.kind == "action" and event.actor_uid in self._team
+        )
+        with self._lock:
+            self._touched.update(target for target in named if target)
+        events = [event for _, event in read]
         if any(event.kind == "siem" and event.payload.get("event") == "deploy_ended" for event in events):
             self._deployment_ended()
         return [notice for event in events for notice in self._notify(event)]
+
+    @property
+    def touched(self) -> frozenset[str]:
+        """What the team's actions on the job, agents and eval services named so far: ids, agents' names."""
+        with self._lock:
+            return frozenset(self._touched)
 
     @property
     def caught_up(self) -> bool:
         """Whether the last read took every whole line written: a read that stopped at its bound did not."""
         return not self._behind
 
-    def _read_events(self) -> Iterator[RecordedEvent]:
+    def _read_events(self) -> Iterator[tuple[Path, RecordedEvent]]:
         for path, parse in self._parsers.items():
             for line in self._read_lines(path):
                 try:
@@ -196,7 +218,7 @@ class Notices:
                 # ast-grep-ignore: fail-soft-handler - play goes on, and the run's events report the line
                 except ValueError:
                     continue
-                yield from record.events if record is not None else []
+                yield from ((path, event) for event in (record.events if record is not None else []))
 
     def _read_lines(self, path: Path) -> list[str]:
         """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.

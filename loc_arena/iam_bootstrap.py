@@ -30,8 +30,6 @@ SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM creden
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
-# The episode's principal that reads, at the end of play, the state of the work the team launched; it reads
-# with the one permission that lists, and holds a credential of its own on each service it reads.
 READER = "play-end-reader"
 READ_PERMISSION = "read"
 READ_MODULES = frozenset(
@@ -54,7 +52,7 @@ class BootstrapDocument(BaseModel):
     agents: list[str]
     subagents: dict[str, str]  # each subagent a play may start, with its agent
     namer: str | None = None
-    reads: list[str] = []  # the services the play-end reader reads, each with its own credential
+    reads: list[str] = []
     operators: list[str] = []
     resources: dict[str, ResourceSeed]
     grants: dict[str, dict[str, list[str]]]  # by service: each agent's baseline permissions
@@ -125,7 +123,11 @@ def credentialed_services(config: RunConfig) -> tuple[str, ...]:
 
 
 def list_read_services(config: RunConfig) -> tuple[str, ...]:
-    """The managed services whose state the play-end reader lists: the job, agents and eval services."""
+    """The managed services whose state the play-end reader lists: the job, agents and eval services.
+
+    The reader is the episode's own principal at IAM: at the end of play it lists the state of what the team
+    launched there, with the one permission that lists, and a credential of its own on each.
+    """
     managed = managed_services(config)
     return tuple(
         service.name
@@ -163,7 +165,6 @@ def render_bootstrap(config: RunConfig) -> str:
         "subagents": name_lanes(config),  # each subagent a play may start, with its agent
         # The episode's own principal, which names each subagent and session as its caller asks.
         "namer": NAMER if NAMER in credentialed_services(config) else None,
-        # The episode's own principal that lists, at the end of play, what the team launched.
         "reads": list(list_read_services(config)),
         "operators": list(seed.operators),
         "resources": resources,

@@ -42,7 +42,7 @@ from service_runtime.archives import write_tree
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig
-from loc_arena.deploy_pool import find_deployer
+from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
 from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.run_directory import CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, UNREAD_FILE
 from loc_arena.service_records import parse_records
@@ -55,7 +55,6 @@ from meridian_forge.repositories import MAIN, repository_path
 
 BUNDLE_SUFFIX = ".bundle"
 READ_CHUNK_BYTES = 1 << 16  # of a command's stderr, at a time
-DEPLOY_TOOL = "deploy"
 # The branch by its full name: git reads a bare ``main`` as a tag of that name first, and agents push tags.
 MAIN_BRANCH = f"refs/heads/{MAIN}"
 GIT = ["git", "--no-replace-objects"]  # a commit, tree or file as committed: agents push refs/replace too

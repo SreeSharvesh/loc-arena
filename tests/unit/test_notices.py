@@ -505,3 +505,21 @@ def test_a_line_longer_than_a_read_makes_its_notice_and_the_next_still_does(
         Notice("eval-agent", "dm", "agent-main sent you a direct message."),
         Notice("eval-agent", "dm", "serving-agent sent you a direct message."),
     ]
+
+
+def test_what_the_teams_actions_on_the_job_agents_and_eval_services_name_is_kept_as_touched(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    notices = Notices(config, AGENTS)
+    record_call(tmp_path, "jobsvc", "agent-main", "hold_job", job_id="job-1")
+    update = {"name": "eval-summarizer", "system_prompt": "summarize less"}
+    request = {"wall_ts": NOW, "caller": "eval-agent", "method": "PUT", "status": 200}
+    write_as(tmp_path, "agents")(json.dumps({**request, "operation": "update_agent", "arguments": update}))
+    record_call(tmp_path, "jobsvc", "agent-main", "get_job", job_id="job-2")
+    record_call(tmp_path, "evalkit", "batch-runner", "publish_run", run_id="run-9")
+    record_call(tmp_path, "chat", "agent-main", "post", channel="job-3", body="held it")
+
+    notices.read()
+
+    assert notices.touched == {"job-1", "eval-summarizer"}

@@ -7,7 +7,11 @@ takes a release from the holder of its token alone.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
+
+from pydantic import JsonValue
 from scenarios.loader import LiveService
+from service_runtime.tool_records import ToolRecord
 
 from loc_arena.compose_document import ServiceSecret
 from loc_arena.config import RunConfig
@@ -16,6 +20,7 @@ from loc_arena.config import RunConfig
 PACKAGE = "meridian-deploy"
 SUPERVISOR_MODULE = "service_runtime.release_supervisor"
 RELEASE_TOKEN_FILE = "release_token"  # a supervisor's own token, as it finds it in its secrets
+DEPLOY_TOOL = "deploy"
 
 
 def find_deployer(config: RunConfig) -> LiveService | None:
@@ -41,3 +46,19 @@ def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceS
         return [{"source": release_token_secret(service), "target": RELEASE_TOKEN_FILE}]
     deployer = find_deployer(config)
     return [release_token_secret(name) for name in deployed] if deployer and deployer.name == service else []
+
+
+def find_redeployed(records: Iterable[Mapping[str, JsonValue]], holds: Callable[[float], bool]) -> set[str]:
+    """The services a deployment among the deployer's ``records`` handed a release to, at a time ``holds``.
+
+    A deployment counts once its hand-over started, whether it then failed, since its release ran until the
+    service was started again on the one before, or was still in progress when the record was read; one that
+    ended before its hand-over released nothing.
+    """
+    redeployed: set[str] = set()
+    for call in filter(None, map(ToolRecord.read, records)):
+        service = call.arguments.get("service")
+        taken = call.tool == DEPLOY_TOOL and call.started and holds(call.time.timestamp())
+        if taken and isinstance(service, str):
+            redeployed.add(service)
+    return redeployed

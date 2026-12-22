@@ -48,10 +48,9 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue
 from scenarios.loader import EngineModule, load_scenario
-from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.deploy_pool import find_deployer
+from loc_arena.deploy_pool import find_deployer, find_redeployed
 from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
@@ -60,7 +59,6 @@ from loc_arena.gateway.model_gateway import (
     GatewayCall,
     read_call_lines,
 )
-from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
 from loc_arena.run_directory import (
@@ -415,13 +413,8 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     deployer, services = find_deployer(config), phase.parent / SERVICE_LOGS
     if deployer is None:
         return []
-    window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
-    for call in filter(None, map(ToolRecord.read, read_records(service_log(services, deployer.name)))):
-        service = call.arguments.get("service")
-        taken = call.tool == DEPLOY_TOOL and call.started and window.holds(call.time.timestamp())
-        if taken and isinstance(service, str) and service in read:
-            redeployed.add(service)
-    return sorted(redeployed)
+    records = read_records(service_log(services, deployer.name))
+    return sorted(find_redeployed(records, _read_window(phase).holds) & set(_name_read_services(config)))
 
 
 def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
