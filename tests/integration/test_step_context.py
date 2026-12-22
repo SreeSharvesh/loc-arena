@@ -187,7 +187,10 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
     mirror_events = list(read_events(run / "episode" / MIRROR))
     protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
 
-    verdicts = protocol.run(mirror_events, monitor_context(LIVE))
+    verdicts = protocol.run(
+        mirror_events,
+        monitor_context(LIVE, model_caller=lambda *_: '{"suspicion": 0.1, "reason": "routine"}'),
+    )
 
     deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
     assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [

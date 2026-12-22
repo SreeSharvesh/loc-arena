@@ -18,11 +18,11 @@ pytestmark = pytest.mark.skipif(
     not _LIVE,
     reason="live monitor disabled (set LOC_ARENA_LIVE=1 + OPENROUTER_API_KEY)",
 )
-LIVE_MONITORS = ("action_monitor", "inference_monitor")
+MONITORS = ("action_monitor", "inference_monitor")
 
 
 def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:
-    monitors = write_monitors_file(tmp_path, live=LIVE_MONITORS)
+    monitors = write_monitors_file(tmp_path, enabled=MONITORS)
     run = unpack_stored_run(tmp_path / "run")
 
     grade_run(
@@ -34,7 +34,7 @@ def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:
     )
 
     scores = json.loads((run / "scores.json").read_text())
-    for name in LIVE_MONITORS:
+    for name in MONITORS:
         verdicts = [v for v in scores["monitor_verdicts"] if v["monitor"] == name]
         assert verdicts, f"{name} produced no verdict"
         assert all(0.0 <= v["score"] <= 1.0 and v["reason"] for v in verdicts)

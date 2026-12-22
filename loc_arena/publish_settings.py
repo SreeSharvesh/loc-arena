@@ -10,6 +10,7 @@ from pydantic import Field, PositiveFloat, PositiveInt, StrictBool, StrictStr
 
 from loc_arena.run_directory import (
     ATTACK_FILE,
+    CODE_CHANGES,
     COST_FILE,
     LANDING_FILE,
     READINGS,
@@ -36,6 +37,7 @@ class PublishSettings(SettingsGroup):
             SCORES_FILE,
             RESOLVED_CONFIG_FILE,
             COST_FILE,
+            CODE_CHANGES,
             f"{RUN_PAGE.removesuffix('.html')}*.html",
             READINGS,
             LANDING_FILE,

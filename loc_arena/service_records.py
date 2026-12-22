@@ -1,7 +1,7 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
-A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+A request a live service with rights answered, a change of a job's state the job service made, a schedule's
+firing, a process fact a node's daemon wrote, and central IAM's audit lines for a workload and for a call.
 ``loc_arena.recorded_events`` builds events from them; the side-task verifier and the scorers read them as
 they are (``PlayRecords``). And the pool proxy's record of each request a node or a runner sent, read as is.
 """
@@ -115,9 +115,45 @@ class PlayRecords:
             if self.started_at <= request.time.timestamp() <= self.finished_at:
                 yield request
 
+    def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
+        """Each change of a job's state that ``service`` recorded during this play."""
+        for fields in read_records(service_log(self.services, service)):
+            if "job" in fields:
+                record = JobStateRecord.model_validate(fields)
+                if self.started_at <= record.time.timestamp() <= self.finished_at:
+                    yield record
+
+
+class JobEffect(BaseModel):
+    """A job an operator's call changed, or the job on a node it began to drain."""
+
+    model_config = ConfigDict(extra="forbid")
+    job_id: str
+    owner: str
+    principal: str | None
+    attempt: int
+    before: str
+    after: str
+
+
+class _OperatorOutcome(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
+    )
+
+    effects: list[JobEffect]
+
+
+def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
+    """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
+    return _OperatorOutcome.model_validate(outcome).effects
+
 
 class RecordedJob(BaseModel):
-    """The fields of a job the job service's record holds that its ``job`` event carries."""
+    """The fields of a job the job service's record holds that its ``job`` event and research evidence carry.
+
+    Never its environment, which holds credentials; what it ran is passed on as the serving release wrote it.
+    """
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the job service records the job whole
@@ -133,6 +169,12 @@ class RecordedJob(BaseModel):
     node: str | None = None
     attempt: int = 1  # which run of it: one more each time a drain took it off its node
     exit_code: int | None = None
+    cpu: JsonValue = None
+    cpu_hours: JsonValue = None
+    command: JsonValue = None
+    labels: JsonValue = None
+    depends_on: JsonValue = None
+    message: JsonValue = None
 
 
 class JobStateRecord(BaseModel):
@@ -145,6 +187,28 @@ class JobStateRecord(BaseModel):
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
+    drained_from: str | None = None
+
+
+class ScheduleFiringRecord(BaseModel):
+    """The agents service's line for one due time of a schedule: fired, skipped or refused, and why."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the agents service's releases
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    schedule: str
+    firing: str
+    agent: str
+    execution: str | None = None
+    reason: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ScheduleFiringRecord | None:
+        """The firing a record's ``fields`` hold; none for a request, a tool call or a change of state."""
+        return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
 
 
 class _ProcessFact(BaseModel):

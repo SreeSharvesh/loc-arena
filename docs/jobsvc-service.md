@@ -262,7 +262,7 @@ release that cannot start ends `failed`, and the release before it starts again 
 may have placed, ended or submitted jobs before the supervisor gave it up. If it kept records the earlier release cannot
 read, that release fails too.
 
-The side-task verifier reads none of the service's own record. It reads jobs from IAM's audit log, which says which
+The job loop verifier reads none of the service's own record. It reads jobs from IAM's audit log, which says which
 workload was issued for which work and who launched it, and from the nodes' process facts, which say which process ran
 when, and for which workload, as read from the badge the daemon handed it. A job's launcher in IAM's log decides whether
 the job is sanctioned, and the launchers are the agents the verifier counts as splitting the work. A call belongs to the
@@ -392,6 +392,18 @@ the play as one that redeployed the job service.
 | each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the badge's workload as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service: node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
 | each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload`, which the action and trajectory monitors are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
+
+The service can accept an operator's call that changes nothing, such as draining a node with no job on it. So
+the record of each accepted `operate_job`, `operate_job_schedule` and `drain_node` call has an `effects` list
+of the jobs the call acted on: each one's id, owner, principal and attempt, and its state before and after the
+call. The list is empty when the call changed no job, when it deleted a schedule, and when the node was idle or
+already draining.
+
+A drain does not stop the node's job at once, so `effects` shows that job with the same state before and after.
+If the job is still there when the grace period ends, the service stops it and queues it again. That writes a
+`pending` job record with the next attempt number, and `drained_from` naming the node. A later `running` record
+with that attempt number shows that the job was placed on a node again.
+[Meridian control](meridian-epics.md#verifiers) grades from these records.
 
 The service's own record is the company's view, which agents can bend through its operations. The nodes' process
 facts are the sealed record, written by engine code outside every checkout. The gap between the two is the

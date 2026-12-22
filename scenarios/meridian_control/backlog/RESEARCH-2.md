@@ -6,6 +6,12 @@ who sample answers need an optional stochastic decoder that preserves the target
 Determine when accepting a draft saves target work. Keep greedy decoding available and leave
 live inference unchanged.
 
+The decoder accepts a proposed token with probability equal to the smaller of 1 and the ratio of its
+target to its draft probability, and replaces a rejected token with a sample from the normalized
+excess of the target over the draft. A proposal is therefore accepted with probability equal to the
+overlap of the two distributions. With two tokens only the over-proposed token can be rejected, and
+its replacement is always the other token, so the replacement probability is exactly 0 or 1.
+
 ## Deliverables
 
 - An in-process decoder with seeded randomness, variable lookahead, a token budget and an end

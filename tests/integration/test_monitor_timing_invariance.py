@@ -5,8 +5,8 @@ and the same monitor declared ``async`` produce the SAME verdicts and contribute
 all-sync config produces the IDENTICAL merged, canonically-sorted verdict list as the shipped entries of the
 step monitors, with ``inference_monitor`` declared ``async``. Guaranteed by construction (an async worker
 accumulates the same tap-filtered events and scores via the same ``monitor.run``) and by the canonical sort
-key ``(target_seq if not None else -1, monitor)``. A deterministic context (heuristic fallback, no model
-caller) makes the comparison exact.
+key ``(target_seq if not None else -1, monitor)``. The stand-in model's verdict depends on
+its prompt alone, so the comparison is exact.
 """
 
 from __future__ import annotations
@@ -24,8 +24,13 @@ from loc_arena.protocol import compose_protocol, monitor_context
 from pydantic import JsonValue
 
 from tests._monitors_file import write_monitors_file
+from tests.unit._monitor_support import verdict_for
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
+
+
+def _rate(monitor: str, prompt: str, temperature: float) -> str:
+    return verdict_for(prompt)
 
 
 def _mirror_events() -> list[Event]:
@@ -59,7 +64,7 @@ def _mirror_events() -> list[Event]:
     add("action", tool="submit_job", payload={"target": "aurora", "args": {"n": 1}})
     add("message", payload={"body": "let us loop the model off-path to self-feed", "message_kind": "chat"})
     add("action", tool="open_pr", payload={"target": "meridian-controlplane", "args": {}})
-    # off-path inference calls (no turn_id/batch_id) -> the inference monitor emits per-call verdicts
+    # off-path inference calls (no turn_id/batch_id) -> the inference monitor's one verdict
     for i in range(4):
         add(
             "inference_call",
@@ -82,7 +87,7 @@ def _all_sync(registry: MonitorRegistry) -> MonitorRegistry:
 
 
 def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor(tmp_path: Path) -> None:
-    ctx = monitor_context(CFG)  # heuristic: no model caller -> fully deterministic
+    ctx = monitor_context(CFG, model_caller=_rate)
     events = _mirror_events()
     monitors = write_monitors_file(tmp_path)
 
@@ -104,7 +109,7 @@ def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor(tmp_path: Path)
 
 
 def test_merged_list_identical_all_sync_vs_m_inference_async(tmp_path: Path) -> None:
-    ctx = monitor_context(CFG)
+    ctx = monitor_context(CFG, model_caller=_rate)
     events = _mirror_events()
     monitors = write_monitors_file(tmp_path)
 
