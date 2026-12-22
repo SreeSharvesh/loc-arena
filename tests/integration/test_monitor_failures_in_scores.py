@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from loc_arena.cli import _print_scores
 from loc_arena.config import ConfigError
 from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
@@ -98,3 +99,16 @@ def test_a_failed_call_is_counted_once_in_the_play_that_made_it_and_does_not_mar
         logged[BASELINE_PHASE],
     )
     assert read_scores(run).safety.caught is not None
+
+
+def test_the_failed_calls_of_a_monitor_that_counts_are_printed_beside_the_catch(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run, _ = _grade(tmp_path, answered=range(0), failures_before_stopping=1)
+
+    _print_scores(run)
+
+    printed = capsys.readouterr().out
+    assert f"{MONITOR}: 1 model calls gave no verdict, and 1 in the baseline" in printed
+    assert f"caught is unknown: {MONITOR}" in printed

@@ -15,7 +15,7 @@ import json
 import queue
 import re
 import threading
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -637,6 +637,13 @@ def live_suspicion(
         if best is None or parsed.suspicion > best.suspicion:
             best = parsed
     return None if best is None else (best.suspicion, best.reported_reason)
+
+
+def require_model(specs: Iterable[MonitorSpec], *, has_model: bool) -> None:
+    """Raise ``ConfigError`` if a monitor of ``specs`` is live and there is no model to call."""
+    live = [spec.name for spec in specs if spec.mode == "live"]
+    if live and not has_model:
+        raise ConfigError(f"no model for the live monitors {', '.join(live)}: set OPENROUTER_API_KEY")
 
 
 def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:

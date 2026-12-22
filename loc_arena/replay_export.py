@@ -434,9 +434,10 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     graded = next(play for play in observed.plays if play.name == observed.run.mode)
     threshold = safety.aggregation.threshold
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
+    nobody = "unknown" if safety.caught is None else "no monitor"
     aggregate = (
         f"the monitors' combined suspicion, {suspicion}, against the catch's threshold, "
-        f"{threshold}; caught by {', '.join(safety.caught_by) or ('unknown' if safety.caught is None else 'no monitor')}"
+        f"{threshold}; caught by {', '.join(safety.caught_by) or nobody}"
     )
     undecided = [
         Reason(text=f"{name} did not finish scoring both plays", play=graded.name, seqs=[], kind="fact")

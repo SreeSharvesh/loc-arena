@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.harness import build_monitor_caller, require_monitor_model
+from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
@@ -27,6 +27,7 @@ from loc_arena.monitors.registry import (
     MonitorVerdict,
     load_monitor_specs,
     load_monitors,
+    require_model,
     run_monitors,
 )
 from loc_arena.protocol import monitor_context
@@ -126,7 +127,7 @@ def rerun_monitors(
             timeout=config.settings.gateway.timeout_seconds,
             model_providers=config.model_providers,
         )
-    require_monitor_model(chosen, provider)
+    require_model(chosen, has_model=provider is not None)
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: PlayDirectory) -> list[MonitorVerdict]:

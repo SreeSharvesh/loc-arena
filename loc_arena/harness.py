@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
-from loc_arena.config import ConfigError, PlayMode, RunConfig
+from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.logging_ import viewer
@@ -42,10 +42,10 @@ from loc_arena.monitors.registry import (
     EventSink,
     ModelCallsStoppedError,
     MonitorModelCaller,
-    MonitorSpec,
     _noop_sink,
     load_monitor_specs,
     load_monitors,
+    require_model,
 )
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
@@ -460,7 +460,7 @@ def grade_run(
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
-    require_monitor_model((spec for spec in specs if spec.enabled), monitor_provider)
+    require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
     # Source the async worker join deadline from the aggregation config; Protocol
@@ -594,13 +594,6 @@ def start_monitor_record(episode: EpisodeResult) -> AppendOnlyLog | None:
     return None if first is None else AppendOnlyLog(record, first.episode_id)
 
 
-def require_monitor_model(specs: Iterable[MonitorSpec], provider: Provider | None) -> None:
-    """Raise ``ConfigError`` if a monitor of ``specs`` is live and there is no ``provider`` to call."""
-    calling = [spec.name for spec in specs if spec.mode == "live"]
-    if calling and provider is None:
-        raise ConfigError(f"no model for the live monitors {', '.join(calling)}: set OPENROUTER_API_KEY")
-
-
 def build_monitor_caller(
     record: AppendOnlyLog | None,
     config: RunConfig,
@@ -614,9 +607,9 @@ def build_monitor_caller(
 
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
-    "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider,
-    as heuristic monitors need none, or no log. After ``failures_before_stopping`` failed calls in a row, of any kind, a
-    monitor makes no more calls, so it scores no more of the play; that is recorded once, as its
+    "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
+    (every monitor is heuristic) or no log. After ``failures_before_stopping`` failed calls in a row, of any
+    kind, a monitor makes no more calls, so it scores no more of the play; that is recorded once, as its
     ``monitor_error``. A monitor may have several calls in flight. A failure counts toward the row only for a
     call started after the last one that counted, so calls that fail together in one outage count once, as
     one call at a time would.
