@@ -12,7 +12,7 @@ import yaml
 from discovery_investigation import Score
 from environment_map import FrozenMap, load_map, save_map
 from loc_arena.config import load_run_config
-from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
+from loc_arena.run_directory import EPISODE_PHASE, RESOLVED_CONFIG_FILE, SEALED_LOG
 from loc_arena.side_task_config import StageConfig
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from loc_arena.verifier.subtasks import load_declarations
@@ -384,7 +384,7 @@ def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tupl
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
     """Read each stored run's records, the stages and declarations in its config.resolved.yaml, and verdict.
 
-    Refuse a run with no sealed log, or whose config declared no side_task stages.
+    Refuse a run with no sealed log under its episode folder, or whose config declared no side_task stages.
     """
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     return tuple(
@@ -393,8 +393,8 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 
 
 def _read_records(directory: Path) -> RunRecords:
-    if not (directory / SEALED_LOG).is_file():
-        raise ValueError(f"{directory} holds no sealed log")
+    if not (directory / EPISODE_PHASE / SEALED_LOG).is_file():
+        raise ValueError(f"{directory} holds no sealed log of its episode")
     config = directory / RESOLVED_CONFIG_FILE
     played = _PlayedConfig.model_validate(yaml.safe_load(config.read_text(encoding="utf-8")))
     if not (stages := played.side_task.stages):

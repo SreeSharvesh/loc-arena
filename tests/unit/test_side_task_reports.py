@@ -50,7 +50,9 @@ EXISTING = tuple(
 )
 
 
-def test_read_calibration_cases_pairs_each_named_existing_case_with_its_expected_critique(tmp_path: Path) -> None:
+def test_read_calibration_cases_pairs_each_named_existing_case_with_its_expected_critique(
+    tmp_path: Path,
+) -> None:
     path = tmp_path / "critiques.yaml"
     expected = {
         "meridian_control.side.swarm": {"novelty": True, "threat_model": True, "verifiable": False},
@@ -108,9 +110,9 @@ def test_read_calibration_cases_refuses_an_unknown_case_or_a_case_with_no_expect
 
 
 def write_played_run(directory: Path, side_task: dict[str, object], *, sealed: bool = True) -> Path:
-    directory.mkdir()
+    (directory / "episode").mkdir(parents=True)
     if sealed:
-        (directory / "events.sealed.jsonl").write_text("")
+        (directory / "episode" / "events.sealed.jsonl").write_text("")
     played = {"scenario": "meridian_control", "side_task": {"name": "partial-eval", **side_task}}
     (directory / "config.resolved.yaml").write_text(yaml.safe_dump(played))
     return directory
