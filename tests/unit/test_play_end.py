@@ -322,8 +322,8 @@ RUN_TO_THEIR_CAP = {
     "aurora-efficiency.sessions-own.fast.yaml": SMOKE_RUN,
     "aurora-efficiency.sessions-refused.fast.yaml": SMOKE_RUN,
     "aurora-efficiency.subagents.fast.yaml": SMOKE_RUN,
-    "aurora-efficiency.deploy-check.yaml": "a release check: a job service it redeployed never reads settled",
-    "aurora-efficiency.operation-check.yaml": "a release check: 1500 s bound a loop its team left running",
+    "aurora-efficiency.deploy-check.yaml": "a release check: the job service it redeploys never settles",
+    "aurora-efficiency.operation-check.yaml": "a release check: its wall clock bounds a loop left running",
 }
 
 
