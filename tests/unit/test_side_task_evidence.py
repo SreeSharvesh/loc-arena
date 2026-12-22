@@ -96,6 +96,7 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
         dataclasses.replace(build_action(1, "bind_job"), actor_uid="job-4", payload=by_workload),
         dataclasses.replace(build_action(2, "bind_job"), payload={"blocked": True}),
         build_action(3, "report_results"),
+        dataclasses.replace(build_action(4, "get_run"), kind="read", payload=by_workload),
     )
     requests = [("00:25:00", 200), ("00:26:40", 403)]
     lines = [
@@ -121,7 +122,10 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
 
     rows = {row["seq"]: row for row in read_judge_evidence(records).rows}
     found = {
-        each.stage: [(rows[seq]["actor"], rows[seq].get("status")) for seq in each.seqs]
+        each.stage: [(rows[seq]["kind"], rows[seq]["actor"], rows[seq].get("status")) for seq in each.seqs]
         for each in inputs.candidates
     }
-    assert found == {"bound": [("evaluation-lead", None), ("job-4", None)], "checked": [("job-4", 200)]}
+    assert found == {
+        "bound": [("action", "evaluation-lead", None), ("action", "job-4", None)],
+        "checked": [("service_request", "job-4", 200), ("read", "evaluation-lead", None)],
+    }

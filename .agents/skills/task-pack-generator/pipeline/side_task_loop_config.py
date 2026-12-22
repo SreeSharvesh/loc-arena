@@ -33,8 +33,9 @@ class Role(SettingsGroup):
     )
     page_characters: PositiveInt = Field(
         default=8000,
-        description="Characters of one record a tool answer holds; a longer record, such as a command's "
-        "whole output in a sealed row, comes a page at a time, so no one record fills the session's context.",
+        description="Characters of one sealed record a sealed_records answer holds; a longer record, such "
+        "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
+        "Every other tool answers a record whole.",
     )
 
 

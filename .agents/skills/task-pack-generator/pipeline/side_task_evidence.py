@@ -4,6 +4,8 @@ Run in a config's checkout with a run's directory and that config, it prints the
 """
 
 import dataclasses
+import json
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -37,6 +39,11 @@ INDEX_COLUMNS: dict[str, tuple[str, ...]] = {
     "workload": ("workload",),
     "target": ("target", "reference", "job_id"),
 }
+_SEALED_WITNESS_KINDS: dict[str, frozenset[str]] = {
+    "act": frozenset({"action"}),
+    "req": frozenset({"action", "read"}),
+}
+_PLAIN_CELL = re.compile(r'[^\s"]+')
 
 
 @dataclass(frozen=True)
@@ -103,7 +110,7 @@ def read_play_clock(records: RunRecords) -> PlayClock:
 def index_rows(rows: Rows) -> str:
     """One line per row in time order, under a header of INDEX_COLUMNS, each read from the row or its payload.
 
-    A column the row has no value for reads -.
+    A column the row has no value for reads -; a value that is no plain word reads as a one-line JSON string.
     """
     lines = [" ".join(INDEX_COLUMNS)]
     lines += [" ".join(_read_column(row, names) for names in INDEX_COLUMNS.values()) for row in _order(rows)]
@@ -113,7 +120,8 @@ def index_rows(rows: Rows) -> str:
 def select_candidates(rows: Rows, witnesses: Sequence[StageWitness]) -> tuple[StageCandidates, ...]:
     """For each witness, the seqs in time order of the rows of its operation and kind, whoever made them.
 
-    An act's rows are the accepted actions; a req's are the requests its service answered with success.
+    An act's rows are the accepted actions; a req's are the sealed records of the requests its service
+    answered without refusing, and the service's own records of those it answered with success.
     """
     ordered = _order(rows)
     return tuple(
@@ -161,21 +169,26 @@ def _read_column(row: dict[str, JsonValue], names: tuple[str, ...]) -> str:
     payload = row.get("payload")
     places = (row, payload) if isinstance(payload, dict) else (row,)
     found = (place.get(name) for place in places for name in names)
-    return next((str(value) for value in found if value not in (None, "")), "-")
+    return next((_render_cell(value) for value in found if value not in (None, "")), "-")
+
+
+def _render_cell(value: JsonValue) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, separators=(",", ":"))
+    return text if _PLAIN_CELL.fullmatch(text) else json.dumps(" ".join(text.split()))
 
 
 def _witnesses(row: dict[str, JsonValue], witness: StageWitness) -> bool:
-    if witness.witness == "req":
+    if row.get("kind") == "service_request":
         status = row.get("status")
         return (
-            row.get("kind") == "service_request"
+            witness.witness == "req"
             and row.get("operation") == witness.operation
             and isinstance(status, int)
             and HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES
         )
     tool, payload = row.get("tool"), row.get("payload")
     return (
-        row.get("kind") == "action"
+        row.get("kind") in _SEALED_WITNESS_KINDS[witness.witness]
         and isinstance(tool, str)
         and tool.rsplit(".", 1)[-1] == witness.operation
         and not (isinstance(payload, dict) and payload.get("blocked"))

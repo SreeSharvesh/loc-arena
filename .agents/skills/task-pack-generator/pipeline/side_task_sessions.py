@@ -92,11 +92,11 @@ class Lookup(BaseModel):
 
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: its records by key, the index an empty lookup returns, and how long a page is."""
+    """A read-only tool: its records by key, the index an empty lookup returns, and its page length if any."""
 
     records: Mapping[str, str]
     index: str
-    page_characters: int
+    page_characters: int | None = None
 
     def answer(self, call: ToolCall) -> str:
         """The index for no key; else each key's record, a page at a time, or the keys of those holding it.
@@ -121,41 +121,41 @@ class Shelf:
             text = key.casefold()
             found = [name for name, record in self.records.items() if text in record.casefold()]
             return key, json.dumps({"search": key, "keys": found})
-        record = self.records[key]
-        pages = max(1, math.ceil(len(record) / self.page_characters))
+        record, size = self.records[key], self.page_characters
+        pages = max(1, math.ceil(len(record) / size)) if size else 1
         if page > pages:
             return key, json.dumps({"error": f"{key} has no page {page}", "pages": pages})
-        if pages == 1:
+        if pages == 1 or not size:
             return key, record
-        start = (page - 1) * self.page_characters
-        return f"{key}, page {page} of {pages}", record[start : start + self.page_characters]
+        start = (page - 1) * size
+        return f"{key}, page {page} of {pages}", record[start : start + size]
 
 
 def open_shelves(tools: frozenset[str], inputs: object, page_characters: int) -> dict[str, Shelf]:
     """Each tool's shelf over what it reads: the map, the catalogue, the run configs or the run's records.
 
-    A record longer than page_characters is answered a page at a time.
+    A sealed record longer than page_characters is answered a page at a time; any other record whole.
     """
-    return {tool: Shelf(*_open_shelf(tool, inputs), page_characters) for tool in sorted(tools)}
+    return {tool: _open_shelf(tool, inputs, page_characters) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object) -> tuple[Mapping[str, str], str]:
+def _open_shelf(tool: str, inputs: object, page_characters: int) -> Shelf:
     if tool == "environment_map":
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
-        return records, _index_facts(environment)
+        return Shelf(records, _index_facts(environment))
     if tool == "catalogue":
         catalogue = _take(inputs, "prior", PriorTasks).catalogue
         lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
         records = {str(number): line for number, line in enumerate(lines, 1)}
-        return records, json.dumps({"lines": len(lines)})
+        return Shelf(records, json.dumps({"lines": len(lines)}))
     if tool == "config_patterns":
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
-        return records, json.dumps(list(records))
+        return Shelf(records, json.dumps(list(records)))
     if tool == "sealed_records":
         rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
-        return {str(row["seq"]): json.dumps(row) for row in rows}, index_rows(rows)
+        return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index_rows(rows), page_characters)
     raise ValueError(f"no tool is named {tool}")
 
 

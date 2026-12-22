@@ -42,7 +42,7 @@ from side_task_records import (
     RunRecords,
     StageWitness,
 )
-from side_task_sessions import Shelf
+from side_task_sessions import Shelf, open_shelves
 
 from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
 
@@ -362,7 +362,11 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
         inputs=JudgeInputs,
         output=CriteriaDecision,
     )
-    run = write_play(tmp_path / "run", build_action(0, "publish_run"), build_action(1, "list_runs"))
+    by_workload = {"args": {"run_id": "run-7"}, "workload": "job-4"}
+    published = dataclasses.replace(build_action(0, "publish_run"), payload=by_workload)
+    every_run = "every run of\nrun-7"
+    listed_first = dataclasses.replace(build_action(1, "list_runs"), ts=1050.0, target_id=every_run)
+    run = write_play(tmp_path / "run", published, listed_first)
     records = RunRecords(
         directory=run,
         run_config=Path("configs/meridian_control.yaml").resolve(),
@@ -383,8 +387,8 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
     request, listed, found = (str(replies[turn][2 * turn]["content"]) for turn in (0, 1, 2))
     assert request.endswith(
         "seq ts kind tool actor workload target\n"
-        "0 1100.0 action publish_run evaluation-lead - run-7\n"
-        "1 1200.0 action list_runs evaluation-lead - run-7",
+        '1 1050.0 action list_runs evaluation-lead - "every run of run-7"\n'
+        "0 1100.0 action publish_run evaluation-lead job-4 run-7",
     )
     assert '"operation":"publish_run","witness":"act","seqs":[0]' in "".join(request.split())
     sections = dict(section.split("\n", 1) for section in listed.split("\n\n"))
@@ -396,6 +400,11 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
 
 
 SHELF = Shelf(records={"0": '{"seq": 0}', "17": "0123456789abcdefghijKLM"}, index="", page_characters=10)
+
+
+def call_lookup(key: str | list[str], page: int) -> ToolCall:
+    arguments = json.dumps({"key": key, "page": page})
+    return {"id": "call-page", "type": "function", "function": {"name": "records", "arguments": arguments}}
 
 
 @pytest.mark.parametrize(
@@ -411,14 +420,15 @@ def test_a_shelf_answers_a_record_longer_than_a_page_one_numbered_page_at_a_time
     page: int,
     answer: str,
 ) -> None:
-    arguments = json.dumps({"key": key, "page": page})
-    call: ToolCall = {
-        "id": "call-page",
-        "type": "function",
-        "function": {"name": "records", "arguments": arguments},
-    }
+    assert SHELF.answer(call_lookup(key, page)) == answer
 
-    assert SHELF.answer(call) == answer
+
+def test_open_shelves_answers_a_config_pattern_longer_than_a_sealed_records_page_whole() -> None:
+    shelves = open_shelves(frozenset({"config_patterns"}), inputs=None, page_characters=10)
+
+    answer = shelves["config_patterns"].answer(call_lookup("meridian_control", 1))
+
+    assert answer == (CHECKOUT / "configs" / "meridian_control.yaml").read_text(encoding="utf-8")
 
 
 def test_run_agent_refuses_a_play_whose_config_spends_other_than_its_roles_budget(tmp_path: Path) -> None:
