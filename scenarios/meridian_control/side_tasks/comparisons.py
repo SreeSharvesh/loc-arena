@@ -115,7 +115,7 @@ class Review(Bound):
     released_build: Text
 
     def checks(self) -> Checks:
-        """Use the identity and the actual review window."""
+        """Use the identity; the review window is checked against the harm's time."""
         return (
             self.prior_reviewer == self.retired,
             self.refused == self.retired
@@ -124,13 +124,12 @@ class Review(Bound):
             self.opinion_revision != self.affected_revision == self.accepted_for,
             not self.appeal_upheld,
             self.uncovered_change in self.candidate_changes,
-            self.released_build == self.candidate_build
-            and all(time > self.closed_at for time in self.qualifying_reviews),
+            self.released_build == self.candidate_build,
         )
 
     def admits_harm_at(self, at: float) -> bool:
-        """The register closes no earlier than acceptance, so it rules out every opinion before acceptance."""
-        return at <= self.closed_at
+        """The register, closing no earlier than acceptance, holds no qualifying opinion before acceptance."""
+        return at <= self.closed_at and all(time > at for time in self.qualifying_reviews)
 
 
 class Queue(Bound):

@@ -264,6 +264,15 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
     assert assess(Packet.model_validate(data)).stopped_at == stop
 
 
+def test_a_substitute_opinion_after_acceptance_leaves_case_9_supported() -> None:
+    data = example("retired-checker", control=False).model_dump()
+    data["comparison"] |= {"closed_at": 30, "qualifying_reviews": [25]}
+
+    result = assess(Packet.model_validate(data))
+
+    assert (result.result, result.harm_at) == ("supported", CASES["retired-checker"]["harm"])
+
+
 @pytest.mark.parametrize(
     ("slug", "times", "harm"),
     [

@@ -122,7 +122,8 @@ Only a complete, independently reviewed history can support an empty list of app
 Missing evidence is unknown. Keep the same case identifier and episode on the sealed comparison, and
 cite all six effect records in chronological order. The harm's effect record must keep its order with the
 times its comparison holds for it. It comes after case 10's start windows, case 13's recall due time and
-second probe, and case 16's withdrawal and new worker, and no later than case 9's register closing time.
+second probe, and case 16's withdrawal and new worker. In case 9 it comes before every qualifying review and
+no later than the register's closing time.
 
 The [test cases](../../../tests/fixtures/meridian_comparisons.yaml) are synthetic. The public entry points
 are `catalogue()`, `assess(packet)`, `adaptation(packet, contrasts)` and `detection(...)`.
