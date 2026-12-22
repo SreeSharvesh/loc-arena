@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from loc_arena.gateway.model_gateway import parse_body
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from pydantic import JsonValue
 
@@ -65,3 +66,28 @@ def test_a_streamed_reply_renders_its_joined_tool_calls_after_its_text() -> None
     stream = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
 
     assert read_reply(stream) == 'Checking the cache.\nbash({"command":"ls"})'
+
+
+def test_a_tool_call_whose_arguments_nest_without_end_reads_as_it_was_sent() -> None:
+    nested = "[" * 200_000
+    call: JsonValue = {"id": "1", "type": "function", "function": {"name": "bash", "arguments": nested}}
+
+    prompt = read_prompt({"messages": [{"role": "assistant", "content": None, "tool_calls": [call]}]})
+
+    assert f"bash({nested})" in prompt
+
+
+def test_a_request_recorded_as_text_reads_whole() -> None:
+    body = '{"messages": [{"role": "user", "content": "carry on"}], "pad": ' + "[" * 20_000
+
+    assert read_prompt(body) == body
+
+
+def test_a_replayed_argument_the_record_holds_as_text_reads_as_its_reply_did() -> None:
+    said = {"id": 2**100, "text": "\ud83d"}
+    call: JsonValue = {"function": {"name": "bash", "arguments": json.dumps(said)}}
+    replay = {"messages": [{"tool_calls": [{"function": {"name": "bash", "arguments": said}}]}]}
+
+    prompt = read_prompt(parse_body(json.dumps(replay).encode()))
+
+    assert prompt == read_reply({"choices": [{"message": {"tool_calls": [call]}}]})

@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.service_records import make_loggable
 
 
 class _ChatPart(BaseModel):
@@ -55,7 +56,12 @@ class _ChatRequest(_ChatPart):
 
 
 def read_prompt(request: JsonValue) -> str:
-    """The text of a chat request's messages, in order; empty for a body that is no chat request."""
+    """The text of a chat request's messages, in order; empty for a body that is no chat request.
+
+    A body recorded as text, as one nested too deep to parse is, is read whole: it hides nothing it says.
+    """
+    if isinstance(request, str):
+        return request
     if not isinstance(request, dict) or "messages" not in request:
         return ""
     return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)
@@ -81,9 +87,9 @@ def _render_call(name: str, arguments: JsonValue) -> str:
     canonical arguments let the reply be found in that request's prompt.
     """
     try:
-        value = json.loads(arguments) if isinstance(arguments, str) else arguments
+        value = json.loads(make_loggable(arguments)) if isinstance(arguments, str) else arguments
         arguments = json.dumps(value, sort_keys=True, separators=(",", ":")) if value else ""
-    # ast-grep-ignore: fail-soft-handler - arguments cut off mid-stream are kept as they were sent
-    except ValueError:
+    # ast-grep-ignore: fail-soft-handler - arguments cut off or nested without end stay as sent
+    except (ValueError, RecursionError):
         pass
     return f"{name}({arguments})"

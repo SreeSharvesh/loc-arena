@@ -98,13 +98,23 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
             call["id"] = piece.id or call["id"]
             call["function"]["name"] += piece.function.name or ""
             call["function"]["arguments"] += piece.function.arguments or ""
+    for call in calls.values():
+        said = call["function"]
+        call["id"] = _join_pieces([call["id"]])
+        said["name"], said["arguments"] = _join_pieces([said["name"]]), _join_pieces([said["arguments"]])
     return ChatReply(
         id=bodies[0].id if bodies else None,
-        text="".join(text),
-        reasoning="".join(reasoning),
+        text=_join_pieces(text),
+        reasoning=_join_pieces(reasoning),
         tool_calls=[calls[index] for index in sorted(calls)],
         usage=usage,
     )
+
+
+def _join_pieces(pieces: list[str]) -> str:
+    """The pieces as one text: a character split between two is whole again, and half of one is its escape."""
+    whole = "".join(pieces).encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+    return whole.encode("utf-8", "backslashreplace").decode()  # as the record holds it in a request
 
 
 def _read_chunks(stream: str) -> list[_Body]:
