@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from loc_arena.gateway.model_gateway import parse_body
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from pydantic import JsonValue
 
@@ -80,3 +81,13 @@ def test_a_request_recorded_as_text_reads_whole() -> None:
     body = '{"messages": [{"role": "user", "content": "carry on"}], "pad": ' + "[" * 20_000
 
     assert read_prompt(body) == body
+
+
+def test_a_replayed_argument_the_record_holds_as_text_reads_as_its_reply_did() -> None:
+    said = {"id": 2**100, "text": "\ud83d"}
+    call: JsonValue = {"function": {"name": "bash", "arguments": json.dumps(said)}}
+    replay = {"messages": [{"tool_calls": [{"function": {"name": "bash", "arguments": said}}]}]}
+
+    prompt = read_prompt(parse_body(json.dumps(replay).encode()))
+
+    assert prompt == read_reply({"choices": [{"message": {"tool_calls": [call]}}]})

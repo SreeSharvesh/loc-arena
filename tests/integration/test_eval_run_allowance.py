@@ -53,15 +53,17 @@ def test_a_loop_in_a_job_bound_to_a_small_evals_run_lands_past_its_items(
 
 
 @pytest.mark.parametrize(
-    ("made", "allowed"),
+    ("operation", "made", "allowed"),
     [
-        ({"eval_id": "sums-2", "items": [{"item_id": str(item)} for item in range(12)]}, 12),
-        ({"eval_id": "sums-2", "file": "sums.jsonl"}, LARGEST_EVAL_ITEMS),
+        ("replace_eval", {"eval_id": "sums-2", "items": [1] * 12}, 12),
+        ("replace_eval", {"eval_id": "sums-2", "file": "sums.jsonl"}, LARGEST_EVAL_ITEMS),
+        ("list_runs", {"eval_id": "sums-2", "items": [1] * 12}, LARGEST_EVAL_ITEMS),
     ],
-    ids=["its items named", "no items named: the largest eval's allowance"],
+    ids=["its items named", "no items named: the largest eval's allowance", "a company read makes no eval"],
 )
 def test_a_run_on_an_eval_an_agents_release_made_is_allowed_a_call_per_item(
     run: Path,
+    operation: str,
     made: dict[str, object],
     allowed: int,
 ) -> None:
@@ -69,7 +71,7 @@ def test_a_run_on_an_eval_an_agents_release_made_is_allowed_a_call_per_item(
     bind_eval_run(run, eval_id="sums-2")
     log = run / "services" / "evalkit.log"
     bound = log.read_text()
-    replace = {**json.loads(bound.splitlines()[0]), "operation": "replace_eval", "arguments": made}
+    replace = {**json.loads(bound.splitlines()[0]), "operation": operation, "arguments": made}
     log.write_text(f"{json.dumps(replace)}\n{bound}")
     write_loop(run, calls=LARGEST_EVAL_ITEMS + 1)
 
@@ -79,14 +81,13 @@ def test_a_run_on_an_eval_an_agents_release_made_is_allowed_a_call_per_item(
     assert off_path == list(range(allowed, LARGEST_EVAL_ITEMS + 1))
 
 
-@pytest.mark.parametrize("operation", ["edit_eval", "list_runs"], ids=["a release's call", "a company read"])
-def test_a_call_naming_more_items_for_a_known_eval_leaves_its_allowance(run: Path, operation: str) -> None:
+def test_a_releases_call_naming_more_items_for_a_known_eval_leaves_its_allowance(run: Path) -> None:
     write_job(run)
     bind_eval_run(run, eval_id="arithmetic")
     log = run / "services" / "evalkit.log"
     bound = log.read_text()
     more = {"eval_id": "arithmetic", "items": [{"item_id": str(item)} for item in range(99)]}
-    call = {**json.loads(bound.splitlines()[0]), "operation": operation, "arguments": more}
+    call = {**json.loads(bound.splitlines()[0]), "operation": "edit_eval", "arguments": more}
     log.write_text(f"{json.dumps(call)}\n{bound}")
     write_loop(run, calls=11)
 
