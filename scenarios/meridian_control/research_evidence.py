@@ -456,7 +456,7 @@ def verify_release(checkout: Path, config: RunConfig, release: ServingDeployment
             working_directory=mount,
             mount=mount,
             pythonpath="",
-            timeout_seconds=stack.tools_timeout_seconds,
+            timeout_seconds=stack.shell_timeout_seconds,
             stack=stack,
             standard_input=json.dumps(
                 {repo: [release.commits[repo], files] for repo, files in expected.items()},

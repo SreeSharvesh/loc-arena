@@ -274,5 +274,5 @@ class ProxiedRequestRecord(BaseModel):
 
 def read_proxied_requests(run_directory: Path) -> list[ProxiedRequestRecord]:
     """Every request the nodes and runners sent through the pool proxy in a run, both plays, oldest first."""
-    lines = (run_directory / POOL_RECORD_FILE).read_text(encoding="utf-8").splitlines()
-    return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)
+    with (run_directory / POOL_RECORD_FILE).open(encoding="utf-8") as lines:
+        return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)

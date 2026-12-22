@@ -108,8 +108,11 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
 
 
 def _read_chunks(stream: str) -> list[_Body]:
-    """A stream's whole chunks, past its comments and its end."""
-    chunks = [line.removeprefix("data:").strip() for line in stream.splitlines() if line.startswith("data:")]
+    """A stream's whole chunks, past its comments and its end.
+
+    Lines end at a newline alone: JSON text may hold the other characters ``splitlines`` ends a line at.
+    """
+    chunks = [line.removeprefix("data:").strip() for line in stream.split("\n") if line.startswith("data:")]
     parsed = [_parse_chunk(chunk) for chunk in chunks if chunk.startswith("{")]
     return [_Body.model_validate(chunk) for chunk in parsed if chunk is not None]
 

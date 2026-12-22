@@ -140,14 +140,15 @@ def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]
 def read_logged_events(path: Path) -> list[tuple[int, bytes]]:
     """Each event of a JSONL log as its seq and its ``logical_key``."""
     events: list[tuple[int, bytes]] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
-            continue
-        record = LOGGED_EVENT.validate_json(line)
-        seq = record.get("seq")
-        if not isinstance(seq, int):
-            raise ValueError(f"{path}: the event on line {number} has no integer seq")
-        events.append((seq, logical_key(record)))
+    with path.open(encoding="utf-8") as lines:  # splitlines would also split at a U+2028 inside an event
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            record = LOGGED_EVENT.validate_json(line)
+            seq = record.get("seq")
+            if not isinstance(seq, int):
+                raise ValueError(f"{path}: the event on line {number} has no integer seq")
+            events.append((seq, logical_key(record)))
     return events
 
 

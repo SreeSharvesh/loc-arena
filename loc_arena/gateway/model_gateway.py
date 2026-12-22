@@ -506,7 +506,7 @@ def parse_duration(duration: str) -> float:
 def list_logged_plays(gateway_log: str) -> list[str]:
     """The play tag of each request agentgateway logged on stdout: one JSON line of scope ``request`` each."""
     plays = []
-    for entry in (json.loads(line) for line in gateway_log.splitlines() if line.startswith("{")):
+    for entry in (json.loads(line) for line in gateway_log.split("\n") if line.startswith("{")):
         if isinstance(entry, dict) and entry.get("scope") == "request":
             plays.append(str(entry.get("play", "")))
     return plays

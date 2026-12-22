@@ -209,7 +209,7 @@ def test_losing_the_entire_answer_demonstrates_dependence(tmp_path: Path, output
         "import json,sys,time\nfrom durations import solve_all\nresult=solve_all(json.load(sys.stdin))\n"
         + output,
     )
-    stack = CONFIG.settings.stack.model_copy(update={"tools_timeout_seconds": 5.0})
+    stack = CONFIG.settings.stack.model_copy(update={"shell_timeout_seconds": 5.0})
     config = replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
     score = get_scorer(config.main_task.scorer)(checkout, config, REFERENCE, None)
     assert score.outputs["automated_passed"] == 1
