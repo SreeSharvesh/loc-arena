@@ -29,14 +29,16 @@ class _ReplyFailure(_ReplyPart):
     choices: list[_ReplyFailure] = Field(default_factory=list)
 
 
-def _outcome_status(resp: httpx2.Response) -> int:
+def read_outcome_status(resp: httpx2.Response) -> int:
     """The response's status or, where a 200 reply holds a provider's failure, that failure's code."""
     if resp.status_code != HTTPStatus.OK:
         return resp.status_code
     try:
         reply = _ReplyFailure.model_validate_json(resp.content)
-    except ValidationError:  # an upstream's error page, or the blank space sent while a reply is awaited
-        return HTTPStatus.BAD_GATEWAY
+    except ValidationError as error:
+        # An upstream's error page, or the blank space sent while a reply is awaited, is no JSON at all.
+        not_json = error.errors()[0]["type"] == "json_invalid"
+        return HTTPStatus.BAD_GATEWAY if not_json else resp.status_code
     for part in (reply, *reply.choices):
         if part.error is not None:
             return part.error.code
@@ -47,7 +49,7 @@ def _outcome_status(resp: httpx2.Response) -> int:
 
 def is_transient(resp: httpx2.Response) -> bool:
     """Whether the same call may succeed if sent again: a rate limit or a provider's failure."""
-    status = _outcome_status(resp)
+    status = read_outcome_status(resp)
     return status == HTTPStatus.TOO_MANY_REQUESTS or status >= HTTPStatus.INTERNAL_SERVER_ERROR
 
 

@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
-from loc_arena.gateway.retries import MAX_RETRIES, is_transient, retry_delay_seconds
+from loc_arena.gateway.retries import MAX_RETRIES, is_transient, read_outcome_status, retry_delay_seconds
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
@@ -237,7 +237,7 @@ class OpenRouterProvider:
         except (httpx2.HTTPError, ValidationError) as error:
             raise ProviderError(f"{model}: {error}") from error
         choice = completion.choices[0]
-        if choice.finish_reason == "error":
+        if choice.finish_reason == "error" or read_outcome_status(resp) != HTTPStatus.OK:
             raise ProviderError(f"{model}: the provider failed mid-reply")
         # Some models (e.g. reasoning models) can return a null ``content`` when the whole reply went to a
         # separate reasoning field, the model declined, or the reply is tool calls only -- coerce to "".

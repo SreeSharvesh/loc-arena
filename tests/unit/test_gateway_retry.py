@@ -131,6 +131,8 @@ FAILED_CHOICE = {"message": {"content": "Sus"}, "finish_reason": "error"}
         ({"error": {"code": 429}}, retries.MAX_RETRIES + 1),
         ({"choices": [FAILED_CHOICE | {"error": {"code": 400}}]}, 1),
         ({"error": {"code": 400}}, 1),
+        ({"error": {"code": 400}, "choices": None}, 1),
+        ({"choices": [{"message": {"content": "fine"}, "error": {"code": 502}}]}, retries.MAX_RETRIES + 1),
     ],
     ids=[
         "blank",
@@ -139,6 +141,8 @@ FAILED_CHOICE = {"message": {"content": "Sus"}, "finish_reason": "error"}
         "a rate limit",
         "a refused request",
         "a refused request, no choice",
+        "a refused request, null choices",
+        "an error beside an answer",
     ],
 )
 def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_request(
