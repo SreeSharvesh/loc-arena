@@ -5,8 +5,8 @@ the service's log that start with ``{``, copied to ``services/<service>.log`` in
 workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
-log, and to the mirror log unless sealed-only. A call its service refused (it carries ``error.type``) makes a
-blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
+log, and to the mirror log unless sealed-only. A refused or cancelled call (it carries ``error.type``) makes a
+blocked ``action`` with the reason. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
 ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
 that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
@@ -40,7 +40,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -504,19 +503,18 @@ def _drop_forwarded(placed: list[_Placed]) -> list[_Placed]:
 
     One an agent makes on IAM itself, or a deployed release leaves out of its log, has IAM's event alone.
     """
-    recorded = Counter(
-        _describe_rights_change(event)
-        for record in placed
-        for event in record.events
-        if event.tool in _RIGHTS_CHANGES
-    )
-    kept = []
+    kept = list(placed)
     for record in placed:
-        change = _describe_rights_change(record.events[0]) if record.events[0].tool in _IAM_CHANGES else None
-        if change is not None and recorded[change] > 0:
-            recorded[change] -= 1
-        else:
-            kept.append(record)
+        if record.events[0].tool not in _RIGHTS_CHANGES:
+            continue
+        change = _describe_rights_change(record.events[0])
+        alike = [
+            other
+            for other in kept
+            if other.events[0].tool in _IAM_CHANGES and _describe_rights_change(other.events[0]) == change
+        ]
+        if alike:
+            kept.remove(min(alike, key=lambda other: abs(other.wall - record.wall)))
     return kept
 
 

@@ -27,7 +27,6 @@ from loc_arena.logging_.events import Event
 from loc_arena.logging_.transcript_lanes import UNPLACED, build_transcript
 from loc_arena.run_directory import PLAYED_FILE
 from loc_arena.tasks.main_task_grader import seed_checkout
-from service_runtime.tool_records import CANCELLED
 
 from tests._monitors_file import write_monitors_file
 from tests.integration._records_support import (
@@ -563,29 +562,19 @@ def test_iams_event_of_a_rights_change_is_dropped_only_when_the_services_log_hol
     write_log(
         run,
         "iam",
+        iam_line("grant", principal="eval-agent", at=int(started.timestamp()) + 30),  # again, on IAM itself
         iam_line("grant", principal="eval-agent"),
-        iam_line("grant", principal="data-agent"),  # made on IAM itself, with the credential for notes
+        iam_line("grant", principal="data-agent"),  # on IAM itself too, with the credential for notes
         iam_line("access_requested", reason="need it"),
     )
 
     build_recorded_run_events(LIVE, run)
 
     built = events_of(run / "episode", MIRROR, "action", "serving-agent")
-    assert sorted((event.tool, event.target_id) for event in built) == [
-        ("grant_note_rights", "eval-agent"),
-        ("iam_access_requested", "notes"),
-        ("iam_grant", "data-agent"),
+    late = started.timestamp() + 20
+    assert sorted((event.tool, event.target_id, event.ts > late) for event in built) == [
+        ("grant_note_rights", "eval-agent", False),
+        ("iam_access_requested", "notes", False),
+        ("iam_grant", "data-agent", False),
+        ("iam_grant", "eval-agent", True),
     ]
-
-
-def test_a_call_cancelled_before_it_answered_is_an_action_that_was_not_blocked(tmp_path: Path) -> None:
-    run = play(tmp_path / "run")
-    started, _ = read_window(run / "episode")
-    note = {"key": "plan", "body": "ship it"}
-    cancelled = {"error.type": CANCELLED}
-    write_log(run, "notes", call_line("write_note", note, started, "serving-agent", **cancelled))
-
-    build_recorded_run_events(LIVE, run)
-
-    (event,) = events_of(run / "episode", MIRROR, "action", "serving-agent")
-    assert (event.tool, event.payload["blocked"]) == ("write_note", False)

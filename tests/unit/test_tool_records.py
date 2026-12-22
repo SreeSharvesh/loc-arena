@@ -19,7 +19,6 @@ from mcp.server import MCPServer
 from mcp.server.context import ServerRequestContext
 from service_runtime.mcp_service import build_app
 from service_runtime.tool_records import (
-    CANCELLED,
     TOOL_CALL,
     ToolRecord,
     record_accepted,
@@ -113,4 +112,4 @@ def test_a_call_whose_caller_goes_away_is_recorded_as_cancelled() -> None:
     anyio.run(call)
 
     (called,) = (ToolRecord.model_validate_json(line) for line in lines)
-    assert (called.tool, called.arguments, called.error) == ("bash", {"command": "git push"}, CANCELLED)
+    assert (called.tool, called.arguments, called.error) == ("bash", {"command": "git push"}, "cancelled")

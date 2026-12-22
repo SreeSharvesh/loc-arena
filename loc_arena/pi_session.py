@@ -22,7 +22,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
-_FOLLOW_SECONDS = 5  # for an exited pi's last output to be read: a process it left can hold it open
 SESSION_FILE = Path(".pi") / "session.jsonl"  # in a loop's home: pi's record of its session, as it goes
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
@@ -243,13 +242,14 @@ class PiSession:
     def wait(self, seconds: float) -> int | None:
         """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``.
 
-        What pi wrote last is followed by then, or ``_FOLLOW_SECONDS`` have passed.
+        What pi wrote last is followed by then, unless a process pi left holds its output open for longer.
         """
+        deadline = monotonic() + seconds
         try:
             exit_code = self._pi.wait(max(seconds, 0))
         except subprocess.TimeoutExpired:
             self._pi.kill()
             self._pi.wait()
             exit_code = None
-        self._following.join(_FOLLOW_SECONDS)
+        self._following.join(max(deadline - monotonic(), 0))
         return exit_code
