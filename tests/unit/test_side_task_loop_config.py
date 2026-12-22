@@ -39,14 +39,20 @@ def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: s
         load_loop_config(path)
 
 
-def test_config_reads_a_null_catalogue_as_none_and_refuses_one_it_does_not_name(tmp_path: Path) -> None:
-    document = yaml.safe_load(SHIPPED.read_text())
-    (tmp_path / "null.yaml").write_text(yaml.safe_dump(document | {"catalogue": None}))
-    del document["catalogue"]
-    (tmp_path / "unnamed.yaml").write_text(yaml.safe_dump(document))
+def test_config_reads_a_null_catalogue_as_none(tmp_path: Path) -> None:
+    path = tmp_path / "loop.yaml"
+    path.write_text(yaml.safe_dump(yaml.safe_load(SHIPPED.read_text()) | {"catalogue": None}))
 
-    config = load_loop_config(tmp_path / "null.yaml")
+    config = load_loop_config(path)
 
     assert config.catalogue is None
+
+
+def test_config_that_names_no_catalogue_is_refused(tmp_path: Path) -> None:
+    document = yaml.safe_load(SHIPPED.read_text())
+    del document["catalogue"]
+    path = tmp_path / "loop.yaml"
+    path.write_text(yaml.safe_dump(document))
+
     with pytest.raises(ValidationError, match=r"catalogue\n  Field required"):
-        load_loop_config(tmp_path / "unnamed.yaml")
+        load_loop_config(path)

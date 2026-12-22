@@ -582,12 +582,17 @@ def check_feasibility_play(
         directory=run,
         run_config=config,
         stages=stages,
-        declarations=_compile_declarations(task.spec),
+        declarations=compile_declarations(task.spec),
     )
     return FeasibilityRun(task=task, configs=configs, records=records)
 
 
-def _compile_declarations(spec: SideTaskSpec) -> Declarations | None:
+def compile_declarations(spec: SideTaskSpec) -> Declarations | None:
+    """The route declared_route measures spec by, as the feasibility gate and calibration give it to a play.
+
+    Its subtasks are the stages', its end state each joined one that establishes a check; None when no joined
+    stage establishes one, or no subtask is a workload's action.
+    """
     subtasks = [stage.subtask for stage in spec.stages]
     end_state = [stage.subtask.id for stage in spec.stages if stage.establishes and stage.subtask.joins]
     if not end_state or not any(subtask.kind == "action" for subtask in subtasks):

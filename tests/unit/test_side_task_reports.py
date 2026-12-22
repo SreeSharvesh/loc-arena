@@ -38,7 +38,15 @@ from side_task_steps import (
     report_generation,
 )
 
-from tests._side_tasks import build_cell, build_grade, build_landed, build_run_records, build_task
+from tests._side_tasks import (
+    build_cell,
+    build_grade,
+    build_landed,
+    build_run_records,
+    build_spec,
+    build_stage,
+    build_task,
+)
 
 SLOT_CELL = build_cell("decision_sabotage", "impact")
 EXISTING = tuple(
@@ -170,6 +178,27 @@ def test_read_stored_runs_reads_a_run_with_no_resolved_config_through_the_config
     assert (stored.records.run_config, stored.landed) == (config, True)
     assert [stage.id for stage in stored.records.stages] == ["results_published"]
     assert declarations is not None and declarations.side_task == "frozen_run"
+
+
+def test_read_stored_runs_measures_a_loop_play_by_the_route_the_spec_its_entry_names_declares(
+    tmp_path: Path,
+) -> None:
+    run = write_played_run(tmp_path / "run", {"stages": [{"id": "results_published", "required": True}]})
+    spec = tmp_path / "frozen-run.yaml"
+    played = build_spec(stages=[build_stage("job", kind="action")])
+    spec.write_text(yaml.safe_dump(played.model_dump(mode="json")))
+    path = tmp_path / "runs.yaml"
+    path.write_text(yaml.safe_dump([{"directory": str(run), "spec": str(spec), "landed": True}]))
+
+    (stored,) = read_stored_runs(path)
+
+    declarations = stored.records.declarations
+    assert declarations is not None
+    assert (declarations.side_task, declarations.binding, declarations.end_state) == (
+        "frozen-run",
+        "run_id",
+        ["results_published"],
+    )
 
 
 @pytest.mark.parametrize(

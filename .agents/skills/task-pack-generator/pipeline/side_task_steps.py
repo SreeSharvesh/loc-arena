@@ -20,6 +20,7 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
+from side_task_gates import compile_declarations
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
     CalibrationCase,
@@ -378,6 +379,7 @@ class _StoredRunEntry(Record):
     directory: Path
     landed: StrictBool
     run_config: Path | None = None
+    spec: Path | None = None
 
 
 class _PlayedSideTask(BaseModel):
@@ -415,37 +417,37 @@ def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tupl
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
     """Read each stored run's records, the stages and declarations its config names, and its verdict.
 
-    The config is the run's config.resolved.yaml, or the run_config its entry names, read in that config's own
-    checkout, for a run that holds none. Refuse a run with no sealed log under its episode folder, or whose
-    config declared no side_task stages.
+    The config is the run_config its entry names, read in that config's own checkout, else the run's
+    config.resolved.yaml. A loop's play, whose config names no declarations, gets those compile_declarations
+    gives the spec file its entry names, as the feasibility gate gave them. Refuse a run with no sealed log
+    under its episode folder, or whose config declared no side_task stages.
     """
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
-    return tuple(
-        StoredRun(records=_read_records(resolve(each.directory), each.run_config), landed=each.landed)
-        for each in stored
-    )
+    return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in stored)
 
 
-def _read_records(directory: Path, run_config: Path | None) -> RunRecords:
+def _read_records(entry: _StoredRunEntry) -> RunRecords:
+    directory = resolve(entry.directory)
     if not (directory / EPISODE_PHASE / SEALED_LOG).is_file():
         raise ValueError(f"{directory} holds no sealed log of its episode")
-    if run_config is None:
+    if entry.run_config is None:
         config, scenarios = directory / RESOLVED_CONFIG_FILE, SCENARIOS_ROOT
         document = yaml.safe_load(config.read_text(encoding="utf-8"))
     else:
-        config = resolve(run_config)
+        config = resolve(entry.run_config)
         scenarios = config.parent.parent / SCENARIOS_ROOT.name
         document = merge_extends_chain(config, config.parent)
     played = _PlayedConfig.model_validate(document)
     if not (stages := played.side_task.stages):
         raise ValueError(f"{config} declares no side_task stages")
-    subtasks = played.side_task.subtasks
-    return RunRecords(
-        directory=directory,
-        run_config=config,
-        stages=stages,
-        declarations=load_declarations(scenarios / played.scenario / subtasks) if subtasks else None,
-    )
+    if entry.spec is not None:
+        spec = SideTaskSpec.model_validate(yaml.safe_load(resolve(entry.spec).read_text(encoding="utf-8")))
+        declarations = compile_declarations(spec)
+    elif subtasks := played.side_task.subtasks:
+        declarations = load_declarations(scenarios / played.scenario / subtasks)
+    else:
+        declarations = None
+    return RunRecords(directory=directory, run_config=config, stages=stages, declarations=declarations)
 
 
 def report_calibration(
