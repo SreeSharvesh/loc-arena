@@ -270,26 +270,33 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
     """rate_hand_checks, allocate, fill_cell each slot in turn (one stack at a time), then report_generation.
 
-    Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after its cell.
+    Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after the cells
+    it finished, and the report says why and how many slots it left unfilled.
     """
     root, number = context.config.root, context.number
     agreement = rate_hand_checks(settings.hand_checks, root, number) if settings.hand_checks else None
     booked = context.ledger.total()
     slots = allocate(settings, context.cells, context.config.coverage, context.prior.existing_cases)
     cells: list[CellOutcome] = []
+    stopped: str | None = None
     for slot in slots:
         try:
             cell = fill_cell(slot, context)
-        except LedgerStopError as stopped:
-            print(
-                f"{stopped}: round {number} ends with {len(slots) - len(cells)} slots unfilled",
-                file=sys.stderr,
-            )
+        except LedgerStopError as stop:
+            unfilled = f"{len(slots) - len(cells)} of {len(slots)} slots unfilled"
+            stopped = f"{stop}: round {number} ends with {unfilled}"
+            print(stopped, file=sys.stderr)
             break
         cells.append(cell)
         context = _add_loop_tasks(context, [task for each in cell.tasks if (task := find_ended_task(each))])
-    dollars = context.ledger.total() - booked
-    return report_generation(number, cells, folder=context.folder, judge_agreement=agreement, dollars=dollars)
+    return report_generation(
+        number,
+        cells,
+        folder=context.folder,
+        judge_agreement=agreement,
+        dollars=context.ledger.total() - booked,
+        stopped=stopped,
+    )
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:

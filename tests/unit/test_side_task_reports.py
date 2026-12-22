@@ -265,7 +265,7 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_ag
     for critique in critiques:
         record_critique(critique, folder)
 
-    report = report_generation(1, round_cells, folder=folder, judge_agreement=0.75, dollars=30)
+    report = report_generation(1, round_cells, folder=folder, judge_agreement=0.75, dollars=30, stopped=None)
 
     assert report.rates == RoundRates(
         critique_pass_rate=0.5,
@@ -282,7 +282,9 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
     tmp_path: Path,
     round_cells: list[CellOutcome],
 ) -> None:
-    report = report_generation(1, round_cells, folder=tmp_path, judge_agreement=None, dollars=30)
+    report = report_generation(
+        1, round_cells, folder=tmp_path, judge_agreement=None, dollars=30, stopped=None
+    )
 
     assert [(example.name, example.why_good) for example in report.proposed.worked_examples] == [
         ("frozen-eval-set", None),
@@ -314,7 +316,7 @@ def test_open_round_folder_keeps_earlier_attempts_critiques_aside_from_the_round
 
     folder = open_round_folder(tmp_path, 1)
 
-    report = report_generation(1, [], folder=folder, judge_agreement=None, dollars=0)
+    report = report_generation(1, [], folder=folder, judge_agreement=None, dollars=0, stopped=None)
     kept = [
         (tmp_path / f"round-1.attempt-{each}" / "critiques.jsonl").read_text().count("\n") for each in (1, 2)
     ]

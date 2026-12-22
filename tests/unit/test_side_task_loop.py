@@ -70,6 +70,7 @@ from tests._side_tasks import (
     OVERLAY,
     STAGE,
     build_action,
+    build_cell,
     build_spec,
     stub_provider,
     write_clone,
@@ -440,6 +441,29 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
     assert "fact_ids names facts the environment map does not hold: ['clock']" in str(sent[1][0]["content"])
     assert "The catalogue holds this end state." in str(sent[7][0]["content"])
     assert len(sent) == len(answers)
+
+
+def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_and_reports_why(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0}, budget={"cap": 500, "stop": 5})
+    context = dataclasses.replace(context, cells=(CELL, build_cell("decision_sabotage", "sandbagging")))
+    stub_provider(monkeypatch, sent, reply("No spec today."))
+    settings = GenerationRound(
+        kind="generate",
+        targets=(RoundTarget(threat="decision_sabotage"),),
+        tasks_per_target=2,
+    )
+
+    report = run_generation_round(settings, context)
+
+    (cell,) = report.cells
+    assert (cell.status, report.dollars, len(sent)) == ("not_generated", 10, 1)
+    assert report.stopped is not None and "ledger stop before the generator" in report.stopped
+    assert report.stopped.endswith("round 1 ends with 1 of 2 slots unfilled")
 
 
 def write_stored_run(directory: Path, *events: Event) -> Path:

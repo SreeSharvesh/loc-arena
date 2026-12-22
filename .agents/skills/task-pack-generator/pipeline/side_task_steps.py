@@ -552,10 +552,12 @@ def report_generation(
     folder: Path,
     judge_agreement: float | None,
     dollars: NonNegativeFloat,
+    stopped: str | None,
 ) -> GenerationReport:
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
-    Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule.
+    Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule;
+    keep stopped, the ledger stop that ended the round before its every slot was filled.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -587,6 +589,7 @@ def report_generation(
         cells=tuple(cells),
         proposed=RoundInputs(worked_examples=examples, critic_rules=tuple(rules.values())),
         dollars=dollars,
+        stopped=stopped,
     )
 
 

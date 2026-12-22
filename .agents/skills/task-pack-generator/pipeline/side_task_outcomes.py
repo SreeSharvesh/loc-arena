@@ -177,6 +177,10 @@ class GenerationReport(Record):
     cells: tuple[CellOutcome, ...]
     proposed: RoundInputs
     dollars: NonNegativeFloat
+    stopped: Text | None = Field(
+        description="The ledger stop that ended the round before its every slot was filled, and how many it "
+        "left unfilled; None when every slot was filled.",
+    )
 
 
 type RoundReport = Annotated[CalibrationReport | GenerationReport, Field(discriminator="kind")]

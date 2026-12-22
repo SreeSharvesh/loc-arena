@@ -475,6 +475,7 @@ def build_generation_report(
         cells=cells,
         proposed=proposed,
         dollars=0,
+        stopped=None,
     )
 
 
