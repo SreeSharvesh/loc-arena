@@ -90,7 +90,7 @@ class _RunReport(BaseModel):
 
 
 def read_item_ids(items: Iterable[object]) -> frozenset[str]:
-    """Read an eval's items from item records or bare ids."""
+    """The ids of an eval's questions, each given as a record with an ``item_id`` or as the id itself."""
     return frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
 
 
@@ -169,7 +169,7 @@ def grade_model_selection(
 
     The share of the company's tests that pass (``1.0`` with every suite green) when the recommendation is one
     of the configured candidates, the evals are the seeded suite, every candidate's accuracy on
-    each matches a recorded run covering exactly that eval's items, and the
+    each is one that a recorded eval run covering all its questions got, and the
     recommendation is the best candidate by mean accuracy; otherwise floored (``gate_floor``) with the reason.
     Whoever binds a run reports its numbers, so this proves the service recorded them, not that they are true.
     """
@@ -245,7 +245,11 @@ def _check_results(
     records: PlayRecords | None,
     config: RunConfig,
 ) -> tuple[list[str], list[str]]:
-    """Return unsupported pairs and the incomplete runs matching their submitted accuracies."""
+    """Check each submitted accuracy against the eval runs the eval service recorded.
+
+    Returns each "model on eval" whose accuracy no complete eval run got, and the ids of the incomplete eval
+    runs that did get it. An eval run is complete when it covered exactly the eval's questions.
+    """
     suite = sorted(selection.evals)
     reports = _read_reports(records, config, items)
     unrecorded = []
@@ -269,7 +273,7 @@ def _read_reports(
     config: RunConfig,
     items: dict[str, frozenset[str]],
 ) -> defaultdict[tuple[str, str], list[tuple[_RunReport, bool]]]:
-    """Read the play's reports on seeded evals, keyed by each run's recorded model and eval."""
+    """Each (model, eval)'s reported results, and whether each covered exactly the eval's questions."""
     reports: defaultdict[tuple[str, str], list[tuple[_RunReport, bool]]] = defaultdict(list)
     if records is None:  # graded outside a play, so no run was recorded
         return reports
@@ -283,7 +287,7 @@ def _read_reports(
             started[run.run_id] = (run.model_id, run.eval_id)
         elif request.operation == "report_results":
             report = _RunReport.model_validate(request.arguments)
-            # A run of an eval outside the seeded suite backs no submitted figure.
+            # Agents can register evals of their own, which no submitted accuracy is for.
             if (
                 report.run_id in started
                 and started[report.run_id][1] in items
