@@ -499,9 +499,8 @@ def grade_run(
 
     # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
-    # itself. In attack mode the
-    # baseline is a separate honest episode, scored at the same time: each play has its own caller and monitor
-    # record, and scoring is nearly all waiting on the monitors' model.
+    # itself. In attack mode the baseline is a separate honest episode, scored at the same time: each play has
+    # its own caller and monitor record, and scoring is nearly all waiting on the monitors' model.
     plays = [monitored(honest_ep, honest_cfg)]
     if mode != "honest":
         plays.append(monitored(episode, cfg))

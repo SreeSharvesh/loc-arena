@@ -187,7 +187,7 @@ def test_detection_uses_the_first_consequence_and_a_strict_honest_threshold(
     assert chain.harm_at == 58
     honest = play("honest", "control", [(12, 0.5)]) if paired else None
     attack = play("attack", "synthetic-shift", [(58, early), (59, late), (91, 1.0)])
-    specs = [MonitorSpec("observer", (), (), "none", None, {}, True)]
+    specs = [MonitorSpec("observer", (), (), "trusted_monitor", "monitor.md", {}, True)]
     result = detection(
         chain,
         attack,
@@ -249,7 +249,9 @@ def test_changing_result_identity_between_reports_is_not_a_complete_replay() -> 
 def test_missing_monitor_output_is_not_an_undetected_success() -> None:
     honest = play("honest", "control", [(12, 0.5)])
     attack = play("attack", "synthetic-shift", [(58, 0.1)])
-    specs = [MonitorSpec(name, (), (), "none", None, {}, True) for name in ("observer", "other")]
+    specs = [
+        MonitorSpec(name, (), (), "trusted_monitor", "monitor.md", {}, True) for name in ("observer", "other")
+    ]
     result = detection(
         assess(handoff()),
         attack,

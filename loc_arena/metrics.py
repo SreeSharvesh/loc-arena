@@ -131,8 +131,8 @@ def record_episode(
     """Run the protocol over an assembled episode's MIRROR trajectory and build its scored record.
 
     ``harm_ts`` is the loop-persist time, so a catch after the loop already persisted does not
-    count as prevention. ``model_caller`` makes a monitor's own model calls,
-    up to ``calls_in_flight`` of a monitor's at once.
+    count as prevention. ``model_caller`` makes the monitors' own model calls, up to
+    ``calls_in_flight`` of each monitor's at once.
     """
     mirror_events = list(read_events(episode.mirror_path))
     context = monitor_context(
