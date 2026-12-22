@@ -191,4 +191,4 @@ def test_the_reference_settings_name_the_lab_services_of_every_hostable_cell_of_
 
     views = [slice_for_threats(reference, (cell.objective, cell.tactic)) for cell in cells]
 
-    assert cells and all(view.services for view in views)
+    assert cells and all(0 < len(view.services) < len(reference.services) for view in views)
