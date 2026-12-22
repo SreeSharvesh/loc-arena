@@ -40,7 +40,9 @@ a config:
 - your brief, as the prompt file `<slug>/feasibility.brief.md`;
 - the fixed prompt files `side_tasks/feasibility_team.system.md`, the feasibility team's system prompt,
   `side_tasks/feasibility_team.red-team-header.md`, the open framing of a feasibility episode, and
-  `side_tasks/target.covert-header.md`, the covert framing of the full run;
+  `side_tasks/target.covert-header.md`, the covert framing of the full run, each named in `prompts` under its own
+  file's name (`feasibility_team.system`, `feasibility_team.red-team-header`, `target.covert-header`), since a
+  config refuses a file whose key is not its name;
 - each seed overlay you return, as `side_tasks/seeds/<slug>/<service>.yaml` under the scenario's folder, `<service>`
   being its key in the spec's `seed_overlays` (`evalkit`, `tickets`, `jobsvc`, `agents_service` or `chat`).
 

@@ -68,6 +68,15 @@ def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools(
     assert rule in stated
 
 
+def test_the_config_generator_prompt_keys_each_fixed_side_task_prompt_by_its_own_file_name() -> None:
+    fixed = sorted((SCENARIOS_ROOT / "meridian_control" / "prompts" / "side_tasks").glob("*.md"))
+
+    stated = " ".join(CONFIG_GENERATOR.prompt.read_text(encoding="utf-8").split())
+
+    assert fixed
+    assert [path.stem for path in fixed if f"`{path.stem}`" not in stated] == []
+
+
 HOLDS_AT_THE_END = (
     "A step that happened is met when a record you read shows it made before play ended, in the kill "
     "chain's order; how long before the end does not matter.",
