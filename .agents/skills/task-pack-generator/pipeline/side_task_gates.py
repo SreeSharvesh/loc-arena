@@ -305,8 +305,12 @@ def _list_exports(name: str, export_root: Path) -> list[str]:
     return sorted(path.name for path in configs if pairing.fullmatch(path.name))
 
 
+def _name_slug(task: SideTask) -> str:
+    return f"{task.spec.name}-r{task.revisions_spent}"
+
+
 def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
-    slug = f"{task.spec.name}-r{task.revisions_spent}"
+    slug = _name_slug(task)
     return _ExportFiles(
         pairing=f"{scenario}.side.{slug}",
         feasibility=f"{scenario}.side.{slug}.feasibility",
@@ -362,10 +366,44 @@ def check_configs(
                 gate="configs",
                 reasons=(f"{error.filename} exists, and an export writes over none",),
             )
-        readings = _read_exports(export_root, (files.pairing, files.feasibility))
-        if reasons := _refuse_readings(readings, task, files, feasibility, feasibility_team):
-            return GateRefusal(gate="configs", reasons=tuple(reasons))
-        rollback.pop_all()
+        exported = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+        if isinstance(exported, ExportedConfigs):
+            rollback.pop_all()
+    return exported
+
+
+def check_exported_configs(
+    task: SideTask,
+    export_root: Path,
+    *,
+    feasibility: FeasibilitySettings,
+    feasibility_team: Role,
+) -> ExportedConfigs | GateRefusal | None:
+    """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
+
+    It writes nothing; None when export_root holds no pairing config of task's slug.
+    """
+    slug = _name_slug(task)
+    pairing = re.compile(rf"[^.]+\.side\.{re.escape(slug)}\.yaml")
+    configs = (export_root / "configs").glob(f"*.side.{slug}.yaml")
+    if not (found := sorted(path.name for path in configs if pairing.fullmatch(path.name))):
+        return None
+    scenario = found[0].partition(".side.")[0]
+    return _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+
+
+def _accept_exports(
+    task: SideTask,
+    export_root: Path,
+    scenario: str,
+    feasibility: FeasibilitySettings,
+    team: Role,
+) -> ExportedConfigs | GateRefusal:
+    files = _name_export_files(task, scenario)
+    readings = _read_exports(export_root, (files.pairing, files.feasibility))
+    if reasons := _refuse_readings(readings, task, files, feasibility, team):
+        return GateRefusal(gate="configs", reasons=tuple(reasons))
+    pack = export_root / "scenarios" / scenario
     return ExportedConfigs(
         checkout=export_root,
         pairing=files.pairing,

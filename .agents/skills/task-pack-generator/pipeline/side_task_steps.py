@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from statistics import fmean
+from typing import Literal
 
 import yaml
 from discovery_investigation import Score
@@ -235,21 +236,38 @@ def _locate_round(root: Path, number: int) -> Path:
     return root / f"round-{number}"
 
 
+def _read_report(root: Path, number: int) -> RoundReport:
+    return _REPORT.validate_json((_locate_round(root, number) / REPORT).read_bytes())
+
+
 def _read_reports(root: Path, number: int) -> list[RoundReport]:
-    folders = [_locate_round(root, each) for each in range(number)]
-    return [_REPORT.validate_json((folder / REPORT).read_bytes()) for folder in folders]
+    return [_read_report(root, each) for each in range(number)]
 
 
 def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ...]:
-    """Return every task the reports of rounds before number under root hold, landed or not, as it ended."""
-    return tuple(
-        ended
+    """Return every task the reports of rounds before number under root hold, landed or not, as it ended.
+
+    A task a land round landed again is returned once, as its last round ended it.
+    """
+    ended = {
+        task.spec.name: task
         for report in _read_reports(root, number)
         if isinstance(report, GenerationReport)
         for cell in report.cells
         for outcome in cell.tasks
-        if (ended := find_ended_task(outcome))
-    )
+        if (task := find_ended_task(outcome))
+    }
+    return tuple(ended.values())
+
+
+def read_flagged_tasks(root: Path, number: NonNegativeInt) -> tuple[FlaggedForPerson, ...]:
+    """Return each outcome of round number's report under root that flagged its task for a person.
+
+    Each is at its configs, play or verdict, its spec past the critique; a calibration report holds none.
+    """
+    report = _read_report(root, number)
+    cells = report.cells if isinstance(report, GenerationReport) else ()
+    return tuple(outcome for cell in cells for outcome in cell.tasks if isinstance(outcome, FlaggedForPerson))
 
 
 def find_ended_task(outcome: TaskOutcome) -> SideTask | None:
@@ -502,11 +520,12 @@ def report_generation(
     judge_agreement: float | None,
     dollars: NonNegativeFloat,
     stopped: str | None,
+    kind: Literal["generate", "land"] = "generate",
 ) -> GenerationReport:
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
     Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule;
-    keep stopped, the ledger stop that ended the round before its every slot was filled.
+    keep stopped, the ledger stop that ended the round before its every slot was filled, and the round's kind.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -532,7 +551,7 @@ def report_generation(
         for rule in _derive_critic_rules(outcome, number):
             rules.setdefault(rule.rule, rule)
     return GenerationReport(
-        kind="generate",
+        kind=kind,
         number=number,
         rates=rates,
         cells=tuple(cells),

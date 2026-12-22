@@ -10,6 +10,7 @@ from side_task_loop_config import load_loop_config
 
 SHIPPED = HERE / "side_task_loop.yaml"
 GENERATING = {"kind": "generate", "targets": "hostable_objectives", "tasks_per_target": 1}
+CALIBRATING = yaml.safe_load(SHIPPED.read_text())["rounds"][0]
 
 
 def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_home() -> None:
@@ -23,6 +24,7 @@ def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_
     ("change", "refusal"),
     [
         ({"rounds": [GENERATING]}, "first round"),
+        ({"rounds": [CALIBRATING, {"kind": "land", "from_round": 1}]}, "an earlier generation or land round"),
         ({"export_root": "checkout"}, "export_root must"),
         ({"export_root": str(CHECKOUT / "out"), "coverage": "coverage.jsonl"}, "export_root and coverage"),
         ({"stop_after": 2}, "stop_after"),

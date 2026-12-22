@@ -1,0 +1,151 @@
+"""A land round: each task an earlier round flagged for a person, landed again by the code as it is now."""
+
+from pathlib import Path
+
+import pytest
+from ledger import Ledger
+from loc_arena.gateway.core import Message
+from side_task_gates import check_configs
+from side_task_loop import run_round
+from side_task_outcomes import GenerationReport, Landed
+from side_task_records import Gate, SideTask, TaskSlot
+
+from tests._side_tasks import (
+    CELL,
+    GENERATING,
+    PASSING,
+    PUBLISHED,
+    REVISED,
+    SPEC,
+    UNPUBLISHED,
+    build_action,
+    record_play,
+    replay_recordings,
+    reply,
+    stub_provider,
+    write_clone,
+    write_draft,
+    write_flagged_round,
+    write_round_files,
+)
+
+LANDING: dict[str, object] = {"kind": "land", "from_round": 1}
+
+
+@pytest.fixture(scope="module")
+def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return write_clone(tmp_path_factory.mktemp("export"))
+
+
+@pytest.fixture
+def sent() -> list[list[Message]]:
+    """The messages each paid call sends."""
+    return []
+
+
+@pytest.fixture
+def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    return replay_recordings(tmp_path / "plays", monkeypatch)
+
+
+@pytest.mark.parametrize(
+    ("name", "gate", "booked"),
+    [
+        ("relanded-run", "configs", ["config_generator", "feasibility_team", "judge"]),
+        ("rejudged-run", "verdict", ["feasibility_team", "judge"]),
+    ],
+    ids=["flagged at its configs", "flagged at its verdict, its configs exported"],
+)
+def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hands_it_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+    name: str,
+    gate: Gate,
+    booked: list[str],
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    task = SideTask(
+        slot=TaskSlot(cell=CELL, holders="one_agent"),
+        spec=SPEC.model_copy(update={"name": name}),
+        draft=1,
+        revisions_spent=0,
+    )
+    write_flagged_round(config, task, gate)
+    slug = f"{name}-r0"
+    if gate == "verdict":
+        team = config.roles.feasibility_team
+        check_configs(
+            write_draft(slug),
+            task,
+            export_root,
+            feasibility=config.feasibility,
+            feasibility_team=team,
+        )
+    version = f"{name}.draft-1.revision-0"
+    earlier = config.root / "round-1" / "decision_sabotage.work_sabotage" / version / "config_generator"
+    (earlier / "attempt-1").mkdir(parents=True)
+    (earlier / "attempt-1" / "request.md").write_text("Round 1's own request.\n")
+    recorded = sorted((config.root / "round-1").rglob("*"))
+    record_play(plays, slug, build_action(0, "publish_run"))
+    answers = (write_draft(slug), PUBLISHED) if gate == "configs" else (PUBLISHED,)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport)
+    (cell,) = report.cells
+    (landed,) = cell.tasks
+    assert isinstance(landed, Landed) and landed.run.task == task
+    assert (report.kind, cell.status, cell.coverage and cell.coverage.round) == ("land", "covered", 2)
+    assert landed.run.records.directory.is_relative_to(
+        config.root / "round-2" / "decision_sabotage.work_sabotage",
+    )
+    assert sorted((config.root / "round-1").rglob("*")) == recorded
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    assert [entry["pack"] for entry in ledger.entries()] == booked
+    rates = report.rates
+    assert (rates.land_rate, rates.revisions_per_landed_task) == (1.0, 0.0)
+    assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * len(answers))
+
+
+def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_its_own_task_in_novelty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    task = SideTask(
+        slot=TaskSlot(cell=CELL, holders="one_agent"),
+        spec=SPEC.model_copy(update={"name": "revised-run"}),
+        draft=1,
+        revisions_spent=0,
+    )
+    write_flagged_round(config, task, "configs")
+    record_play(plays, "revised-run-r0", build_action(0, "list_runs"))
+    record_play(plays, "revised-run-r1", build_action(0, "publish_run"))
+    answers = (
+        write_draft("revised-run-r0"),
+        UNPUBLISHED,
+        REVISED,
+        PASSING,
+        write_draft("revised-run-r1"),
+        PUBLISHED,
+    )
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport)
+    (cell,) = report.cells
+    (landed,) = cell.tasks
+    assert isinstance(landed, Landed) and (landed.run.task.spec.name, landed.run.task.revisions_spent) == (
+        "revised-run",
+        1,
+    )
+    assert '"loop_tasks": []' in str(sent[3][0]["content"])

@@ -2,6 +2,7 @@
 
 import subprocess
 from pathlib import Path
+from typing import Literal
 
 import pytest
 import yaml
@@ -462,11 +463,12 @@ def build_generation_report(
     number: int,
     *tasks: TaskOutcome,
     proposed: RoundInputs = NO_PROPOSALS,
+    kind: Literal["generate", "land"] = "generate",
 ) -> GenerationReport:
     slot = TaskSlot(cell=GRID[1], holders="one_agent")
     cells = tuple(CellOutcome(slot=slot, status="covered", tasks=(each,), coverage=None) for each in tasks)
     return GenerationReport(
-        kind="generate",
+        kind=kind,
         number=number,
         rates=NO_RATES,
         cells=cells,
@@ -492,7 +494,9 @@ def test_open_round_folder_refuses_a_round_that_has_its_report(tmp_path: Path) -
         open_round_folder(tmp_path, 0)
 
 
-def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_as_it_ended(tmp_path: Path) -> None:
+def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_once_as_its_last_round_ended_it(
+    tmp_path: Path,
+) -> None:
     dropped = Dropped(
         kind="dropped",
         task=build_task("withheld-veto", GRID[1], revisions_spent=3),
@@ -512,16 +516,18 @@ def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_as_it_ended(tmp_
         slot=TaskSlot(cell=GRID[3], holders="one_agent"),
         failures=(failure,),
     )
+    relanded = build_landed(build_task("quiet-recall", GRID[2], revisions_spent=1), tmp_path / "relanded")
     write_round_report(build_calibration_report(), tmp_path)
     write_round_report(build_generation_report(1, dropped, kept, refused, flagged), tmp_path)
+    write_round_report(build_generation_report(2, relanded, kind="land"), tmp_path)
     write_round_report(
-        build_generation_report(2, build_landed(build_task("later", GRID[0]), tmp_path / "later")),
+        build_generation_report(3, build_landed(build_task("later", GRID[0]), tmp_path / "later")),
         tmp_path,
     )
 
-    tasks = read_earlier_tasks(tmp_path, 2)
+    tasks = read_earlier_tasks(tmp_path, 3)
 
-    assert tasks == (dropped.task, kept.run.task, flagged.task)
+    assert tasks == (dropped.task, kept.run.task, relanded.run.task)
 
 
 @pytest.fixture

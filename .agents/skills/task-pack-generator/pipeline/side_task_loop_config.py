@@ -121,7 +121,17 @@ class GenerationRound(SettingsGroup):
     )
 
 
-type RoundSettings = Annotated[CalibrationRound | GenerationRound, Field(discriminator="kind")]
+class LandRound(SettingsGroup):
+    """A round with no new spec: each task an earlier round flagged for a person, landed again by the code."""
+
+    kind: Literal["land"]
+    from_round: PositiveInt = Field(
+        description="The earlier generation or land round whose report holds the tasks, each flagged for a "
+        "person at its configs, play or verdict after its spec passed the critique.",
+    )
+
+
+type RoundSettings = Annotated[CalibrationRound | GenerationRound | LandRound, Field(discriminator="kind")]
 
 
 class Budget(SettingsGroup):
@@ -185,7 +195,8 @@ class LoopConfig(SettingsGroup):
     )
     rounds: tuple[RoundSettings, ...] = Field(
         min_length=1,
-        description="Run one at a time, in order; the first calibrates, and each later one generates.",
+        description="Run one at a time, in order; the first calibrates, and each later one generates or "
+        "lands again the tasks an earlier one flagged for a person.",
     )
     budget: Budget
     roles: Roles
@@ -194,6 +205,14 @@ class LoopConfig(SettingsGroup):
     def _calibrate_first_and_write_outside(self) -> Self:
         if self.rounds[0].kind != "calibrate":
             raise ValueError("the first round calibrates the critic and the judge")
+        for number, settings in enumerate(self.rounds):
+            if isinstance(settings, LandRound) and not (
+                settings.from_round < number and self.rounds[settings.from_round].kind != "calibrate"
+            ):
+                raise ValueError(
+                    f"round {number} lands round {settings.from_round}'s flagged tasks again, which must be "
+                    "an earlier generation or land round",
+                )
         places = {"export_root": self.export_root, "coverage": self.coverage}
         if inside := [name for name, place in places.items() if place.resolve().is_relative_to(CHECKOUT)]:
             raise ValueError(f"{' and '.join(inside)} must lie outside this checkout")
@@ -203,6 +222,7 @@ class LoopConfig(SettingsGroup):
 def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
-    Raise ValidationError on a bad key, a generating first round, or export_root or coverage in this checkout.
+    Raise ValidationError on a bad key, a generating first round, a land round from no earlier generation or
+    land round, or export_root or coverage in this checkout.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

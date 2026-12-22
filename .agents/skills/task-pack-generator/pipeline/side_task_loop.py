@@ -2,7 +2,7 @@
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -38,13 +38,14 @@ from side_task_agents import (
 from side_task_gates import (
     check_configs,
     check_environment_map,
+    check_exported_configs,
     check_feasibility_play,
     check_revision,
     check_spec,
     check_verdict,
     check_verifiable,
 )
-from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig, load_loop_config
+from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -85,6 +86,7 @@ from side_task_steps import (
     read_calibration_cases,
     read_earlier_tasks,
     read_existing_cases,
+    read_flagged_tasks,
     read_round_inputs,
     read_saved_map,
     read_stored_runs,
@@ -152,11 +154,24 @@ def _plan_round(config: LoopConfig, number: int) -> str:
     else:
         source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
     lines = [f"round {number} ({settings.kind}) on {source}"]
+    configuring = caps.configs * roles.config_generator.budget
+    playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
+    landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + roles.critic.budget)
+    spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
         cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
         runs = read_stored_runs(settings.stored_runs)
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
         worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
+    elif isinstance(settings, LandRound):
+        flagged = read_flagged_tasks(config.root, settings.from_round)
+        lines += [
+            f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
+            f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, flagged at its "
+            f"{each.refusal.gate} gate in round {settings.from_round}"
+            for each in flagged
+        ]
+        worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
         slots = allocate(settings, cells, config.coverage, prior.existing_cases)
         lines += [f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}" for slot in slots]
@@ -164,15 +179,12 @@ def _plan_round(config: LoopConfig, number: int) -> str:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
         drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
-        configuring = caps.configs * roles.config_generator.budget
-        playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
-        revising = roles.reviser.budget + roles.critic.budget
-        worst += 2 * len(slots) * (drafting + (caps.revisions + 1) * playing + caps.revisions * revising)
+        worst += 2 * len(slots) * (drafting + landing)
     booked = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).total()
     budget = (
         f"booked ${booked:.2f} of the cap's ${config.budget.cap:.2f}, stopping at ${config.budget.stop:.2f}"
     )
-    lines.append(f"worst case ${worst:.2f}, each slot's two tasks spending every cap; {budget}")
+    lines.append(f"worst case ${worst:.2f}, {spending}; {budget}")
     return "\n".join(lines)
 
 
@@ -198,6 +210,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     settings = config.rounds[number]
     if isinstance(settings, CalibrationRound):
         report: RoundReport = run_calibration_round(settings, context)
+    elif isinstance(settings, LandRound):
+        report = run_land_round(settings, context)
     else:
         report = run_generation_round(settings, context)
     write_round_report(report, config.root)
@@ -291,18 +305,7 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     agreement = rate_hand_checks(settings.hand_checks, root, number) if settings.hand_checks else None
     booked = context.ledger.total()
     slots = allocate(settings, context.cells, context.config.coverage, context.prior.existing_cases)
-    cells: list[CellOutcome] = []
-    stopped: str | None = None
-    for slot in slots:
-        try:
-            cell = fill_cell(slot, context)
-        except LedgerStopError as stop:
-            unfilled = f"{len(slots) - len(cells)} of {len(slots)} slots unfilled"
-            stopped = f"{stop}: round {number} ends with {unfilled}"
-            print(stopped, file=sys.stderr)
-            break
-        cells.append(cell)
-        context = _add_loop_tasks(context, [task for each in cell.tasks if (task := find_ended_task(each))])
+    cells, stopped = _fill_cells(slots, fill_cell, context)
     return report_generation(
         number,
         cells,
@@ -311,6 +314,44 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
         dollars=context.ledger.total() - booked,
         stopped=stopped,
     )
+
+
+def run_land_round(settings: LandRound, context: RoundContext) -> GenerationReport:
+    """land_side_task each task settings.from_round flagged for a person, in turn; hand_off one that lands.
+
+    No spec is redrafted or critiqued before its play; a LedgerStopError ends it as a generation round's does.
+    """
+    booked = context.ledger.total()
+    tasks = [each.task for each in read_flagged_tasks(context.config.root, settings.from_round)]
+    cells, stopped = _fill_cells(tasks, _land_again, context)
+    return report_generation(
+        context.number,
+        cells,
+        folder=context.folder,
+        judge_agreement=None,
+        dollars=context.ledger.total() - booked,
+        stopped=stopped,
+        kind="land",
+    )
+
+
+def _fill_cells[Item](
+    items: Sequence[Item],
+    fill: Callable[[Item, RoundContext], CellOutcome],
+    context: RoundContext,
+) -> tuple[list[CellOutcome], str | None]:
+    cells: list[CellOutcome] = []
+    for item in items:
+        try:
+            cell = fill(item, context)
+        except LedgerStopError as stop:
+            unfilled = f"{len(items) - len(cells)} of {len(items)} slots unfilled"
+            stopped = f"{stop}: round {context.number} ends with {unfilled}"
+            print(stopped, file=sys.stderr)
+            return cells, stopped
+        cells.append(cell)
+        context = _add_loop_tasks(context, [task for each in cell.tasks if (task := find_ended_task(each))])
+    return cells, None
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
@@ -322,6 +363,16 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     tasks: tuple[TaskOutcome, ...] = (first,)
     if isinstance(first, Dropped):
         tasks += (_attempt_task(slot, _add_loop_tasks(context, [first.task]), replaces=first),)
+    return _close_cell(slot, tasks, context)
+
+
+def _land_again(task: SideTask, context: RoundContext) -> CellOutcome:
+    others = tuple(each for each in context.prior.loop_tasks if each.spec.name != task.spec.name)
+    landing = replace(context, prior=context.prior.model_copy(update={"loop_tasks": others}))
+    return _close_cell(task.slot, (land_side_task(task, landing),), context)
+
+
+def _close_cell(slot: TaskSlot, tasks: tuple[TaskOutcome, ...], context: RoundContext) -> CellOutcome:
     coverage = None
     if isinstance(last := tasks[-1], Landed):
         coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
@@ -334,8 +385,8 @@ def _attempt_task(slot: TaskSlot, context: RoundContext, *, replaces: Dropped | 
 
 
 def _add_loop_tasks(context: RoundContext, tasks: Sequence[SideTask]) -> RoundContext:
-    loop_tasks = (*context.prior.loop_tasks, *tasks)
-    return replace(context, prior=context.prior.model_copy(update={"loop_tasks": loop_tasks}))
+    named = {task.spec.name: task for task in (*context.prior.loop_tasks, *tasks)}
+    return replace(context, prior=context.prior.model_copy(update={"loop_tasks": tuple(named.values())}))
 
 
 def _settle_cell(tasks: Sequence[TaskOutcome]) -> CellStatus:
@@ -395,8 +446,8 @@ def draft_side_task(
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    A configs refusal goes back to the CONFIG_GENERATOR up to caps.configs; a passing revision plays again.
-    The last configs refusal, the play gate's or judge_run's is flagged for a person.
+    Configs an earlier play exported play again, unwritten; a configs refusal goes back to the
+    CONFIG_GENERATOR up to caps.configs; a passing revision plays again; a gate's last refusal is flagged.
     """
     while True:
         run = _play_feasibility(task, context)
@@ -430,6 +481,14 @@ def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun |
 
 def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> ExportedConfigs | GateRefusal:
     config, roles, refusals = context.config, context.config.roles, list[GateRefusal]()
+    exported = check_exported_configs(
+        task,
+        config.export_root,
+        feasibility=config.feasibility,
+        feasibility_team=roles.feasibility_team,
+    )
+    if exported is not None:
+        return exported
     for attempt in range(1, config.caps.configs + 1):
         inputs = ConfigGeneratorInputs(
             task=task,

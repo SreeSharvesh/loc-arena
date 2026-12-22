@@ -169,9 +169,9 @@ class CalibrationReport(Record):
 
 
 class GenerationReport(Record):
-    """A generation round: each cell's outcome, the rates, and what it hands the next round for approval."""
+    """A generation or land round: each cell's outcome, the rates, and what it hands the next for approval."""
 
-    kind: Literal["generate"]
+    kind: Literal["generate", "land"]
     number: NonNegativeInt
     rates: RoundRates
     cells: tuple[CellOutcome, ...]
