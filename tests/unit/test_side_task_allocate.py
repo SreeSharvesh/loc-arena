@@ -145,6 +145,18 @@ def test_allocate_gives_no_hostable_objective_slot_to_an_objective_whose_every_c
     assert allocation.slots == (build_slot(GRID[3]),)
 
 
+def test_allocate_lets_the_target_fitting_fewest_cells_left_choose_first_once_retirement_narrows_it(
+    config: LoopConfig,
+) -> None:
+    dropped_twice = (drop("withheld-veto", GRID[0]), drop("quiet-veto", GRID[0]))
+    write_round(config, 1, end_cell(GRID[0], "attempted_not_landed", *dropped_twice))
+    targets = [{"threat": "entrenchment"}, {"threat": "decision_sabotage"}]
+
+    allocation = allocate(build_generation_round(targets, 1), GRID, hold(GRID[2]), config=config, number=2)
+
+    assert allocation.slots == (build_slot(GRID[2]), build_slot(GRID[1]))
+
+
 def test_allocate_takes_of_the_cells_fewest_tasks_hold_those_whose_drawn_land_probability_is_highest(
     config: LoopConfig,
 ) -> None:

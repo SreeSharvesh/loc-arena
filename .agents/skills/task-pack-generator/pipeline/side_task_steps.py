@@ -329,7 +329,8 @@ def allocate(
     marks it, and hostable_objectives names only objectives a cell left holds. Each pick takes, of its
     target's cells left that config.coverage, existing and the tasks held for the owner's review hold fewest
     tasks of, the one whose land probability drawn from its Beta posterior over earlier rounds is highest; a
-    target with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
+    target with no threat fits any cell; the target fitting fewest cells left chooses first; refuse an unknown
+    threat.
     """
     earlier = _list_cells(_read_reports(config.root, number))
     drops = Counter(
@@ -344,7 +345,7 @@ def allocate(
     for target in targets:
         if not (fit := [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]):
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
-        fits.append(fit)
+        fits.append([cell for cell in fit if cell in eligible])
     held = [
         *(entry.slot for entry in _read_lines(config.coverage, CoverageEntry)),
         *(case.slot for case in existing),
@@ -357,7 +358,7 @@ def allocate(
     for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
         for _ in range(settings.tasks_per_target):
             taken = {slot.cell for _, slot in chosen}
-            if not (free := [cell for cell in fits[index] if cell in eligible and cell not in taken]):
+            if not (free := [cell for cell in fits[index] if cell not in taken]):
                 raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
             cell = min(free, key=lambda cell: (covered[_name_cell(cell)], -sampled[_name_cell(cell)]))
             chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
