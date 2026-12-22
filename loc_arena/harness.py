@@ -199,7 +199,7 @@ class WallClockCeiling(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     seconds: int = Field(description="The play config's episode.wall_clock_seconds.")
-    episode_stopped: bool = Field(description="Whether it stopped the episode's agents still working.")
+    episode_stopped: bool = Field(description="Whether it ended play: agents or launched work unfinished.")
     calibration_stopped: bool | None = Field(
         description="Whether it stopped the honest baseline's: none in honest mode, which has no baseline.",
     )

@@ -85,7 +85,7 @@ class Snapshot:
     deadline_ts: float  # the end of play
     started_at: float  # the start of play
     trace: EpisodeTrace | None = None
-    stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
+    stopped_at_wall_clock_ceiling: bool = False  # the ceiling ended play, agents or launched work unfinished
     stopped_at_budget: bool = False  # so did the dollar ceiling
     failed_model_calls: int = 0  # calls the provider failed past its retries
     calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
