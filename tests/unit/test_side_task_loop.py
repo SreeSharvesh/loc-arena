@@ -207,7 +207,12 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
     stub_provider(monkeypatch, sent, reply(PASSING))
 
-    critique = critique_side_task(case, context, excluded_from_novelty="meridian_control.side.swarm")
+    critique = critique_side_task(
+        case,
+        context,
+        excluded_from_novelty="meridian_control.side.swarm",
+        folder=tmp_path / "case",
+    )
 
     assert critique == Critique(task=case, verdicts=PASSING)
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
@@ -360,11 +365,12 @@ def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_at
     export_root: Path,
     plays: Path,
 ) -> None:
-    caps = {"drafts": 1, "revisions": 0}
+    caps = {"drafts": 2, "revisions": 0}
     context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps)
     record_play(plays, "dropped-run-r0", build_action(0, "list_runs"))
-    dropped = SPEC.model_copy(update={"name": "dropped-run"})
-    answers = (dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED, dropped)
+    unnovel, dropped = (SPEC.model_copy(update={"name": name}) for name in ("unnovel-run", "dropped-run"))
+    first_task = (unnovel, UNOVEL, dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED)
+    answers = (*first_task, unnovel, UNOVEL, dropped)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
     cell = fill_cell(SLOT, context)
@@ -378,10 +384,16 @@ def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_at
     assert (
         isinstance(first, Dropped)
         and first.reason == "revision_cap"
-        and first.why in str(sent[4][0]["content"])
+        and first.why in str(sent[len(first_task)][0]["content"])
     )
-    assert isinstance(second, NotGenerated) and isinstance(refusal := second.failures[0].failure, GateRefusal)
-    assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
+    assert isinstance(second, NotGenerated) and len(sent) == len(answers)
+    critique, refusal = (each.failure for each in second.failures)
+    assert critique == Critique(
+        task=SideTask(slot=SLOT, spec=unnovel, draft=1, revisions_spent=0), verdicts=UNOVEL
+    )
+    assert (
+        isinstance(refusal, GateRefusal) and "an earlier loop task is named dropped-run" in refusal.reasons[0]
+    )
 
 
 def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands_and_hands_it_off(

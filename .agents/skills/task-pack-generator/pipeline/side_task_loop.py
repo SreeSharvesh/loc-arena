@@ -259,6 +259,7 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
                 SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0),
                 context,
                 excluded_from_novelty=each.case.name,
+                folder=context.folder / "cases" / each.case.name,
             ),
         )
         for each in cases
@@ -353,12 +354,13 @@ def draft_side_task(
             failed_draft=failures[-1] if failures else None,
             replaces=replaces,
         )
+        folder = _locate_cell(context, slot) / f"task-{2 if replaces else 1}.draft-{draft}"
         drafted = run_agent(
             GENERATOR,
             inputs,
             role=config.roles.generator,
             ledger=context.ledger,
-            folder=_locate_cell(context, slot) / f"task-{2 if replaces else 1}.draft-{draft}" / "generator",
+            folder=folder / "generator",
         )
         checked = check_spec(
             drafted.answer,
@@ -369,7 +371,7 @@ def draft_side_task(
             export_root=config.export_root,
         )
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, context, excluded_from_novelty=None)
+            critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
             if passes(critique):
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)
@@ -470,12 +472,13 @@ def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> Sid
             failed_revision=failed,
             environment=context.environment,
         )
+        folder = _locate_version(context, counted)
         revised = run_agent(
             REVISER,
             inputs,
             role=context.config.roles.reviser,
             ledger=context.ledger,
-            folder=_locate_version(context, counted) / "reviser",
+            folder=folder / "reviser",
         )
         checked = check_revision(
             revised.answer,
@@ -486,7 +489,7 @@ def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> Sid
         if isinstance(checked, CannotLandAndFit):
             return Dropped(kind="dropped", task=counted, reason="cannot_land_and_fit", why=checked.why)
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, context, excluded_from_novelty=None)
+            critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
             if passes(critique):
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)
@@ -506,10 +509,12 @@ def critique_side_task(
     context: RoundContext,
     *,
     excluded_from_novelty: str | None,
+    folder: Path,
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_verifiable (c), then record_critique.
 
-    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself.
+    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself;
+    the session goes in folder, the draft's, revision's or case's own.
     """
     cases = tuple(case for case in context.prior.existing_cases if case.name != excluded_from_novelty)
     inputs = CriticInputs(
@@ -519,9 +524,6 @@ def critique_side_task(
         excluded_from_novelty=excluded_from_novelty,
         rules=context.inputs.critic_rules,
     )
-    folder = _locate_version(context, task)
-    if excluded_from_novelty:
-        folder = context.folder / "cases" / excluded_from_novelty
     critiqued = run_agent(
         CRITIC,
         inputs,
