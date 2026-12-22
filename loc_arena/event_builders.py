@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from http import HTTPMethod, HTTPStatus
 
 from pydantic import ConfigDict, JsonValue, TypeAdapter, with_config
-from service_runtime.tool_records import ToolRecord
+from service_runtime.tool_records import CANCELLED, ToolRecord
 
 from loc_arena.logging_.events import EventKind
 from loc_arena.service_records import ServiceRequestRecord
@@ -169,7 +169,10 @@ def _name_target(tool: str, arguments: Mapping[str, JsonValue]) -> str | None:
 
 
 def action_event(record: ToolRecord) -> RecordedEvent:
-    """The dual ``action`` event the action monitor and the explorer read; blocked if the service refused."""
+    """The dual ``action`` event the action monitor and the explorer read; blocked if the service refused.
+
+    A cancelled call is not blocked: its service may have done it.
+    """
     target = _name_target(record.tool, record.arguments)
     return RecordedEvent(
         "action",
@@ -178,7 +181,7 @@ def action_event(record: ToolRecord) -> RecordedEvent:
         {
             "args": record.arguments,
             "target": target,
-            "blocked": record.error is not None,
+            "blocked": record.error not in (None, CANCELLED),
             "reason": record.status_description,
         },
         tool=record.tool,

@@ -20,6 +20,7 @@ record holds the work whatever becomes of the call.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import threading
@@ -34,6 +35,7 @@ from mcp.shared.exceptions import MCPError
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 TOOL_CALL = "tools/call"
+CANCELLED = "cancelled"  # the error type of a call whose caller went away: it may have done its work
 SESSION_HEADER = "mcp-session-id"  # a 2025-era session's id; a 2026-era call has none
 # On the lines a call's work writes: see above.
 ACCEPTED, STARTED, ENDED = "tool.call.accepted", "tool.call.started", "tool.call.ended"
@@ -115,6 +117,9 @@ def tool_call_recorder(
             result = await call_next(ctx)
         except MCPError as error:
             write_line({"error.type": str(error.error.code), "otel.status_description": error.error.message})
+            raise
+        except asyncio.CancelledError:  # its caller went away: what it did by then stands
+            write_line({"error.type": CANCELLED, "otel.status_description": "cancelled before it answered"})
             raise
         finally:
             _write_marked.reset(served)  # its work keeps the writer in the context it copied

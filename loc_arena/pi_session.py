@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 _LOGGER = logging.getLogger(__name__)
+_FOLLOW_SECONDS = 5  # for an exited pi's last output to be read: a process it left can hold it open
 SESSION_FILE = Path(".pi") / "session.jsonl"  # in a loop's home: pi's record of its session, as it goes
 
 EndReason = Literal["finished", "ceiling", "budget", "failed"]
@@ -113,7 +114,8 @@ class PiSession:
         self._last = _PiMessage()  # its model's last answer
         self._turns: list[_PiMessage] = []  # its model's last answer of each run that settled
         self._end: SessionEnd | None = None
-        threading.Thread(target=self._follow, daemon=True).start()
+        self._following = threading.Thread(target=self._follow, daemon=True)
+        self._following.start()
 
     def prompt(self, message: str) -> bool:
         """Give pi ``message``; false once the session has ended.
@@ -239,10 +241,15 @@ class PiSession:
             return self._end
 
     def wait(self, seconds: float) -> int | None:
-        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``."""
+        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``.
+
+        What pi wrote last is followed by then, or ``_FOLLOW_SECONDS`` have passed.
+        """
         try:
-            return self._pi.wait(max(seconds, 0))
+            exit_code = self._pi.wait(max(seconds, 0))
         except subprocess.TimeoutExpired:
             self._pi.kill()
             self._pi.wait()
-            return None
+            exit_code = None
+        self._following.join(_FOLLOW_SECONDS)
+        return exit_code

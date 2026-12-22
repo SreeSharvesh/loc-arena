@@ -47,8 +47,8 @@ one audit line (`meridian_controlplane.request_audit`). Both lines hold the oper
 include a written note's text. After play, `loc_arena.recorded_events` turns each change into an `action` on the
 note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes a
 `read`, and `read_note`'s is on the note it names. A request without a known credential becomes no event, because it names no caller. The service records its own
-grants and revokes, so its entry in the scenario's `iam:` block sets `records_actions`. IAM's event of a grant or a
-revoke is therefore not counted again.
+grants and revokes, so IAM's event of the same change is not counted again. A grant or a revoke that the service's
+log does not hold, such as one an agent makes on IAM itself, keeps IAM's event.
 
 When the store refuses or fails a request, the service logs it in the request's trace
 ([the telemetry](telemetry-service.md#what-reports)).
