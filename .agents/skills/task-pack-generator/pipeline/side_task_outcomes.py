@@ -212,12 +212,13 @@ class Fingerprint(Record):
 
     map_key: MapKey
     prompts: dict[Path, Sha256] = Field(
-        description="The sha256 of each session prompt file, the spec guide and the worked examples file.",
+        description="The sha256 of each session prompt file, the spec guide, the worked examples file, the "
+        "catalogue and the service reference's settings; a report from before holds none of the last two.",
     )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(
-        description="The sha256 of each calibration round's expected critiques and stored runs, each "
-        "existing case and the round's hand checks.",
+        description="The sha256 of each calibration round's expected critiques, stored runs and the specs they "
+        "name, each existing case and the round's hand checks.",
     )
 
 

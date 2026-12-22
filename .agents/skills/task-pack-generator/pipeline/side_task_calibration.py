@@ -72,6 +72,12 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
     return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in stored)
 
 
+def list_stored_specs(path: Path) -> tuple[Path, ...]:
+    """The spec file each stored run path lists is graded on, where its entry names one, in the file's order."""
+    stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")) or ())
+    return tuple(resolve(each.spec) for each in stored if each.spec is not None)
+
+
 def _read_records(entry: _StoredRunEntry) -> RunRecords:
     directory = resolve(entry.directory)
     if not (directory / EPISODE_PHASE / SEALED_LOG).is_file():

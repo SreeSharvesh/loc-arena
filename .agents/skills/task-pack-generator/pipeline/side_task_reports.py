@@ -7,7 +7,9 @@ from pathlib import Path
 
 from pipeline_config import CHECKOUT
 from pydantic import NonNegativeInt
+from service_reference import REFERENCE_SETTINGS
 from side_task_agents import PROMPTS
+from side_task_calibration import list_stored_specs
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import Agreement, CriticRule, Fingerprint
 from side_task_records import MapKey
@@ -48,21 +50,23 @@ def take_fingerprint(
 ) -> Fingerprint:
     """Fingerprint config's round number by map_key, which names the commit, and critic_rules, those in force.
 
-    Hash each session prompt in side_task_prompts, the spec guide and the worked examples; and the expected
-    critiques and stored runs of each calibration round up to number, each existing case and its hand checks.
+    Hash each session prompt in side_task_prompts, the spec guide, the worked examples, the catalogue and the
+    service reference's settings; and the expected critiques, stored runs and the specs they name of each
+    calibration round up to number, each existing case and its hand checks.
     """
     settings = config.rounds[number]
     calibration = [
         path
         for each in config.rounds[: number + 1]
         if isinstance(each, CalibrationRound)
-        for path in (each.expected_critiques, each.stored_runs)
+        for path in (each.expected_critiques, each.stored_runs, *list_stored_specs(each.stored_runs))
     ]
     if isinstance(settings, GenerationRound) and settings.hand_checks:
         calibration.append(settings.hand_checks)
+    rendered = [config.spec_guide, config.worked_examples, REFERENCE_SETTINGS, *filter(None, [config.catalogue])]
     return Fingerprint(
         map_key=map_key,
-        prompts=_hash_files([*PROMPTS.glob("*.md"), config.spec_guide, config.worked_examples]),
+        prompts=_hash_files([*PROMPTS.glob("*.md"), *rendered]),
         critic_rules=tuple(critic_rules),
         calibration=_hash_files([*calibration, *config.existing_cases.glob("*.yaml")]),
     )

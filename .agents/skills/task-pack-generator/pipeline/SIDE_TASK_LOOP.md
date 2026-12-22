@@ -261,9 +261,9 @@ and the judge's, a grade's end state as its call. A generation round with `hand_
 earlier rounds' runs, rates the judge against them before its first slot, refusing a run no earlier round judged.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of each session
-prompt, the spec guide and the worked examples; the critic rules in force; and the sha256 of each calibration
-round's files up to this one, each existing case and the round's hand checks. Rates compare only between rounds
-with the same fingerprint. A report, critique or judgement written before one of these fields existed still reads,
+prompt, the spec guide, the worked examples, the catalogue and the service reference's settings; the critic rules in
+force; and the sha256 of each calibration round's files up to this one with the specs its stored runs name, each
+existing case and the round's hand checks. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one of these fields existed still reads,
 with that field empty.
 
 ## Cases, calibration and the catalogue

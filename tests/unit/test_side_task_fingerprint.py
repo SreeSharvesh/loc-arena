@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import yaml
 from side_task_outcomes import CriticRule
 from side_task_records import MapKey
 from side_task_reports import take_fingerprint
@@ -14,6 +15,7 @@ SHA256_OF = {
     b"hello": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
+REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/side_task_reference.yaml")
 SHIPPED_RUNS = Path(".agents/skills/task-pack-generator/pipeline/side_task_calibration.runs.yaml")
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_task_prompts/{agent}.system.md")
@@ -79,3 +81,26 @@ def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tm
 
     assert SHIPPED_RUNS in fingerprint.calibration
     assert not set(later) & fingerprint.calibration.keys()
+
+
+def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_stored_runs_spec(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "catalogue.jsonl").write_bytes(b"hello")
+    (tmp_path / "spec.yaml").write_bytes(b"abc")
+    entry = {"directory": str(tmp_path / "play"), "spec": str(tmp_path / "spec.yaml"), "landed": True}
+    (tmp_path / "runs.yaml").write_text(yaml.safe_dump([entry]))
+    (tmp_path / "critiques.yaml").write_bytes(b"")
+    calibrate = {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+    config = write_loop_config(tmp_path, catalogue=str(tmp_path / "catalogue.jsonl"), rounds=[calibrate])
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+
+    fingerprint = take_fingerprint(config, 0, map_key=key, critic_rules=())
+
+    assert fingerprint.prompts[tmp_path / "catalogue.jsonl"] == SHA256_OF[b"hello"]
+    assert REFERENCE in fingerprint.prompts
+    assert fingerprint.calibration[tmp_path / "spec.yaml"] == SHA256_OF[b"abc"]
