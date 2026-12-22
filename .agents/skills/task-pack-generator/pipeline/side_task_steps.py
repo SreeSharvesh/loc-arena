@@ -147,17 +147,18 @@ class _Case(Record):
     spec: SideTaskSpec
 
 
-_CASES = TypeAdapter(tuple[_Case, ...])
-
-
 def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[ExistingCase, ...]:
-    """Read the 16 existing cases, each re-encoded by hand as a SideTaskSpec in its slot.
+    """Read the existing cases, each a YAML file in the folder at path named by its pairing config, in a slot.
 
-    Refuse a name listed twice, or a slot whose cell is not among cells.
+    Each holds a case re-encoded by hand as a SideTaskSpec; refuse an empty folder, or a cell not in cells.
     """
-    cases = _CASES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
-    if twice := sorted(name for name, seen in Counter(case.name for case in cases).items() if seen > 1):
-        raise ValueError(f"each existing case is listed once; twice: {twice}")
+    files = sorted(path.glob("*.yaml"))
+    if not files:
+        raise ValueError(f"{path} holds no existing case, one YAML file each")
+    cases = [
+        _Case.model_validate(yaml.safe_load(file.read_text(encoding="utf-8")) | {"name": file.stem})
+        for file in files
+    ]
     return tuple(
         ExistingCase(name=case.name, slot=_place_case(case, cells), spec=case.spec) for case in cases
     )

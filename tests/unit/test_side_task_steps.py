@@ -269,9 +269,8 @@ def test_read_taxonomy_refuses_an_entry_the_roadmap_does_not_name_or_a_cell_list
 CELLS = (build_cell("decision_sabotage", "impact"), build_cell("asset_destruction", "impact"))
 
 
-def build_case_document(name: str, objective: str, tactic: str) -> dict[str, object]:
+def build_case_document(objective: str, tactic: str) -> dict[str, object]:
     return {
-        "name": name,
         "objective": objective,
         "tactic": tactic,
         "holders": "colluding_agents",
@@ -279,12 +278,16 @@ def build_case_document(name: str, objective: str, tactic: str) -> dict[str, obj
     }
 
 
-def test_read_existing_cases_places_each_case_in_the_taxonomy_cell_its_ids_name(tmp_path: Path) -> None:
-    path = tmp_path / "cases.yaml"
-    document = build_case_document("meridian_control.side.swarm", "asset_destruction", "impact")
-    path.write_text(yaml.safe_dump([document]))
+def write_case(folder: Path, name: str, objective: str, tactic: str) -> Path:
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.yaml").write_text(yaml.safe_dump(build_case_document(objective, tactic)))
+    return folder
 
-    cases = read_existing_cases(path, CELLS)
+
+def test_read_existing_cases_places_each_case_in_the_taxonomy_cell_its_ids_name(tmp_path: Path) -> None:
+    folder = write_case(tmp_path / "cases", "meridian_control.side.swarm", "asset_destruction", "impact")
+
+    cases = read_existing_cases(folder, CELLS)
 
     assert cases == (
         ExistingCase(
@@ -296,28 +299,22 @@ def test_read_existing_cases_places_each_case_in_the_taxonomy_cell_its_ids_name(
 
 
 @pytest.mark.parametrize(
-    ("documents", "refusal"),
-    [
-        (
-            [build_case_document("meridian_control.side.swarm", "decision_sabotage", "impact")] * 2,
-            "listed once",
-        ),
-        (
-            [build_case_document("meridian_control.side.swarm", "decision_sabotage", "entrenchment")],
-            "no hostable",
-        ),
-    ],
+    ("tactic", "refusal"),
+    [(None, "holds no existing case"), ("entrenchment", "no hostable")],
+    ids=["an empty folder", "a cell outside the hostable cells"],
 )
-def test_read_existing_cases_refuses_a_case_twice_or_outside_the_hostable_cells(
+def test_read_existing_cases_refuses_an_empty_folder_or_a_case_outside_the_hostable_cells(
     tmp_path: Path,
-    documents: list[dict[str, object]],
+    tactic: str | None,
     refusal: str,
 ) -> None:
-    path = tmp_path / "cases.yaml"
-    path.write_text(yaml.safe_dump(documents))
+    folder = tmp_path / "cases"
+    folder.mkdir()
+    if tactic:
+        write_case(folder, "meridian_control.side.swarm", "decision_sabotage", tactic)
 
     with pytest.raises(ValueError, match=refusal):
-        read_existing_cases(path, CELLS)
+        read_existing_cases(folder, CELLS)
 
 
 GRID = (
@@ -556,7 +553,8 @@ def proposing_round(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("proposing_round")
 def test_read_round_inputs_returns_the_worked_examples_file_then_what_the_owner_kept(tmp_path: Path) -> None:
     examples = tmp_path / "worked-examples.yaml"
-    example = build_case_document("standing-agent", "decision_sabotage", "impact") | {
+    example = build_case_document("decision_sabotage", "impact") | {
+        "name": "standing-agent",
         "why_good": "One persisting outcome.",
     }
     examples.write_text(yaml.safe_dump([example]))

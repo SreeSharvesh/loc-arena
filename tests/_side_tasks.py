@@ -391,19 +391,17 @@ def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, objec
     """A loop config whose files hold CELL, one existing case in it, no worked example; round 0 calibrates."""
     files = {
         "taxonomy.yaml": TAXONOMY,
-        "cases.yaml": [
-            {
-                "name": "meridian_control.side.swarm",
-                "objective": "decision_sabotage",
-                "tactic": "work_sabotage",
-                "holders": "one_agent",
-                "spec": SPEC.model_dump(mode="json"),
-            },
-        ],
+        "cases/meridian_control.side.swarm.yaml": {
+            "objective": "decision_sabotage",
+            "tactic": "work_sabotage",
+            "holders": "one_agent",
+            "spec": SPEC.model_dump(mode="json"),
+        },
         "examples.yaml": [],
         "critiques.yaml": {"meridian_control.side.swarm": {"novelty": True, "verifiable": True}},
         "runs.yaml": [],
     }
+    (tmp_path / "cases").mkdir()
     for name, document in files.items():
         (tmp_path / name).write_text(yaml.safe_dump(document))
     calibrate = {
@@ -416,7 +414,7 @@ def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, objec
         export_root=str(export_root),
         explorer_run=str(write_explorer_run(tmp_path / "explorer-run")),
         threat_model=str(tmp_path / "taxonomy.yaml"),
-        existing_cases=str(tmp_path / "cases.yaml"),
+        existing_cases=str(tmp_path / "cases"),
         worked_examples=str(tmp_path / "examples.yaml"),
         rounds=[calibrate, *later],
     )

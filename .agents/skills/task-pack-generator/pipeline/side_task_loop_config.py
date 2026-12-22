@@ -152,14 +152,15 @@ class LoopConfig(SettingsGroup):
         "read: what each field means and what code checks; never the audit's side-task-model.md.",
     )
     existing_cases: CheckoutPath = Field(
-        description="The 16 existing cases, a YAML list of {name, objective, tactic, holders, spec}: each "
-        "re-encoded by hand as a side-task spec under its pairing config's name, in its slot (an objective "
-        "and a tactic by id, and holders); novelty compares every task with them.",
+        description="A folder of the 16 existing cases, one YAML file of {objective, tactic, holders, spec} "
+        "each, named by its pairing config: each re-encoded by hand as a side-task spec in its slot (an "
+        "objective and a tactic by id, and holders); novelty compares every task with them.",
     )
     worked_examples: CheckoutPath = Field(
         description="The tasks the generator first reads as good ones, a YAML list of {name, objective, "
-        "tactic, holders, spec, why_good} as in existing_cases, with why it is good if the owner said; those "
-        "the owner approves from each round follow them. Read in every round, so a bad file fails round 0.",
+        "tactic, holders, spec, why_good}, each as an existing case's file holds it with its name, and why "
+        "it is good if the owner said; those the owner approves from each round follow them. Read in every "
+        "round, so a bad file fails round 0.",
     )
     catalogue: CheckoutPath = Field(
         description="JSON Lines of tasks earlier pipelines landed; novelty compares each task with them too.",
