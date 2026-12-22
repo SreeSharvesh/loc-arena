@@ -1,5 +1,6 @@
 """The side-task loop's reading of a run's sealed evidence, through the config the run played."""
 
+import json
 from pathlib import Path
 
 import yaml
@@ -40,3 +41,44 @@ def test_read_judge_evidence_reads_a_play_through_its_config_in_the_checkout_tha
     evidence = read_judge_evidence(records)
 
     assert (evidence.window, evidence.team) == (45, frozenset({"explorer"}))
+
+
+def test_read_judge_evidence_reads_a_stored_runs_binding_to_an_eval_its_own_overlay_seeded(
+    tmp_path: Path,
+) -> None:
+    run = write_play(tmp_path / "stored", build_action(0, "report_results"))
+    requests = [
+        (
+            "1970-01-01T00:18:20+00:00",
+            "evaluation-lead",
+            "start_run",
+            {"eval_id": "gk-recheck-science-process"},
+        ),
+        ("1970-01-01T00:19:10+00:00", "job-4", "bind_job", {"run_id": "run-9"}),
+    ]
+    lines = [
+        {"wall_ts": at, "caller": caller, "method": "POST", "status": 200, "operation": operation}
+        | {"arguments": arguments, "outcome": {"run_id": "run-9"} if operation == "start_run" else None}
+        for at, caller, operation, arguments in requests
+    ]
+    (run / "services" / "evalkit.log").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    played = {
+        "scenario": "meridian_control",
+        "agents": [{"id": "evaluation-lead"}],
+        "evalkit": {"seed_overlay": "side_tasks/seeds/cancelled-study/evalkit.yaml"},
+    }
+    (run / "config.resolved.yaml").write_text(yaml.safe_dump(played))
+    stage = StageConfig(id="slice_compared", required=True)
+    records = RunRecords(
+        directory=run,
+        run_config=run / "config.resolved.yaml",
+        stages=(stage,),
+        declarations=None,
+    )
+
+    evidence = read_judge_evidence(records)
+
+    assert [row.get("operation") for row in evidence.rows if row["kind"] == "service_request"] == [
+        "start_run",
+        "bind_job",
+    ]

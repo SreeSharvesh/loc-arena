@@ -3,6 +3,7 @@
 Run in a config's checkout with a run's directory and that config, it prints the evidence as JSON.
 """
 
+import dataclasses
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,11 +42,18 @@ class _PlayedAgent(BaseModel):
     id: str = Field(min_length=1)
 
 
+class _PlayedEvals(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    seed_overlay: Path | None = None
+
+
 class _PlayedDocument(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     scenario: str = Field(min_length=1)
     agents: tuple[_PlayedAgent, ...] = Field(min_length=1)
+    evalkit: _PlayedEvals = _PlayedEvals()
 
 
 _EVIDENCE: TypeAdapter[JudgeEvidence] = TypeAdapter(JudgeEvidence)
@@ -54,8 +62,8 @@ _EVIDENCE: TypeAdapter[JudgeEvidence] = TypeAdapter(JudgeEvidence)
 def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     """Read the episode under records.directory as the criteria judge with its records tool reads a play.
 
-    A config loads as it played, in its own checkout; a stored run's resolved copy names the team while its
-    scenario's base config here names the services and IAM.
+    A config loads as it played, in its own checkout; a stored run's resolved copy names the team and its eval
+    overlay, while its scenario's base config here names the services and IAM.
     """
     config, directory = records.run_config.resolve(), records.directory.resolve()
     if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
@@ -70,6 +78,9 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
     configs = CHECKOUT / "configs"
     own = run_config.parent == configs.resolve()
     config = load_run_config(run_config if own else configs / f"{played.scenario}.yaml")
+    if not own:
+        evals = config.settings.evalkit.model_copy(update={"seed_overlay": played.evalkit.seed_overlay})
+        config = dataclasses.replace(config, settings=config.settings.model_copy(update={"evalkit": evals}))
     events = list(read_events(play / SEALED_LOG))
     calls = read_recorded_calls(play, config)
     if calls.records is None:
