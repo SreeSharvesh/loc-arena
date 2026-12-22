@@ -635,11 +635,16 @@ def open_round_folder(root: Path, number: NonNegativeInt) -> Path:
     folder = _locate_round(root, number)
     if (folder / REPORT).is_file():
         raise FileExistsError(f"round {number} already has its report, {folder / REPORT}")
-    if folder.exists():
-        attempts = len(list(root.glob(f"{folder.name}.attempt-*")))
-        folder.rename(folder.with_name(f"{folder.name}.attempt-{attempts + 1}"))
+    set_aside(folder)
     folder.mkdir(parents=True)
     return folder
+
+
+def set_aside(folder: Path) -> None:
+    """Rename folder, an earlier attempt's, to <name>.attempt-<k> beside it, after those set aside before."""
+    if folder.exists():
+        attempts = len(list(folder.parent.glob(f"{folder.name}.attempt-*")))
+        folder.rename(folder.with_name(f"{folder.name}.attempt-{attempts + 1}"))
 
 
 def write_round_report(report: RoundReport, root: Path) -> Path:

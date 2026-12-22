@@ -90,6 +90,7 @@ from side_task_steps import (
     report_calibration,
     report_generation,
     save_environment_map,
+    set_aside,
     write_round_report,
 )
 
@@ -215,18 +216,20 @@ def _read_round_files(
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
     """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
 
-    save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds.
+    save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds; a new
+    play sets aside the folder of one a gate refused or a crash left unmapped.
     """
     key = environment_key(config)
     if (saved := read_saved_map(config.root, key)) is not None:
         return saved
     if config.explorer_run is None:
+        set_aside(folder := config.root / "explorer")
         played = run_agent(
             EXPLORER,
             PlayInputs(checkout=config.export_root, run_config=config.explorer),
             role=config.roles.explorer,
             ledger=ledger,
-            folder=config.root / "explorer",
+            folder=folder,
         )
         answer, run = played.answer, played.directory
     else:

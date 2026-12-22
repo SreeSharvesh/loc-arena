@@ -561,6 +561,29 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
     )
 
 
+def test_map_environment_plays_the_explorer_again_after_its_gate_refused_a_play_and_keeps_that_play(
+    tmp_path: Path,
+    export_root: Path,
+    plays: Path,
+) -> None:
+    team_play = write_play(plays / "meridian_control.explorer" / "team__a1b2c3", build_action(0, "list_runs"))
+    write_explorer_note(team_play, "# Lab\n", sessions=("integration-lead",))
+    (team_play / "played.json").write_text(PLAYED.model_dump_json())
+    config = write_loop_config(tmp_path, export_root=str(export_root), explorer_run=None)
+    config.root.mkdir()
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    with pytest.raises(ValueError, match="is no play of the explorer config"):
+        map_environment(config, ledger)
+    shutil.rmtree(team_play)
+    write_explorer_run(plays / "meridian_control.explorer" / "explorer__a1b2c3")
+
+    environment = map_environment(config, ledger)
+
+    assert environment.text.startswith("# Lab\n") and ledger.total() == 40.0
+    kept = sorted(run.name for run in config.root.glob("explorer*/meridian_control.explorer/*"))
+    assert kept == ["explorer__a1b2c3", "team__a1b2c3"]
+
+
 def test_run_round_refuses_a_round_before_every_earlier_round_has_its_report_and_opens_no_folder(
     tmp_path: Path,
 ) -> None:
