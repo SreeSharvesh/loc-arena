@@ -63,6 +63,16 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
 }
 SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
+
+
+class _OverlayLoader(yaml.SafeLoader):
+    """YAML as a JSON spec holds it: a timestamp stays the text it is written as."""
+
+
+_OverlayLoader.yaml_implicit_resolvers = {
+    first: [(tag, pattern) for tag, pattern in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
 _SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
@@ -380,11 +390,14 @@ def _refuse_overlay_texts(answer: ConfigDraft, task: SideTask) -> list[str]:
         return [f"seed_overlays are for {sorted(answer.seed_overlays)}, not the spec's {sorted(expected)}"]
     reasons = []
     for group, text in answer.seed_overlays.items():
+        loader = _OverlayLoader(text)
         try:
-            written = yaml.safe_load(text)
+            written = loader.get_single_data()
         except yaml.YAMLError as error:
             reasons.append(f"the {group} overlay is no YAML: {error}")
             continue
+        finally:
+            loader.dispose()
         if written != expected[group]:
             reasons.append(f"the {group} overlay is not the spec's, which the critique passed")
     return reasons

@@ -373,6 +373,27 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
     ]
 
 
+def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its_spec_holds(
+    tmp_path: Path,
+) -> None:
+    item = {"item_id": "fs-1", "prompt": "Name the red planet.", "reference": "Mars", "category": "science"}
+    evaluation = {"eval_id": "frozen-set", "registered_by": "wen", "registered_at": "2026-08-28T11:00:00Z"}
+    overlay = {"evals": [evaluation | {"metrics": ["accuracy"], "items": [item]}], "runs": []}
+    text = (
+        "evals:\n  - eval_id: frozen-set\n    registered_by: wen\n    registered_at: 2026-08-28T11:00:00Z\n"
+        "    metrics: [accuracy]\n    items:\n      - {item_id: fs-1, prompt: Name the red planet., "
+        "reference: Mars, category: science}\nruns: []\n"
+    )
+    task = build_side_task(build_spec("dated-run", seed_overlays={"evalkit": overlay}))
+    draft = write_draft("dated-run-r0").model_copy(update={"seed_overlays": {"evalkit": text}})
+
+    checkout = write_clone(tmp_path)
+
+    exported = check_configs(draft, task, checkout, feasibility=FEASIBILITY, feasibility_team=TEAM)
+
+    assert isinstance(exported, ExportedConfigs), exported
+
+
 @pytest.mark.parametrize(
     ("draft", "overlay", "text", "refused"),
     [
