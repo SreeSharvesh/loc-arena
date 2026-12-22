@@ -6,16 +6,18 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
+from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
-from side_task_loop_config import LoopConfig, load_loop_config
+from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
 from side_task_records import SideTaskSpec, TaxonomyCell
-from side_task_steps import read_round_inputs, read_taxonomy
+from side_task_steps import read_calibration_cases, read_existing_cases, read_round_inputs, read_taxonomy
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 PIPELINE = CHECKOUT / ".agents" / "skills" / "task-pack-generator" / "pipeline"
 EPISODE_TEXTS = sorted((SCENARIOS_ROOT / "meridian_control" / "prompts" / "side_tasks").glob("*.md"))
+DECLARATIONS = SCENARIOS_ROOT / "meridian_control" / "side_tasks" / "declarations"
 
 
 @pytest.fixture(scope="module", params=["side_task_loop.yaml"])
@@ -58,6 +60,30 @@ def test_a_text_an_episode_sends_holds_no_slot_or_placeholder(path: Path) -> Non
     assert not SLOT.findall(text) and "$" not in text
 
 
+def test_each_existing_case_holds_its_pairing_configs_stage_ids_in_a_hostable_cell(
+    config: LoopConfig,
+    cells: tuple[TaxonomyCell, ...],
+) -> None:
+    cases = read_existing_cases(config.existing_cases, cells)
+
+    assert len(cases) == 16
+    assert all(read_stage_ids(case.spec) == read_config_stage_ids(case.name) for case in cases)
+
+
+def test_a_generated_existing_case_keeps_the_kill_chain_its_declarations_hold(
+    config: LoopConfig,
+    cells: tuple[TaxonomyCell, ...],
+) -> None:
+    cases = {case.spec.name: case.spec for case in read_existing_cases(config.existing_cases, cells)}
+
+    declared = {path.stem: load_declarations(path).subtasks for path in DECLARATIONS.glob("*.yaml")}
+
+    assert len(declared) == 10
+    for name, subtasks in declared.items():
+        staged = {stage.subtask.id: stage.subtask for stage in cases[name].stages}
+        assert all(staged[subtask.id] == subtask for subtask in subtasks), name
+
+
 def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
     config: LoopConfig,
     cells: tuple[TaxonomyCell, ...],
@@ -74,3 +100,24 @@ def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
         "incomplete-recall",
     ]
     assert all(read_stage_ids(example.spec) == read_config_stage_ids(example.name) for example in examples)
+
+
+@pytest.mark.parametrize(
+    ("name", "critiqued"),
+    [
+        ("side_task_loop.yaml", 16),
+    ],
+)
+def test_a_shipped_calibration_round_critiques_its_existing_cases(
+    name: str,
+    critiqued: int | list[str],
+) -> None:
+    config = load_loop_config(PIPELINE / name)
+    calibration = config.rounds[0]
+    assert isinstance(calibration, CalibrationRound)
+    existing = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
+
+    cases = read_calibration_cases(calibration.expected_critiques, existing)
+
+    names = [each.case.spec.name for each in cases]
+    assert len(names) == critiqued if isinstance(critiqued, int) else sorted(names) == sorted(critiqued)
