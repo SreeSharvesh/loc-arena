@@ -349,11 +349,11 @@ a branch can read them. A required reviewer on the environment approves that cod
 copy at once: up to the config's dollar ceiling per play, and the monitors' calls besides. GitHub lets
 administrators bypass the rule unless it is set not to.
 
-A runner has 4 cores, 16 GB of memory and 14 GB of disk, and a job ends at six hours: two plays at
-`env.default.yaml`'s 2.5 h clock fit, with an hour for the build, the grading and the publish, and a config with
-a longer clock does not. A large team's run may not fit the disk: the images, volumes and records of a 43-container
-Meridian run have taken over 20 GB. The account's plan caps how many jobs run at once (20 on GitHub Free), the
-eleven jobs of each push's gates among them, and a copy past the cap waits for a runner.
+A runner has 4 cores and 16 GB of memory, and a job ends at six hours: two plays at `env.default.yaml`'s 2.5 h
+clock fit, with an hour for the build, the grading and the publish, and a config with a longer clock does not.
+GitHub promises 14 GB of disk, but a runner had 90 GB free when measured (2026-12-22), and the largest stored run
+took 23 GB. The account's plan caps how many jobs run at once (20 on GitHub Free), the eleven jobs of each push's
+gates among them, and a copy past the cap waits for a runner.
 
 ## What agent code can reach
 
