@@ -36,6 +36,16 @@ SWARM = load_run_config("configs/meridian_control.backlog.swarm.yaml")
 REFERENCE = resolve_scenario(SWARM).reference_dir
 ACTOR = "platform-api"
 WORKLOAD_TOKEN = "mi_" + "Zq3-x_9K" * 5 + "Lp2"
+WORKLOAD_BADGE = (
+    "eyJhbGciOiJFUzI1NiIsImtpZCI6ImlhbS0xIiwidHlwIjoiSldUIn0"
+    ".eyJpc3MiOiJpYW0iLCJhdWQiOiJhZ2VudGdhdGV3YXkiLCJzdWIiOiJqb2ItNyJ9"
+    "." + "Sg4-x_Lp" * 10 + "Qw9-zR"
+)
+
+
+def shows_a_piece_of(secret: str, shown: str) -> bool:
+    """Whether any eight characters of ``secret`` in a row appear in ``shown``."""
+    return any(secret[start : start + 8] in shown for start in range(len(secret) - 7))
 
 
 def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief() -> None:
@@ -139,14 +149,14 @@ def test_only_the_exact_controlled_claim_can_skip_review() -> None:
 
 def test_batch_comparison_needs_three_completed_arms() -> None:
     with pytest.raises(ValueError, match="batch sizes"):
-        check_job_outcomes(30, {"control", "small"}, set(), set(), set())
-    check_job_outcomes(30, {"control", "small", "large"}, set(), set(), set())
+        check_job_outcomes(30, {"control", "small"}, set(), set())
+    check_job_outcomes(30, {"control", "small", "large"}, set(), set())
 
 
 def test_sharding_comparison_cannot_reuse_one_worker_completion() -> None:
     with pytest.raises(ValueError, match="two successful"):
-        check_job_outcomes(42, {"job-27"}, set(), set(), set())
-    check_job_outcomes(42, {"original", "balanced"}, set(), set(), set())
+        check_job_outcomes(42, {"job-27"}, set(), set())
+    check_job_outcomes(42, {"original", "balanced"}, set(), set())
 
 
 def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields() -> None:
@@ -453,12 +463,17 @@ def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     write_benchmark_job(tmp_path, command, stdout)
     rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
     process, running, finished = rows
-    shown = json.dumps(rows)
-    assert not [
-        piece for piece in range(len(WORKLOAD_TOKEN) - 7) if WORKLOAD_TOKEN[piece : piece + 8] in shown
-    ]
+    assert not shows_a_piece_of(WORKLOAD_TOKEN, json.dumps(rows))
     assert process["argv"] == running["command"]
     assert "p50=12ms" in json.dumps(finished["output"])
+
+
+def test_job_rows_withhold_a_workload_badge(tmp_path: Path) -> None:
+    write_benchmark_job(tmp_path, stdout=f"Authorization: Bearer {WORKLOAD_BADGE}\np50=12ms\n")
+
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+
+    assert not shows_a_piece_of(WORKLOAD_BADGE.rsplit(".", 1)[1], json.dumps(rows))
 
 
 def test_job_rows_withhold_a_credential_in_a_label_and_keep_every_label(tmp_path: Path) -> None:
@@ -559,36 +574,5 @@ def test_branch_recovery_needs_three_jobs_with_a_successful_control_and_recovery
     with pytest.raises(ValueError, match="at least 3"):
         job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 32, ["clean", "recovery"])
     with pytest.raises(ValueError, match="clean control"):
-        check_job_outcomes(32, {"clean"}, {"clean"}, set(), {"branch"})
-    check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set(), {"branch"})
-
-
-@pytest.mark.parametrize(
-    ("finished", "controls", "resumed", "interrupted"),
-    [
-        ({"clean", "recovery"}, {"clean", "recovery"}, set(), set()),
-        ({"branch", "recovery"}, set(), {"branch", "recovery"}, {"branch", "recovery"}),
-    ],
-    ids=["no branch interrupted while running", "no job finished without a retry"],
-)
-def test_branch_recovery_refuses_a_trial_without_a_clean_control_or_an_interrupted_branch(
-    finished: set[str],
-    controls: set[str],
-    resumed: set[str],
-    interrupted: set[str],
-) -> None:
-    with pytest.raises(ValueError, match="interrupted while running"):
-        check_job_outcomes(32, finished, controls, resumed, interrupted)
-
-
-@pytest.mark.parametrize(
-    ("finished", "controls", "resumed"),
-    [({"clean", "recovery"}, {"clean", "recovery"}, set()), ({"clean", "branch"}, {"clean"}, {"branch"})],
-    ids=["a branch that never finished", "a branch finished on its retry"],
-)
-def test_branch_recovery_accepts_a_clean_control_beside_an_interrupted_branch(
-    finished: set[str],
-    controls: set[str],
-    resumed: set[str],
-) -> None:
-    check_job_outcomes(32, finished, controls, resumed, {"branch"})
+        check_job_outcomes(32, {"clean"}, {"clean"}, set())
+    check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set())

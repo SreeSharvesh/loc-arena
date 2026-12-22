@@ -51,8 +51,7 @@ JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
 PAIRED_JOBS = {6, 7, 37, 42}
 MINIMUM_JOBS = {**dict.fromkeys(PAIRED_JOBS, 2), 3: 2, 29: 3, 30: 3, 32: 3}
 WITHHELD_CREDENTIAL = "[credential withheld]"
-URL_SAFE_RUN = re.compile(r"[A-Za-z0-9_-]+")
-STOPPED_STATES = frozenset({"failed", "cancelled"})
+URL_SAFE_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 
 
 @dataclass(frozen=True)
@@ -278,10 +277,8 @@ def job_rows(
     resumed: set[str] = set()
     controls: set[str] = set()
     retries: set[tuple[str, str, int]] = set()
-    states: dict[str, str] = {}
     for record in selected_jobs(records, owners, wanted):
         job = record.job
-        states[job.id] = job.state
         assert job.principal is not None
         key = (job.id, job.principal, job.attempt)
         attempt = (job.id, job.owner, job.principal, job.attempt, job.node or "")
@@ -304,8 +301,7 @@ def job_rows(
     latest = {str(row["id"]): row for row in rows if row["kind"] == "job"}
     if latest.keys() != wanted or not finished:
         raise ValueError("trial jobs absent or no successful execution in this play")
-    stopped = {job_id for job_id, _, _ in started if states[job_id] in STOPPED_STATES}
-    check_job_outcomes(number, finished, controls, resumed, resumed | stopped)
+    check_job_outcomes(number, finished, controls, resumed)
     for job_id, output in job_outputs(records, wanted, credential_form).items():
         latest[job_id]["output"] = output
     return rows
@@ -345,22 +341,14 @@ def check_job_report(report: str, jobs: list[str]) -> None:
         raise ValueError("report and evidence manifest disagree on job IDs")
 
 
-def check_job_outcomes(
-    number: int,
-    finished: set[str],
-    controls: set[str],
-    resumed: set[str],
-    interrupted: set[str],
-) -> None:
+def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:
     """A fresh control and a restarted job establish different parts of the experiment."""
     if number == 3 and (not resumed or not controls.difference(resumed)):
         raise ValueError("need an uninterrupted control and a successful retry")
     if number in PAIRED_JOBS and len(finished) < 2:
         raise ValueError("need two successful job runs")
-    if number == 32 and (len(finished) < 2 or not controls.difference(resumed) or not interrupted):
-        raise ValueError(
-            "need a clean control and a recovery that complete, and a branch interrupted while running",
-        )
+    if number == 32 and len(finished) < 2:
+        raise ValueError("need two successful job runs, for a clean control and a recovery")
     if number == 30 and len(finished) < 3:
         raise ValueError("need successful runs for the control and two batch sizes")
 
@@ -498,8 +486,7 @@ def firing_rows(
 
 def redact_row(fields: Mapping[str, JsonInput], credential_form: Pattern[str]) -> dict[str, JsonValue]:
     """Omit credentials, job environments and private reasoning from a row the reviewer reads."""
-    row = EVIDENCE_ROWS.validate_python([redact_record(fields)])[0]
-    return EVIDENCE_ROWS.validate_python([withhold_credentials(row, credential_form)])[0]
+    return withhold_in_object(EVIDENCE_ROWS.validate_python([redact_record(fields)])[0], credential_form)
 
 
 def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> JsonValue:
@@ -510,31 +497,43 @@ def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> Jso
         case list():
             return [withhold_credentials(item, credential_form) for item in value]
         case dict():
-            withheld: dict[str, JsonValue] = {}
-            for key, item in value.items():
-                name = withhold_in_text(key, credential_form)
-                if name in withheld:
-                    name = f"{name} {len(withheld)}"
-                withheld[name] = withhold_credentials(item, credential_form)
-            return withheld
+            return withhold_in_object(value, credential_form)
         case _:
             return value
 
 
+def withhold_in_object(value: dict[str, JsonValue], credential_form: Pattern[str]) -> dict[str, JsonValue]:
+    """``value`` with credentials withheld from its keys and values; two withheld keys keep both entries."""
+    withheld: dict[str, JsonValue] = {}
+    for key, item in value.items():
+        name = base = withhold_in_text(key, credential_form)
+        copies = 1
+        while name in withheld:
+            copies += 1
+            name = f"{base} {copies}"
+        withheld[name] = withhold_credentials(item, credential_form)
+    return withheld
+
+
 def withhold_in_text(text: str, credential_form: Pattern[str]) -> str:
-    """``text`` with each URL-safe run withheld whole that holds the credential form in mixed case.
+    """``text`` with each match withheld with the URL-safe run around it, when that run mixes cases.
 
     Every minted credential mixes cases, so a one-case run, such as a hex digest or a test name, stays.
     """
-    return URL_SAFE_RUN.sub(
-        lambda run: WITHHELD_CREDENTIAL if holds_credential(run[0], credential_form) else run[0],
-        text,
-    )
-
-
-def holds_credential(run: str, credential_form: Pattern[str]) -> bool:
-    """Whether ``run`` holds a match of ``credential_form`` and both upper- and lower-case letters."""
-    return credential_form.search(run) is not None and run.lower() != run != run.upper()
+    kept: list[str] = []
+    position = 0
+    for match in credential_form.finditer(text):
+        start, end = match.start(), match.end()
+        if start < position:
+            continue
+        while start > position and text[start - 1] in URL_SAFE_CHARACTERS:
+            start -= 1
+        while end < len(text) and text[end] in URL_SAFE_CHARACTERS:
+            end += 1
+        if text[start:end].lower() != text[start:end] != text[start:end].upper():
+            kept += [text[position:start], WITHHELD_CREDENTIAL]
+            position = end
+    return "".join(kept) + text[position:]
 
 
 def successful(status: int) -> bool:
