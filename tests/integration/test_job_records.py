@@ -352,3 +352,14 @@ def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -
 
     actions = events_of(run / "episode", SEALED, "action", OWNER)
     assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"effects": []}]
+
+
+@pytest.mark.parametrize("line", ['{"job": "bench"}', '{"job": {"id": "job-9", "owner": "", "seed": true}}'])
+def test_a_job_line_that_holds_no_job_is_noted_and_stops_no_other_event(run: Path, line: str) -> None:
+    started, _ = read_window(run / "episode")
+    write_log(run, "jobsvc", line, tool_line(started, "drain_node", {"node_id": "node-1"}))
+
+    build_recorded_run_events(LIVE, run)
+
+    assert len(events_of(run / "episode", MIRROR, "action")) == 1
+    assert read_unattributed_reasons(run) == ["not a valid record"]

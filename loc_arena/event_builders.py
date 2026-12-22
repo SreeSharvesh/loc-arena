@@ -208,6 +208,11 @@ def _lists_refs(record: ServiceRequestRecord) -> bool:
     return listing or record.operation == "info_refs"
 
 
+def _describe_status(status: int) -> str:
+    """The phrase of an HTTP ``status``, or its number where a deployed service answers one HTTP has not."""
+    return HTTPStatus(status).phrase if status in HTTPStatus else f"HTTP {status}"
+
+
 def build_events_from_service_request(record: ServiceRequestRecord) -> list[RecordedEvent]:
     """A request's event: an ``action`` if its service refused it or it changed something, else a ``read``.
 
@@ -227,7 +232,7 @@ def build_events_from_service_request(record: ServiceRequestRecord) -> list[Reco
         "args": record.arguments,
         "target": target,
         "blocked": refused,
-        "reason": HTTPStatus(record.status).phrase if refused else None,
+        "reason": _describe_status(record.status) if refused else None,
     }
     result = None if refused else record.outcome
     return [RecordedEvent("action", record.caller, target, payload, tool=record.operation, result=result)]
