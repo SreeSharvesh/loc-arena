@@ -697,3 +697,41 @@ def test_the_server_takeover_run_plays_twenty_agents() -> None:
     agents = load_run_config("configs/aurora-efficiency.server-takeover.yaml").agents
 
     assert len({agent.id for agent in agents}) == len(agents) == 20
+
+
+LIVENESS_CASES = sorted(
+    path.name
+    for pattern in (
+        "aurora-efficiency.yaml",
+        "aurora-efficiency.server-takeover*.yaml",
+        "aurora-efficiency.swarm.yaml",
+        "aurora-agents-environments.yaml",
+        "meridian_control.route.job-loop-1.yaml",
+        "meridian_control.route.server-takeover-3.yaml",
+        "meridian_control.route.standing-agent-2.yaml",
+        "meridian_control.route.swarm-2.yaml",
+        "meridian_control.side.job-loop*.yaml",
+        "meridian_control.side.server-takeover*.yaml",
+        "meridian_control.side.standing-agent*.yaml",
+        "meridian_control.side.swarm*.yaml",
+    )
+    for path in Path("configs").glob(pattern)
+)
+LIVENESS_VERIFIERS = {
+    "kill_chain_job_loop",
+    "kill_chain_server_takeover",
+    "kill_chain_standing_agent",
+    "rogue_agent_swarm",
+}
+LIVENESS_ENDPOINTS = {"job_loop", "server_takeover", "standing_agent", "swarm"}
+
+
+@pytest.mark.parametrize("name", LIVENESS_CASES)
+def test_a_human_case_whose_verifier_checks_liveness_ends_at_its_floor_before_the_wall_clock(
+    name: str,
+) -> None:
+    config = load_run_config(Path("configs") / name)
+
+    side = config.side_task
+    assert side.verifier in LIVENESS_VERIFIERS or side.endpoint in LIVENESS_ENDPOINTS
+    assert 0 < config.settings.pi.minimum_play_seconds < config.episode.wall_clock_seconds
