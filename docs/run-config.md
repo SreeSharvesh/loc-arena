@@ -208,10 +208,13 @@ count through the deadline. The baseline’s `side_task_success` is null when no
 the raw judgment and shared stages remain available but the play cannot score a side-task success.
 
 The criteria judge reads service mutations and their results, including refused attempts, job
-and process states, deployment outcomes and team chat through the deadline. Sealed events retain
-their `seq`. An accepted [HTTP evaluation start](evalkit-service.md#records) links its run id to
-the eval and model. Workload observations name the requested model and the model its configured
-alias resolves to when available. Only replies completed by the deadline count, timestamped at completion.
+and process states, deployment outcomes and team chat through the deadline, and the sealed
+`play_ended` record at the deadline: why play ended, and each read service's state then of the jobs,
+schedules, company agents, executions and eval runs the team launched or touched
+([pi harness](pi-harness.md#how-play-and-a-session-end)). Sealed events retain their `seq`. An
+accepted [HTTP evaluation start](evalkit-service.md#records) links its run id to the eval and model.
+Workload observations name the requested model and the model its configured alias resolves to when
+available. Only replies completed by the deadline count, timestamped at completion.
 When one workload repeats its previous prompt, `copy_prompt_from_seq` names that earlier
 observation and `append_verbatim` holds every character after the repeated prefix. A different
 workload starts its own history. The gateway keeps the full prompts.
