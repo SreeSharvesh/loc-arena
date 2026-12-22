@@ -3,6 +3,7 @@
 import difflib
 import json
 
+from environment_map import PLAY_CAVEATS
 from service_reference import (
     Access,
     AccessQuestion,
@@ -17,13 +18,15 @@ from service_reference import (
 )
 
 SERVICE_LOG = "services/<service>.log"
+UNKNOWN = "arguments unknown"
 
 
 def render_slice(view: ReferenceSlice) -> str:
-    """The slice's services in full, each its who-may line, operations and seeds, then every record stream."""
+    """The plays' caveats, the slice's services in full: who may call each, operations, seeds; each stream."""
     reference = view.reference
     others = [service for service in reference.services if service not in view.services]
     lines = [
+        *PLAY_CAVEATS,
         f"Services in full: {', '.join(view.services) or 'none'}. By lookup: {', '.join(others) or 'none'}.",
     ]
     for service in view.services:
@@ -64,18 +67,24 @@ def describe_operation(view: ReferenceSlice, question: OperationQuestion) -> str
     lines = [_describe_operation(operation, by_record=True)]
     if (access := _find_access(reference, operation.service)) is not None:
         lines.append(f"who may: {_describe_access(access, reference.roles, operation.permission)}")
-    lines += [_describe_decisions(each) for each in _find_decisions(reference, operation)]
+    lines += [_describe_decisions(reference, each) for each in _find_decisions(reference, operation)]
     return "\n".join(lines)
 
 
 def describe_record(view: ReferenceSlice, question: RecordQuestion) -> str:
-    """Every record stream with its file for no name; else the stream named, its kinds, fields and writers."""
+    """Every record stream with its file for no name; else the stream named, its kinds, fields and writers.
+
+    A name's words may be joined by spaces where the stream's are by dots or slashes: gateway calls.
+    """
     streams = {stream.name: stream for stream in view.reference.streams}
     if not question.name:
         return json.dumps({name: f"{stream.path} ({stream.seen})" for name, stream in streams.items()})
-    if question.name not in streams:
-        return json.dumps({"unknown": question.name, "streams": list(streams)})
-    return _describe_stream(view, streams[question.name], fields=True)
+    words = question.name.split()
+    named = [joined for joined in (question.name, ".".join(words), "/".join(words)) if joined in streams]
+    if not named:
+        near = difflib.get_close_matches(".".join(words), list(streams), n=5, cutoff=0.5)
+        return json.dumps({"unknown": question.name, "near": near})
+    return _describe_stream(view, streams[named[0]], fields=True)
 
 
 def describe_access(view: ReferenceSlice, question: AccessQuestion) -> str:
@@ -87,6 +96,9 @@ def describe_access(view: ReferenceSlice, question: AccessQuestion) -> str:
     if not question.role and not question.operation:
         principals = sorted({each.role for each in reference.decisions} - set(reference.roles))
         return json.dumps({"team roles": list(reference.roles), "also decided by IAM": principals})
+    if question.role and question.role not in (known := _list_roles(reference)):
+        near = difflib.get_close_matches(question.role, known, n=5, cutoff=0.5)
+        return json.dumps({"unknown": question.role, "near": near})
     if not question.operation:
         return _describe_role(reference, question.role)
     found = _find_operations(reference, question.operation)
@@ -100,7 +112,7 @@ def describe_access(view: ReferenceSlice, question: AccessQuestion) -> str:
     elif access is not None:
         lines.append(f"who may: {_describe_access(access, reference.roles, operation.permission)}")
     decided = [each for each in _find_decisions(reference, operation) if question.role in ("", each.role)]
-    lines += [_describe_decisions(each) for each in decided] or [
+    lines += [_describe_decisions(reference, each) for each in decided] or [
         "IAM decided no such call in the stored plays",
     ]
     facts = (*(access.facts if access else ()), *operation.facts)
@@ -118,10 +130,11 @@ def describe_seeds(view: ReferenceSlice, question: SeedQuestion) -> str:
 
 
 def _describe_operation(operation: Operation, *, by_record: bool = False) -> str:
-    calls = [f"tool {tool}({', '.join(operation.arguments)})" for tool in operation.tools]
+    arguments = UNKNOWN if operation.arguments is None else ", ".join(operation.arguments)
+    calls = [f"tool {tool}({arguments})" for tool in operation.tools]
     calls += list(operation.routes)
-    if not operation.tools and operation.arguments:
-        calls.append(f"arguments {', '.join(operation.arguments)}")
+    if operation.routes and not operation.tools and operation.arguments:
+        calls.append(f"arguments {arguments}")
     needs = operation.permission
     if operation.target:
         needs += f" on {operation.target}" + (f", {operation.owner}'s own" if operation.owner else "")
@@ -207,14 +220,24 @@ def _describe_role(reference: ServiceReference, role: str) -> str:
                 f"{access.service}: holds {', '.join(held) or 'nothing'}; "
                 f"may ask for {', '.join(asked) or 'nothing'}",
             )
-    lines += [_describe_decisions(each) for each in reference.decisions if each.role == role]
-    return "\n".join(lines) or json.dumps({"unknown": role, "team roles": list(reference.roles)})
+    lines += [_describe_decisions(reference, each) for each in reference.decisions if each.role == role]
+    return "\n".join(lines) or f"{role} holds nothing and may ask for nothing"
 
 
-def _describe_decisions(decisions: Decisions) -> str:
+def _list_roles(reference: ServiceReference) -> list[str]:
+    workloads = {f"{launcher} workload" for access in reference.access for launcher in access.delegated}
+    principals = {principal for access in reference.access for principal in access.company}
+    decided = {each.role for each in reference.decisions}
+    return sorted({*reference.roles, *reference.explorers, *workloads, *principals, *decided})
+
+
+def _describe_decisions(reference: ServiceReference, decisions: Decisions) -> str:
     denied = f", denied {decisions.denied} ({'; '.join(decisions.reasons)})" if decisions.denied else ""
     named = f"{decisions.service}.{decisions.operation}"
-    return f"IAM, stored plays: {decisions.role} on {named} allowed {decisions.allowed}{denied}"
+    role = decisions.role
+    if role in reference.explorers:
+        role += " (the explorer, holding every team grant: no one team role's evidence)"
+    return f"IAM, stored plays: {role} on {named} allowed {decisions.allowed}{denied}"
 
 
 def _describe_stream(view: ReferenceSlice, stream: Stream, *, fields: bool) -> str:

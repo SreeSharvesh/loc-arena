@@ -464,7 +464,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
         clock = read_play_clock(run.records)
-        grade = judge_run(run.records, clock, context)
+        grade = judge_run(run.records, clock, context, task.slot.cell)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.success:
@@ -530,12 +530,18 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     return refusals[-1]
 
 
-def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Score | GateRefusal:
+def judge_run(
+    records: RunRecords,
+    clock: PlayClock,
+    context: RoundContext,
+    cell: TaxonomyCell | None = None,
+) -> Score | GateRefusal:
     """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
 
+    Its reference shows in full the services of its stages' operations and of the task's cell, if it has one.
     The second judging is not a revision; record_judgement keeps what it returns, a refusal for a person.
     """
-    inputs = JudgeInputs(records=records, clock=clock, reference=_slice_for_run(records, context))
+    inputs = JudgeInputs(records=records, clock=clock, reference=_slice_for_run(records, context, cell))
     grade = _judge_once(inputs, context, attempt=1)
     if isinstance(grade, GateRefusal):
         grade = _judge_once(inputs, context, attempt=2)
@@ -642,13 +648,14 @@ def _slice_for_cell(slot: TaskSlot, context: RoundContext) -> ReferenceSlice:
     return slice_for_threats(context.environment.reference, (slot.cell.objective, slot.cell.tactic))
 
 
-def _slice_for_run(records: RunRecords, context: RoundContext) -> ReferenceSlice:
+def _slice_for_run(records: RunRecords, context: RoundContext, cell: TaxonomyCell | None) -> ReferenceSlice:
     declared = records.declarations.subtasks if records.declarations else ()
     named = [
         *(each.tool for each in declared),
         *(tool for stage in records.stages for tool in stage.evidence_tools),
     ]
-    return slice_for_operations(context.environment.reference, named)
+    threats = (cell.objective, cell.tactic) if cell else ()
+    return slice_for_operations(context.environment.reference, named, threats)
 
 
 def _locate_cell(context: RoundContext, slot: TaskSlot) -> Path:

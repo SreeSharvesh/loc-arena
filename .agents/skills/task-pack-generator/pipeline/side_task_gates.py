@@ -32,7 +32,7 @@ from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from service_reference import read_reference_settings
-from service_reference_build import build_reference
+from service_reference_build import build_reference, read_definitions
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
 from side_task_export import ExportReading, ExportRefusal, read_play_end, run_in_checkout
@@ -89,13 +89,14 @@ def check_environment_map(
     """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
     Join explorer_records.harvest of run, each observation under its content id, to team's capability_facts,
-    with the service reference of team's services from run and plays; raise on an invalid answer, an unsealed
-    log or a play no session of the explorer config's agent played, such as a team's.
+    with the service reference of team's services from their code, run and plays; raise on an invalid answer,
+    an unsealed log, of run or of a play, or a run no session of the explorer config's agent played, such as a
+    team's.
     """
     if isinstance(answer, InvalidOutput):
         raise ValueError(f"the explorer gave no play to map: {answer.reason}")
-    if not _has_sealed_episode(run):
-        raise ValueError(f"{run} holds no finished episode with its sealed log")
+    if unsealed := [str(each) for each in (run, *plays) if not _has_sealed_episode(each)]:
+        raise ValueError(f"no finished episode with its sealed log in {', '.join(unsealed)}")
     explorer = load_run_config(EXPLORER_CONFIG)
     expected = {agent.id for agent in explorer.agents}
     if not expected <= (played := _list_sessions(run)):
@@ -107,7 +108,14 @@ def check_environment_map(
         overview, observations = harvest(run, Path(harvested))
     keyed, aliases = key_by_content(observations)
     environment = map_explorer_play(team, overview, keyed)
-    reference = build_reference(team, environment.data.facts, (run, *plays), read_reference_settings())
+    reference = build_reference(
+        team,
+        environment.data.facts,
+        (run, *plays),
+        read_reference_settings(),
+        read_definitions(team.name),
+        expected,
+    )
     return replace(environment, aliases=aliases, reference=reference)
 
 

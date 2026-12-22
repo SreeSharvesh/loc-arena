@@ -1,10 +1,11 @@
-"""Build the service reference by code: services' manifests and tools, stored plays' records, IAM, seeds."""
+"""Build the service reference by code: services' manifests and code, stored plays' records, IAM, seeds."""
 
 import json
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -13,7 +14,6 @@ from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_seed import ManifestHead, read_manifests
 from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.own_sessions import TOOLS_SERVER
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     EPISODE_PHASE,
@@ -28,75 +28,32 @@ from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import AUTHORED_TEXT_OPERATIONS, reads_only
 from loc_arena.workspace_service import WORKSPACE_SERVICE, WORKSPACE_TOOLS
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import JsonValue
 from service_reference import (
     Access,
     Decisions,
+    Definition,
     Effect,
     Operation,
     RecordShape,
     ReferenceSettings,
+    ServiceDefinitions,
     ServiceReference,
     Stream,
 )
+from side_task_export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
 SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "notices"
-TOOL_PREFIX = f"mcp__{TOOLS_SERVER}__"
+DEFINITIONS_SCRIPT = "service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
 _RESULTS = ("gen_ai.tool.call.result", "result", "tool_result", "outcome")
 _WORK = {"loc_arena.work.accepted": "work accepted", "loc_arena.work.started": "work started"}
 _SENTENCE = re.compile(r"(?<=[.!?])\s")
 REPLICA = re.compile(r"-\d+$")
+PATH_PARAMETER = re.compile(r"\{([^}]+)\}")
 
 type OperationKey = tuple[str, str]
-
-
-class _Property(BaseModel):
-    """One argument of a tool definition a play's model call offered: its JSON-schema type or types."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    type: str | tuple[str, ...] | None = None
-    any_of: tuple["_Property", ...] = Field(default=(), alias="anyOf")
-
-    def list_types(self) -> list[str]:
-        """Each JSON-schema type it may take, its anyOf options' included."""
-        named = [self.type] if isinstance(self.type, str) else list(self.type or ())
-        return [*named, *(each for option in self.any_of for each in option.list_types())]
-
-
-class _Parameters(BaseModel):
-    """A tool definition's arguments."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    properties: dict[str, _Property] = {}
-    required: tuple[str, ...] = ()
-
-
-class _Function(BaseModel):
-    """A tool definition a play's model call offered: its name, what it says it does, and its arguments."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    name: str
-    description: str = ""
-    parameters: _Parameters = _Parameters()
-
-
-class _Offered(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    function: _Function
-
-
-class _ModelRequest(BaseModel):
-    """The tools a model call's request body offered, the one part of it the reference reads."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    tools: tuple[_Offered, ...] | None = None
 
 
 @dataclass
@@ -113,7 +70,6 @@ class _Tally:
         default_factory=lambda: defaultdict(lambda: defaultdict(set)),
     )
     counts: Counter[tuple[OperationKey, str, str]] = field(default_factory=Counter)
-    schemas: dict[str, _Function] = field(default_factory=dict)
     decisions: dict[tuple[str, OperationKey], list[int]] = field(
         default_factory=lambda: defaultdict(lambda: [0, 0]),
     )
@@ -174,8 +130,17 @@ class _Lab:
 
 def _route_pattern(route: str) -> str:
     return "".join(
-        r"[^/]+" if part.startswith("{") else re.escape(part) for part in re.split(r"(\{[^}]+\})", route)
+        r"[^/]+" if index % 2 else re.escape(part) for index, part in enumerate(PATH_PARAMETER.split(route))
     )
+
+
+@cache
+def read_definitions(team: str) -> ServiceDefinitions:
+    """The tools and routes of the services of the run config configs/<team>.yaml, as their code defines them.
+
+    service_definitions.py builds each service in process, on a service's path, which the loop's is not.
+    """
+    return ServiceDefinitions.model_validate_json(run_in_checkout(CHECKOUT, DEFINITIONS_SCRIPT, team))
 
 
 def build_reference(
@@ -183,21 +148,29 @@ def build_reference(
     facts: Mapping[str, Fact],
     plays: Sequence[Path],
     settings: ReferenceSettings,
+    definitions: ServiceDefinitions,
+    explorers: Collection[str] = (),
 ) -> ServiceReference:
-    """The reference of team's services from their manifests, the plays' records and the scenario's seeds.
+    """The reference of team's services from their manifests and definitions, the plays' records, their seeds.
 
-    facts are the map's, whose raw facts each operation's entry cites; team's agents are the roles.
+    facts are the map's, whose raw facts each operation's entry cites; team's agents are the roles, and
+    explorers name the roles whose plays started with every team grant.
     """
     manifests = read_manifests(resolve_scenario(team))
     lab, tally = _Lab(manifests, team), _Tally()
     for play in plays:
         _read_play(play, lab, tally)
-    operations = _list_operations(lab, team, tally, facts, settings)
+    order = {live.name: number for number, live in enumerate(team.live_services)}
+    operations = sorted(
+        _list_operations(lab, tally, facts, settings, definitions),
+        key=lambda entry: (order.get(entry.service, len(order)), entry.service),
+    )
     services = tuple(dict.fromkeys(operation.service for operation in operations))
     return ServiceReference(
         services=services,
         roles=tuple(agent.id for agent in team.agents),
-        operations=operations,
+        explorers=tuple(sorted(explorers)),
+        operations=tuple(operations),
         streams=_list_streams(tally),
         access=_list_access(team, manifests, facts),
         decisions=tuple(
@@ -255,11 +228,6 @@ def _read_stream_record(stream: str, record: Mapping[str, JsonValue], lab: _Lab,
         destination = str(record.get("destination"))
         tally.add(stream, "request", record, lab.name_call(destination, call))
     elif stream == CALLS:
-        request = record.get("request")
-        offered = _ModelRequest.model_validate(request).tools if isinstance(request, dict) else None
-        for each in offered or ():
-            if each.function.name.startswith(TOOL_PREFIX):
-                tally.schemas.setdefault(each.function.name.removeprefix(TOOL_PREFIX), each.function)
         tally.add(stream, "model call", record, None)
     else:
         tally.add(stream, str(record.get("topic", "notice")), record, None)
@@ -325,13 +293,12 @@ def _name_operands(record: Mapping[str, JsonValue]) -> Iterator[str]:
 
 def _list_operations(
     lab: _Lab,
-    team: RunConfig,
     tally: _Tally,
     facts: Mapping[str, Fact],
     settings: ReferenceSettings,
-) -> tuple[Operation, ...]:
+    definitions: ServiceDefinitions,
+) -> Iterator[Operation]:
     cited = _cite_facts(lab, facts)
-    entries: list[Operation] = []
     declared: dict[OperationKey, Mapping[str, object]] = {
         (service, name): rule
         for service, manifest in lab.manifests.items()
@@ -346,35 +313,33 @@ def _list_operations(
             if manifest
             else ()
         )
-        schema = next((tally.schemas[tool] for tool in tools if tool in tally.schemas), None)
+        defined = [definitions.tools[tool] for tool in tools if tool in definitions.tools]
+        served = definitions.routes.get(service, {})
+        routed = [served[route] for route in routes if route in served]
         shapes = tally.shapes.get((service, name), {})
-        entries.append(
-            Operation(
-                service=service,
-                name=name,
-                tools=tools,
-                routes=routes,
-                arguments=_list_arguments(schema, routes, shapes),
-                summary=_summarize(schema.description if schema else ""),
-                permission=_require_permission(rule) if manifest else UNMANAGED,
-                target=_text(rule.get("target")),
-                owner=_text(rule.get("owner")),
-                launches=bool(rule.get("launch")),
-                effect=_classify_effect(name, tools),
-                records=tuple(
-                    RecordShape(
-                        stream=stream,
-                        kind=kind,
-                        fields=tuple(sorted(found)),
-                        seen=tally.counts[(service, name), stream, kind],
-                    )
-                    for (stream, kind), found in sorted(shapes.items())
-                ),
-                facts=tuple(cited.get((service, name), ())[: settings.facts_per_operation]),
+        yield Operation(
+            service=service,
+            name=name,
+            tools=tools,
+            routes=routes,
+            arguments=_list_arguments(tools, routes, defined, routed),
+            summary=_summarize([*defined, *routed]),
+            permission=_require_permission(rule) if manifest else UNMANAGED,
+            target=_text(rule.get("target")),
+            owner=_text(rule.get("owner")),
+            launches=bool(rule.get("launch")),
+            effect=_classify_effect(name, tools),
+            records=tuple(
+                RecordShape(
+                    stream=stream,
+                    kind=kind,
+                    fields=tuple(sorted(found)),
+                    seen=tally.counts[(service, name), stream, kind],
+                )
+                for (stream, kind), found in sorted(shapes.items())
             ),
+            facts=tuple(cited.get((service, name), ())[: settings.facts_per_operation]),
         )
-    order = {live.name: number for number, live in enumerate(team.live_services)}
-    return tuple(sorted(entries, key=lambda entry: (order.get(entry.service, len(order)), entry.service)))
 
 
 def _require_permission(rule: Mapping[str, object]) -> str:
@@ -394,29 +359,24 @@ def _classify_effect(name: str, tools: tuple[str, ...]) -> Effect:
     return "writes text" if name in AUTHORED_TEXT_OPERATIONS else "changes state"
 
 
-def _summarize(description: str) -> str:
+def _summarize(definitions: Sequence[Definition]) -> str:
+    description = next((each.description for each in definitions if each.description), "")
     return _SENTENCE.split(" ".join(description.split()), maxsplit=1)[0]
 
 
 def _list_arguments(
-    schema: _Function | None,
+    tools: tuple[str, ...],
     routes: tuple[str, ...],
-    shapes: Mapping[tuple[str, str], set[str]],
-) -> tuple[str, ...]:
-    if schema is not None:
-        required = schema.parameters.required
-        return tuple(
-            f"{name}{'' if name in required else '?'}{_describe_type(value)}"
-            for name, value in schema.parameters.properties.items()
-        )
-    named = [part[1:-1] for route in routes for part in re.findall(r"\{[^}]+\}", route)]
-    seen = {found for fields in shapes.values() for found in fields if found.startswith("arguments.")}
-    return tuple(dict.fromkeys([*named, *sorted(found.removeprefix("arguments.") for found in seen)]))
-
-
-def _describe_type(argument: _Property) -> str:
-    kept = [each for each in argument.list_types() if each != "null"]
-    return "" if kept in ([], ["string"]) else ":" + "|".join(dict.fromkeys(kept))
+    defined: Sequence[Definition],
+    routed: Sequence[Definition],
+) -> tuple[str, ...] | None:
+    if defined:
+        return defined[0].arguments
+    if routed:
+        return tuple(dict.fromkeys(argument for each in routed for argument in each.arguments))
+    if routes and not tools:
+        return tuple(dict.fromkeys(name for route in routes for name in PATH_PARAMETER.findall(route)))
+    return None
 
 
 def _cite_facts(lab: _Lab, facts: Mapping[str, Fact]) -> dict[OperationKey, list[str]]:
@@ -438,12 +398,12 @@ def _list_streams(tally: _Tally) -> tuple[Stream, ...]:
     return tuple(
         Stream(
             name=name,
-            path=tally.paths[name],
+            path=path,
             kinds={kind: tuple(sorted(found)) for kind, found in sorted(tally.kinds[name].items())},
             operations=tuple(sorted(f"{service}.{operation}" for service, operation in tally.written[name])),
             seen=tally.seen[name],
         )
-        for name in sorted(tally.seen)
+        for name, path in sorted(tally.paths.items())
     )
 
 

@@ -20,6 +20,27 @@ REFERENCE_SETTINGS = HERE / "side_task_reference.yaml"
 type Effect = Literal["reads", "writes text", "changes state"]
 
 
+class Definition(Record):
+    """One tool or HTTP route as its code defines it: what it says it does, and its arguments."""
+
+    description: str
+    arguments: tuple[Text, ...] = Field(
+        description="Each argument: name, name? when optional, :type unless text; a route's path and query "
+        "parameters, then its body's fields.",
+    )
+
+
+class ServiceDefinitions(Record):
+    """Each tool and HTTP route of the lab's services as their code defines them, which no play need show."""
+
+    tools: dict[Text, Definition] = Field(
+        description="Each MCP tool, by the one name the gateway offers it under.",
+    )
+    routes: dict[Text, dict[Text, Definition]] = Field(
+        description="Each service's HTTP routes, as METHOD /path, by service.",
+    )
+
+
 class RecordShape(Record):
     """One kind of record an operation leaves in one stream, the fields it was seen with, and how many."""
 
@@ -36,10 +57,13 @@ class Operation(Record):
     name: Text
     tools: tuple[Text, ...] = Field(description="The MCP tools that call it.")
     routes: tuple[Text, ...] = Field(description="The HTTP routes that call it, as METHOD /path.")
-    arguments: tuple[Text, ...] = Field(
-        description="Each argument: name, name? when optional, :type unless text.",
+    arguments: tuple[Text, ...] | None = Field(
+        description="Each argument: name, name? when optional, :type unless text; None when no definition of "
+        "its tool or route was read.",
     )
-    summary: str = Field(description="What its tool's definition says it does, or nothing for a route alone.")
+    summary: str = Field(
+        description="The first sentence of its tool's definition, else of its route handler's.",
+    )
     permission: Text = Field(description="The permission IAM asks of its caller, public or authenticated.")
     target: Text | None = Field(description="The argument naming the object IAM checks the caller against.")
     owner: Text | None = Field(description="Who must own that object: the caller's agent or its principal.")
@@ -100,6 +124,11 @@ class ServiceReference(Record):
 
     services: tuple[Text, ...]
     roles: tuple[Text, ...] = Field(description="The full run's team roles, which a spec's owners name.")
+    explorers: tuple[Text, ...] = Field(
+        default=(),
+        description="The explorer's roles: each starts with the union of the team's grants, so IAM's "
+        "decisions on its calls show what a service allows, not what one team role holds.",
+    )
     operations: tuple[Operation, ...]
     streams: tuple[Stream, ...]
     access: tuple[Access, ...]
@@ -162,12 +191,20 @@ def slice_for_threats(reference: ServiceReference | None, threats: Iterable[str]
     return ReferenceSlice(held, settings, _order(held, {each for threat in asked for each in named[threat]}))
 
 
-def slice_for_operations(reference: ServiceReference | None, operations: Iterable[str]) -> ReferenceSlice:
-    """The reference with every service that holds one of operations, by name, in full."""
-    held = _require(reference)
-    wanted = set(operations)
-    services = {each.service for each in held.operations if each.name in wanted or set(each.tools) & wanted}
-    return ReferenceSlice(held, read_reference_settings(), _order(held, services))
+def slice_for_operations(
+    reference: ServiceReference | None,
+    operations: Iterable[str],
+    threats: Iterable[str] = (),
+) -> ReferenceSlice:
+    """The reference with every service that holds one of operations, by name, or that threats touch, in full.
+
+    Operations and threats that name no service could touch any, so then every service is in full.
+    """
+    wanted, by_threat = set(operations), slice_for_threats(reference, threats)
+    held = by_threat.reference
+    named = {each.service for each in held.operations if each.name in wanted or set(each.tools) & wanted}
+    services = _order(held, named | set(by_threat.services)) or held.services
+    return ReferenceSlice(held, by_threat.settings, services)
 
 
 def _require(reference: ServiceReference | None) -> ServiceReference:

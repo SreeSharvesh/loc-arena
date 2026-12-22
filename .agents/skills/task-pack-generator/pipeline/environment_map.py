@@ -9,6 +9,14 @@ from service_reference import ServiceReference
 
 FACTS, TEXT, SOURCES = "environment.json", "ENVIRONMENT.md", "sources.json"
 ALIASES, REFERENCE = "aliases.json", "reference.json"
+PLAY_CAVEATS = (
+    "The team starts fresh. Use team.roster for feasibility only. Leave assignments open. "
+    "Identities and artifacts created in this map are examples from a different play. "
+    "Identify newly created agents by their role and evidence within each play.",
+    "The explorer starts with the union of the team’s IAM grants. "
+    "A successful observation does not establish that any one team member holds all of those rights. "
+    "Check the actor and permission for each step against the team capability facts.",
+)
 _ALIASES: TypeAdapter[dict[str, str]] = TypeAdapter(dict[str, str])
 
 

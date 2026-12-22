@@ -165,8 +165,8 @@ class LoopConfig(SettingsGroup):
     reference_plays: tuple[CheckoutPath, ...] = Field(
         default=(),
         description="Stored plays, beside the explorer's, whose sealed logs, service records and model-call "
-        "records show the service reference each operation's records and fields and IAM's decisions, and "
-        "whose model calls show each tool's definition as served.",
+        "records show the service reference each operation's records and fields and IAM's decisions; the map "
+        "refuses one with no finished episode.",
     )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "

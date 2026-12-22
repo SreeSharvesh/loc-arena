@@ -23,7 +23,7 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel
 from service_reference import ReferenceSlice, ServiceReference, read_reference_settings, slice_for_threats
-from service_reference_build import build_reference
+from service_reference_build import build_reference, read_definitions
 from side_task_loop_config import ASTRA, ChainHolders, LoopConfig, load_loop_config
 from side_task_outcomes import CellOutcome, FlaggedForPerson, Landed
 from side_task_records import (
@@ -53,8 +53,8 @@ TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
 @cache
 def read_lab_reference() -> ServiceReference:
-    """The full run's team's service reference from its manifests and seed files, with no stored play."""
-    return build_reference(load_run_config(TEAM), {}, (), read_reference_settings())
+    """The full run's team's service reference from its manifests, code and seed files, with no stored play."""
+    return build_reference(load_run_config(TEAM), {}, (), read_reference_settings(), read_definitions(TEAM.stem))
 
 
 def slice_lab_reference(cell: TaxonomyCell) -> ReferenceSlice:
