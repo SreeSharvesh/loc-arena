@@ -320,7 +320,7 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each feasibility config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a live run."""
     folder = tmp_path / "plays"
     folder.mkdir()
     (folder / "play.py").write_text(PLAYER)
