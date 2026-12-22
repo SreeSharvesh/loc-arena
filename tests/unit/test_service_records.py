@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from loc_arena.service_records import ServiceRequestRecord, read_decisions, read_records
+from loc_arena.service_records import PlayRecords, ServiceRequestRecord, read_decisions, read_records
 from pydantic import ValidationError
 from service_runtime.tool_records import ToolRecord
 
@@ -105,3 +106,17 @@ def test_a_tool_calls_line_that_does_not_parse_fails_the_reading() -> None:
 
     with pytest.raises(ValidationError):
         ToolRecord.read(nameless)
+
+
+def test_the_play_end_readers_decisions_and_requests_are_no_play_records(tmp_path: Path) -> None:
+    read = {**DECIDED, "actor": "play-end-reader", "operation": "list_jobs", "decision": "0c1d2e3f4a5b"}
+    requested = {**REQUEST, "caller": "play-end-reader", "method": "GET", "operation": "list_jobs"}
+    services = tmp_path / "services"
+    services.mkdir()
+    (services / "jobsvc.log").write_text(f"{json.dumps(REQUEST)}\n{json.dumps(requested)}\n")
+    records = PlayRecords(services, -math.inf, math.inf)
+
+    decisions = read_decisions(write_log(tmp_path, DECIDED, read))
+
+    assert [decision.decision for decision in decisions] == ["083a5595fbed"]
+    assert [request.caller for request in records.read_requests("jobsvc")] == ["agent-a"]

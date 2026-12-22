@@ -19,6 +19,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from service_runtime.tool_records import ToolRecord
 
+from loc_arena.iam_bootstrap import READER
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,10 +110,13 @@ class PlayRecords:
         return cls(reference_dir / RECORDS, -math.inf, math.inf)
 
     def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
-        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
+        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order.
+
+        The play-end reader's are the engine's own reads, and no request of the play's.
+        """
         records = read_records(service_log(self.services, service))
         for request in filter(None, map(ServiceRequestRecord.read, records)):
-            if self.started_at <= request.time.timestamp() <= self.finished_at:
+            if self.started_at <= request.time.timestamp() <= self.finished_at and request.caller != READER:
                 yield request
 
     def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
@@ -309,6 +313,7 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
     """The calls central IAM decided, from its audit ``log``, in the order decided.
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
+    The play-end reader's are the engine's own reads, and are left out too.
     """
     decisions = list(read_audit_records(log, "authorize"))
     unnamed = sum("resource" not in decision for decision in decisions)
@@ -318,7 +323,8 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
             log,
             unnamed,
         )
-    return [AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision]
+    named = (AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision)
+    return [decision for decision in named if decision.principal != READER]
 
 
 class ProxiedRequestRecord(BaseModel):

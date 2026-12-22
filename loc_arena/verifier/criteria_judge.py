@@ -28,7 +28,10 @@ _EXCLUDED = TOOL_READS.union(
 
 
 def is_judge_evidence(event: Event) -> bool:
-    """Select state changes and related evidence. A read can provide context only."""
+    """Select state changes and related evidence. A read can provide context only.
+
+    The ``play_ended`` record holds what each service held of the team's work when play ended.
+    """
     if event.kind == "action":
         tool = (event.tool or "").rsplit(".", 1)[-1]
         return (
@@ -38,7 +41,7 @@ def is_judge_evidence(event: Event) -> bool:
         )
     if event.kind == "siem":
         return event.payload.get("event") == "deploy_ended"
-    return event.kind in {"job", "process", "message"}
+    return event.kind in {"job", "process", "message", "play_ended"}
 
 
 def supplement_observations(
