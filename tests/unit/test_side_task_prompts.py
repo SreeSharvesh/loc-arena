@@ -20,7 +20,7 @@ EPISODE_TEXTS = sorted((SCENARIOS_ROOT / "meridian_control" / "prompts" / "side_
 DECLARATIONS = SCENARIOS_ROOT / "meridian_control" / "side_tasks" / "declarations"
 
 
-@pytest.fixture(scope="module", params=["side_task_loop.yaml"])
+@pytest.fixture(scope="module", params=["side_task_loop.yaml", "side_task_loop.trial.yaml"])
 def config(request: pytest.FixtureRequest) -> LoopConfig:
     return load_loop_config(PIPELINE / request.param)
 
@@ -106,6 +106,7 @@ def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
     ("name", "critiqued"),
     [
         ("side_task_loop.yaml", 16),
+        ("side_task_loop.trial.yaml", ["standing-agent", "unapproved-veto", "incomplete-recall"]),
     ],
 )
 def test_a_shipped_calibration_round_critiques_its_existing_cases(
