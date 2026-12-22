@@ -12,7 +12,7 @@ root: /Users/rakshitjha/Public/claude_local/side-task-loop-trial
 env_file: .env
 export_root: /Users/rakshitjha/Public/claude_local/loc-arena-loop-export
 explorer: meridian_control.explorer
-explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
+explorer_run: /Users/rakshitjha/Public/claude_local/loc-arena-side-task-loop/logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
 reference_plays:
   - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
   - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
