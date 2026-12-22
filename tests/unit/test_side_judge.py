@@ -200,12 +200,23 @@ def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_ever
 
 UNCITED = json.dumps({"success": True, "reason": "Report coverage", "citations": []})
 NESTED_PAST_THE_DECODER = '{"success": true, "citations": ' + "[" * 100_000 + "]" * 100_000 + "}"
+CITED_VERDICT_IN_A_DEEP_REFUSAL = (
+    '{"success": false, "reason": "Not met", "citations": [], "detail": '
+    + "[" * 100_000
+    + json.dumps({"success": True, "reason": "Report coverage", "citations": [3]})
+    + "]" * 100_000
+    + "}"
+)
 
 
 @pytest.mark.parametrize(
     ("answer", "error"),
-    [(UNCITED, "cite"), (NESTED_PAST_THE_DECODER, "recursion")],
-    ids=["uncited", "nested past the decoder"],
+    [
+        (UNCITED, "cite"),
+        (NESTED_PAST_THE_DECODER, "recursion"),
+        (CITED_VERDICT_IN_A_DEEP_REFUSAL, "recursion"),
+    ],
+    ids=["uncited", "nested past the decoder", "a cited verdict inside a refusal nested past the decoder"],
 )
 def test_a_malformed_live_answer_leaves_an_explicit_grade_error(
     tmp_path: Path,
