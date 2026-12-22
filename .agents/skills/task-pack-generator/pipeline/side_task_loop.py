@@ -239,17 +239,20 @@ def _read_stored_play(run: Path) -> PlayedRun | InvalidOutput:
 def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> CalibrationReport:
     """critique_side_task each calibration case, excluded from its own novelty, and judge_run each stored run.
 
-    Cases are critiqued as first drafts; report_calibration measures agreement with expectations and verdicts.
+    Cases are critiqued as first drafts, with no loop task in novelty, so every calibration round's critic
+    compares a case with the same priors its expectations do; report_calibration measures agreement with
+    expectations and verdicts.
     """
     cases = read_calibration_cases(settings.expected_critiques, context.prior.existing_cases)
     runs = read_stored_runs(settings.stored_runs)
     booked = context.ledger.total()
+    blind = replace(context, prior=context.prior.model_copy(update={"loop_tasks": ()}))
     critic = [
         CriticCalibration(
             case=each,
             critique=critique_side_task(
                 SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0),
-                context,
+                blind,
                 excluded_from_novelty=each.case.name,
                 folder=context.folder / "cases" / each.case.name,
             ),

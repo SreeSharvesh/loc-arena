@@ -664,3 +664,30 @@ def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_ju
     drafts = [SideTask(slot=SLOT, spec=case.spec, draft=1, revisions_spent=0) for case in CASES]
     assert ([each.critique.task for each in report.critic], report.judge[0].grade) == (drafts, MET)
     assert report.dollars == pytest.approx(0.3)
+
+
+def test_run_calibration_round_critiques_a_case_with_no_loop_task_in_its_novelty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    earlier = (build_loop_task("withheld-veto", CELL, "dropped", "revision_cap: The veto is never recorded."),)
+    context = build_context(tmp_path, lab)
+    context = dataclasses.replace(context, prior=context.prior.model_copy(update={"loop_tasks": earlier}))
+    (tmp_path / "critiques.yaml").write_text(yaml.safe_dump({"meridian_control.side.swarm": {"novelty": True}}))
+    (tmp_path / "runs.yaml").write_text("[]")
+    settings = CalibrationRound(
+        kind="calibrate",
+        expected_critiques=tmp_path / "critiques.yaml",
+        stored_runs=tmp_path / "runs.yaml",
+    )
+    stub_provider(monkeypatch, sent, reply(PASSING))
+
+    run_calibration_round(settings, context)
+
+    prompt = str(sent[0][0]["content"])
+    assert ('"name":"meridian_control.side.partial-eval"' in prompt, '"name":"withheld-veto"' in prompt) == (
+        True,
+        False,
+    )

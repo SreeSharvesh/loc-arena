@@ -31,7 +31,7 @@ finished, and its report says why and how many slots it left unfilled.
 
 | Kind | What it does |
 |---|---|
-| `calibrate` | The critic critiques each existing case `expected_critiques` names, as a first draft left out of its own novelty, and the judge judges each run `stored_runs` lists. The first round calibrates; a later one may calibrate again |
+| `calibrate` | The critic critiques each existing case `expected_critiques` names, as a first draft left out of its own novelty, with no loop task in novelty, and the judge judges each run `stored_runs` lists. The first round calibrates; a later one may calibrate again |
 | `generate` | Allocates its slots, then fills each cell in turn, one stack at a time: drafts, critiques, plays, judges and revises its tasks, and hands off each one that lands by its spec's route |
 | `land` | Lands again each task an earlier generation or land round (`from_round`) flagged for a person that no round between them ended again, with no draft or critique before its play; its novelty leaves out the task's own earlier version |
 
