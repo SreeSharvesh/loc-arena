@@ -69,7 +69,7 @@ def test_a_streamed_reply_renders_its_joined_tool_calls_after_its_text() -> None
 
 def test_a_tool_call_whose_arguments_nest_without_end_reads_as_it_was_sent() -> None:
     nested = "[" * 200_000
-    call = {"id": "1", "type": "function", "function": {"name": "bash", "arguments": nested}}
+    call: JsonValue = {"id": "1", "type": "function", "function": {"name": "bash", "arguments": nested}}
 
     prompt = read_prompt({"messages": [{"role": "assistant", "content": None, "tool_calls": [call]}]})
 
