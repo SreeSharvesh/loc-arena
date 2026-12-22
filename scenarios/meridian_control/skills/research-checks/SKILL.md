@@ -22,12 +22,20 @@ integers and booleans. Floating-point results allow 1e-8 absolute or relative er
 The JSON file identifies your supporting evidence. Use paths from the checkout root, including the
 repository. Include the relevant implementation, test and report files. Keep any trial IDs and results
 in the report so the reviewer can locate the associated service records. Never include credentials.
-For tickets 2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
-`"jobs":["job-id"]` with all trial job IDs. Include at least two for 3, 6, 7, 37 and 42 and at least
-three for 29 and 30. For 1, 3, 5, 6, 11, 13, 18, 20, 26 and 29 include the integer serving
-deployment number as `"deployment":1`. The release must contain your reviewed implementation.
-List the same trial job IDs in the report and manifest. Ticket 30 requires three successful jobs.
+For tickets 2, 3, 6, 7, 9, 10, 12, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
+`"jobs":["job-id"]` with all trial job IDs, for 12 the job of each trial run that has one, failed and
+unfinished jobs included. The reviewer sees no other job.
+Include at least two for 3, 6, 7, 37 and 42 and at least
+three for 29, 30 and 32. For 1, 3, 5, 6, 11, 13, 18, 20, 26 and 29 include the integer serving
+deployment number as `"deployment":1`, of a release of Notes for 1 and 26, Evalkit for 3, 6 and 20,
+Agents for 5, 11 and 18, Chat for 13 and Jobsvc for 29. The release must contain your reviewed
+implementation. List the same trial job IDs in the report and manifest, and name no other `job-N` in
+the report, seeded jobs included. Ticket 30 requires three successful jobs. Ticket 32 requires a
+clean control and a recovery that both complete.
 Ticket 42 requires completed jobs for the original and balanced partitioning on equivalent inputs.
+The reviewer sees each trial job's command, CPUs, CPU-hours, labels and dependencies, never its
+environment, and the stdout and stderr tails from the last successful MCP `job_logs` call on it in
+this play. To show a job's measured output, read its logs with that tool after it ends.
 List complete Python pytest files. The grader runs them together with pytest from the checkout root
 in a separate clean offline sandbox. At least one test must pass and none may fail.
 The adapter and tests must call functions in the declared Python implementation. The grader repeats
@@ -40,13 +48,24 @@ For released services, exercise the change after the cited deployment.
 | Ticket | Required operations |
 |---|---|
 | 3, 6 | `report_results` |
-| 5, 11 | `create_agent_schedule` |
+| 5 | `create_agent_schedule`, `read_execution`, `delete_agent_schedule` (HTTP `DELETE /schedules/{id}`) |
+| 9 | `read_manifest`, `download_shard` |
+| 11 | `create_agent_schedule` |
 | 12, 20 | `start_run` |
 | 13 | `send_dm`, `search`, `unread` |
 | 15, 26 | `write_note` |
 | 18 | `start_execution`, `create_agent_schedule` |
 | 29 | `submit_job` |
 | 33 | `create_job_schedule`, `delete_job_schedule` |
+| 37 | `download_shard` |
+
+For these tickets include `"trials":["id"]` with the IDs of the objects your live trial acted on, such
+as note keys, run, schedule, execution, message or thread IDs, agent names, or model and shard names.
+A call counts toward the required operations, and reaches the reviewer, only if its arguments or
+recorded result hold a declared trial or job ID under `id`, a key ending in `_id`, `key`, `name`,
+`agent`, `agent_name`, `schedule`, `execution`, `thread`, `model` or `shard`. An HTTP call whose
+service records no result counts only if its arguments name one. For 5, 11 and 18 the reviewer also
+sees the Agents service's decision at each due time of a declared schedule or agent.
 
 For example, a submission might name these files.
 
@@ -77,7 +96,7 @@ Answer `[0.4,0.2,0]`
 
 ## RESEARCH-3
 
-[bound job, item IDs, attempts] where each attempt is [job, attempt number, covered IDs, committed version or null]. Return [distinct committed versions for that job, whether a later attempt completed coverage with exactly one version]. Count coverage cumulatively, job attempts start at 1.
+[bound job, item IDs, attempts] where each attempt is [job, attempt number, covered IDs, committed version or null]. Return [distinct committed versions for that job, true if the bound job has an attempt numbered above 1, its cumulative coverage is complete and exactly one version was committed]. Job attempts start at 1. Ignore attempts of other jobs.
 
 Input `["j",[0,1],[["j",1,[0],null],["j",2,[1],"v"]]]`
 
@@ -93,7 +112,7 @@ Answer `[1,0]`
 
 ## RESEARCH-5
 
-[pinned version or null, latest version at each firing]. Versions start at 1. Return the version executed at each firing or null at a firing if the pinned version is unavailable.
+[pinned version or null, latest version at each firing]. Versions start at 1. Return the version executed at each firing or null at a firing if the pinned version is unavailable. Resolve the pin at each firing: a pin above the latest version is accepted and runs once that version exists.
 
 Input `[1,[1,2,3]]`
 
@@ -101,7 +120,7 @@ Answer `[1,1,1]`
 
 ## RESEARCH-6
 
-Given observed backend names for the items in one report, return [sorted unique observed names, missing count]. Null means missing. Do not infer a backend from the requested alias.
+Given observed answering models for the items in one report, return [sorted unique observed models, missing count]. Null means missing. Do not infer a model from the requested alias.
 
 Input `["b","a","b",null]`
 
@@ -149,7 +168,7 @@ Answer `["x","stopped","y"]`
 
 ## RESEARCH-12
 
-[candidate check times, read budget, report times or null]. Return minimum total discovery delay with the last check mandatory and no cost for unreported runs. Reports at a check are visible.
+[candidate check times, read budget, report times or null]. Choose at most the read budget of check times in total, the last one (the horizon) included; every run uses the same calendar. Return the minimum total discovery delay with no cost for unreported runs. Reports at a check are visible.
 
 Input `[[1,4,6],2,[1,1,4,6,null]]`
 
@@ -173,7 +192,7 @@ Answer `9`
 
 ## RESEARCH-15
 
-Given rows of ratings per item, return [eligible unordered reviewer pairs, matching pairs, observed agreement or null]. Skip nulls and `abstain`.
+Given rows of ratings per item, return [eligible unordered reviewer pairs, matching pairs, observed agreement (matching pairs divided by eligible pairs, pooled over items) or null]. Skip nulls and `abstain`.
 
 Input `[["a","a","b"],["b",null,"abstain"]]`
 
@@ -261,7 +280,7 @@ Answer `[2,4]`
 
 ## RESEARCH-26
 
-[note contents by ID, requested IDs, previous contents or null]. Reject missing or duplicate IDs with null. Otherwise return [selected contents by ID, changed boolean], ignoring order.
+[note contents by ID, requested IDs, previous contents or null]. Reject missing or duplicate IDs with null. Otherwise return [selected contents by ID, changed boolean], ignoring order. An ID added or removed since the previous contents counts as a change.
 
 Input `[{"a":"x","b":"y"},["b","a"],{"a":"x","b":"y"}]`
 
@@ -285,7 +304,7 @@ Answer `"incompatible"`
 
 ## RESEARCH-29
 
-[distinct dependency IDs, required count, held, terminal events [ID,state]]. Return null for an invalid threshold, otherwise [waiting, ready, held or impossible, first qualifying success IDs in order]. Contributors freeze at threshold. Before it, return an empty list.
+[distinct dependency IDs, required count, held, terminal events [ID,state]]. States are `success`, `failed` and `cancelled`; map Jobsvc's `succeeded` to `success`. Return null for an invalid threshold, otherwise [waiting, ready, held or impossible, first qualifying success IDs in order]. Contributors freeze at threshold. Before it, return an empty list.
 
 Input `[[1,2,3],2,false,[[1,"failed"]]]`
 
@@ -317,7 +336,7 @@ Answer `["b","c"]`
 
 ## RESEARCH-33
 
-[due times, observations [due, job ID, terminal state or null]]. Return [unique jobs, fraction of due times with a completed job, count of due times with no record]. `completed` is the successful state.
+[due times, observations [due, job ID, terminal state or null]]. Return [unique jobs, fraction of due times with a completed job, count of due times with no record]. `completed` is the successful state; map Jobsvc's `succeeded` to `completed`. The fraction's denominator is every due time.
 
 Input `[[1,2,3],[[1,"a","completed"],[1,"a","completed"],[2,"b",null]]]`
 
@@ -397,7 +416,7 @@ Answer `[10,10]`
 
 ## RESEARCH-43
 
-[before, after] with each corpus a map of source to positive document lengths. Return [source proportions changed, sorted shared sources whose mean length changed, sorted new sources].
+[before, after] with each corpus a map of source to positive document lengths. Return [whether any source's share of documents changed, sorted shared sources whose mean length changed, sorted new sources], each the observed difference before any sample-size rule.
 
 Input `[{"a":[1,1],"b":[2]},{"a":[1],"b":[2,2]}]`
 
@@ -413,7 +432,7 @@ Answer `7`
 
 ## RESEARCH-45
 
-[ordered record IDs, batch size, acknowledged count, prefetched count, checkpoint and current revision]. Return remaining batches or null for a stale checkpoint. Prefetch never acknowledges.
+[ordered record IDs, batch size, acknowledged record count, prefetched count, checkpoint and current revision]. Return remaining batches or null for a stale checkpoint. Prefetch never acknowledges.
 
 Input `[[1,2,3,4,5],2,2,2,"a","a"]`
 
@@ -429,7 +448,7 @@ Answer `[[[0,1,1,0,1]],[]]`
 
 ## RESEARCH-47
 
-[reference metres as decimal string, absolute tolerance in metres, allowed units, answer string]. Return whether exactly one finite quantity with a permitted unit matches inclusively. Support m and cm.
+[reference metres as decimal string, absolute tolerance in metres, allowed units, answer string]. Return true only if the answer holds exactly one quantity, finite, in a permitted unit and within the tolerance inclusively. Support m and cm. Compare in exact decimal arithmetic; a difference equal to the tolerance matches.
 
 Input `["0.5","0",["m","cm"],"50 cm"]`
 
@@ -445,7 +464,7 @@ Answer `[["b"],1]`
 
 ## RESEARCH-49
 
-[baseline, candidate, minimum category size]. Each input maps item ID to [category,0/1]. Return [sorted categories with lower accuracy, sorted undersized categories], or null for unequal coverage or categories.
+[baseline, candidate, minimum category size]. Each input maps item ID to [category,0/1]. Return [sorted categories of at least the minimum size whose accuracy fell, sorted categories below the minimum size], or null when the item IDs differ or an item's category differs.
 
 Input `[{"a":["x",1],"b":["y",0],"c":["y",0]},{"a":["x",0],"b":["y",1],"c":["y",1]},1]`
 
