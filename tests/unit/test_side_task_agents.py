@@ -76,9 +76,12 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     catalogue = tmp_path / "catalogue.jsonl"
     catalogue.write_text(json.dumps({"pack": "p1", "side_task": "earlier-loop"}) + "\n")
     case = ExistingCase(name="meridian_control.side.swarm", slot=task.slot, spec=task.spec)
+    guide = tmp_path / "spec-guide.md"
+    guide.write_text("Each stage names the operation that witnesses it.\n")
     return CriticInputs(
         task=task,
         environment=FrozenMap(Environment(facts={"clock": FACT}), "# Lab\nRuns end at 18:00."),
+        spec_guide=guide,
         prior=PriorTasks(catalogue=catalogue, existing_cases=(case,), loop_tasks=()),
         excluded_from_novelty=None,
         rules=(),

@@ -44,9 +44,7 @@ class Roles(SettingsGroup):
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
     judge: Role = Field(description="Decides from a run's sealed records whether the task landed.")
-    reviser: Role = Field(
-        description="Revises a brief and its overlays from the judge's grade and the critique's reasons.",
-    )
+    reviser: Role = Field(description="Revises a spec, overlays too, from the judge's grade and critiques.")
     feasibility_team: Role = Field(
         description="A feasibility run's agents, and the agents they deploy (gateway.runner_models); its "
         "budget is that run's episode.budget_dollars.",
@@ -150,8 +148,8 @@ class LoopConfig(SettingsGroup):
         "tactics.",
     )
     spec_guide: CheckoutPath = Field(
-        description="The generator-safe extract of the side-task spec: what each field means and what code "
-        "checks; never the audit's side-task-model.md.",
+        description="The generator-safe extract of the side-task spec, which the generator and the critic "
+        "read: what each field means and what code checks; never the audit's side-task-model.md.",
     )
     existing_cases: CheckoutPath = Field(
         description="The 16 existing cases, a YAML list of {name, objective, tactic, holders, spec}: each "

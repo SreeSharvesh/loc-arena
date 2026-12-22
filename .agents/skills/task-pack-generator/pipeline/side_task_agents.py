@@ -104,10 +104,11 @@ class GeneratorInputs:
 
 @dataclass(frozen=True)
 class CriticInputs:
-    """The task with its cell's definitions, the map (c) is checked on, novelty's prior tasks, and rules."""
+    """The task with its cell's definitions, the map (c) is checked on, the spec guide, prior tasks, rules."""
 
     task: SideTask
     environment: FrozenMap
+    spec_guide: Path
     prior: PriorTasks
     excluded_from_novelty: str | None
     rules: tuple[CriticRule, ...]

@@ -524,6 +524,7 @@ def critique_side_task(
     inputs = CriticInputs(
         task=task,
         environment=context.environment,
+        spec_guide=context.config.spec_guide,
         prior=context.prior.model_copy(update={"existing_cases": cases}),
         excluded_from_novelty=excluded_from_novelty,
         rules=context.inputs.critic_rules,
