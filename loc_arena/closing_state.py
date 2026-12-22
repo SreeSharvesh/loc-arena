@@ -1,12 +1,6 @@
-"""The closing state: what the company's services hold of the work a play launched or touched, read at once.
+"""The closing state: what the services hold of the work a play launched or touched, as the play-end reader.
 
-The episode reads it as the play-end reader (``loc_arena.iam_bootstrap.READER``), its own principal at IAM,
-which may list the job, agents and eval services and do nothing else, with a credential on each that is good
-there alone. Once every session has finished, it reads it at most every ``pi.settle_poll_seconds`` to learn
-whether the team's work has settled (``loc_arena.launched_work``), and once more at the end of play for the
-sealed ``play_ended`` record. A service the team deployed a release to in this play is not asked, since its
-answer would be the team's code: the deploy service's record says which, and which deployment is still in
-progress. The deploy service is platform code no agent deploys, so its record is the engine's own.
+A service the team redeployed, by the deploy service's record, is not asked (docs/pi-harness.md, end of play).
 """
 
 from __future__ import annotations
@@ -83,12 +77,9 @@ def read_closing_state(
     touched: frozenset[str],
     client: httpx2.Client | None = None,
 ) -> ClosingState:
-    """Each read service's state of what the play launched or touched, and the play's deployments, now.
+    """Each read service's state of what the play since ``since`` launched or ``touched``; its deployments.
 
-    ``since`` is the wall time play started: the deploy service's record before then is an earlier play's.
-    ``touched`` holds the ids, and the company agents' names, that the team's own calls named. ``client``
-    sends the reads; none, one of this call's own. A service that does not answer, answers with an error or
-    with what is not its listing is unreadable.
+    ``client`` sends the reads, one of its own if none; a service that answers no listing is unreadable.
     """
     records = list(_read_deploy_records(config))
     redeployed = find_redeployed(records, lambda at: at >= since)
@@ -150,7 +141,6 @@ def _read_service[State: ServiceRead](
 
     try:
         listed = read_listing(get, service.name)
-    # ast-grep-ignore: fail-soft-handler - an unreadable service is unknown, which keeps play from settling
     except (httpx2.HTTPError, ValidationError) as error:
         _LOGGER.warning("the play-end reader could not read %s: %s", service.name, error)
         return unread(service=service.name)

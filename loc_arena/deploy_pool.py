@@ -51,9 +51,7 @@ def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceS
 def find_redeployed(records: Iterable[Mapping[str, JsonValue]], holds: Callable[[float], bool]) -> set[str]:
     """The services a deployment among the deployer's ``records`` handed a release to, at a time ``holds``.
 
-    A deployment counts once its hand-over started, whether it then failed, since its release ran until the
-    service was started again on the one before, or was still in progress when the record was read; one that
-    ended before its hand-over released nothing.
+    One counts once its hand-over started, failed or not, as its release ran; one ended before it did not.
     """
     redeployed: set[str] = set()
     for call in filter(None, map(ToolRecord.read, records)):

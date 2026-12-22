@@ -32,6 +32,7 @@ from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import ExecutionStateRecord
+from pydantic import JsonValue
 
 from tests.unit._traces import recorded
 
@@ -243,7 +244,11 @@ def test_the_judge_reads_the_play_ended_record_stamped_at_the_end_of_play(
     config: RunConfig,
     pi_turns: int,
 ) -> None:
-    ended = {"reason": "finished_and_settled", "decided_at": DEADLINE - 1, "closing": {}}
+    ended: dict[str, JsonValue] = {
+        "reason": "finished_and_settled",
+        "decided_at": DEADLINE - 1,
+        "closing": {},
+    }
     record = Event("trial", 6, DEADLINE, "episode", "trusted", "play_ended", ended)
     AppendOnlyLog(sealed, "trial").append(record)
     trial = replace(config, side_task=replace(config.side_task, judge_pi_turns=pi_turns))

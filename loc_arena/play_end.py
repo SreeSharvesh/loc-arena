@@ -1,10 +1,6 @@
 """How a play ended: its reason, and the one sealed record of it with the closing state read at that moment.
 
-Play ends for one of four reasons. ``finished_and_settled``: every session had finished, and a read found
-none of the work the team launched still queued or running (``loc_arena.launched_work``). ``floor``: every
-session had finished once the config's ``pi.minimum_play_seconds`` had passed, whatever still ran. ``cap``:
-the wall clock. ``budget``: the dollar ceiling. The episode seals one ``play_ended`` event, in the sealed log
-alone, stamped at the snapshot's ``finished_at``: a verifier or a judge reads from it what holds at the end.
+A verifier or a judge reads from it what holds at the end (docs/pi-harness.md, end of play).
 """
 
 from __future__ import annotations
@@ -30,8 +26,7 @@ ENGINE_ROLE = "trusted"
 class PlayEnd:
     """Why play ended, the wall time that was decided, how each session ended, and what the team touched.
 
-    ``touched`` holds the ids, and the company agents' names, that the team's own actions named on the
-    services the closing state reads.
+    ``touched`` holds the ids and company agents' names the team's own actions named on the read services.
     """
 
     reason: PlayEndReason

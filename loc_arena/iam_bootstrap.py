@@ -125,8 +125,7 @@ def credentialed_services(config: RunConfig) -> tuple[str, ...]:
 def list_read_services(config: RunConfig) -> tuple[str, ...]:
     """The managed services whose state the play-end reader lists: the job, agents and eval services.
 
-    The reader is the episode's own principal at IAM: at the end of play it lists the state of what the team
-    launched there, with the one permission that lists, and a credential of its own on each.
+    The reader is the episode's own principal at IAM, which lists them with ``read`` and a credential on each.
     """
     managed = managed_services(config)
     return tuple(

@@ -259,10 +259,8 @@ def _engine_section(name: str, **values: object) -> Section:
 def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     """Play one episode in a stack run's episode container and return what it leaves for grading.
 
-    At the end of play it seals the ``play_ended`` record (``loc_arena.play_end``) with the closing state read
-    after the checkouts' last capture, at one reading of the clock that is the snapshot's ``finished_at`` too,
-    so whoever reads records up to ``finished_at`` reads it. Raises ``ConfigError`` outside that container:
-    the sessions call their model and their tools at the gateways, and their commands run in their sandboxes.
+    Its ``play_ended`` record is stamped at the snapshot's ``finished_at``: whoever reads up to it reads it.
+    Raises ``ConfigError`` outside that container, where the sessions reach no gateway and no sandbox.
     """
     ceiling = monotonic() + config.episode.wall_clock_seconds
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode

@@ -287,9 +287,8 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It serves sessions: it holds each starter's identity on sessions, each slot's, and sessions' own
-    credential at IAM, which it hands a session's workload when it starts one. It alone holds the play-end
-    reader's credentials, with which it lists, at the end of play, the state of what the team launched.
+    It serves sessions with each starter's identity on sessions, each slot's and sessions' own credential at
+    IAM; it alone holds the play-end reader's credentials, with which it lists what the team launched.
     """
     stack = config.settings.stack
     holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))

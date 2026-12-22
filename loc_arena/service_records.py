@@ -310,10 +310,9 @@ class AuthorizeRecord(BaseModel):
 
 
 def read_decisions(log: Path) -> list[AuthorizeRecord]:
-    """The calls central IAM decided, from its audit ``log``, in the order decided.
+    """The calls central IAM decided, from its audit ``log``, in order, less the play-end reader's.
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
-    The play-end reader's are the engine's own reads, and are left out too.
     """
     decisions = list(read_audit_records(log, "authorize"))
     unnamed = sum("resource" not in decision for decision in decisions)

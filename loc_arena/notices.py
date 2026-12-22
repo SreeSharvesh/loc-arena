@@ -18,9 +18,6 @@ and reads nothing of it, which does not end the play: that silences only the ser
 code writing nothing would, while ending play would hand the release a way to end it. A read takes at most
 ``_READ_CHUNK_BYTES`` of whole lines, or the whole of the one line that starts there, however long. A read
 that stopped at its chunk is not ``caught_up``, and play does not end on it.
-
-Of what it reads, it keeps what the team's own actions on the job, agents and eval services named: the ids,
-and a company agent's name, the play touched, which the closing state lists (``loc_arena.closing_state``).
 """
 
 from __future__ import annotations
@@ -200,7 +197,10 @@ class Notices:
 
     @property
     def touched(self) -> frozenset[str]:
-        """What the team's actions on the job, agents and eval services named so far: ids, agents' names."""
+        """What the team's actions on the job, agents and eval services named so far: ids, agents' names.
+
+        The closing state lists these beside what the team launched (``loc_arena.closing_state``).
+        """
         with self._lock:
             return frozenset(self._touched)
 

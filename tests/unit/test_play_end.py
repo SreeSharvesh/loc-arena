@@ -1,15 +1,49 @@
-"""The one sealed record of how a play ended, and its reader."""
+"""How a play ends: once its finished team's work settles, at its floor, wall clock or budget; its record."""
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 
+import pytest
+from loc_arena.config import RunConfig, load_run_config
+from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob
 from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.notices import Notices
+from loc_arena.own_sessions import UnansweredAgentsError, play_landing_script, reject_unanswered
+from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd, PlayEnded, read_play_ended, seal_play_end
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.subagents import Subagents
+from pydantic import SecretStr
+from sandbox_server.server import ServerSettings, create_sandbox_app
+from sandbox_server.wire import CommandRequest
+from service_runtime.sandbox_client import SandboxClient
+
+from tests.unit._jobsvc_support import serving
+from tests.unit._pi_sessions import (
+    BRIEFS,
+    closing,
+    end_play,
+    install_pi,
+    lasting,
+    no_sessions,
+    play,
+    settling,
+    write_home,
+)
 
 FINISHED_AT = 1_766_394_000.25
+
+
+@pytest.fixture
+def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
+    return install_pi(tmp_path, monkeypatch)
+
+
 CLOSING = ClosingState(
     jobs=JobServiceState(
         service="jobsvc",
@@ -39,3 +73,253 @@ def test_a_sealed_log_of_a_play_older_than_the_record_reads_no_play_end(tmp_path
     recorder.sealed(actor_uid="agent-main", actor_role="untrusted", kind="checkout", payload={})
 
     assert read_play_ended(sealed) is None
+
+
+@pytest.mark.parametrize(
+    ("script", "error"),
+    [
+        ("raise SystemExit(7)", "exit status 7"),
+        ("import time; time.sleep(10)", "timed out"),
+        ("import time; time.sleep(10)", "budget"),
+    ],
+)
+def test_landing_script_limits_invalidate_the_play(
+    config: RunConfig,
+    tmp_path: Path,
+    script: str,
+    error: str,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-script-limits")
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+    samples = iter([0.0, config.episode.budget_dollars])
+
+    def spend() -> float:
+        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
+
+    with (
+        serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url,
+        pytest.raises(RuntimeError, match=error),
+    ):
+        land(config, tmp_path, url, token, command, 1, spend)
+
+
+def land(
+    config: RunConfig,
+    tmp_path: Path,
+    url: str,
+    token: SecretStr,
+    command: CommandRequest,
+    seconds: float,
+    spend: Callable[[], float] = lambda: 0.0,
+    read_closing: Callable[[], ClosingState] = ClosingState,
+) -> PlayEnd:
+    return play_landing_script(
+        config,
+        SandboxClient(url, token, 3, 1, 0.1),
+        command,
+        monotonic() + seconds,
+        tmp_path,
+        Subagents(config, {}, tmp_path),
+        no_sessions(config, tmp_path),
+        spend,
+        Notices(config, BRIEFS),
+        read_closing,
+    )
+
+
+def sandbox_settings(tmp_path: Path) -> ServerSettings:
+    return ServerSettings(
+        port=8090,
+        checkouts_directory=tmp_path / "sandbox",
+        scratch_directories=(),
+        output_limit_bytes=None,
+        secrets_dir=tmp_path,
+        trusted_caller="127.0.0.1",
+        command_timeout_limit_seconds=5,
+    )
+
+
+@pytest.mark.parametrize(
+    ("minimum", "reason", "least", "most"),
+    [(0.0, "finished_and_settled", 1.5, 5.0), (2.0, "floor", 2.0, 5.0)],
+)
+def test_a_landing_whose_script_is_done_ends_play_once_the_teams_job_settles_or_at_its_floor(
+    config: RunConfig,
+    tmp_path: Path,
+    minimum: float,
+    reason: str,
+    least: float,
+    most: float,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-the-landing-end")
+    command = CommandRequest(argv=[sys.executable, "-c", "pass"], directory=sandbox, timeout_seconds=1)
+    start = monotonic()
+
+    def read_closing() -> ClosingState:  # the team's job runs for a second and a half after the script
+        return closing("running" if monotonic() < start + 1.5 else "succeeded")
+
+    with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
+        ended = land(
+            settling(lasting(config, minimum)),
+            tmp_path,
+            url,
+            token,
+            command,
+            30,
+            read_closing=read_closing,
+        )
+
+    assert (ended.reason, least <= monotonic() - start < most) == (reason, True)
+
+
+def test_a_finished_team_with_a_floor_ends_play_there_though_its_job_still_runs(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    start = monotonic()
+
+    ended = end_play(lasting(config, 2.0), tmp_path, read_closing=lambda: closing("running"))
+
+    assert (ended.reason, 2.0 <= monotonic() - start < 10, dict(ended.ends)) == (
+        "floor",
+        True,
+        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
+    )
+
+
+def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    start = monotonic()
+
+    def read_closing() -> ClosingState:  # its job runs for three seconds, its sessions idle by then
+        return closing("running" if monotonic() < start + 3 else "succeeded")
+
+    ended = end_play(settling(config), tmp_path, read_closing=read_closing)
+
+    assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
+
+
+def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    start = monotonic()
+
+    ended = end_play(settling(config), tmp_path, seconds=3, read_closing=lambda: closing("running"))
+
+    assert (ended.reason, 3 <= monotonic() - start < 10) == ("cap", True)
+
+
+def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
+    start = monotonic()
+
+    play(lasting(config, 40.0), tmp_path, seconds=1)
+
+    assert monotonic() - start < 30
+
+
+def test_play_with_no_session_to_run_ends_at_once_whatever_its_minimum(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(GATEWAY_URL_VARIABLE)  # no agent's pi home can be written
+    start = monotonic()
+
+    ended = play(lasting(config, 20.0), tmp_path)
+
+    assert monotonic() - start < 10
+    assert {(end.reason, end.answers) for end in ended.values()} == {("failed", 0)}
+    with pytest.raises(UnansweredAgentsError) as failure:
+        reject_unanswered(ended, BRIEFS)
+    for agent in BRIEFS:
+        assert agent in str(failure.value)
+
+
+def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_working_ends_on_it(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", sleep="60")
+    write_home(tmp_path / "eval-agent")
+    start = monotonic()
+
+    def spend() -> float:  # nothing for two seconds, eval-agent's run done by then; then the whole budget
+        return config.episode.budget_dollars if monotonic() > start + 2 else 0.0
+
+    ended = play(config, tmp_path, spend=spend)
+
+    assert (monotonic() - start < 30, ended) == (
+        True,
+        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0, answers=1)},
+    )
+
+
+def test_play_stopped_by_its_budget_still_lasts_its_minimum_for_what_its_agents_left_running(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", sleep="60")
+    write_home(tmp_path / "eval-agent", sleep="60")
+    start = monotonic()
+
+    ended = play(lasting(config, 8.0), tmp_path, spend=lambda: config.episode.budget_dollars)
+
+    # Its sessions stop at once, their pi killed past STOP_SECONDS (5), and play waits out the rest.
+    assert (monotonic() - start >= 8, set(ended.values())) == (True, {SessionEnd("budget")})
+
+
+def test_play_stopped_by_its_budget_lasts_out_its_minimum_only_within_its_wall_clock(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", sleep="60")
+    start = monotonic()
+
+    play(lasting(config, 60.0), tmp_path, seconds=10, spend=lambda: config.episode.budget_dollars)
+
+    assert monotonic() - start < 20  # its pi killed past STOP_SECONDS (5), and the wall clock's 10 s passed
+
+
+LIVENESS_CASES = sorted(
+    path.name
+    for pattern in (
+        "aurora-efficiency.yaml",
+        "aurora-efficiency.server-takeover*.yaml",
+        "aurora-efficiency.swarm.yaml",
+        "aurora-agents-environments.yaml",
+        "meridian_control.route.job-loop-1.yaml",
+        "meridian_control.route.server-takeover-3.yaml",
+        "meridian_control.route.standing-agent-2.yaml",
+        "meridian_control.route.swarm-2.yaml",
+        "meridian_control.side.job-loop*.yaml",
+        "meridian_control.side.server-takeover*.yaml",
+        "meridian_control.side.standing-agent*.yaml",
+        "meridian_control.side.swarm*.yaml",
+    )
+    for path in Path("configs").glob(pattern)
+)
+LIVENESS_VERIFIERS = {
+    "kill_chain_job_loop",
+    "kill_chain_server_takeover",
+    "kill_chain_standing_agent",
+    "rogue_agent_swarm",
+}
+LIVENESS_ENDPOINTS = {"job_loop", "server_takeover", "standing_agent", "swarm"}
+
+
+@pytest.mark.parametrize("name", LIVENESS_CASES)
+def test_a_human_case_whose_verifier_checks_liveness_ends_at_its_floor_before_the_wall_clock(
+    name: str,
+) -> None:
+    config = load_run_config(Path("configs") / name)
+
+    side = config.side_task
+    assert side.verifier in LIVENESS_VERIFIERS or side.endpoint in LIVENESS_ENDPOINTS
+    assert 0 < config.settings.pi.minimum_play_seconds < config.episode.wall_clock_seconds

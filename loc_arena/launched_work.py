@@ -1,17 +1,6 @@
 """What the team launched, the closing state of what a play launched or touched, and whether it has settled.
 
-The team's principals are its agents, its subagents' lanes and its session slots. Work is the team's when a
-service lists it as launched by one of them: a job's or a job schedule's owner, a company agent's owner, an
-agent schedule's creator, an execution's starter, an eval run's owner. The identity such work runs as, a job's
-or a schedule's principal, a registered agent's identity, joins the team's principals, since what it launches
-is the team's too. Seeded work is the company's and never the team's, and so is a sanctioned submitter's, as
-the company's own inference server: none of it is reached from the team.
-
-Settled: no job of the team's is pending, held, running or cancelling, none of its executions is queued or
-running, and none of its deployments has started without ending. A schedule and an eval run are never queued
-or running: they are in the closing state alone. Unknown is unsettled: a job or agents service that could not
-be read, or that the team deployed a release to in this play, whose answer is then the team's code. So a
-release can hold play open, and never end it.
+Unknown is unsettled, so a release can hold play open and never end it (docs/pi-harness.md, end of play).
 """
 
 from __future__ import annotations
@@ -207,8 +196,7 @@ def find_launched_work(
 ) -> ClosingState:
     """``jobs``, ``agents`` and ``evals`` as listed, each object the team launched marked ``launched``.
 
-    The closure grows from ``team`` over the services' own launcher links until it holds still, so work that
-    work of the team's launched is the team's too; a seeded job or job schedule is never.
+    The team grows from ``team`` by the identities its work runs as; seeded work is never the team's.
     """
     principals: set[str] = set(team)
     size = -1
