@@ -35,8 +35,7 @@ def _read_turns(bundle: Path, phase: str, turn_ids: set[str]) -> dict[str, str]:
     """The reasoning of the session call each of ``turn_ids`` names, in the play of ``phase``."""
     agents = sorted({turn_id.rpartition(":t")[0] for turn_id in turn_ids})
     return {
-        call.turn_id: read_chat_reply(call.call.response).reasoning
-        for call in read_session_calls(bundle, PHASE_PLAYS[phase], agents)
+        call.turn_id: call.reply.reasoning for call in read_session_calls(bundle, PHASE_PLAYS[phase], agents)
     }
 
 

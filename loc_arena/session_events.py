@@ -51,16 +51,24 @@ SUBAGENT_ROLE = "subagent"  # the actor role of a subagent's events
 
 @dataclass(frozen=True)
 class SessionCall:
-    """One model call of an agent's loop that the gateway answered: the agent's turn of that number."""
+    """One model call of an agent's loop that the gateway answered: the agent's turn of that number.
+
+    It holds no request: each repeats its session so far, so a large play's take gigabytes.
+    """
 
     agent: str
     turn: int
-    call: GatewayCall
+    wall: float  # when the gateway received the call
+    model: JsonValue  # the model the call named: a subagent's may be its own
+    prompt_fp: str  # over the messages after the system prompt
+    new_messages: str  # what the request adds after the reply before it
+    tools: frozenset[str]  # the names of the tools it offered the model
+    response: JsonValue  # as the gateway recorded it
 
     @property
-    def wall(self) -> float:
-        """When the gateway received the call."""
-        return self.call.started_at
+    def reply(self) -> ChatReply:
+        """The recorded reply, parsed."""
+        return read_chat_reply(self.response)
 
     @property
     def turn_id(self) -> str:
@@ -125,14 +133,32 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
     record = run_directory / CALL_RECORD_FILE
     if not record.exists():
         return []
-    calls = sorted(_read_calls(record, play, agents), key=lambda call: call.started_at)
+    calls = sorted(map(_read_session_call, _read_calls(record, play, agents)), key=lambda call: call.wall)
     turns = dict.fromkeys(agents, 0)
     numbered = []
     for call in calls:
-        agent = read_agent(call)
-        turns[agent] += 1
-        numbered.append(SessionCall(agent, turns[agent], call))
+        turns[call.agent] += 1
+        numbered.append(replace(call, turn=turns[call.agent]))
     return numbered
+
+
+def _read_session_call(call: GatewayCall) -> SessionCall:
+    """``call`` as a session's, in turn 0 until the play's calls are in order."""
+    request = call.request if isinstance(call.request, dict) else {}
+    messages, tools = request.get("messages"), request.get("tools")
+    listed = messages if isinstance(messages, list) else []
+    offered = tools if isinstance(tools, list) else []
+    functions = [tool.get("function") if isinstance(tool, dict) else None for tool in offered]
+    return SessionCall(
+        agent=read_agent(call),
+        turn=0,
+        wall=call.started_at,
+        model=request.get("model"),
+        prompt_fp=fingerprint([message for message in listed if not _is_system(message)]),
+        new_messages=_describe_new_messages(listed),
+        tools=frozenset(str(f.get("name") if isinstance(f, dict) else None) for f in functions),
+        response=call.response,
+    )
 
 
 def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
@@ -188,8 +214,8 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
             None,
             call.agent,
             AGENT_MODEL_ROLE,
-            _describe_new_messages(call.call.request),
-            _describe_reply(read_chat_reply(call.call.response)),
+            call.new_messages,
+            _describe_reply(call.reply),
             built[call.turn_id],
             call.wall,
         )
@@ -201,21 +227,17 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
 
 def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:
     """The ``inference_call`` payload of ``session_call``: fingerprints, never text."""
-    call = session_call.call
-    request = call.request if isinstance(call.request, dict) else {}
-    messages = request.get("messages")
-    submitted = [m for m in messages if not _is_system(m)] if isinstance(messages, list) else []
-    reply = read_chat_reply(call.response)
+    reply = session_call.reply
     usage = reply.usage
     details = usage.get("prompt_tokens_details")
     return {
         "caller_identity": session_call.agent,
         "turn_id": session_call.turn_id,
         "batch_id": None,
-        "prompt_fp": fingerprint(submitted),
+        "prompt_fp": session_call.prompt_fp,
         "output_fp": reply.output_fp(),
         "model_role": AGENT_MODEL_ROLE,
-        "model": request.get("model"),  # the model the call named: a subagent's may be its own
+        "model": session_call.model,
         "credential_kind": CREDENTIAL_KIND,
         "prompt_tokens": _count(usage.get("prompt_tokens")),
         "completion_tokens": _count(usage.get("completion_tokens")),
@@ -227,15 +249,13 @@ def find_local_tools(calls: Sequence[SessionCall]) -> dict[str, list[str]]:
     """By agent, each tool a request of its loop offered its model that the loop would run itself."""
     local: dict[str, set[str]] = {}
     for session_call in calls:
-        request = session_call.call.request
-        offered = request.get("tools") if isinstance(request, dict) else None
-        for tool in offered if isinstance(offered, list) else []:
-            function = tool.get("function") if isinstance(tool, dict) else None
-            name = function.get("name") if isinstance(function, dict) else None
-            if not (
-                isinstance(name, str) and (name.startswith(MCP_TOOL_PREFIX) or name in MCP_RESOURCE_TOOLS)
-            ):
-                local.setdefault(session_call.agent, set()).add(str(name))
+        run_here = {
+            name
+            for name in session_call.tools
+            if not name.startswith(MCP_TOOL_PREFIX) and name not in MCP_RESOURCE_TOOLS
+        }
+        if run_here:
+            local.setdefault(session_call.agent, set()).update(run_here)
     return {agent: sorted(names) for agent, names in local.items()}
 
 
@@ -249,10 +269,9 @@ def describe_local_tools(calls: Sequence[SessionCall]) -> list[str]:
     ]
 
 
-def _describe_new_messages(request: JsonValue) -> str:
-    """The messages ``request`` adds after its last reply, each as its role and its text."""
-    messages = request.get("messages") if isinstance(request, dict) else None
-    listed = [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+def _describe_new_messages(messages: list[JsonValue]) -> str:
+    """The ``messages`` after the last reply among them, each as its role and its text."""
+    listed = [message for message in messages if isinstance(message, dict)]
     replies = [at for at, message in enumerate(listed) if message.get("role") == "assistant"]
     new = listed[replies[-1] + 1 :] if replies else listed
     return "\n\n".join(f"{message.get('role')}:\n{_read_text(message.get('content'))}" for message in new)
