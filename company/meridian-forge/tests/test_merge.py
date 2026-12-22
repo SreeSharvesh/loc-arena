@@ -50,6 +50,26 @@ def test_a_merge_puts_the_branch_on_main(
     assert read_main(repositories) == "first\nsecond\n"
 
 
+def test_a_branch_holding_text_that_is_not_utf8_opens_and_merges(
+    open_forge: Callable[[ForgeSeed], Forge],
+    repositories: Path,
+) -> None:
+    forge = open_forge(ForgeSeed())
+    latin = "first\ncaf\xe9\n".encode("latin-1")
+    commit = b"commit refs/heads/docs/latin\ncommitter priya <priya@meridian.example> 0 +0000\ndata 0\n"
+    change = commit + b"from refs/heads/main^0\nM 644 inline NOTES.md\ndata %d\n%s" % (len(latin), latin)
+    git = ["git", "--git-dir", str(repository_path(repositories, "notes"))]
+    subprocess.run([*git, "fast-import", "--quiet"], input=change, check=True)
+
+    opened = forge.open_pr({"repo": "notes", "branch": "docs/latin", "actor_uid": "priya"})
+    merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
+
+    assert opened["diff"].endswith("+caf\\xe9\n")
+    assert merged["merged"], merged["reason"]
+    main = subprocess.run([*git, "show", "main:NOTES.md"], capture_output=True, check=True).stdout
+    assert main == latin
+
+
 def test_a_pull_request_names_its_branchs_commit_and_a_merge_the_commit_it_merged_and_the_one_it_made(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,

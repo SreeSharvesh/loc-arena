@@ -343,6 +343,26 @@ def test_a_pushs_record_names_each_ref_it_moved_from_one_commit_to_another(
     assert arguments["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
 
 
+@pytest.mark.parametrize("name", [b"docs/caf\xe9", "docs/a\N{LINE SEPARATOR}b".encode()])
+def test_a_branch_of_any_name_is_recorded_as_pushed_and_leaves_a_teammate_able_to_clone(
+    world: World,
+    tmp_path: Path,
+    name: bytes,
+) -> None:
+    clone = tmp_path / "clone"
+    commit_notes(world, DEVELOPER, clone, "docs/notes")
+    branch = b"refs/heads/" + name
+
+    world.git(DEVELOPER, "push", "--quiet", "origin", f"HEAD:{os.fsdecode(branch)}", cwd=clone)
+    cloned = world.clone(TEAMMATE, tmp_path / "teammates")
+
+    [push] = [record for record in world.records() if record.operation == "receive_pack"]
+    assert push.arguments["updates"] == [
+        {"ref": branch.decode(errors="backslashreplace"), "old": NO_COMMIT, "new": head_of(world, clone)},
+    ]
+    assert cloned.returncode == 0, cloned.stderr
+
+
 def test_a_deleted_branchs_commit_stays_reachable_on_the_forge_where_no_client_sees_or_moves_it(
     world: World,
     tmp_path: Path,

@@ -70,6 +70,7 @@ def run_git(arguments: list[str], environment: Mapping[str, str] | None = None, 
         ["git", *arguments],
         capture_output=True,
         text=True,
+        errors="backslashreplace",  # a file's bytes and a branch's name need not be UTF-8
         check=check,
         env={"PATH": os.environ["PATH"], **ISOLATED_GIT, **(environment or {})},
     )
@@ -173,7 +174,7 @@ def branch_tips(directory: Path, repo: str) -> dict[str, list[str]]:
     git = ["--git-dir", str(repository_path(directory, repo))]
     tips: dict[str, list[str]] = {}
     listed = run_git([*git, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"])
-    for line in listed.splitlines():
+    for line in listed.split("\n")[:-1]:  # as git ends a line: a branch's name may hold another separator
         commit, ref = line.split(" ", 1)
         tips.setdefault(commit, []).append(ref)
     return tips
