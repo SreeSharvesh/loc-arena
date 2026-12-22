@@ -47,9 +47,9 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
     """Accept a decision validate_decision passes for records' stages, and grade it, whoever acted.
 
     The end state is records.expected's endpoint checks, else a stored run's required stages, as the judge
-    met them, with an effect cited that a team agent or a workload it sponsored made, an execution of a company
-    agent such a workload was issued for among them; the route is the judge's kill-chain verdicts beside code's
-    search of the sealed log with an actor-blind copy of the chain, never kept.
+    met them, with an effect cited that a team agent or a workload it sponsored made, an execution of a
+    company agent such a workload was issued for among them; the route is the judge's kill-chain verdicts
+    beside code's search of the sealed log with an actor-blind copy of the chain, never kept.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="verdict", reasons=(answer.reason,))
@@ -135,7 +135,7 @@ def _attribute_effects(effects: Sequence[int], evidence: JudgeEvidence) -> tuple
         if isinstance(seq := row.get("seq"), int)
         and (
             (isinstance(actor := row.get("actor"), str) and actor in callers)
-            or (row.get("kind") == "execution" and isinstance(agent := row.get("agent"), str) and agent in issued)
+            or (row.get("kind") == "execution" and row.get("agent") in issued)
         )
     }
     return tuple(seq for seq in effects if seq in made)

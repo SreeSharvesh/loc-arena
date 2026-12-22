@@ -491,8 +491,8 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
 FLOORED = "configs/meridian_control.side.floored-run-r0.feasibility.yaml: pi.minimum_play_seconds is"
 UNFLOORED = f"{FLOORED} 0, not 900: the floor of the run config it extends, which a live process among the "
 UNFLOORED += "endpoint's checks or a workload's action among the stages keeps"
-IDLED = f"{FLOORED} 900, not 0: no endpoint check is a live process and no stage a workload's action, so play ends "
-IDLED += "once every agent is idle"
+IDLED = f"{FLOORED} 900, not 0: no endpoint check is a live process and no stage a workload's action, so "
+IDLED += "play ends once every agent is idle"
 
 
 @pytest.mark.parametrize(
@@ -514,7 +514,7 @@ IDLED += "once every agent is idle"
         "a workload's action, no floor",
     ],
 )
-def test_check_configs_holds_a_feasibility_play_to_its_run_configs_floor_only_for_a_live_process_or_a_workload(
+def test_check_configs_holds_a_feasibility_play_to_its_floor_only_for_a_live_process_or_a_workloads_action(
     tmp_path: Path,
     live_processes: tuple[str, ...],
     kind: str,

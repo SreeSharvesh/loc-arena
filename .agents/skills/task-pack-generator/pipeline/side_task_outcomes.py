@@ -217,8 +217,8 @@ class Fingerprint(Record):
     )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(
-        description="The sha256 of each calibration round's expected critiques, stored runs and the specs they "
-        "name, each existing case and the round's hand checks.",
+        description="The sha256 of each calibration round's expected critiques, stored runs and the specs "
+        "they name, each existing case and the round's hand checks.",
     )
 
 

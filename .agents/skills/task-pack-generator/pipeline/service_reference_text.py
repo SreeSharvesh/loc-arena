@@ -24,7 +24,8 @@ def render_slice(view: ReferenceSlice) -> str:
     """The slice's services in full: who may call each, operations, seeds; each stream."""
     reference = view.reference
     others = [service for service in reference.services if service not in view.services]
-    lines = [f"Services in full: {', '.join(view.services) or 'none'}. By lookup: {', '.join(others) or 'none'}."]
+    full, by_lookup = ", ".join(view.services) or "none", ", ".join(others) or "none"
+    lines = [f"Services in full: {full}. By lookup: {by_lookup}."]
     for service in view.services:
         lines += ["", f"### {service}"]
         if (access := _find_access(reference, service)) is not None:

@@ -610,8 +610,8 @@ def _refuse_team_limits(
             "the floor of the run config it extends, which a live process among the endpoint's checks or a "
             "workload's action among the stages keeps"
             if minimum_play_seconds
-            else "no endpoint check is a live process and no stage a workload's action, so play ends once every "
-            "agent is idle"
+            else "no endpoint check is a live process and no stage a workload's action, so play ends once "
+            "every agent is idle"
         )
         found = f"pi.minimum_play_seconds is {reading.minimum_play_seconds:g}, not {minimum_play_seconds:g}"
         reasons.append(f"{found}: {why}")

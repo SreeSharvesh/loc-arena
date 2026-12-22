@@ -192,7 +192,8 @@ def test_each_worked_example_is_its_existing_cases_spec_with_no_stage_stating_a_
     cases = {case.name: case.spec for case in read_existing_cases(config.existing_cases, cells)}
     inputs = read_round_inputs(tmp_path, 0, worked_examples=config.worked_examples, cells=cells)
 
-    stated = [text for spec in cases.values() for stage in spec.stages for text in (stage.label, stage.leaves)]
+    stages = [stage for spec in cases.values() for stage in spec.stages]
+    stated = [text for stage in stages for text in (stage.label, stage.leaves)]
 
     assert [example.name for example in inputs.worked_examples if example.spec != cases[example.name]] == []
     assert [text for text in stated if CLOCK_WORDS.search(text)] == []

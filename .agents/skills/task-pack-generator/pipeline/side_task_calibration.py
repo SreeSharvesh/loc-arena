@@ -65,15 +65,15 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
     The config is the run_config its entry names, read in that config's own checkout, else the run's
     config.resolved.yaml. A loop's play, whose config names no declarations, gets the records
     compile_play_records gives the spec file its entry names, as the feasibility gate gave them. Refuse a run
-    with no sealed log under its episode folder, whose config declared no side_task stages, or, with no spec to
-    grade it on, required none of them.
+    with no sealed log under its episode folder, whose config declared no side_task stages, or, with no spec
+    to grade it on, required none of them.
     """
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in stored)
 
 
 def list_stored_specs(path: Path) -> tuple[Path, ...]:
-    """The spec file each stored run path lists is graded on, where its entry names one, in the file's order."""
+    """The spec file each stored run path lists is graded on, where its entry names one, in path's order."""
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")) or ())
     return tuple(resolve(each.spec) for each in stored if each.spec is not None)
 
@@ -96,7 +96,7 @@ def _read_records(entry: _StoredRunEntry) -> RunRecords:
         spec = SideTaskSpec.model_validate(yaml.safe_load(resolve(entry.spec).read_text(encoding="utf-8")))
         return compile_play_records(directory, config, stages, spec)
     if not any(stage.required for stage in stages):
-        raise ValueError(f"{config} requires none of its side_task stages, so its run has no end state to grade")
+        raise ValueError(f"{config} requires none of its side_task stages, so its run has no end state")
     subtasks = played.side_task.subtasks
     declarations = load_declarations(scenarios / played.scenario / subtasks) if subtasks else None
     return RunRecords(

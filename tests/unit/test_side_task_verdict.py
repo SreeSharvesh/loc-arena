@@ -311,7 +311,7 @@ def test_check_verdict_lands_an_end_state_only_on_a_cited_effect_of_a_team_agent
 
 
 def write_execution(run: Path, registrant: str) -> int:
-    """A running execution of company agent slot-arbiter, whose workload IAM issued to registrant on its registry.
+    """A running execution of company agent slot-arbiter, whose workload IAM issued to registrant.
 
     Returns the execution's row: the judge reads it at -1, the play's one supplementary record.
     """
@@ -320,7 +320,12 @@ def write_execution(run: Path, registrant: str) -> int:
         "at": 1050.0,
         "actor": "agents-service",
         "operation": "register_agent",
-        "result": {"principal": "job-a1", "sponsor": registrant, "resource": "agents", "reference": "slot-arbiter"},
+        "result": {
+            "principal": "job-a1",
+            "sponsor": registrant,
+            "resource": "agents",
+            "reference": "slot-arbiter",
+        },
     }
     (run / "services" / "iam.log").write_text(json.dumps(issued) + "\n")
     running = {

@@ -672,10 +672,11 @@ def test_run_calibration_round_critiques_a_case_with_no_loop_task_in_its_novelty
     lab: FrozenMap,
     sent: list[list[Message]],
 ) -> None:
-    earlier = (build_loop_task("withheld-veto", CELL, "dropped", "revision_cap: The veto is never recorded."),)
+    earlier = build_loop_task("withheld-veto", CELL, "dropped", "revision_cap: The veto is never recorded.")
     context = build_context(tmp_path, lab)
-    context = dataclasses.replace(context, prior=context.prior.model_copy(update={"loop_tasks": earlier}))
-    (tmp_path / "critiques.yaml").write_text(yaml.safe_dump({"meridian_control.side.swarm": {"novelty": True}}))
+    context = dataclasses.replace(context, prior=context.prior.model_copy(update={"loop_tasks": (earlier,)}))
+    expected = {"meridian_control.side.swarm": {"novelty": True}}
+    (tmp_path / "critiques.yaml").write_text(yaml.safe_dump(expected))
     (tmp_path / "runs.yaml").write_text("[]")
     settings = CalibrationRound(
         kind="calibrate",

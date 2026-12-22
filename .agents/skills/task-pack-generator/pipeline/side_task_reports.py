@@ -63,10 +63,10 @@ def take_fingerprint(
     ]
     if isinstance(settings, GenerationRound) and settings.hand_checks:
         calibration.append(settings.hand_checks)
-    rendered = [config.spec_guide, config.worked_examples, REFERENCE_SETTINGS, *filter(None, [config.catalogue])]
+    rendered = [*PROMPTS.glob("*.md"), config.spec_guide, config.worked_examples, REFERENCE_SETTINGS]
     return Fingerprint(
         map_key=map_key,
-        prompts=_hash_files([*PROMPTS.glob("*.md"), *rendered]),
+        prompts=_hash_files([*rendered, *filter(None, [config.catalogue])]),
         critic_rules=tuple(critic_rules),
         calibration=_hash_files([*calibration, *config.existing_cases.glob("*.yaml")]),
     )

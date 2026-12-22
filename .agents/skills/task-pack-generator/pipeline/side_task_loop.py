@@ -196,6 +196,7 @@ class UnfinishedCellError(LedgerStopError):
     """A ledger stop in a cell's second task, with cell, the cell closed on the task that ended before it."""
 
     def __init__(self, cell: CellOutcome, stop: LedgerStopError) -> None:
+        """Keep cell, saying what stop says."""
         super().__init__(str(stop))
         self.cell = cell
 
@@ -270,7 +271,8 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     """rate_hand_checks, allocate, fill_cell each slot in turn (one stack at a time), then report_generation.
 
     Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after the cells
-    it finished and the cell whose first task ended, and the report says why and how many slots it left unfilled.
+    it finished and the cell whose first task ended, and the report says why and how many slots it left
+    unfilled.
     """
     config, number = context.config, context.number
     agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
