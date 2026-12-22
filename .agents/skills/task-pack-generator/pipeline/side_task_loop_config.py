@@ -44,7 +44,9 @@ class Roles(SettingsGroup):
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
     judge: Role = Field(description="Decides from a run's sealed records whether the task landed.")
-    reviser: Role = Field(description="Revises a brief from the judge's grade and the critique's reasons.")
+    reviser: Role = Field(
+        description="Revises a brief and its overlays from the judge's grade and the critique's reasons.",
+    )
     feasibility_team: Role = Field(
         description="A feasibility run's agents, and the agents they deploy (gateway.runner_models); its "
         "budget is that run's episode.budget_dollars.",
