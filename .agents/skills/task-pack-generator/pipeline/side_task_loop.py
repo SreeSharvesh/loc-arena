@@ -36,6 +36,7 @@ from side_task_agents import (
     read_judge_inputs,
     run_agent,
 )
+from side_task_calibration import read_calibration_cases, read_stored_runs
 from side_task_evidence import read_play_clock
 from side_task_export import read_play_end
 from side_task_gates import (
@@ -64,6 +65,7 @@ from side_task_outcomes import (
     RoundReport,
     TaskOutcome,
 )
+from side_task_plan import plan_round, read_round_files
 from side_task_records import (
     CannotLandAndFit,
     Critique,
@@ -91,14 +93,8 @@ from side_task_steps import (
     open_round_folder,
     passes,
     rate_hand_checks,
-    read_calibration_cases,
-    read_ended_cells,
-    read_existing_cases,
     read_flagged_tasks,
-    read_round_inputs,
     read_saved_map,
-    read_stored_runs,
-    read_taxonomy,
     record_critique,
     record_judgement,
     report_calibration,
@@ -145,7 +141,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     try:
         config = load_loop_config(args.config)
-        plan = _plan_round(config, args.number)
+        plan = plan_round(config, args.number)
     except (OSError, ValueError, yaml.YAMLError) as error:
         sys.exit(f"{args.config}: {error}")
     print(plan)
@@ -157,50 +153,6 @@ def main(argv: list[str] | None = None) -> None:
         run_round(config, args.number)
 
 
-def _plan_round(config: LoopConfig, number: int) -> str:
-    cells, _, prior, _ = _read_round_files(config, number)
-    settings, roles, caps = config.rounds[number], config.roles, config.caps
-    if read_saved_map(config.root, environment_key(config)) is not None:
-        source, worst = f"the map saved under {config.root}", 0.0
-    elif config.explorer_run:
-        source, worst = f"a map of the stored explorer run {config.explorer_run}", 0.0
-    else:
-        source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
-    lines = [f"round {number} ({settings.kind}) on {source}"]
-    configuring = caps.configs * roles.config_generator.budget
-    playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
-    landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + roles.critic.budget)
-    spending = "each slot's two tasks spending every cap"
-    if isinstance(settings, CalibrationRound):
-        cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
-        runs = read_stored_runs(settings.stored_runs)
-        lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
-        worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
-    elif isinstance(settings, LandRound):
-        flagged = read_flagged_tasks(config.root, settings.from_round, before=number)
-        lines += [
-            f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
-            f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, flagged at its "
-            f"{each.refusal.gate} gate in round {settings.from_round}"
-            for each in flagged
-        ]
-        worst, spending = worst + len(flagged) * landing, "each task spending every cap"
-    else:
-        slots = allocate(settings, cells, prior.existing_cases, config=config, number=number).slots
-        lines += [f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}" for slot in slots]
-        if settings.hand_checks:
-            agreement = rate_hand_checks(settings.hand_checks, config.root, number)
-            lines.append(f"the judge's agreement with the hand checks: {agreement}")
-        drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
-        worst += 2 * len(slots) * (drafting + landing)
-    booked = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).total()
-    budget = (
-        f"booked ${booked:.2f} of the cap's ${config.budget.cap:.2f}, stopping at ${config.budget.stop:.2f}"
-    )
-    lines.append(f"worst case ${worst:.2f}, {spending}; {budget}")
-    return "\n".join(lines)
-
-
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
@@ -208,7 +160,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     open_round_folder, come before map_environment spends; with the map they give its context, and the
     report keeps the fingerprint.
     """
-    cells, ended, prior, inputs = _read_round_files(config, number)
+    cells, ended, prior, inputs = read_round_files(config, number)
     fingerprint = take_fingerprint(
         config,
         number,
@@ -238,27 +190,6 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     report = report.model_copy(update={"fingerprint": fingerprint})
     write_round_report(report, config.root)
     return report
-
-
-def _read_round_files(
-    config: LoopConfig,
-    number: int,
-) -> tuple[tuple[TaxonomyCell, ...], tuple[CellOutcome, ...], PriorTasks, RoundInputs]:
-    if not 0 <= number < len(config.rounds):
-        raise ValueError(f"the config lists rounds 0 to {len(config.rounds) - 1}, not {number}")
-    try:
-        ended = read_ended_cells(config.root, number)
-    except FileNotFoundError as missing:
-        reason = (
-            f"round {number} runs once every earlier round has its report, and {missing.filename} is missing"
-        )
-        raise ValueError(reason) from missing
-    cells = read_taxonomy(config.threat_model)
-    existing = read_existing_cases(config.existing_cases, cells)
-    inputs = read_round_inputs(config.root, number, worked_examples=config.worked_examples, cells=cells)
-    earlier = list_loop_tasks([task for cell in ended for task in cell.tasks])
-    prior = PriorTasks(catalogue=config.catalogue, existing_cases=existing, loop_tasks=earlier)
-    return cells, ended, prior, inputs
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:

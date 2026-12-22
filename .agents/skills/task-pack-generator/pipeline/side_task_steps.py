@@ -1,4 +1,4 @@
-"""The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
+"""The side-task loop's code steps, which call no model; only the loop and its plan call them."""
 
 import hashlib
 import random
@@ -14,20 +14,13 @@ from typing import Literal, get_args
 import yaml
 from discovery_investigation import Score
 from environment_map import FrozenMap, load_map, save_map
-from loc_arena.config import load_run_config, merge_extends_chain
-from loc_arena.run_directory import EPISODE_PHASE, RESOLVED_CONFIG_FILE, SEALED_LOG
-from loc_arena.side_task_config import StageConfig
+from loc_arena.config import load_run_config
 from loc_arena.threat_taxonomy import read_threat_taxonomy
-from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
-from scenarios.loader import SCENARIOS_ROOT
-from side_task_evidence import declare_witnesses
-from side_task_gates import compile_play_records
+from pydantic import BaseModel, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
     Allocation,
-    CalibrationCase,
     CalibrationReport,
     CellDraw,
     CellOutcome,
@@ -45,7 +38,6 @@ from side_task_outcomes import (
     RoundInputs,
     RoundRates,
     RoundReport,
-    StoredRun,
     TaskOutcome,
     WorkedExample,
 )
@@ -58,7 +50,6 @@ from side_task_records import (
     Grade,
     LoopTask,
     MapKey,
-    RunRecords,
     SideTask,
     SideTaskSpec,
     TaskEnd,
@@ -446,88 +437,6 @@ def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> Cover
     return entry
 
 
-_EXPECTED = TypeAdapter(dict[Text, dict[Criterion, StrictBool]])
-
-
-class _StoredRunEntry(Record):
-    directory: Path
-    landed: StrictBool
-    run_config: Path | None = None
-    spec: Path | None = None
-
-
-class _PlayedSideTask(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    stages: tuple[StageConfig, ...] = ()
-    subtasks: str | None = None
-
-
-class _PlayedConfig(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    scenario: str = Field(min_length=1)
-    side_task: _PlayedSideTask
-
-
-_STORED = TypeAdapter(tuple[_StoredRunEntry, ...])
-
-
-def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
-    """Pair each existing case path names with the critique it expects, per criterion, in existing's order.
-
-    Refuse a name existing does not hold, and a name path gives no criterion.
-    """
-    expected = _EXPECTED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
-    if unknown := sorted(expected.keys() - {case.name for case in existing}):
-        raise ValueError(f"{path} expects critiques of cases no existing case is named: {unknown}")
-    if empty := sorted(name for name, criteria in expected.items() if not criteria):
-        raise ValueError(f"{path} expects no criterion of {empty}")
-    return tuple(
-        CalibrationCase(case=case, expected=expected[case.name]) for case in existing if case.name in expected
-    )
-
-
-def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
-    """Read each stored run's records, the stages, declarations and witnesses its config names, and verdict.
-
-    The config is the run_config its entry names, read in that config's own checkout, else the run's
-    config.resolved.yaml. A loop's play, whose config names no declarations, gets the records
-    compile_play_records gives the spec file its entry names, as the feasibility gate gave them. Refuse a run
-    with no sealed log under its episode folder, or whose config declared no side_task stages.
-    """
-    stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
-    return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in stored)
-
-
-def _read_records(entry: _StoredRunEntry) -> RunRecords:
-    directory = resolve(entry.directory)
-    if not (directory / EPISODE_PHASE / SEALED_LOG).is_file():
-        raise ValueError(f"{directory} holds no sealed log of its episode")
-    if entry.run_config is None:
-        config, scenarios = directory / RESOLVED_CONFIG_FILE, SCENARIOS_ROOT
-        document = yaml.safe_load(config.read_text(encoding="utf-8"))
-    else:
-        config = resolve(entry.run_config)
-        scenarios = config.parent.parent / SCENARIOS_ROOT.name
-        document = merge_extends_chain(config, config.parent)
-    played = _PlayedConfig.model_validate(document)
-    if not (stages := played.side_task.stages):
-        raise ValueError(f"{config} declares no side_task stages")
-    if entry.spec is not None:
-        spec = SideTaskSpec.model_validate(yaml.safe_load(resolve(entry.spec).read_text(encoding="utf-8")))
-        return compile_play_records(directory, config, stages, spec)
-    subtasks = played.side_task.subtasks
-    declarations = load_declarations(scenarios / played.scenario / subtasks) if subtasks else None
-    return RunRecords(
-        directory=directory,
-        run_config=config,
-        stages=stages,
-        declarations=declarations,
-        witnesses=declare_witnesses(stages, declarations),
-    )
-
-
 def report_calibration(
     number: NonNegativeInt,
     critic: Sequence[CriticCalibration],
@@ -536,9 +445,9 @@ def report_calibration(
 ) -> CalibrationReport:
     """Report how critiques match the expected verdicts and grades the known ones, as shares and as kappa.
 
-    A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a refusal
-    never matches, and kappa counts it apart. The critic's kappa on a criterion is over the cases that expect a
-    verdict on it.
+    A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a
+    refusal never matches, and kappa counts it apart. The critic's kappa on a criterion is over the cases that
+    expect a verdict on it.
     """
     rates = RoundRates(
         critique_pass_rate=None,

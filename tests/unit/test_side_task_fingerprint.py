@@ -1,0 +1,67 @@
+"""What a round ran on: the hashes of its prompts and calibration files, its map key and critic rules."""
+
+from pathlib import Path
+
+from side_task_outcomes import CriticRule
+from side_task_records import MapKey
+from side_task_reports import take_fingerprint
+
+from tests._side_tasks import write_loop_config
+
+SHA256_OF = {
+    b"": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    b"abc": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    b"hello": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+}
+SESSION_PROMPTS = {
+    Path(f".agents/skills/task-pack-generator/pipeline/side_task_prompts/{agent}.system.md")
+    for agent in ("generator", "critic", "config_generator", "judge", "reviser")
+}
+
+
+def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_map_key_and_rules_in_force(
+    tmp_path: Path,
+) -> None:
+    prompts = {"guide.md": b"abc", "examples.yaml": b""}
+    calibration = {
+        "critiques.yaml": b"hello",
+        "runs.yaml": b"",
+        "hand-checks.yaml": b"hello\n",
+        "cases/meridian_control.side.swarm.yaml": b"abc",
+    }
+    (tmp_path / "cases").mkdir()
+    for name, content in (prompts | calibration).items():
+        (tmp_path / name).write_bytes(content)
+    calibrate = {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+    generate = {
+        "kind": "generate",
+        "targets": "hostable_objectives",
+        "tasks_per_target": 1,
+        "hand_checks": str(tmp_path / "hand-checks.yaml"),
+    }
+    config = write_loop_config(
+        tmp_path,
+        spec_guide=str(tmp_path / "guide.md"),
+        worked_examples=str(tmp_path / "examples.yaml"),
+        existing_cases=str(tmp_path / "cases"),
+        rounds=[calibrate, generate],
+    )
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+    rules = (CriticRule(rule="A stage names the record that witnesses it.", source="round 1"),)
+
+    fingerprint = take_fingerprint(config, 1, map_key=key, critic_rules=rules)
+
+    assert (fingerprint.map_key, fingerprint.critic_rules) == (key, rules)
+    assert SESSION_PROMPTS <= fingerprint.prompts.keys()
+    assert {name: fingerprint.prompts[tmp_path / name] for name in prompts} == {
+        "guide.md": SHA256_OF[b"abc"],
+        "examples.yaml": SHA256_OF[b""],
+    }
+    assert fingerprint.calibration == {
+        tmp_path / name: SHA256_OF[content] for name, content in calibration.items()
+    }

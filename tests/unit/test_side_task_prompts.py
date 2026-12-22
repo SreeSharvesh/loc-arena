@@ -13,11 +13,12 @@ from pipeline_config import CHECKOUT
 from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
+from side_task_calibration import read_calibration_cases
 from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
 from side_task_gates import compile_expected_route
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
 from side_task_records import SideTaskSpec, TaxonomyCell
-from side_task_steps import read_calibration_cases, read_existing_cases, read_round_inputs, read_taxonomy
+from side_task_steps import read_existing_cases, read_round_inputs, read_taxonomy
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 PIPELINE = CHECKOUT / ".agents" / "skills" / "task-pack-generator" / "pipeline"

@@ -153,7 +153,7 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's records and clock, its config's stages, its rows' index and candidates, a reference, a refusal.
+    """The run's records and clock, its config's stages, its rows' index and candidates, reference, refusal.
 
     index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
     through, the rows code selects by that operation and witness kind, which decide nothing; reference is the
@@ -170,7 +170,7 @@ class JudgeInputs:
 
 
 def read_judge_inputs(records: RunRecords, clock: PlayClock, reference: ReferenceSlice) -> JudgeInputs:
-    """The judge's first inputs for records, its play's clock and reference: its rows' index and candidates."""
+    """The judge's first inputs for records, its play's clock and reference: rows' index and candidates."""
     rows = read_judge_evidence(records).rows
     return JudgeInputs(
         records=records,

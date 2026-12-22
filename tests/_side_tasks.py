@@ -56,8 +56,9 @@ TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
 @cache
 def read_lab_reference() -> ServiceReference:
-    """The full run's team's service reference from its manifests, code and seed files, with no stored play."""
-    return build_reference(load_run_config(TEAM), {}, (), read_reference_settings(), read_definitions(TEAM.stem))
+    """The full run's team's service reference from its manifests, code and seed files; no stored play."""
+    team, settings = load_run_config(TEAM), read_reference_settings()
+    return build_reference(team, {}, (), settings, read_definitions(TEAM.stem))
 
 
 def slice_lab_reference(cell: TaxonomyCell) -> ReferenceSlice:

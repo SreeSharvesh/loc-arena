@@ -17,7 +17,7 @@ from service_reference import (
     read_reference_settings,
     slice_for_threats,
 )
-from service_reference_build import build_reference
+from service_reference_build import build_reference, read_definitions
 from service_reference_text import describe_access, describe_operation, describe_seeds, render_slice
 from side_task_records import MapKey
 from side_task_steps import read_taxonomy
@@ -51,7 +51,13 @@ def stored_play(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def reference(team: RunConfig, stored_map: FrozenMap, stored_play: Path) -> ServiceReference:
-    return build_reference(team, stored_map.data.facts, (stored_play,), read_reference_settings())
+    return build_reference(
+        team,
+        stored_map.data.facts,
+        (stored_play,),
+        read_reference_settings(),
+        read_definitions(team.name),
+    )
 
 
 def test_load_map_reads_a_map_saved_before_content_ids_with_its_key_and_its_positional_ids(

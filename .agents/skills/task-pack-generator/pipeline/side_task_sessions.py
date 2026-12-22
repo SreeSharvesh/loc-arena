@@ -136,7 +136,7 @@ class SessionTool(Protocol):
 
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: its records by key, the index an empty lookup returns, other names for keys, a page."""
+    """A read-only tool: its records by key, the index an empty lookup returns, key aliases, a page length."""
 
     records: Mapping[str, str]
     index: str
@@ -149,7 +149,7 @@ class Shelf:
         return Lookup.model_json_schema()
 
     def answer(self, call: ToolCall) -> str:
-        """The index for no key; else each key's or alias's record, a page at a time, or keys holding it.
+        """The index for no key; else each key's or alias's record, page by page, or keys holding it.
 
         A single key's whole record comes bare; a page, or a list's every answer, comes under a [key] line.
         """
