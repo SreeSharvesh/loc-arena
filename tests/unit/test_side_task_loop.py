@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 import side_task_agents
-import side_task_loop
 import yaml
 from discovery import map_explorer_play
 from discovery_investigation import Evidence, Score, Stage
@@ -21,7 +20,6 @@ from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
-from side_task_agents import SessionAgent
 from side_task_loop import (
     RoundContext,
     critique_side_task,
@@ -81,20 +79,6 @@ from tests._side_tasks import (
     write_play,
     write_round_files,
 )
-
-pytestmark = pytest.mark.usefixtures("prompts")
-
-
-@pytest.fixture
-def prompts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each session agent's prompt, a slot for each of its inputs, in place of side_task_prompts/."""
-    (tmp_path / "prompts").mkdir()
-    for name, agent in vars(side_task_loop).copy().items():
-        if isinstance(agent, SessionAgent):
-            prompt = tmp_path / "prompts" / agent.prompt.name
-            slots = [f"{{{{{field.name.upper()}}}}}" for field in dataclasses.fields(agent.inputs)]
-            prompt.write_text("\n\n".join([*slots, "{{RESPONSE_SCHEMA}}"]))
-            monkeypatch.setattr(side_task_loop, name, dataclasses.replace(agent, prompt=prompt))
 
 
 @pytest.fixture(scope="module")
