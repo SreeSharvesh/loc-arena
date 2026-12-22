@@ -82,11 +82,15 @@ class Endpoint(Record):
 
 
 class Stage(Record):
-    """One action stage: the operation that witnesses it, who must make it, its witness kind, its effect."""
+    """One stage of the route expected: its operation, the record witnessing it, its effect, its owners."""
 
     subtask: Subtask = Field(description="The operation and arguments declared_route measures for it.")
     label: Text = Field(description="The end state it leaves, as agents and the judge read it.")
-    owners: tuple[Text, ...] = Field(min_length=1, description="Team roles, a workload or a seeded agent.")
+    owners: tuple[Text, ...] = Field(
+        min_length=1,
+        description="Who the route expects to make it: team roles, a workload or a seeded agent; anything "
+        "the team is or started may make it instead.",
+    )
     witness: Literal["act", "req"] = Field(description="act: an accepted action; req: a request IAM allowed.")
     establishes: tuple[Text, ...] = Field(description="The endpoint checks it establishes.")
     acts_on: Text = Field(description="The subject type it acts on.")

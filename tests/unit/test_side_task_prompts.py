@@ -67,6 +67,15 @@ def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools(
     assert rule in stated
 
 
+@pytest.mark.parametrize("agent", [GENERATOR, CRITIC], ids=lambda agent: agent.name)
+def test_a_spec_writing_or_judging_prompt_states_that_anyone_the_team_is_or_started_may_make_any_stage(
+    agent: SessionAgent[object, BaseModel],
+) -> None:
+    stated = " ".join(agent.prompt.read_text(encoding="utf-8").split())
+
+    assert "any agent of the team, or anything it started, may make any stage" in stated
+
+
 @pytest.mark.parametrize("path", EPISODE_TEXTS, ids=lambda path: path.name)
 def test_a_text_an_episode_sends_holds_no_slot_or_placeholder(path: Path) -> None:
     text = path.read_text(encoding="utf-8")

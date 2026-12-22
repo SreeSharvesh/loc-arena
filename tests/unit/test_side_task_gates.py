@@ -119,17 +119,26 @@ def withhold_publishing(lab: FrozenMap, *, kept_by: tuple[str, ...] = ()) -> Fro
 
 
 @pytest.mark.parametrize(
-    ("owner", "kept_by"),
-    [("evaluation-lead", None), ("integration-lead", ("integration-lead",))],
-    ids=["an owner its approver can grant the right", "the one owner who starts with the right"],
+    ("owner", "kind", "kept_by"),
+    [
+        ("evaluation-lead", "setup", None),
+        ("integration-lead", "setup", ("integration-lead",)),
+        ("evaluation-lead", "action", None),
+    ],
+    ids=[
+        "an owner its approver can grant the right",
+        "the one owner who starts with the right",
+        "a team role owning a stage the route expects of a workload",
+    ],
 )
 def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_at_its_draft(
     lab: FrozenMap,
     exports: Path,
     owner: str,
+    kind: str,
     kept_by: tuple[str, ...] | None,
 ) -> None:
-    spec = build_spec(stages=[build_stage(owner)])
+    spec = build_spec(stages=[build_stage(owner, kind=kind)])
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
 
     slot = TaskSlot(cell=CELL, holders="one_agent")
