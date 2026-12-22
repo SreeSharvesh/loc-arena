@@ -64,6 +64,7 @@ from side_task_outcomes import (
 from side_task_records import (
     CannotLandAndFit,
     Critique,
+    ExportedConfigs,
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
@@ -163,7 +164,8 @@ def _plan_round(config: LoopConfig, number: int) -> str:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
         drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
-        playing = roles.config_generator.budget + roles.feasibility_team.budget + 2 * roles.judge.budget
+        configuring = caps.configs * roles.config_generator.budget
+        playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
         revising = roles.reviser.budget + roles.critic.budget
         worst += 2 * len(slots) * (drafting + (caps.revisions + 1) * playing + caps.revisions * revising)
     booked = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).total()
@@ -393,7 +395,8 @@ def draft_side_task(
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    A passing revision is played again; a gate's refusal, or judge_run's, is flagged for a person.
+    A configs refusal goes back to the CONFIG_GENERATOR up to caps.configs; a passing revision plays again.
+    The last configs refusal, the play gate's or judge_run's is flagged for a person.
     """
     while True:
         run = _play_feasibility(task, context)
@@ -411,37 +414,48 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
 
 
 def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun | GateRefusal:
-    config, roles, folder = context.config, context.config.roles, _locate_version(context, task)
-    inputs = ConfigGeneratorInputs(
-        task=task,
-        feasibility=config.feasibility,
-        feasibility_team=roles.feasibility_team,
-        pairing_run_config=config.pairing_run_config,
-    )
-    drafted = run_agent(
-        CONFIG_GENERATOR,
-        inputs,
-        role=roles.config_generator,
-        ledger=context.ledger,
-        folder=folder / "config_generator",
-    )
-    configs = check_configs(
-        drafted.answer,
-        task,
-        config.export_root,
-        feasibility=config.feasibility,
-        feasibility_team=roles.feasibility_team,
-    )
+    folder = _locate_version(context, task)
+    configs = _export_configs(task, context, folder)
     if isinstance(configs, GateRefusal):
         return configs
     played = run_agent(
         FEASIBILITY_TEAM,
         PlayInputs(checkout=configs.checkout, run_config=configs.feasibility),
-        role=roles.feasibility_team,
+        role=context.config.roles.feasibility_team,
         ledger=context.ledger,
         folder=folder / "feasibility_team",
     )
     return check_feasibility_play(played.answer, played.directory, configs, task)
+
+
+def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> ExportedConfigs | GateRefusal:
+    config, roles, refusals = context.config, context.config.roles, list[GateRefusal]()
+    for attempt in range(1, config.caps.configs + 1):
+        inputs = ConfigGeneratorInputs(
+            task=task,
+            feasibility=config.feasibility,
+            feasibility_team=roles.feasibility_team,
+            pairing_run_config=config.pairing_run_config,
+            refusal=refusals[-1] if refusals else None,
+        )
+        drafted = run_agent(
+            CONFIG_GENERATOR,
+            inputs,
+            role=roles.config_generator,
+            ledger=context.ledger,
+            folder=folder / "config_generator" / f"attempt-{attempt}",
+        )
+        configs = check_configs(
+            drafted.answer,
+            task,
+            config.export_root,
+            feasibility=config.feasibility,
+            feasibility_team=roles.feasibility_team,
+        )
+        if isinstance(configs, ExportedConfigs):
+            return configs
+        refusals.append(configs)
+    return refusals[-1]
 
 
 def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal:

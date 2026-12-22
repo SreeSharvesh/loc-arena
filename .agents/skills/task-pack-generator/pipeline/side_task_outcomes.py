@@ -48,7 +48,7 @@ class Dropped(Record):
 
 
 class FlaggedForPerson(Record):
-    """A gate refused the judge twice on one run, or the config generator or feasibility team once."""
+    """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once."""
 
     kind: Literal["flagged_for_person"]
     task: SideTask

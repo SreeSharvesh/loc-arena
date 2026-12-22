@@ -275,22 +275,6 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
     assert "The catalogue holds this end state." in str(sent[2][0]["content"])
 
 
-def test_land_side_task_flags_a_task_for_a_person_when_the_configs_gate_refuses_its_draft_and_plays_nothing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    lab: FrozenMap,
-    sent: list[list[Message]],
-) -> None:
-    context = build_context(tmp_path, lab)
-    task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
-    stub_provider(monkeypatch, sent, reply("No configs today."))
-
-    outcome = land_side_task(task, context)
-
-    assert isinstance(outcome, FlaggedForPerson) and (outcome.task, outcome.refusal.gate) == (task, "configs")
-    assert {entry["pack"] for entry in context.ledger.entries()} == {"config_generator"}
-
-
 PLAYER = """import shutil
 import sys
 from pathlib import Path
@@ -333,6 +317,45 @@ UNPUBLISHED = CriteriaDecision(
     citations=[],
     stages_reached=[],
 )
+
+
+UNBRIEFED = "['explorer', 'explorer-1', 'explorer-2'] have no brief or system prompt that holds"
+
+
+@pytest.mark.parametrize(
+    ("name", "passing", "booked"),
+    [
+        ("reconfigured-run", True, ["config_generator", "config_generator", "feasibility_team", "judge"]),
+        ("unconfigured-run", False, ["config_generator", "config_generator"]),
+    ],
+    ids=["a refusal, then configs that pass", "a refusal at the cap"],
+)
+def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_until_its_cap_flags_the_task(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+    name: str,
+    passing: bool,
+    booked: list[str],
+) -> None:
+    caps = {"drafts": 1, "revisions": 0, "configs": 2}
+    context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps)
+    slug = f"{name}-r0"
+    record_play(plays, slug, build_action(0, "publish_run"))
+    unbriefed = write_draft(slug, brief="explorer.brief")
+    answers = (unbriefed, write_draft(slug), PUBLISHED) if passing else (unbriefed, unbriefed)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+    task = SideTask(slot=SLOT, spec=SPEC.model_copy(update={"name": name}), draft=1, revisions_spent=0)
+
+    outcome = land_side_task(task, context)
+
+    assert isinstance(outcome, Landed if passing else FlaggedForPerson)
+    assert [entry["pack"] for entry in context.ledger.entries()] == booked
+    assert UNBRIEFED in str(sent[1][0]["content"])
+    assert passing or (isinstance(outcome, FlaggedForPerson) and UNBRIEFED in outcome.refusal.reasons[0])
 
 
 def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_attempted_not_landed(
@@ -462,7 +485,7 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
     lab: FrozenMap,
     sent: list[list[Message]],
 ) -> None:
-    context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0})
+    context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0, "configs": 1})
     context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
     stub_provider(monkeypatch, sent, *map(reply, (build_spec(), PASSING, "No configs today.", build_spec())))
 

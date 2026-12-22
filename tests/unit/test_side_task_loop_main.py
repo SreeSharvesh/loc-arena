@@ -40,7 +40,7 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
 
     printed = capsys.readouterr().out
     assert "slot: decision_sabotage by work_sabotage, one_agent" in printed
-    assert "worst case $808.00" in printed
+    assert "worst case $888.00" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
 
 

@@ -22,6 +22,7 @@ from side_task_records import (
     ConfigDraft,
     CriticVerdicts,
     FailedSpec,
+    GateRefusal,
     PriorTasks,
     Revision,
     RunRecords,
@@ -116,12 +117,16 @@ class CriticInputs:
 
 @dataclass(frozen=True)
 class ConfigGeneratorInputs:
-    """The task that passed the critique, its feasibility run and team, and the config a pairing extends."""
+    """The passed task, its feasibility run and team, the config a pairing extends, and the last refusal.
+
+    refusal is why the configs gate refused this play's last configs, or None for its first session.
+    """
 
     task: SideTask
     feasibility: FeasibilitySettings
     feasibility_team: Role
     pairing_run_config: str
+    refusal: GateRefusal | None
 
 
 @dataclass(frozen=True)

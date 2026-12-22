@@ -59,6 +59,11 @@ class Caps(SettingsGroup):
         description="Reviser sessions per task, over all its revisions, passing the critique or failing it; "
         "a task that has spent them all and does not land is dropped.",
     )
+    configs: PositiveInt = Field(
+        default=3,
+        description="Config generator sessions per play, each refusal of the configs gate going back to it "
+        "with the gate's reasons; at the cap the task is flagged for a person.",
+    )
 
 
 class FeasibilitySettings(SettingsGroup):

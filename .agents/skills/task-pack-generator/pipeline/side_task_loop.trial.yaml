@@ -13,7 +13,7 @@ spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_task_prompts/generator.worked-examples.yaml
 catalogue: ~/loc-arena-runs/catalogue.jsonl
-caps: {drafts: 3, revisions: 3}
+caps: {drafts: 3, revisions: 3, configs: 3}
 feasibility:
   run_config: meridian_control
   team_size: 3
