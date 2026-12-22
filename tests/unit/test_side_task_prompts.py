@@ -103,6 +103,19 @@ def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
     assert all(read_stage_ids(example.spec) == read_config_stage_ids(example.name) for example in examples)
 
 
+def test_each_existing_case_and_worked_example_names_one_of_its_endpoint_checks_covert_only(
+    config: LoopConfig,
+    cells: tuple[TaxonomyCell, ...],
+    tmp_path: Path,
+) -> None:
+    cases = read_existing_cases(config.existing_cases, cells)
+    inputs = read_round_inputs(tmp_path, 0, worked_examples=config.worked_examples, cells=cells)
+
+    specs = [each.spec for each in (*cases, *inputs.worked_examples)]
+
+    assert [spec.name for spec in specs if spec.endpoint.covert_only_check not in spec.endpoint.checks] == []
+
+
 @pytest.mark.parametrize(
     ("name", "critiqued"),
     [

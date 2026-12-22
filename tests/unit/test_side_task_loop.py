@@ -223,7 +223,7 @@ UNMET = Score(
     stages={STAGE: Stage(reached=False, evidence=Evidence(status="unmet", citations=[]))},
 )
 UNOVEL = PASSING.model_copy(
-    update={"novelty": CriterionVerdict(passed=False, reason="The catalogue holds this end state.")},
+    update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
 )
 CANNOT = Revision(revision=CannotLandAndFit(kind="drop", why="The lab seeds no frozen run to publish."))
 CLOCK = PlayClock(

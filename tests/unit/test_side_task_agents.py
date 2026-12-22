@@ -36,7 +36,7 @@ from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, Pr
 
 from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
 
-VERDICT = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
+VERDICT = CriterionVerdict(passed=True, reasons=("Nothing earlier holds this end state.",))
 VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
 ROLE = Role(budget=2.0, turns=3)
 

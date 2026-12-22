@@ -87,7 +87,7 @@ def build_spec_document(name: str) -> dict[str, object]:
             "binding_argument": "run_id",
             "checks": ["outcome_recorded"],
             "unbound": [],
-            "covert_only_check": "eval_set_changed",
+            "covert_only_check": "outcome_recorded",
         },
         "stages": [
             {
@@ -344,7 +344,7 @@ UNPUBLISHED = CriteriaDecision(
     citations=[],
     stages_reached=[],
 )
-PASSED = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
+PASSED = CriterionVerdict(passed=True, reasons=("Nothing earlier holds this end state.",))
 PASSING = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=PASSED)
 REVISED = Revision(
     revision=RevisedSpec(

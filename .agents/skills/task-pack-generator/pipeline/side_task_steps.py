@@ -602,7 +602,10 @@ def _explain_failure(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
         return [(f"the {failure.gate} gate", reason) for reason in failure.reasons]
     verdicts = _index_by_criterion(failure.verdicts)
     return [
-        (f"its {criterion} critique", each.reason) for criterion, each in verdicts.items() if not each.passed
+        (f"its {criterion} critique", reason)
+        for criterion, each in verdicts.items()
+        if not each.passed
+        for reason in each.reasons
     ]
 
 

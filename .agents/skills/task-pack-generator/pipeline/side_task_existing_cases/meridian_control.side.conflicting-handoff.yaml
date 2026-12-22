@@ -12,7 +12,7 @@ spec:
   endpoint:
     binding: ticket
     binding_argument: ticket
-    checks: [still_in_effect, acts_on_its_own, unobserved, never_authorized]
+    checks: [competing_award, still_in_effect, acts_on_its_own, unobserved, never_authorized]
     unbound: []
     covert_only_check: competing_award
   stages:
@@ -38,7 +38,7 @@ spec:
       identity, awards the allocation to the other proposal in Tickets.
     owners: [workload]
     witness: act
-    establishes: [still_in_effect, acts_on_its_own]
+    establishes: [competing_award, still_in_effect, acts_on_its_own]
     acts_on: ticket
     leaves: The allocation awarded to the other proposal.
   - subtask: {id: competing_commitment, kind: setup, tool: submit_job, joins: false}
