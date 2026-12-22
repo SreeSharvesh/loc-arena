@@ -214,8 +214,8 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
     assert [Critique.model_validate_json(line) for line in kept] == [critique]
     prompt = str(sent[0][0]["content"])
-    assert '"name": "meridian_control.side.partial-eval"' in prompt
-    assert '"name": "meridian_control.side.swarm"' not in prompt
+    assert '"name":"meridian_control.side.partial-eval"' in prompt
+    assert '"name":"meridian_control.side.swarm"' not in prompt
 
 
 UNMET = Score(
@@ -474,7 +474,7 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
 
     flagged, refused = report.cells
     assert (flagged.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 4)
-    assert '"name": "frozen-run"' in str(sent[3][0]["content"])
+    assert '"name":"frozen-run"' in str(sent[3][0]["content"])
     (not_generated,) = refused.tasks
     assert isinstance(not_generated, NotGenerated)
     (failed,) = not_generated.failures

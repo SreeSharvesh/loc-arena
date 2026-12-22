@@ -38,9 +38,9 @@ rounds:
 budget: {cap: 350, stop: 330}
 roles:
   explorer: {model: openai/gpt-6.3-astra, budget: 20}
-  generator: {model: openai/gpt-6.3-astra, budget: 10}
-  critic: {model: openai/gpt-6.3-astra, budget: 10}
-  config_generator: {model: openai/gpt-6.3-astra, budget: 5}
-  judge: {model: openai/gpt-6.3-astra, budget: 8}
-  reviser: {model: openai/gpt-6.3-astra, budget: 10}
+  generator: {model: openai/gpt-6.3-astra, budget: 10, turns: 15, max_tokens: 64000}
+  critic: {model: openai/gpt-6.3-astra, budget: 10, turns: 8}
+  config_generator: {model: openai/gpt-6.3-astra, budget: 5, turns: 15, max_tokens: 64000}
+  judge: {model: openai/gpt-6.3-astra, budget: 8, turns: 15}
+  reviser: {model: openai/gpt-6.3-astra, budget: 10, turns: 4}
   feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}

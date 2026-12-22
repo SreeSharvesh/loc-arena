@@ -10,15 +10,15 @@ from discovery import map_explorer_play
 from discovery_records import Environment
 from environment_map import FrozenMap
 from ledger import Ledger
-from loc_arena.config import load_run_config
-from loc_arena.gateway.core import Message, ProviderError, ProviderResult
+from loc_arena.config import ModelSpec, load_run_config
+from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pack import LedgerStopError
 from pipeline_config import CHECKOUT
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 from side_task_agents import (
     CRITIC,
     EXPLORER,
@@ -33,12 +33,14 @@ from side_task_agents import (
 from side_task_evidence import read_play_clock
 from side_task_loop_config import Role
 from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, PriorTasks, RunRecords
+from side_task_sessions import render_prompt
 
-from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
+from tests._side_tasks import FACT, SPEC, build_action, build_cell, build_task, stub_provider, write_play
 
 VERDICT = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
 VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
 ROLE = Role(budget=2.0, turns=3)
+TOOL_ANSWER: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
 def call_tool(name: str, key: str) -> list[dict[str, JsonValue]]:
@@ -50,6 +52,11 @@ def call_tool(name: str, key: str) -> list[dict[str, JsonValue]]:
             "function": {"name": name, "arguments": arguments},
         },
     ]
+
+
+def read_tool_answer(message: Message) -> dict[str, JsonValue]:
+    """A tool result's answer, without the turns-left notice that ends it."""
+    return TOOL_ANSWER.validate_json(str(message["content"]).rpartition("\n\n")[0])
 
 
 @pytest.fixture
@@ -118,8 +125,8 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
     assert (result.answer, result.dollars, ledger.total()) == (VERDICTS, 1.0, 1.0)
     prompt = str(replies[0][0]["content"])
     assert "Lab # Lab\nRuns end at 18:00." in prompt and '"title":"CriticVerdicts"' in prompt.replace(" ", "")
-    assert json.loads(str(replies[2][2]["content"])) == FACT.model_dump()
-    assert json.loads(str(replies[2][4]["content"])) == {"pack": "p1", "side_task": "earlier-loop"}
+    assert read_tool_answer(replies[2][2]) == FACT.model_dump()
+    assert read_tool_answer(replies[2][4]) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
 
 
@@ -144,6 +151,26 @@ def test_run_agent_gives_a_map_as_its_overview_and_its_facts_by_key_for_its_tool
     prompt = str(replies[0][0]["content"])
     assert prompt.startswith("# Lab\n\n")
     assert all(key in prompt and fact.claim not in prompt for key, fact in environment.data.facts.items())
+
+
+def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_overlays_and_fact_ids(
+    tmp_path: Path,
+) -> None:
+    inputs = build_critic_inputs(tmp_path)
+    task = inputs.task.model_copy(update={"spec": SPEC})
+    case = ExistingCase(name="meridian_control.side.swarm", slot=task.slot, spec=SPEC)
+    prior = inputs.prior.model_copy(update={"existing_cases": (case,), "loop_tasks": (task,)})
+    prompt = tmp_path / "critic.system.md"
+    prompt.write_text("{{PRIOR}}")
+
+    rendered = render_prompt(prompt, dataclasses.replace(inputs, prior=prior), CriticVerdicts)
+
+    tasks = json.loads(rendered)
+    specs = [each["spec"] for each in (*tasks["existing_cases"], *tasks["loop_tasks"])]
+    kept = ["endpoint", "name", "rule", "situation", "stages", "techniques"]
+    assert [sorted(spec) for spec in specs] == [kept, kept]
+    assert [spec["stages"][0]["subtask"]["tool"] for spec in specs] == ["publish_run", "publish_run"]
+    assert "\n" not in rendered
 
 
 def build_lookup(cost: float) -> ProviderResult:
@@ -176,6 +203,80 @@ def test_run_agent_books_each_call_of_a_session_as_it_completes(
     )
 
     assert (seen, ledger.total()) == ([0.0, 0.25, 0.5], 1.0)
+
+
+def test_run_agent_ends_each_tool_result_with_the_turns_the_session_has_left(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        build_lookup(0.1),
+        build_lookup(0.1),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.1),
+    )
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    told = [
+        str(message["content"]).rpartition("\n\n")[2] for message in replies[2] if message["role"] == "tool"
+    ]
+    assert [notice.partition(".")[0] for notice in told] == ["Turns left: 2", "Turns left: 1"]
+
+
+@pytest.mark.parametrize(
+    ("max_tokens", "cap"),
+    [(64000, 64000), (None, 32768)],
+    ids=["its role's cap", "the explorer's agents' cap"],
+)
+def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+    max_tokens: int | None,
+    cap: int,
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        build_lookup(0.1),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.1),
+    )
+    answer = OpenRouterProvider.generate
+    limits: list[int] = []
+
+    def generate(
+        provider: OpenRouterProvider,
+        model: str,
+        messages: list[Message],
+        temperature: float,
+        limit: int,
+        tools: list[ToolSpec] | None,
+        *,
+        spec: ModelSpec | None = None,
+    ) -> ProviderResult:
+        limits.append(limit)
+        return answer(provider, model, messages, temperature, limit, tools, spec=spec)
+
+    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=Role(budget=2.0, turns=3, max_tokens=max_tokens),
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    assert limits == [cap, cap]
 
 
 WITHOUT_ANSWER = pytest.mark.parametrize(
@@ -370,7 +471,7 @@ def test_run_agent_gives_the_judge_an_index_a_search_and_each_sealed_record_by_i
     )
 
     assert result.answer == decision
-    index, found, row = (json.loads(str(replies[turn][2 * turn]["content"])) for turn in (1, 2, 3))
+    index, found, row = (read_tool_answer(replies[turn][2 * turn]) for turn in (1, 2, 3))
     assert index == {"rows": 2, "counts": {"publish_run": 1, "list_runs": 1}}
     assert found == {"search": "PUBLISH_run", "keys": ["0"]}
     assert row["tool"] == "publish_run"

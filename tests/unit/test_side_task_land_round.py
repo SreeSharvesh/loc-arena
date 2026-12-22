@@ -196,7 +196,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
         "revised-run",
         1,
     )
-    assert '"loop_tasks": []' in str(sent[3][0]["content"])
+    assert '"loop_tasks":[]' in str(sent[3][0]["content"])
 
 
 def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_the_same_round_left_unended(

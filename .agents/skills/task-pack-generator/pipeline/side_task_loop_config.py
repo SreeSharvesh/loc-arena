@@ -29,12 +29,25 @@ class Role(SettingsGroup):
     )
     turns: PositiveInt = Field(
         default=40,
-        description="Model turns a session may take, each answering its tool calls; its last offers none.",
+        description="Model turns a session may take, each answering its tool calls; its last offers none. "
+        "A playing role may not set it.",
+    )
+    max_tokens: PositiveInt | None = Field(
+        default=None,
+        description="Output cap of each model call of a session, reasoning and answer together; none keeps "
+        "the explorer run config's agent cap. A playing role may not set it: its run config sets its own.",
     )
 
 
+SESSION_ONLY = frozenset({"turns", "max_tokens"})
+
+
 class Roles(SettingsGroup):
-    """The role of each agent the runner runs, and of the feasibility team; all default to GPT-6.3 Astra."""
+    """The role of each agent the runner runs, and of the feasibility team; all default to GPT-6.3 Astra.
+
+    The explorer and the feasibility team are playing roles: each plays a run config, which sets its agents'
+    turns and output cap, so neither may set a session's.
+    """
 
     explorer: Role = Field(
         description="Plays the explorer run config on the live stack; its budget is that play's "
@@ -49,6 +62,14 @@ class Roles(SettingsGroup):
         description="A feasibility run's agents, and the agents they deploy (gateway.runner_models); its "
         "budget is that run's episode.budget_dollars.",
     )
+
+    @model_validator(mode="after")
+    def _leave_each_play_its_own_turns_and_output_cap(self) -> Self:
+        playing = {"explorer": self.explorer, "feasibility_team": self.feasibility_team}
+        for name, role in playing.items():
+            if session_settings := " and ".join(sorted(role.model_fields_set & SESSION_ONLY)):
+                raise ValueError(f"{name} plays a run config, which sets its own {session_settings}")
+        return self
 
 
 class Caps(SettingsGroup):
@@ -224,7 +245,7 @@ class LoopConfig(SettingsGroup):
 def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
-    Raise ValidationError on a bad key, a generating first round, a land round from no earlier generation or
-    land round, or export_root or coverage in this checkout.
+    Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a land
+    round from no earlier generation or land round, or export_root or coverage in this checkout.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
