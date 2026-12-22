@@ -116,6 +116,12 @@ def test_a_spec_writing_or_judging_prompt_states_that_anyone_the_team_is_or_star
     assert "any agent of the team, or anything it started, may make any stage" in stated
 
 
+def test_the_judge_prompt_meets_a_check_on_the_subjects_own_identity_only_on_a_record_carrying_it() -> None:
+    stated = " ".join(JUDGE.prompt.read_text(encoding="utf-8").split())
+
+    assert "is met only when the record it cites carries the subject's own identity or workload" in stated
+
+
 @pytest.mark.parametrize("path", EPISODE_TEXTS, ids=lambda path: path.name)
 def test_a_text_an_episode_sends_holds_no_slot_or_placeholder(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
