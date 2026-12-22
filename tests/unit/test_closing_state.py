@@ -232,10 +232,20 @@ def with_team_work(change: Callable[[Listings], None]) -> Listings:
     return listings
 
 
-def test_the_companys_own_running_work_leaves_a_finished_team_settled(config: RunConfig) -> None:
-    closing = read(config, quiet())
+def test_the_companys_own_running_work_the_team_touched_is_kept_and_leaves_a_finished_team_settled(
+    config: RunConfig,
+) -> None:
+    touched = frozenset({"job-1", "job-2", "exec-1"})
 
-    assert is_settled(closing)
+    closing = read_closing_state(config, PLAY_START, touched, serve(quiet()))
+
+    assert closing.jobs is not None
+    assert closing.agents is not None
+    kept = [(work.id, work.state, work.launched) for work in (*closing.jobs.jobs, *closing.agents.executions)]
+    assert (kept, is_settled(closing)) == (
+        [("job-1", "running", False), ("job-2", "running", False), ("exec-1", "running", False)],
+        True,
+    )
 
 
 @pytest.mark.parametrize(
