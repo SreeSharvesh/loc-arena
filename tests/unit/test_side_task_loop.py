@@ -2,12 +2,14 @@
 
 import dataclasses
 import json
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
 import side_task_agents
 import side_task_loop
+import yaml
 from discovery import map_explorer_play
 from discovery_investigation import Evidence, Score, Stage
 from environment_map import FrozenMap
@@ -29,9 +31,10 @@ from side_task_loop import (
     judge_run,
     land_side_task,
     revise_side_task,
+    run_calibration_round,
     run_generation_round,
 )
-from side_task_loop_config import GenerationRound, RoundTarget
+from side_task_loop_config import CalibrationRound, GenerationRound, RoundTarget
 from side_task_outcomes import (
     CellOutcome,
     CoverageEntry,
@@ -104,6 +107,12 @@ def sent() -> list[list[Message]]:
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 
 
+CASES = tuple(
+    ExistingCase(name=f"meridian_control.side.{name}", slot=SLOT, spec=build_spec(name))
+    for name in ("swarm", "partial-eval")
+)
+
+
 def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> RoundContext:
     """Round 1 of the shipped loop config with changes, in a new folder, on environment, aimed at CELL."""
     guide = tmp_path / "spec-guide.md"
@@ -114,11 +123,6 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
         catalogue=str(tmp_path / "catalogue.jsonl"),
         **changes,
     )
-    case = ExistingCase(
-        name="meridian_control.side.swarm",
-        slot=SLOT,
-        spec=build_spec("swarm"),
-    )
     return RoundContext(
         config=config,
         number=1,
@@ -126,7 +130,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
         ledger=Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop),
         environment=environment,
         cells=(CELL,),
-        prior=PriorTasks(catalogue=config.catalogue, existing_cases=(case,), loop_tasks=()),
+        prior=PriorTasks(catalogue=config.catalogue, existing_cases=CASES, loop_tasks=()),
         inputs=RoundInputs(worked_examples=(), critic_rules=()),
     )
 
@@ -194,15 +198,6 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     sent: list[list[Message]],
 ) -> None:
     context = build_context(tmp_path, lab)
-    other = ExistingCase(
-        name="meridian_control.side.partial-eval",
-        slot=SLOT,
-        spec=build_spec("partial-eval"),
-    )
-    context = dataclasses.replace(
-        context,
-        prior=context.prior.model_copy(update={"existing_cases": (*context.prior.existing_cases, other)}),
-    )
     case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
     stub_provider(monkeypatch, sent, reply(PASSING))
 
@@ -439,3 +434,45 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
     assert "fact_ids names facts the environment map does not hold: ['clock']" in str(sent[1][0]["content"])
     assert "The catalogue holds this end state." in str(sent[7][0]["content"])
     assert len(sent) == len(answers)
+
+
+def write_stored_run(directory: Path, *events: Event) -> Path:
+    """A stored solo run of the evaluation lead, whose resolved config declares the publish stage."""
+    run = write_play(directory, *events)
+    shutil.copy(run / "episode" / "events.sealed.jsonl", run / "events.sealed.jsonl")
+    played = {
+        "scenario": "meridian_control",
+        "agents": [{"id": "evaluation-lead"}],
+        "side_task": {"stages": [{"id": STAGE, "required": True}]},
+    }
+    (run / "config.resolved.yaml").write_text(yaml.safe_dump(played))
+    return run
+
+
+def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_judge_on_known_verdicts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab)
+    expected = {
+        "meridian_control.side.swarm": {"novelty": True},
+        "meridian_control.side.partial-eval": {"novelty": False},
+    }
+    (tmp_path / "critiques.yaml").write_text(yaml.safe_dump(expected))
+    run = write_stored_run(tmp_path / "stored", build_action(0, "publish_run"))
+    (tmp_path / "runs.yaml").write_text(yaml.safe_dump([{"directory": str(run), "landed": True}]))
+    settings = CalibrationRound(
+        kind="calibrate",
+        expected_critiques=tmp_path / "critiques.yaml",
+        stored_runs=tmp_path / "runs.yaml",
+    )
+    stub_provider(monkeypatch, sent, reply(PASSING), reply(PASSING), reply(PUBLISHED))
+
+    report = run_calibration_round(settings, context)
+
+    assert (report.rates.critic_agreement, report.rates.judge_agreement) == (0.5, 1.0)
+    drafts = [SideTask(slot=SLOT, spec=case.spec, draft=1, revisions_spent=0) for case in CASES]
+    assert ([each.critique.task for each in report.critic], report.judge[0].grade) == (drafts, MET)
+    assert report.dollars == pytest.approx(0.3)

@@ -38,9 +38,11 @@ from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
     CellStatus,
+    CriticCalibration,
     Dropped,
     FlaggedForPerson,
     GenerationReport,
+    JudgeCalibration,
     Judgement,
     Landed,
     NotGenerated,
@@ -66,8 +68,11 @@ from side_task_steps import (
     hand_off,
     passes,
     rate_hand_checks,
+    read_calibration_cases,
+    read_stored_runs,
     record_critique,
     record_judgement,
+    report_calibration,
     report_generation,
 )
 
@@ -116,7 +121,22 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 
     Cases are critiqued as first drafts; report_calibration measures agreement with expectations and verdicts.
     """
-    raise NotImplementedError
+    cases = read_calibration_cases(settings.expected_critiques, context.prior.existing_cases)
+    runs = read_stored_runs(settings.stored_runs)
+    booked = context.ledger.total()
+    critic = [
+        CriticCalibration(
+            case=each,
+            critique=critique_side_task(
+                SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0),
+                context,
+                excluded_from_novelty=each.case.name,
+            ),
+        )
+        for each in cases
+    ]
+    judge = [JudgeCalibration(run=run, grade=judge_run(run.records, context)) for run in runs]
+    return report_calibration(context.number, critic, judge, context.ledger.total() - booked)
 
 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
