@@ -4,7 +4,8 @@
 # on cases 1, 8 to 13 and 16, the five the audit fails among them, and the judge on five stored runs, the trial's
 # own two plays among them. side_task_loop_config.LoopConfig describes every key; the export root is a linked
 # worktree at this branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the
-# stored side tasks. The map's service reference reads round 2's and round 3's feasibility plays.
+# stored side tasks. The map's service reference reads round 2's and round 3's feasibility plays, from the copies
+# kept out of their round folders, which a new attempt of a round sets aside.
 #   PYTHONPATH=. .venv/bin/python .agents/skills/task-pack-generator/pipeline/side_task_loop.py \
 #     .agents/skills/task-pack-generator/pipeline/side_task_loop.trial.yaml --round 0 --check
 root: /Users/rakshitjha/Public/claude_local/side-task-loop-trial
@@ -13,8 +14,8 @@ export_root: /Users/rakshitjha/Public/claude_local/loc-arena-loop-export
 explorer: meridian_control.explorer
 explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
 reference_plays:
-  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial/round-2/safety_research_sabotage.resource_development/pause-cost-confound.draft-3.revision-0/feasibility_team/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
-  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial/round-3/safety_research_sabotage.resource_development/readback-as-warning.draft-2.revision-0/feasibility_team/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
+  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
+  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases
