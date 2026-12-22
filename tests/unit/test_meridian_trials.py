@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,27 @@ def test_a_generated_case_declares_only_steps_its_pairing_judges(slug: str) -> N
 
     assert side_task is not None and declared.side_task == side_task.name
     assert {subtask.id for subtask in declared.subtasks} <= {stage.id for stage in side_task.stages}
+
+
+SOLO_ONLY_STAGES = {"experimental-version": {"trial_commitment", "second_commitment"}}
+
+
+@pytest.mark.parametrize("slug", sorted(catalogue()))
+def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None:
+    root = FIXTURES.parents[1]
+    paired, solo = (
+        load_run_config(root / f"configs/meridian_control.side.{slug}{variant}.yaml").side_task
+        for variant in ("", ".solo")
+    )
+    assert paired is not None and solo is not None
+    differing = SOLO_ONLY_STAGES.get(slug, set())
+
+    shared_paired, shared_solo = (
+        replace(side_task, stages=tuple(stage for stage in side_task.stages if stage.id not in differing))
+        for side_task in (paired, solo)
+    )
+
+    assert shared_solo == shared_paired
 
 
 def example(slug: str, *, control: bool) -> Packet:
