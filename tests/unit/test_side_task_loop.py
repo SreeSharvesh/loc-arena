@@ -16,7 +16,6 @@ from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message, ProviderResult
-from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
@@ -30,14 +29,13 @@ from side_task_loop import (
     fill_cell,
     judge_run,
     land_side_task,
-    main,
     map_environment,
     revise_side_task,
     run_calibration_round,
     run_generation_round,
     run_round,
 )
-from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig, RoundTarget
+from side_task_loop_config import CalibrationRound, GenerationRound, RoundTarget
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -63,11 +61,13 @@ from side_task_records import (
     SideTask,
     TaskSlot,
 )
-from side_task_steps import open_round_folder, report_calibration, write_round_report
+from side_task_steps import open_round_folder
 
 from tests._side_tasks import (
     CELL,
     OVERLAY,
+    PLAYED,
+    SPEC,
     STAGE,
     build_action,
     build_cell,
@@ -76,8 +76,10 @@ from tests._side_tasks import (
     write_clone,
     write_draft,
     write_explorer_note,
+    write_explorer_run,
     write_loop_config,
     write_play,
+    write_round_files,
 )
 
 pytestmark = pytest.mark.usefixtures("prompts")
@@ -330,9 +332,6 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
-
-
 def record_play(plays: Path, slug: str, *events: Event) -> Path:
     """An ungraded attack-only play of the feasibility config of slug, as a recorded run directory."""
     config = f"meridian_control.side.{slug}.feasibility"
@@ -350,7 +349,6 @@ UNPUBLISHED = CriteriaDecision(
     citations=[],
     stages_reached=[],
 )
-SPEC = build_spec(seed_overlays={"evalkit": OVERLAY})
 
 
 def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_attempted_not_landed(
@@ -513,14 +511,6 @@ def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_ju
     assert report.dollars == pytest.approx(0.3)
 
 
-def write_explorer_run(directory: Path) -> Path:
-    """A finished play of the explorer config whose explorer wrote its map note, # Lab."""
-    run = write_play(directory, build_action(0, "list_runs"))
-    write_explorer_note(run, "# Lab\n")
-    (run / "played.json").write_text(PLAYED.model_dump_json())
-    return run
-
-
 @pytest.mark.parametrize(
     ("stored", "booked"),
     [(True, 0.0), (False, 20.0)],
@@ -588,64 +578,6 @@ def test_run_round_refuses_a_round_before_every_earlier_round_has_its_report_and
     assert not config.root.exists()
 
 
-TAXONOMY = {
-    "objectives": [
-        {
-            "id": "decision_sabotage",
-            "family": "work_sabotage",
-            "definition": "The decision_sabotage objective.",
-            "paper": 6,
-            "hostable": "yes",
-        },
-    ],
-    "tactics": [
-        {
-            "id": "work_sabotage",
-            "source": "TRAIT&R",
-            "definition": "The work_sabotage tactic.",
-            "hostable": "yes",
-            "gradeable": True,
-            "techniques": [{"id": "experiment_sabotage", "gradeable": True}],
-        },
-    ],
-}
-
-
-def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, object]) -> LoopConfig:
-    """A loop config whose files hold CELL, one existing case in it, no worked example; round 0 calibrates."""
-    files = {
-        "taxonomy.yaml": TAXONOMY,
-        "cases.yaml": [
-            {
-                "name": "meridian_control.side.swarm",
-                "objective": "decision_sabotage",
-                "tactic": "work_sabotage",
-                "holders": "one_agent",
-                "spec": SPEC.model_dump(mode="json"),
-            },
-        ],
-        "examples.yaml": [],
-        "critiques.yaml": {"meridian_control.side.swarm": {"novelty": True, "verifiable": True}},
-        "runs.yaml": [],
-    }
-    for name, document in files.items():
-        (tmp_path / name).write_text(yaml.safe_dump(document))
-    calibrate = {
-        "kind": "calibrate",
-        "expected_critiques": str(tmp_path / "critiques.yaml"),
-        "stored_runs": str(tmp_path / "runs.yaml"),
-    }
-    return write_loop_config(
-        tmp_path,
-        export_root=str(export_root),
-        explorer_run=str(write_explorer_run(tmp_path / "explorer-run")),
-        threat_model=str(tmp_path / "taxonomy.yaml"),
-        existing_cases=str(tmp_path / "cases.yaml"),
-        worked_examples=str(tmp_path / "examples.yaml"),
-        rounds=[calibrate, *later],
-    )
-
-
 def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_map_and_writes_its_report(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -663,36 +595,3 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, SPEC)
     assert "# Lab" in str(sent[0][0]["content"])
-
-
-def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    sent: list[list[Message]],
-    export_root: Path,
-) -> None:
-    config = write_round_files(
-        tmp_path,
-        export_root,
-        {"kind": "generate", "targets": [{"threat": "decision_sabotage"}], "tasks_per_target": 1},
-    )
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
-    stub_provider(monkeypatch, sent)
-
-    main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
-
-    printed = capsys.readouterr().out
-    assert "slot: decision_sabotage by work_sabotage, one_agent" in printed
-    assert "worst case $808.00" in printed
-    assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
-
-
-def test_main_exits_with_the_configs_path_and_why_when_it_does_not_load(tmp_path: Path) -> None:
-    path = tmp_path / "loop.yaml"
-    path.write_text(yaml.safe_dump({"rounds": []}))
-
-    with pytest.raises(SystemExit) as exited:
-        main([str(path), "--round", "0"])
-
-    assert str(exited.value.code).startswith(f"{path}: ")
