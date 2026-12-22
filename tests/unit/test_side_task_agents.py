@@ -363,7 +363,7 @@ def test_run_agent_gives_the_judge_an_index_a_search_and_each_sealed_record_by_i
 
     result = run_agent(
         judge,
-        JudgeInputs(records=records, clock=read_play_clock(records)),
+        JudgeInputs(records=records, clock=read_play_clock(records), refusal=None),
         role=Role(budget=2.0, turns=4),
         ledger=Ledger(tmp_path, cap=100, stop=90),
         folder=tmp_path / "judge",

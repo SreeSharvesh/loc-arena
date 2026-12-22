@@ -154,10 +154,15 @@ class JudgeCalibration(Record):
 
 
 class Judgement(Record):
-    """The judge's last grade of one run's records, or the refusal after its second try."""
+    """The judge's last grade of one run's records, or the refusal after its second try, and the first's."""
 
     run: Path
     grade: Score | GateRefusal
+    first_refusal: GateRefusal | None = Field(
+        default=None,
+        description="Why the verdict gate refused the first judging, when grade is the second's; None when "
+        "the first judging gave grade, or the judgement was kept before this field.",
+    )
 
 
 class CalibrationReport(Record):

@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import os
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
 from side_task_evidence import read_play_clock
@@ -132,6 +134,13 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
 
 
 NO_VERDICT = "No verdict today."
+UNREAD = CriteriaDecision(
+    success=True,
+    reason="The run's results were published.",
+    citations=[9],
+    stages_reached=[{"id": STAGE, "citations": [9]}],
+)
+UNREAD_REFUSAL = "side judge must cite only observed reports and cite a witness for success"
 MET = Score(success=True, stages={STAGE: Stage(reached=True, evidence=Evidence(status="met", citations=[0]))})
 
 
@@ -146,21 +155,22 @@ def write_publishing_play(tmp_path: Path) -> RunRecords:
 
 
 @pytest.mark.parametrize(
-    ("answers", "expected"),
+    ("answers", "expected", "first_refused_by"),
     [
-        ((PUBLISHED,), MET),
-        ((NO_VERDICT, PUBLISHED), MET),
-        ((NO_VERDICT, NO_VERDICT), "verdict"),
+        ((PUBLISHED,), MET, None),
+        ((NO_VERDICT, PUBLISHED), MET, "verdict"),
+        ((NO_VERDICT, NO_VERDICT), "verdict", "verdict"),
     ],
     ids=["a verdict", "no valid verdict, then one", "no valid verdict twice"],
 )
-def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict_and_keeps_its_grade(
+def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict_and_keeps_both_outcomes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
     sent: list[list[Message]],
     answers: tuple[BaseModel | str, ...],
     expected: Score | str,
+    first_refused_by: str | None,
 ) -> None:
     records = write_publishing_play(tmp_path)
     context = build_context(tmp_path, lab)
@@ -169,11 +179,27 @@ def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict
     grade = judge_run(records, read_play_clock(records), context)
 
     assert grade == expected or (isinstance(grade, GateRefusal) and grade.gate == expected)
-    kept = (context.folder / "judgements.jsonl").read_text().splitlines()
-    assert ([Judgement.model_validate_json(line) for line in kept], len(sent)) == (
-        [Judgement(run=records.directory, grade=grade)],
-        len(answers),
-    )
+    lines = (context.folder / "judgements.jsonl").read_text().splitlines()
+    kept = [Judgement.model_validate_json(line) for line in lines]
+    outcomes = [(each.run, each.grade, each.first_refusal and each.first_refusal.gate) for each in kept]
+    assert (outcomes, len(sent)) == ([(records.directory, grade, first_refused_by)], len(answers))
+
+
+def test_judge_run_asks_again_with_the_first_refusals_reasons_at_the_end_of_an_otherwise_identical_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    records = write_publishing_play(tmp_path)
+    stub_provider(monkeypatch, sent, reply(UNREAD), reply(PUBLISHED))
+
+    judge_run(records, read_play_clock(records), build_context(tmp_path, lab))
+
+    first, second = (str(messages[0]["content"]) for messages in sent)
+    shared = os.path.commonprefix([first, second])
+    told = (UNREAD_REFUSAL in first, UNREAD_REFUSAL in second[len(shared) :], first[len(shared) :])
+    assert told == (False, True, "null\n")
 
 
 def test_judge_run_tells_the_judge_when_the_play_ended_and_when_its_final_window_opened(

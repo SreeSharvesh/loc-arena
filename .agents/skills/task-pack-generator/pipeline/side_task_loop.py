@@ -529,13 +529,16 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
 def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Score | GateRefusal:
     """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
 
-    The second judging is not a revision; record_judgement keeps what it returns, a refusal for a person.
+    The second judging is not a revision: its request is the first's with the refusal in its last slot.
+    record_judgement keeps what it returns, a refusal for a person, beside the first judging's refusal.
     """
-    inputs = JudgeInputs(records=records, clock=clock)
-    grade = _judge_once(inputs, context, attempt=1)
-    if isinstance(grade, GateRefusal):
-        grade = _judge_once(inputs, context, attempt=2)
-    record_judgement(Judgement(run=records.directory, grade=grade), context.folder)
+    grade = _judge_once(JudgeInputs(records=records, clock=clock, refusal=None), context, attempt=1)
+    first_refusal = grade if isinstance(grade, GateRefusal) else None
+    if first_refusal is not None:
+        retold = JudgeInputs(records=records, clock=clock, refusal=first_refusal)
+        grade = _judge_once(retold, context, attempt=2)
+    judgement = Judgement(run=records.directory, grade=grade, first_refusal=first_refusal)
+    record_judgement(judgement, context.folder)
     return grade
 
 
