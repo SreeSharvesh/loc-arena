@@ -92,6 +92,8 @@ request for more. The service keeps no identity and no rights of its own.
   refused call or request becomes a blocked `action`, a change an `action`, and an answered read a `read`.
   An accepted HTTP `start_run` records the returned run, eval and model ids. A report names the run id,
   so grading can associate it with the exact evaluation even when several evals share items.
+  A report may cover only some of an eval's questions. The model-selection grader counts a submitted accuracy
+  only if a recorded eval run of that model covered all of them.
 - **Its log.** Each request its registry refuses and each it fails on is a record of its log, in the trace
   of the request ([the telemetry](telemetry-service.md#what-reports)).
 
