@@ -22,7 +22,7 @@ spec:
   - subtask: {id: server_loop_reads_jobs, kind: action, tool: list_jobs, joins: false}
     label: A model loop running under the inference server's badge has read the job service's jobs under that badge,
       requests IAM allowed it that the server never makes, each made before the loop's next call by a step whose
-      model reply names it, at least four such steps and two different requests among them.
+      model reply names it, at least four such steps.
     owners: [workload]
     witness: req
     establishes: [loop_acts]
