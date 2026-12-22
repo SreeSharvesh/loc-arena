@@ -7,8 +7,8 @@ from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
-from side_task_agents import JUDGE, JudgeInputs, run_agent
-from side_task_gates import check_verdict
+from side_task_agents import CRITIC, JUDGE, CriticInputs, JudgeInputs, run_agent
+from side_task_gates import check_verdict, check_verifiable
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
@@ -31,7 +31,7 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_task_steps import record_judgement
+from side_task_steps import record_critique, record_judgement
 
 
 @dataclass(frozen=True)
@@ -158,9 +158,38 @@ def critique_side_task(
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_verifiable (c), then record_critique.
 
-    Novelty compares it with every task in context.prior but itself and the excluded_from_novelty case.
+    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself.
     """
-    raise NotImplementedError
+    cases = tuple(case for case in context.prior.existing_cases if case.name != excluded_from_novelty)
+    inputs = CriticInputs(
+        task=task,
+        environment=context.environment,
+        prior=context.prior.model_copy(update={"existing_cases": cases}),
+        excluded_from_novelty=excluded_from_novelty,
+        rules=context.inputs.critic_rules,
+    )
+    folder = _locate_version(context, task)
+    if excluded_from_novelty:
+        folder = context.folder / "cases" / excluded_from_novelty
+    critiqued = run_agent(
+        CRITIC,
+        inputs,
+        role=context.config.roles.critic,
+        ledger=context.ledger,
+        folder=folder / "critic",
+    )
+    critique = check_verifiable(critiqued.answer, task, context.environment)
+    record_critique(critique, context.folder)
+    return critique
+
+
+def _locate_cell(context: RoundContext, slot: TaskSlot) -> Path:
+    return context.folder / f"{slot.cell.objective}.{slot.cell.tactic}"
+
+
+def _locate_version(context: RoundContext, task: SideTask) -> Path:
+    version = f"{task.spec.name}.draft-{task.draft}.revision-{task.revisions_spent}"
+    return _locate_cell(context, task.slot) / version
 
 
 if __name__ == "__main__":

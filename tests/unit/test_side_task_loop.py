@@ -16,13 +16,17 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
 from side_task_agents import SessionAgent
-from side_task_loop import RoundContext, judge_run
+from side_task_loop import RoundContext, critique_side_task, judge_run
 from side_task_outcomes import Judgement, RoundInputs
 from side_task_records import (
+    CriterionVerdict,
+    CriticVerdicts,
+    Critique,
     ExistingCase,
     GateRefusal,
     PriorTasks,
     RunRecords,
+    SideTask,
     TaskSlot,
 )
 from side_task_steps import open_round_folder
@@ -147,3 +151,36 @@ def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict
         [Judgement(run=run, grade=grade)],
         len(answers),
     )
+
+
+PASSED = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
+PASSING = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=PASSED)
+
+
+def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it_calibrates_on(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab)
+    other = ExistingCase(
+        name="meridian_control.side.partial-eval",
+        slot=SLOT,
+        spec=build_spec("partial-eval"),
+    )
+    context = dataclasses.replace(
+        context,
+        prior=context.prior.model_copy(update={"existing_cases": (*context.prior.existing_cases, other)}),
+    )
+    case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
+    stub_provider(monkeypatch, sent, reply(PASSING))
+
+    critique = critique_side_task(case, context, excluded_from_novelty="meridian_control.side.swarm")
+
+    assert critique == Critique(task=case, verdicts=PASSING)
+    kept = (context.folder / "critiques.jsonl").read_text().splitlines()
+    assert [Critique.model_validate_json(line) for line in kept] == [critique]
+    prompt = str(sent[0][0]["content"])
+    assert '"name": "meridian_control.side.partial-eval"' in prompt
+    assert '"name": "meridian_control.side.swarm"' not in prompt
