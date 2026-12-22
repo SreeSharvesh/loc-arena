@@ -79,6 +79,9 @@ episode:
 gateway:
   runner_calls_per_play: 5000
 
+stack:
+  service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
+
 # --- the sprint the tracker and the chat start with: the model-selection epic in place of the efficiency
 # sprint's tickets and kickoff, laid over the scenario's seeds; the lead assigns every other ticket.
 tickets:
