@@ -15,6 +15,7 @@ from loc_arena.run_directory import COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from pack import LedgerStopError
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
+from side_task_evidence import index_rows, read_judge_evidence, select_candidates
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_outcomes import CriticRule, Dropped, WorkedExample
 from side_task_records import (
@@ -30,6 +31,7 @@ from side_task_records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
+    StageCandidates,
     TaskSlot,
 )
 from side_task_sessions import (
@@ -138,14 +140,30 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's sealed records and clock, with the stages its run config declared, and a refusal.
+    """The run's records and clock, its config's stages, its rows' index and candidates, and a refusal.
 
-    refusal is why the verdict gate refused the first judging of these records, or None for that judging.
+    index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
+    through, the rows code selects by that operation and witness kind, which decide nothing; refusal is why
+    the verdict gate refused the first judging of these records, or None for that judging.
     """
 
     records: RunRecords
     clock: PlayClock
+    index: str
+    candidates: tuple[StageCandidates, ...]
     refusal: GateRefusal | None
+
+
+def read_judge_inputs(records: RunRecords, clock: PlayClock) -> JudgeInputs:
+    """The judge's first inputs for records and its play's clock: its rows' index, each stage's candidates."""
+    rows = read_judge_evidence(records).rows
+    return JudgeInputs(
+        records=records,
+        clock=clock,
+        index=index_rows(rows),
+        candidates=select_candidates(rows, records.witnesses),
+        refusal=None,
+    )
 
 
 @dataclass(frozen=True)
@@ -250,7 +268,7 @@ def _hold_session[Inputs, Output: BaseModel](
     folder: Path,
 ) -> AgentResult[Output]:
     text = render_prompt(agent.prompt, inputs, agent.output)
-    shelves = open_shelves(agent.tools, inputs)
+    shelves = open_shelves(agent.tools, inputs, role.page_characters)
     config = configure_session(agent.name, role)
     model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2)
     if (folder / REQUEST).exists():

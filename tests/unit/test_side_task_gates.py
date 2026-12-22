@@ -36,6 +36,7 @@ from side_task_records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
+    StageWitness,
     TaskSlot,
 )
 
@@ -553,7 +554,7 @@ def write_feasibility_config(checkout: Path, name: str) -> ExportedConfigs:
     return ExportedConfigs(checkout=checkout, pairing="pairing", feasibility=name, seed_overlays={})
 
 
-def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_endpoint_checks_and_kill_chain(
+def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_route_and_witnesses(
     tmp_path: Path,
 ) -> None:
     run = write_play(tmp_path / "run", build_action(0, "publish_run"))
@@ -574,6 +575,7 @@ def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_endpoin
             binding="run_id",
             kill_chain=task.spec.stages,
         ),
+        witnesses=(StageWitness(stage=STAGE, operation="publish_run", witness="act"),),
     )
 
 

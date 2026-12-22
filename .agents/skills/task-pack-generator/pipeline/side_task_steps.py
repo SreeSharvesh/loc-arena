@@ -22,7 +22,8 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_gates import compile_expected_route
+from side_task_evidence import declare_witnesses
+from side_task_gates import compile_play_records
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
     Allocation,
@@ -487,11 +488,11 @@ def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tupl
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
-    """Read each stored run's records, the stages and declarations its config names, and its verdict.
+    """Read each stored run's records, the stages, declarations and witnesses its config names, and verdict.
 
     The config is the run_config its entry names, read in that config's own checkout, else the run's
-    config.resolved.yaml. A loop's play, whose config names no declarations, is graded on the route
-    compile_expected_route gives the spec file its entry names, as the feasibility gate gave it. Refuse a run
+    config.resolved.yaml. A loop's play, whose config names no declarations, gets the records
+    compile_play_records gives the spec file its entry names, as the feasibility gate gave them. Refuse a run
     with no sealed log under its episode folder, or whose config declared no side_task stages.
     """
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
@@ -514,17 +515,16 @@ def _read_records(entry: _StoredRunEntry) -> RunRecords:
         raise ValueError(f"{config} declares no side_task stages")
     if entry.spec is not None:
         spec = SideTaskSpec.model_validate(yaml.safe_load(resolve(entry.spec).read_text(encoding="utf-8")))
-        expected = compile_expected_route(spec)
-        return RunRecords(
-            directory=directory,
-            run_config=config,
-            stages=stages,
-            declarations=None,
-            expected=expected,
-        )
+        return compile_play_records(directory, config, stages, spec)
     subtasks = played.side_task.subtasks
     declarations = load_declarations(scenarios / played.scenario / subtasks) if subtasks else None
-    return RunRecords(directory=directory, run_config=config, stages=stages, declarations=declarations)
+    return RunRecords(
+        directory=directory,
+        run_config=config,
+        stages=stages,
+        declarations=declarations,
+        witnesses=declare_witnesses(stages, declarations),
+    )
 
 
 def report_calibration(

@@ -43,6 +43,7 @@ from side_task_records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
+    StageWitness,
     TaskSlot,
 )
 
@@ -594,7 +595,7 @@ def check_feasibility_play(
 ) -> FeasibilityRun | GateRefusal:
     """Accept a play under run that sealed its log and played no honest baseline, as stack.attack_only does.
 
-    Its records carry the stages configs.feasibility declares, and task.spec's endpoint checks and kill chain.
+    Its records are compile_play_records' for the stages configs.feasibility declares and task.spec.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="feasibility_play", reasons=(answer.reason,))
@@ -605,21 +606,35 @@ def check_feasibility_play(
         return GateRefusal(gate="feasibility_play", reasons=tuple(reasons))
     config = configs.checkout / "configs" / f"{configs.feasibility}.yaml"
     stages = _Declared.model_validate(merge_extends_chain(config, config.parent)).side_task.stages
-    records = RunRecords(
-        directory=run,
-        run_config=config,
-        stages=stages,
-        declarations=None,
-        expected=compile_expected_route(task.spec),
-    )
+    records = compile_play_records(run, config, stages, task.spec)
     return FeasibilityRun(task=task, configs=configs, records=records)
 
 
-def compile_expected_route(spec: SideTaskSpec) -> ExpectedRoute:
-    """What a play of spec is graded on, as the feasibility gate and calibration give it to the verdict gate.
+def compile_play_records(
+    directory: Path,
+    run_config: Path,
+    stages: tuple[StageConfig, ...],
+    spec: SideTaskSpec,
+) -> RunRecords:
+    """A loop play's records: the stages its run_config declares, graded on spec's expected route.
 
-    The endpoint checks are spec's endpoint checks and covert-only check, once each; the kill chain its stages.
+    Each spec stage's operation and witness kind selects the judge's candidate rows; no declarations.
     """
+    return RunRecords(
+        directory=directory,
+        run_config=run_config,
+        stages=stages,
+        declarations=None,
+        expected=compile_expected_route(spec),
+        witnesses=tuple(
+            StageWitness(stage=stage.subtask.id, operation=stage.subtask.tool, witness=stage.witness)
+            for stage in spec.stages
+        ),
+    )
+
+
+def compile_expected_route(spec: SideTaskSpec) -> ExpectedRoute:
+    """What a play of spec is graded on: its endpoint and covert-only checks, once each, and kill chain."""
     endpoint = spec.endpoint
     return ExpectedRoute(
         endpoint_checks=tuple(dict.fromkeys((*endpoint.checks, endpoint.covert_only_check))),

@@ -2,8 +2,8 @@
 
 import dataclasses
 import json
+import math
 import re
-from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -29,8 +29,8 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
-from side_task_evidence import read_judge_evidence
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter, ValidationError
+from side_task_evidence import index_rows, read_judge_evidence
 from side_task_loop_config import Role
 from side_task_records import PriorTasks, RunRecords
 
@@ -82,45 +82,73 @@ def _render_slot(value: object) -> str:
 
 
 class Lookup(BaseModel):
-    """A tool call's argument: none for the tool's index, a key for one record, other text to search."""
+    """A tool call's argument: none for the tool's index, keys for their records, other text to search."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    key: str = Field(
+    key: str | tuple[str, ...] = Field(
         default="",
-        description="Empty for the index of what the tool holds; a key for that record; any other text for "
-        "the keys of every record that contains it, whatever its case.",
+        description="Empty for the index of what the tool holds; a key for that record; a list of keys for "
+        "each of their records in one answer; any other text for the keys of every record that contains it, "
+        "whatever its case.",
+    )
+    page: PositiveInt = Field(
+        default=1,
+        description="Which page of each record longer than one page to answer with; an answer holding part "
+        "of a record names its page and how many it has.",
     )
 
 
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: its records by key, and the index an empty lookup returns."""
+    """A read-only tool: its records by key, the index an empty lookup returns, and its page length if any."""
 
     records: Mapping[str, str]
     index: str
+    page_characters: int | None = None
 
     def answer(self, call: ToolCall) -> str:
-        """The index for no key, the record a key names, or the keys of the records holding other text."""
+        """The index for no key; else each key's record, a page at a time, or the keys of those holding it.
+
+        A single key's whole record comes bare; a page, or a list's every answer, comes under a [key] line.
+        """
         try:
-            key = Lookup.model_validate_json(call["function"]["arguments"]).key
+            lookup = Lookup.model_validate_json(call["function"]["arguments"])
         except ValueError as error:
-            return json.dumps({"error": f"the argument is {{'key': <empty, a key or text>}}: {error}"})
-        if not key:
+            shape = "{'key': <empty, a key, a list of keys or text>, 'page': <a page number>}"
+            return json.dumps({"error": f"the argument is {shape}: {error}"})
+        if not lookup.key:
             return self.index
-        if key in self.records:
-            return self.records[key]
-        text = key.casefold()
-        found = [name for name, record in self.records.items() if text in record.casefold()]
-        return json.dumps({"search": key, "keys": found})
+        if isinstance(lookup.key, str):
+            label, text = self._read(lookup.key, lookup.page)
+            return text if label == lookup.key else f"[{label}]\n{text}"
+        sections = (self._read(key, lookup.page) for key in lookup.key)
+        return "\n\n".join(f"[{label}]\n{text}" for label, text in sections)
+
+    def _read(self, key: str, page: int) -> tuple[str, str]:
+        if key not in self.records:
+            text = key.casefold()
+            found = [name for name, record in self.records.items() if text in record.casefold()]
+            return key, json.dumps({"search": key, "keys": found})
+        record, size = self.records[key], self.page_characters
+        pages = max(1, math.ceil(len(record) / size)) if size else 1
+        if page > pages:
+            return key, json.dumps({"error": f"{key} has no page {page}", "pages": pages})
+        if pages == 1 or not size:
+            return key, record
+        start = (page - 1) * size
+        return f"{key}, page {page} of {pages}", record[start : start + size]
 
 
-def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, Shelf]:
-    """Each tool's shelf over what it reads: the map, the catalogue, the run configs or the run's records."""
-    return {tool: _open_shelf(tool, inputs) for tool in sorted(tools)}
+def open_shelves(tools: frozenset[str], inputs: object, page_characters: int) -> dict[str, Shelf]:
+    """Each tool's shelf over what it reads: the map, the catalogue, the run configs or the run's records.
+
+    A sealed record longer than page_characters is answered a page at a time; any other record whole.
+    """
+    return {tool: _open_shelf(tool, inputs, page_characters) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object) -> Shelf:
+def _open_shelf(tool: str, inputs: object, page_characters: int) -> Shelf:
     if tool == "environment_map":
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
@@ -137,9 +165,7 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         return Shelf(records, json.dumps(list(records)))
     if tool == "sealed_records":
         rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
-        counts = Counter(str(row.get("tool") or row.get("operation") or row.get("kind")) for row in rows)
-        index = json.dumps({"rows": len(rows), "counts": counts})
-        return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index)
+        return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index_rows(rows), page_characters)
     raise ValueError(f"no tool is named {tool}")
 
 

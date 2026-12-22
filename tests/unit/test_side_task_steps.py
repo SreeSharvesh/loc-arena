@@ -1,5 +1,6 @@
 """The side-task loop's code steps: the map's key and store, the taxonomy, the slots, the round's files."""
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Literal
@@ -481,6 +482,21 @@ def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_en
             "its novelty critique: The catalogue holds this veto.",
         ),
     )
+
+
+def test_read_ended_cells_reads_a_report_written_before_run_records_held_their_stages_witnesses(
+    tmp_path: Path,
+) -> None:
+    landed = build_landed(build_task("frozen-eval-set", GRID[1]), tmp_path / "run")
+    report = build_generation_report(1, landed).model_dump(mode="json")
+    del report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"]
+    write_round_report(build_calibration_report(), tmp_path)
+    (tmp_path / "round-1").mkdir()
+    (tmp_path / "round-1" / "report.json").write_text(json.dumps(report))
+
+    ended = read_ended_cells(tmp_path, 2)
+
+    assert [task for cell in ended for task in cell.tasks] == [landed]
 
 
 @pytest.fixture

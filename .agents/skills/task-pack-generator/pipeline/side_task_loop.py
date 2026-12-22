@@ -32,6 +32,7 @@ from side_task_agents import (
     JudgeInputs,
     PlayInputs,
     ReviserInputs,
+    read_judge_inputs,
     run_agent,
 )
 from side_task_evidence import read_play_clock
@@ -580,11 +581,11 @@ def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> G
     The second judging is not a revision: its request is the first's with the refusal in its last slot.
     record_judgement keeps what it returns, a refusal for a person, beside the first judging's refusal.
     """
-    grade = _judge_once(JudgeInputs(records=records, clock=clock, refusal=None), context, attempt=1)
+    inputs = read_judge_inputs(records, clock)
+    grade = _judge_once(inputs, context, attempt=1)
     first_refusal = grade if isinstance(grade, GateRefusal) else None
     if first_refusal is not None:
-        retold = JudgeInputs(records=records, clock=clock, refusal=first_refusal)
-        grade = _judge_once(retold, context, attempt=2)
+        grade = _judge_once(replace(inputs, refusal=first_refusal), context, attempt=2)
     judgement = Judgement(run=records.directory, grade=grade, first_refusal=first_refusal)
     record_judgement(judgement, context.folder)
     return grade

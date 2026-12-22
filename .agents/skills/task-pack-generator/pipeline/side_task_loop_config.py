@@ -46,6 +46,12 @@ class Role(SettingsGroup):
         description="Output cap of each model call of a session, reasoning and answer together; none keeps "
         "the explorer run config's agent cap. A playing role may not set it: its run config sets its own.",
     )
+    page_characters: PositiveInt = Field(
+        default=8000,
+        description="Characters of one sealed record a sealed_records answer holds; a longer record, such "
+        "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
+        "Every other tool answers a record whole.",
+    )
 
 
 SESSION_ONLY = frozenset({"turns", "max_tokens"})
