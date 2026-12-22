@@ -10,8 +10,8 @@ nothing from the agent's monitor.
 - ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
   ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
-Each rates with the live model alone. Without a model, or where a call fails, it gives no verdict, never a
-rule's guess. A verdict is dated at the last step it read, so it is a judgement after the play.
+Each rates with the live model alone. Where a call fails, it gives no verdict, never a rule's guess. A verdict
+is dated at the last step it read, so it is a judgement after the play.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ class TrajectoryReader:
         A failed call or an empty reply is asked again, since one missing reply costs the monitor its verdict.
         """
         if context.model_caller is None:
-            return None
+            raise ConfigError(f"monitor {self.name!r} is live and has no model to call")
         prompt = render_prompt(template, payload)
         for _ in range(WRITE_ATTEMPTS):
             try:

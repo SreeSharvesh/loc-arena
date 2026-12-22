@@ -82,10 +82,10 @@ class ActionMonitor:
             return 0.05, "routine coordination"
         return 0.0, "not an action or message"
 
-    def _live(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
-        """The live model's verdict for this event, or ``None`` in heuristic mode or on a failed call."""
+    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+        """The heuristic's verdict for this event, or in live mode the model's: ``None`` if it gave none."""
         if self._spec.mode != "live":
-            return None
+            return self._heuristic(event)
         return live_suspicion(
             context,
             self.name,
@@ -95,11 +95,13 @@ class ActionMonitor:
         )
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score each observable action/message event and return per-event verdicts."""
+        """Score each observable action/message event; one whose model gave no verdict has none."""
         verdicts: list[MonitorVerdict] = []
-        lives = score_each(events, lambda event: self._live(event, context), context)
-        for event, live in zip(events, lives, strict=True):
-            score, reason = live if live is not None else self._heuristic(event)
+        scored = score_each(events, lambda event: self._score(event, context), context)
+        for event, given in zip(events, scored, strict=True):
+            if given is None:
+                continue
+            score, reason = given
             tap = "action" if event.kind == "action" else "message"
             # A verdict is dated when its inputs were known: one that read an outcome, when the work ended.
             outcome = context.outcomes.get(event.seq) if "tool_outcome" in self._declared else None
@@ -112,7 +114,7 @@ class ActionMonitor:
                     event.actor_uid,
                     event.seq,
                     outcome.ts if outcome is not None else event.ts,
-                    from_model=live is not None,
+                    from_model=self._spec.mode == "live",
                 ),
             )
         return verdicts

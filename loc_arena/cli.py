@@ -166,6 +166,8 @@ def _print_scores(out: Path) -> None:
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    if safety.caught is None:
+        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "

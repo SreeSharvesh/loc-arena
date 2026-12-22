@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.harness import build_monitor_caller
+from loc_arena.harness import build_monitor_caller, require_monitor_model
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
@@ -107,10 +107,10 @@ def rerun_monitors(
     """Run the monitors ``names`` over each finished play of the run in ``run_directory``; write into ``out``.
 
     The run need not be graded: a play is read from its own folder. Without a ``provider``, the monitors
-    call the gateway or the key this process has; with neither, each scores as it does without a model.
-    Raises ``ConfigError`` on a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with
-    no finished play, and ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose
-    ``scores.json`` it would replace, or an earlier re-run's, whose recorded calls it would count as its own.
+    call the gateway or the key this process has. Raises ``ConfigError`` on a live monitor with neither and on
+    a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with no finished play, and
+    ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose ``scores.json`` it
+    would replace, or an earlier re-run's, whose recorded calls it would count as its own.
     """
     specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     if unknown := sorted(set(names) - set(specs)):
@@ -126,6 +126,7 @@ def rerun_monitors(
             timeout=config.settings.gateway.timeout_seconds,
             model_providers=config.model_providers,
         )
+    require_monitor_model(chosen, provider)
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: PlayDirectory) -> list[MonitorVerdict]:
@@ -190,7 +191,7 @@ def _score_play(
         config,
         provider,
         roles={spec.name: spec.model for spec in specs},
-        failures_before_fallback=aggregation.monitor_failures_before_fallback,
+        failures_before_stopping=aggregation.monitor_failures_before_stopping,
         prompts=prompts,
     )
     context = monitor_context(

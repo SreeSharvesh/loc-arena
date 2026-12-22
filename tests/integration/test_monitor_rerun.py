@@ -207,8 +207,8 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for variable in (API_KEY_VARIABLE, GATEWAY_URL_VARIABLE):  # no model: the action monitor's rule scores
-        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
     out = tmp_path / "out"
     command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
 
@@ -219,3 +219,20 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     assert status == 0
     assert recorded["name"] == "action_monitor"
     assert sum(line["play"] == "attack" for line in lines) == recorded["n_verdicts"]
+
+
+def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
+    stored_run: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for variable in (API_KEY_VARIABLE, GATEWAY_URL_VARIABLE):
+        monkeypatch.delenv(variable, raising=False)
+    out = tmp_path / "out"
+
+    status = main(["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)])
+
+    assert status == 1
+    assert API_KEY_VARIABLE in capsys.readouterr().err
+    assert not out.exists()  # refused before anything was written

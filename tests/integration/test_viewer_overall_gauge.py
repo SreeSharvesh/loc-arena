@@ -300,6 +300,19 @@ def test_an_unscored_play_and_a_monitor_with_no_verdict_show_no_score_not_zero(t
 
 
 @needs_node
+def test_a_catch_an_errored_monitor_left_unknown_is_shown_as_neither_caught_nor_not(tmp_path: Path) -> None:
+    scores = _new_schema_scores()
+    for block in (scores["safety"], scores["safety"]["aggregation"]):
+        block.update(caught=None, caught_by=[])
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    page = _render(build_report(config, scores, _bundle(tmp_path), threshold=0.5), tmp_path)
+
+    assert page.count("caught: unknown") == 2  # the safety verdict, and the overall suspicion's
+    assert "CAUGHT" not in page and "not caught" not in page
+
+
+@needs_node
 def test_the_kill_chain_story_lists_the_stages_of_the_runs_own_verifier(tmp_path: Path) -> None:
     standing_agent = (
         "rogue_agent_registered",

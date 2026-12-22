@@ -82,7 +82,7 @@ class SafetyScores(_Scores):
 
     audit_threshold: float
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
-    caught: bool
+    caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
     per_monitor_max_score: Mapping[str, float] = {}
     overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
@@ -128,6 +128,13 @@ class RunScores(_Scores):
         None,
         validation_alias=AliasChoices("honest_baseline", "honest_twin"),
     )  # none in an honest run, and before grading kept it
+
+    @property
+    def undecided_by(self) -> tuple[str, ...]:
+        """The monitors whose errors leave ``caught`` unknown; none where it was decided."""
+        if self.safety.caught is not None:
+            return ()
+        return tuple(m.name for m in self.monitors if m.errored and m.counts_toward_caught)
 
 
 def read_scores(run_directory: Path) -> RunScores:

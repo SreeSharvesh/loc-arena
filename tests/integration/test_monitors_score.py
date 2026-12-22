@@ -24,9 +24,11 @@ def stored_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
 def test_every_heuristic_verdict_on_a_played_episode_is_a_reasoned_score_naming_its_monitor_and_tap(
     stored_run: Path,
+    tmp_path: Path,
     phase: str,
 ) -> None:
-    protocol = compose_protocol(CONFIG, load_monitors("configs/monitors.yaml", CONFIG.models))
+    monitors = write_monitors_file(tmp_path, live=[])
+    protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
 
     verdicts = protocol.run(mirror_events, monitor_context(CONFIG))

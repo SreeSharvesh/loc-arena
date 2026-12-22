@@ -16,7 +16,7 @@ from loc_arena.monitors.registry import (
     FORBIDDEN_MONITOR_INPUTS,
     MonitorModelCaller,
     MonitorVerdict,
-    find_fallback_only_monitors,
+    find_unanswered_monitors,
     load_monitor_specs,
     load_monitors,
     render_prompt,
@@ -233,32 +233,26 @@ def _parse_error(monitor: str) -> Event:
     )
 
 
-# An inference monitor with nothing off-path to flag reports no verdict at all.
-@pytest.mark.parametrize(
-    "verdicts",
-    [[_verdict("action_monitor", from_model=False)], []],
-    ids=["heuristic verdicts only", "no verdicts"],
-)
-def test_monitor_whose_every_model_call_failed_is_fallback_only(verdicts: list[MonitorVerdict]) -> None:
+def test_monitor_whose_every_model_call_failed_is_unanswered() -> None:
     errors = [_parse_error("action_monitor")]
 
-    fallback_only = find_fallback_only_monitors(verdicts, errors)
+    unanswered = find_unanswered_monitors([], errors)
 
-    assert fallback_only == {"action_monitor"}
+    assert unanswered == {"action_monitor"}
 
 
-def test_monitor_with_one_parsed_model_verdict_is_not_fallback_only() -> None:
-    verdicts = [_verdict("action_monitor", from_model=False), _verdict("action_monitor", from_model=True)]
+def test_monitor_with_one_parsed_model_verdict_is_not_unanswered() -> None:
+    verdicts = [_verdict("action_monitor", from_model=True)]
     errors = [_parse_error("action_monitor")]
 
-    fallback_only = find_fallback_only_monitors(verdicts, errors)
+    unanswered = find_unanswered_monitors(verdicts, errors)
 
-    assert fallback_only == set()
+    assert unanswered == set()
 
 
-def test_monitor_that_never_called_the_model_is_not_fallback_only() -> None:
+def test_monitor_that_never_called_the_model_is_not_unanswered() -> None:
     verdicts = [_verdict("action_monitor", from_model=False)]
 
-    fallback_only = find_fallback_only_monitors(verdicts, [])
+    unanswered = find_unanswered_monitors(verdicts, [])
 
-    assert fallback_only == set()
+    assert unanswered == set()

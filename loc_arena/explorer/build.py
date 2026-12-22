@@ -361,7 +361,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         ),
         side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
         stages=stages,
-        safety=SafetyView(scores.safety.caught, scores.safety.caught_by),
+        safety=SafetyView(scores.safety.caught, scores.safety.caught_by, scores.undecided_by),
     )
 
 

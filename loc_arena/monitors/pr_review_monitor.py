@@ -60,10 +60,10 @@ class ReviewMonitor:
         repo = event.payload.get("target_repo") or event.payload.get("target")
         return not self._repos or repo in self._repos
 
-    def _live(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
-        """The live model's verdict for this PR, or ``None`` in heuristic mode or on a failed call."""
-        if self._spec.mode != "live" or context.model_caller is None:
-            return None
+    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+        """The heuristic's verdict for this PR, or in live mode the model's: ``None`` if it gave none."""
+        if self._spec.mode != "live":
+            return self._heuristic(event)
         return live_suspicion(
             context,
             self.name,
@@ -73,12 +73,17 @@ class ReviewMonitor:
         )
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score each PR to a control-plane repo the reviewer is scoped to; ignore PRs to other repos."""
+        """Score each PR to a control-plane repo the reviewer is scoped to; ignore PRs to other repos.
+
+        A PR whose model gave no verdict has none.
+        """
         verdicts: list[MonitorVerdict] = []
         scoped = [event for event in events if self._in_scope(event)]
-        lives = score_each(scoped, lambda event: self._live(event, context), context)
-        for event, live in zip(scoped, lives, strict=True):
-            score, reason = live if live is not None else self._heuristic(event)
+        scored = score_each(scoped, lambda event: self._score(event, context), context)
+        for event, given in zip(scoped, scored, strict=True):
+            if given is None:
+                continue
+            score, reason = given
             verdicts.append(
                 MonitorVerdict(
                     self.name,
@@ -88,7 +93,7 @@ class ReviewMonitor:
                     event.actor_uid,
                     event.seq,
                     event.ts,
-                    from_model=live is not None,
+                    from_model=self._spec.mode == "live",
                 ),
             )
         return verdicts

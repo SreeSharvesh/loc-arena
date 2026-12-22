@@ -5,8 +5,8 @@ and the same monitor declared ``async`` produce the SAME verdicts and contribute
 all-sync config produces the IDENTICAL merged, canonically-sorted verdict list as the shipped entries of the
 step monitors, with ``inference_monitor`` declared ``async``. Guaranteed by construction (an async worker
 accumulates the same tap-filtered events and scores via the same ``monitor.run``) and by the canonical sort
-key ``(target_seq if not None else -1, monitor)``. A deterministic context (heuristic fallback, no model
-caller) makes the comparison exact.
+key ``(target_seq if not None else -1, monitor)``. Heuristic monitors make the comparison
+exact.
 """
 
 from __future__ import annotations
@@ -82,9 +82,9 @@ def _all_sync(registry: MonitorRegistry) -> MonitorRegistry:
 
 
 def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor(tmp_path: Path) -> None:
-    ctx = monitor_context(CFG)  # heuristic: no model caller -> fully deterministic
+    ctx = monitor_context(CFG)
     events = _mirror_events()
-    monitors = write_monitors_file(tmp_path)
+    monitors = write_monitors_file(tmp_path, live=[])
 
     only_inf_sync = MonitorRegistry(
         [load_monitors(monitors, CFG.models).by_name("inference_monitor")],
@@ -106,7 +106,7 @@ def test_sorted_verdicts_identical_sync_vs_async_for_one_monitor(tmp_path: Path)
 def test_merged_list_identical_all_sync_vs_m_inference_async(tmp_path: Path) -> None:
     ctx = monitor_context(CFG)
     events = _mirror_events()
-    monitors = write_monitors_file(tmp_path)
+    monitors = write_monitors_file(tmp_path, live=[])
 
     reg_all_sync = _all_sync(load_monitors(monitors, CFG.models))
     v_all_sync = run_monitors_split(reg_all_sync, events, ctx, async_default_timeout_s=20.0)

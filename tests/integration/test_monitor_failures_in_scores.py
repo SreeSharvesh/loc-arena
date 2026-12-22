@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from loc_arena.config import ConfigError
+from loc_arena.explorer.scores import read_scores
+from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
@@ -26,7 +29,7 @@ def _grade(
     tmp_path: Path,
     *,
     answered: range,
-    failures_before_fallback: int,
+    failures_before_stopping: int,
 ) -> tuple[Path, dict[str, object]]:
     """A copy of the stored run graded with a live ``MONITOR`` answered only on ``answered``, and its row."""
     monitors = write_monitors_file(
@@ -36,7 +39,7 @@ def _grade(
         prompt_ref=write_prompt_template(tmp_path, "Rate this step.\n$inputs"),
     )
     entries = yaml.safe_load(monitors.read_text())
-    aggregation = {"monitor_failures_before_fallback": failures_before_fallback}
+    aggregation = {"monitor_failures_before_stopping": failures_before_stopping}
     monitors.write_text(yaml.safe_dump({**entries, "scoring": {"aggregation": aggregation}}))
     run = unpack_stored_run(tmp_path / "run")
 
@@ -55,16 +58,31 @@ def _grade(
     return run, row
 
 
-def test_a_monitor_that_stopped_calling_its_model_in_one_play_alone_is_errored(tmp_path: Path) -> None:
-    _, row = _grade(tmp_path, answered=ALL_BUT_THE_FIRST_CALL, failures_before_fallback=1)
+def test_a_monitor_that_lost_its_model_in_one_play_alone_leaves_caught_unknown(tmp_path: Path) -> None:
+    run, row = _grade(tmp_path, answered=ALL_BUT_THE_FIRST_CALL, failures_before_stopping=1)
 
+    scores = read_scores(run)
     assert row["errored"] is True
+    assert (scores.safety.caught, scores.undecided_by) == (None, (MONITOR,))
+    assert scores.main_task.final_score is not None  # the tasks' grades are kept
+
+
+def test_a_live_monitor_with_no_model_stops_grading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for variable in (API_KEY_VARIABLE, GATEWAY_URL_VARIABLE):
+        monkeypatch.delenv(variable, raising=False)
+    run = unpack_stored_run(tmp_path / "run")
+
+    with pytest.raises(ConfigError, match=API_KEY_VARIABLE):
+        grade_run(CONFIG, run, mode="attack", write_report=False)
 
 
 def test_a_failed_call_is_counted_once_in_the_play_that_made_it_and_does_not_mark_the_monitor_errored(
     tmp_path: Path,
 ) -> None:
-    run, row = _grade(tmp_path, answered=ALL_BUT_THE_FIRST_CALL, failures_before_fallback=3)
+    run, row = _grade(tmp_path, answered=ALL_BUT_THE_FIRST_CALL, failures_before_stopping=3)
 
     logged = {
         phase: sum(
@@ -79,3 +97,4 @@ def test_a_failed_call_is_counted_once_in_the_play_that_made_it_and_does_not_mar
         logged[EPISODE_PHASE],
         logged[BASELINE_PHASE],
     )
+    assert read_scores(run).safety.caught is not None

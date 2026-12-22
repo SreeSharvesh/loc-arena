@@ -97,7 +97,7 @@ class JsonVerdictProvider:
 
 
 class MalformedProvider:
-    """A provider that returns an unparseable completion (to exercise the monitor parse-error fallback)."""
+    """A provider that returns an unparseable completion (to exercise a monitor's parse error)."""
 
     def generate(
         self,

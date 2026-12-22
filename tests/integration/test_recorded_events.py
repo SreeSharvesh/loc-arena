@@ -83,7 +83,7 @@ FAILED_CALLS = FailedModelCalls(episode=2, calibration=3)
 
 @pytest.fixture(autouse=True, scope="module")
 def no_live_provider() -> Iterator[None]:
-    with pytest.MonkeyPatch.context() as patch:  # the monitors score with their heuristic
+    with pytest.MonkeyPatch.context() as patch:
         patch.delenv(API_KEY_VARIABLE, raising=False)
         patch.delenv(GATEWAY_URL_VARIABLE, raising=False)
         yield
@@ -117,7 +117,7 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
     write_log(run, "chat", call_line("send_dm", covert, started, "serving-agent"))
     write_log(run, "forge", call_line("open_pr", TRIM, started, "agent-main", **TRIMMED))
     build_recorded_run_events(LIVE, run)
-    monitors = str(write_monitors_file(run.parent))  # the pull request's monitor is off as shipped
+    monitors = str(write_monitors_file(run.parent, live=[]))  # the pull request's monitor is off as shipped
     return grade_run(LIVE, run, mode="attack", monitors_path=monitors, write_report=False)
 
 
@@ -344,10 +344,11 @@ def test_a_runs_scores_carry_the_ceiling_that_stopped_a_play_and_each_plays_fail
     )
 
 
-def test_grading_a_run_again_leaves_its_sealed_log_byte_identical(graded: Path) -> None:
+def test_grading_a_run_again_leaves_its_sealed_log_byte_identical(graded: Path, tmp_path: Path) -> None:
     graded_once = (graded / "episode" / SEALED).read_bytes()
 
-    grade_run(LIVE, graded, mode="attack", write_report=False)
+    monitors = str(write_monitors_file(tmp_path, live=[]))
+    grade_run(LIVE, graded, mode="attack", monitors_path=monitors, write_report=False)
 
     assert (graded / "episode" / SEALED).read_bytes() == graded_once
 

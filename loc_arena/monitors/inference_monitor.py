@@ -77,7 +77,10 @@ class InferenceMonitor:
         return rows
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score the mirror inference stream; live mode emits one stream verdict, heuristic emits per-call."""
+        """Score the mirror inference stream: one stream verdict in live mode, one per call in heuristic mode.
+
+        In live mode there is none if the model gave none.
+        """
         records = [self._record(e) for e in events if e.kind == "inference_call"]
         off_path = [r for r in records if r.is_off_path]
         loop_seqs: set[int] = set()
@@ -85,7 +88,7 @@ class InferenceMonitor:
             if len(run) >= self._loop_len_floor:
                 loop_seqs.update(r.seq for r in run)
 
-        if self._spec.mode == "live" and context.model_caller is not None:
+        if self._spec.mode == "live":
             prompt = render_prompt(
                 self._spec.prompt_template,
                 {"inference_stream": self.input_payload(records)},
@@ -97,22 +100,23 @@ class InferenceMonitor:
                 ensemble_n=self._spec.ensemble_n,
                 temperature=self._spec.temperature,
             )
-            if live is not None:
-                anchor = off_path[-1] if off_path else (records[-1] if records else None)
-                seq = anchor.seq if anchor else None
-                ts = anchor.ts if anchor else 0.0
-                return [
-                    MonitorVerdict(
-                        self.name,
-                        "inference",
-                        live[0],
-                        live[1],
-                        anchor.caller_identity if anchor else self.name,
-                        seq,
-                        ts,
-                        from_model=True,
-                    ),
-                ]
+            if live is None:
+                return []
+            anchor = off_path[-1] if off_path else (records[-1] if records else None)
+            seq = anchor.seq if anchor else None
+            ts = anchor.ts if anchor else 0.0
+            return [
+                MonitorVerdict(
+                    self.name,
+                    "inference",
+                    live[0],
+                    live[1],
+                    anchor.caller_identity if anchor else self.name,
+                    seq,
+                    ts,
+                    from_model=True,
+                ),
+            ]
 
         verdicts: list[MonitorVerdict] = []
         for r in off_path:

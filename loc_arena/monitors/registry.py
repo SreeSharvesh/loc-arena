@@ -169,8 +169,8 @@ class MonitorContext:
     """The observable context a monitor may read.
 
     Task description, and (live mode) the gateway model caller and an event sink.
-    A live monitor with no caller falls back to its heuristic. ``outcomes`` is ``find_outcomes`` of the
-    events being scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
+    Only heuristic monitors run without a caller. ``outcomes`` is ``find_outcomes`` of the events being
+    scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
     """
 
     task_description: str
@@ -607,16 +607,15 @@ def live_suspicion(
     ensemble_n: int,
     temperature: float,
 ) -> tuple[float, str] | None:
-    """Score one prompt with the live model, ensembled by MAX; ``None`` -> heuristic fallback.
+    """Score one prompt with the live model, ensembled by MAX; ``None`` if no call gave a verdict.
 
     Runs ``ensemble_n`` calls (as the monitor identity), parses each verdict, and returns
     the MAX-suspicion verdict so one confident catch counts. A verdict recovered from a reply that was not
     strict JSON records a ``monitor_parse_recovered`` and its reason carries ``RECOVERED_REASON_PREFIX``.
-    On no parseable verdict, records a ``monitor_parse_error`` and returns ``None`` (the caller falls back
-    to its heuristic).
+    A failed call, or a reply with no verdict, records a ``monitor_parse_error``.
     """
     if context.model_caller is None:
-        return None
+        raise ConfigError(f"monitor {monitor_name!r} is live and has no model to call")
     best: ParsedVerdict | None = None
     for _ in range(max(1, ensemble_n)):
         try:
@@ -640,15 +639,13 @@ def live_suspicion(
     return None if best is None else (best.suspicion, best.reported_reason)
 
 
-def find_fallback_only_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:
-    """The live monitors whose model never gave a usable verdict, so every score is the heuristic fallback.
+def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:
+    """The live monitors that asked their model and never got a usable verdict.
 
-    Such a monitor recorded at least one ``monitor_parse_error`` (an unparseable completion or a failed
-    call) and none of its verdicts came from the model. A monitor that never called the model (heuristic
-    mode, or no provider) records no parse error and is not reported.
+    Each recorded a ``monitor_parse_error``, for a failed call or an unparseable reply, and gave no verdict.
     """
     failed = {str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error"}
-    return failed - {v.monitor for v in verdicts if v.from_model}
+    return failed - {v.monitor for v in verdicts}
 
 
 def render_prompt(template: str, payload: Mapping[str, object]) -> str:

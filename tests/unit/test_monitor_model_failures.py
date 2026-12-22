@@ -34,9 +34,9 @@ from tests.unit._monitor_support import (
 )
 
 MONITOR = "action_monitor"
-# monitor_failures_before_fallback is 3 in configs/monitors.yaml: calls 1 and 2 fail, 3 answers, and 4 to 6
+# monitor_failures_before_stopping is 3 in configs/monitors.yaml: calls 1 and 2 fail, 3 answers, and 4 to 6
 # fail in a row, so the monitor sends no call after the sixth.
-FAILURES_BEFORE_FALLBACK = 3
+FAILURES_BEFORE_STOPPING = 3
 THIRD_ANSWERED = frozenset({3})
 CALLS_ATTEMPTED = 8
 CALLS_SENT = 6
@@ -56,13 +56,13 @@ def record_path(tmp_path: Path) -> Path:
 
 
 def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
-    limit = load_aggregation_config(SHIPPED_MONITORS).monitor_failures_before_fallback
+    limit = load_aggregation_config(SHIPPED_MONITORS).monitor_failures_before_stopping
     caller, sink = build_monitor_caller(
         AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_fallback=limit,
+        failures_before_stopping=limit,
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -77,7 +77,7 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
         RUN_CONFIG,
         StubProvider(prompt_tokens=7, completion_tokens=3, cost=0.0025),
         roles={MONITOR: "trusted_monitor"},
-        failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        failures_before_stopping=FAILURES_BEFORE_STOPPING,
         prompts=prompts,
     )
     assert caller is not None
@@ -114,7 +114,7 @@ def test_a_monitor_whose_role_the_run_has_no_model_for_fails_as_its_caller_is_bu
             RUN_CONFIG,
             StubProvider(),
             roles={MONITOR: "no_such_role"},
-            failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+            failures_before_stopping=FAILURES_BEFORE_STOPPING,
             prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
         )
 
@@ -144,7 +144,7 @@ def test_a_monitor_that_stopped_calling_its_model_records_no_more_parse_errors(r
 
     _score(record_path, provider, CALLS_ATTEMPTED)
 
-    assert sum(e.kind == "monitor_parse_error" for e in read_events(record_path)) == FAILURES_BEFORE_FALLBACK
+    assert sum(e.kind == "monitor_parse_error" for e in read_events(record_path)) == FAILURES_BEFORE_STOPPING
 
 
 class FailsTogetherFirst:
@@ -205,7 +205,7 @@ def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[Moni
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        failures_before_stopping=FAILURES_BEFORE_STOPPING,
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -226,7 +226,7 @@ def test_a_monitor_with_calls_in_flight_stops_once_its_calls_fail_in_a_row_and_r
     verdicts = _score_steps(record_path, provider, 40)
 
     # each failure in the row is of a call started after the last one counted: at most a round of calls each
-    assert FAILURES_BEFORE_FALLBACK <= len(provider.specs) <= FAILURES_BEFORE_FALLBACK * IN_FLIGHT
+    assert FAILURES_BEFORE_STOPPING <= len(provider.specs) <= FAILURES_BEFORE_STOPPING * IN_FLIGHT
     assert _monitor_errors(record_path) == [MONITOR]
     assert not [verdict for verdict in verdicts if verdict.from_model]
 
@@ -248,14 +248,14 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_fallback=FAILURES_BEFORE_FALLBACK,
+        failures_before_stopping=FAILURES_BEFORE_STOPPING,
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert caller is not None
     held = threading.Thread(target=caller, args=(MONITOR, "held", 0.0))
     held.start()
     provider.held.wait()
-    for _ in range(FAILURES_BEFORE_FALLBACK):
+    for _ in range(FAILURES_BEFORE_STOPPING):
         with pytest.raises(ProviderError):
             caller(MONITOR, "prompt", 0.0)
     provider.release.set()
@@ -263,5 +263,5 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
 
     with pytest.raises(ModelCallsStoppedError):
         caller(MONITOR, "prompt", 0.0)
-    assert provider.calls == 1 + FAILURES_BEFORE_FALLBACK
+    assert provider.calls == 1 + FAILURES_BEFORE_STOPPING
     assert _monitor_errors(record_path) == [MONITOR]

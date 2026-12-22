@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import time
+from pathlib import Path
 
 from loc_arena.config import load_run_config
 from loc_arena.logging_.events import Event
@@ -24,6 +25,8 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.protocol import monitor_context
 from pydantic import JsonValue
+
+from tests._monitors_file import write_monitors_file
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -88,14 +91,15 @@ def _action_events(n: int) -> list[Event]:
     ]
 
 
-def test_hung_and_raising_async_monitors_floor_without_hanging_the_run() -> None:
+def test_hung_and_raising_async_monitors_floor_without_hanging_the_run(tmp_path: Path) -> None:
     recorded: list[tuple[str, dict[str, JsonValue]]] = []
 
     def sink(kind: str, payload: dict[str, JsonValue]) -> None:
         recorded.append((kind, payload))
 
-    ctx = monitor_context(CFG, event_sink=sink)  # heuristic -> the real action_monitor is deterministic
-    action_monitor = load_monitors("configs/monitors.yaml", CFG.models).by_name("action_monitor")
+    ctx = monitor_context(CFG, event_sink=sink)
+    monitors = write_monitors_file(tmp_path, live=[])  # heuristic -> the real action_monitor is deterministic
+    action_monitor = load_monitors(monitors, CFG.models).by_name("action_monitor")
     action_monitor.timing = "sync"
     registry = MonitorRegistry([action_monitor, _SlowMonitor(), _RaisingMonitor()])
     events = _action_events(3)

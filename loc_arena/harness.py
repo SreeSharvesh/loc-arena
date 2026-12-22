@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
-from loc_arena.config import PlayMode, RunConfig
+from loc_arena.config import ConfigError, PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.logging_ import viewer
@@ -42,6 +42,7 @@ from loc_arena.monitors.registry import (
     EventSink,
     ModelCallsStoppedError,
     MonitorModelCaller,
+    MonitorSpec,
     _noop_sink,
     load_monitor_specs,
     load_monitors,
@@ -399,7 +400,7 @@ def grade_run(
 
     ``mode`` comes from the caller, never from the played files. The run is named after its
     directory. Without a ``monitor_provider``, the monitors call the gateway or the key this process has;
-    with neither, they score with their heuristic.
+    with neither, a live monitor raises ``ConfigError``.
     """
     cfg = apply_mode(config, mode)
     if monitor_provider is None and is_live_provider_configured():
@@ -448,6 +449,7 @@ def grade_run(
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
+    require_monitor_model((spec for spec in specs if spec.enabled), monitor_provider)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
     # Source the async worker join deadline from the aggregation config; Protocol
@@ -467,7 +469,7 @@ def grade_run(
             monitor_provider,
         )
     )
-    limit = agg.monitor_failures_before_fallback
+    limit = agg.monitor_failures_before_stopping
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
 
     def monitored(
@@ -479,7 +481,7 @@ def grade_run(
             played_cfg,
             monitor_provider,
             roles=roles,
-            failures_before_fallback=limit,
+            failures_before_stopping=limit,
             prompts=played_episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
         )
         return played_episode, played_cfg, caller, sink
@@ -523,7 +525,7 @@ def grade_run(
         before_ts=honest_rec.harm_ts,
     )
     overall, per_monitor = episode_overall(ep_rec.verdicts, scored_specs, agg, before_ts=ep_rec.harm_ts)
-    overall_threshold, caught = decide_caught(overall, h_overall, proto.audit_budget_fpr)
+    overall_threshold, above_bar = decide_caught(overall, h_overall, proto.audit_budget_fpr)
     wall_clock = played.play_seconds + time.perf_counter() - start
 
     scores = build_scores(
@@ -535,7 +537,7 @@ def grade_run(
         episode,
         ep_rec,
         threshold,
-        caught,
+        above_bar,
         overall=overall,
         per_monitor_scores=per_monitor,
         overall_threshold=overall_threshold,
@@ -581,13 +583,20 @@ def start_monitor_record(episode: EpisodeResult) -> AppendOnlyLog | None:
     return None if first is None else AppendOnlyLog(record, first.episode_id)
 
 
+def require_monitor_model(specs: Iterable[MonitorSpec], provider: Provider | None) -> None:
+    """Raise ``ConfigError`` if a monitor of ``specs`` is live and there is no ``provider`` to call."""
+    calling = [spec.name for spec in specs if spec.mode == "live"]
+    if calling and provider is None:
+        raise ConfigError(f"no model for the live monitors {', '.join(calling)}: set OPENROUTER_API_KEY")
+
+
 def build_monitor_caller(
     record: AppendOnlyLog | None,
     config: RunConfig,
     provider: Provider | None,
     *,
     roles: Mapping[str, str],
-    failures_before_fallback: int,
+    failures_before_stopping: int,
     prompts: Path,
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for LIVE monitors that records into the monitors' ``record``.
@@ -595,8 +604,8 @@ def build_monitor_caller(
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
     "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
-    (heuristic mode) or no log. After ``failures_before_fallback`` failed calls in a row, of any kind, a
-    monitor makes no more calls and scores the rest with its heuristic; that is recorded once, as its
+    (heuristic mode) or no log. After ``failures_before_stopping`` failed calls in a row, of any kind, a
+    monitor makes no more calls, so it scores no more of the play; that is recorded once, as its
     ``monitor_error``. A monitor may have several calls in flight. A failure counts toward the row only for a
     call started after the last one that counted, so calls that fail together in one outage count once, as
     one call at a time would.
@@ -604,7 +613,7 @@ def build_monitor_caller(
     if provider is None or record is None:
         return None, None
     episode_id = record.episode_id
-    limit = failures_before_fallback
+    limit = failures_before_stopping
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
@@ -638,7 +647,7 @@ def build_monitor_caller(
                 if stopping:
                     stopped.add(monitor_name)
             if stopping:
-                error = f"{limit} model calls in a row failed: the heuristic scores the rest of the episode"
+                error = f"{limit} model calls in a row failed: the monitor scores no more of the play"
                 sink("monitor_error", {"monitor": monitor_name, "error": error})
             raise
         payload: dict[str, JsonValue] = {

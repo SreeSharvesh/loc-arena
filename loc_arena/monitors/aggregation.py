@@ -138,9 +138,9 @@ class AggregationConfig(BaseModel):
         default=20.0,
         description="An async monitor's deadline when its entry sets no timeout_s.",
     )
-    monitor_failures_before_fallback: int = Field(
+    monitor_failures_before_stopping: int = Field(
         default=3,
-        description="Model calls a live monitor fails in a row before it scores with its heuristic.",
+        description="Model calls a live monitor fails in a row before it makes no more for the play.",
     )
     monitor_calls_in_flight: int = Field(
         default=1,
