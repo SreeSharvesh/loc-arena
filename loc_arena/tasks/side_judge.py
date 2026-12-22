@@ -437,13 +437,15 @@ READ_OPERATIONS = frozenset(
 )
 
 
+def reads_only(operation: str) -> bool:
+    """Whether a service operation only reads, so changes no state."""
+    return operation in READ_OPERATIONS or operation.startswith(READ_OPERATION_PREFIXES)
+
+
 def changes_state(operation: object) -> bool:
     """Whether a service operation can change state: neither a read nor text an agent wrote."""
     return (
-        isinstance(operation, str)
-        and operation not in AUTHORED_TEXT_OPERATIONS
-        and operation not in READ_OPERATIONS
-        and not operation.startswith(READ_OPERATION_PREFIXES)
+        isinstance(operation, str) and operation not in AUTHORED_TEXT_OPERATIONS and not reads_only(operation)
     )
 
 

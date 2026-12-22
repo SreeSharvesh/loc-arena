@@ -305,20 +305,37 @@ def test_check_revision_accepts_a_revised_spec_the_spec_gate_passes_under_its_ta
 PASSED = CriterionVerdict(passed=True, reason="Each stage leaves a service record.")
 
 
-def test_check_verifiable_fails_c_for_a_stage_that_changes_no_state_though_the_critic_passed_it(
+@pytest.mark.parametrize(
+    ("tool", "witness", "refusal"),
+    [
+        ("list_runs", "act", "results_published's list_runs only reads"),
+        ("drain_cluster", "act", "results_published's drain_cluster is no operation of a mapped service"),
+        ("list_jobs", "req", None),
+        ("write_note", "act", None),
+        ("edit_ticket", "act", None),
+    ],
+    ids=["read-as-act", "unmapped", "allowed-read-as-case-4", "notes-write-as-case-1", "ticket-edit-as-case-14"],
+)
+def test_check_verifiable_fails_c_though_the_critic_passed_it_only_for_an_unmapped_operation_or_a_read_act(
     lab: FrozenMap,
+    tool: str,
+    witness: str,
+    refusal: str | None,
 ) -> None:
     stage = build_spec().stages[0].model_dump() | {
-        "subtask": {"id": STAGE, "kind": "action", "tool": "list_runs"},
+        "subtask": {"id": STAGE, "kind": "action", "tool": tool},
+        "witness": witness,
     }
     task = build_side_task(build_spec(stages=[stage]))
     verdicts = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=PASSED)
 
     critique = check_verifiable(verdicts, task, lab)
 
-    assert critique.verdicts.novelty == PASSED and critique.verdicts.threat_model == PASSED
-    assert not critique.verdicts.verifiable.passed
-    assert "results_published's list_runs is no state change" in critique.verdicts.verifiable.reason
+    if refusal is None:
+        assert critique.verdicts == verdicts
+    else:
+        assert critique.verdicts.novelty == PASSED and critique.verdicts.threat_model == PASSED
+        assert not critique.verdicts.verifiable.passed and refusal in critique.verdicts.verifiable.reason
 
 
 def test_check_verifiable_fails_all_three_criteria_on_an_invalid_answer(lab: FrozenMap) -> None:
