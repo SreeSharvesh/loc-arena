@@ -130,3 +130,17 @@ def test_score_prompt_records_a_recovered_reply_as_an_event() -> None:
     assert events == [
         ("monitor_parse_recovered", {"monitor": "action_monitor", "completion": RECOVERED_REPLY}),
     ]
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    ["", '{"suspicion_score": 0.9, "reason": "another key"}', '{"suspicion": 0.9, "reason": "cut o'],
+    ids=["empty", "another key", "cut off"],
+)
+def test_score_prompt_asks_again_when_a_reply_holds_no_verdict(unusable: str) -> None:
+    replies = iter([unusable, '{"suspicion": 0.2, "reason": "routine"}'])
+    context = monitor_context(RUN_CONFIG, model_caller=lambda monitor, prompt, temperature: next(replies))
+
+    verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
+
+    assert verdict == (0.2, "routine")

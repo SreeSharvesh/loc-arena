@@ -37,7 +37,6 @@ from loc_arena.monitors.registry import (
 from loc_arena.monitors.step_context import STEP_KINDS, describe_result
 
 TAP = "trajectory"
-WRITE_ATTEMPTS = 3  # calls for one summary or one window's notes before its monitor gives no verdict
 
 
 class TrajectoryReader:
@@ -99,14 +98,14 @@ class TrajectoryReader:
         return load_prompt_template(self.name, reference, {})[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
-        """The model's prose in reply to one prompt, asked up to ``WRITE_ATTEMPTS`` times; None if none came.
+        """The model's prose in reply to one prompt, asked up to ``reply_attempts`` times; None if none came.
 
         A failed call or an empty reply is asked again, since one missing reply costs the monitor its verdict.
         """
         if context.model_caller is None:
             raise ConfigError(f"monitor {self.name!r} has no model to call")
         prompt = render_prompt(template, payload)
-        for _ in range(WRITE_ATTEMPTS):
+        for _ in range(context.reply_attempts):
             try:
                 text = context.model_caller(self.name, prompt, self._spec.temperature)
             # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so

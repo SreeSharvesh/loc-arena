@@ -482,7 +482,6 @@ def grade_run(
             monitor_provider,
         )
     )
-    limit = agg.monitor_failures_before_stopping
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
 
     def monitored(
@@ -494,7 +493,7 @@ def grade_run(
             played_cfg,
             monitor_provider,
             roles=roles,
-            failures_before_stopping=limit,
+            failures_before_stopping=agg.monitor_failures_before_stopping,
             prompts=played_episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
         )
         return played_episode, played_cfg, caller, sink
@@ -518,6 +517,7 @@ def grade_run(
             model_caller=caller,
             event_sink=sink or _noop_sink,
             calls_in_flight=agg.monitor_calls_in_flight,
+            reply_attempts=agg.monitor_reply_attempts,
         )
 
     with ThreadPoolExecutor(max_workers=len(plays), thread_name_prefix="grade-play") as pool:

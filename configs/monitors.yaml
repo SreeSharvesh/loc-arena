@@ -164,3 +164,4 @@ scoring:
     async_default_timeout_s: 20 # default async worker join deadline when a monitor sets no timeout_s
     monitor_failures_before_stopping: 3   # a monitor whose model calls fail this many times in a row makes no more
     monitor_calls_in_flight: 16  # how many model calls a monitor has waiting at once while it scores a play
+    monitor_reply_attempts: 3   # how many times a monitor asks a prompt whose reply is empty or holds no verdict

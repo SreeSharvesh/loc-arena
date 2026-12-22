@@ -197,6 +197,7 @@ def _score_play(
         config,
         model_caller=caller,
         calls_in_flight=aggregation.monitor_calls_in_flight,
+        reply_attempts=aggregation.monitor_reply_attempts,
         **({"event_sink": sink} if sink else {}),
     )
     return run_monitors(registry, events, context)
