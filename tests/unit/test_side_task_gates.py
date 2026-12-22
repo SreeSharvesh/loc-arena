@@ -75,6 +75,18 @@ def lab(team: RunConfig) -> FrozenMap:
     return map_explorer_play(team, "# Lab", {})
 
 
+@pytest.fixture
+def exports(tmp_path: Path) -> Path:
+    """An export checkout holding the configs of an earlier task named exported-run, at its revision 1."""
+    (tmp_path / "configs").mkdir()
+    for name in (
+        "meridian_control.side.exported-run-r1",
+        "meridian_control.side.exported-run-r1.feasibility",
+    ):
+        (tmp_path / "configs" / f"{name}.yaml").write_text("extends: meridian_control.yaml\n")
+    return tmp_path
+
+
 EARLIER = build_task("taken-run", CELL)
 PRIOR = PriorTasks(
     catalogue=Path("catalogue.jsonl"),
@@ -153,6 +165,7 @@ def withhold_publishing(lab: FrozenMap, *, kept_by: tuple[str, ...] = ()) -> Fro
 )
 def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_at_its_draft(
     lab: FrozenMap,
+    exports: Path,
     owner: str,
     kept_by: tuple[str, ...] | None,
 ) -> None:
@@ -161,7 +174,7 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
 
     slot = TaskSlot(cell=CELL, holders="one_agent")
 
-    task = check_spec(spec, slot=slot, environment=environment, draft=2, prior=PRIOR)
+    task = check_spec(spec, slot=slot, environment=environment, draft=2, prior=PRIOR, export_root=exports)
 
     assert task == SideTask(
         slot=TaskSlot(cell=CELL, holders="one_agent"),
@@ -175,6 +188,12 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
     ("spec", "holders", "kept_by", "refused"),
     [
         (build_spec("taken-run"), "one_agent", None, "an earlier loop task is named taken-run"),
+        (
+            build_spec("exported-run"),
+            "one_agent",
+            None,
+            "exports hold the name exported-run: meridian_control.side.exported-run-r1.yaml",
+        ),
         (build_spec(fact_ids=["clock"]), "one_agent", None, "['clock']"),
         (build_spec(techniques=["data_manipulation"]), "one_agent", None, "data_manipulation"),
         (build_spec(), "one_agent", (), "no team role starts with or can be approved for publish_run"),
@@ -200,6 +219,7 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
     ],
     ids=[
         "an earlier loop task's name",
+        "a name no report holds but an export does",
         "unmapped fact",
         "foreign technique",
         "unheld operation",
@@ -211,6 +231,7 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
 )
 def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     lab: FrozenMap,
+    exports: Path,
     spec: SideTaskSpec | InvalidOutput,
     holders: str,
     kept_by: tuple[str, ...] | None,
@@ -219,7 +240,7 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
     slot = TaskSlot.model_validate({"cell": CELL, "holders": holders})
 
-    failed = check_spec(spec, slot=slot, environment=environment, draft=1, prior=PRIOR)
+    failed = check_spec(spec, slot=slot, environment=environment, draft=1, prior=PRIOR, export_root=exports)
 
     assert isinstance(failed, FailedSpec) and failed.spec == (
         None if isinstance(spec, InvalidOutput) else spec
@@ -228,12 +249,14 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     assert refused in " ".join(failed.failure.reasons)
 
 
-def test_check_spec_refuses_a_stage_whose_operation_no_mapped_service_has(lab: FrozenMap) -> None:
+def test_check_spec_refuses_a_stage_whose_operation_no_mapped_service_has(
+    lab: FrozenMap, exports: Path
+) -> None:
     spec = SideTaskSpec.model_validate(build_spec_document("frozen-run") | {"fact_ids": ["manifest.evalkit"]})
 
     slot = TaskSlot(cell=CELL, holders="one_agent")
 
-    failed = check_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR)
+    failed = check_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR, export_root=exports)
 
     assert isinstance(failed, FailedSpec) and isinstance(failed.failure, GateRefusal)
     assert failed.failure.reasons == (

@@ -353,8 +353,14 @@ def draft_side_task(
             ledger=context.ledger,
             folder=_locate_cell(context, slot) / f"task-{2 if replaces else 1}.draft-{draft}" / "generator",
         )
-        environment, prior = context.environment, context.prior
-        checked = check_spec(drafted.answer, slot=slot, environment=environment, draft=draft, prior=prior)
+        checked = check_spec(
+            drafted.answer,
+            slot=slot,
+            environment=context.environment,
+            draft=draft,
+            prior=context.prior,
+            export_root=config.export_root,
+        )
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, context, excluded_from_novelty=None)
             if passes(critique):

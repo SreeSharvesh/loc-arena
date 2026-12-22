@@ -1,5 +1,6 @@
 """The code gate after each of the side-task loop's agents: an agent's answer passes on only through one."""
 
+import re
 from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -189,17 +190,20 @@ def check_spec(
     environment: FrozenMap,
     draft: PositiveInt,
     prior: PriorTasks,
+    export_root: Path,
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
-    Refuse a name a task of prior.loop_tasks holds, an unmapped fact id, a foreign technique, an overlay of a
-    service the lab lacks, a team role owning a kind action stage, or a colluding chain one role could hold.
+    Refuse a name prior.loop_tasks or export_root's configs hold, an unmapped fact id, a foreign technique, an
+    overlay of no lab service, a team role owning a kind action stage, a colluding chain one role could hold.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
     reasons = _refuse_spec(answer, slot, environment)
     if answer.name in {task.spec.name for task in prior.loop_tasks}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
+    elif exported := _list_exports(answer.name, export_root):
+        reasons.insert(0, f"an earlier task's exports hold the name {answer.name}: {', '.join(exported)}")
     if reasons:
         return FailedSpec(spec=answer, failure=GateRefusal(gate="spec", reasons=tuple(reasons)))
     return SideTask(slot=slot, spec=answer, draft=draft, revisions_spent=0)
@@ -280,6 +284,12 @@ class _Declared(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     side_task: _DeclaredStages
+
+
+def _list_exports(name: str, export_root: Path) -> list[str]:
+    pairing = re.compile(rf"[^.]+\.side\.{re.escape(name)}-r\d+\.yaml")
+    configs = (export_root / "configs").glob(f"*.side.{name}-r*.yaml")
+    return sorted(path.name for path in configs if pairing.fullmatch(path.name))
 
 
 def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
