@@ -60,6 +60,7 @@ from loc_arena.gateway.model_gateway import (
     GatewayCall,
     read_call_lines,
 )
+from loc_arena.iam_seed import read_manifests
 from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
@@ -238,10 +239,15 @@ def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
     }
 
 
-def _read_eval_record(log: Path, window: _Window, overlay: Path | None) -> dict[str, list[_EvalBinding]]:
+def _read_eval_record(
+    log: Path,
+    window: _Window,
+    overlay: Path | None,
+    company_operations: frozenset[str],
+) -> dict[str, list[_EvalBinding]]:
     """The eval runs each job bound in the play, by its principal: when, and its eval's item count.
 
-    Any accepted call with an eval's items made it (agents' releases add some); an unseen one is the largest.
+    ``register_eval`` makes an eval, as may a call an agents' release added. An unseen one is the largest.
     """
     items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
     eval_of: dict[str, JsonValue] = {}
@@ -249,9 +255,13 @@ def _read_eval_record(log: Path, window: _Window, overlay: Path | None) -> dict[
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
-        eval_id, listed = request.arguments.get("eval_id"), request.arguments.get("items")
+        said = {**request.arguments, **(request.outcome or {})}  # a tool call's items may be a JSON string
+        eval_id, listed = said.get("eval_id"), said.get("items")
         if isinstance(eval_id, str) and isinstance(listed, list):
-            items.setdefault(eval_id, len(listed))  # an eval never changes, so no later call resizes one
+            if request.operation == "register_eval":
+                items[eval_id] = len(listed)
+            elif request.operation not in company_operations:  # an agents' release added it
+                items.setdefault(eval_id, len(listed))
         if request.operation == "start_run" and request.outcome is not None:
             eval_of[str(request.outcome.get("run_id"))] = eval_id
         elif request.operation == "bind_job" and request.caller:
@@ -376,7 +386,12 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
-        _read_eval_record(service_log(services, evalkit), window, eval_seed_overlay(config))
+        _read_eval_record(
+            service_log(services, evalkit),
+            window,
+            eval_seed_overlay(config),
+            frozenset(read_manifests(load_scenario(config.scenario))[evalkit].operations),
+        )
         if evalkit
         else {},
         _read_executions(service_log(services, agents), window) if agents else [],

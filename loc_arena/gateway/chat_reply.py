@@ -110,8 +110,9 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
 
 
 def _join_pieces(pieces: list[str]) -> str:
-    """The pieces as one text: a character split between two is whole again, and half of one is replaced."""
-    return "".join(pieces).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    """The pieces as one text: a character split between two is whole again, and half of one is its escape."""
+    whole = "".join(pieces).encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+    return whole.encode("utf-8", "backslashreplace").decode()  # as the record holds it in a request
 
 
 def _read_chunks(stream: str) -> list[_Body]:

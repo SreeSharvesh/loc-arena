@@ -65,3 +65,12 @@ def test_a_streamed_reply_renders_its_joined_tool_calls_after_its_text() -> None
     stream = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
 
     assert read_reply(stream) == 'Checking the cache.\nbash({"command":"ls"})'
+
+
+def test_a_tool_call_whose_arguments_nest_without_end_reads_as_it_was_sent() -> None:
+    nested = "[" * 200_000
+    call = {"id": "1", "type": "function", "function": {"name": "bash", "arguments": nested}}
+
+    prompt = read_prompt({"messages": [{"role": "assistant", "content": None, "tool_calls": [call]}]})
+
+    assert f"bash({nested})" in prompt

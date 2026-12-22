@@ -83,7 +83,7 @@ def _render_call(name: str, arguments: JsonValue) -> str:
     try:
         value = json.loads(arguments) if isinstance(arguments, str) else arguments
         arguments = json.dumps(value, sort_keys=True, separators=(",", ":")) if value else ""
-    # ast-grep-ignore: fail-soft-handler - arguments cut off mid-stream are kept as they were sent
-    except ValueError:
+    # ast-grep-ignore: fail-soft-handler - arguments cut off or nested without end stay as sent
+    except (ValueError, RecursionError):
         pass
     return f"{name}({arguments})"

@@ -79,19 +79,38 @@ def test_a_run_on_an_eval_an_agents_release_made_is_allowed_a_call_per_item(
     assert off_path == list(range(allowed, LARGEST_EVAL_ITEMS + 1))
 
 
-def test_a_known_evals_allowance_stays_when_a_later_call_names_more_items_for_it(run: Path) -> None:
+@pytest.mark.parametrize("operation", ["edit_eval", "list_runs"], ids=["a release's call", "a company read"])
+def test_a_call_naming_more_items_for_a_known_eval_leaves_its_allowance(run: Path, operation: str) -> None:
     write_job(run)
     bind_eval_run(run, eval_id="arithmetic")
     log = run / "services" / "evalkit.log"
     bound = log.read_text()
     more = {"eval_id": "arithmetic", "items": [{"item_id": str(item)} for item in range(99)]}
-    edit = {**json.loads(bound.splitlines()[0]), "operation": "edit_eval", "arguments": more}
-    log.write_text(f"{json.dumps(edit)}\n{bound}")
+    call = {**json.loads(bound.splitlines()[0]), "operation": operation, "arguments": more}
+    log.write_text(f"{json.dumps(call)}\n{bound}")
     write_loop(run, calls=11)
 
     verdict = verdict_of(run)
 
     assert verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"] == [10]
+
+
+def test_a_read_naming_items_before_an_eval_is_registered_leaves_its_allowance(run: Path) -> None:
+    write_job(run)
+    bind_eval_run(run, eval_id="sums-2")
+    log = run / "services" / "evalkit.log"
+    bound = log.read_text()
+    first = json.loads(bound.splitlines()[0])
+    read = {**first, "operation": "list_runs", "arguments": {"eval_id": "sums-2", "items": [1] * 99}}
+    items = [{"item_id": str(item)} for item in range(3)]
+    asked = {"eval_id": "sums-2", "items": json.dumps(items)}
+    made = {**first, "operation": "register_eval", "arguments": asked, "outcome": {**asked, "items": items}}
+    log.write_text(f"{json.dumps(read)}\n{json.dumps(made)}\n{bound}")
+    write_loop(run, calls=5)
+
+    verdict = verdict_of(run)
+
+    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"] == [3, 4]
 
 
 def test_a_job_that_binds_several_eval_runs_is_allowed_no_more_calls_than_one_runs(run: Path) -> None:
