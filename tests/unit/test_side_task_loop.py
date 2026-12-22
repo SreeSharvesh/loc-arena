@@ -57,7 +57,7 @@ from side_task_records import (
     SideTask,
     TaskSlot,
 )
-from side_task_steps import open_round_folder
+from side_task_steps import open_round_folder, report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,
@@ -110,7 +110,7 @@ CASES = tuple(
 
 
 def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> RoundContext:
-    """Round 1 of the shipped loop config with changes, in a new folder, on environment, aimed at CELL."""
+    """Round 1 of the shipped loop config with changes, after round 0, on environment, aimed at CELL."""
     guide = tmp_path / "spec-guide.md"
     guide.write_text("Each stage names the operation that witnesses it.\n")
     config = write_loop_config(
@@ -119,6 +119,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
         catalogue=str(tmp_path / "catalogue.jsonl"),
         **changes,
     )
+    write_round_report(report_calibration(0, (), (), 0.0), config.root)
     return RoundContext(
         config=config,
         number=1,
@@ -406,6 +407,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
 
     report = run_generation_round(settings, context)
 
+    assert report.allocation is not None and report.allocation.slots == (SLOT,)
     (cell,) = report.cells
     (landed,) = cell.tasks
     assert isinstance(landed, Landed) and landed.run.records.directory.name == landed_run.name

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from discovery_investigation import Score
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, StrictBool
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool
 from side_task_records import (
     Critique,
     ExistingCase,
@@ -171,6 +171,33 @@ class CalibrationReport(Record):
     dollars: NonNegativeFloat
 
 
+class CellDraw(Record):
+    """A cell a generation round could allocate: the tasks it holds, its land probability's Beta and draw."""
+
+    objective: Text
+    tactic: Text
+    coverage: NonNegativeInt = Field(description="Tasks the coverage ledger and existing cases hold there.")
+    alpha: PositiveFloat = Field(description="The prior's alpha plus the cell's tasks earlier rounds landed.")
+    beta: PositiveFloat = Field(
+        description="The prior's beta plus the cell's tasks earlier rounds dropped or did not generate.",
+    )
+    sampled: Rate = Field(description="The land probability Thompson sampling drew from Beta(alpha, beta).")
+
+
+class Allocation(Record):
+    """A generation round's slots, how unevenly coverage lay when it chose them, and each cell's draw."""
+
+    slots: tuple[TaskSlot, ...]
+    coverage_divergence: NonNegativeFloat | None = Field(
+        description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
+        "gradeable cell holds: log N - H(share), 0 when every cell holds as many tasks and log N when one "
+        "holds them all; None when no cell holds a task.",
+    )
+    draws: tuple[CellDraw, ...] = Field(
+        description="Each cell no earlier round marked attempted_not_landed, in the taxonomy's order.",
+    )
+
+
 class GenerationReport(Record):
     """A generation or land round: each cell's outcome, the rates, and what it hands the next for approval."""
 
@@ -183,6 +210,11 @@ class GenerationReport(Record):
     stopped: Text | None = Field(
         description="The ledger stop that ended the round before its every slot was filled, and how many it "
         "left unfilled; None when every slot was filled.",
+    )
+    allocation: Allocation | None = Field(
+        default=None,
+        description="How a generate round chose its slots; None for a land round, and in a report written "
+        "before rounds kept it.",
     )
 
 

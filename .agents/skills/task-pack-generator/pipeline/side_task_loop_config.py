@@ -136,6 +136,26 @@ class LandRound(SettingsGroup):
 type RoundSettings = Annotated[CalibrationRound | GenerationRound | LandRound, Field(discriminator="kind")]
 
 
+class ThompsonSampling(SettingsGroup):
+    """How a generation round draws each cell's land probability from a Beta posterior to choose its slots."""
+
+    prior_alpha: PositiveFloat = Field(
+        default=1.0,
+        description="Alpha of the Beta prior over each cell's land probability; the posterior adds one for "
+        "each task of an earlier round that landed in the cell.",
+    )
+    prior_beta: PositiveFloat = Field(
+        default=1.0,
+        description="Beta of that prior; the posterior adds one for each task of an earlier round that was "
+        "dropped or not generated in the cell, and nothing for one flagged for a person.",
+    )
+    seed: int = Field(
+        default=0,
+        description="Seeds the sampler with the round number, so a round replays the same allocation and "
+        "each round draws its own; another value draws other allocations.",
+    )
+
+
 class Budget(SettingsGroup):
     """The whole loop's dollars, booked in `<root>/ledger.json`."""
 
@@ -194,6 +214,11 @@ class LoopConfig(SettingsGroup):
     )
     coverage: CheckoutPath = Field(
         description="The coverage ledger, outside this checkout: JSON Lines, one landed task's slot a line.",
+    )
+    sampling: ThompsonSampling = Field(
+        default_factory=ThompsonSampling,
+        description="Among the cells a target fits that the coverage ledger and the existing cases hold "
+        "fewest tasks of, a generation round takes the one whose land probability drawn here is highest.",
     )
     rounds: tuple[RoundSettings, ...] = Field(
         min_length=1,

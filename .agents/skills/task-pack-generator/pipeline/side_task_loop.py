@@ -176,7 +176,7 @@ def _plan_round(config: LoopConfig, number: int) -> str:
         ]
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
-        slots = allocate(settings, cells, config.coverage, prior.existing_cases)
+        slots = allocate(settings, cells, prior.existing_cases, config=config, number=number).slots
         lines += [f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}" for slot in slots]
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
@@ -307,11 +307,11 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after the cells
     it finished, and the report says why and how many slots it left unfilled.
     """
-    root, number = context.config.root, context.number
-    agreement = rate_hand_checks(settings.hand_checks, root, number) if settings.hand_checks else None
+    config, number = context.config, context.number
+    agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
     booked = context.ledger.total()
-    slots = allocate(settings, context.cells, context.config.coverage, context.prior.existing_cases)
-    cells, stopped = _fill_cells(slots, fill_cell, context)
+    allocation = allocate(settings, context.cells, context.prior.existing_cases, config=config, number=number)
+    cells, stopped = _fill_cells(allocation.slots, fill_cell, context)
     return report_generation(
         number,
         cells,
@@ -319,6 +319,7 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
         judge_agreement=agreement,
         dollars=context.ledger.total() - booked,
         stopped=stopped,
+        allocation=allocation,
     )
 
 

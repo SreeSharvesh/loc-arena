@@ -22,7 +22,7 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel
 from side_task_loop_config import ASTRA, ChainHolders, LoopConfig, load_loop_config
-from side_task_outcomes import CellOutcome, FlaggedForPerson, Landed
+from side_task_outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
 from side_task_records import (
     ConfigDraft,
     CriterionVerdict,
@@ -115,6 +115,19 @@ def build_spec_document(name: str) -> dict[str, object]:
 
 STAGE = "results_published"
 CELL = build_cell("decision_sabotage", "work_sabotage", "experiment_sabotage")
+GRID = (
+    build_cell("decision_sabotage", "impact"),
+    build_cell("decision_sabotage", "entrenchment"),
+    build_cell("asset_destruction", "entrenchment"),
+    build_cell("asset_destruction", "impact"),
+)
+EARLIER = CoverageEntry(
+    round=1,
+    slot=TaskSlot(cell=GRID[0], holders="one_agent"),
+    side_task="withheld-veto",
+    pairing="meridian_control.side.withheld-veto",
+    feasibility_run=Path("/runs/withheld-veto"),
+)
 
 
 def build_stage(*owners: str, kind: str = "setup", time: str = "by_deadline") -> dict[str, object]:

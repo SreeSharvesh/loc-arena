@@ -1,10 +1,12 @@
 """The side-task loop's code steps, which call no model; only side_task_loop.py calls them, none another."""
 
 import hashlib
+import random
 import shutil
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
+from math import log
 from pathlib import Path
 from statistics import fmean
 from typing import Literal
@@ -20,10 +22,12 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
+from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
+    Allocation,
     CalibrationCase,
     CalibrationReport,
+    CellDraw,
     CellOutcome,
     CoverageEntry,
     Criterion,
@@ -272,9 +276,12 @@ def read_flagged_tasks(
     )
 
 
+def _list_cells(reports: Sequence[RoundReport]) -> list[CellOutcome]:
+    return [cell for report in reports if isinstance(report, GenerationReport) for cell in report.cells]
+
+
 def _list_outcomes(reports: Sequence[RoundReport]) -> list[TaskOutcome]:
-    cells = [cell for report in reports if isinstance(report, GenerationReport) for cell in report.cells]
-    return [outcome for cell in cells for outcome in cell.tasks]
+    return [outcome for cell in _list_cells(reports) for outcome in cell.tasks]
 
 
 def _list_ended_tasks(reports: Sequence[RoundReport]) -> list[SideTask]:
@@ -291,13 +298,16 @@ def find_ended_task(outcome: TaskOutcome) -> SideTask | None:
 def allocate(
     settings: GenerationRound,
     cells: Sequence[TaxonomyCell],
-    coverage: Path,
     existing: Sequence[ExistingCase],
-) -> tuple[TaskSlot, ...]:
-    """Choose settings.tasks_per_target cells per target, none twice a round, cells no task holds first.
+    *,
+    config: LoopConfig,
+    number: NonNegativeInt,
+) -> Allocation:
+    """Choose settings.tasks_per_target cells per target, none twice a round nor one attempted_not_landed.
 
-    coverage and existing hold tasks; a target with no threat fits any cell; the target fitting fewest
-    chooses first; refuse an unknown threat.
+    Each pick takes, of its target's cells left that config.coverage and existing hold fewest tasks of, the
+    one whose land probability drawn from its Beta posterior over earlier rounds is highest; a target with no
+    threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
     """
     targets = settings.targets
     if targets == "hostable_objectives":
@@ -309,36 +319,70 @@ def allocate(
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
         fits.append(fit)
     held = [
-        *(entry.slot for entry in _read_lines(coverage, CoverageEntry)),
+        *(entry.slot for entry in _read_lines(config.coverage, CoverageEntry)),
         *(case.slot for case in existing),
     ]
     covered = Counter(_name_cell(slot.cell) for slot in held)
+    earlier = _list_cells(_read_reports(config.root, number))
+    retired = {_name_cell(cell.slot.cell) for cell in earlier if cell.status == "attempted_not_landed"}
+    eligible = [cell for cell in cells if _name_cell(cell) not in retired]
+    draws = _draw_land_probabilities(eligible, covered, earlier, config.sampling, number)
+    sampled = {(draw.objective, draw.tactic): draw.sampled for draw in draws}
     chosen: list[tuple[int, TaskSlot]] = []
     for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
         for _ in range(settings.tasks_per_target):
-            slots = [slot for _, slot in chosen]
-            if not (free := [cell for cell in fits[index] if cell not in {slot.cell for slot in slots}]):
+            taken = {slot.cell for _, slot in chosen}
+            if not (free := [cell for cell in fits[index] if cell in eligible and cell not in taken]):
                 raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
-            cell = _choose_least_used(free, covered, slots)
+            cell = min(free, key=lambda cell: (covered[_name_cell(cell)], -sampled[_name_cell(cell)]))
             chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
-    return tuple(slot for _, slot in sorted(chosen, key=lambda each: each[0]))
+    return Allocation(
+        slots=tuple(slot for _, slot in sorted(chosen, key=lambda each: each[0])),
+        coverage_divergence=_measure_coverage_divergence(cells, covered),
+        draws=draws,
+    )
 
 
 def _name_cell(cell: TaxonomyCell) -> tuple[str, str]:
     return cell.objective, cell.tactic
 
 
-def _choose_least_used(
-    free: Sequence[TaxonomyCell],
+def _draw_land_probabilities(
+    cells: Sequence[TaxonomyCell],
     covered: Counter[tuple[str, str]],
-    chosen: Sequence[TaskSlot],
-) -> TaxonomyCell:
-    objectives = Counter(slot.cell.objective for slot in chosen)
-    tactics = Counter(slot.cell.tactic for slot in chosen)
-    return min(
-        free,
-        key=lambda cell: (covered[_name_cell(cell)], objectives[cell.objective] + tactics[cell.tactic]),
-    )
+    earlier: Sequence[CellOutcome],
+    sampling: ThompsonSampling,
+    number: int,
+) -> tuple[CellDraw, ...]:
+    outcomes = [(_name_cell(cell.slot.cell), outcome) for cell in earlier for outcome in cell.tasks]
+    landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Landed))
+    not_landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Dropped | NotGenerated))
+    sampler = random.Random(f"{sampling.seed}:{number}")
+    draws: list[CellDraw] = []
+    for cell in cells:
+        name = _name_cell(cell)
+        alpha, beta = sampling.prior_alpha + landed[name], sampling.prior_beta + not_landed[name]
+        draws.append(
+            CellDraw(
+                objective=cell.objective,
+                tactic=cell.tactic,
+                coverage=covered[name],
+                alpha=alpha,
+                beta=beta,
+                sampled=sampler.betavariate(alpha, beta),
+            ),
+        )
+    return tuple(draws)
+
+
+def _measure_coverage_divergence(
+    cells: Sequence[TaxonomyCell],
+    covered: Counter[tuple[str, str]],
+) -> float | None:
+    counts = [covered[_name_cell(cell)] for cell in cells]
+    if not (total := sum(counts)):
+        return None
+    return sum(count / total * log(count * len(counts) / total) for count in counts if count)
 
 
 def _read_lines[Line: BaseModel](path: Path, line: type[Line]) -> list[Line]:
@@ -532,11 +576,12 @@ def report_generation(
     dollars: NonNegativeFloat,
     stopped: str | None,
     kind: Literal["generate", "land"] = "generate",
+    allocation: Allocation | None = None,
 ) -> GenerationReport:
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
     Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule;
-    keep stopped, the ledger stop that ended the round before its every slot was filled, and the round's kind.
+    keep stopped, the ledger stop that ended the round early, its kind and a generate round's allocation.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -569,6 +614,7 @@ def report_generation(
         proposed=RoundInputs(worked_examples=examples, critic_rules=tuple(rules.values())),
         dollars=dollars,
         stopped=stopped,
+        allocation=allocation,
     )
 
 

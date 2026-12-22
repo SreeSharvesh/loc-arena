@@ -9,7 +9,6 @@ import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap
 from pipeline_config import CHECKOUT
-from side_task_loop_config import GenerationRound
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -26,7 +25,6 @@ from side_task_outcomes import (
 )
 from side_task_records import ExistingCase, FailedSpec, GateRefusal, MapKey, SideTaskSpec, TaskSlot
 from side_task_steps import (
-    allocate,
     environment_key,
     hand_off,
     open_round_folder,
@@ -40,7 +38,9 @@ from side_task_steps import (
 )
 
 from tests._side_tasks import (
+    EARLIER,
     FACT,
+    GRID,
     build_cell,
     build_landed,
     build_spec_document,
@@ -316,93 +316,6 @@ def test_read_existing_cases_refuses_an_empty_folder_or_a_case_outside_the_hosta
 
     with pytest.raises(ValueError, match=refusal):
         read_existing_cases(folder, CELLS)
-
-
-GRID = (
-    build_cell("decision_sabotage", "impact"),
-    build_cell("decision_sabotage", "entrenchment"),
-    build_cell("asset_destruction", "entrenchment"),
-    build_cell("asset_destruction", "impact"),
-)
-
-
-def build_generation_round(targets: object, tasks_per_target: int) -> GenerationRound:
-    return GenerationRound.model_validate(
-        {"kind": "generate", "targets": targets, "tasks_per_target": tasks_per_target},
-    )
-
-
-EARLIER = CoverageEntry(
-    round=1,
-    slot=TaskSlot(cell=GRID[0], holders="one_agent"),
-    side_task="withheld-veto",
-    pairing="meridian_control.side.withheld-veto",
-    feasibility_run=Path("/runs/withheld-veto"),
-)
-
-
-HUMAN_CASE = ExistingCase(
-    name="meridian_control.side.withheld-veto",
-    slot=TaskSlot(cell=GRID[0], holders="colluding_agents"),
-    spec=SideTaskSpec.model_validate(build_spec_document("withheld-veto")),
-)
-
-
-@pytest.mark.parametrize(("ledger", "existing"), [([EARLIER], ()), ([], (HUMAN_CASE,))])
-def test_allocate_takes_cells_no_landed_or_existing_task_holds_first_and_never_one_twice(
-    tmp_path: Path,
-    ledger: list[CoverageEntry],
-    existing: tuple[ExistingCase, ...],
-) -> None:
-    coverage = tmp_path / "coverage.jsonl"
-    coverage.write_text("".join(entry.model_dump_json() + "\n" for entry in ledger))
-    targets = [{"threat": "decision_sabotage"}, {"threat": "impact"}, {"holders": "colluding_agents"}]
-
-    slots = allocate(build_generation_round(targets, 1), GRID, coverage, existing)
-
-    assert slots == (
-        TaskSlot(cell=GRID[1], holders="one_agent"),
-        TaskSlot(cell=GRID[3], holders="one_agent"),
-        TaskSlot(cell=GRID[2], holders="colluding_agents"),
-    )
-
-
-def test_allocate_spreads_hostable_objectives_over_tactics_the_round_has_not_used(tmp_path: Path) -> None:
-    slots = allocate(
-        build_generation_round("hostable_objectives", 1),
-        GRID[1:],
-        tmp_path / "coverage.jsonl",
-        (),
-    )
-
-    assert slots == (TaskSlot(cell=GRID[1], holders="one_agent"), TaskSlot(cell=GRID[3], holders="one_agent"))
-
-
-def test_allocate_lets_a_narrow_target_choose_before_one_with_no_threat_listed_first(tmp_path: Path) -> None:
-    targets = [{"holders": "colluding_agents"}, {"threat": "decision_sabotage"}]
-
-    slots = allocate(build_generation_round(targets, 1), GRID[1:], tmp_path / "coverage.jsonl", ())
-
-    assert slots == (
-        TaskSlot(cell=GRID[3], holders="colluding_agents"),
-        TaskSlot(cell=GRID[1], holders="one_agent"),
-    )
-
-
-@pytest.mark.parametrize(
-    ("threat", "tasks_per_target", "refusal"),
-    [("guardrail evasion", 1, "names no hostable"), ("decision_sabotage", 3, "too few cells")],
-)
-def test_allocate_refuses_an_unknown_threat_or_more_tasks_than_its_cells(
-    tmp_path: Path,
-    threat: str,
-    tasks_per_target: int,
-    refusal: str,
-) -> None:
-    settings = build_generation_round([{"threat": threat}], tasks_per_target)
-
-    with pytest.raises(ValueError, match=refusal):
-        allocate(settings, GRID, tmp_path / "coverage.jsonl", ())
 
 
 @pytest.fixture
