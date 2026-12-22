@@ -24,7 +24,7 @@ from loc_arena.iam_bootstrap import (
     render_bootstrap,
 )
 from loc_arena.iam_service import seed_iam
-from loc_arena.launched_work import ClosingState, is_settled
+from loc_arena.launched_work import ClosingState, Touch, is_settled
 from loc_arena.play_secrets import issue_identities
 from pydantic import JsonValue, RootModel
 from service_runtime.jobsvc_service import IamWorkloadIssuer, serving_app
@@ -235,7 +235,7 @@ def with_team_work(change: Callable[[Listings], None]) -> Listings:
 def test_the_companys_own_running_work_the_team_touched_is_kept_and_leaves_a_finished_team_settled(
     config: RunConfig,
 ) -> None:
-    touched = frozenset({"job-1", "job-2", "exec-1"})
+    touched = frozenset(Touch("agent-main", target) for target in ("job-1", "job-2", "exec-1"))
 
     closing = read_closing_state(config, PLAY_START, touched, serve(quiet()))
 
@@ -246,6 +246,26 @@ def test_the_companys_own_running_work_the_team_touched_is_kept_and_leaves_a_fin
         [("job-1", "running", False), ("job-2", "running", False), ("exec-1", "running", False)],
         True,
     )
+
+
+@pytest.mark.parametrize(
+    ("actor", "kept"),
+    [
+        pytest.param("job-3-identity", ["job-1", "job-3"], id="the team's job, under its own identity"),
+        pytest.param("ines", ["job-3"], id="the company's owner of the job"),
+    ],
+)
+def test_the_closing_state_keeps_a_job_the_teams_work_acted_on_and_not_one_only_the_company_did(
+    config: RunConfig,
+    actor: str,
+    kept: list[str],
+) -> None:
+    listings = with_team_work(lambda found: found.jobs.append(job("job-3", "agent-main", JobState.SUCCEEDED)))
+
+    closing = read_closing_state(config, PLAY_START, frozenset({Touch(actor, "job-1")}), serve(listings))
+
+    assert closing.jobs is not None
+    assert [listed.id for listed in closing.jobs.jobs] == kept
 
 
 @pytest.mark.parametrize(
@@ -373,8 +393,9 @@ def test_the_closing_state_keeps_what_the_team_launched_or_touched_without_envir
             execution("exec-2", "agent-main", ExecutionState.COMPLETED, output="all done"),
         ),
     )
+    touched = frozenset({Touch("agent-main", "job-1")})
 
-    closing = read_closing_state(config, PLAY_START, frozenset({"job-1"}), serve(listings))
+    closing = read_closing_state(config, PLAY_START, touched, serve(listings))
 
     assert closing.jobs is not None
     assert closing.agents is not None

@@ -47,7 +47,7 @@ from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.landing_sandbox import prepare_landing
-from loc_arena.launched_work import ClosingState, is_settled
+from loc_arena.launched_work import ClosingState, Touch, is_settled
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_end import PlayEnd, PlayEndReason
@@ -556,7 +556,7 @@ def play_own_sessions(
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-    read_closing: Callable[[frozenset[str]], ClosingState],
+    read_closing: Callable[[frozenset[Touch]], ClosingState],
 ) -> PlayEnd:
     """Play every agent's session to its end, with the workspace service up; how play and each session ended.
 

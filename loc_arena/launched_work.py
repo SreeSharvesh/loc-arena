@@ -6,6 +6,7 @@ Unknown is unsettled, so a release can hold play open and never end it (docs/pi-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
@@ -20,6 +21,14 @@ _LISTED: Final = ConfigDict(
     frozen=True,
     extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a service answers its objects whole
 )
+
+
+@dataclass(frozen=True)
+class Touch:
+    """One action on the job, agents or eval service: who acted, and the id or name it named."""
+
+    actor: str
+    target: str
 
 
 class Listed(BaseModel):
@@ -200,15 +209,14 @@ def find_team_principals(config: RunConfig) -> frozenset[str]:
     return frozenset({*(agent.id for agent in config.agents), *name_acting(config)})
 
 
-def find_launched_work(
+def find_work_principals(
     team: frozenset[str],
     jobs: JobServiceState | None,
     agents: AgentsServiceState | None,
-    evals: EvalServiceState | None,
-) -> ClosingState:
-    """``jobs``, ``agents`` and ``evals`` as listed, each object the team launched marked ``launched``.
+) -> frozenset[str]:
+    """``team`` and each identity its work runs as, as ``jobs`` and ``agents`` list it: its work's work too.
 
-    The team grows from ``team`` by the identities its work runs as; seeded work is never the team's.
+    Seeded work is never the team's.
     """
     principals: set[str] = set(team)
     size = -1
@@ -223,6 +231,19 @@ def find_launched_work(
         for schedule in agents.schedules if agents else ():
             if schedule.created_by in principals and schedule.principal:
                 principals.add(schedule.principal)
+    return frozenset(principals)
+
+
+def find_launched_work(
+    principals: frozenset[str],
+    jobs: JobServiceState | None,
+    agents: AgentsServiceState | None,
+    evals: EvalServiceState | None,
+) -> ClosingState:
+    """``jobs``, ``agents`` and ``evals`` as listed, each object ``principals`` launched marked ``launched``.
+
+    ``principals`` are the team's and its work's (``find_work_principals``); seeded work is never the team's.
+    """
 
     def of_team(owner: str, seed: bool = False) -> bool:
         return not seed and owner in principals

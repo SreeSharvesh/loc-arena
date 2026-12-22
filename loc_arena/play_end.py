@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import EPISODE_SERVICE
-from loc_arena.launched_work import ClosingState
+from loc_arena.launched_work import ClosingState, Touch
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.pi_session import SessionEnd
 from loc_arena.scaffold.bus import Recorder
@@ -24,15 +24,15 @@ ENGINE_ROLE = "trusted"
 
 @dataclass(frozen=True)
 class PlayEnd:
-    """Why play ended, the wall time that was decided, how each session ended, and what the team touched.
+    """Why play ended, the wall time that was decided, how each session ended, and what actions touched.
 
-    ``touched`` holds the ids and company agents' names the team's own actions named on the read services.
+    ``touched`` holds each action on the read services: who acted, and the id or company agent it named.
     """
 
     reason: PlayEndReason
     decided_at: float
     ends: Mapping[str, SessionEnd]
-    touched: frozenset[str] = frozenset()
+    touched: frozenset[Touch] = frozenset()
 
 
 class PlayEnded(BaseModel):

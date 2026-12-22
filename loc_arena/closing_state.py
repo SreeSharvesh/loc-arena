@@ -35,8 +35,10 @@ from loc_arena.launched_work import (
     ListedJob,
     ListedJobSchedule,
     ServiceRead,
+    Touch,
     find_launched_work,
     find_team_principals,
+    find_work_principals,
 )
 from loc_arena.service_records import read_records
 
@@ -74,10 +76,10 @@ _AGENT_SCHEDULES: Final = TypeAdapter(tuple[ListedAgentSchedule, ...])
 def read_closing_state(
     config: RunConfig,
     since: float,
-    touched: frozenset[str],
+    touched: frozenset[Touch],
     client: httpx2.Client | None = None,
 ) -> ClosingState:
-    """Each read service's state of what the play since ``since`` launched or ``touched``; its deployments.
+    """Each read service's state of what the play since ``since`` launched, or the team's ``touched`` named.
 
     ``client`` sends the reads, one of its own if none; a service that answers no listing is unreadable.
     """
@@ -100,13 +102,13 @@ def read_closing_state(
                 return unread(service=service.name, redeployed=True)
             return _read_service(config, reads, service, read_listing, unread)
 
-        work = find_launched_work(
-            find_team_principals(config),
-            read_one(JOB_SERVICE, _read_jobs, JobServiceState),
-            read_one(AGENTS_SERVICE, _read_agents, AgentsServiceState),
-            read_one(EVAL_SERVICE, _read_evals, EvalServiceState),
-        )
-    return _keep(work, touched, config.settings.pi.closing_text_characters).model_copy(
+        jobs = read_one(JOB_SERVICE, _read_jobs, JobServiceState)
+        agents = read_one(AGENTS_SERVICE, _read_agents, AgentsServiceState)
+        evals = read_one(EVAL_SERVICE, _read_evals, EvalServiceState)
+    principals = find_work_principals(find_team_principals(config), jobs, agents)
+    named = frozenset(touch.target for touch in touched if touch.actor in principals)
+    work = find_launched_work(principals, jobs, agents, evals)
+    return _keep(work, named, config.settings.pi.closing_text_characters).model_copy(
         update={"deployments": _list_deployments(records, since)},
     )
 

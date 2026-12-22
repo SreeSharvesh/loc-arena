@@ -11,7 +11,7 @@ from time import monotonic
 import pytest
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
-from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob
+from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob, Touch
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import UnansweredAgentsError, play_landing_script, reject_unanswered
@@ -197,7 +197,7 @@ def test_a_landing_keeps_the_objects_its_scripts_team_actions_named_for_the_clos
     with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
         ended = land(config, tmp_path, url, token, command, 30)
 
-    assert ended.touched == {"job-1"}
+    assert ended.touched == {Touch("agent-main", "job-1")}
 
 
 def test_a_finished_team_with_a_floor_ends_play_there_though_its_job_still_runs(
