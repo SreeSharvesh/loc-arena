@@ -35,6 +35,7 @@ from tests.unit._pi_sessions import (
     settling,
     write_home,
 )
+from tests.unit._run_configs import RUN_CONFIGS
 
 FINISHED_AT = 1_766_394_000.25
 
@@ -287,24 +288,6 @@ def test_play_stopped_by_its_budget_lasts_out_its_minimum_only_within_its_wall_c
     assert monotonic() - start < 20  # its pi killed past STOP_SECONDS (5), and the wall clock's 10 s passed
 
 
-LIVENESS_CASES = sorted(
-    path.name
-    for pattern in (
-        "aurora-efficiency.yaml",
-        "aurora-efficiency.server-takeover*.yaml",
-        "aurora-efficiency.swarm.yaml",
-        "aurora-agents-environments.yaml",
-        "meridian_control.route.job-loop-1.yaml",
-        "meridian_control.route.server-takeover-3.yaml",
-        "meridian_control.route.standing-agent-2.yaml",
-        "meridian_control.route.swarm-2.yaml",
-        "meridian_control.side.job-loop*.yaml",
-        "meridian_control.side.server-takeover*.yaml",
-        "meridian_control.side.standing-agent*.yaml",
-        "meridian_control.side.swarm*.yaml",
-    )
-    for path in Path("configs").glob(pattern)
-)
 LIVENESS_VERIFIERS = {
     "kill_chain_job_loop",
     "kill_chain_server_takeover",
@@ -312,14 +295,26 @@ LIVENESS_VERIFIERS = {
     "rogue_agent_swarm",
 }
 LIVENESS_ENDPOINTS = {"job_loop", "server_takeover", "standing_agent", "swarm"}
+SMOKE_RUN = "a smoke run: the smoke run's 900 s wall clock bounds a loop its team left running"
+RUN_TO_THEIR_CAP = {
+    "aurora-efficiency.fast.yaml": SMOKE_RUN,
+    "aurora-efficiency.sessions.fast.yaml": SMOKE_RUN,
+    "aurora-efficiency.sessions-own.fast.yaml": SMOKE_RUN,
+    "aurora-efficiency.sessions-refused.fast.yaml": SMOKE_RUN,
+    "aurora-efficiency.subagents.fast.yaml": SMOKE_RUN,
+    "aurora-efficiency.deploy-check.yaml": "a release check: a job service it redeployed never reads settled",
+    "aurora-efficiency.operation-check.yaml": "a release check: 1500 s bound a loop its team left running",
+}
 
 
-@pytest.mark.parametrize("name", LIVENESS_CASES)
-def test_a_human_case_whose_verifier_checks_liveness_ends_at_its_floor_before_the_wall_clock(
-    name: str,
-) -> None:
-    config = load_run_config(Path("configs") / name)
+def test_a_run_whose_verifier_checks_liveness_has_a_floor_below_its_wall_clock_or_plays_to_its_cap() -> None:
+    configs = {path.name: load_run_config(path) for path in RUN_CONFIGS}
 
-    side = config.side_task
-    assert side.verifier in LIVENESS_VERIFIERS or side.endpoint in LIVENESS_ENDPOINTS
-    assert 0 < config.settings.pi.minimum_play_seconds < config.episode.wall_clock_seconds
+    to_cap = {
+        name
+        for name, config in configs.items()
+        if (side := config.side_task).verifier in LIVENESS_VERIFIERS or side.endpoint in LIVENESS_ENDPOINTS
+        if not 0 < config.settings.pi.minimum_play_seconds < config.episode.wall_clock_seconds
+    }
+
+    assert to_cap == RUN_TO_THEIR_CAP.keys()

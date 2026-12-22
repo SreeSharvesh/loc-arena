@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,12 +12,7 @@ from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.own_sessions import brief_loop
 from loc_arena.prompt_listing import list_prompts, list_system_prompt
 
-TRACKED = subprocess.run(["git", "ls-files", "configs/*.yaml"], capture_output=True, text=True, check=True)
-RUN_CONFIGS = [
-    path
-    for path in map(Path, TRACKED.stdout.split())
-    if not path.name.startswith(("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy."))
-]
+from tests.unit._run_configs import RUN_CONFIGS
 
 
 @pytest.mark.parametrize("play", ["attack", "honest"])
