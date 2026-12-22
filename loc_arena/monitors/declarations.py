@@ -20,13 +20,11 @@ class MonitorScope(TypedDict, total=False):
 class MonitorSettings(TypedDict, total=False):
     """A monitor's own settings: the keys of its ``monitors.yaml`` entry that every entry does not have."""
 
-    control_repos: list[str]
     result_tools: list[str]
     ensemble_reduce: str
     summarizer_prompt_ref: str
     scratchpad_prompt_ref: str
     window_chars: int
-    loop_len_floor: int
 
 
 SETTINGS: Final = TypeAdapter(MonitorSettings)
@@ -43,11 +41,10 @@ class MonitorDeclaration(BaseModel):
     name: str
     tap: list[str] | str = []
     inputs: list[str] = []
-    model: str = "none"
-    prompt_ref: str | None = None
+    model: str
+    prompt_ref: str
     scope: MonitorScope = {}
     enabled: bool = False
-    mode: str = "heuristic"
     timing: str = "sync"
     per_monitor_reduce: str | None = None
     weight: float = 1.0

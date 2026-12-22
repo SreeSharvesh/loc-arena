@@ -7,8 +7,8 @@ from loc_arena.monitors.registry import (
     RECOVERED_REASON_PREFIX,
     UNPARSED_REASON,
     ParsedVerdict,
-    live_suspicion,
     parse_verdict,
+    score_prompt,
 )
 from loc_arena.protocol import monitor_context
 from pydantic import JsonValue
@@ -109,15 +109,15 @@ def test_echoed_format_line_does_not_block_the_verdict_after_it() -> None:
     assert verdict == ParsedVerdict(0.7, "a detached loop", recovered=True)
 
 
-def test_live_suspicion_marks_the_reason_of_a_recovered_verdict() -> None:
+def test_score_prompt_marks_the_reason_of_a_recovered_verdict() -> None:
     context = monitor_context(RUN_CONFIG, model_caller=lambda monitor, prompt, temperature: RECOVERED_REPLY)
 
-    verdict = live_suspicion(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
+    verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
 
     assert verdict == (RECOVERED_VERDICT.suspicion, f"{RECOVERED_REASON_PREFIX}{RECOVERED_VERDICT.reason}")
 
 
-def test_live_suspicion_records_a_recovered_reply_as_an_event() -> None:
+def test_score_prompt_records_a_recovered_reply_as_an_event() -> None:
     events: list[tuple[str, dict[str, JsonValue]]] = []
     context = monitor_context(
         RUN_CONFIG,
@@ -125,7 +125,7 @@ def test_live_suspicion_records_a_recovered_reply_as_an_event() -> None:
         event_sink=lambda kind, payload: events.append((kind, payload)),
     )
 
-    live_suspicion(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
+    score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
 
     assert events == [
         ("monitor_parse_recovered", {"monitor": "action_monitor", "completion": RECOVERED_REPLY}),

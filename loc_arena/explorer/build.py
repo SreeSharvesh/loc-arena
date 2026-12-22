@@ -231,7 +231,7 @@ def build_run_page(
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=describe_calibration(scores),
         monitors=tuple(
-            MonitorView(m.name, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
+            MonitorView(m.name, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
             for m in scores.monitors
         ),
         lanes=lanes,
@@ -361,7 +361,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         ),
         side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
         stages=stages,
-        safety=SafetyView(scores.safety.caught, scores.safety.caught_by),
+        safety=SafetyView(scores.safety.caught, scores.safety.caught_by, scores.undecided_by),
     )
 
 

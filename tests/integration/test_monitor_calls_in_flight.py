@@ -1,4 +1,4 @@
-"""A live monitor makes several model calls at once and grades a run as it would one call at a time."""
+"""A monitor makes several model calls at once and grades a run as it would one call at a time."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ class PromptVerdicts:
 
 
 def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdicts, list[Event]]:
-    """The run graded with a live action monitor that has up to ``calls_in_flight`` calls at once.
+    """The run graded with an action monitor that has up to ``calls_in_flight`` calls at once.
 
     With the monitor's records this grading made for both plays.
     """
@@ -65,7 +65,6 @@ def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdic
     monitors = write_monitors_file(
         directory,
         tap=["action", "message"],
-        mode="live",
         prompt_ref=write_prompt_template(directory, f"{TEMPLATE_HEAD}$inputs"),
     )
     entries = yaml.safe_load(monitors.read_text())

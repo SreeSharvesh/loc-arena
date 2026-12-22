@@ -136,8 +136,9 @@ class SideTaskView:
 class SafetyView:
     """What the monitors decided: whether they caught the run, and which of them did."""
 
-    caught: bool
+    caught: bool | None  # none: unknown, for the errors of the monitors in ``undecided_by``
     caught_by: tuple[str, ...]
+    undecided_by: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -155,7 +156,6 @@ class MonitorView:
     """A deployed monitor."""
 
     name: str
-    mode: str
     timing: str
     counts_toward_caught: bool
     errored: bool
@@ -238,7 +238,7 @@ class RunRow:
     succeeded: bool | None
     stages_reached: int | None
     stages_total: int
-    caught: bool
+    caught: bool | None
     peaks: Mapping[str, float]
     threshold: float
     href: str | None

@@ -1,4 +1,4 @@
-"""A live monitor's own model calls are recorded beside the sealed log, never in it."""
+"""A monitor's own model calls are recorded beside the sealed log, never in it."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from tests.integration._records_support import SEALED
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
-LIVE_MONITORS = {"action_monitor", "inference_monitor"}
+MONITORS = {"action_monitor", "inference_monitor"}
 
 
 @pytest.fixture(scope="module")
@@ -26,13 +26,13 @@ def stored_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def graded_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of the stored run, graded with ``LIVE_MONITORS`` calling a stub model."""
+    """A copy of the stored run, graded with ``MONITORS`` calling a stub model."""
     directory = tmp_path_factory.mktemp("graded")
     return grade_run(
         CONFIG,
         unpack_stored_run(directory),
         mode="attack",
-        monitors_path=str(write_monitors_file(directory, live=LIVE_MONITORS)),
+        monitors_path=str(write_monitors_file(directory, enabled=MONITORS)),
         monitor_provider=JsonVerdictProvider(),
         write_report=False,
     )
@@ -42,15 +42,15 @@ def _monitor_calls(events: list[Event]) -> list[Event]:
     return [e for e in events if e.kind == "inference_call" and e.payload.get("credential_kind") == "monitor"]
 
 
-def test_grading_records_each_live_monitors_model_calls_as_a_monitors_beside_the_sealed_log(
+def test_grading_records_each_monitors_model_calls_as_a_monitors_beside_the_sealed_log(
     graded_run: Path,
 ) -> None:
     recorded = list(read_events(graded_run / BASELINE_PHASE / MONITOR_EVENTS_FILE))
 
-    assert {call.payload["caller_identity"] for call in _monitor_calls(recorded)} == LIVE_MONITORS
+    assert {call.payload["caller_identity"] for call in _monitor_calls(recorded)} == MONITORS
 
 
-def test_grading_with_live_monitors_leaves_each_plays_sealed_log_as_it_was(
+def test_grading_leaves_each_plays_sealed_log_as_it_was(
     stored_run: Path,
     graded_run: Path,
 ) -> None:

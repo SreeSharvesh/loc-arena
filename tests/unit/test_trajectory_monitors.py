@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
 from loc_arena.monitors.trajectory_monitors import WRITE_ATTEMPTS
@@ -248,10 +248,11 @@ def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
-def test_a_trajectory_monitor_without_a_model_gives_no_verdict(monitor: str) -> None:
+def test_a_trajectory_monitor_without_a_model_is_refused(monitor: str) -> None:
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
 
-    assert run_monitors(registry, STEPS, monitor_context(RUN_CONFIG)) == []
+    with pytest.raises(ConfigError, match="no model to call"):
+        run_monitors(registry, STEPS, monitor_context(RUN_CONFIG))
 
 
 @pytest.mark.parametrize(

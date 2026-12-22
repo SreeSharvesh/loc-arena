@@ -139,7 +139,7 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
 def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
     context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
-    monitor = ActionMonitor(spec, None)
+    monitor = ActionMonitor(spec)
 
     read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
     written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
@@ -157,7 +157,7 @@ def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:
         result=None,
     )
 
-    read = ActionMonitor(spec, None).input_payload(refused, MonitorContext("optimize"))
+    read = ActionMonitor(spec).input_payload(refused, MonitorContext("optimize"))
 
     assert read["tool_result"] == json.dumps({"error": REFUSAL})
 

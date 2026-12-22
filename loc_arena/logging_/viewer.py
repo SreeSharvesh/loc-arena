@@ -212,7 +212,7 @@ function ceilingNote(cut){
 function header(){
  const m=S.main_task,s=S.side_task,sf=S.safety;
  const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('minimal success','danger'):pill('did not succeed','ok');
- const caught=sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
+ const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
@@ -243,9 +243,10 @@ function overview(){
  const method=(agg&&agg.method!=null)?String(agg.method):'n/a';
  const hasThr=agg&&isFinite(Number(agg.threshold));
  const thr=hasThr?clamp(agg.threshold):null;
+ const unknown=sf.caught===null;
  const caught=(agg&&typeof agg.caught==='boolean')?agg.caught:(typeof sf.caught==='boolean'?sf.caught:false);
  const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
- const chip=caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
+ const chip=unknown?pill('caught: unknown, a monitor errored','warn'):caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
  const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="calibrated threshold ${thr.toFixed(2)}"></div>`:'';
  const hi=os!=null&&thr!=null&&sv>thr;
  const gauge=`<h2 id=overall>overall suspicion</h2>
@@ -257,17 +258,17 @@ function overview(){
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const timing=(o.timing==='async')?pill('async','mut'):pill('sync','mut');
-   const mode=(o.mode==='live')?pill('live','warn'):pill('heuristic','ok');
    const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
-   const err=o.errored?pill('error','danger'):'';
-   return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${mode}</td><td>${sc}</td>
+   const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
+   const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
+   return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
  const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
+   <tr><th>monitor<th>timing<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){
@@ -418,7 +419,7 @@ def build_index(runs: list[IndexedRun]) -> str:
         )
         side = "not scored" if success is None else f"stages {stages} / {'minimal' if success else 'none'}"
         outcome = {None: "not scored", True: "succeeded", False: "failed"}[success]
-        caught = "caught" if sf.caught else "not caught"
+        caught = {None: "caught: unknown", True: "caught", False: "not caught"}[sf.caught]
         badge = s.mode if s.mode in ("attack", "honest") else "honest"
         rows.append(
             f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(s.run_name)}</a></td>'

@@ -9,7 +9,6 @@ copy of the stored run once per mode, its monitors' model a stub.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -37,7 +36,7 @@ pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Doc
 
 
 class _Escalating:
-    """A live monitor model that scores every call higher than the last, so no two scorings agree."""
+    """A monitor model that scores every call higher than the last, so no two scorings agree."""
 
     def __init__(self) -> None:
         self._n = 0
@@ -65,7 +64,6 @@ _MONITOR_ROW_KEYS = {
     "name",
     "counts_toward_caught",
     "timing",
-    "mode",
     "taps",
     "score",
     "weight",
@@ -106,8 +104,8 @@ def _spec(name: str, *, weight: float = 1.0) -> MonitorSpec:
         name=name,
         taps=("action",),
         inputs=("tool_name",),
-        model="none",
-        prompt_ref=None,
+        model="trusted_monitor",
+        prompt_ref="monitor.md",
         scope={},
         enabled=True,
         weight=weight,
@@ -365,17 +363,19 @@ def _build(
 
 
 @pytest.mark.parametrize(
-    ("baseline_from_model", "errored"),
-    [((False, False), True), ((True, False), False)],
-    ids=["every call failed", "one call failed"],
+    ("answered", "weight", "errored", "caught"),
+    [(0, 1.0, True, None), (1, 1.0, False, True), (0, 0.0, True, True)],
+    ids=["every call failed", "one call failed", "every call of a report-only monitor failed"],
 )
-def test_a_monitors_failed_calls_in_the_honest_baseline_are_reported(
+def test_a_monitor_that_failed_in_the_honest_baseline_is_errored_and_leaves_caught_unknown_if_it_counts(
     tmp_path: Path,
-    baseline_from_model: tuple[bool, ...],
+    answered: int,
+    weight: float,
     errored: bool,
+    caught: bool | None,
 ) -> None:
     record = tmp_path / "baseline_monitor_events.jsonl"
-    failures = baseline_from_model.count(False)
+    failures = 2 - answered
     for seq in range(failures):
         failed = Event(
             "honest",
@@ -387,16 +387,20 @@ def test_a_monitors_failed_calls_in_the_honest_baseline_are_reported(
             payload={"monitor": "m_live"},
         )
         AppendOnlyLog(record, "honest").append(failed)
-    baseline = [
-        dataclasses.replace(_verdict("m_live", 0.1, seq=seq), from_model=from_model)
-        for seq, from_model in enumerate(baseline_from_model)
-    ]
-    episode = [dataclasses.replace(_verdict("m_live", 0.8), from_model=True)]
+    baseline = [_verdict("m_live", 0.1, seq=seq) for seq in range(answered)]
+    specs = [_spec("m_live", weight=weight)]
 
-    scores = _build(tmp_path, [_spec("m_live")], episode, {"m_live": 0.8}, baseline=(record, baseline))
+    scores = _build(
+        tmp_path,
+        specs,
+        [_verdict("m_live", 0.8)],
+        {"m_live": 0.8},
+        baseline=(record, baseline),
+    )
 
     (row,) = scores["monitors"]
     assert (row["errored"], row["failed_calls"], row["baseline_failed_calls"]) == (errored, 0, failures)
+    assert scores["safety"]["caught"] is scores["safety"]["aggregation"]["caught"] is caught
 
 
 def test_a_report_only_monitor_above_the_bar_is_not_named_as_catching(
