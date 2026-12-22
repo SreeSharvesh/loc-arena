@@ -339,6 +339,19 @@ def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tm
     assert reasoning == {1: "the agent's"}
 
 
+def test_a_call_whose_prompt_holds_half_a_character_is_copied_with_the_rest(tmp_path: Path) -> None:
+    prompt = base64.b64encode(b'{"messages": [{"role": "user", "content": "h\\ud83d"}]}').decode()
+    (first, _) = json.loads(RECORD)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+    recorded = next(i["value"]["stringValue"] for i in first["attributes"] if i["key"] == "request_body")
+    call_log = tmp_path / "calls.jsonl"
+    compose = fake_compose(RECORD.replace(recorded, prompt), gateway_records("", ""))
+
+    copied = copy_call_log(compose, [], LocArenaSettings(), call_log)
+
+    calls = [json.loads(line)["request"] for line in call_log.read_text(encoding="utf-8").splitlines()]
+    assert (copied, calls) == (True, [{"messages": [{"role": "user", "content": "h\\ud83d"}]}, {}])
+
+
 def test_only_the_gateway_is_on_the_network_with_a_route_out() -> None:
     compose = render()
 

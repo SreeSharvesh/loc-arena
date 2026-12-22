@@ -53,6 +53,7 @@ from loc_arena.json_types import JsonInput
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.readiness import poll_until_ready
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
+from loc_arena.service_records import make_loggable
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
 
@@ -134,11 +135,11 @@ def locate_call_log(logs: Path, instance_id: str) -> Path:
 
 
 def parse_body(raw: bytes) -> JsonValue:
-    """The body parsed as JSON when it is JSON, else as text (an SSE stream or an error page)."""
+    """The body as JSON the record can hold when it is JSON, else as text (a stream or an error page)."""
     text = raw.decode("utf-8", errors="replace")
     try:
-        return json.loads(text)
-    except ValueError:
+        return json.loads(make_loggable(text))
+    except (ValueError, RecursionError):
         return text
 
 

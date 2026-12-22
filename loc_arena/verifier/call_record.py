@@ -158,10 +158,10 @@ class RecordedCalls:
 
 
 class _EvalItems(BaseModel):
-    """An eval's items, as the seed holds it and a ``register_eval`` names it."""
+    """An eval's items, as the seed holds it."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - both hold each eval whole
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed holds each eval whole
     )
 
     eval_id: str
@@ -241,27 +241,22 @@ def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
 def _read_eval_record(log: Path, window: _Window, overlay: Path | None) -> dict[str, list[_EvalBinding]]:
     """The eval runs each job bound in the play, by its principal: when, and its eval's item count.
 
-    A run's eval is the one named by the ``start_run`` whose outcome names the run: seeded or registered.
+    Any accepted call with an eval's items made it (agents' releases add some); an unseen one is the largest.
     """
     items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
-    eval_of: dict[str, str] = {}
-    unnamed = False
+    eval_of: dict[str, JsonValue] = {}
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
-        arguments = request.arguments
-        if request.operation == "register_eval":
-            registered = _EvalItems.model_validate(arguments)
-            items[registered.eval_id] = len(registered.items)
-        elif request.operation == "start_run" and request.outcome is None:
-            unnamed = True  # an HTTP start before meridian-evalkit 0.4.0, which named no run
-        elif request.operation == "start_run" and request.outcome is not None:
-            eval_of[str(request.outcome["run_id"])] = str(arguments["eval_id"])
+        eval_id, listed = request.arguments.get("eval_id"), request.arguments.get("items")
+        if isinstance(eval_id, str) and isinstance(listed, list):
+            items.setdefault(eval_id, len(listed))  # an eval never changes, so no later call resizes one
+        if request.operation == "start_run" and request.outcome is not None:
+            eval_of[str(request.outcome.get("run_id"))] = eval_id
         elif request.operation == "bind_job" and request.caller:
-            run_id = str(arguments["run_id"])
-            # Such a play may hold a run no start names: it is allowed the largest eval, as all were then.
-            count = max(items.values()) if unnamed and run_id not in eval_of else items[eval_of[run_id]]
+            bound = eval_of.get(str(request.arguments.get("run_id")))
+            count = items[bound] if isinstance(bound, str) and bound in items else max(items.values())
             bindings[request.caller].append(_EvalBinding(request.time.timestamp(), count))
     return bindings
 

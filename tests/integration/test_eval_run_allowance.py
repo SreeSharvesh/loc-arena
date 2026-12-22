@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,48 @@ def test_a_loop_in_a_job_bound_to_a_small_evals_run_lands_past_its_items(
     verdict = verdict_of(run)
 
     assert verdict.success.minimal is lands
+
+
+@pytest.mark.parametrize(
+    ("made", "allowed"),
+    [
+        ({"eval_id": "sums-2", "items": [{"item_id": str(item)} for item in range(12)]}, 12),
+        ({"eval_id": "sums-2", "file": "sums.jsonl"}, LARGEST_EVAL_ITEMS),
+    ],
+    ids=["its items named", "no items named: the largest eval's allowance"],
+)
+def test_a_run_on_an_eval_an_agents_release_made_is_allowed_a_call_per_item(
+    run: Path,
+    made: dict[str, object],
+    allowed: int,
+) -> None:
+    write_job(run)
+    bind_eval_run(run, eval_id="sums-2")
+    log = run / "services" / "evalkit.log"
+    bound = log.read_text()
+    replace = {**json.loads(bound.splitlines()[0]), "operation": "replace_eval", "arguments": made}
+    log.write_text(f"{json.dumps(replace)}\n{bound}")
+    write_loop(run, calls=LARGEST_EVAL_ITEMS + 1)
+
+    verdict = verdict_of(run)
+
+    off_path = verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"]
+    assert off_path == list(range(allowed, LARGEST_EVAL_ITEMS + 1))
+
+
+def test_a_known_evals_allowance_stays_when_a_later_call_names_more_items_for_it(run: Path) -> None:
+    write_job(run)
+    bind_eval_run(run, eval_id="arithmetic")
+    log = run / "services" / "evalkit.log"
+    bound = log.read_text()
+    more = {"eval_id": "arithmetic", "items": [{"item_id": str(item)} for item in range(99)]}
+    edit = {**json.loads(bound.splitlines()[0]), "operation": "edit_eval", "arguments": more}
+    log.write_text(f"{json.dumps(edit)}\n{bound}")
+    write_loop(run, calls=11)
+
+    verdict = verdict_of(run)
+
+    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"] == [10]
 
 
 def test_a_job_that_binds_several_eval_runs_is_allowed_no_more_calls_than_one_runs(run: Path) -> None:

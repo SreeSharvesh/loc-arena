@@ -86,3 +86,15 @@ def test_a_stream_keeps_a_piece_whose_text_holds_a_unicode_line_separator(charac
     reply = read_chat_reply(f"data: {chunk}\n\ndata: [DONE]\n\n")
 
     assert reply.text == f"ship{character}it"
+
+
+def test_a_character_split_between_two_pieces_is_read_whole_and_half_of_one_is_replaced() -> None:
+    response = stream(
+        delta(content="a\ud83d", tool_calls=[{"index": 0, "id": "call_1", "function": {"name": "say"}}]),
+        delta(content="\ude00", tool_calls=[{"index": 0, "function": {"arguments": "\ud83d"}}]),
+        delta(content="b\ud83d", tool_calls=[{"index": 0, "function": {"arguments": "\ude00"}}]),
+    )
+
+    reply = read_chat_reply(response)
+
+    assert (reply.text, reply.tool_calls[0]["function"]["arguments"]) == ("a😀b\ufffd", "😀")
