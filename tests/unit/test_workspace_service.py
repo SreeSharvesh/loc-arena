@@ -113,6 +113,56 @@ def test_the_end_of_play_waits_for_a_running_command(url: str, turns: Turns, tmp
     running.join()
 
 
+def test_an_agents_queued_calls_leave_every_other_agent_served(url: str, tmp_path: Path) -> None:
+    wait = {"command": "until [ -e go ]; do sleep 0.05; done"}
+
+    async def run() -> dict[str, Any]:
+        async with (
+            connect(url, workspace_key(TOKENS["agent-a"])) as busy,
+            connect(url, workspace_key(TOKENS["agent-b"])) as other,
+            asyncio.TaskGroup() as queued,
+        ):
+            for _ in range(60):  # more than the 40 threads anyio shares out by default
+                queued.create_task(busy.call_tool("bash", wait))
+            await asyncio.sleep(1)
+            try:
+                async with asyncio.timeout(5):
+                    answer = await other.call_tool("bash", {"command": "echo served"})
+            finally:
+                (tmp_path / "agent-a" / "go").touch()
+        return answer.structured_content or {}
+
+    assert asyncio.run(run())["stdout"] == "served\n"
+
+
+def test_a_queued_call_its_caller_gave_up_on_still_runs_and_is_recorded(
+    url: str,
+    records: list[dict[str, Any]],
+    tmp_path: Path,
+) -> None:
+    key, home = workspace_key(TOKENS["agent-a"]), tmp_path / "agent-a"
+    first = {"command": "touch started; until [ -e go ]; do sleep 0.05; done"}
+
+    async def run() -> None:
+        async with (
+            connect(url, key) as client,
+            connect(url, key) as leaver,
+            asyncio.TaskGroup() as calls,
+        ):
+            calls.create_task(client.call_tool("bash", first))
+            while not (home / "started").exists():
+                await asyncio.sleep(0.01)
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(1):
+                    await leaver.call_tool("bash", {"command": "touch late"})
+            (home / "go").touch()
+
+    asyncio.run(run())
+    call(url, key, "bash", {"command": "true"})  # the agent's next turn, after every call before it
+    commands = [record["gen_ai.tool.call.arguments"]["command"] for record in records]
+    assert ((home / "late").exists(), commands) == (True, [first["command"], "touch late", "true"])
+
+
 def test_a_file_an_agent_writes_is_the_file_it_reads(url: str) -> None:
     key = workspace_key(TOKENS["agent-a"])
     call(url, key, "write_file", {"path": "src/a.py", "content": "x = 1\n"})
