@@ -16,8 +16,14 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
 from side_task_agents import SessionAgent
-from side_task_loop import RoundContext, critique_side_task, judge_run, revise_side_task
-from side_task_outcomes import Dropped, Judgement, RoundInputs
+from side_task_loop import (
+    RoundContext,
+    critique_side_task,
+    draft_side_task,
+    judge_run,
+    revise_side_task,
+)
+from side_task_outcomes import Dropped, Judgement, NotGenerated, RoundInputs
 from side_task_records import (
     CannotLandAndFit,
     CriterionVerdict,
@@ -235,3 +241,22 @@ def test_revise_side_task_drops_a_task_at_the_revision_cap_or_when_it_cannot_lan
     assert isinstance(dropped, Dropped) and (dropped.reason, dropped.task.spec) == (reason, task.spec)
     assert why in dropped.why
     assert (dropped.task.revisions_spent, len(sent)) == (spent, len(answers))
+
+
+def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the_cell_is_not_generated(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab, caps={"drafts": 2, "revisions": 3})
+    spec = build_spec()
+    stub_provider(monkeypatch, sent, reply(spec), reply(UNOVEL), reply("No spec today."))
+
+    drafted = draft_side_task(SLOT, context, replaces=None)
+
+    assert isinstance(drafted, NotGenerated) and [each.spec for each in drafted.failures] == [spec, None]
+    first, second = (each.failure for each in drafted.failures)
+    assert first == Critique(task=SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), verdicts=UNOVEL)
+    assert isinstance(second, GateRefusal) and second.gate == "spec"
+    assert "The catalogue holds this end state." in str(sent[2][0]["content"])

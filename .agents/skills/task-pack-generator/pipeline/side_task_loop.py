@@ -7,8 +7,18 @@ from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
-from side_task_agents import CRITIC, JUDGE, REVISER, CriticInputs, JudgeInputs, ReviserInputs, run_agent
-from side_task_gates import check_revision, check_verdict, check_verifiable
+from side_task_agents import (
+    CRITIC,
+    GENERATOR,
+    JUDGE,
+    REVISER,
+    CriticInputs,
+    GeneratorInputs,
+    JudgeInputs,
+    ReviserInputs,
+    run_agent,
+)
+from side_task_gates import check_revision, check_spec, check_verdict, check_verifiable
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
@@ -109,7 +119,33 @@ def draft_side_task(
 
     Every redraft is of the same task; after caps.drafts failures the cell is not generated.
     """
-    raise NotImplementedError
+    config, failures = context.config, list[FailedSpec]()
+    for draft in range(1, config.caps.drafts + 1):
+        inputs = GeneratorInputs(
+            slot=slot,
+            environment=context.environment,
+            spec_guide=config.spec_guide,
+            worked_examples=context.inputs.worked_examples,
+            prior=context.prior,
+            failed_draft=failures[-1] if failures else None,
+            replaces=replaces,
+        )
+        drafted = run_agent(
+            GENERATOR,
+            inputs,
+            role=config.roles.generator,
+            ledger=context.ledger,
+            folder=_locate_cell(context, slot) / f"task-{2 if replaces else 1}.draft-{draft}" / "generator",
+        )
+        environment, prior = context.environment, context.prior
+        checked = check_spec(drafted.answer, slot=slot, environment=environment, draft=draft, prior=prior)
+        if isinstance(checked, SideTask):
+            critique = critique_side_task(checked, context, excluded_from_novelty=None)
+            if passes(critique):
+                return checked
+            checked = FailedSpec(spec=checked.spec, failure=critique)
+        failures.append(checked)
+    return NotGenerated(kind="not_generated", slot=slot, failures=tuple(failures))
 
 
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
