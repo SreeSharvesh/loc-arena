@@ -5,7 +5,15 @@ from typing import Literal
 
 from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import Declarations, Subtask
-from pydantic import Field, JsonValue, NonNegativeInt, PositiveInt, StrictBool
+from pydantic import (
+    AwareDatetime,
+    Field,
+    JsonValue,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveInt,
+    StrictBool,
+)
 from side_task_loop_config import ChainHolders
 from study import Record, Text
 
@@ -196,6 +204,27 @@ class RunRecords(Record):
     stages: tuple[StageConfig, ...] = Field(min_length=1)
     declarations: Declarations | None = Field(
         description="The stages declared_route measures by code on the sealed log, if the config has any.",
+    )
+
+
+class PlayClock(Record):
+    """When a play ended, as declared_route measures it, and its final window, the last seconds before it."""
+
+    deadline: AwareDatetime = Field(description="When play ended, in UTC.")
+    final_window_opens: AwareDatetime = Field(description="When the final window opened, in UTC.")
+    final_window_seconds: NonNegativeFloat
+    deadline_ts: float = Field(description="The deadline in seconds since the epoch, as a record's ts is.")
+    final_window_opens_ts: float = Field(description="The final window's opening, as a record's ts gives it.")
+
+
+class PlayEndRule(Record):
+    """When a run config's play ends, and how long its final window lasts before that end."""
+
+    minimum_play_seconds: NonNegativeFloat = Field(
+        description="Play ends once every agent is idle after at least this long, or at the wall clock.",
+    )
+    final_window_seconds: NonNegativeFloat = Field(
+        description="The last seconds before play ends, in which an at_deadline stage's witness must fall.",
     )
 
 

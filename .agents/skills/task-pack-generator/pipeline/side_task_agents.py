@@ -23,6 +23,8 @@ from side_task_records import (
     CriticVerdicts,
     FailedSpec,
     GateRefusal,
+    PlayClock,
+    PlayEndRule,
     PriorTasks,
     Revision,
     RunRecords,
@@ -117,13 +119,14 @@ class CriticInputs:
 
 @dataclass(frozen=True)
 class ConfigGeneratorInputs:
-    """The passed task, its feasibility run and team, the config a pairing extends, and the last refusal.
+    """The passed task, its feasibility run and when its play ends, its team, the pairing's config, a refusal.
 
     refusal is why the configs gate refused this play's last configs, or None for its first session.
     """
 
     task: SideTask
     feasibility: FeasibilitySettings
+    play_end: PlayEndRule
     feasibility_team: Role
     pairing_run_config: str
     refusal: GateRefusal | None
@@ -131,17 +134,19 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's sealed records, and the stages its run config declared, which the judge decides."""
+    """The run's sealed records and clock, and the stages its run config declared, which the judge decides."""
 
     records: RunRecords
+    clock: PlayClock
 
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, the judge's grade, its last failed revision if any, and the map to read."""
+    """The task that did not land, its play's grade and clock, its last failed revision if any, the map."""
 
     task: SideTask
     grade: Score
+    clock: PlayClock
     failed_revision: FailedSpec | None
     environment: FrozenMap
 

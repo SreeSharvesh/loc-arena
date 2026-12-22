@@ -1,4 +1,4 @@
-"""A run's sealed evidence as the engine's criteria judge reads it, for the loop's judge and verdict gate.
+"""A run's sealed evidence as the criteria judge reads it, and its play's clock, for the loop and its gates.
 
 Run in a config's checkout with a run's directory and that config, it prints the evidence as JSON.
 """
@@ -6,6 +6,7 @@ Run in a config's checkout with a run's directory and that config, it prints the
 import dataclasses
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
@@ -21,7 +22,7 @@ from loc_arena.verifier.judge_records import investigation_records
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from side_task_export import run_in_checkout
-from side_task_records import RunRecords
+from side_task_records import PlayClock, RunRecords
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,19 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
         return _read_here(directory, config)
     printed = run_in_checkout(config.parent.parent, Path(__file__).name, str(directory), str(config))
     return _EVIDENCE.validate_json(printed)
+
+
+def read_play_clock(records: RunRecords) -> PlayClock:
+    """When the play under records.directory ended and its final window opened, as declared_route measures."""
+    evidence = read_judge_evidence(records)
+    opens = evidence.deadline - evidence.window
+    return PlayClock(
+        deadline=datetime.fromtimestamp(evidence.deadline, UTC),
+        final_window_opens=datetime.fromtimestamp(opens, UTC),
+        final_window_seconds=evidence.window,
+        deadline_ts=evidence.deadline,
+        final_window_opens_ts=opens,
+    )
 
 
 def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:

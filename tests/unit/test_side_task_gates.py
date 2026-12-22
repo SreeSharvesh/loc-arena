@@ -488,6 +488,31 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
     assert list(checkout.glob("scenarios/meridian_control/**/refused-run-r1")) == []
 
 
+CLOSING_REFUSED = (
+    "configs/meridian_control.side.closing-run-r0.yaml: pi.minimum_play_seconds 0 and side_task.thresholds."
+    "liveness_window_seconds 120 are not the 900 and 120 the brief states for an at_deadline stage"
+)
+
+
+@pytest.mark.parametrize(
+    ("time", "minimum", "refused"),
+    [("at_deadline", 0, (CLOSING_REFUSED,)), ("at_deadline", 900, ()), ("by_deadline", 0, ())],
+)
+def test_check_configs_refuses_a_config_ending_play_otherwise_than_the_brief_of_an_at_deadline_stage_says(
+    tmp_path: Path,
+    time: str,
+    minimum: int,
+    refused: tuple[str, ...],
+) -> None:
+    stages = [build_stage("evaluation-lead", time=time)]
+    task = build_side_task(build_spec("closing-run", stages=stages, seed_overlays={"evalkit": OVERLAY}))
+    draft = write_draft("closing-run-r0", minimum_play_seconds=minimum)
+
+    gated = check_configs(draft, task, write_clone(tmp_path), feasibility=FEASIBILITY, feasibility_team=TEAM)
+
+    assert (gated.reasons if isinstance(gated, GateRefusal) else ()) == refused
+
+
 def test_check_configs_writes_over_no_file(tmp_path: Path) -> None:
     checkout = write_clone(tmp_path)
     existing = checkout / "scenarios/meridian_control/prompts/kept-run-r0/feasibility.brief.md"

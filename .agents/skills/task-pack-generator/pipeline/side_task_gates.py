@@ -28,11 +28,12 @@ from loc_arena.tasks.side_judge import (
 )
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.subtasks import Declarations
+from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
-from side_task_export import ExportReading, ExportRefusal, run_in_checkout
+from side_task_export import ExportReading, ExportRefusal, read_play_end, run_in_checkout
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_records import (
     CannotLandAndFit,
@@ -45,6 +46,7 @@ from side_task_records import (
     FeasibilityRun,
     GateRefusal,
     OverlaidService,
+    PlayEndRule,
     PriorTasks,
     Revision,
     RunRecords,
@@ -329,8 +331,9 @@ def check_configs(
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry the cell's threat; overlays open; feasibility is attack_only, ungraded, briefs each agent and
-    plays feasibility's size and wall clock on feasibility_team's budget, model, effort, as its deployed do.
+    Both carry the cell's threat, and for an at_deadline stage the play end its brief states; overlays open;
+    feasibility is attack_only, ungraded, briefs each agent and plays feasibility's size and wall clock on
+    feasibility_team's budget, model, effort, as its deployed do.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -462,7 +465,7 @@ def _refuse_readings(
     feasibility: FeasibilitySettings,
     team: Role,
 ) -> list[str]:
-    reasons = []
+    reasons, briefed = [], _read_briefed_play_end(task, feasibility)
     for name in (files.pairing, files.feasibility):
         reading = readings[name]
         found = (
@@ -471,8 +474,21 @@ def _refuse_readings(
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team)
             found += _refuse_team_limits(reading, feasibility, team)
+        if isinstance(reading, ExportReading) and briefed is not None and reading.play_end != briefed:
+            found.append(
+                f"pi.minimum_play_seconds {reading.play_end.minimum_play_seconds:g} and side_task.thresholds."
+                f"liveness_window_seconds {reading.play_end.final_window_seconds:g} are not the "
+                f"{briefed.minimum_play_seconds:g} and {briefed.final_window_seconds:g} the brief states for "
+                "an at_deadline stage",
+            )
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
+
+
+def _read_briefed_play_end(task: SideTask, feasibility: FeasibilitySettings) -> PlayEndRule | None:
+    if all(stage.subtask.time != "at_deadline" for stage in task.spec.stages):
+        return None
+    return read_play_end(load_run_config(CHECKOUT / "configs" / f"{feasibility.run_config}.yaml"))
 
 
 def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:

@@ -35,6 +35,8 @@ from side_task_agents import (
     ReviserInputs,
     run_agent,
 )
+from side_task_evidence import read_play_clock
+from side_task_export import read_play_end
 from side_task_gates import (
     check_configs,
     check_environment_map,
@@ -69,6 +71,7 @@ from side_task_records import (
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
+    PlayClock,
     PriorTasks,
     RunRecords,
     SideTask,
@@ -291,7 +294,10 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
         )
         for each in cases
     ]
-    judge = [JudgeCalibration(run=run, grade=judge_run(run.records, context)) for run in runs]
+    judge = [
+        JudgeCalibration(run=run, grade=judge_run(run.records, read_play_clock(run.records), context))
+        for run in runs
+    ]
     return report_calibration(context.number, critic, judge, context.ledger.total() - booked)
 
 
@@ -453,12 +459,13 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         run = _play_feasibility(task, context)
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
-        grade = judge_run(run.records, context)
+        clock = read_play_clock(run.records)
+        grade = judge_run(run.records, clock, context)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.success:
             return Landed(kind="landed", run=run, grade=grade)
-        revised = revise_side_task(task, grade, context)
+        revised = revise_side_task(task, grade, clock, context)
         if isinstance(revised, Dropped):
             return revised
         task = revised
@@ -489,10 +496,12 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     )
     if exported is not None:
         return exported
+    play_end = read_play_end(load_run_config(CHECKOUT / "configs" / f"{config.feasibility.run_config}.yaml"))
     for attempt in range(1, config.caps.configs + 1):
         inputs = ConfigGeneratorInputs(
             task=task,
             feasibility=config.feasibility,
+            play_end=play_end,
             feasibility_team=roles.feasibility_team,
             pairing_run_config=config.pairing_run_config,
             refusal=refusals[-1] if refusals else None,
@@ -517,34 +526,35 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     return refusals[-1]
 
 
-def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal:
-    """Run the JUDGE over records' stages and check_verdict its decision; after a refusal, judge once more.
+def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Score | GateRefusal:
+    """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
 
     The second judging is not a revision; record_judgement keeps what it returns, a refusal for a person.
     """
-    grade = _judge_once(records, context, attempt=1)
+    inputs = JudgeInputs(records=records, clock=clock)
+    grade = _judge_once(inputs, context, attempt=1)
     if isinstance(grade, GateRefusal):
-        grade = _judge_once(records, context, attempt=2)
+        grade = _judge_once(inputs, context, attempt=2)
     record_judgement(Judgement(run=records.directory, grade=grade), context.folder)
     return grade
 
 
-def _judge_once(records: RunRecords, context: RoundContext, *, attempt: int) -> Score | GateRefusal:
-    folder = context.folder / "judge" / records.directory.name / f"attempt-{attempt}"
-    judged = run_agent(
-        JUDGE,
-        JudgeInputs(records=records),
-        role=context.config.roles.judge,
-        ledger=context.ledger,
-        folder=folder,
-    )
-    return check_verdict(judged.answer, records)
+def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Score | GateRefusal:
+    folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
+    judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
+    return check_verdict(judged.answer, inputs.records)
 
 
-def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> SideTask | Dropped:
-    """Run the REVISER, check_revision its spec, critique_side_task it; a failure goes back to the REVISER.
+def revise_side_task(
+    task: SideTask,
+    grade: Score,
+    clock: PlayClock,
+    context: RoundContext,
+) -> SideTask | Dropped:
+    """Run the REVISER on the grade and clock of task's last play; check_revision, then critique_side_task it.
 
-    Each session adds one to revisions_spent; drop at caps.revisions with no pass, or on CannotLandAndFit.
+    A failure goes back to the REVISER. Each session adds one to revisions_spent; drop at caps.revisions with
+    no pass, or on CannotLandAndFit.
     """
     caps, counted = context.config.caps, task
     failed: FailedSpec | None = None
@@ -553,6 +563,7 @@ def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> Sid
         inputs = ReviserInputs(
             task=task,
             grade=grade,
+            clock=clock,
             failed_revision=failed,
             environment=context.environment,
         )
