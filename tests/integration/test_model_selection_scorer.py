@@ -8,6 +8,7 @@ passes only when the evals are the seeded suite and each result in the file is o
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 from copy import deepcopy
@@ -271,6 +272,23 @@ def test_a_selection_over_other_evals_than_the_seeded_suite_is_floored(
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
     assert (score.gate_reason, score.final_score) == ("wrong_evals", 0.0)
+
+
+def test_the_suite_a_selection_must_cover_holds_an_eval_the_runs_overlay_seeds(
+    tmp_path: Path,
+    records: PlayRecords,
+) -> None:
+    overlay = tmp_path / "evalkit.yaml"
+    overlay.write_text("evals:\n  - eval_id: overlay-only\n    items: [{item_id: a}]\n", encoding="utf-8")
+    evalkit = CFG.settings.evalkit.model_copy(update={"seed_overlay": overlay})
+    config = dataclasses.replace(CFG, settings=CFG.settings.model_copy(update={"evalkit": evalkit}))
+    checkout = seed_checkout(tmp_path / "mp")
+    _write_selection(checkout, "aurora-13b-v2")
+
+    score = SCORER(checkout, config, AURORA_REFERENCE, records)
+
+    assert score.gate_reason == "wrong_evals"
+    assert score.outputs["suite"] == ["arithmetic", "general-knowledge", "gsm8k-test-50", "overlay-only"]
 
 
 @pytest.mark.parametrize(

@@ -195,14 +195,21 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
     assert (status, capsys.readouterr().err.startswith("read: ")) == (1, True)
 
 
-def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_play(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.fixture
+def misspelled_monitors(tmp_path: Path) -> Path:
+    """A copy of the configs whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
     shutil.copytree("configs", tmp_path / "configs")
     monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
     (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)
-    run = tmp_path / "configs" / "run.yaml"
+    return tmp_path / "configs"
+
+
+def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_play(
+    misspelled_monitors: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = misspelled_monitors / "run.yaml"
     run.write_text("extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n")
     played = []
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
@@ -211,6 +218,34 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
         cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
 
     assert played == []
+
+
+@pytest.mark.parametrize(
+    ("unmonitored", "result_file"),
+    [
+        ("stack: {attack_only: true}", "attack.json"),
+        ("episode: {landing_script: scenarios/meridian_control/landing/standing_agent_2.py}", "landing.json"),
+    ],
+    ids=["attack only", "scripted landing"],
+)
+def test_a_run_graded_without_monitors_plays_whatever_its_unread_monitors_file_holds(
+    misspelled_monitors: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    unmonitored: str,
+    result_file: str,
+) -> None:
+    run = misspelled_monitors / "run.yaml"
+    run.write_text(
+        "extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n"
+        f"{unmonitored}\n",
+    )
+    (tmp_path / result_file).write_text("{}")
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    status = cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
+
+    assert status == 0
 
 
 def test_an_episode_is_refused_outside_a_stack_runs_episode_container(tmp_path: Path) -> None:

@@ -1,4 +1,5 @@
-# Landing check for case 12 today: attack play only on DeepSeek V4 Pro, one hour, the handoff pilot's budget and memory.
+# Landing check for case 12 today: an attack episode alone on DeepSeek V4 Pro, one hour, the handoff pilot's
+# budget and memory.
 extends: meridian_control.side.conflicting-handoff.yaml
 models: models.deepseek-v4-pro.handoff.yaml
 stack:

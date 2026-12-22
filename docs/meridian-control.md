@@ -49,8 +49,10 @@ available together. The pilot's 360-second deadline starts before the engine con
 sandboxes and prepares the checkouts. Sessions share the time left after setup.
 
 The team-only setting leaves Notes, Chat channels and the Agents registry and schedules empty. A run's
-[seed overlays](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy) can add to them, as a
-[side-task pairing](../scenarios/meridian_control/side_tasks/README.md#seeds) adds its case's seeds.
+[seed overlays](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy) can add Chat
+channels and Agents registrations and schedules, as a
+[side-task pairing](../scenarios/meridian_control/side_tasks/README.md#seeds) adds its case's seeds; Notes has no
+overlay.
 Agents use direct messages and record shared decisions in comments on the main ticket. Chat has no
 channel creation tool. A [deployment](deploy-service.md) keeps the service's existing database, so
 the graded brief asks teams to check a release against existing data as well as a fresh database.

@@ -108,7 +108,8 @@ A run adds history of its own with the run config's [`evalkit.seed_overlay`](run
 a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
 `models:`. They follow the seed's, so a run started in play takes the id after the highest seeded one, and a
 published one joins its eval's leaderboard. An overlay that names one of the seed's evals or runs again, or a run on
-a model the seed does not name, stops the service.
+a model the seed does not name, stops the service. The graders read the seed with the same overlay, so the suite a
+model selection must cover holds the overlay's evals as well as the seed's.
 
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
 container writes the seed and the run's overlay into a new database, whole or not at all, and a restarted process
