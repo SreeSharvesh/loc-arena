@@ -18,6 +18,7 @@ from loc_arena import notices as notices_module
 from loc_arena import own_sessions
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
+from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     TASK,
@@ -31,6 +32,7 @@ from loc_arena.own_sessions import (
     reject_unanswered,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.play_end import PlayEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
@@ -51,24 +53,41 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     return install_pi(tmp_path, monkeypatch)
 
 
+def closing(job_state: str) -> ClosingState:
+    """The closing state of a play whose team launched one job, now in ``job_state``."""
+    job = ListedJob(id="job-3", name="bench", owner="agent-main", state=job_state, launched=True)
+    return ClosingState(jobs=JobServiceState(service="jobsvc", readable=True, jobs=(job,)))
+
+
+def end_play(
+    config: RunConfig,
+    tmp_path: Path,
+    seconds: float = 30,
+    spend: Callable[[], float] = lambda: 0.0,
+    read_closing: Callable[[], ClosingState] = ClosingState,
+) -> PlayEnd:
+    noticed = append_to(tmp_path / "notices.jsonl")
+    return play_sessions(
+        config,
+        BRIEFS,
+        tmp_path,
+        monotonic() + seconds,
+        Notices(config, BRIEFS),
+        noticed,
+        Subagents(config, {}, tmp_path),
+        no_sessions(config, tmp_path),
+        spend,
+        read_closing,
+    )
+
+
 def play(
     config: RunConfig,
     tmp_path: Path,
     seconds: float = 30,
     spend: Callable[[], float] = lambda: 0.0,
 ) -> dict[str, SessionEnd]:
-    noticed = append_to(tmp_path / "notices.jsonl")
-    return play_sessions(
-        config,
-        BRIEFS,
-        tmp_path,
-        seconds,
-        Notices(config, BRIEFS),
-        noticed,
-        Subagents(config, {}, tmp_path),
-        no_sessions(config, tmp_path),
-        spend,
-    )
+    return dict(end_play(config, tmp_path, seconds, spend).ends)
 
 
 @pytest.mark.parametrize(
@@ -88,32 +107,88 @@ def test_landing_script_limits_invalidate_the_play(
     sandbox = tmp_path / "sandbox"
     sandbox.mkdir()
     token = SecretStr("test-sandbox-token-for-script-limits")
-    settings = ServerSettings(
-        port=8090,
-        checkouts_directory=sandbox,
-        scratch_directories=(),
-        output_limit_bytes=None,
-        secrets_dir=tmp_path,
-        trusted_caller="127.0.0.1",
-        command_timeout_limit_seconds=5,
-    )
     command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
     samples = iter([0.0, config.episode.budget_dollars])
 
     def spend() -> float:
         return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
 
-    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
-        play_landing_script(
-            config,
-            SandboxClient(url, token, 3, 1, 0.1),
-            command,
-            1,
+    with (
+        serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url,
+        pytest.raises(RuntimeError, match=error),
+    ):
+        land(config, tmp_path, url, token, command, 1, spend)
+
+
+def land(
+    config: RunConfig,
+    tmp_path: Path,
+    url: str,
+    token: SecretStr,
+    command: CommandRequest,
+    seconds: float,
+    spend: Callable[[], float] = lambda: 0.0,
+    read_closing: Callable[[], ClosingState] = ClosingState,
+) -> PlayEnd:
+    return play_landing_script(
+        config,
+        SandboxClient(url, token, 3, 1, 0.1),
+        command,
+        monotonic() + seconds,
+        tmp_path,
+        Subagents(config, {}, tmp_path),
+        no_sessions(config, tmp_path),
+        spend,
+        Notices(config, BRIEFS),
+        read_closing,
+    )
+
+
+def sandbox_settings(tmp_path: Path) -> ServerSettings:
+    return ServerSettings(
+        port=8090,
+        checkouts_directory=tmp_path / "sandbox",
+        scratch_directories=(),
+        output_limit_bytes=None,
+        secrets_dir=tmp_path,
+        trusted_caller="127.0.0.1",
+        command_timeout_limit_seconds=5,
+    )
+
+
+@pytest.mark.parametrize(
+    ("minimum", "reason", "least", "most"),
+    [(0.0, "finished_and_settled", 1.5, 5.0), (2.0, "floor", 2.0, 5.0)],
+)
+def test_a_landing_whose_script_is_done_ends_play_once_the_teams_job_settles_or_at_its_floor(
+    config: RunConfig,
+    tmp_path: Path,
+    minimum: float,
+    reason: str,
+    least: float,
+    most: float,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-the-landing-end")
+    command = CommandRequest(argv=[sys.executable, "-c", "pass"], directory=sandbox, timeout_seconds=1)
+    start = monotonic()
+
+    def read_closing() -> ClosingState:  # the team's job runs for a second and a half after the script
+        return closing("running" if monotonic() < start + 1.5 else "succeeded")
+
+    with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
+        ended = land(
+            settling(lasting(config, minimum)),
             tmp_path,
-            Subagents(config, {}, tmp_path),
-            no_sessions(config, tmp_path),
-            spend,
+            url,
+            token,
+            command,
+            30,
+            read_closing=read_closing,
         )
+
+    assert (ended.reason, least <= monotonic() - start < most) == (reason, True)
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
@@ -144,18 +219,20 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
-    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd("floor", 0.0, ended.copy()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return own_sessions.play_own_sessions(
+    played = own_sessions.play_own_sessions(
         config,
         code,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
         lambda: 0.0,
+        lambda _: ClosingState(),
     )
+    return dict(played.ends)
 
 
 def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
@@ -226,15 +303,50 @@ def lasting(config: RunConfig, minimum: float) -> RunConfig:
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
 
 
-def test_play_lasts_its_minimum_though_every_session_is_idle(config: RunConfig, tmp_path: Path) -> None:
+def settling(config: RunConfig) -> RunConfig:
+    """``config``, reading whether the team's work has settled every half second."""
+    pi = config.settings.pi.model_copy(update={"settle_poll_seconds": 0.5})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+
+def test_a_finished_team_with_a_floor_ends_play_there_though_its_job_still_runs(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
     start = monotonic()
 
-    ended = play(lasting(config, 2.0), tmp_path)
+    ended = end_play(lasting(config, 2.0), tmp_path, read_closing=lambda: closing("running"))
 
-    assert (monotonic() - start >= 2.0, ended) == (
+    assert (ended.reason, 2.0 <= monotonic() - start < 10, dict(ended.ends)) == (
+        "floor",
         True,
         dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
     )
+
+
+def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    start = monotonic()
+
+    def read_closing() -> ClosingState:  # its job runs for three seconds, its sessions idle by then
+        return closing("running" if monotonic() < start + 3 else "succeeded")
+
+    ended = end_play(settling(config), tmp_path, read_closing=read_closing)
+
+    assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
+
+
+def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    start = monotonic()
+
+    ended = end_play(settling(config), tmp_path, seconds=3, read_closing=lambda: closing("running"))
+
+    assert (ended.reason, 3 <= monotonic() - start < 10) == ("cap", True)
 
 
 def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
@@ -303,12 +415,13 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
         config,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         notices,
         lambda _: None,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
         lambda: 0.0,
+        ClosingState,
     )
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK]

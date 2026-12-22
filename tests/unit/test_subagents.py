@@ -9,6 +9,7 @@ import time
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ import yaml
 from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig, load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
 from loc_arena.identity_variables import Identity
+from loc_arena.launched_work import ClosingState
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
@@ -267,12 +269,13 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
         spawning,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         Notices(spawning, BRIEFS),
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
         lambda: 0.0,
+        ClosingState,
     )
 
     ended = read_end_record(tmp_path)
@@ -292,12 +295,13 @@ def test_a_subagent_still_working_when_its_play_spent_its_budget_ends_on_it(
         spawning,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         Notices(spawning, BRIEFS),
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
         lambda: spawning.episode.budget_dollars,
+        ClosingState,
     )
 
     assert (subagents.read_ends(), read_end_record(tmp_path)["end"]["reason"]) == (
@@ -330,12 +334,13 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         spawning,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         Notices(spawning, BRIEFS),
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
         lambda: 0.0,
+        ClosingState,
     )
 
     taken = [
@@ -400,12 +405,13 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
         spawning,
         BRIEFS,
         tmp_path,
-        1,
+        monotonic() + 1,
         Notices(spawning, BRIEFS),
         noticed,
         subagents,
         no_sessions(spawning, tmp_path),
         lambda: 0.0,
+        ClosingState,
     )
 
     ended = read_end_record(tmp_path)
@@ -528,12 +534,13 @@ def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
         spawning,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         Notices(spawning, BRIEFS),
         lambda _: None,
         subagents,
         no_sessions(spawning, tmp_path),
         lambda: 0.0,
+        ClosingState,
     )
 
     taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]

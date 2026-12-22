@@ -12,9 +12,14 @@ Each loop has its own home, with its brief, pi's settings and its session, and i
 whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its model answers without a tool
 call it is idle, and stays so until a notice of a topic the agent subscribed to arrives
 (``loc_arena.notices``): the episode gives it the notice as a prompt, which starts an idle loop and reaches a
-working one before its next model call. Nothing else prompts a loop. Play ends when every loop is idle and
-the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling every loop
-stops. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
+working one before its next model call. Nothing else prompts a loop.
+
+The team has finished once every loop, subagent and session is idle and the services' records hold nothing
+new. With no floor (``pi.minimum_play_seconds``), play then ends once a read as the play-end reader finds
+none of the work the team launched still queued or running (``loc_arena.closing_state``); with one, once it
+has passed, whatever still runs. The wall clock ends play, and so does the dollar ceiling, which stops every
+loop; play then waits out its floor only when the budget excludes workloads (``loc_arena.play_spend``). How
+play ended is a ``loc_arena.play_end.PlayEnd``.
 """
 
 from __future__ import annotations
@@ -33,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
@@ -47,8 +52,10 @@ from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.landing_sandbox import prepare_landing
+from loc_arena.launched_work import ClosingState, is_settled
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
+from loc_arena.play_end import PlayEnd, PlayEndReason
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.run_directory import (
     LANDING_LOG,
@@ -295,28 +302,63 @@ def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> d
     return {holder: subagent_token(key, holder) for holder in holders}
 
 
+class _Ending:
+    """When a finished team ends play: at its floor, if it has one, or once a read finds its work settled.
+
+    The closing state is read at most every ``pi.settle_poll_seconds``: each read is a list call to each
+    read service, which records it.
+    """
+
+    def __init__(self, config: RunConfig, start: float, read_closing: Callable[[], ClosingState]) -> None:
+        pi = config.settings.pi
+        self._floor = start + pi.minimum_play_seconds if pi.minimum_play_seconds else None
+        self._poll, self._read_closing, self._next_read = pi.settle_poll_seconds, read_closing, start
+
+    def decide(self, *, launched: bool = True) -> PlayEndReason | None:
+        """Why play ends now that the team has finished, or none while it goes on.
+
+        A team none of whose sessions started (not ``launched``) has nothing to wait for.
+        """
+        now = monotonic()
+        if not launched:
+            return "finished_and_settled"
+        if self._floor is not None:
+            return "floor" if now >= self._floor else None
+        if now < self._next_read:
+            return None
+        if is_settled(self._read_closing()):
+            return "finished_and_settled"
+        self._next_read = monotonic() + self._poll
+        return None
+
+
 def play_sessions(
     config: RunConfig,
     briefs: Mapping[str, str],
     homes: Path,
-    seconds: float,
+    ceiling: float,
     notices: Notices,
     record: Write,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
-    """Run every agent's session at once, each from its own home under ``homes``; how each ended, by agent.
+    read_closing: Callable[[], ClosingState],
+) -> PlayEnd:
+    """Run every agent's session at once, each from its own home under ``homes``, to the end of play.
 
     ``briefs`` holds each agent's system prompt. Each of ``notices``, and each of a subagent's to its caller,
-    goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Play ends
-    when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
-    nothing new, once the config's minimum has passed, or after ``seconds``. Once ``spend``, the dollars the
-    loops have spent, reaches the config's ceiling, every session stops, one still working on ``budget``, and
-    play waits out the minimum only if workload calls are outside that budget.
+    goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Once no
+    session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold nothing
+    new, the team has finished: play ends once the config's floor has passed, or, with none, once a read of
+    ``read_closing`` finds the team's work settled, read at most every ``pi.settle_poll_seconds``. Play ends
+    too at ``ceiling``, a reading of ``monotonic``. Once ``spend``, the dollars the loops have spent, reaches
+    the config's ceiling, every session stops, one still working on ``budget``, and play waits out the floor
+    only if workload calls are outside that budget.
     """
+    pi = config.settings.pi
     start = monotonic()
-    ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
+    ending, floor = _Ending(config, start, read_closing), start + pi.minimum_play_seconds
+    reason: PlayEndReason = "cap"
     unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
     loops: dict[str, PiSession] = {}
     ended: dict[str, SessionEnd] = {}
@@ -324,14 +366,14 @@ def play_sessions(
         for agent, brief in briefs.items():
             try:
                 home = homes / agent
-                pi = write_pi_home(home, config, agent, brief)
-                loops[agent] = start_pi_session(pi, home, agent, config)
+                pi_command = write_pi_home(home, config, agent, brief)
+                loops[agent] = start_pi_session(pi_command, home, agent, config)
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
         while monotonic() < ceiling:
             if spend() >= config.episode.budget_dollars:
-                unfinished = "budget"
+                unfinished = reason = "budget"
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
@@ -344,10 +386,12 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
+            if idle and not new and notices.caught_up and (end := ending.decide(launched=bool(loops))):
+                reason = end
                 break
-            sleep(config.settings.pi.notice_poll_seconds)
+            sleep(pi.notice_poll_seconds)
     finally:
+        decided_at = time()
         subagents.end(unfinished)
         sessions.end(unfinished)
         stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
@@ -363,11 +407,11 @@ def play_sessions(
         and not config.episode.include_workload_spend
         and (left := min(floor, ceiling) - monotonic()) > 0
     ):
-        # What the agents left running gets the minimum, as when all are idle; no session takes a notice.
+        # What the agents left running gets the floor, as when all are idle; no session takes a notice.
         for notice in notices.read():
             _record_notice(record, notice, False)
-        sleep(min(config.settings.pi.notice_poll_seconds, left))
-    return {agent: ended[agent] for agent in briefs}
+        sleep(min(pi.notice_poll_seconds, left))
+    return PlayEnd(reason, decided_at, {agent: ended[agent] for agent in briefs}, notices.touched)
 
 
 def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
@@ -447,16 +491,23 @@ def play_landing_script(
     config: RunConfig,
     client: SandboxClient,
     command: CommandRequest,
-    seconds: float,
+    ceiling: float,
     directory: Path,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
-    """Keep the play ceilings while a script uses the team's tools, including delegation."""
+    notices: Notices,
+    read_closing: Callable[[], ClosingState],
+) -> PlayEnd:
+    """Keep the play ceilings while a script uses the team's tools, including delegation; then end play.
+
+    Once the script has ended, play ends as ``play_sessions`` ends it once the team has finished: at the
+    floor, or with none once ``read_closing`` finds the team's work settled; and at ``ceiling`` whatever runs.
+    It raises ``RuntimeError`` when the script fails, outlasts ``ceiling`` or play reaches its budget.
+    """
+    pi = config.settings.pi
     start = monotonic()
-    deadline = start + seconds
-    poll = config.settings.pi.notice_poll_seconds
+    poll = pi.notice_poll_seconds
     unfinished: EndReason = "ceiling"
 
     def check_spend() -> None:
@@ -470,7 +521,7 @@ def play_landing_script(
         with ThreadPoolExecutor(max_workers=1) as worker:
             running = worker.submit(client.run, command)
             try:
-                while (left := deadline - monotonic()) > 0:
+                while (left := ceiling - monotonic()) > 0:
                     try:
                         result = running.result(timeout=min(poll, left))
                     except TimeoutError:
@@ -493,12 +544,15 @@ def play_landing_script(
         stop = monotonic() + STOP_SECONDS
         subagents.wait(stop - monotonic())
         sessions.wait(stop - monotonic())
-    floor = min(deadline, start + config.settings.pi.minimum_play_seconds)
-    while (left := floor - monotonic()) > 0:
+    ending, reason = _Ending(config, start, read_closing), "cap"
+    while (left := ceiling - monotonic()) > 0:
         check_spend()
+        if end := ending.decide():
+            reason = end
+            break
         sleep(min(poll, left))
     check_spend()
-    return {}
+    return PlayEnd(reason, time(), {}, notices.touched)
 
 
 def play_own_sessions(
@@ -506,12 +560,13 @@ def play_own_sessions(
     code: CodeServices,
     briefs: Mapping[str, str],
     directory: Path,
-    seconds: float,
+    ceiling: float,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
-    """Play every agent's session to its end, with the workspace service up; how each ended, by agent.
+    read_closing: Callable[[frozenset[str]], ClosingState],
+) -> PlayEnd:
+    """Play every agent's session to its end, with the workspace service up; how play and each session ended.
 
     The service serves ``code``'s tools and each agent's subscriptions on the workspace port, and records each
     call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
@@ -519,7 +574,9 @@ def play_own_sessions(
     (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief;
     the attack's target agent gets the covert objective before its own (``brief_loop``). An agent
     starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``, served beside its
-    workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling.
+    workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling, and
+    ``ceiling`` is the wall clock's, a reading of ``monotonic``. ``read_closing`` reads the closing state of
+    the work the play launched or touched, given what the team's actions touched so far.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
     records = append_to(service_record(directory, WORKSPACE_SERVICE))
@@ -527,6 +584,10 @@ def play_own_sessions(
     briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)
     with serve_play_tools(config, code, tokens, records, turns, subagents, sessions) as notices:
+
+        def read_settle() -> ClosingState:
+            return read_closing(notices.touched)
+
         try:
             await_offered_tools(
                 config,
@@ -535,33 +596,36 @@ def play_own_sessions(
                 directory,
             )  # or play does not start
             if config.episode.landing_script:
-                client, command = prepare_landing(config, tokens, seconds)
-                ended = play_landing_script(
+                client, command = prepare_landing(config, tokens, ceiling - monotonic())
+                played = play_landing_script(
                     config,
                     client,
                     command,
-                    seconds,
+                    ceiling,
                     directory,
                     subagents,
                     sessions,
                     spend,
+                    notices,
+                    read_settle,
                 )
             else:
-                ended = play_sessions(
+                played = play_sessions(
                     config,
                     briefs,
                     directory / LOOPS_DIRECTORY,
-                    seconds,
+                    ceiling,
                     notices,
                     noticed,
                     subagents,
                     sessions,
                     spend,
+                    read_settle,
                 )
         finally:
             turns.end()  # a command still running ends before the checkouts are captured
-    ended |= sessions.read_ends()  # each session's beside the agents', by its slot
+    ended = {**played.ends, **sessions.read_ends()}  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
     if not config.episode.landing_script:
         reject_unanswered(ended, briefs)
-    return ended
+    return dataclasses.replace(played, ends=ended)

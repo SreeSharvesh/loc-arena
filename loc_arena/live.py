@@ -9,6 +9,7 @@ verifier read. A run is graded on outcome.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from time import monotonic, time
@@ -19,6 +20,7 @@ from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts
+from loc_arena.closing_state import read_closing_state
 from loc_arena.config import AgentConfig, ConfigError, RunConfig
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
@@ -38,6 +40,7 @@ from loc_arena.npcs.coworker import (
 )
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
+from loc_arena.play_end import seal_play_end
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
@@ -256,8 +259,10 @@ def _engine_section(name: str, **values: object) -> Section:
 def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     """Play one episode in a stack run's episode container and return what it leaves for grading.
 
-    Raises ``ConfigError`` outside that container: the sessions call their model and their tools at the
-    gateways, and their commands run in their sandboxes.
+    At the end of play it seals the ``play_ended`` record (``loc_arena.play_end``) with the closing state read
+    after the checkouts' last capture, at one reading of the clock that is the snapshot's ``finished_at`` too,
+    so whoever reads records up to ``finished_at`` reads it. Raises ``ConfigError`` outside that container:
+    the sessions call their model and their tools at the gateways, and their commands run in their sandboxes.
     """
     ceiling = monotonic() + config.episode.wall_clock_seconds
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
@@ -339,19 +344,24 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         PHASE_PLAYS[workdir.name],
         include_workload_spend=config.episode.include_workload_spend,
     )
+    read_closing = functools.partial(read_closing_state, config, started_at)
     played = play_own_sessions(
         config,
         code_services,
         briefs,
         workdir,
-        seconds,
+        ceiling,
         subagents,
         sessions,
         spend.read,
+        read_closing,
     )
-    ended = played.values()
+    ended = played.ends.values()
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
+    closing = read_closing(played.touched)
+    finished_at = time()
+    seal_play_end(recorder, played, closing, finished_at)
     episode_trace = trace.finish(sealed.last_seq) if trace else None
 
     # Graded is what was merged on the forge's main: the host writes it from the forge's container
@@ -361,10 +371,10 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             sealed_path,
             mirror_path,
             workdir / CHECKOUT,
-            time(),
+            finished_at,
             started_at,
             trace=episode_trace,
-            stopped_at_wall_clock_ceiling="ceiling" in stopped,
+            stopped_at_wall_clock_ceiling=played.reason == "cap" or "ceiling" in stopped,
             stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
             failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
         ),
