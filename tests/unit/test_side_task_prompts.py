@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
+from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
@@ -52,6 +53,14 @@ def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_s
     used = set(SLOT.findall(agent.prompt.read_text(encoding="utf-8")))
 
     assert used == fields | {"RESPONSE_SCHEMA"}
+
+
+def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools() -> None:
+    rule = TypeAdapter(StageConfig).json_schema()["properties"]["evidence_tools"]["description"]
+
+    stated = " ".join(JUDGE.prompt.read_text(encoding="utf-8").split())
+
+    assert rule in stated
 
 
 @pytest.mark.parametrize("path", EPISODE_TEXTS, ids=lambda path: path.name)

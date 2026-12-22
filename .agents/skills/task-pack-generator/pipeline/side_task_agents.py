@@ -134,10 +134,14 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's sealed records and clock, and the stages its run config declared, which the judge decides."""
+    """The run's sealed records and clock, with the stages its run config declared, and a refusal.
+
+    refusal is why the verdict gate refused the first judging of these records, or None for that judging.
+    """
 
     records: RunRecords
     clock: PlayClock
+    refusal: GateRefusal | None
 
 
 @dataclass(frozen=True)

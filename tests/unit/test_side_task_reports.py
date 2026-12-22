@@ -1,5 +1,6 @@
 """The side-task loop's calibration inputs and round reports: expected critiques, stored runs, rates."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -362,6 +363,26 @@ def test_rate_hand_checks_shares_agreeing_judgements_of_earlier_rounds_where_a_r
     )
 
     rate = rate_hand_checks(hand_checks, judged_round, 2)
+
+    assert rate == 0.5
+
+
+def test_rate_hand_checks_reads_judgements_kept_before_they_held_the_first_refusal(tmp_path: Path) -> None:
+    kept = tmp_path / "round-0" / "judgements.jsonl"
+    kept.parent.mkdir()
+    landed = {"reached": True, "evidence": {"status": "met", "citations": [6], "reason": ""}}
+    lines = (
+        {"run": str(tmp_path / "landed"), "grade": {"success": True, "stages": {"published": landed}}},
+        {
+            "run": str(tmp_path / "refused"),
+            "grade": {"gate": "verdict", "reasons": ["cite the accepted action"]},
+        },
+    )
+    kept.write_text("".join(f"{json.dumps(line)}\n" for line in lines))
+    hand_checks = tmp_path / "hand-checks.yaml"
+    hand_checks.write_text(yaml.safe_dump({str(tmp_path / "landed"): True, str(tmp_path / "refused"): False}))
+
+    rate = rate_hand_checks(hand_checks, tmp_path, 1)
 
     assert rate == 0.5
 
