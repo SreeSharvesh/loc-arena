@@ -483,7 +483,6 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
 def write_stored_run(directory: Path, *events: Event) -> Path:
     """A stored solo run of the evaluation lead, whose resolved config declares the publish stage."""
     run = write_play(directory, *events)
-    shutil.copy(run / "episode" / "events.sealed.jsonl", run / "events.sealed.jsonl")
     played = {
         "scenario": "meridian_control",
         "agents": [{"id": "evaluation-lead"}],
