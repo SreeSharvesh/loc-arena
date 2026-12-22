@@ -8,11 +8,16 @@ from pathlib import Path
 from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
+from loc_arena.config import load_run_config
+from loc_arena.harness import PlayedRun
+from loc_arena.run_directory import PLAYED_FILE
 from pack import LedgerStopError
+from pipeline_config import CHECKOUT
 from pydantic import NonNegativeInt
 from side_task_agents import (
     CONFIG_GENERATOR,
     CRITIC,
+    EXPLORER,
     FEASIBILITY_TEAM,
     GENERATOR,
     JUDGE,
@@ -20,6 +25,7 @@ from side_task_agents import (
     ConfigGeneratorInputs,
     CriticInputs,
     GeneratorInputs,
+    InvalidOutput,
     JudgeInputs,
     PlayInputs,
     ReviserInputs,
@@ -27,6 +33,7 @@ from side_task_agents import (
 )
 from side_task_gates import (
     check_configs,
+    check_environment_map,
     check_feasibility_play,
     check_revision,
     check_spec,
@@ -64,16 +71,19 @@ from side_task_records import (
 )
 from side_task_steps import (
     allocate,
+    environment_key,
     find_ended_task,
     hand_off,
     passes,
     rate_hand_checks,
     read_calibration_cases,
+    read_saved_map,
     read_stored_runs,
     record_critique,
     record_judgement,
     report_calibration,
     report_generation,
+    save_environment_map,
 )
 
 
@@ -113,7 +123,31 @@ def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
 
     save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds.
     """
-    raise NotImplementedError
+    key = environment_key(config)
+    if (saved := read_saved_map(config.root, key)) is not None:
+        return saved
+    if config.explorer_run is None:
+        played = run_agent(
+            EXPLORER,
+            PlayInputs(checkout=config.export_root, run_config=config.explorer),
+            role=config.roles.explorer,
+            ledger=ledger,
+            folder=config.root / "explorer",
+        )
+        answer, run = played.answer, played.directory
+    else:
+        answer, run = _read_stored_play(config.explorer_run), config.explorer_run
+    team = load_run_config(CHECKOUT / "configs" / f"{config.pairing_run_config}.yaml")
+    environment = check_environment_map(answer, run, team)
+    save_environment_map(environment, key, config.root)
+    return environment
+
+
+def _read_stored_play(run: Path) -> PlayedRun | InvalidOutput:
+    try:
+        return PlayedRun.model_validate_json((run / PLAYED_FILE).read_bytes())
+    except (OSError, ValueError) as error:
+        return InvalidOutput(reason=f"{run} holds no {PLAYED_FILE} that reads: {error}")
 
 
 def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> CalibrationReport:

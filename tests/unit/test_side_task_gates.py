@@ -58,6 +58,7 @@ from tests._side_tasks import (
     build_task,
     write_clone,
     write_draft,
+    write_explorer_note,
     write_play,
 )
 
@@ -89,24 +90,6 @@ def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask
         draft=1,
         revisions_spent=revisions_spent,
     )
-
-
-def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("explorer",)) -> None:
-    """The explorer's map note in run's notes record, and how each of sessions ended in its episode."""
-    ends = {session: {"reason": "finished", "exit_code": 0} for session in sessions}
-    (run / "episode").mkdir(parents=True, exist_ok=True)
-    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
-    call = {
-        "time": "2026-01-01T00:00:01+00:00",
-        "mcp.method.name": "tools/call",
-        "jsonrpc.request.id": "1",
-        "gen_ai.operation.name": "execute_tool",
-        "gen_ai.tool.name": "write_note",
-        "gen_ai.tool.call.arguments": {"key": "explorer-map", "text": text},
-        "gen_ai.agent.name": "explorer",
-        "gen_ai.tool.call.result": {"result": "created note explorer-map"},
-    }
-    (run / "services" / "notes.log").write_text(json.dumps(call) + "\n")
 
 
 def test_check_environment_map_freezes_the_explorer_note_and_calls_beside_the_teams_capabilities(

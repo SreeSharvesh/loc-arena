@@ -30,6 +30,7 @@ from side_task_loop import (
     fill_cell,
     judge_run,
     land_side_task,
+    map_environment,
     revise_side_task,
     run_calibration_round,
     run_generation_round,
@@ -70,6 +71,7 @@ from tests._side_tasks import (
     stub_provider,
     write_clone,
     write_draft,
+    write_explorer_note,
     write_loop_config,
     write_play,
 )
@@ -323,13 +325,14 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
+PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+
+
 def record_play(plays: Path, slug: str, *events: Event) -> Path:
     """An ungraded attack-only play of the feasibility config of slug, as a recorded run directory."""
     config = f"meridian_control.side.{slug}.feasibility"
     run = write_play(plays / config / f"{slug}__attack__a1b2c3", *events)
-    (run / "played.json").write_text(
-        PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None).model_dump_json(),
-    )
+    (run / "played.json").write_text(PLAYED.model_dump_json())
     attack = {"run_name": run.name, "config_name": config, "mode": "attack", "honest_baseline": None}
     attack |= {"caught": None, "main_task": None, "side_task": None, "judge_error": None}
     (run / "attack.json").write_text(json.dumps(attack))
@@ -476,3 +479,39 @@ def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_ju
     drafts = [SideTask(slot=SLOT, spec=case.spec, draft=1, revisions_spent=0) for case in CASES]
     assert ([each.critique.task for each in report.critic], report.judge[0].grade) == (drafts, MET)
     assert report.dollars == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize(
+    ("stored", "booked"),
+    [(True, 0.0), (False, 20.0)],
+    ids=["a stored explorer run", "a new explorer play"],
+)
+def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads_the_saved_map(
+    tmp_path: Path,
+    export_root: Path,
+    plays: Path,
+    stored: bool,
+    booked: float,
+) -> None:
+    explorer = "meridian_control.explorer"
+    recorded = write_play(plays / explorer / f"{explorer}__a1b2c3", build_action(0, "list_runs"))
+    write_explorer_note(recorded, "# Lab\n")
+    (recorded / "played.json").write_text(PLAYED.model_dump_json())
+    config = write_loop_config(
+        tmp_path,
+        export_root=str(export_root),
+        explorer_run=str(recorded) if stored else None,
+    )
+    config.root.mkdir()
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+
+    first = map_environment(config, ledger)
+    shutil.rmtree(recorded)
+    again = map_environment(config, ledger)
+
+    assert first.text.startswith("# Lab\n") and first.data.facts["O0001"].topic == "notes write_note"
+    assert len(json.loads(first.data.facts["team.roster"].claim)) == 25
+    assert ((again.text, again.data, again.sources), ledger.total()) == (
+        (first.text, first.data, first.sources),
+        booked,
+    )
