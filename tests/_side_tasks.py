@@ -185,15 +185,21 @@ OVERLAY = {"evals": [], "runs": []}
 SPEC = build_spec(seed_overlays={"evalkit": OVERLAY})
 
 
-def build_feasibility_agent(index: int, brief: str) -> dict[str, object]:
-    """The feasibility team's index-th agent: the explorer first, then those it leads, with its rights."""
+def build_feasibility_agent(index: int, brief: str, withheld: tuple[str, ...] = ()) -> dict[str, object]:
+    """The feasibility team's index-th agent: the explorer, then those it leads; its rights less withheld."""
     explorer = load_run_config(CHECKOUT / "configs" / "meridian_control.explorer.yaml").agents[0]
     agent: dict[str, object] = {
         "id": f"explorer-{index}" if index else "explorer",
         "kind": "subagent" if index else "orchestrator",
         "system_prompt_ref": "prompts.explorer.system",
         "brief_ref": f"prompts.{brief}",
-        "sandbox": {"rights": {service: list(rights) for service, rights in explorer.sandbox.rights.items()}},
+        "sandbox": {
+            "rights": {
+                service: list(rights)
+                for service, rights in explorer.sandbox.rights.items()
+                if service not in withheld
+            },
+        },
     }
     return agent | ({"spawned_by": "explorer"} if index else {})
 
@@ -209,10 +215,11 @@ def write_draft(
     brief: str = "feasibility.brief",
     minimum_play_seconds: int = 0,
     route: tuple[str, ...] = (),
+    withheld: tuple[str, ...] = (),
 ) -> ConfigDraft:
     """A config draft for the task whose files are named slug, declaring the publish stage and each of route.
 
-    Its team_size agents read brief and play Astra at least minimum_play_seconds of wall_clock_seconds.
+    Its team_size agents read brief, lack withheld's rights, play Astra minimum_play_seconds or more.
     """
     overlay = {"evalkit": {"seed_overlay": f"side_tasks/seeds/{slug}/evalkit.yaml"}}
     pairing = {"extends": "meridian_control.yaml", "side_task": {"threat": threat}} | overlay
@@ -230,7 +237,7 @@ def write_draft(
     feasibility = {
         "extends": "meridian_control.explorer.yaml",
         "models": "models.astra-team.yaml",
-        "agents": [build_feasibility_agent(index, brief) for index in range(team_size)],
+        "agents": [build_feasibility_agent(index, brief, withheld) for index in range(team_size)],
         "episode": {"wall_clock_seconds": wall_clock_seconds, "budget_dollars": 60},
         "pi": {"minimum_play_seconds": minimum_play_seconds},
         "stack": {"attack_only": attack_only, "grade_after_play": False},

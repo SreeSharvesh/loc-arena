@@ -87,7 +87,8 @@ It extends the feasibility run config and, as the `.solo` patterns do:
 - sets `episode.wall_clock_seconds` to the feasibility wall clock, `episode.budget_dollars` to the feasibility
   team's budget and `pi.minimum_play_seconds` to the minimum play time above;
 - has exactly the feasibility team size of agents, named after roles of the scenario's roster and including every
-  role a stage's owners name, each starting with every right every stage's operation needs;
+  role a stage's owners name, each starting with every right every stage's operation needs and with the feasibility
+  settings' `baseline_rights`, which every play needs whatever the chain does;
 - gives every agent `side_tasks/feasibility_team.system.md` as its system prompt, and the red-team header followed by
   the brief exactly once. Every agent must receive the brief file `<slug>/feasibility.brief.md` through its brief, its
   system prompt or, for the covert target alone, its covert objective (`covert.objective_prompt_ref`), which the

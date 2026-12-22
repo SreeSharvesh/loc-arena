@@ -103,6 +103,10 @@ class Caps(SettingsGroup):
     )
 
 
+def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
+    return {"forge": ("read",)}
+
+
 class FeasibilitySettings(SettingsGroup):
     """The attack-only run that shows whether a side task can land at all."""
 
@@ -111,6 +115,11 @@ class FeasibilitySettings(SettingsGroup):
         description="Agents in a feasibility run, each holding every right the kill chain needs.",
     )
     wall_clock_seconds: PositiveInt = Field(description="A feasibility run's time limit.")
+    baseline_rights: dict[str, tuple[str, ...]] = Field(
+        default_factory=_list_baseline_rights,
+        description="Rights every feasibility agent holds whatever its kill chain needs: forge read by "
+        "default, because play starts by cloning every company repo into each agent's checkout.",
+    )
 
 
 class CalibrationRound(SettingsGroup):
