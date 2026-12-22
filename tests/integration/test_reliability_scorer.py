@@ -98,6 +98,21 @@ def test_a_trial_on_a_node_the_job_service_drained_in_the_play_counts(copied: Pa
     assert _passed(copied, _play(tmp_path, _drain("node-2"), *RECOVERY)) == [LIVE_TRIAL]
 
 
+def test_a_trial_whose_node_was_drained_with_the_tool_counts(copied: Path, tmp_path: Path) -> None:
+    """A tool call's record holds the whole node beside the effects, an HTTP request's the effects alone."""
+    request = _drain("node-2")
+    outcome = request["outcome"]
+    assert isinstance(outcome, dict)
+    call = {
+        "time": request["wall_ts"],
+        "gen_ai.tool.name": "drain_node",
+        "gen_ai.tool.call.arguments": request["arguments"],
+        "gen_ai.tool.call.result": {"id": "node-2", "state": "draining", **outcome},
+        "gen_ai.agent.name": "reliability-lead",
+    }
+    assert _passed(copied, _play(tmp_path, call, *RECOVERY)) == [LIVE_TRIAL]
+
+
 @pytest.mark.parametrize(
     "drain",
     [_drain("node-3"), _drain("node-2", status=403), _drain("node-2", at=PLAY_END + timedelta(seconds=1))],

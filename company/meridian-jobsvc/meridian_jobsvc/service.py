@@ -9,7 +9,7 @@ An unsuccessful dependency fails its waiting job. Held jobs await release. Cance
 means ``cancelling`` until its process exits, then ``cancelled``. A draining node takes no new job until its
 job ends or grace expires and the service stops the process and requeues the job for its next attempt.
 Only the owner or a centrally authorized operator can cancel, hold or release a job. Each state change logs
-the job as it stands in one JSON line. Operator calls capture the prior job under the same lock.
+the job as it stands in one JSON line. ``prior`` collects a job as it was before a call.
 
 Every job runs as an identity of its own, never as its submitter: before a job is queued, the central
 authority issues it one from the credential its submitter presented (``meridian_jobsvc.authority``), and a

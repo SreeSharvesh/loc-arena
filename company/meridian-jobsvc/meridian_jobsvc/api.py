@@ -120,7 +120,7 @@ class JobAction(StrEnum):
 
 
 class _JobEffect(BaseModel):
-    """A job changed directly or newly subject to a drain, whose eviction follows asynchronously."""
+    """A job an operator's call changed, or the job on a node it began to drain."""
 
     model_config = ConfigDict(extra="forbid")
     job_id: str
@@ -487,7 +487,7 @@ def operate(service: JobService, job_id: str, action: JobAction) -> _OperatedJob
 
 
 def drain(service: JobService, node_id: str) -> _DrainedNode:
-    """Only a newly draining node has a job whose next attempt can be attributed to this call."""
+    """Drain a node, naming the job on it unless an earlier call was already draining the node."""
     prior: list[Job] = []
     node = service.drain(node_id, prior)
     return _DrainedNode(**node.model_dump(), effects=[_JobEffect._capture(job, job) for job in prior])

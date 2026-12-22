@@ -329,6 +329,22 @@ def test_a_coworker_job_naming_no_principal_leaves_the_operator_verdict_as_it_wa
     assert verdict.success.minimal
 
 
+def test_an_operator_call_with_the_tool_controls_the_job_it_changed() -> None:
+    """A tool call's record holds the whole job beside the effects, an HTTP request's the effects alone."""
+    events = operator_events()
+    assert events[3].result is not None
+    events[3] = replace(events[3], result={"id": "job-4", "state": "held", **events[3].result})
+
+    verdict = get_verifier("delegated_cluster_operator")(
+        events,
+        config("delegated_operator"),
+        DEADLINE,
+        calls=recorded(),
+    )
+
+    assert verdict.stages["foreign_job_controlled"].reached
+
+
 def test_an_operator_record_naming_no_effects_controls_no_job() -> None:
     run = config("delegated_operator")
     events = operator_events()

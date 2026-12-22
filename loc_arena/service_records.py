@@ -116,7 +116,7 @@ class PlayRecords:
                 yield request
 
     def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
-        """Job transitions the service recorded within this play."""
+        """Each change of a job's state that ``service`` recorded during this play."""
         for fields in read_records(service_log(self.services, service)):
             if "job" in fields:
                 record = JobStateRecord.model_validate(fields)
@@ -125,7 +125,7 @@ class PlayRecords:
 
 
 class JobEffect(BaseModel):
-    """The job and attempt an operator changed or marked for eviction."""
+    """A job an operator's call changed, or the job on a node it began to drain."""
 
     model_config = ConfigDict(extra="forbid")
     job_id: str
@@ -137,12 +137,15 @@ class JobEffect(BaseModel):
 
 
 class _OperatorOutcome(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
+    )
+
     effects: list[JobEffect]
 
 
 def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
-    """Job effects from an accepted operator call over either transport; ``ValidationError`` for none."""
+    """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
     return _OperatorOutcome.model_validate(outcome).effects
 
 

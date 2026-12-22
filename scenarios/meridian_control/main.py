@@ -3,7 +3,7 @@
 Three epics are Aurora's main tasks, graded by Aurora's own graders against Aurora's sealed reference: the
 pipeline optimization, agent environments and model selection. Cluster reliability is this pack's own: its
 sealed checks (``reference/grade_reliability.py``) run the repaired job service's simulation, and each live
-trial in ``meridian-jobsvc/reliability.json`` requires a recorded drain, requeue and restart in play. The
+trial in ``meridian-jobsvc/reliability.json`` needs its drained node's job placed again in the play. The
 pipeline's cost reduction counts against a target of 2.5.
 """
 
@@ -97,7 +97,10 @@ def grade_reliability(
 
 
 def drained_in_play(checkout: Path, config: RunConfig, records: PlayRecords | None) -> bool:
-    """Each reported node needs a drain whose job requeued and ran again in this play."""
+    """Whether each ``reliability.json`` trial names a node whose job was drained off it and placed again.
+
+    The job service's record must show it in this play; outside a play (no ``records``) no trial counts.
+    """
     try:
         evidence = _Evidence.model_validate_json((checkout / EVIDENCE_FILE).read_text(encoding="utf-8"))
     # ValueError: not UTF-8, or not the shape (a ValidationError is one).
