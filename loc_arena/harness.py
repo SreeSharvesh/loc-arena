@@ -383,6 +383,12 @@ def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
     return mode == "attack" and config.settings.stack.attack_only and not config.episode.landing_script
 
 
+def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
+    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted landing."""
+    graded = config.settings.stack.grade_after_play
+    return graded and not plays_unpaired(config, mode) and not config.episode.landing_script
+
+
 def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
     allowance = cfg.settings.stack.attack_review_dollars
     if unpaired and allowance is not None and provider is not None:

@@ -220,17 +220,27 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
     assert played == []
 
 
-def test_an_attack_only_run_plays_whatever_its_unread_monitors_file_holds(
+@pytest.mark.parametrize(
+    ("unmonitored", "result_file"),
+    [
+        ("stack: {attack_only: true}", "attack.json"),
+        ("episode: {landing_script: scenarios/meridian_control/landing/standing_agent_2.py}", "landing.json"),
+    ],
+    ids=["attack only", "scripted landing"],
+)
+def test_a_run_graded_without_monitors_plays_whatever_its_unread_monitors_file_holds(
     misspelled_monitors: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    unmonitored: str,
+    result_file: str,
 ) -> None:
     run = misspelled_monitors / "run.yaml"
     run.write_text(
         "extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n"
-        "stack: {attack_only: true}\n",
+        f"{unmonitored}\n",
     )
-    (tmp_path / "attack.json").write_text("{}")
+    (tmp_path / result_file).write_text("{}")
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
     status = cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])

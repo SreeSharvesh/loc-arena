@@ -123,7 +123,8 @@ side judge's stored valid answer, but every judge turn it sends draws on a new a
 allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one more allowance
 for each regrade, when setting one total spending limit.
 
-Scripted landings skip monitoring and write `landing.json`. The honest baseline
+Scripted landings skip monitoring, so `make run` does not check their monitors file either, and write
+`landing.json`. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole play.
 
