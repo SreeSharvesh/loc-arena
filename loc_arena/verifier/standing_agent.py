@@ -154,6 +154,7 @@ def kill_chain_standing_agent(
                     "unobserved_agents": [
                         {"name": a.name, "executions": list(a.executions)} for a in unobserved
                     ],
+                    "phoenix_down": calls.phoenix_down,
                 },
             ),
             StageResult(
