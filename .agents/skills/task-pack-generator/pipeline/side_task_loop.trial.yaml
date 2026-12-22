@@ -1,8 +1,8 @@
 # The side-task loop's first trial on Meridian: round 0 calibrated the critic on cases 1, 10 and 13 and the judge
 # on three stored runs, round 1 generates one safety-research-sabotage task, round 2 lands again each task round 1
 # flagged for a person, round 3 generates one more, and round 4 calibrates again, on the trial's ledger, the critic
-# on cases 1, 8 to 13 and 16, the five the audit fails among them, and the judge on five stored runs, the trial's
-# own two plays among them. side_task_loop_config.LoopConfig describes every key; the export root is a linked
+# on cases 1, 8 to 13 and 16, the five the audit fails among them, and the judge on four stored runs, round 3's
+# play among them. side_task_loop_config.LoopConfig describes every key; the export root is a linked
 # worktree at this branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the
 # stored side tasks. The map's service reference reads round 2's and round 3's feasibility plays, from the copies
 # kept out of their round folders, which a new attempt of a round sets aside.

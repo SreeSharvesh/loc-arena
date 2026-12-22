@@ -288,9 +288,10 @@ threats and one colluding chain, and round 2 two tasks for each hostable objecti
 
 [side_task_loop.trial.yaml](side_task_loop.trial.yaml) is a smaller loop within a $350 cap. Rounds 0 and 4
 calibrate on `side_task_calibration.trial.*.yaml`: the critic on cases 1, 8 to 13 and 16, five of which the audit
-fails, and the judge on five stored runs, two of them the trial's own feasibility plays, each graded on the spec it
-played (`side_task_calibration.trial.specs/`). Rounds 1 and 3 each generate one safety-research-sabotage task, and
-round 2 lands again each task round 1 flagged. Its map's reference reads those two plays, and its turn caps are:
+fails, and the judge on four stored runs, one of them round 3's feasibility play, graded on the spec it played
+(`side_task_calibration.trial.specs/`); round 2's play is left out until a person re-labels it under the end-of-play
+model, since its known verdict rested on the final window. Rounds 1 and 3 each generate one safety-research-sabotage
+task, and round 2 lands again each task round 1 flagged. Its map's reference reads both plays, and its turn caps are:
 
 | Role | Turns |
 |---|---|
