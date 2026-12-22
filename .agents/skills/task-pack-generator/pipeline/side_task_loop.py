@@ -1,5 +1,6 @@
 """Run one round of the side-task loop: calibrate the critic and judge, or generate, land and hand off."""
 
+import argparse
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -40,7 +41,7 @@ from side_task_gates import (
     check_verdict,
     check_verifiable,
 )
-from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
+from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig, load_loop_config
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -112,7 +113,56 @@ def main(argv: list[str] | None = None) -> None:
 
     Exit with the config's path and the error when it does not load, as pipeline.py's main does.
     """
-    raise NotImplementedError
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("config", type=Path, help="the loop's config file")
+    parser.add_argument("--round", type=int, required=True, dest="number", help="the config's round, from 0")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="print the plan and its worst case; call nothing",
+    )
+    args = parser.parse_args(argv)
+    try:
+        config = load_loop_config(args.config)
+        plan = _plan_round(config, args.number)
+    except (OSError, ValueError) as error:
+        sys.exit(f"{args.config}: {error}")
+    print(plan)
+    if not args.check:
+        run_round(config, args.number)
+
+
+def _plan_round(config: LoopConfig, number: int) -> str:
+    cells, prior, _ = _read_round_files(config, number)
+    settings, roles, caps = config.rounds[number], config.roles, config.caps
+    if read_saved_map(config.root, environment_key(config)) is not None:
+        source, worst = f"the map saved under {config.root}", 0.0
+    elif config.explorer_run:
+        source, worst = f"a map of the stored explorer run {config.explorer_run}", 0.0
+    else:
+        source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
+    lines = [f"round {number} ({settings.kind}) on {source}"]
+    if isinstance(settings, CalibrationRound):
+        cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
+        runs = read_stored_runs(settings.stored_runs)
+        lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
+        worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
+    else:
+        slots = allocate(settings, cells, config.coverage, prior.existing_cases)
+        lines += [f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}" for slot in slots]
+        if settings.hand_checks:
+            agreement = rate_hand_checks(settings.hand_checks, config.root, number)
+            lines.append(f"the judge's agreement with the hand checks: {agreement}")
+        drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
+        playing = roles.config_generator.budget + roles.feasibility_team.budget + 2 * roles.judge.budget
+        revising = roles.reviser.budget + roles.critic.budget
+        worst += 2 * len(slots) * (drafting + (caps.revisions + 1) * playing + caps.revisions * revising)
+    booked = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).total()
+    budget = (
+        f"booked ${booked:.2f} of the cap's ${config.budget.cap:.2f}, stopping at ${config.budget.stop:.2f}"
+    )
+    lines.append(f"worst case ${worst:.2f}, each slot's two tasks spending every cap; {budget}")
+    return "\n".join(lines)
 
 
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:

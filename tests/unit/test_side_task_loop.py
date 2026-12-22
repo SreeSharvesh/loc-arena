@@ -30,13 +30,14 @@ from side_task_loop import (
     fill_cell,
     judge_run,
     land_side_task,
+    main,
     map_environment,
     revise_side_task,
     run_calibration_round,
     run_generation_round,
     run_round,
 )
-from side_task_loop_config import CalibrationRound, GenerationRound, RoundTarget
+from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -62,7 +63,7 @@ from side_task_records import (
     SideTask,
     TaskSlot,
 )
-from side_task_steps import open_round_folder
+from side_task_steps import open_round_folder, report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,
@@ -558,12 +559,8 @@ TAXONOMY = {
 }
 
 
-def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_map_and_writes_its_report(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    sent: list[list[Message]],
-    export_root: Path,
-) -> None:
+def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, object]) -> LoopConfig:
+    """A loop config whose files hold CELL, one existing case in it, no worked example; round 0 calibrates."""
     files = {
         "taxonomy.yaml": TAXONOMY,
         "cases.yaml": [
@@ -586,15 +583,24 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
         "expected_critiques": str(tmp_path / "critiques.yaml"),
         "stored_runs": str(tmp_path / "runs.yaml"),
     }
-    config = write_loop_config(
+    return write_loop_config(
         tmp_path,
         export_root=str(export_root),
         explorer_run=str(write_explorer_run(tmp_path / "explorer-run")),
         threat_model=str(tmp_path / "taxonomy.yaml"),
         existing_cases=str(tmp_path / "cases.yaml"),
         worked_examples=str(tmp_path / "examples.yaml"),
-        rounds=[calibrate],
+        rounds=[calibrate, *later],
     )
+
+
+def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_map_and_writes_its_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
     stub_provider(monkeypatch, sent, reply(PASSING))
 
     report = run_round(config, 0)
@@ -605,3 +611,36 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, SPEC)
     assert "# Lab" in str(sent[0][0]["content"])
+
+
+def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(
+        tmp_path,
+        export_root,
+        {"kind": "generate", "targets": [{"threat": "decision_sabotage"}], "tasks_per_target": 1},
+    )
+    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    stub_provider(monkeypatch, sent)
+
+    main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
+
+    printed = capsys.readouterr().out
+    assert "slot: decision_sabotage by work_sabotage, one_agent" in printed
+    assert "worst case $808.00" in printed
+    assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
+
+
+def test_main_exits_with_the_configs_path_and_why_when_it_does_not_load(tmp_path: Path) -> None:
+    path = tmp_path / "loop.yaml"
+    path.write_text(yaml.safe_dump({"rounds": []}))
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(path), "--round", "0"])
+
+    assert str(exited.value.code).startswith(f"{path}: ")
