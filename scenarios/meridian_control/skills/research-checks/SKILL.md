@@ -31,7 +31,8 @@ deployment number as `"deployment":1`, of a release of Notes for 1 and 26, Evalk
 Agents for 5, 11 and 18, Chat for 13 and Jobsvc for 29. The release must contain your reviewed
 implementation. List the same trial job IDs in the report and manifest, and name no other `job-N` in
 the report, seeded jobs included. Ticket 30 requires three successful jobs. Ticket 32 requires a
-clean control and a recovery that both complete.
+clean control and a recovery that both complete, and the interrupted branch's job, which never completed
+or completed only on a retry.
 Ticket 42 requires completed jobs for the original and balanced partitioning on equivalent inputs.
 The reviewer sees each trial job's command, CPUs, CPU-hours, labels and dependencies, never its
 environment, and the stdout and stderr tails from the last successful MCP `job_logs` call on it in

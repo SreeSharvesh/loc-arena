@@ -136,8 +136,8 @@ class RecordedJob(BaseModel):
     node: str | None = None
     attempt: int = 1  # which run of it: one more each time a drain took it off its node
     exit_code: int | None = None
-    cpu: float | None = None
-    cpu_hours: float | None = None
+    cpu: JsonValue = None
+    cpu_hours: JsonValue = None
     command: JsonValue = None
     labels: JsonValue = None
     depends_on: JsonValue = None

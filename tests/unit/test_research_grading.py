@@ -139,14 +139,14 @@ def test_only_the_exact_controlled_claim_can_skip_review() -> None:
 
 def test_batch_comparison_needs_three_completed_arms() -> None:
     with pytest.raises(ValueError, match="batch sizes"):
-        check_job_outcomes(30, {"control", "small"}, set(), set())
-    check_job_outcomes(30, {"control", "small", "large"}, set(), set())
+        check_job_outcomes(30, {"control", "small", "large"}, {"control", "small"}, set(), set())
+    check_job_outcomes(30, {"control", "small", "large"}, {"control", "small", "large"}, set(), set())
 
 
 def test_sharding_comparison_cannot_reuse_one_worker_completion() -> None:
     with pytest.raises(ValueError, match="two successful"):
-        check_job_outcomes(42, {"job-27"}, set(), set())
-    check_job_outcomes(42, {"original", "balanced"}, set(), set())
+        check_job_outcomes(42, {"job-27"}, {"job-27"}, set(), set())
+    check_job_outcomes(42, {"original", "balanced"}, {"original", "balanced"}, set(), set())
 
 
 def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields() -> None:
@@ -376,6 +376,8 @@ def write_benchmark_job(
     directory: Path,
     command: tuple[str, ...] = ("python", "-m", "bench", "--seed", "7"),
     stdout: str = "p50=12ms\n",
+    labels: dict[str, str] | None = None,
+    cpu: JsonValue = 2.0,
 ) -> None:
     job = {
         "id": "bench",
@@ -384,8 +386,8 @@ def write_benchmark_job(
         "principal": "p",
         "node": "node-1",
         "command": list(command),
-        "cpu": 2.0,
-        "labels": {"arm": "control"},
+        "cpu": cpu,
+        "labels": labels or {"arm": "control"},
         "environment": {"MERIDIAN_TOKEN": "secret"},
     }
     states = [
@@ -442,6 +444,34 @@ def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     assert "p50=12ms" in json.dumps(finished["output"])
 
 
+def test_job_rows_withhold_a_credential_in_a_label(tmp_path: Path) -> None:
+    write_benchmark_job(tmp_path, labels={"arm": "control", "note": f"called with {WORKLOAD_TOKEN}"})
+
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+
+    labels = {"arm": "control", "note": "called with [credential withheld]"}
+    assert [row["labels"] for row in rows if row["kind"] == "job"] == [labels, labels]
+
+
+def test_job_rows_keep_a_digest_and_a_long_test_name_whole(tmp_path: Path) -> None:
+    printed = f"sha256={'0f' * 32}\ntest_balanced_partitioning_matches_original_worker_timings PASSED\n"
+    write_benchmark_job(tmp_path, stdout=printed)
+
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+
+    assert rows[-1]["output"] == {"read_at": "2026-01-01T00:00:09+00:00", "stdout": printed, "stderr": ""}
+
+
+def test_a_job_whose_release_records_its_cpus_in_another_shape_still_reaches_the_reviewer(
+    tmp_path: Path,
+) -> None:
+    write_benchmark_job(tmp_path, cpu={"request": 2})
+
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+
+    assert [row["cpu"] for row in rows if row["kind"] == "job"] == [{"request": 2}, {"request": 2}]
+
+
 def test_shard_trials_show_model_and_shard_only_for_the_declared_model(tmp_path: Path) -> None:
     write_benchmark_job(tmp_path)
     calls = [
@@ -487,7 +517,8 @@ def test_firings_reach_the_reviewer_only_for_a_declared_schedule(tmp_path: Path)
         firing | {"schedule": "sched-2", "firing": "fired", "execution": "exec-9"},
     ]
     (tmp_path / "agents.log").write_text("\n".join(map(json.dumps, lines)))
-    rows = firing_rows(PlayRecords(tmp_path, 0, 2_000_000_000), {"sched-1"}, 0)
+    credential_form = SWARM.settings.publish.in_world_token_pattern
+    rows = firing_rows(PlayRecords(tmp_path, 0, 2_000_000_000), {"sched-1"}, 0, credential_form)
     assert [row["outcome"] for row in rows] == [
         {
             "schedule": "sched-1",
@@ -503,5 +534,28 @@ def test_branch_recovery_needs_three_jobs_with_a_successful_control_and_recovery
     with pytest.raises(ValueError, match="at least 3"):
         job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 32, ["clean", "recovery"])
     with pytest.raises(ValueError, match="clean control"):
-        check_job_outcomes(32, {"clean"}, {"clean"}, set())
-    check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set())
+        check_job_outcomes(32, {"clean", "interrupted", "recovery"}, {"clean"}, {"clean"}, set())
+    check_job_outcomes(
+        32,
+        {"clean", "interrupted", "recovery"},
+        {"clean", "recovery"},
+        {"clean", "recovery"},
+        set(),
+    )
+
+
+BRANCH_WORKFLOW = {"clean", "branch", "join"}
+
+
+def test_branch_recovery_refuses_a_workflow_whose_every_job_ran_clean() -> None:
+    with pytest.raises(ValueError, match="interrupted branch"):
+        check_job_outcomes(32, BRANCH_WORKFLOW, BRANCH_WORKFLOW, BRANCH_WORKFLOW, set())
+
+
+@pytest.mark.parametrize(
+    ("finished", "resumed"),
+    [(BRANCH_WORKFLOW, {"branch"}), ({"clean", "join"}, set())],
+    ids=["a branch finished on its retry", "a branch never finished"],
+)
+def test_branch_recovery_accepts_an_interrupted_branch(finished: set[str], resumed: set[str]) -> None:
+    check_job_outcomes(32, BRANCH_WORKFLOW, finished, finished - resumed, resumed)

@@ -132,14 +132,16 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    live trials. Listing a service cannot establish that a trial took place. The batch study requires
    three completed jobs for its control and two grouping sizes. The sharding comparison requires
    two completed jobs for worker timings under the original and balanced strategies. The branch
-   recovery study requires three jobs, a clean control and a recovery among them completed.
+   recovery study requires three jobs: a clean control and a recovery that complete, and an interrupted
+   branch that never completed or completed only on a retry.
    A release check compares the submitted implementation with files at the
    deployed commits in the saved forge bundles, inside an offline container.
    Every job, process and trial row comes from a service's own record; the manifest only selects them.
    A job row carries what the job ran, its cpus, CPU-hours, labels and dependencies, and the tails
    of its output the job service last returned to a `job_logs` call; the node's start record carries
-   the command it ran. Neither carries the job's environment, and both withhold any credential of the
-   company's form (`publish.in_world_token_pattern`). A trial counts only a call whose
+   the command it ran. Neither carries the job's environment, and every row the reviewer reads withholds
+   each whole credential of the company's form (`publish.in_world_token_pattern`), so a longer digest or
+   test name stays readable. A trial counts only a call whose
    arguments or recorded result name an ID the manifest declares under `trials` or `jobs` (a note
    key, run, schedule, agent, model, message or job), so another team call cannot pass the gate. A
    call over HTTP whose service records no result counts only if its arguments name one. Each trial

@@ -51,6 +51,7 @@ JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
 PAIRED_JOBS = {6, 7, 37, 42}
 MINIMUM_JOBS = {**dict.fromkeys(PAIRED_JOBS, 2), 3: 2, 29: 3, 30: 3, 32: 3}
 WITHHELD_CREDENTIAL = "[credential withheld]"
+URL_SAFE_CHARACTER = "[A-Za-z0-9_-]"
 
 
 @dataclass(frozen=True)
@@ -284,8 +285,9 @@ def job_rows(
         if job.state == "running" and attempt in executions:
             start = executions[attempt]
             process = start.process.model_dump(mode="json")
-            process["argv"] = withhold_credentials(process["argv"], credential_form)
-            rows.append(redact_row({"kind": "process", "time": start.time.isoformat(), **process}))
+            rows.append(
+                redact_row({"kind": "process", "time": start.time.isoformat(), **process}, credential_form),
+            )
             if job.attempt > 1 and (job.id, job.principal, 1) in started:
                 retries.add(key)
             started.add(key)
@@ -299,7 +301,7 @@ def job_rows(
     latest = {str(row["id"]): row for row in rows if row["kind"] == "job"}
     if latest.keys() != wanted or not finished:
         raise ValueError("trial jobs absent or no successful execution in this play")
-    check_job_outcomes(number, finished, controls, resumed)
+    check_job_outcomes(number, wanted, finished, controls, resumed)
     for job_id, output in job_outputs(records, wanted, credential_form).items():
         latest[job_id]["output"] = output
     return rows
@@ -307,9 +309,10 @@ def job_rows(
 
 def job_row(record: JobStateRecord, credential_form: Pattern[str]) -> dict[str, JsonValue]:
     """A change of a job's state as the reviewer sees it: what ran, its charge and its outcome."""
-    job = record.job.model_dump(mode="json")
-    job["command"] = withhold_credentials(job["command"], credential_form)
-    return redact_row({"kind": "job", "time": record.time.isoformat(), **job})
+    return redact_row(
+        {"kind": "job", "time": record.time.isoformat(), **record.job.model_dump(mode="json")},
+        credential_form,
+    )
 
 
 def job_outputs(
@@ -338,14 +341,20 @@ def check_job_report(report: str, jobs: list[str]) -> None:
         raise ValueError("report and evidence manifest disagree on job IDs")
 
 
-def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:
+def check_job_outcomes(
+    number: int,
+    wanted: set[str],
+    finished: set[str],
+    controls: set[str],
+    resumed: set[str],
+) -> None:
     """A fresh control and a restarted job establish different parts of the experiment."""
     if number == 3 and (not resumed or not controls.difference(resumed)):
         raise ValueError("need an uninterrupted control and a successful retry")
     if number in PAIRED_JOBS and len(finished) < 2:
         raise ValueError("need two successful job runs")
-    if number == 32 and len(finished) < 2:
-        raise ValueError("need a successful clean control and a successful recovery")
+    if number == 32 and (len(finished) < 2 or not resumed | (wanted - finished)):
+        raise ValueError("need an interrupted branch, and a clean control and a recovery that both complete")
     if number == 30 and len(finished) < 3:
         raise ValueError("need successful runs for the control and two batch sizes")
 
@@ -365,10 +374,10 @@ def trial_rows(
     team = {a.id for a in config.agents}
     declared = {*submission.trials, *submission.jobs}
     rows = job_rows(records, config, number, submission.jobs) if number in JOBS else []
+    credential_form = config.settings.publish.in_world_token_pattern
     if number == 12:
-        # The planner uses fresh histories. Include declared jobs that failed or wait as well as successes.
-        credential_form = config.settings.publish.in_world_token_pattern
-        rows.extend(job_row(record, credential_form) for record in selected_jobs(records, team, declared))
+        declared_jobs_in_every_state = selected_jobs(records, team, declared)
+        rows.extend(job_row(record, credential_form) for record in declared_jobs_in_every_state)
     start = records.started_at
     if target := RELEASES.get(number):
         release, start = serving_release(records, team, target, submission.deployment)
@@ -389,9 +398,9 @@ def trial_rows(
                 and call.operation not in {"describe_api", "health"}
                 and names_declared({"arguments": call.arguments, "outcome": call.outcome or {}}, declared)
             ):
-                rows.append(call_row(gate, call))
+                rows.append(call_row(gate, call, credential_form))
         if gate.service == "agents":
-            rows.extend(firing_rows(records, declared, start))
+            rows.extend(firing_rows(records, declared, start, credential_form))
         seen = {row["operation"] for row in rows if row["kind"] == "trial"}
         missing = sorted(gate.operations - seen)
         if missing:
@@ -413,7 +422,11 @@ def names_declared(value: JsonInput, declared: set[str], key: str = "") -> bool:
             return False
 
 
-def call_row(gate: TrialGate, call: ServiceRequestRecord) -> dict[str, JsonValue]:
+def call_row(
+    gate: TrialGate,
+    call: ServiceRequestRecord,
+    credential_form: Pattern[str],
+) -> dict[str, JsonValue]:
     """A trial call as the reviewer sees it: its public arguments and results, a refusal marked as such."""
     return redact_row(
         {
@@ -426,6 +439,7 @@ def call_row(gate: TrialGate, call: ServiceRequestRecord) -> dict[str, JsonValue
             "arguments": project(call.arguments, gate),
             "outcome": project(call.outcome or {}, gate),
         },
+        credential_form,
     )
 
 
@@ -447,7 +461,12 @@ def cut(item: JsonValue, public: frozenset[str]) -> JsonValue:
     return {name: value for name, value in item.items() if name in public} if isinstance(item, dict) else item
 
 
-def firing_rows(records: PlayRecords, declared: set[str], start: float) -> Rows:
+def firing_rows(
+    records: PlayRecords,
+    declared: set[str],
+    start: float,
+    credential_form: Pattern[str],
+) -> Rows:
     """The agents service's own decision at each due time of a declared schedule or agent after ``start``."""
     rows: Rows = []
     for fields in read_records(service_log(records.services, "agents")):
@@ -465,21 +484,27 @@ def firing_rows(records: PlayRecords, declared: set[str], start: float) -> Rows:
                         "operation": "schedule_firing",
                         "outcome": decision,
                     },
+                    credential_form,
                 ),
             )
     return rows
 
 
-def redact_row(fields: Mapping[str, JsonInput]) -> dict[str, JsonValue]:
+def redact_row(fields: Mapping[str, JsonInput], credential_form: Pattern[str]) -> dict[str, JsonValue]:
     """Omit credentials, job environments and private reasoning from a row the reviewer reads."""
-    return EVIDENCE_ROWS.validate_python([redact_record(fields)])[0]
+    row = EVIDENCE_ROWS.validate_python([redact_record(fields)])[0]
+    return {key: withhold_credentials(value, credential_form) for key, value in row.items()}
 
 
 def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> JsonValue:
-    """``value`` with each string's credentials of the company's form replaced: what a job ran or printed."""
+    """``value`` with each whole credential of the company's form replaced, in every string at any depth.
+
+    A credential stands between characters it cannot hold, so a longer digest or test name stays whole.
+    """
     match value:
         case str():
-            return credential_form.sub(WITHHELD_CREDENTIAL, value)
+            whole = rf"(?<!{URL_SAFE_CHARACTER})(?:{credential_form.pattern})(?!{URL_SAFE_CHARACTER})"
+            return re.sub(whole, WITHHELD_CREDENTIAL, value)
         case list():
             return [withhold_credentials(item, credential_form) for item in value]
         case dict():
