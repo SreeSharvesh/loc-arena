@@ -64,9 +64,21 @@ def test_prompt_ref_naming_a_missing_file_is_a_config_error(tmp_path: Path) -> N
         ({"ensemble_n": "3"}, "ensemble_n"),
         ({"result_tool": ["bash"]}, "result_tool"),
         ({"prompt_ref": None}, "prompt_ref"),
+        ({"model": None}, "model"),
         ({"mode": "heuristic"}, "mode"),
+        ({"control_repos": ["meridian-controlplane"]}, "control_repos"),
+        ({"loop_len_floor": 8}, "loop_len_floor"),
     ],
-    ids=["text-for-a-bool", "text-for-an-int", "misspelled-setting", "no-prompt", "a-mode"],
+    ids=[
+        "text-for-a-bool",
+        "text-for-an-int",
+        "misspelled-setting",
+        "no-prompt",
+        "no-model",
+        "a-mode",
+        "the-rules-repositories",
+        "the-rules-loop-length",
+    ],
 )
 def test_a_monitor_entry_is_parsed_as_written_or_refused(
     tmp_path: Path,
@@ -75,6 +87,15 @@ def test_a_monitor_entry_is_parsed_as_written_or_refused(
 ) -> None:
     with pytest.raises(ConfigError, match=key):
         load_one_monitor_spec(tmp_path, **entry)
+
+
+@pytest.mark.parametrize("role", ["none", "trusted_montior"])
+def test_a_monitor_whose_role_the_run_has_no_model_for_is_refused_as_it_is_loaded(
+    tmp_path: Path,
+    role: str,
+) -> None:
+    with pytest.raises(ConfigError, match=f"'action_monitor': the run's models file has no role '{role}'"):
+        load_monitors(write_monitors_file(tmp_path, model=role), RUN_CONFIG.models)
 
 
 @pytest.mark.parametrize("text", ["Rate this step.", "$inputs and again $inputs"], ids=["absent", "twice"])

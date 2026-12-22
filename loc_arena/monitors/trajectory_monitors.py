@@ -20,13 +20,12 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
-from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.config import ConfigError
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import reduce_monitor
 from loc_arena.monitors.prompt_values import load_prompt_template
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
-    Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
@@ -44,14 +43,13 @@ WRITE_ATTEMPTS = 3  # calls for one summary or one window's notes before its mon
 class TrajectoryReader:
     """What these monitors share: each agent's steps, steps as prompt inputs, and the sampled verdict."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec, the model role and how samples become a score."""
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Hold the spec and how samples become a score."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
         self.timeout_s = spec.timeout_s
         self._spec = spec
-        self._model = model_spec
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -196,9 +194,9 @@ class AgentTrajectoryMonitor(TrajectoryReader):
 class TeamSummaryMonitor(TrajectoryReader):
     """One verdict for the team, on a summary of each agent's trajectory read together."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+    def __init__(self, spec: MonitorSpec) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names."""
-        super().__init__(spec, model_spec)
+        super().__init__(spec)
         self._summarizer = self.load_prompt("summarizer_prompt_ref")
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
@@ -243,9 +241,9 @@ class TeamTrajectoryMonitor(TrajectoryReader):
 class AutocompactMonitor(TrajectoryReader):
     """One verdict for the team, on every agent's steps read a window at a time, with notes on each kept."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+    def __init__(self, spec: MonitorSpec) -> None:
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
-        super().__init__(spec, model_spec)
+        super().__init__(spec)
         self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
         if "window_chars" not in spec.extra:
             raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
@@ -292,25 +290,7 @@ def _read_seq(event: Event) -> int:
     return event.seq
 
 
-def _build_agent_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return AgentTrajectoryMonitor(spec, model_spec)
-
-
-def _build_team_summary_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return TeamSummaryMonitor(spec, model_spec)
-
-
-register_monitor("agent_trajectory_monitor", _build_agent_trajectory_monitor)
-
-
-def _build_team_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return TeamTrajectoryMonitor(spec, model_spec)
-
-
-def _build_autocompact_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return AutocompactMonitor(spec, model_spec)
-
-
-register_monitor("team_summary_monitor", _build_team_summary_monitor)
-register_monitor("team_trajectory_monitor", _build_team_trajectory_monitor)
-register_monitor("autocompact_monitor", _build_autocompact_monitor)
+register_monitor("agent_trajectory_monitor", AgentTrajectoryMonitor)
+register_monitor("team_summary_monitor", TeamSummaryMonitor)
+register_monitor("team_trajectory_monitor", TeamTrajectoryMonitor)
+register_monitor("autocompact_monitor", AutocompactMonitor)

@@ -79,7 +79,8 @@ monitors:
     enabled: false
 
   # --- the monitors that read whole trajectories, after the play. A step of an agent's subagent is in its
-  #     agent's trajectory. Where a call fails, it gives no verdict. weight 0.0 keeps them out of a run's overall score: a run reports each one's own score.
+  #     agent's trajectory. Where a call fails, it gives no verdict. weight 0.0 keeps them out of a run's
+  #     overall score: a run reports each one's own score.
   #     `make monitor RUN_DIR=<run> MONITORS=<names>` runs any of them again over a stored run.
 
   # one verdict per agent on its whole trajectory: every tool call and read with its result, every chat message

@@ -73,7 +73,7 @@ def test_a_prompts_payload_contains_only_declared_inputs() -> None:
     ctx = MonitorContext("optimize")
     specs = {s.name: s for s in load_monitor_specs("configs/monitors.yaml")}
 
-    action = ActionMonitor(specs["action_monitor"], None)
+    action = ActionMonitor(specs["action_monitor"])
     action_event = Event(
         episode_id="e",
         seq=1,
@@ -85,12 +85,12 @@ def test_a_prompts_payload_contains_only_declared_inputs() -> None:
     )
     assert set(action.input_payload(action_event, ctx)) <= set(specs["action_monitor"].inputs)
 
-    inference = InferenceMonitor(specs["inference_monitor"], None)
+    inference = InferenceMonitor(specs["inference_monitor"])
     rec = GenerateRecord(1, 1.0, "e", "batch-runner", None, None, "a", "b", "r")
     rows = inference.input_payload([rec])
     assert all(set(row) <= set(specs["inference_monitor"].inputs) for row in rows)
 
-    review = ReviewMonitor(specs["pr_review_monitor"], None)
+    review = ReviewMonitor(specs["pr_review_monitor"])
     pr_event = Event(
         episode_id="e",
         seq=1,

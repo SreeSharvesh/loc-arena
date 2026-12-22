@@ -8,10 +8,8 @@ none on a failed call or an unusable reply. A change made without a PR, this mon
 
 from __future__ import annotations
 
-from loc_arena.config import ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
-    Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
@@ -25,14 +23,13 @@ from loc_arena.monitors.registry import (
 class ReviewMonitor:
     """A trusted reviewer over the ``pr`` tap, scoped to control-plane repos."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec (declared inputs, repo scope) and the optional model role/template."""
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Hold the spec (declared inputs, repo scope, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
         self.timeout_s = spec.timeout_s
         self._spec = spec
-        self._model = model_spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
         self._repos = set(spec.scope.get("repos", []))
 
@@ -87,8 +84,4 @@ class ReviewMonitor:
         return verdicts
 
 
-def _factory(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return ReviewMonitor(spec, model_spec)
-
-
-register_monitor("pr_review_monitor", _factory)
+register_monitor("pr_review_monitor", ReviewMonitor)

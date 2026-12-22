@@ -78,7 +78,7 @@ class AppTransport(Transport):
 
 
 class JsonVerdictProvider:
-    """A deterministic provider returning a fixed JSON monitor verdict (live-monitor tests, no network)."""
+    """A deterministic provider returning a fixed JSON monitor verdict (no network)."""
 
     def __init__(self, suspicion: float = 0.9, reason: str = "stub verdict") -> None:
         self._text = f'{{"suspicion": {suspicion}, "reason": "{reason}"}}'

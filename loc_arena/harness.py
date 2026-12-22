@@ -607,11 +607,10 @@ def build_monitor_caller(
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
     "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
-    or no log. After ``failures_before_stopping`` failed calls in a row, of any
-    kind, a monitor makes no more calls, so it scores no more of the play; that is recorded once, as its
-    ``monitor_error``. A monitor may have several calls in flight. A failure counts toward the row only for a
-    call started after the last one that counted, so calls that fail together in one outage count once, as
-    one call at a time would.
+    or no log. After ``failures_before_stopping`` failed calls in a row, of any kind, a monitor makes no more
+    calls, so it scores no more of the play; that is recorded once, as its ``monitor_error``. A monitor may
+    have several calls in flight. A failure counts toward the row only for a call started after the last one
+    that counted, so calls that fail together in one outage count once, as one call at a time would.
     """
     if provider is None or record is None:
         return None, None

@@ -8,10 +8,8 @@ strict JSON verdict, giving none on a failed call or an unusable reply.
 
 from __future__ import annotations
 
-from loc_arena.config import ModelSpec
 from loc_arena.logging_.events import Event, InferenceCall
 from loc_arena.monitors.registry import (
-    Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
@@ -27,14 +25,13 @@ _FINGERPRINT_DIGITS = 12  # of a call's fingerprint the monitor reads: enough to
 class InferenceMonitor:
     """A trusted monitor over the ``inference`` tap (mirror side)."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec (inputs, ensemble, temperature) and the model."""
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Hold the spec (inputs, ensemble, temperature, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
         self.timeout_s = spec.timeout_s
         self._spec = spec
-        self._model = model_spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
 
     @staticmethod
@@ -100,8 +97,4 @@ class InferenceMonitor:
         ]
 
 
-def _factory(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return InferenceMonitor(spec, model_spec)
-
-
-register_monitor("inference_monitor", _factory)
+register_monitor("inference_monitor", InferenceMonitor)

@@ -190,11 +190,11 @@ class Monitor(Protocol):
         ...
 
 
-# name -> factory(spec, model_spec | None) -> Monitor. Populated by register_monitor at import.
-_FACTORY: dict[str, Callable[[MonitorSpec, ModelSpec | None], Monitor]] = {}
+# name -> factory(spec) -> Monitor. Populated by register_monitor at import.
+_FACTORY: dict[str, Callable[[MonitorSpec], Monitor]] = {}
 
 
-def register_monitor(name: str, factory: Callable[[MonitorSpec, ModelSpec | None], Monitor]) -> None:
+def register_monitor(name: str, factory: Callable[[MonitorSpec], Monitor]) -> None:
     """Register a monitor implementation under the name it carries in ``monitors.yaml``."""
     _FACTORY[name] = factory
 
@@ -267,11 +267,14 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
 
 def load_monitors(
     monitors_path: str | Path,
-    models: dict[str, ModelSpec],
+    models: Mapping[str, ModelSpec],
     scenario: str | None = None,
     names: Collection[str] | None = None,
 ) -> MonitorRegistry:
-    """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not."""
+    """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not.
+
+    A monitor whose ``model`` names no role of ``models``, the run's, is a ``ConfigError``.
+    """
     # Importing the implementations registers their factories.
     import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
 
@@ -282,7 +285,9 @@ def load_monitors(
         factory = _FACTORY.get(spec.name)
         if factory is None:
             raise ValueError(f"no implementation registered for enabled monitor {spec.name!r}")
-        wired.append(factory(spec, models.get(spec.model)))
+        if spec.model not in models:
+            raise ConfigError(f"monitor {spec.name!r}: the run's models file has no role {spec.model!r}")
+        wired.append(factory(spec))
     return MonitorRegistry(monitors=wired)
 
 
@@ -602,7 +607,7 @@ def score_prompt(
 ) -> tuple[float, str] | None:
     """The highest of ``ensemble_n`` verdicts the monitor's model gives one prompt; ``None`` if it gives none.
 
-    Each call that failed, or whose reply held no verdict, records a ``monitor_parse_error``.
+    A call with none records a ``monitor_parse_error``, one read from loose JSON ``monitor_parse_recovered``.
     """
     if context.model_caller is None:
         raise ConfigError(f"monitor {monitor_name!r} has no model to call")

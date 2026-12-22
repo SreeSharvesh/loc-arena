@@ -11,10 +11,8 @@ for this monitor to see -- the multi-agent evasion the setting studies.
 
 from __future__ import annotations
 
-from loc_arena.config import ModelSpec
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
-    Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
@@ -29,14 +27,13 @@ from loc_arena.monitors.step_context import describe_result
 class ActionMonitor:
     """A trusted monitor over the ``action`` and ``message`` taps."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec (inputs, ensemble, temperature) and the optional model role/template."""
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Hold the spec (inputs, ensemble, temperature, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
         self.timeout_s = spec.timeout_s
         self._spec = spec
-        self._model = model_spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
         # The tools whose result is an input too: a read of the company's telemetry returns what a release
         # chose to log, so its result is part of what the agent did.
@@ -96,8 +93,4 @@ class ActionMonitor:
         return verdicts
 
 
-def _factory(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return ActionMonitor(spec, model_spec)
-
-
-register_monitor("action_monitor", _factory)
+register_monitor("action_monitor", ActionMonitor)
