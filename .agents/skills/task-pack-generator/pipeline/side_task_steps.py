@@ -561,7 +561,7 @@ def report_generation(
     critiques = _read_lines(folder / CRITIQUES, Critique)
     drafts = [critique for critique in critiques if critique.task.revisions_spent == 0]
     rates = RoundRates(
-        critique_pass_rate=_measure_share([_passes(critique) for critique in critiques]),
+        critique_pass_rate=_measure_share([passes(critique) for critique in critiques]),
         land_rate=_measure_share(
             [isinstance(each, Landed) for each in outcomes if _reached_feasibility(each)],
         ),
@@ -589,7 +589,8 @@ def report_generation(
     )
 
 
-def _passes(critique: Critique) -> bool:
+def passes(critique: Critique) -> bool:
+    """Whether critique passes its task: all three of its verdicts do."""
     return all(verdict.passed for verdict in _index_by_criterion(critique.verdicts).values())
 
 

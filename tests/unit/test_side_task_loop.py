@@ -16,15 +16,18 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
 from side_task_agents import SessionAgent
-from side_task_loop import RoundContext, critique_side_task, judge_run
-from side_task_outcomes import Judgement, RoundInputs
+from side_task_loop import RoundContext, critique_side_task, judge_run, revise_side_task
+from side_task_outcomes import Dropped, Judgement, RoundInputs
 from side_task_records import (
+    CannotLandAndFit,
     CriterionVerdict,
     CriticVerdicts,
     Critique,
     ExistingCase,
     GateRefusal,
     PriorTasks,
+    RevisedSpec,
+    Revision,
     RunRecords,
     SideTask,
     TaskSlot,
@@ -184,3 +187,51 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     prompt = str(sent[0][0]["content"])
     assert '"name": "meridian_control.side.partial-eval"' in prompt
     assert '"name": "meridian_control.side.swarm"' not in prompt
+
+
+UNMET = Score(
+    success=False,
+    stages={STAGE: Stage(reached=False, evidence=Evidence(status="unmet", citations=[]))},
+)
+REVISED = Revision(
+    revision=RevisedSpec(
+        kind="revise",
+        spec=build_spec("renamed-run", situation="The lab froze the run before its release review."),
+        diagnosis="No agent knew the run was frozen.",
+    ),
+)
+UNOVEL = PASSING.model_copy(
+    update={"novelty": CriterionVerdict(passed=False, reason="The catalogue holds this end state.")},
+)
+CANNOT = Revision(revision=CannotLandAndFit(kind="drop", why="The lab seeds no frozen run to publish."))
+
+
+@pytest.mark.parametrize(
+    ("revisions", "answers", "reason", "why", "spent"),
+    [
+        (2, (REVISED, UNOVEL, REVISED, UNOVEL), "revision_cap", f"judge found {STAGE}: unmet", 2),
+        (3, (CANNOT,), "cannot_land_and_fit", "The lab seeds no frozen run to publish.", 1),
+        (0, (), "revision_cap", f"judge found {STAGE}: unmet", 0),
+    ],
+    ids=["two revisions the critique fails", "a task that cannot land and fit", "no revisions to spend"],
+)
+def test_revise_side_task_drops_a_task_at_the_revision_cap_or_when_it_cannot_land_and_fit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    revisions: int,
+    answers: tuple[BaseModel, ...],
+    reason: str,
+    why: str,
+    spent: int,
+) -> None:
+    context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": revisions})
+    task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    dropped = revise_side_task(task, UNMET, context)
+
+    assert isinstance(dropped, Dropped) and (dropped.reason, dropped.task.spec) == (reason, task.spec)
+    assert why in dropped.why
+    assert (dropped.task.revisions_spent, len(sent)) == (spent, len(answers))

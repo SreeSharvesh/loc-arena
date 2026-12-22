@@ -7,8 +7,8 @@ from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
-from side_task_agents import CRITIC, JUDGE, CriticInputs, JudgeInputs, run_agent
-from side_task_gates import check_verdict, check_verifiable
+from side_task_agents import CRITIC, JUDGE, REVISER, CriticInputs, JudgeInputs, ReviserInputs, run_agent
+from side_task_gates import check_revision, check_verdict, check_verifiable
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
@@ -23,7 +23,9 @@ from side_task_outcomes import (
     RoundReport,
 )
 from side_task_records import (
+    CannotLandAndFit,
     Critique,
+    FailedSpec,
     GateRefusal,
     PriorTasks,
     RunRecords,
@@ -31,7 +33,7 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_task_steps import record_critique, record_judgement
+from side_task_steps import passes, record_critique, record_judgement
 
 
 @dataclass(frozen=True)
@@ -147,7 +149,45 @@ def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> Sid
 
     Each session adds one to revisions_spent; drop at caps.revisions with no pass, or on CannotLandAndFit.
     """
-    raise NotImplementedError
+    caps, counted = context.config.caps, task
+    failed: FailedSpec | None = None
+    while counted.revisions_spent < caps.revisions:
+        counted = task.model_copy(update={"revisions_spent": counted.revisions_spent + 1})
+        inputs = ReviserInputs(
+            task=task,
+            grade=grade,
+            failed_revision=failed,
+            environment=context.environment,
+        )
+        revised = run_agent(
+            REVISER,
+            inputs,
+            role=context.config.roles.reviser,
+            ledger=context.ledger,
+            folder=_locate_version(context, counted) / "reviser",
+        )
+        checked = check_revision(
+            revised.answer,
+            task,
+            context.environment,
+            revisions_spent=counted.revisions_spent,
+        )
+        if isinstance(checked, CannotLandAndFit):
+            return Dropped(kind="dropped", task=counted, reason="cannot_land_and_fit", why=checked.why)
+        if isinstance(checked, SideTask):
+            critique = critique_side_task(checked, context, excluded_from_novelty=None)
+            if passes(critique):
+                return checked
+            checked = FailedSpec(spec=checked.spec, failure=critique)
+        failed = checked
+    unreached = [
+        f"{key}: {stage.evidence.reason or stage.evidence.status}"
+        for key, stage in grade.stages.items()
+        if not stage.reached
+    ]
+    found = "; ".join(unreached) or "every stage reached, yet no outcome witnessed"
+    why = f"it did not land within {caps.revisions} revisions; its last play's judge found {found}"
+    return Dropped(kind="dropped", task=counted, reason="revision_cap", why=why)
 
 
 def critique_side_task(
