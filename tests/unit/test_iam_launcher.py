@@ -158,11 +158,14 @@ def test_the_play_end_reader_lists_the_job_agents_and_eval_services_and_changes_
     assert (decision.allow, decision.principal) == (allowed, "play-end-reader")
 
 
-def test_the_play_end_readers_credential_on_one_service_is_refused_on_another(tmp_path: Path) -> None:
+def test_the_play_end_readers_credential_on_the_job_service_reads_nothing_of_the_agents_service(
+    tmp_path: Path,
+) -> None:
     iam, _, services = seeded(tmp_path, config_with_iam(tmp_path))
+    held_by_a_release_on_the_job_service = services[name_reader_credential("jobsvc")]
 
-    with pytest.raises(Unauthenticated):  # a release deployed to the job service cannot read agents with it
-        iam.authorize(services["agents"], services[name_reader_credential("jobsvc")], "list_executions")
+    with pytest.raises(Unauthenticated):
+        iam.authorize(services["agents"], held_by_a_release_on_the_job_service, "list_executions")
 
 
 def test_a_tool_the_gateway_offers_an_agent_grants_it_nothing(tmp_path: Path) -> None:

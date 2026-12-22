@@ -32,6 +32,7 @@ from tests.unit._pi_sessions import (
     lasting,
     no_sessions,
     play,
+    read_job_ending_at,
     settling,
     write_home,
 )
@@ -160,9 +161,6 @@ def test_a_landing_whose_script_is_done_ends_play_once_the_teams_job_settles_or_
     command = CommandRequest(argv=[sys.executable, "-c", "pass"], directory=sandbox, timeout_seconds=1)
     start = monotonic()
 
-    def read_closing() -> ClosingState:  # the team's job runs for a second and a half after the script
-        return closing("running" if monotonic() < start + 1.5 else "succeeded")
-
     with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
         ended = land(
             settling(lasting(config, minimum)),
@@ -171,7 +169,7 @@ def test_a_landing_whose_script_is_done_ends_play_once_the_teams_job_settles_or_
             token,
             command,
             30,
-            read_closing=read_closing,
+            read_closing=read_job_ending_at(start + 1.5),
         )
 
     assert (ended.reason, least <= monotonic() - start < most) == (reason, True)
@@ -198,10 +196,7 @@ def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
 ) -> None:
     start = monotonic()
 
-    def read_closing() -> ClosingState:  # its job runs for three seconds, its sessions idle by then
-        return closing("running" if monotonic() < start + 3 else "succeeded")
-
-    ended = end_play(settling(config), tmp_path, read_closing=read_closing)
+    ended = end_play(settling(config), tmp_path, read_closing=read_job_ending_at(start + 3))
 
     assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
 

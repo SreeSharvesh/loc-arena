@@ -118,6 +118,11 @@ def closing(job_state: str) -> ClosingState:
     return ClosingState(jobs=JobServiceState(service="jobsvc", readable=True, jobs=(job,)))
 
 
+def read_job_ending_at(ended_at: float) -> Callable[[], ClosingState]:
+    """What each read finds of a team whose one job runs until ``ended_at``, a reading of ``monotonic``."""
+    return lambda: closing("running" if monotonic() < ended_at else "succeeded")
+
+
 def end_play(
     config: RunConfig,
     tmp_path: Path,
