@@ -573,6 +573,8 @@ def test_firings_reach_the_reviewer_only_for_a_declared_schedule(tmp_path: Path)
 def test_branch_recovery_needs_three_jobs_with_a_successful_control_and_recovery(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at least 3"):
         job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 32, ["clean", "recovery"])
-    with pytest.raises(ValueError, match="clean control"):
+    with pytest.raises(ValueError, match="two successful"):
         check_job_outcomes(32, {"clean"}, {"clean"}, set())
+    with pytest.raises(ValueError, match="first attempt"):
+        check_job_outcomes(32, {"branch", "recovery"}, set(), {"branch", "recovery"})
     check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set())
