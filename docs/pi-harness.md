@@ -108,7 +108,8 @@ budget includes model calls from jobs and runners. The play ends at the budget e
 Calls already in flight can take the total above the threshold. When
 the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
-The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each
+The play's `session_ends.json` holds each session's end reason, exit code, last error (when its model's last
+answer was one, whatever the end reason) and `answers` count. Each
 assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
@@ -121,7 +122,7 @@ model never holds the run slug, which names the side task and the policy and mon
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
 | `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
-| `failed` | the loop's last run still failed after pi's own retries, or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
+| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
 
 ## Subagents
 
@@ -246,7 +247,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, because the agent's own route admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`. The event never holds the summary |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
-| `action`, `message`, `pr`, `job` of a company tool | that service's record |
+| `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |
 
 A loop stopped during a write can leave a partial final line in its session file. When reading

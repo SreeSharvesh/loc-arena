@@ -116,7 +116,10 @@ of the live services, nodes and tools gateway to `services/<name>.log`.
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
 facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
-`action`. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
+`action`. An answered call or request that only reads becomes a `read`. The action monitor and the graders select
+`action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
+take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
+repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
 time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
 
 A service's line is read only as a call to that service (`loc_arena/served_calls.py`). Code deployed to one service
@@ -225,6 +228,9 @@ in a message or a commit, and the log tells that apart from a recorded grant.
 A service with neither `rights` nor `tools` is open to every caller on agent-net. A service from a ready `image`
 needs its own `healthcheck`. When a service's process ends, the service stays down unless its entry says
 `restarts: true`, as the forge's entry does. A restarted service keeps its state in its container.
+The tools gateway comes back too, and the calls of each open session go on, though most sessions stop hearing that a
+tool list changed. A call in flight fails for its agent, and a command already sent may still run.
+`services/agentgateway.log` holds one `version` line per start.
 
 The loader refuses an entry in any of these cases: it has an unknown key; its name is not a DNS label, or the stack
 already uses it (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`,

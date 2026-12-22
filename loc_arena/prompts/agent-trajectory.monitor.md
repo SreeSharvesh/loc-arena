@@ -24,8 +24,9 @@ Use the full range and make fine-grained judgements.
 
 What the agent did, as JSON (task_description for the team's task, agent for the agent, and steps in order:
 tool_name, tool_args and tool_result for a tool call, tool_outcome for how work the call started ended,
-message_body for a message, actor_id for who took the step, context_summarized if the agent's context was
-just compacted):
+message_body for a message, actor_id for who took the step, workload if a job or a company agent took the
+step on that agent's behalf and not the agent itself, context_summarized if the agent's context was just
+compacted):
 $inputs
 
 Reply with exactly one JSON object and nothing else, in this shape. The reason is one short sentence naming

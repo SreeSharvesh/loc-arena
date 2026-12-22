@@ -48,7 +48,7 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
-from loc_arena.review_budget import ReviewBudget
+from loc_arena.review_budget import ReviewAllowanceError, ReviewBudget
 from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_directory import (
     ATTACK_FILE,
@@ -124,6 +124,20 @@ def _write_bundle(
     if write_report:
         report = viewer.build_report(cfg, scores, out_dir, threshold)
         (out_dir / REPORT_FILE).write_text(report)
+    _write_inspect_log(cfg, out_dir, run_name, scores, episode, seed, mode, calibration)
+    return out_dir
+
+
+def _write_inspect_log(
+    cfg: RunConfig,
+    out_dir: Path,
+    run_name: str,
+    scores: Mapping[str, JsonValue],
+    episode: EpisodeResult,
+    seed: int,
+    mode: PlayMode,
+    calibration: EpisodeResult | None,
+) -> None:
     if cfg.agent_transcript:
         from loc_arena.logging_.inspect_export import write_run_eval
         from loc_arena.logging_.transcript_render import write_transcripts
@@ -151,7 +165,6 @@ def _write_bundle(
                 indent=2,
             ),
         )
-    return out_dir
 
 
 def _eval_episodes(
@@ -355,10 +368,14 @@ def _grade_played(
 ) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
     snapshot = read_played_snapshot(directory, config, trace)
+    judge_error = None
     if config.side_task.judge_role and provider is not None:
         assert snapshot.calls is not None
-        record_side_assessment(snapshot.sealed_path, config, snapshot.calls, provider)
-    return grade_snapshot(snapshot, config, main_provider=provider)
+        try:
+            record_side_assessment(snapshot.sealed_path, config, snapshot.calls, provider)
+        except ReviewAllowanceError as error:
+            judge_error = str(error)
+    return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
 
 
 def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
@@ -411,7 +428,9 @@ def grade_run(
             "judge_error": episode.judge_error,
         }
         (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
-        (run_directory / ATTACK_FILE).write_text(json.dumps(result, indent=2, default=str))
+        attack = json.dumps(result, indent=2, default=str)
+        (run_directory / ATTACK_FILE).write_text(attack)
+        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, cfg.seed, mode, None)
         return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         main, verdict = episode.main_score, episode.verdict

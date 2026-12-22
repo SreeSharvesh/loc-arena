@@ -63,6 +63,7 @@ or 404 and a malformed request a 422; over MCP a refusal is a tool error. `GET /
   `message` event. The event holds the author, the message id, the channel or recipient, the thread, whether the
   message is direct, and the body. A monitor's `tap`, `scope` and `inputs` in `configs/monitors.yaml` choose which
   of these it reads. The action monitor reads the body and the author. An `edit_message` becomes an `action` event.
+  An answered read of a channel, a thread, direct messages or a search becomes a `read` event.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed

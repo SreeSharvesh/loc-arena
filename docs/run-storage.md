@@ -17,7 +17,7 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 
 | File | What it is |
 |---|---|
-| the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json` in its place), `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
+| the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json`, or an attack-only run's `attack.json`, in its place), `config.resolved.yaml`, `cost.json`, the explorer's pages and the readings |
 | `bundle.tar.xz` | the whole bundle, less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
 | `bundle.txt` | The archive's size and SHA-256, its parts and how to join them, and what was left out |
 
@@ -104,7 +104,7 @@ gh api repos/Antonio-Tresol/loc-arena-runs/contents/runs/<date>/<config>/<run id
 ```
 
 The explorer and `make read RUN_DIR=logs/<run slug>/<run name>` use `scores.json`. A scripted
-landing stores `landing.json` instead. Inspect that file directly. For runs with unscored tasks,
+landing stores `landing.json` instead, and an attack-only run `attack.json`. Inspect that file directly. For runs with unscored tasks,
 use a reader that accepts null scores. An older explorer can stop indexing a folder at such a run.
 
 To grade a run again, first rebuild each checkout the archive left out:

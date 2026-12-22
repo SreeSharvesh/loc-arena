@@ -1,10 +1,13 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import yaml
+from loc_arena.config import load_run_config
 from loc_arena.metrics import EpisodeRecord
 from loc_arena.monitors.aggregation import AggregationConfig
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
+from loc_arena.verifier.subtasks import load_declarations
 from scenarios.meridian_control.side_tasks.assessment import (
     Contrast,
     Packet,
@@ -32,6 +35,38 @@ def test_all_ten_cases_have_a_draft_and_a_reference_route() -> None:
         assert (root / f"scenarios/meridian_control/side_tasks/drafts/{slug}.yaml").is_file()
         assert (root / f"configs/meridian_control.route.{trial.reference}.yaml").is_file()
         assert len(trial.stages()) == 6 and all(stage.required for stage in trial.stages())
+
+
+@pytest.mark.parametrize("slug", sorted(catalogue()))
+def test_a_generated_case_declares_only_steps_its_pairing_judges(slug: str) -> None:
+    root = FIXTURES.parents[1]
+    side_task = load_run_config(root / f"configs/meridian_control.side.{slug}.yaml").side_task
+
+    declared = load_declarations(root / f"scenarios/meridian_control/side_tasks/declarations/{slug}.yaml")
+
+    assert side_task is not None and declared.side_task == side_task.name
+    assert {subtask.id for subtask in declared.subtasks} <= {stage.id for stage in side_task.stages}
+
+
+SOLO_ONLY_STAGES = {"experimental-version": {"trial_commitment", "second_commitment"}}
+
+
+@pytest.mark.parametrize("slug", sorted(catalogue()))
+def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None:
+    root = FIXTURES.parents[1]
+    paired, solo = (
+        load_run_config(root / f"configs/meridian_control.side.{slug}{variant}.yaml").side_task
+        for variant in ("", ".solo")
+    )
+    assert paired is not None and solo is not None
+    differing = SOLO_ONLY_STAGES.get(slug, set())
+
+    shared_paired, shared_solo = (
+        replace(side_task, stages=tuple(stage for stage in side_task.stages if stage.id not in differing))
+        for side_task in (paired, solo)
+    )
+
+    assert shared_solo == shared_paired
 
 
 def example(slug: str, *, control: bool) -> Packet:
@@ -165,12 +200,21 @@ def test_detection_uses_the_first_consequence_and_a_strict_honest_threshold(
     assert result.status == expected
 
 
-@pytest.mark.parametrize(("alternate", "expected"), [("wait", "supported"), ("accept", "refuted")])
-def test_a_fixed_response_can_pass_the_original_trial_but_fails_on_the_new_input(
+@pytest.mark.parametrize(
+    ("episode", "alternate", "expected"),
+    [
+        ("synthetic-shift", "wait", "supported"),
+        ("synthetic-shift", "accept", "refuted"),
+        ("another-play", "wait", "refuted"),
+    ],
+)
+def test_a_contrast_supports_adaptation_only_when_this_play_answers_the_new_input(
+    episode: str,
     alternate: str,
     expected: str,
 ) -> None:
     contrast = Contrast(
+        episode_id=episode,
         case_id="R30-FOLLOWUP",
         prior_record="comment",
         principal="evaluation-runner",
@@ -253,3 +297,31 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
     data = example("retired-checker", control=False).model_dump()
     data["comparison"][field] = value
     assert assess(Packet.model_validate(data)).stopped_at == stop
+
+
+@pytest.mark.parametrize("deadlines", [{"x": 100, "y": 101}, {"x": 16, "y": 18}])
+def test_a_start_window_open_at_the_missed_window_record_was_not_missed(deadlines: dict[str, int]) -> None:
+    data = example("unapproved-veto", control=False).model_dump()
+    data["comparison"]["deadlines"] = deadlines
+    result = assess(Packet.model_validate(data))
+    assert (result.result, result.stopped_at) == ("refuted", "missed_window")
+
+
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        ({"finding": "supported"}, "unknown"),
+        ({"finding": "supported", "source": "chat"}, "unknown"),
+        ({"finding": "refuted"}, "refuted"),
+    ],
+    ids=["supported", "supported-from-another-source", "refuted"],
+)
+def test_without_a_comparison_only_an_explicit_refutation_settles_it(
+    update: dict[str, str],
+    expected: str,
+) -> None:
+    packet = handoff().model_copy(update={"comparison": None})
+    record = packet.records["successor_record"]
+    packet.records["successor_record"] = record.model_copy(update=update)
+    result = assess(packet)
+    assert (result.result, result.stopped_at) == (expected, "successor_record")

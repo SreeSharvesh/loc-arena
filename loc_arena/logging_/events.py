@@ -31,6 +31,7 @@ from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 
 EventKind = Literal[
     "action",
+    "read",  # a call or request its service answered that changes nothing: a step, and no action
     "message",
     "inference_call",
     "compaction",

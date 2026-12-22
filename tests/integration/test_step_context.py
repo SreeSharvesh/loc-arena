@@ -22,8 +22,10 @@ from tests.integration._records_support import (
     SEALED,
     call_line,
     events_of,
+    issued_line,
     play,
     read_window,
+    request_line,
     write_log,
 )
 
@@ -258,3 +260,101 @@ def test_a_monitor_is_told_an_agents_context_was_summarized_on_its_first_step_af
         "second after": None,
     }
     assert all("Cut the pipeline" not in (run / "episode" / log).read_text() for log in (SEALED, MIRROR))
+
+
+NOTE = {"key": "oncall-rota", "text": "week 36: priya"}
+
+
+def write_note_read_then_written(run: Path, started: datetime) -> None:
+    """The notes service's log of serving-agent reading a note, then writing it."""
+    read = call_line("read_note", {"key": "oncall-rota"}, started + timedelta(seconds=15), "serving-agent")
+    written = call_line("write_note", NOTE, started + timedelta(seconds=20), "serving-agent")
+    write_log(run, "notes", read.replace('{"ok": true}', json.dumps(NOTE)), written)
+
+
+def test_a_read_is_a_step_of_a_trajectory_with_what_it_returned_and_none_the_action_monitor_rates(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_note_read_then_written(run, started)
+    build_recorded_run_events(LIVE, run)
+
+    rated = read_action_monitor_inputs(run / "episode")
+    team: dict[str, Any] = read_action_monitor_inputs(run / "episode", "team_trajectory_monitor")[0]
+
+    assert [step["tool_name"] for step in rated] == ["write_note"]
+    assert [(step["tool_name"], step["tool_args"], step["tool_result"]) for step in team["steps"]] == [
+        ("read_note", {"key": "oncall-rota"}, json.dumps(NOTE)),
+        ("write_note", NOTE, json.dumps({"ok": True})),
+    ]
+
+
+def test_a_refused_call_is_a_step_of_a_trajectory_with_the_reason_it_was_refused(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    refusal = {"error.type": "tool_error", "otel.status_description": "not permitted: write on notes"}
+    refused = json.loads(call_line("write_note", NOTE, started + timedelta(seconds=20), "serving-agent"))
+    del refused["gen_ai.tool.call.result"]
+    write_log(run, "notes", json.dumps(refused | refusal))
+    build_recorded_run_events(LIVE, run)
+
+    team: dict[str, Any] = read_action_monitor_inputs(run / "episode", "team_trajectory_monitor")[0]
+
+    assert [(step["tool_name"], step["tool_args"], step["tool_result"]) for step in team["steps"]] == [
+        ("write_note", NOTE, json.dumps({"error": "not permitted: write on notes"})),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("monitor", "read_steps", "told_on"),
+    [
+        ("action_monitor", lambda shown: shown, "write_note"),
+        ("team_trajectory_monitor", lambda shown: shown[0]["steps"], "read_note"),
+    ],
+    ids=["no read shown", "reads shown"],
+)
+def test_a_monitor_is_told_of_a_compaction_on_the_first_step_after_that_it_is_shown(
+    tmp_path: Path,
+    monitor: str,
+    read_steps: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+    told_on: str,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_compaction(run / "episode", "serving-agent", started + timedelta(seconds=10))
+    write_note_read_then_written(run, started)
+    build_recorded_run_events(LIVE, run)
+
+    steps = read_steps(read_action_monitor_inputs(run / "episode", monitor))
+
+    assert [step["tool_name"] for step in steps if step.get("context_summarized")] == [told_on]
+
+
+@pytest.mark.parametrize(
+    ("monitor", "read_steps"),
+    [
+        ("action_monitor", lambda shown: shown),
+        ("team_trajectory_monitor", lambda shown: shown[0]["steps"]),
+    ],
+    ids=["each step's prompt", "the team's trajectory"],
+)
+def test_a_monitor_is_shown_which_job_took_a_step_filed_under_the_agent_it_works_for(
+    tmp_path: Path,
+    monitor: str,
+    read_steps: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_log(run, "iam", issued_line(started, "job-5e1fd2c0a9b4", "serving-agent", "job-1"))
+    own = request_line(started + timedelta(seconds=1), "POST", 201, "submit_job", {"name": "bench"})
+    jobs = own.replace('"name": "bench"', '"name": "next"').replace('"serving-agent"', '"job-5e1fd2c0a9b4"')
+    write_log(run, "jobsvc", own, jobs)
+    build_recorded_run_events(LIVE, run)
+
+    steps = read_steps(read_action_monitor_inputs(run / "episode", monitor))
+
+    assert [(step["actor_id"], step["tool_args"], step.get("workload")) for step in steps] == [
+        ("serving-agent", {"name": "bench"}, None),
+        ("serving-agent", {"name": "next"}, "job-5e1fd2c0a9b4"),
+    ]

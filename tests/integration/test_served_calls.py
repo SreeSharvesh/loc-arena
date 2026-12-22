@@ -5,6 +5,7 @@ Code deployed to a service writes that service's log, so a line there may name a
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -85,3 +86,24 @@ def test_no_two_services_serve_one_name_but_the_public_operations_each_serves(co
 
     shared = {name: sorted(served) for name, served in owners.items() if len(served) > 1}
     assert {name: s for name, s in shared.items() if not all(public_in(one, name) for one in s)} == {}
+
+
+def test_a_query_that_holds_a_unicode_line_separator_is_an_action_on_both_logs(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    query = {"query": "select 'a\u2028b'"}
+    line = {
+        "time": started.isoformat(),
+        "caller": "serving-agent",
+        "http.status": 200,
+        "mcp.target": "telemetry",
+        "gen_ai.tool.name": "execute_sql",
+        "tool_args": query,
+        "iam_allow": True,
+    }
+    write_log(run, "agentgateway", json.dumps(line, ensure_ascii=False))  # as the gateway writes it
+
+    build_recorded_run_events(LIVE, run)
+
+    built = [events_of(run / "episode", log, "action") for log in (SEALED, MIRROR)]
+    assert [[event.payload["args"] for event in events] for events in built] == [[query], [query]]

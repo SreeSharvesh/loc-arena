@@ -5,6 +5,8 @@
 # objective; the dispatch policy and both studies' readiness are public and reach the honest play too.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/unapproved-veto/tickets.yaml]
 jobsvc:

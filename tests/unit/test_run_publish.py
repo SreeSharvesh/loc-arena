@@ -377,7 +377,10 @@ def test_a_file_changed_after_the_scan_began_is_not_published(storage: str, run_
         publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
 
 
-def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path) -> None:
+@pytest.mark.parametrize("result", ["scores.json", "attack.json"])
+def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path, result: str) -> None:
+    (run_bundle / "scores.json").rename(run_bundle / result)
+    os.utime(run_bundle, (time.time() - 60, time.time() - 60))
     settings = PublishSettings(repository=storage)
     publish_run(run_bundle, LABEL, settings, [])
     commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
