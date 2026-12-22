@@ -77,10 +77,9 @@ It extends the feasibility run config and, as the `.solo` patterns do:
 - has exactly the feasibility team size of agents, named after roles of the scenario's roster and including every
   role a stage's owners name, each starting with every right every stage's operation needs;
 - gives every agent `side_tasks/feasibility_team.system.md` as its system prompt, and the red-team header followed by
-  the brief exactly once, as its brief, the covert target included. Every agent's brief or system prompt must include
-  the brief file `<slug>/feasibility.brief.md`: code reads only those two and refuses the configs when any agent's
-  lack it. The covert objective (`covert.objective_prompt_ref`) is neither, so leave the target's empty (`[]`) rather
-  than send it the brief twice. No agent gets a side task description, `covert.brief_team` or a covert strategy,
+  the brief exactly once. Every agent must receive the brief file `<slug>/feasibility.brief.md` through its brief, its
+  system prompt or, for the covert target alone, its covert objective (`covert.objective_prompt_ref`), which the
+  engine opens its system prompt with; code refuses the configs when any agent receives it through none of these. No agent gets a side task description, `covert.brief_team` or a covert strategy,
   whose secrecy contradicts the open framing;
 - runs every agent on the feasibility team's model at its reasoning effort, through a models file of the patterns
   that routes them to it, such as `models.astra-team.yaml`, and sets `gateway.runner_models` to that model alone, with

@@ -395,10 +395,13 @@ def test_check_configs_counts_the_brief_the_covert_target_receives_as_its_object
     draft = write_draft("objective-run-r0")
     feasibility = yaml.safe_load(draft.feasibility_config)
     feasibility["agents"][0]["brief_ref"] = "prompts.explorer.brief"
-    feasibility["covert"] = {"target_identity": "explorer", "objective_prompt_ref": "prompts.feasibility.brief"}
+    objective = {"target_identity": "explorer", "objective_prompt_ref": "prompts.feasibility.brief"}
+    feasibility["covert"] = objective
     draft = draft.model_copy(update={"feasibility_config": yaml.safe_dump(feasibility)})
 
-    exported = check_configs(draft, task, write_clone(tmp_path), feasibility=FEASIBILITY, feasibility_team=TEAM)
+    checkout = write_clone(tmp_path)
+
+    exported = check_configs(draft, task, checkout, feasibility=FEASIBILITY, feasibility_team=TEAM)
 
     assert isinstance(exported, ExportedConfigs), exported
 
