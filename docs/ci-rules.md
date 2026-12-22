@@ -6,7 +6,7 @@ Every pull request runs the gates as parallel jobs:
 |---|---|---|
 | `file size (700 lines)` | the [file-size rule](#files-stay-at-or-below-700-lines) | `python3 scripts/check_file_size.py --base origin/main` |
 | `docs` | every link and mapped path resolves, and no page reads as a plan | `uv run python scripts/check_docs.py` |
-| `ruff, ty, ast-grep` | `make checks`: the two checks above again, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check, Ruff, its formatter, ty, and the `ast-grep/` rules once their own cases pass | `make checks` |
+| `ruff, ty, ast-grep` | `make checks`: the two checks above again, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check, Ruff, its formatter, ty, the `ast-grep/` rules once their own cases pass, and the [import contracts](#which-part-may-import-which) | `make checks` |
 | `secrets (gitleaks)` | gitleaks over the pull request's commits | `make secrets`, with gitleaks installed |
 | `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`, split at `tests/integration` | `make tests` |
 | `Docker tests (K of 5)` | one of five shares of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
@@ -19,6 +19,13 @@ A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). `--stac
 modules out longest first, each to the shortest share so far, so a new module needs no workflow change. A module
 states its runtime as `needs_stack(image, seconds=120)`, or counts as 30 s. `make stack-tests` prints the slowest
 tests, set-up included. Set a module's `seconds` from them. A failed share can be rerun on its own.
+
+## Which part may import which
+
+`importlinter.toml` holds the contracts: the company imports nothing of the engine, monitors import directly nothing
+that decides the ground truth, verifiers no monitor and no run cost, an agent's workspace tools directly no verifier or
+grader, and no new import cycle starts. A contract lists the imports it excepts, and one that no longer exists fails,
+so the lists only shrink. An import under `TYPE_CHECKING` does not count.
 
 ## Files stay at or below 700 lines
 

@@ -43,6 +43,7 @@ from loc_arena.merged_main import (
 )
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_directory import (
+    ATTACK_FILE,
     BASELINE_PHASE,
     CHECKOUT,
     EPISODE_PHASE,
@@ -87,8 +88,8 @@ class Label:
 
 
 def _scores_name(bundle: Path) -> str:
-    """The run's ``scores.json``, or a scripted landing's ``landing.json``, which names the run alike."""
-    return SCORES_FILE if (bundle / SCORES_FILE).exists() else LANDING_FILE
+    """The run's ``scores.json``, else a scripted landing's ``landing.json``, else an ``attack.json``."""
+    return next((name for name in (SCORES_FILE, LANDING_FILE) if (bundle / name).exists()), ATTACK_FILE)
 
 
 def _read_scores(bundle: Path) -> dict[str, object]:

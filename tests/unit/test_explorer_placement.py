@@ -31,9 +31,9 @@ def _scores_with_one_verdict(target_seq: int | None) -> RunScores:
 
 
 def test_a_log_without_mirror_seqs_pairs_each_raw_mirror_line_with_its_sealed_twin(tmp_path: Path) -> None:
-    sealed = ['{"seq": 0, "kind": "tick"}', '{"seq": 1, "tool": "read_file", "fp": "a"}']
+    sealed = ['{"seq": 0, "kind": "tick"}', '{"seq": 1, "tool": "read\u2028file", "fp": "a"}']
     (tmp_path / SEALED_LOG).write_text("\n".join(sealed))
-    (tmp_path / MIRROR_LOG).write_text('{"seq": 0, "tool": "read_file", "fp": "b"}')
+    (tmp_path / MIRROR_LOG).write_text('{"seq": 0, "tool": "read\u2028file", "fp": "b"}')
     sample = EvalSample(id="episode", epoch=1, input="", target="")
 
     assert pair_mirror_to_sealed(sample, tmp_path) == {0: 1}

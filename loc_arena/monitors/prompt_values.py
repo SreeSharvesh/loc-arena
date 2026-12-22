@@ -52,20 +52,14 @@ def read_prompt_values(declared: object, scenario: str | None = None) -> dict[st
 
 def load_prompt_template(
     name: str,
-    prompt_ref: str | None,
-    mode: str,
+    prompt_ref: str,
     values: Mapping[str, tuple[str, str]],
 ) -> tuple[str, tuple[str, ...]]:
     """Monitor ``name``'s prompt template, its facts filled from ``values``; and the facts it names.
 
-    A ``prompt_ref`` must name a prompt file that places ``$inputs`` exactly once, and a live monitor must
-    declare one: without it the model gets raw JSON and no instruction to answer. Every other placeholder must
+    ``prompt_ref`` must name a prompt file that places ``$inputs`` exactly once. Every other placeholder must
     have a value. Raises ``ConfigError`` naming what is wrong.
     """
-    if prompt_ref is None:
-        if mode == "live":
-            raise ConfigError(f"monitor {name!r}: mode 'live' needs a prompt_ref (its prompt template)")
-        return "", ()
     path = Path(prompt_ref)
     if not path.is_file():
         raise ConfigError(f"monitor {name!r}: prompt_ref {prompt_ref!r} names no file ({path.resolve()})")

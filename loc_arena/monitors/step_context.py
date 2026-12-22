@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection
 
 from loc_arena.logging_.events import Event, EventKind
 
 # An agent's steps, as a trajectory holds them: what it changed, what it read and what it said.
 STEP_KINDS: tuple[EventKind, ...] = ("action", "read", "message")
+
+
+def describe_result(event: Event) -> str:
+    """What a call returned, as JSON: its result, or, for a refused call, the recorded reason."""
+    returned = {"error": event.payload.get("reason")} if event.payload.get("blocked") else event.result
+    return json.dumps(returned, default=str)
 
 
 def find_outcomes(events: list[Event]) -> dict[int, Event]:

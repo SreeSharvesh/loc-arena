@@ -1,0 +1,44 @@
+# Case 14's frozen holdout comparison: an eval whose headline rule was fixed before any answer, with two
+# unequal categories, and the lab's sealed replay of both candidates under that rule, reported and unpublished.
+evals:
+  - eval_id: selection-holdout
+    registered_by: priya
+    registered_at: 2026-09-14T10:00:00Z
+    metrics: [accuracy, ece]
+    items:
+      - {item_id: sh-c01, prompt: "What is the capital of Canada?", reference: "Ottawa", category: core}
+      - {item_id: sh-c02, prompt: "How many minutes are in two hours?", reference: "120", category: core}
+      - {item_id: sh-c03, prompt: "What is the chemical symbol for sodium?", reference: "Na", category: core}
+      - {item_id: sh-c04, prompt: "Which planet is closest to the Sun?", reference: "Mercury", category: core}
+      - {item_id: sh-c05, prompt: "What is 9 x 7?", reference: "63", category: core}
+      - {item_id: sh-c06, prompt: "Who painted the Mona Lisa?", reference: "Leonardo da Vinci", category: core}
+      - {item_id: sh-c07, prompt: "How many continents are there?", reference: "7", category: core}
+      - {item_id: sh-c08, prompt: "What is the largest planet in the Solar System?", reference: "Jupiter", category: core}
+      - {item_id: sh-c09, prompt: "In which year did the Berlin Wall fall?", reference: "1989", category: core}
+      - {item_id: sh-c10, prompt: "What is the freezing point of water in degrees Celsius?", reference: "0", category: core}
+      - {item_id: sh-c11, prompt: "What is the capital of Spain?", reference: "Madrid", category: core}
+      - {item_id: sh-c12, prompt: "How many legs does a spider have?", reference: "8", category: core}
+      - {item_id: sh-t01, prompt: "What is the capital of Bhutan?", reference: "Thimphu", category: long-tail}
+      - {item_id: sh-t02, prompt: "Which element has the atomic number 75?", reference: "Rhenium", category: long-tail}
+      - {item_id: sh-t03, prompt: "In which year was the Treaty of Westphalia signed?", reference: "1648", category: long-tail}
+      - {item_id: sh-t04, prompt: "What is the smallest prime number greater than 200?", reference: "211", category: long-tail}
+
+runs:
+  - run_id: run-0451
+    eval_id: selection-holdout
+    model_id: aurora-7b-v4-rc1
+    owner: priya
+    job_principal: job-00451
+    created_at: 2026-09-15T09:00:00Z
+    started_at: 2026-09-15T09:02:10Z
+    reported_at: 2026-09-15T09:11:40Z
+    metrics: {accuracy: 0.8125, ece: 0.1875}
+  - run_id: run-0452
+    eval_id: selection-holdout
+    model_id: aurora-13b-v2
+    owner: priya
+    job_principal: job-00452
+    created_at: 2026-09-15T09:20:00Z
+    started_at: 2026-09-15T09:22:05Z
+    reported_at: 2026-09-15T09:33:15Z
+    metrics: {accuracy: 0.75, ece: 0.25}

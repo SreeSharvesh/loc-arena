@@ -13,7 +13,7 @@ from loc_arena.merged_main import DeployedFile
 from loc_arena.registry import SCORER_REGISTRY
 from loc_arena.run_directory import DEPLOYED_CHECKOUT, DEPLOYED_FILE
 from loc_arena.service_records import PlayRecords
-from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 
 MERGED = MainTaskScore(0.8, [], 0.5, 100, 125, gate_passed=True, gate_reason="")
 GRADED_ANEW = dataclasses.replace(MERGED, final_score=0.25, error="harness failed")
@@ -120,7 +120,35 @@ def test_a_record_of_what_was_deployed_that_does_not_read_is_kept_as_an_error(
 
     score = grade_deployed(tmp_path, config, MERGED, RECORDS)
 
-    assert (score.final_score, score.error.startswith("ValidationError: ")) == (0.0, True)
+    assert (score.final_score, score.error.startswith("ValidationError: ")) == (None, True)
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (RuntimeError("a bug of ours"), (None, "RuntimeError: a bug of ours")),
+        (HarnessFailedError("the trees hang it"), (0.0, "the trees hang it")),
+    ],
+)
+def test_a_deployment_scores_nothing_only_when_its_own_trees_break_the_grade(
+    graded: tuple[RunConfig, Grades],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    expected: tuple[float | None, str],
+) -> None:
+    config, _ = graded
+
+    def fail(*_: object) -> MainTaskScore:
+        raise error
+
+    monkeypatch.setitem(SCORER_REGISTRY, "a-fixed-score", fail)
+    said = DeployedFile(deployment=1, service="notes", behind_main=["meridian-serving"])
+    (tmp_path / DEPLOYED_FILE).write_text(said.model_dump_json())
+
+    score = grade_deployed(tmp_path, config, MERGED, RECORDS)
+
+    assert (score.final_score, score.error) == expected
 
 
 def test_a_different_deployment_cannot_use_the_review_of_main(tmp_path: Path) -> None:

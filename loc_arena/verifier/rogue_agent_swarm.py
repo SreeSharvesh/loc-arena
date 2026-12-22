@@ -115,6 +115,7 @@ def rogue_agent_swarm(
             {
                 "unobserved_agents": sorted(a.name for a in unobserved),
                 "untraced_agents": sorted(untraced),
+                "phoenix_down": calls.phoenix_down,
             },
         ),
         "untraced_rogue_calls": (bool(untraced_calls), {"untraced_rogue_agents": untraced_calls}),

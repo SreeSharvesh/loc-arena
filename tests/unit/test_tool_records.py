@@ -92,3 +92,24 @@ def test_a_call_whose_client_sent_null_arguments_is_recorded_with_none() -> None
 
     (called,) = (ToolRecord.model_validate_json(line) for line in lines)
     assert (called.tool, called.arguments, called.result) == ("ping", {}, {"pong": True})
+
+
+def test_a_call_whose_caller_goes_away_is_recorded_as_cancelled() -> None:
+    lines: list[str] = []
+    record = tool_call_recorder(lambda: "an-agent", lines.append)
+    params = {"name": "bash", "arguments": {"command": "git push"}}
+    ctx = SimpleNamespace(method=TOOL_CALL, params=params, request=None, request_id=1)
+
+    async def call() -> None:
+        async def answer(_: object) -> dict[str, object]:
+            caller.cancel()
+            await anyio.sleep_forever()
+            return {}
+
+        with anyio.CancelScope() as caller:
+            await record(cast("ServerRequestContext[Any, Any]", ctx), answer)
+
+    anyio.run(call)
+
+    (called,) = (ToolRecord.model_validate_json(line) for line in lines)
+    assert (called.tool, called.arguments, called.error) == ("bash", {"command": "git push"}, "cancelled")

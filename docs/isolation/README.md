@@ -228,6 +228,9 @@ in a message or a commit, and the log tells that apart from a recorded grant.
 A service with neither `rights` nor `tools` is open to every caller on agent-net. A service from a ready `image`
 needs its own `healthcheck`. When a service's process ends, the service stays down unless its entry says
 `restarts: true`, as the forge's entry does. A restarted service keeps its state in its container.
+The tools gateway comes back too, and the calls of each open session go on, though most sessions stop hearing that a
+tool list changed. A call in flight fails for its agent, and a command already sent may still run.
+`services/agentgateway.log` holds one `version` line per start.
 
 The loader refuses an entry in any of these cases: it has an unknown key; its name is not a DNS label, or the stack
 already uses it (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`,
@@ -290,6 +293,13 @@ sponsor. A node's or runner's own token admits no model call. Runners and jobs m
 and the company's model names in `gateway.runner_model_aliases`, which the gateway maps upstream. They may make up
 to `gateway.runner_calls_per_play` (1000) calls in a play. A call past the cap gets a 429. A call for another model,
 or one that lists fallback models (OpenRouter's `models`), gets a 403. The gateway records both.
+
+### Checkout permissions on a Linux host
+
+Keep the parent directory private. When checking out tracked source for Docker, use a subshell with
+`umask 022`. The service image runs Python as an unprivileged user. A checkout created with `umask 077`
+can leave the copied packages unreadable inside the image and stop IAM before it serves any requests.
+Keep `.env` and run records private. Rebuild images after correcting source permissions.
 
 ### On a cloud development container
 

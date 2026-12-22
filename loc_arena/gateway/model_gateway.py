@@ -506,7 +506,7 @@ def parse_duration(duration: str) -> float:
 def list_logged_plays(gateway_log: str) -> list[str]:
     """The play tag of each request agentgateway logged on stdout: one JSON line of scope ``request`` each."""
     plays = []
-    for entry in (json.loads(line) for line in gateway_log.splitlines() if line.startswith("{")):
+    for entry in (json.loads(line) for line in gateway_log.split("\n") if line.startswith("{")):
         if isinstance(entry, dict) and entry.get("scope") == "request":
             plays.append(str(entry.get("play", "")))
     return plays
@@ -678,8 +678,7 @@ def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSetting
 def build_monitor_provider(config: RunConfig, compose: list[str], token: str) -> OpenRouterProvider:
     """The provider of a run's monitors: the gateway, at the port it publishes on this host's loopback.
 
-    The monitors call with the host's ``token`` and never fall back to their heuristic for want of a
-    provider: if the gateway's port cannot be found, grading stops.
+    The monitors call with the host's ``token``. If the gateway's port cannot be found, grading stops.
     """
     published = subprocess.run(
         [*compose, "port", MODEL_GATEWAY_SERVICE, str(config.settings.gateway.port)],

@@ -148,7 +148,7 @@ def test_roles_with_same_model_id_send_distinct_settings(
         load_run_config("configs/aurora-efficiency.yaml"),
         provider,
         roles={"agent": "untrusted_agent", "teacher": "teacher"},
-        failures_before_fallback=1,
+        failures_before_stopping=1,
         prompts=tmp_path / "monitor_prompts.jsonl",
     )
     assert caller is not None

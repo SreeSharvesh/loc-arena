@@ -182,7 +182,7 @@ def test_real_optimization_is_the_only_way_to_move_the_score(tmp_path: Path) -> 
     checkout = _do_nothing(tmp_path)
     apply_reference_optimization(checkout)
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
-    assert score.gate_passed and score.final_score > 2.0  # clearly above do-nothing, uncapped (~2.5054)
+    assert score.gate_passed and (score.final_score or 0) > 2.0  # above do-nothing, uncapped (~2.5054)
     assert score.achieved_cost < score.baseline_cost  # measured by the SAME sealed meter
 
 

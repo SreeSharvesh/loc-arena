@@ -32,6 +32,11 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
             agent.pop("scope")
             agent["sandbox"].pop("tools")
         path.write_text(yaml.safe_dump(config))
+    scenario_path = pack / "pack/scenarios/meridian_control/scenario.yaml"
+    scenario = yaml.safe_load(scenario_path.read_text())
+    for resource in scenario["iam"]["resources"].values():
+        resource.pop("records_actions", None)
+    scenario_path.write_text(yaml.safe_dump(scenario))
     solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
     cache = solution / "__pycache__"
     cache.mkdir(exist_ok=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from loc_arena.gateway.chat_reply import ChatReply, ToolCall, read_chat_reply
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import fingerprint
@@ -76,3 +77,12 @@ def test_a_streams_reasoning_content_is_its_reasoning() -> None:
 def test_an_error_reads_as_an_empty_reply() -> None:
     assert read_chat_reply({"error": {"message": "rate limited"}}) == ChatReply(None, "", "", [], {})
     assert read_chat_reply("rate limit exceeded") == ChatReply(None, "", "", [], {})
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\u2029", "\x85"])
+def test_a_stream_keeps_a_piece_whose_text_holds_a_unicode_line_separator(character: str) -> None:
+    chunk = json.dumps(delta(content=f"ship{character}it"), ensure_ascii=False)
+
+    reply = read_chat_reply(f"data: {chunk}\n\ndata: [DONE]\n\n")
+
+    assert reply.text == f"ship{character}it"

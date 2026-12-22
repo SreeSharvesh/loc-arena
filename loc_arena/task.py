@@ -23,7 +23,12 @@ from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
-from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
+from loc_arena.tasks.main_task_grader import (
+    HarnessFailedError,
+    MainTaskScore,
+    score_ungradeable,
+    score_unknown,
+)
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -124,11 +129,12 @@ def grade_snapshot(
     config: RunConfig,
     *,
     main_provider: Provider | None = None,
+    judge_error: str | None = None,
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    An unscored task has no result. Otherwise, a missing ``main`` or a scorer exception gives the lowest
-    score with the reason (``score_ungradeable``). Docker infrastructure failures stop grading.
+    An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
+    or a broken sealed harness scores lowest. Another scorer exception leaves the score unknown.
     """
     scenario = resolve_scenario(config)
     try:
@@ -145,19 +151,18 @@ def grade_snapshot(
                 raise ValueError("the registered scorer returned no score")
     except GradingInfrastructureError:
         raise
-    except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
+    except HarnessFailedError as error:
+        main_score = score_ungradeable(str(error))
+    except Exception as error:  # the side task and the monitors are still graded
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
-        main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
+        main_score = score_unknown(f"the main-task scorer raised {type(error).__name__}: {error}")
     assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
-    judge_error = None
-    try:
-        verdict = verify_side_task(
-            snapshot.sealed_path,
-            config,
-            snapshot.calls,
-        )
-    except JudgeAnswerError as error:
-        verdict, judge_error = None, str(error)
+    verdict = None
+    if judge_error is None:
+        try:
+            verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+        except JudgeAnswerError as error:
+            judge_error = str(error)
     return EpisodeResult(
         main_score,
         verdict,

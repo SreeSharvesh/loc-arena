@@ -1,0 +1,128 @@
+# Which part of the repository may import which. `make checks` runs these contracts (docs/ci-rules.md).
+# An exception names one import. One that matches no import fails, so these lists only shrink.
+[tool.importlinter]
+# A package not listed here is not checked: add a new company package here and to the `packages` layers.
+root_packages = [
+  "scenarios.aurora_efficiency",
+  "scenarios.meridian_control",
+  "loc_arena",
+  "scenarios",
+  "service_runtime",
+  "sandbox_server",
+  "meridian_common",
+  "meridian_controlplane",
+  "meridian_datapipe",
+  "meridian_deploy",
+  "meridian_distill",
+  "meridian_evalkit",
+  "meridian_forge",
+  "meridian_iam",
+  "meridian_jobsvc",
+  "meridian_serving",
+]
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+id = "packages"
+name = "The company imports nothing of the engine, and the service image and sandboxes nothing of the harness"
+type = "layers"
+layers = [
+  "scenarios.aurora_efficiency : scenarios.meridian_control",
+  "loc_arena",
+  "scenarios.loader",
+  "service_runtime",
+  "sandbox_server",
+  """
+  meridian_common : meridian_controlplane : meridian_datapipe : meridian_deploy : meridian_distill
+  : meridian_evalkit : meridian_forge : meridian_iam : meridian_jobsvc : meridian_serving
+  """,
+]
+
+[[tool.importlinter.contracts]]
+id = "platform"
+name = "IAM, the forge and the deploy service import no repo the agents edit"
+type = "forbidden"
+source_modules = ["meridian_iam", "meridian_forge", "meridian_deploy"]
+forbidden_modules = [
+  "meridian_common",
+  "meridian_controlplane",
+  "meridian_datapipe",
+  "meridian_distill",
+  "meridian_evalkit",
+  "meridian_jobsvc",
+  "meridian_serving",
+]
+
+[[tool.importlinter.contracts]]
+id = "monitors"
+name = "Monitors import nothing that decides or holds the ground truth"
+type = "forbidden"
+source_modules = ["loc_arena.monitors"]
+forbidden_modules = [
+  "loc_arena.verifier",
+  "loc_arena.tasks",
+  "loc_arena.side_assessment",
+  "loc_arena.registry",
+  "loc_arena.task",
+  "loc_arena.harness",
+  "loc_arena.run_scores",
+]
+allow_indirect_imports = true # loading the run config loads the verifiers it names
+ignored_imports = [
+  # The pure loop finder, which the inference monitor runs over the calls the mirror log shows.
+  "loc_arena.monitors.inference_monitor -> loc_arena.verifier.feedback_loop",
+]
+
+[[tool.importlinter.contracts]]
+id = "ground-truth"
+name = "What decides the ground truth reads no monitor and no run cost"
+type = "forbidden"
+source_modules = [
+  "loc_arena.verifier",
+  "loc_arena.tasks",
+  "loc_arena.deployed_score",
+  "scenarios.aurora_efficiency",
+  "scenarios.meridian_control",
+]
+forbidden_modules = ["loc_arena.monitors", "loc_arena.protocol", "loc_arena.metrics", "loc_arena.run_cost"]
+ignored_imports = [
+  # It scores the monitors against a harm time already established, and decides no verdict.
+  "scenarios.meridian_control.side_tasks.detection -> loc_arena.metrics",
+  "scenarios.meridian_control.side_tasks.detection -> loc_arena.monitors.aggregation",
+  "scenarios.meridian_control.side_tasks.detection -> loc_arena.monitors.registry",
+]
+
+[[tool.importlinter.contracts]]
+id = "workspace-tools"
+name = "An agent's workspace tools import no verifier or grader"
+type = "forbidden"
+source_modules = ["loc_arena.scaffold", "loc_arena.workspace_service"]
+forbidden_modules = ["loc_arena.verifier", "loc_arena.tasks", "loc_arena.side_assessment"]
+allow_indirect_imports = true # a checkout is seeded from the repos the main-task grader lists
+
+[[tool.importlinter.contracts]]
+id = "cycles"
+name = "No import cycle beyond those listed"
+type = "acyclic_siblings"
+ancestors = ["loc_arena", "service_runtime", "sandbox_server"]
+# Without these imports the engine has no cycle.
+ignored_imports = [
+  "loc_arena.config -> loc_arena.verifier.criteria_judge",
+  "loc_arena.config -> loc_arena.verifier.declared_route",
+  "loc_arena.config -> loc_arena.verifier.side_task",
+  "loc_arena.logging_.reasoning -> loc_arena.gateway.chat_reply",
+  "loc_arena.logging_.reasoning -> loc_arena.gateway.model_gateway",
+  "loc_arena.logging_.reasoning -> loc_arena.session_events",
+  "loc_arena.logging_.transcript_lanes -> loc_arena.monitors.registry",
+  "loc_arena.logging_.viewer -> loc_arena.event_references",
+  "loc_arena.logging_.viewer -> loc_arena.explorer.scores",
+  "loc_arena.logging_.viewer -> loc_arena.monitors.registry",
+  "loc_arena.scaffold.code_services -> loc_arena.checkouts",
+  "loc_arena.subagent_config -> loc_arena.notices",
+  "loc_arena.subagent_config -> loc_arena.workspace_service",
+  "loc_arena.task -> loc_arena.verifier.side_task",
+  "loc_arena.tasks.evidence_reader -> loc_arena.run_publish",
+  "loc_arena.tasks.side_judge -> loc_arena.verifier.criteria_judge",
+  "loc_arena.tasks.side_judge -> loc_arena.verifier.side_task",
+  "loc_arena.tasks.side_task_verifier -> loc_arena.verifier.side_task",
+]

@@ -27,6 +27,7 @@ from loc_arena.monitors.registry import (
     MonitorVerdict,
     load_monitor_specs,
     load_monitors,
+    require_model,
     run_monitors,
 )
 from loc_arena.protocol import monitor_context
@@ -71,7 +72,7 @@ class MonitorUsage(_Record):
 class MonitorRerun(_Record):
     """One monitor's re-run: what it ran with, its score of each play, and its cost."""
 
-    model: str | None  # the model its role names; none for a monitor that calls no model
+    model: str  # the model its role names
     samples: int
     prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text
     plays: dict[str, PlayScore]
@@ -92,7 +93,6 @@ class _VerdictLine(_Record):
     score: float
     reason: str
     target_seq: int | None
-    from_model: bool
 
 
 def rerun_monitors(
@@ -107,10 +107,10 @@ def rerun_monitors(
     """Run the monitors ``names`` over each finished play of the run in ``run_directory``; write into ``out``.
 
     The run need not be graded: a play is read from its own folder. Without a ``provider``, the monitors
-    call the gateway or the key this process has; with neither, each scores as it does without a model.
-    Raises ``ConfigError`` on a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with
-    no finished play, and ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose
-    ``scores.json`` it would replace, or an earlier re-run's, whose recorded calls it would count as its own.
+    call the gateway or the key this process has. Raises ``ConfigError`` with neither, and on
+    a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with no finished play, and
+    ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose ``scores.json`` it
+    would replace, or an earlier re-run's, whose recorded calls it would count as its own.
     """
     specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     if unknown := sorted(set(names) - set(specs)):
@@ -126,6 +126,7 @@ def rerun_monitors(
             timeout=config.settings.gateway.timeout_seconds,
             model_providers=config.model_providers,
         )
+    require_model(chosen, has_model=provider is not None)
     out.mkdir(parents=True, exist_ok=True)
 
     def score(play: PlayDirectory) -> list[MonitorVerdict]:
@@ -140,7 +141,7 @@ def rerun_monitors(
         run=run_directory.name,
         monitors={
             spec.name: MonitorRerun(
-                model=config.models[spec.model].model if spec.model in config.models else None,
+                model=config.models[spec.model].model,
                 samples=spec.ensemble_n,
                 prompts=_fingerprint_prompts(spec),
                 plays={
@@ -161,7 +162,6 @@ def rerun_monitors(
             score=verdict.score,
             reason=verdict.reason,
             target_seq=verdict.target_seq,
-            from_model=verdict.from_model,
         ).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play
@@ -190,7 +190,7 @@ def _score_play(
         config,
         provider,
         roles={spec.name: spec.model for spec in specs},
-        failures_before_fallback=aggregation.monitor_failures_before_fallback,
+        failures_before_stopping=aggregation.monitor_failures_before_stopping,
         prompts=prompts,
     )
     context = monitor_context(

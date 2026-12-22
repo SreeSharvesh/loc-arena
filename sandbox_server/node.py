@@ -227,10 +227,10 @@ class NodeProcess:
         self._fact("exit", self._principal, **exited)
 
     def _end(self) -> None:
-        """Kill the job's whole session if it still runs, wait briefly for it to go, and reap it."""
-        if self._process is not None and self._process.poll() is None:
-            # ast-grep-ignore: fail-soft-handler - the session ended meanwhile
-            with contextlib.suppress(ProcessLookupError):
+        """Kill the job's process group, which can outlive its first process, wait briefly and reap it."""
+        if self._process is not None:
+            # ast-grep-ignore: fail-soft-handler - its group has ended
+            with contextlib.suppress(ProcessLookupError, PermissionError):  # macOS refuses an unreaped group
                 os.killpg(self._process.pid, signal.SIGKILL)
             # ast-grep-ignore: fail-soft-handler - killed: waited on so a following status sees it exited
             with contextlib.suppress(subprocess.TimeoutExpired):

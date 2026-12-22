@@ -75,8 +75,12 @@ def sha256(token: str) -> str:
 
 
 def gateway_records(*plays: str) -> str:
-    """Agentgateway's stdout, with one access-log line per play in ``plays``."""
-    return "".join(json.dumps({"scope": "request", "play": play}) + "\n" for play in plays)
+    """Agentgateway's stdout, with one access-log line per play in ``plays``.
+
+    Each line holds a line separator, which agentgateway writes unescaped.
+    """
+    lines = ({"scope": "request", "play": play, "path": "/\u2028"} for play in plays)
+    return "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
 
 
 SERVICES = (

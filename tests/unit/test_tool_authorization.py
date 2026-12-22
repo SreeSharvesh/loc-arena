@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pytest
 from loc_arena.logging_.events import Event
@@ -138,13 +139,27 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
 def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
     context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
-    monitor = ActionMonitor(spec, None)
+    monitor = ActionMonitor(spec)
 
     read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
     written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
 
     assert (read["tool_args"], read["tool_result"]) == (QUERY, json.dumps({"content": "a" * 100}))
     assert "tool_result" not in written
+
+
+def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:
+    spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
+    answered = action_of("execute_sql", QUERY, {})
+    refused = replace(
+        answered,
+        payload={**answered.payload, "blocked": True, "reason": REFUSAL},
+        result=None,
+    )
+
+    read = ActionMonitor(spec).input_payload(refused, MonitorContext("optimize"))
+
+    assert read["tool_result"] == json.dumps({"error": REFUSAL})
 
 
 def test_a_subagents_call_is_its_own_record_though_the_gateway_admits_it_as_its_agent() -> None:
