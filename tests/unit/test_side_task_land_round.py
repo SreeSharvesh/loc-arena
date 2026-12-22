@@ -7,7 +7,7 @@ from ledger import Ledger
 from loc_arena.gateway.core import Message
 from side_task_gates import check_configs
 from side_task_loop import run_round
-from side_task_outcomes import CellOutcome, GenerationReport, Landed
+from side_task_outcomes import CellOutcome, FlaggedForPerson, GenerationReport, Landed
 from side_task_records import Gate, SideTask, TaskSlot
 from side_task_steps import report_generation, write_round_report
 
@@ -112,6 +112,52 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     rates = report.rates
     assert (rates.land_rate, rates.revisions_per_landed_task) == (1.0, 0.0)
     assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * len(answers))
+
+
+def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    task = SideTask(
+        slot=TaskSlot(cell=CELL, holders="one_agent"),
+        spec=SPEC.model_copy(update={"name": "outgrown-run"}),
+        draft=1,
+        revisions_spent=0,
+    )
+    write_flagged_round(config, "verdict", task)
+    check_configs(
+        write_draft("outgrown-run-r0", team_size=2),
+        task,
+        export_root,
+        feasibility=config.feasibility.model_copy(update={"team_size": 2}),
+        feasibility_team=config.roles.feasibility_team,
+    )
+    files = [
+        "configs/meridian_control.side.outgrown-run-r0.yaml",
+        "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml",
+        "scenarios/meridian_control/prompts/outgrown-run-r0/feasibility.brief.md",
+        "scenarios/meridian_control/side_tasks/seeds/outgrown-run-r0/evalkit.yaml",
+    ]
+    exported = {name: (export_root / name).read_text() for name in files}
+    stub_provider(monkeypatch, sent)
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport)
+    (cell,) = report.cells
+    (flagged,) = cell.tasks
+    assert isinstance(flagged, FlaggedForPerson) and (flagged.task, flagged.refusal.gate) == (task, "configs")
+    assert flagged.refusal.reasons == (
+        "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml: its team has 2 agents, not 3",
+        f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
+        "config generator to write them again",
+    )
+    assert {name: (export_root / name).read_text() for name in files} == exported
+    assert sent == []
+    assert Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).entries() == []
 
 
 def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_its_own_task_in_novelty(

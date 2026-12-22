@@ -61,8 +61,9 @@ class Caps(SettingsGroup):
     )
     configs: PositiveInt = Field(
         default=3,
-        description="Config generator sessions per play, each refusal of the configs gate going back to it "
-        "with the gate's reasons; at the cap the task is flagged for a person.",
+        description="Config generator sessions per play, each refusal of its configs going back to it with "
+        "the gate's reasons; at the cap the task is flagged for a person. Configs an earlier play exported "
+        "take no session, and a refusal of them flags the task at once.",
     )
 
 

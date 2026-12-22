@@ -446,8 +446,8 @@ def draft_side_task(
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    Configs an earlier play exported play again, unwritten; a configs refusal goes back to the
-    CONFIG_GENERATOR up to caps.configs; a passing revision plays again; a gate's last refusal is flagged.
+    An earlier play's configs play again unwritten, or are flagged when refused; a refused CONFIG_GENERATOR
+    draft goes back to it up to caps.configs; a passing revision plays again; a gate's last refusal flags it.
     """
     while True:
         run = _play_feasibility(task, context)

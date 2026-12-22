@@ -48,7 +48,10 @@ class Dropped(Record):
 
 
 class FlaggedForPerson(Record):
-    """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once."""
+    """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once.
+
+    Configs an earlier play exported are flagged at their first refusal, since no export writes over them.
+    """
 
     kind: Literal["flagged_for_person"]
     task: SideTask

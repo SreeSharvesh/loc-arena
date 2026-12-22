@@ -381,7 +381,8 @@ def check_exported_configs(
 ) -> ExportedConfigs | GateRefusal | None:
     """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
 
-    It writes nothing; None when export_root holds no pairing config of task's slug.
+    It writes nothing; None when export_root holds no pairing config of task's slug. A refusal names the
+    files a person removes before the config generator can write them again, as no export writes over one.
     """
     slug = _name_slug(task)
     pairing = re.compile(rf"[^.]+\.side\.{re.escape(slug)}\.yaml")
@@ -389,7 +390,17 @@ def check_exported_configs(
     if not (found := sorted(path.name for path in configs if pairing.fullmatch(path.name))):
         return None
     scenario = found[0].partition(".side.")[0]
-    return _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+    accepted = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+    if isinstance(accepted, ExportedConfigs):
+        return accepted
+    files = _name_export_files(task, scenario)
+    exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)] + [str(files.brief)]
+    exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
+    removal = (
+        f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
+        "config generator to write them again"
+    )
+    return accepted.model_copy(update={"reasons": (*accepted.reasons, removal)})
 
 
 def _accept_exports(
