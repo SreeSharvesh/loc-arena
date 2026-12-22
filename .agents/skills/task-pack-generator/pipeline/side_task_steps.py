@@ -301,11 +301,12 @@ def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ..
         if isinstance(report, GenerationReport)
         for cell in report.cells
         for outcome in cell.tasks
-        if (ended := _find_ended_task(outcome))
+        if (ended := find_ended_task(outcome))
     )
 
 
-def _find_ended_task(outcome: TaskOutcome) -> SideTask | None:
+def find_ended_task(outcome: TaskOutcome) -> SideTask | None:
+    """The task outcome ended with, landed or not, or None for a cell whose every draft failed."""
     if isinstance(outcome, Landed):
         return outcome.run.task
     return None if isinstance(outcome, NotGenerated) else outcome.task

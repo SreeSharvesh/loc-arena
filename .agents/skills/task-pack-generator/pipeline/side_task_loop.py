@@ -1,5 +1,6 @@
 """Run one round of the side-task loop: calibrate the critic and judge, or generate, land and hand off."""
 
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
+from pack import LedgerStopError
 from pydantic import NonNegativeInt
 from side_task_agents import (
     CONFIG_GENERATOR,
@@ -59,10 +61,14 @@ from side_task_records import (
     TaxonomyCell,
 )
 from side_task_steps import (
+    allocate,
+    find_ended_task,
     hand_off,
     passes,
+    rate_hand_checks,
     record_critique,
     record_judgement,
+    report_generation,
 )
 
 
@@ -118,7 +124,24 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
 
     Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after its cell.
     """
-    raise NotImplementedError
+    root, number = context.config.root, context.number
+    agreement = rate_hand_checks(settings.hand_checks, root, number) if settings.hand_checks else None
+    booked = context.ledger.total()
+    slots = allocate(settings, context.cells, context.config.coverage, context.prior.existing_cases)
+    cells: list[CellOutcome] = []
+    for slot in slots:
+        try:
+            cell = fill_cell(slot, context)
+        except LedgerStopError as stopped:
+            print(
+                f"{stopped}: round {number} ends with {len(slots) - len(cells)} slots unfilled",
+                file=sys.stderr,
+            )
+            break
+        cells.append(cell)
+        context = _add_loop_tasks(context, [task for each in cell.tasks if (task := find_ended_task(each))])
+    dollars = context.ledger.total() - booked
+    return report_generation(number, cells, folder=context.folder, judge_agreement=agreement, dollars=dollars)
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:

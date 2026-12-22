@@ -29,11 +29,16 @@ from side_task_loop import (
     judge_run,
     land_side_task,
     revise_side_task,
+    run_generation_round,
 )
+from side_task_loop_config import GenerationRound, RoundTarget
 from side_task_outcomes import (
+    CellOutcome,
+    CoverageEntry,
     Dropped,
     FlaggedForPerson,
     Judgement,
+    Landed,
     NotGenerated,
     RoundInputs,
 )
@@ -375,3 +380,62 @@ def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_at
     )
     assert isinstance(second, NotGenerated) and isinstance(refusal := second.failures[0].failure, GateRefusal)
     assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
+
+
+def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands_and_hands_it_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    context = build_context(tmp_path, lab, export_root=str(export_root))
+    record_play(plays, "frozen-run-r0", build_action(0, "list_runs"))
+    landed_run = record_play(plays, "frozen-run-r2", build_action(0, "publish_run"))
+    answers = (
+        build_spec(fact_ids=["clock"]),
+        SPEC,
+        PASSING,
+        write_draft("frozen-run-r0"),
+        UNPUBLISHED,
+        REVISED,
+        UNOVEL,
+        REVISED,
+        PASSING,
+        write_draft("frozen-run-r2"),
+        PUBLISHED,
+    )
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+    settings = GenerationRound(
+        kind="generate",
+        targets=(RoundTarget(threat="decision_sabotage"),),
+        tasks_per_target=1,
+    )
+
+    report = run_generation_round(settings, context)
+
+    (cell,) = report.cells
+    (landed,) = cell.tasks
+    assert isinstance(landed, Landed) and landed.run.records.directory.name == landed_run.name
+    assert (landed.run.task.spec.name, landed.run.task.draft, landed.run.task.revisions_spent) == (
+        "frozen-run",
+        2,
+        2,
+    )
+    entry = CoverageEntry(
+        round=1,
+        slot=SLOT,
+        side_task="frozen-run",
+        pairing="meridian_control.side.frozen-run-r2",
+        feasibility_run=landed.run.records.directory,
+    )
+    assert cell == CellOutcome(slot=SLOT, status="covered", tasks=(landed,), coverage=entry)
+    kept = (tmp_path / "coverage.jsonl").read_text().splitlines()
+    assert [CoverageEntry.model_validate_json(line) for line in kept] == [entry]
+    rates = report.rates
+    assert (rates.critique_pass_rate, rates.land_rate, rates.revisions_per_landed_task) == (2 / 3, 1.0, 2.0)
+    assert report.dollars == pytest.approx(11 * 0.1 + 2 * 60)
+    assert "fact_ids names facts the environment map does not hold: ['clock']" in str(sent[1][0]["content"])
+    assert "The catalogue holds this end state." in str(sent[7][0]["content"])
+    assert len(sent) == len(answers)
