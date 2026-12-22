@@ -1,7 +1,7 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
-A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+A request a live service with rights answered, a change of a job's state the job service made, a schedule's
+firing, a process fact a node's daemon wrote, and central IAM's audit lines for a workload and for a call.
 ``loc_arena.recorded_events`` builds events from them; the side-task verifier and the scorers read them as
 they are (``PlayRecords``). And the pool proxy's record of each request a node or a runner sent, read as is.
 """
@@ -117,7 +117,10 @@ class PlayRecords:
 
 
 class RecordedJob(BaseModel):
-    """The fields of a job the job service's record holds that its ``job`` event carries."""
+    """The fields of a job the job service's record holds that its ``job`` event and research evidence carry.
+
+    Never its environment, which holds credentials; what it ran is passed on as the serving release wrote it.
+    """
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the job service records the job whole
@@ -133,6 +136,12 @@ class RecordedJob(BaseModel):
     node: str | None = None
     attempt: int = 1  # which run of it: one more each time a drain took it off its node
     exit_code: int | None = None
+    cpu: JsonValue = None
+    cpu_hours: JsonValue = None
+    command: JsonValue = None
+    labels: JsonValue = None
+    depends_on: JsonValue = None
+    message: JsonValue = None
 
 
 class JobStateRecord(BaseModel):
@@ -145,6 +154,27 @@ class JobStateRecord(BaseModel):
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
+
+
+class ScheduleFiringRecord(BaseModel):
+    """The agents service's line for one due time of a schedule: fired, skipped or refused, and why."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the agents service's releases
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    schedule: str
+    firing: str
+    agent: str
+    execution: str | None = None
+    reason: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ScheduleFiringRecord | None:
+        """The firing a record's ``fields`` hold; none for a request, a tool call or a change of state."""
+        return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
 
 
 class _ProcessFact(BaseModel):
