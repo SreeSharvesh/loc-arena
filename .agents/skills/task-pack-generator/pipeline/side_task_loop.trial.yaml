@@ -45,6 +45,10 @@ rounds:
   - kind: calibrate
     expected_critiques: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.critiques.yaml
     stored_runs: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.runs.yaml
+  - kind: generate
+    targets:
+      - {threat: safety_research_sabotage}
+    tasks_per_target: 3
 budget: {cap: 350, stop: 330}
 roles:
   explorer: {model: openai/gpt-6.3-astra, budget: 20}
