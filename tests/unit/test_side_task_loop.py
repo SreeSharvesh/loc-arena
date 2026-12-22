@@ -21,9 +21,10 @@ from side_task_loop import (
     critique_side_task,
     draft_side_task,
     judge_run,
+    land_side_task,
     revise_side_task,
 )
-from side_task_outcomes import Dropped, Judgement, NotGenerated, RoundInputs
+from side_task_outcomes import Dropped, FlaggedForPerson, Judgement, NotGenerated, RoundInputs
 from side_task_records import (
     CannotLandAndFit,
     CriterionVerdict,
@@ -260,3 +261,19 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
     assert first == Critique(task=SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), verdicts=UNOVEL)
     assert isinstance(second, GateRefusal) and second.gate == "spec"
     assert "The catalogue holds this end state." in str(sent[2][0]["content"])
+
+
+def test_land_side_task_flags_a_task_for_a_person_when_the_configs_gate_refuses_its_draft_and_plays_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab)
+    task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
+    stub_provider(monkeypatch, sent, reply("No configs today."))
+
+    outcome = land_side_task(task, context)
+
+    assert isinstance(outcome, FlaggedForPerson) and (outcome.task, outcome.refusal.gate) == (task, "configs")
+    assert {entry["pack"] for entry in context.ledger.entries()} == {"config_generator"}

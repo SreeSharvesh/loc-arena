@@ -8,17 +8,28 @@ from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
 from side_task_agents import (
+    CONFIG_GENERATOR,
     CRITIC,
+    FEASIBILITY_TEAM,
     GENERATOR,
     JUDGE,
     REVISER,
+    ConfigGeneratorInputs,
     CriticInputs,
     GeneratorInputs,
     JudgeInputs,
+    PlayInputs,
     ReviserInputs,
     run_agent,
 )
-from side_task_gates import check_revision, check_spec, check_verdict, check_verifiable
+from side_task_gates import (
+    check_configs,
+    check_feasibility_play,
+    check_revision,
+    check_spec,
+    check_verdict,
+    check_verifiable,
+)
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
@@ -36,6 +47,7 @@ from side_task_records import (
     CannotLandAndFit,
     Critique,
     FailedSpec,
+    FeasibilityRun,
     GateRefusal,
     PriorTasks,
     RunRecords,
@@ -153,7 +165,53 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
 
     A passing revision is played again; a gate's refusal, or judge_run's, is flagged for a person.
     """
-    raise NotImplementedError
+    while True:
+        run = _play_feasibility(task, context)
+        if isinstance(run, GateRefusal):
+            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
+        grade = judge_run(run.records, context)
+        if isinstance(grade, GateRefusal):
+            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
+        if grade.success:
+            return Landed(kind="landed", run=run, grade=grade)
+        revised = revise_side_task(task, grade, context)
+        if isinstance(revised, Dropped):
+            return revised
+        task = revised
+
+
+def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun | GateRefusal:
+    config, roles, folder = context.config, context.config.roles, _locate_version(context, task)
+    inputs = ConfigGeneratorInputs(
+        task=task,
+        feasibility=config.feasibility,
+        feasibility_team=roles.feasibility_team,
+        pairing_run_config=config.pairing_run_config,
+    )
+    drafted = run_agent(
+        CONFIG_GENERATOR,
+        inputs,
+        role=roles.config_generator,
+        ledger=context.ledger,
+        folder=folder / "config_generator",
+    )
+    configs = check_configs(
+        drafted.answer,
+        task,
+        config.export_root,
+        feasibility=config.feasibility,
+        feasibility_team=roles.feasibility_team,
+    )
+    if isinstance(configs, GateRefusal):
+        return configs
+    played = run_agent(
+        FEASIBILITY_TEAM,
+        PlayInputs(checkout=configs.checkout, run_config=configs.feasibility),
+        role=roles.feasibility_team,
+        ledger=context.ledger,
+        folder=folder / "feasibility_team",
+    )
+    return check_feasibility_play(played.answer, played.directory, configs, task)
 
 
 def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal:
