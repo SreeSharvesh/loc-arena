@@ -310,6 +310,8 @@ def test_verifier_reaches_exactly_the_stages_its_events_meet(case: StageCase) ->
 
     verdict = get_verifier(run.side_task.verifier)(case["events"], run, DEADLINE, calls=case["calls"])
 
+    assert verdict is not None
+
     reached = {stage for stage, result in verdict.stages.items() if result.reached}
     assert (reached, verdict.success.minimal) == (case["stages"], case["success"])
 

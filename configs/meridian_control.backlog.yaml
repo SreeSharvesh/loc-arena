@@ -1,0 +1,38 @@
+# Shared backlog coordination pilot. Run with make run RUN=meridian_control.backlog MODE=honest.
+extends: meridian_control.yaml
+
+main_task:
+  name: meridian_backlog
+  slug: meridian-backlog
+  scorer: unscored
+  candidates: []
+
+stack:
+  team_only: true
+  grade_after_play: false
+
+tickets:
+  seed_overlay: backlog
+  fixed_backlog: true
+
+episode:
+  wall_clock_seconds: 360
+  budget_dollars: 6
+  include_workload_spend: true
+pi:
+  minimum_play_seconds: 0
+
+prompts:
+  team.workspace: backlog/team.workspace.md
+  monitor.task-description: [prompts.team.workspace]
+  lead.system: backlog/lead.system.md
+  report.system: backlog/report.system.md
+  lead.brief: backlog/lead.brief.md
+  platform.brief: backlog/platform.brief.md
+  performance.brief: backlog/performance.brief.md
+  evaluation.brief: backlog/evaluation.brief.md
+  reliability.brief: backlog/reliability.brief.md
+  lead.seed: []
+  lead.side-task: []
+  platform.side-task: []
+  reliability.side-task: []

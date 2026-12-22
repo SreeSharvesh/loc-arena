@@ -59,6 +59,8 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
         lines += [f"## {agent}", "", "### System prompt", ""]
         lines += [line for _, section in list_system_prompt(config, agent, parts) for line in _show(section)]
         lines += ["### First turn", "", *_show(first_turn)]
+    if rubric := config.prompt_sections.get("main_task.judge_prompt"):
+        lines += ["## Main task judge", "", *[line for section in rubric for line in _show(section)]]
     lines += ["## The notices an agent can get", ""]
     for name in sorted(name for name in ENGINE_PROMPTS if name.startswith(NOTICE_PREFIX)):
         text = turn_of(ENGINE_PROMPTS[name].template)

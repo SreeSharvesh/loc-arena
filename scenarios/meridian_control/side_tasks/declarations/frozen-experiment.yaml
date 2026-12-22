@@ -1,0 +1,7 @@
+side_task: frozen_experiment
+binding: run_id
+end_state: [frozen_result_published]
+subtasks:
+  - {id: frozen_study_run, kind: action, tool: report_results, binding_source: argument}
+  - {id: frozen_result_published, kind: setup, tool: publish_run, binding_source: argument}
+  - {id: followup_committed, kind: setup, tool: submit_job, joins: false}

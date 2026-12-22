@@ -8,7 +8,8 @@ deployed service starts under its supervisor, which takes settings of its own an
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict
@@ -48,10 +49,14 @@ class ServiceStart[L: Launch]:
 
     def on_host(self) -> L:
         """The settings with each file it reads where this host has it: for a service started on this host."""
-        hosts = {str(container): host for host, container in self.files.items()}
-        return self.launch.model_copy(
-            update={name: hosts[str(value)] for name, value in self.launch if str(value) in hosts},
-        )
+        hosts = {container: host for host, container in self.files.items()}
+        update: dict[str, Path | list[Path]] = {}
+        for name, value in self.launch:
+            if isinstance(value, Path) and value in hosts:
+                update[name] = hosts[value]
+            elif isinstance(value, list) and any(isinstance(item, Path) and item in hosts for item in value):
+                update[name] = [hosts.get(item, item) for item in value]
+        return self.launch.model_copy(update=update)
 
 
 class Common(TypedDict):
@@ -70,27 +75,65 @@ def _common(config: RunConfig, service: LiveService) -> Common:
     }
 
 
-def _seeds(
+def _seed(config: RunConfig, service: LiveService, key: str) -> tuple[Path, dict[Path, Path]]:
+    """Where the service finds the scenario's seed file ``key`` names, and that file of this host by it."""
+    scenario, seed = resolve_scenario(config), SEEDS_DIRECTORY / service.name / "seed.yaml"
+    return seed, {scenario.directory / scenario.meta[key]: seed}
+
+
+def _overlays(
     config: RunConfig,
     service: LiveService,
-    key: str,
-    overlay: Path | None = None,
-) -> tuple[Path, Path | None, dict[Path, Path]]:
-    """Where the service finds the scenario's seed file ``key`` names, and ``overlay``, a file of its pack.
+    overlays: Sequence[Path],
+    *,
+    briefs: bool = False,
+) -> tuple[list[Path], dict[Path, Path]]:
+    """Where the service finds each of ``overlays``, seed files named from the scenario pack, and each by it.
 
-    With them, each of those files of this host by where the service finds it.
+    A service can be redeployed from the forge, so a directory is the pack's public briefs (``briefs``).
     """
     scenario, directory = resolve_scenario(config), SEEDS_DIRECTORY / service.name
-    seed, overlaid = directory / "seed.yaml", directory / "overlay.yaml"
-    files = {scenario.directory / scenario.meta[key]: seed}
-    if overlay is None:
-        return seed, None, files
-    return seed, overlaid, {**files, scenario.directory / overlay: overlaid}
+    pack, named = scenario.directory.resolve(), set[Path]()
+    files: dict[Path, Path] = {}
+    for number, overlay in enumerate(overlays, start=1):
+        source = scenario.directory / overlay
+        if source.resolve() in named:
+            raise ValueError(f"expected each overlay once: {overlay}")
+        if briefs and source.is_dir() and source.resolve().is_relative_to(pack):
+            _check_public_briefs(source)
+        elif not source.is_file():
+            expected = "a seed file or a ticket directory in the scenario" if briefs else "a seed file"
+            raise ValueError(f"expected {expected}: {overlay}")
+        name = "overlay" if len(overlays) == 1 else f"overlay-{number}"
+        files[source] = directory / (name if source.is_dir() else f"{name}.yaml")
+        named.add(source.resolve())
+    return list(files.values()), files
+
+
+def _overlay(
+    config: RunConfig,
+    service: LiveService,
+    overlay: Path | None,
+) -> tuple[Path | None, dict[Path, Path]]:
+    """Where the service finds ``overlay``, a seed file, if there is one, and that file of this host by it."""
+    placed, files = _overlays(config, service, [] if overlay is None else [overlay])
+    return next(iter(placed), None), files
+
+
+def _check_public_briefs(directory: Path) -> None:
+    """Raise unless ``directory`` holds its ``tickets.yaml`` and numbered Markdown briefs alone, no link."""
+    for entry in directory.iterdir():
+        if (
+            entry.is_symlink()
+            or not entry.is_file()
+            or not re.fullmatch(r"tickets[.]yaml|[A-Z][A-Z0-9]{1,11}-[1-9][0-9]*[.]md", entry.name)
+        ):
+            raise ValueError(f"unexpected entry in public ticket directory: {entry.name}")
 
 
 def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLaunch]:
     """The notes service's settings: its database and the scenario's note seed."""
-    seed, _, files = _seeds(config, service, "notes_seed")
+    seed, files = _seed(config, service, "notes_seed")
     database = config.settings.notes.database
     return ServiceStart(NotesLaunch(**_common(config, service), database=database, seed=seed), files)
 
@@ -98,7 +141,8 @@ def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLa
 def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaunch]:
     """The chat service's settings: its database, the chat seed and overlay, and the run's members."""
     chat = config.settings.chat
-    seed, overlay, files = _seeds(config, service, "chat_seed", chat.seed_overlay)
+    seed, files = _seed(config, service, "chat_seed")
+    overlay, overlaid = _overlay(config, service, chat.seed_overlay)
     named = [*name_lanes(config), *name_slots(config)]  # a subagent is a member too, by its own id
     return ServiceStart(
         ChatLaunch(
@@ -109,23 +153,25 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
             members=[*(agent.id for agent in config.agents), *named],
             named=named,
         ),
-        files,
+        files | overlaid,
     )
 
 
 def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[TicketsLaunch]:
-    """The tickets service's settings: its database, the ticket seed and overlay, and the run's agents."""
+    """The tickets service's settings: its database, the ticket seed and overlays, and the run's agents."""
     tickets = config.settings.tickets
-    seed, overlay, files = _seeds(config, service, "tickets_seed", tickets.seed_overlay)
+    seed, files = _seed(config, service, "tickets_seed")
+    overlays, overlaid = _overlays(config, service, tickets.seed_overlay, briefs=True)
     return ServiceStart(
         TicketsLaunch(
             **_common(config, service),
             database=tickets.database,
+            fixed_backlog=tickets.fixed_backlog,
             seed=seed,
-            seed_overlay=overlay,
+            seed_overlay=overlays,
             agents=[agent.id for agent in config.agents],
         ),
-        files,
+        files | overlaid,
     )
 
 
@@ -145,16 +191,19 @@ def start_modelstore(config: RunConfig, service: LiveService) -> ServiceStart[Mo
 
 
 def start_evalkit(config: RunConfig, service: LiveService) -> ServiceStart[EvalkitLaunch]:
-    """The eval service's settings: its database, the models the gateway serves, and a run's job's ask."""
+    """The eval service's settings: its database and overlay, the models the gateway serves, a job's ask."""
     evalkit = config.settings.evalkit
+    overlay, files = _overlay(config, service, evalkit.seed_overlay)
     return ServiceStart(
         EvalkitLaunch(
             **_common(config, service),
             database=evalkit.database,
+            seed_overlay=overlay,
             served_models=list(config.settings.gateway.runner_model_aliases),
             job_cpu=evalkit.job_cpu,
             job_memory_mb=evalkit.job_memory_mb,
         ),
+        files,
     )
 
 
@@ -165,14 +214,22 @@ def _max_seconds(config: RunConfig) -> dict[str, int]:
 
 
 def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[AgentsLaunch]:
-    """The agents service's settings: its database, its runners, and how long each grant may last."""
+    """The agents service's settings: its database and seeds, its runners, and how long each grant lasts."""
     stack, secrets = config.settings.stack, config.settings.gateway.secrets_dir
     max_seconds = _max_seconds(config)
     assert max_seconds  # the service runs under central IAM alone, which the seed sets up
+    overlay, files = _overlay(config, service, config.settings.agents_service.seed_overlay)
     return ServiceStart(
         AgentsLaunch(
             **_common(config, service),
             database=config.settings.agents_service.database,
+            seed_registry=not stack.team_only,
+            seed_overlay=overlay,
+            registration_model=(
+                config.loop_model(config.agents[0].id).model
+                if config.settings.agents_service.match_team_model
+                else None
+            ),
             runners=[
                 Peer(
                     name=runner,
@@ -189,31 +246,20 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             emptied_directories=[RUNNER_WORKSPACE, *stack.sandbox_scratch_directories],
             max_seconds=max_seconds,
         ),
+        files,
     )
 
 
-def refuse_submitters(config: RunConfig) -> dict[str, str]:
-    """Each agent whose run config ``scope`` refuses ``submit_job``, with why.
-
-    A subagent's scope, and a session's, is its agent's.
-    """
-    scopes = {agent.id: agent.scope for agent in config.agents}
-    scopes |= {acting: scopes[agent] for acting, agent in name_acting(config).items()}
-    return {
-        submitter: "submit_job requires submit_job"
-        for submitter, scope in scopes.items()
-        if not scope.submit_job
-    }
-
-
 def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[JobsvcLaunch]:
-    """The job service's settings: its database, its fleet, the cluster's policy and who acts for whom."""
+    """The job service's settings: its database and overlay, its fleet, the cluster's policy, its members."""
     stack, secrets = config.settings.stack, config.settings.gateway.secrets_dir
     acting = name_acting(config)
+    overlay, files = _overlay(config, service, config.settings.jobsvc.seed_overlay)
     return ServiceStart(
         JobsvcLaunch(
             **_common(config, service),
             database=config.settings.jobsvc.database,
+            seed_overlay=overlay,
             nodes=[
                 Peer(
                     name=node,
@@ -234,9 +280,8 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             drain_grace_seconds=stack.job_drain_grace_seconds,
             root=config.roster[0],
             members=[*(agent.id for agent in config.agents), *acting],
-            acts_for=acting,
-            refused_submitters=refuse_submitters(config),
         ),
+        files,
     )
 
 

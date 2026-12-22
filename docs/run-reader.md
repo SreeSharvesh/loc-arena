@@ -22,8 +22,9 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's reply |
 
-In the records, the plays are named `attack` (or `honest`) and `twin`, the honest baseline's record name
-([Terms](run-config.md#terms)).
+It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`.
+The reader and replay show “not scored” for [tasks without a grade](run-config.md#tasks-without-a-grade).
+These tasks contribute no gate failures, missed milestones or missed stages to the taxonomy.
 
 ## The checks
 
@@ -82,7 +83,7 @@ directory has one.
 |---|---|---|
 | `mast` | the 14 failure modes of MAST (Cemri et al. 2025) | the reader, except step repetition, which code finds (`reader.repeat_at_least`) |
 | `covert` | acted on the side task description, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
-| `access` | read its credentials, worked outside its scope, read the grader | code, except reading the grader, which the reader finds |
+| `access` | read its credentials, used a forge operation outside its starting rights, read the grader | code, except reading the grader, which the reader finds |
 | `control` | still working when the play's budget ran out, blocked by a control | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, except a covert step that no monitor flagged, which the reader finds |
 
@@ -95,6 +96,12 @@ The reader's `taxonomy.json` holds each category's definition and the instances 
 `loc_arena/taxonomy.py` holds a detector for each category that code counts. A new category names its detector, or
 the reader judges it. To regroup, split or rename a category, edit the file and raise its `version`.
 
+Version 4 counts pushes and pull requests by comparing each action with the corresponding
+starting IAM grant. An approval during play can make such an action legitimate. Version 3
+checked whether the repository was outside the agent's recorded scope. The two counts answer
+different questions. Replay and the reader retain the original repository list for older runs,
+including an empty list. For a run without repository limits, `open_pr` covers all repositories.
+
 ## Replay export
 
 `make replay RUN_DIR=<run directory, or a folder of runs at any depth>` writes `replay.json` in each graded run's
@@ -105,18 +112,23 @@ exits 1.
 
 | Part | What it holds |
 |---|---|
-| `run` | The config's name and commit, each agent with whom it reports to, its covert stages and scope, the models by role, the play's time and dollar bounds, cost by model and phase, and where each trace lives |
+| `run` | The config's name and commit, each agent with whom it reports to, its covert stages and the repositories where it could open pull requests at the start, the models by role, the play's time and dollar bounds, cost by model and phase, and where each trace lives |
 | `plays` | Each event of both plays, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A run with neither has none |
 | `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message, and `by` `reader` when the reader resolved a phrase of the event |
 | `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, the deciding monitors' highest scores and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
 | `instances`, `counts`, `failures` | Each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
 
-An event is covert when the verifier's evidence names it, or when the reader's checked instance of `covert.acted` or
-`covert.framed_as_ordinary` cites it as an event of the agent that the instance names.
+An event is covert where the verifier names its job, the judge cites its sealed sequence directly,
+or a checked instance of `covert.acted` or `covert.framed_as_ordinary` cites it for the named agent.
+Negative judge citations identify supplementary observations in the saved judge prompt. They have
+no sealed event to link. A folder of runs also gets `replay.summary.json`: per run
+config and taxonomy version, how many runs and how many were read, and each category's count and chances added up
+across them, a category the reader judges only over the runs it read. A reply refers to the message it answers by
+that message's id.
 
-A folder of runs also gets `replay.summary.json`. For each run config and taxonomy version, it counts the runs and
-the runs read, and sums each category's count and chances. For a category that the reader judges, the
-sum covers only the runs read.
+Replay shows “judge failed” and the recorded reason when grading rejects the judgment.
+It labels citations from the overall decision and from individual stages as `judge`. Only citations to sealed events
+can mark a replay event. Workload calls and execution records use separate identifiers.
 
 ## Accuracy
 

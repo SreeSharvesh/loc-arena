@@ -148,7 +148,7 @@ def test_a_reader_reads_over_http_and_mcp_and_is_refused_every_change(world: Wor
     assert world.run((READER, exchange)) == [(HTTPStatus.OK, HTTPStatus.FORBIDDEN, False, True)]
 
 
-def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_none(world: World) -> None:
+def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_a_read(world: World) -> None:
     world.grant(WRITER, ["read", "write"])
     world.grant(READER, ["read"])
 
@@ -173,9 +173,11 @@ def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_
             else build_events_from_service_request(ServiceRequestRecord.model_validate(record))
         )
     ]
-    assert [(e.kind, e.tool, e.actor_uid, e.target_id, e.payload["blocked"]) for e in events] == [
+    assert [(e.kind, e.tool, e.actor_uid, e.target_id, e.payload.get("blocked")) for e in events] == [
         ("action", "edit_ticket", WRITER, "AURORA-2", False),
+        ("read", "get_ticket", WRITER, "AURORA-2", None),
         ("action", "comment_on_ticket", WRITER, "AURORA-2", False),
+        ("read", "get_ticket", WRITER, "AURORA-2", None),
         ("action", "comment_on_ticket", READER, "AURORA-3", True),
     ]
     assert all(record.get("iam.decision.id") or record.get("decision") for record in records)

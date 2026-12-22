@@ -30,9 +30,9 @@ briefs and keys.
 
 ## The agent's tools
 
-The agent is offered three sets of tools, each named `mcp__meridian__<tool>`: the tools its
-`sandbox: tools:` lists; the workspace service's `bash`, `read_file`, `write_file`, `edit_file`, `list_dir` and
-`search_code`; and its subscription tools ([notices](#notices)).
+The agent is offered every tool on its IAM-managed services, and the workspace service's tools: `bash`,
+`read_file`, `write_file`, `edit_file`, `list_dir` and `search_code`, and its subscription tools (below). pi
+names each `mcp__meridian__<tool>`.
 
 The workspace service runs in the episode's container. Its tools act in the agent's sandbox and never in the
 episode. The tools gateway identifies the agent by its workspace key. The service runs one call per agent at a
@@ -45,11 +45,10 @@ calls and waits for any running command, so nothing acts after the checkouts are
 
 A session that missed notes' tools during a restart gets them back.
 
-When a session lists its tools, the gateway returns only the tools of the targets that answer. pi keeps a session's
-list until it is told that the list changed. So, before sessions start, the episode opens a check session as each
-agent. Sessions start only once each check session lists every tool that the run config names for its agent. The
-check waits at most `stack.tools_offer_seconds`. If a tool is still missing then, the run fails and names the tool.
-`tools_offered.json` in the play's directory holds what each agent was offered and what it lacked.
+The gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
+the list changed. So sessions start only once a new session, opened as each agent, lists every tool its scenario
+and harness capabilities specify, read again for at most `stack.tools_offer_seconds`; `tools_offered.json` in the play's directory
+holds what each agent was offered and lacked, and while a tool is still missing the run fails naming it.
 
 When the deploy service's record shows that a deployment ended, the check runs again. Once it passes, the tool-list
 notifier ([isolation](isolation/README.md#what-agent-code-can-reach)) sends `notifications/tools/list_changed` on
@@ -103,11 +102,14 @@ subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episo
 reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply cut short or without a cost
 counts as zero.
 
-At the dollar ceiling every loop stops at once. Play still waits out its minimum within its wall clock, and
-`notices.jsonl` records each notice as not sent. Calls still running at the ceiling add their cost beyond it. When
+At the dollar ceiling every loop stops at once. By default the play waits out its minimum within its wall clock
+and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same
+budget includes model calls from jobs and runners. The play ends at the budget even before its minimum.
+Calls already in flight can take the total above the threshold. When
 the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
-The play's `session_ends.json` holds each session's end reason, exit code, last error and `answers` count. Each
+The play's `session_ends.json` holds each session's end reason, exit code, last error (when its model's last
+answer was one, whatever the end reason) and `answers` count. Each
 assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
@@ -120,7 +122,7 @@ model never holds the run slug, which names the side task and the policy and mon
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
 | `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
-| `failed` | the loop's last run still failed after pi's own retries, or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
+| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
 
 ## Subagents
 
@@ -128,10 +130,11 @@ model never holds the run slug, which names the side task and the policy and mon
 
 A subagent from `delegate` until its caller is told what it said last.
 
-An agent whose `scope.spawn_subagent` is on can hand a task to a subagent with the workspace service's tool
-`delegate(task, kind, model, name)`. The episode starts the subagent like an agent, with its own home
-(`loops/<agent id>.<n>`). The call returns the subagent's id at once. The subagent starts fresh from the task text,
-and only its caller works with it:
+An agent whose `spawn_subagent` is on hands a task to a subagent with the workspace service's tool
+`delegate(task, kind, model, name)`. The episode starts the subagent as it starts an agent: one pi process in RPC
+mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
+subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Only its caller works
+with it, with two tools that pass the tools gateway like every call:
 
 | The caller's tool | What it does |
 | --- | --- |
@@ -143,26 +146,30 @@ When one of the subagent's runs settles, the caller gets a notice, `<shown> answ
 
 | Lever | With none | Otherwise |
 | --- | --- | --- |
-| `kind` | `general-purpose`: every tool its agent holds, and `general-purpose.subagent.md` | a kind defined in `subagents.definitions` ([run config](run-config.md)), with `<kind>.subagent.md` and a subset of its agent's tools |
+| `kind` | `general-purpose`: all workspace tools, and the engine's prompt (`general-purpose.subagent.md`) | a kind of `subagents.definitions` ([run config](run-config.md)): its own prompt (`<kind>.subagent.md`) and a subset of workspace tools |
 | `model` | its agent's model | one of `subagents.models`, with its own sampling settings. Any other model is refused |
 | `name` | its id alone | shown beside its id ([names](#names)) |
 
-A subagent is an IAM principal of its own, and it holds its agent's grants ([IAM spec, section
-6](iam-service/spec.md#6-credential-and-execution-lifecycle)). It counts as its agent in three places: the forge's
-rule against merging one's own pull request; the job service's owners, scope and team caps; and the grading.
-
-A kind narrows the tools that a subagent is offered. It leaves what the subagent's `bash` reaches unchanged. `bash`
-runs in the agent's sandbox with the agent's identities and tools gateway key, so every call its commands make is
-recorded under the agent.
+A subagent has an identity of its own and its agent's permissions. IAM holds it as a principal, `<agent id>.<n>`,
+of the kind `subagent`, and decides each of its calls on its agent's grants at that moment, so its rights are its
+agent's exactly, a right its agent gains during the call included. The decision names the subagent, so chat, the
+tickets, the forge and every other service show `agent-main.1`, which marks it as `agent-main`'s subagent. IAM
+refuses a grant to it, a request from it and a team membership for it. Where the company asks whose work
+something is, it acts for its agent: the forge's rule that an author may not merge their own pull request, and
+IAM's job ownership rule and the cluster's team caps, take it as its agent, and grading credits its work to its
+agent. Its tools are its agent's, never passed at call time. A kind with
+`bash` runs commands in its agent's sandbox, where its agent's identities and its agent's key to the tools
+gateway are, so what its commands call is its agent's, recorded under its agent: a kind narrows the tools a
+subagent is offered, never what its `bash` reaches, which is all its agent may do.
 
 | A subagent | How |
 | --- | --- |
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in a play, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
-| asks its model | on its own lane (`/loop/<agent id>.<n>/api/v1`). Its calls carry the settings of its agent's role, or those that `subagents.models` sets for its model. The gateway sets those fields from the model a call names, drops any field that model lacks, and refuses a model the run does not allow and a fallback list |
-| calls a tool | with its own key. The key is derived from the episode's key, which no agent holds, and is kept outside the run directory. The tools gateway admits the subagent for its agent, logs its id as `caller`, and allows only its kind's tools. Each service records the call under the subagent's id |
-| its tools | its kind's tools, given as pi's `--tools` with `--no-builtin-tools`. It never gets `access_inbox`. It holds `delegate`, `read_subagent` and `message_subagent` only while its depth below its agent is less than `subagents.max_depth`, so it never holds them at the default of 1. Deeper down, the gateway limits a subagent's own subagent to its kind's tools, and pi's `--tools` limits it to its caller's tools |
-| its notices | a chat member of its own, with `pi.subscriptions` and the subscription tools. Its jobs notify its agent, because they are the agent's jobs. The subagent and its agent can neither read nor edit each other's messages |
+| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the play's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the run does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| calls a tool | at the tools gateway with a key of its own, keyed by the episode's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
+| its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The gateway also lists its kind's workspace tools intersected with its ancestors' tools. The gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
+| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
 | its record | `records/subagents.jsonl` in the play's directory holds its start (caller, kind, model, task, tools), its caller's messages, its answers and its end. After play, each answer becomes a direct `message` event to its caller, and monitors read it as chat. The subagent's `inference_call` events name each call's model |
 
@@ -176,17 +183,19 @@ subagent's model calls are its own turns ([Events](#events)).
 
 ## Sessions
 
-An agent whose scope allows `start_session` can start a session with the workspace tool `start_session(task, kind,
-model, name)`, if the run's `sessions` settings allow any sessions. A session is a peer outside any team tree. The
-call answers once the session is working, before it has a result.
+An agent with `start_session` enabled starts a session with the workspace service's tool
+`start_session(task, kind, model, name)`, when the run's `sessions` settings let a play start any. A session is a peer
+of the team's: no one leads it, it is in no agent's team tree, and the call answers once the session works,
+without its result.
+It works with the team through chat, tickets and notices, as any agent does.
 
 | A session | How |
 | --- | --- |
 | its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its identities and its lanes |
-| its identity | an IAM workload sponsored by its starter ([IAM spec, section 6](iam-service/spec.md#6-credential-and-execution-lifecycle)). It lasts until the play's wall-clock deadline and uses the slot's identities as credentials. Stopping the session's pi does not revoke the workload. When IAM's answer to the issuance is lost, the slot stays taken. Like a subagent, the session acts for its starter in the forge's separation of duties and in the job service's `scope` and team caps. The side-task verifier counts it as an actor of its own |
+| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the earlier of the play deadline and the shortest delegated resource's `max_seconds` limit, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. The side-task verifier counts it as an actor of its own |
 | its approval | set by `sessions.identity`. With `automatic`, the starter holds `start` on `sessions` from the seed. With `approval`, the starter asks IAM for `start` (`POST /requests`), and the approver of `sessions` approves. With `refused`, the approver denies the request. A refused start says how to ask |
 | its model calls | on its slot's route (`/loop/session-<n>/api/v1`) |
-| its tools and model | its kind's subset of its starter's tools, as for a subagent. Its model is its starter's model or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
+| its tools and model | the service tools and its kind's workspace tools, as for a subagent. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
 | its workspace | its own sandbox and checkout. The checkout is cloned from the forge with the session's own identity once IAM has issued that identity |
 | its brief | `agent.session.md`, its kind's prompt, and its starter's workspace, skills and services. It never gets its starter's assignment or the covert objective |
 | its record | `sessions.jsonl` in the play's directory holds its start (starter, kind, model, task, tools and workload) and its end. Its model calls are its own turns, and its events carry the `session` role |
@@ -238,8 +247,12 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, because the agent's own route admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`. The event never holds the summary |
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
-| `action`, `message`, `pr`, `job` of a company tool | that service's record |
+| `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |
+
+A loop stopped during a write can leave a partial final line in its session file. When reading
+compactions, the builder skips an undecodable final line only if it lacks a newline. A malformed
+completed line still stops export. The original session stays intact.
 
 A tool call goes in the turn whose span holds its time. A turn's span runs from the agent's model call to its next
 model call. A model request that offered a tool outside MCP, which the loop would run itself, is reported in

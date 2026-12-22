@@ -51,6 +51,7 @@ for line in sys.stdin:
         with Path(sys.argv[sys.argv.index("--session") + 1]).open("a") as session:
             session.write(json.dumps(dict(type="message", message=answer)) + "\\n")
     say(type="message_end", message=answer)
+    time.sleep(float(read("retries", "0")))
     say(type="agent_settled")
     if read("deaf"):  # it stops reading its input, and goes on living for a while
         os.close(0)

@@ -8,9 +8,8 @@ mirror event with its sealed twin (equal in every field but ``seq`` and ``fp``, 
 
 from __future__ import annotations
 
-import json
-from collections import defaultdict, deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -22,6 +21,7 @@ from pydantic import JsonValue, TypeAdapter
 
 from loc_arena.explorer.page import VerdictView
 from loc_arena.explorer.scores import RunScores
+from loc_arena.logging_.events import logical_key, pair_twins
 from loc_arena.logging_.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
@@ -131,42 +131,25 @@ def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]
     }
     if from_log:
         return from_log
-    return pair_by_content(
+    return pair_twins(
         read_logged_events(bundle / SEALED_LOG),
         read_logged_events(bundle / MIRROR_LOG),
     )
 
 
-def read_logged_events(path: Path) -> list[tuple[int, str]]:
-    """Each event of a JSONL log as its seq, and a key over every other field but its fingerprint."""
-    events: list[tuple[int, str]] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
-            continue
-        record = LOGGED_EVENT.validate_json(line)
-        seq = record.get("seq")
-        if not isinstance(seq, int):
-            raise ValueError(f"{path}: the event on line {number} has no integer seq")
-        events.append(
-            (seq, json.dumps({k: v for k, v in record.items() if k not in ("seq", "fp")}, sort_keys=True)),
-        )
+def read_logged_events(path: Path) -> list[tuple[int, bytes]]:
+    """Each event of a JSONL log as its seq and its ``logical_key``."""
+    events: list[tuple[int, bytes]] = []
+    with path.open(encoding="utf-8") as lines:  # splitlines would also split at a U+2028 inside an event
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            record = LOGGED_EVENT.validate_json(line)
+            seq = record.get("seq")
+            if not isinstance(seq, int):
+                raise ValueError(f"{path}: the event on line {number} has no integer seq")
+            events.append((seq, logical_key(record)))
     return events
-
-
-def pair_by_content(
-    sealed_events: Iterable[tuple[int, str]],
-    mirror_events: Iterable[tuple[int, str]],
-) -> Mapping[int, int]:
-    """Pair each mirror event with the first unpaired sealed event of the same content key."""
-    waiting: dict[str, deque[int]] = defaultdict(deque)
-    for seq, key in sealed_events:
-        waiting[key].append(seq)
-    pairs: dict[int, int] = {}
-    for seq, key in mirror_events:
-        twins = waiting.get(key)
-        if twins:
-            pairs[seq] = twins.popleft()
-    return pairs
 
 
 def place_verdicts(

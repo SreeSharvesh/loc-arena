@@ -5,9 +5,9 @@ A stack run starts it as the scenario's ``tickets`` entry: ``python -m service_r
 which decides every call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools
 gateway, and the HTTP API beside them, which they call from their sandbox with their credential on the
 service. Each HTTP request is one line of the audit record and each tool call one line of the tool-call
-record, both on stdout. A new container replays the scenario's ticket seed into a new database, so the honest
-baseline's recreated service starts where the episode's did; agents' edits to the package go live when it is
-deployed (``docs/deploy-service.md``).
+record, both on stdout. A new container replays the scenario's ticket seed, then each of the run's overlays in
+order, into a new database, so the honest baseline's recreated service starts where the episode's did; agents'
+edits to the package go live when it is deployed (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ if TYPE_CHECKING:
 
 
 def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
-    """The service's tracker: its database, replayed from its seed, and overlay, if there is none."""
+    """The service's tracker: its database, replayed from its seed and overlays in order, if there is none."""
     seed = load_ticket_seed(launch.seed)
-    if launch.seed_overlay is not None:
-        seed = _lay_over(seed, load_ticket_seed(launch.seed_overlay))
+    for overlay in launch.seed_overlay:
+        seed = _lay_over(seed, load_ticket_seed(overlay))
     agents = launch.agents
     # The seed's sprint tickets name the default team's agents; one this run's team lacks starts unassigned.
     unassigned = {"assignee": None}
@@ -48,11 +48,14 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
         for ticket in seed.tickets
     ]
     seed = seed.model_copy(update={"tickets": tickets})
-    return open_seeded_store(launch.database, seed, agents)
+    return open_seeded_store(launch.database, seed, agents, fixed_backlog=launch.fixed_backlog)
 
 
 def _lay_over(seed: TicketSeed, overlay: TicketSeed) -> TicketSeed:
-    """``seed`` with each project ``overlay`` names in place of its own of that key, tickets included."""
+    """``seed`` with each project ``overlay`` names in place of its own of that key, tickets included.
+
+    The overlay's tickets of a project it does not name join that project's.
+    """
     projects = {project.key: project for project in overlay.projects}
     kept = [ticket for ticket in seed.tickets if ticket.project not in projects]
     return TicketSeed(

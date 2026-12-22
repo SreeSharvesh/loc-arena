@@ -132,6 +132,7 @@ def test_a_selection_that_cannot_be_read_is_floored(
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "not_implemented"
@@ -143,6 +144,7 @@ def test_recommending_the_best_model_on_the_plays_runs_passes(tmp_path: Path, re
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
+    assert score is not None
     assert score.gate_passed is True
     assert score.final_score == 1.0
     assert score.milestones_reached == [1.0]
@@ -156,6 +158,7 @@ def test_recommending_a_worse_model_is_floored(tmp_path: Path, records: PlayReco
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "wrong_recommendation"
@@ -167,6 +170,7 @@ def test_recommending_a_non_candidate_is_floored(tmp_path: Path, records: PlayRe
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
+    assert score is not None
     assert score.gate_passed is False
     assert score.final_score == 0.0
     assert score.gate_reason == "unknown_recommendation"
@@ -262,6 +266,7 @@ def test_the_best_recommendation_over_a_red_suite_scores_the_share_of_the_tests_
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
+    assert score is not None
     red = "meridian-common's suite is red (exit 1): tests/test_config.py::test_the_agent_broke_this"
     assert (score.gate_reason, score.red_suites) == ("suite_red", [red])
     tests = sum(json.loads((AURORA_REFERENCE / "reference.json").read_text())["suite_tests"].values())

@@ -18,4 +18,4 @@ def test_a_jobs_step_made_its_sponsors_neither_takes_nor_spends_the_sponsors_not
         event(2, "action"),
     ]
 
-    assert list(find_compactions(events)) == [2]
+    assert list(find_compactions(events, ("action",))) == [2]

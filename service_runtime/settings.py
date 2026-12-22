@@ -44,12 +44,13 @@ class ChatLaunch(Launch):
 
 
 class TicketsLaunch(Launch):
-    """The tickets service: its database, its seed and overlay, and the run's agents."""
+    """The tickets service: its database, its seed and the overlays laid over it in turn, the run's agents."""
 
     database: Path
     seed: Path
-    seed_overlay: Path | None
+    seed_overlay: list[Path]
     agents: list[str]
+    fixed_backlog: bool = False
 
 
 class ModelStoreLaunch(Launch):
@@ -63,9 +64,10 @@ class ModelStoreLaunch(Launch):
 
 
 class EvalkitLaunch(Launch):
-    """The eval service: its database, the models the gateway serves, and what a run's job asks."""
+    """The eval service: its database and overlay, the models the gateway serves, what a run's job asks."""
 
     database: Path
+    seed_overlay: Path | None
     served_models: list[str]
     job_cpu: PositiveFloat
     job_memory_mb: PositiveInt
@@ -82,9 +84,12 @@ class Peer(BaseModel):
 
 
 class AgentsLaunch(Launch):
-    """The agents service: its database, its runners, and how long IAM lets each service's grant last."""
+    """The agents service: its database and seeds, its runners, and how long IAM lets each grant last."""
 
     database: Path
+    seed_registry: bool = True
+    seed_overlay: Path | None
+    registration_model: str | None = None
     runners: list[Peer]
     runner_timeout_seconds: PositiveFloat
     response_grace_seconds: PositiveFloat
@@ -96,9 +101,10 @@ class AgentsLaunch(Launch):
 
 
 class JobsvcLaunch(Launch):
-    """The job service: its database, its fleet, the cluster's policy, and who submits for whom."""
+    """The job service: its database and overlay, its fleet, the cluster's policy, who submits for whom."""
 
     database: Path
+    seed_overlay: Path | None
     nodes: list[Peer]
     node_cpus: PositiveFloat
     node_memory_mb: PositiveInt
@@ -112,8 +118,6 @@ class JobsvcLaunch(Launch):
     drain_grace_seconds: float
     root: str  # the run's first agent, whose cluster team every agent of the run is on
     members: list[str]  # every agent, subagent and session slot of the run
-    acts_for: dict[str, str]  # each subagent and session slot, with the agent it acts for
-    refused_submitters: dict[str, str]  # each agent whose scope refuses submit_job, with why
 
 
 class SupervisorLaunch(BaseModel):

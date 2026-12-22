@@ -121,3 +121,13 @@ def test_a_record_of_what_was_deployed_that_does_not_read_is_kept_as_an_error(
     score = grade_deployed(tmp_path, config, MERGED, RECORDS)
 
     assert (score.final_score, score.error.startswith("ValidationError: ")) == (0.0, True)
+
+
+def test_a_different_deployment_cannot_use_the_review_of_main(tmp_path: Path) -> None:
+    config = load_run_config("configs/meridian_control.backlog.graded.yaml")
+    said = DeployedFile(deployment=1, service="notes", behind_main=["meridian-controlplane"])
+    (tmp_path / DEPLOYED_FILE).write_text(said.model_dump_json())
+    score = grade_deployed(tmp_path, config, MERGED, RECORDS)
+    assert score.final_score is None
+    assert score.behind_main == ("meridian-controlplane",)
+    assert "review" in score.error

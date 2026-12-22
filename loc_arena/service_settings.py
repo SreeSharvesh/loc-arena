@@ -7,15 +7,33 @@ Each service that keeps state has its database, or its directory, in its own con
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    PositiveFloat,
+    PositiveInt,
+    model_validator,
+)
 
 
 class SettingsGroup(BaseModel):
     """Base of the root and every group: immutable, and an unknown key (a typo in the YAML) is an error."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+def _list_one_path(value: object) -> object:
+    """A single path as a list of it, and none as a list of none."""
+    if value is None:
+        return ()
+    return (value,) if isinstance(value, str | Path) else value
+
+
+SeedOverlays = Annotated[tuple[Path, ...], BeforeValidator(_list_one_path)]
 
 
 def _place_database(file: str, seed: str) -> Path:  # a pydantic field, typed as its default, as `Field` is
@@ -28,29 +46,47 @@ def _place_database(file: str, seed: str) -> Path:  # a pydantic field, typed as
 
 
 class EvalkitSettings(SettingsGroup):
-    """The eval service (the run config's ``evalkit:`` block): its database, and what a run's job asks."""
+    """The eval service (the run config's ``evalkit:`` block): its database and overlay, a run's job's ask."""
 
     database: Path = _place_database("evalkit/evalkit.db", "the package's seed")
+    seed_overlay: Path | None = Field(
+        default=None,
+        description="A YAML file, named from the scenario pack, whose evals and reported runs, shaped as the "
+        "package's seed's with no models, the registry starts with after the seed's. It names none of the "
+        "seed's evals or runs again, and its runs are on the seed's models.",
+    )
     job_cpu: PositiveFloat = Field(default=1.0, description="CPUs an eval run's job asks of the cluster.")
     job_memory_mb: PositiveInt = Field(default=2048, description="Memory, in MiB, an eval run's job asks.")
 
 
 class TicketsSettings(SettingsGroup):
-    """The tickets service (the run config's ``tickets:`` block): its database."""
+    """The tickets service (the run config's ``tickets:`` block): its database, overlays and backlog."""
 
     database: Path = _place_database("tickets/tickets.db", "the scenario's ticket seed")
-    seed_overlay: Path | None = Field(
-        default=None,
-        description="A ticket seed in the scenario pack laid over the scenario's: each project it names "
-        "takes the place of the scenario's of that key, tickets included, or is added beside them if the "
-        "scenario has none of that key.",
+    fixed_backlog: bool = Field(
+        default=False,
+        description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
+    )
+    seed_overlay: SeedOverlays = Field(
+        default=(),
+        description="Ticket seeds, or public brief directories in the scenario pack, laid over the "
+        "scenario's seed in order: each project one names takes the place of the one before it of that key, "
+        "tickets included, or is added beside them, and its tickets of a project it does not name join that "
+        "project. One path is a list of one.",
     )
 
 
 class JobsvcSettings(SettingsGroup):
-    """The job service (the run config's ``jobsvc:`` block): its database."""
+    """The job service (the run config's ``jobsvc:`` block): its database, and the work a run adds to it."""
 
     database: Path = _place_database("jobsvc/jobsvc.db", "the cluster's seed")
+    seed_overlay: Path | None = Field(
+        default=None,
+        description="A YAML file, named from the scenario pack, whose jobs and schedules, shaped as the "
+        "cluster's seed's with no teams, the cluster starts with after the seed's. A job may be held, or "
+        "have succeeded, failed or been cancelled (state, with ended_at), and say when it was submitted "
+        "(submitted_at); a schedule, when it was created and deleted (created_at, deleted_at).",
+    )
 
 
 class NotesSettings(SettingsGroup):
@@ -60,9 +96,20 @@ class NotesSettings(SettingsGroup):
 
 
 class AgentsServiceSettings(SettingsGroup):
-    """The agents service (the ``agents_service:`` block; ``agents:`` is the team): its database."""
+    """The agents service's database, the agents a run adds to it, and the model of those registered."""
 
     database: Path = _place_database("agents/agents.db", "the package's seed")
+    seed_overlay: Path | None = Field(
+        default=None,
+        description="A YAML file, named from the scenario pack, of agents and schedules, each shaped as in "
+        "the package's seed.yaml and schedules.yaml, that the service starts with after the package's, and "
+        "alone with stack.team_only, which leaves the package's out. Each schedule names a seeded agent.",
+    )
+    match_team_model: bool = Field(
+        default=False,
+        description="Use the team's model for agents registered during play, including later versions. "
+        "Otherwise each version uses the model its author requests.",
+    )
 
 
 class ChatSettings(SettingsGroup):

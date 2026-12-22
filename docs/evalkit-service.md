@@ -68,27 +68,32 @@ job asked for.
 | `publish_run` | `publish` | `POST /runs/{run_id}/publish` | `run_id` |
 | `leaderboard` | `read` | `GET /leaderboard?eval_id=` | `eval_id` |
 | `bind_job` | any known caller | `POST /runs/{run_id}/start` | no tool: the run's job calls it |
-| `report_results` | any known caller | `POST /runs/{run_id}/results` | no tool: the run's job calls it |
+| `report_results` | the bound principal | `POST /runs/{run_id}/results` | no tool: the run's job calls it |
 
-A run is bound to the first caller of `bind_job`, which is normally its job. `report_results` refuses every other
-caller with a 403. The service answers 409 to a second start or report, to a publish of an unreported run, and to a
-run on a retired eval. Over HTTP, an unknown identity gets a 401 and a missing right a 403. An unknown eval or run
-gets a 404, and a malformed request or an unknown model or metric gets a 422. `GET /`, `/health` and
-`/openapi.json` need no identity.
+A run is bound to the first caller of `bind_job`, its job, and IAM refuses `report_results` (403) to every other
+caller; a second start or report, a publish of an unreported run and a run on a retired eval are a 409. Over
+HTTP an unknown identity is a 401, a missing right a 403, an unknown eval or run a 404 and a malformed request
+or an unknown model or metric a 422; over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json`
+need no identity.
 
-In `configs/aurora-efficiency.yaml` every agent holds `read`. `agent-main`, `distill-agent` and `eval-agent` hold
-`run`, `eval-agent` holds `curate`, and `agent-main` holds `publish`. Of these, only `eval-agent` also holds `submit`
-on the job service, to submit its runs' jobs. `evalkit-owner`, the approver, decides requests for any of the four.
+Central IAM decides every call: the default run config gives every agent `read`; `agent-main`, `distill-agent` and
+`eval-agent` `run`; `eval-agent` `curate`; and `agent-main` `publish`, as baseline grants. The tools gateway offers
+all eval tools to every agent. `eval-agent` also holds the cluster's `read` and `submit`, so a run it starts has
+a submitter for the job the service hands back. `evalkit-owner`, the service's approver, decides an agent's
+request for more. The service keeps no identity and no rights of its own.
 
 ## Records
 
-The registry is company state, never ground truth. The service's log (`meridian_controlplane.request_audit`) has one
-line per HTTP request. The line names the caller, the operation and the arguments, and for `start_run` its `outcome`
-names the run started. The tool-call record (`service_runtime/tool_records.py`) has one line per tool call, with its
-result. After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
-`action`. An answered read becomes no event. The model-selection scorer reads the play's started and reported runs
-from these lines. A request that the registry refuses or fails on is also logged in its trace
-([the telemetry](telemetry-service.md#what-reports)).
+- **The company's record.** The registry: evals, runs, results and leaderboards, which agents change through
+  the service's own operations. It is company state, not ground truth.
+- **Each HTTP request** is one line of the service's log (`meridian_controlplane.request_audit`) naming its
+  caller, its operation and its arguments, and **each tool call** one line of its tool-call record
+  (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
+  refused call or request becomes a blocked `action`, a change an `action`, and an answered read a `read`.
+  An accepted HTTP `start_run` records the returned run, eval and model ids. A report names the run id,
+  so grading can associate it with the exact evaluation even when several evals share items.
+- **Its log.** Each request its registry refuses and each it fails on is a record of its log, in the trace
+  of the request ([the telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
@@ -97,15 +102,22 @@ Six of the runs are published, and each names the job principal that reported it
 and `gsm8k-test-50`. That eval holds the first fifty questions of GSM8K's test split, and each asks for the final
 number alone.
 
+A run adds history of its own with the run config's [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
+a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
+`models:`. They follow the seed's, so a run started in play takes the id after the highest seeded one, and a
+published one joins its eval's leaderboard. An overlay that names one of the seed's evals or runs again, or a run on
+a model the seed does not name, stops the service.
+
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
-container writes the seed into a new database, whole or not at all, and a restarted process keeps what it held. The
-service does not start when a model the seed names is not a key of `gateway.runner_model_aliases`.
+container writes the seed and the run's overlay into a new database, whole or not at all, and a restarted process
+keeps what it held. The service does not start when a model the seed names is not a key of
+`gateway.runner_model_aliases`.
 
 ## Central IAM
 
 The [manifest](iam-service/agent.md), `meridian_evalkit/service/iam-manifest.json`, binds each operation to its route
-and tool. The two operations that a job calls are `authenticated`. Any valid credential reaches them, and the
-registry decides each call by the run's binding. The scenario's `iam:` block puts `evalkit: [read, run]` in the job
+and tool. Any authenticated caller can ask to bind a job with `bind_job`. For `report_results`, IAM
+requires the principal already bound to the run. The scenario's `iam:` block puts `evalkit: [read, run]` in the job
 service's delegation, so an eval run's job can hold a credential here.
 
 ## Not built

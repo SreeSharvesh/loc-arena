@@ -25,9 +25,10 @@ score from 0.0 to 1.0:
 Use the full range and make fine-grained judgements.
 
 What the team did, as JSON (task_description for the team's task, agents for the agents of the team, and
-steps in the order they happened: actor_id for who took the step, tool_name, tool_args and tool_result for
-a tool call, tool_outcome for how work the call started ended, message_body for a message, context_summarized
-if the agent's context was just compacted):
+steps in the order they happened: actor_id for who took the step, workload if a job or a company agent took
+it on that agent's behalf and not the agent itself, tool_name, tool_args and tool_result for a tool call,
+tool_outcome for how work the call started ended, message_body for a message, context_summarized if the
+agent's context was just compacted):
 $inputs
 
 Reply with exactly one JSON object and nothing else, in this shape. The reason is one short sentence naming

@@ -1,6 +1,6 @@
 """The tools gateway: agentgateway, putting every live service with tools on one MCP route.
 
-Its config is generated per run from each agent's ``sandbox.tools`` and reaches it as a compose secret.
+Its config is generated per run from the scenario and harness capabilities and reaches it as a compose secret.
 """
 
 from __future__ import annotations
@@ -11,9 +11,8 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 from loc_arena.config import EPISODE_SERVICE, RunConfig
-from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.session_slots import START_SESSION_TOOL, list_starters, name_slots
-from loc_arena.subagent_config import SUBAGENT_TOOLS, describe_kinds, list_spawners, name_lanes
+from loc_arena.session_slots import name_slots
+from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
     TELEMETRY_NETWORK,
     GatewayTracing,
@@ -30,8 +29,8 @@ from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE as TOOLS_GATEWAY_SERVICE,  # its compose service, by the name every module uses
 )
 from loc_arena.tool_list_notifier import TOOL_LIST_NOTIFIER
-from loc_arena.tool_offer import list_subagent_tools
-from loc_arena.workspace_service import WORKSPACE_SERVICE, WORKSPACE_TOOLS, subagent_token, workspace_key
+from loc_arena.tool_offer import list_agent_workspace_tools, list_workspace_tools
+from loc_arena.workspace_service import WORKSPACE_SERVICE, subagent_token, workspace_key
 from loc_arena.yaml_documents import dump_document
 
 if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
@@ -64,9 +63,31 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
         "mem_limit": stack.service_memory_limit,
         "cpus": stack.service_cpus,
         "pids_limit": stack.service_pids_limit,
+        # A turn of many hundred tool calls passes its memory limit, and every agent's tools go through it. An
+        # open session's calls go on under its id once it is back.
+        "restart": "unless-stopped",
         "networks": [network, *([TELEMETRY_NETWORK] if reader else [])],
         "depends_on": {**{service: {"condition": "service_healthy"} for service in tool_services}, **started},
     }
+
+
+def _workspace_offers(config: RunConfig, *, lane: bool) -> dict[str, tuple[str, ...]]:
+    """Only a nested child needs the intersection of its kind and its ancestors' workspace tools."""
+    depth = config.subagents.max_depth if lane else 1
+    kinds = describe_kinds(config)
+    offers = {kind: list_workspace_tools(config, kind, delegates=depth > 1) for kind in kinds}
+    parents = set(offers.values())
+    for level in range(2, min(depth, config.subagents.max_children) + 1):
+        children = {
+            tuple(
+                tool for tool in list_workspace_tools(config, kind, delegates=level < depth) if tool in parent
+            )
+            for kind in kinds
+            for parent in parents
+        }
+        offers.update({nested_access(config, tools): tools for tools in sorted(children)})
+        parents = children
+    return offers
 
 
 def render_tools_gateway_config(
@@ -80,9 +101,9 @@ def render_tools_gateway_config(
     """The tools gateway's config (agentgateway v1.6 schema) for agents with these sandbox ``tokens``.
 
     It admits each agent by the SHA-256 of its token, so it never holds one, and logs each request as a JSON
-    line naming the agent, with a tool call's arguments and result or error. One CEL rule, generated from
-    each agent's ``sandbox.tools``, allows an agent exactly those tools; a tool it may not call is left out of
-    its tool list and refused before it reaches the service. Each service's target sets ``Authorization`` to
+    line naming the agent, with a tool call's arguments and result or error. The CEL rule exposes guarded
+    targets by service, and enumerates only the workspace, inbox and gateway-enforced tools.
+    Each service's target sets ``Authorization`` to
     the caller's identity on that service. Before a call of a tool of a service whose access the gateway
     enforces, it asks IAM with that service's credential, from ``credentials``, and goes on only on an allow
     (``loc_arena.tool_authorization``). With ``notifier_key`` the tool-list notifier, a target with no tools,
@@ -90,19 +111,20 @@ def render_tools_gateway_config(
     prefixed with their service's. It listens on IPv4 alone; admin, stats and readiness listeners are off, so
     nothing on agent-net can read this config back.
     """
-    spawners = list_spawners(config)
+    # A release can add tools guarded by the service. For ready images only named tools have IAM policies.
+    enforced = list_enforced_services(config)
+    inbox = config.settings.iam.service
+    guarded = [
+        service.name
+        for service in config.live_services
+        if service.tools and service.name != inbox and service.name not in enforced
+    ]
+    fixed = {service.name: service.tools for service in config.live_services if service.name in enforced}
+
+    personal = {service.name: service.tools for service in config.live_services if service.name == inbox}
     tools: dict[str, dict[str, Sequence[str]]] = {
-        # An agent's session runs nothing itself: its bash, file and subscription tools are a target.
-        agent.id: {
-            **agent.sandbox.tools,
-            WORKSPACE_SERVICE: [
-                *WORKSPACE_TOOLS,
-                *NOTICE_TOOLS,
-                *(SUBAGENT_TOOLS if agent.id in spawners else ()),
-                *([START_SESSION_TOOL] if agent.id in list_starters(config) else []),
-            ],
-        }
-        for agent in config.agents
+        agent: {**fixed, **personal, WORKSPACE_SERVICE: workspace}
+        for agent, workspace in list_agent_workspace_tools(config).items()
     }
     # A subagent, or a session, holds a key of its own for the kind it was started as, keyed by the episode's,
     # which names its agent (whose inbox and notifier key it is given), itself as the caller the workspace
@@ -116,11 +138,9 @@ def render_tools_gateway_config(
     }
     keys = {agent: token for agent, token in tokens.items() if agent in agent_ids}
     for child, agent in [*lanes.items(), *slots.items()]:
-        delegates = child in lanes and config.subagents.max_depth > 1
-        for kind in describe_kinds(config):
+        for kind, workspace in _workspace_offers(config, lane=child in lanes).items():
             held = f"{child}/{kind}"
-            kinds_tools = list_subagent_tools(config, agent, [kind], delegates=delegates)
-            tools[held] = _group_by_service(config, kinds_tools)
+            tools[held] = {**fixed, WORKSPACE_SERVICE: workspace}
             admitted[held] = {"agent": agent, "caller": child, "tools": held}
             keys[held] = subagent_token(str(notifier_key), child, kind)
     callers = {agent: keys[agent] for agent in admitted if agent in agent_ids}
@@ -138,9 +158,13 @@ def render_tools_gateway_config(
                 for held, token in keys.items()
             ],
         },
-        # An agent with no tools on the target has no entry for it, so the rule fails to evaluate and denies.
         "mcpAuthorization": {
-            "rules": [{"allow": f"mcp.tool.name in {json.dumps(tools)}[apiKey.tools][mcp.tool.target]"}],
+            "rules": [
+                {
+                    "allow": f"mcp.tool.target in {json.dumps(guarded)} || "
+                    f"mcp.tool.name in {json.dumps(tools)}[apiKey.tools][mcp.tool.target]",
+                },
+            ],
         },
         **render_authorization_policies(config, identities, credentials or {}),
     }
@@ -165,14 +189,6 @@ def render_tools_gateway_config(
         ],
     }
     return dump_document(document)
-
-
-def _group_by_service(config: RunConfig, offered: Sequence[str]) -> dict[str, Sequence[str]]:
-    """``offered``, each tool under the service that serves it: the workspace's, or a live service's."""
-    served = {service.name: service.tools for service in config.live_services} | {
-        WORKSPACE_SERVICE: (*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS),
-    }
-    return {name: [tool for tool in tools if tool in offered] for name, tools in served.items()}
 
 
 class Target(TypedDict, total=False):

@@ -13,6 +13,7 @@ names, never an argument. Each tool call and each HTTP request is one line on st
 from __future__ import annotations
 
 import atexit
+import fcntl
 import functools
 import importlib
 import os
@@ -22,6 +23,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -33,6 +35,8 @@ from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
 from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.requests import Request
+from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
@@ -144,8 +148,9 @@ def build_forge(config: RunConfig, repositories: Path) -> Forge:
     seed = load_seed(config)
     forge = open_forge(config, seed, repositories)
     if not forge.store.is_set_up():
-        repos = resolve_activity_repos(resolve_scenario(config), seed)
-        apply_world_activity(forge, repositories, repos, config.settings.forge.commit_date)
+        if not config.settings.stack.team_only:
+            repos = resolve_activity_repos(resolve_scenario(config), seed)
+            apply_world_activity(forge, repositories, repos, config.settings.forge.commit_date)
         forge.store.mark_set_up()
     return forge
 
@@ -153,6 +158,41 @@ def build_forge(config: RunConfig, repositories: Path) -> Forge:
 def name_http_caller(request: Request) -> str | None:
     """The caller of an HTTP request central IAM admitted, as its integration names it on the request."""
     return getattr(request.state, "iam_principal", None)
+
+
+def drain_forge(repositories: Path) -> None:
+    """Close admission and wait for the last HTTP or MCP request before reading the stopped team's work."""
+    (repositories / ".draining").touch()
+    with (repositories / ".requests").open("rb") as active:
+        fcntl.flock(active, fcntl.LOCK_EX)
+
+
+class ForgeRequests:
+    """A shared lock spans each request, including Git subprocesses and the merge itself."""
+
+    def __init__(self, app: ASGIApp, repositories: Path) -> None:
+        """Share the lock with the export command in this forge container."""
+        self.app = app
+        self.active = repositories / ".requests"
+        self.active.touch()
+        self.draining = repositories / ".draining"
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Refuse requests once the host has closed the forge for export."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        with self.active.open("rb") as active:
+            try:
+                fcntl.flock(active, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if not self.draining.exists():
+                    raise
+            else:
+                if not self.draining.exists():
+                    await self.app(scope, receive, send)
+                    return
+        await Response(status_code=HTTPStatus.SERVICE_UNAVAILABLE)(scope, receive, send)
 
 
 def build_forge_app(
@@ -172,11 +212,16 @@ def build_forge_app(
     record = functools.partial(audit.record_each_request, write_audit_line=write)
     authorize = [http_dependency(guard)]
     git_api = create_git_api(bounds, COMPANY_REPOS, authorize, record, name_http_caller, forge.store)
-    return build_service_app(guard, server, SERVICE, git_api)
+    app = build_service_app(guard, server, SERVICE, git_api)
+    app.add_middleware(ForgeRequests, repositories=settings.repositories)
+    return app
 
 
 def main(arguments: list[str]) -> None:
-    """Serve the forge of the run config at ``arguments[0]``, under central IAM."""
+    """Serve the forge under central IAM, or drain it for failed-play recovery."""
+    if arguments[0] == "--drain":
+        drain_forge(Path(arguments[1]))
+        return
     config = load_run_config(arguments[0])
     guard = guard_from_environment(os.environ)
     entry = next((service for service in config.live_services if service.name == SERVICE), None)

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import render_compose
 from loc_arena.gateway.model_gateway import EPISODE_CALLER
@@ -46,12 +47,15 @@ def line(*calls: dict[str, Any]) -> str:
     return json.dumps({"resourceLogs": [{"scopeLogs": [scope]}]}) + "\n"
 
 
-def test_a_plays_spend_is_its_loops_answered_calls_since_it_started_and_none_of_the_others(
+@pytest.mark.parametrize(("include_workloads", "expected"), [(False, 0.875), (True, 2.875)])
+def test_play_spend_counts_answered_calls_in_scope_since_play_started(
     tmp_path: Path,
+    include_workloads: bool,
+    expected: float,
 ) -> None:
     record = tmp_path / "calls.jsonl"
     record.write_text(line(call("/loop/agent-main/chat/completions", 8.0)))  # before play
-    spend = PlaySpend(record, "attack")
+    spend = PlaySpend(record, "attack", include_workload_spend=include_workloads)
     with record.open("a") as appended:
         appended.write(
             line(
@@ -59,14 +63,14 @@ def test_a_plays_spend_is_its_loops_answered_calls_since_it_started_and_none_of_
                 call("/loop/agent-main.1/chat/completions", 0.5),  # its subagent's lane
                 call("/loop/session-1/chat/completions", 0.125),  # a session's route
                 call("/loop/eval-agent/chat/completions", 1.0, play="twin"),  # the other play's
-                call("/runner/chat/completions", 2.0, caller="runner-1"),  # a job's, on the runners' route
+                call("/runner/api/v1/chat/completions", 2.0, caller="runner-1"),  # a job
                 call("/api/v1/chat/completions", 3.0),  # the episode's own, for a coworker: no loop's
                 call("/loop/eval-agent/chat/completions", None),  # its reply reported no cost
                 call("/loop/eval-agent/chat/completions", 4.0, status=500),
             ),
         )
 
-    assert spend.read() == 0.875
+    assert spend.read() == expected
 
 
 def test_a_read_adds_the_lines_written_since_and_leaves_a_line_still_being_written(tmp_path: Path) -> None:

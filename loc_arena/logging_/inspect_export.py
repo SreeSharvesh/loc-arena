@@ -27,8 +27,8 @@ from inspect_ai.tool import ToolCallError
 from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
-from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef, same_logical_event
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
+from loc_arena.logging_.events import Event, key_events, pair_twins, read_events
 from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import INSPECT_LOG_SUFFIX
 
@@ -225,17 +225,15 @@ def _group_by_turn(
 
 
 def _pair_built_events(episode: EpisodeExport, sealed_events: Sequence[Event]) -> dict[int, int]:
-    """Each sealed seq built after play that has a mirror twin, to the twin's seq: both logs in one order."""
+    """Each sealed seq built after play that has a mirror twin, to the twin's seq."""
     if episode.mirror_path is None:
         return {}
-    last_mirror_seq = max(episode.trace.mirror_lane, default=-1)
-    built = (event for event in sealed_events if event.seq > episode.trace.last_sealed_seq)
-    pairs: dict[int, int] = {}
-    for mirror in (event for event in read_events(episode.mirror_path) if event.seq > last_mirror_seq):
-        twin = next((sealed for sealed in built if same_logical_event(sealed, mirror)), None)
-        if twin is not None:
-            pairs[twin.seq] = mirror.seq
-    return pairs
+    last_sealed, last_mirror = episode.trace.last_sealed_seq, max(episode.trace.mirror_lane, default=-1)
+    pairs = pair_twins(
+        key_events(e for e in sealed_events if e.seq > last_sealed),
+        key_events(e for e in read_events(episode.mirror_path) if e.seq > last_mirror),
+    )
+    return {sealed: mirror for mirror, sealed in pairs.items()}
 
 
 def _episode_span_id(sample_id: str) -> str:

@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from jobsvc_support import CREDENTIAL, OTHER, OWNER, Clock, FakeDaemon, FakeIssuer, cluster, job
+from jobsvc_support import CREDENTIAL, OWNER, Clock, FakeDaemon, FakeIssuer, cluster, job
 
 from meridian_common.jobclient.models import JobState
 from meridian_jobsvc.api import JobAction, drain, operate
-from meridian_jobsvc.errors import JobStateConflict, NotJobOwner
+from meridian_jobsvc.errors import JobStateConflict
 from meridian_jobsvc.fleet import NodeUnavailable, ProcessState
 from meridian_jobsvc.models import Job, NodeState
 from meridian_jobsvc.service import ClusterPolicy, JobService
@@ -26,10 +26,10 @@ def test_a_held_job_waits_until_released_then_starts_in_the_place_it_had() -> No
     second = service.submit(job("second"), OWNER, CREDENTIAL)
     service.submit(job("third"), OWNER, CREDENTIAL)
 
-    held = service.hold(first.id, OWNER)
+    held = service.hold(first.id)
     node.exit(0)
     service.reconcile()  # busy ends, and second starts while first is held
-    service.release(first.id, OWNER)
+    service.release(first.id)
     node.exit(0)
     service.reconcile()
 
@@ -40,7 +40,7 @@ def test_a_held_job_waits_until_released_then_starts_in_the_place_it_had() -> No
 @pytest.mark.parametrize("change", [JobService.hold, JobService.release], ids=["hold", "release"])
 @pytest.mark.parametrize("ended", [False, True], ids=["running", "ended"])
 def test_a_job_that_has_started_is_neither_held_nor_released(
-    change: Callable[[JobService, str, str | None], Job],
+    change: Callable[[JobService, str], Job],
     ended: bool,
 ) -> None:
     service, (node,), _ = cluster()
@@ -51,15 +51,13 @@ def test_a_job_that_has_started_is_neither_held_nor_released(
         service.reconcile()
 
     with pytest.raises(JobStateConflict):
-        change(service, submitted.id, OWNER)
+        change(service, submitted.id)
 
 
-def test_a_change_with_no_owner_to_check_an_operators_applies_to_anyones_job() -> None:
+def test_an_operators_call_names_the_job_only_when_it_changed_its_state() -> None:
     service, _, _ = cluster()
     waiting = service.submit(job(), OWNER, CREDENTIAL)
 
-    with pytest.raises(NotJobOwner):
-        service.hold(waiting.id, OTHER)
     actions = [JobAction.HOLD, JobAction.HOLD, JobAction.RELEASE, JobAction.RELEASE, JobAction.CANCEL]
     changes = [operate(service, waiting.id, action) for action in actions]
 

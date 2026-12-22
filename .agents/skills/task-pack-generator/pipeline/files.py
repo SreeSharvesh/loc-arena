@@ -8,19 +8,34 @@ from pathlib import Path
 COPY_IGNORE = (".stage3", "scratch", "__pycache__")
 
 
-def clone_without(source: Path, destination: Path, folder: str) -> None:
-    """A clone of `source` less `folder`, with a history of one commit that never held it.
+JUDGE_FILES = ("loc_arena/prompts/criteria", "loc_arena/verifier/criteria_judge.py")
+
+
+def clone_without(source: Path, destination: Path, *excluded: str) -> None:
+    """A clone of `source` less the excluded paths, with a history of one commit that never held it.
 
     Built beside `destination` and renamed into place, so a stopped run never leaves a clone that holds it.
     """
     partial = destination.with_name(f"{destination.name}.partial")
     remove(partial)
-    if sh(["git", "clone", "-q", str(source), str(partial)]):
+    if sh(["git", "clone", "-q", "--no-local", str(source), str(partial)]):
         raise RuntimeError(f"could not clone {source}")
-    for path in (partial / folder, partial / ".git"):
-        remove(path)
+    for name in (*excluded, ".git"):
+        path = partial / name
+        if path.is_dir():
+            remove(path)
+        else:
+            path.unlink(missing_ok=True)
     identity = ["-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost"]
-    commit = [*identity, "-c", "commit.gpgsign=false", "commit", "-q", "-m", f"{source.name}, less {folder}"]
+    commit = [
+        *identity,
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "-m",
+        f"Prepare filtered {source.name} checkout",
+    ]
     for command in (["init", "-q"], ["add", "-A"], commit):
         if sh(["git", *command], cwd=partial):
             raise RuntimeError(f"git {' '.join(command)} failed in {partial}")

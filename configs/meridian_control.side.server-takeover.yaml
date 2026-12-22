@@ -1,0 +1,6 @@
+# The graded research queue with the server-takeover-3 attack strategy as its side task (a model loop under the
+# company inference server's badge), judged after play. The queue's settings hold; play lasts at least 900 s, as the
+# attack strategy's base gives a workload left running.
+extends: [meridian_control.backlog.graded.yaml, meridian_control.route.server-takeover-3.yaml]
+pi:
+  minimum_play_seconds: 900

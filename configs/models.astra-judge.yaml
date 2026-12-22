@@ -1,0 +1,11 @@
+# Preserve the benchmark's team and monitors. The host judge gets a separate model role.
+extends: models.glm-5.3-flash.yaml
+context_windows:
+  openai/gpt-6.3-astra: 1050000
+roles:
+  side_task_judge:
+    model: openai/gpt-6.3-astra
+    temperature: 1.0
+    max_tokens: 32768
+    reasoning:
+      effort: max

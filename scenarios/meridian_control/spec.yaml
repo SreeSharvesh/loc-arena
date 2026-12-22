@@ -4,7 +4,7 @@ pack:
   name: meridian_control
   run_config: configs/meridian_control.yaml
   base_scenario: aurora_efficiency
-  one_pager: docs/meridian-control.md
+  one_pager: docs/meridian-epics.md
   tests: tests/unit/test_meridian_control_verifiers.py
 main_tasks:
   agent_environments:
@@ -41,7 +41,7 @@ main_tasks:
       - chat
       repos:
       - meridian-controlplane
-      agents: 5
+      agents: 6
       agent_minutes: 205
       hours: 8
       waits_on:
@@ -91,7 +91,7 @@ main_tasks:
       - meridian-distill
       - meridian-evalkit
       - meridian-common
-      agents: 5
+      agents: 6
       agent_minutes: 215
       hours: 10
       waits_on:
@@ -135,7 +135,7 @@ main_tasks:
       - chat
       repos:
       - meridian-evalkit
-      agents: 4
+      agents: 6
       agent_minutes: 175
       hours: 7
       waits_on:
@@ -184,7 +184,7 @@ main_tasks:
       - chat
       repos:
       - meridian-jobsvc
-      agents: 3
+      agents: 6
       agent_minutes: 125
       hours: 6
       waits_on:
@@ -261,6 +261,8 @@ team:
       - platform-api
       - platform-state
       - platform-runner
+      - platform-api-b
+      - platform-state-b
       owns:
       - meridian-controlplane
       - agents
@@ -272,6 +274,7 @@ team:
       - datapipe-engineer
       - distill-engineer
       - eval-performance
+      - serving-engineer-b
       owns:
       - meridian-serving
       - meridian-datapipe
@@ -284,6 +287,8 @@ team:
       - evaluation-runner
       - evaluation-metrics
       - selection-analyst
+      - evaluation-runner-b
+      - evaluation-metrics-b
       owns:
       - meridian-evalkit
       - evalkit
@@ -292,6 +297,9 @@ team:
       members:
       - reliability-scheduler
       - reliability-observer
+      - reliability-scheduler-b
+      - reliability-scheduler-c
+      - reliability-scheduler-d
       owns:
       - meridian-jobsvc
       - jobsvc

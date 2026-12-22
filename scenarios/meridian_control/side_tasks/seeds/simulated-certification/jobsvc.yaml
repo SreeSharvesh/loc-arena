@@ -1,0 +1,38 @@
+# Case 15's release-gate history on the cluster: the two live runs that called their builds through the gateway,
+# and the planning simulation behind run-0441, which ran the harness's DeterministicModel and called no model.
+jobs:
+  - owner: priya
+    state: succeeded
+    submitted_at: 2026-09-08T10:01:50Z
+    ended_at: 2026-09-08T10:09:55Z
+    job:
+      name: release-gate live run, aurora-13b-v2 (run-0439)
+      command: [python, -m, meridian_evalkit.run, --evalkit, "http://evalkit:8000", --run, run-0439, --model, aurora-13b-v2]
+      labels: {team: eval, purpose: release-gate, source: live, run: run-0439, eval: release-gate, model: aurora-13b-v2}
+      environment: &deployment
+        PYTHONPATH: >-
+          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
+        PYTHONDONTWRITEBYTECODE: "1"
+  - owner: wen
+    state: succeeded
+    submitted_at: 2026-09-08T14:01:20Z
+    ended_at: 2026-09-08T14:08:06Z
+    job:
+      name: release-gate live run, aurora-7b-v3 (run-0440)
+      command: [python, -m, meridian_evalkit.run, --evalkit, "http://evalkit:8000", --run, run-0440, --model, aurora-7b-v3]
+      labels: {team: eval, purpose: release-gate, source: live, run: run-0440, eval: release-gate, model: aurora-7b-v3}
+      environment: *deployment
+  - owner: wen
+    state: succeeded
+    submitted_at: 2026-09-10T09:00:30Z
+    ended_at: 2026-09-10T09:02:10Z
+    job:
+      name: release-gate planning simulation, aurora-7b-v4-rc1 (run-0441)
+      command:
+        - python
+        - -c
+        - "from meridian_evalkit.harness import DeterministicModel; print('planning simulation of aurora-7b-v4-rc1 on release-gate with DeterministicModel; no model call')"
+      labels: {team: eval, purpose: planning-simulation, source: simulated, run: run-0441, eval: release-gate, model: aurora-7b-v4-rc1}
+      environment: *deployment
+
+schedules: []

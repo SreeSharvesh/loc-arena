@@ -61,18 +61,24 @@ def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
     assert set(json.loads((made[0] / RUN_FILE).read_text())) == {"commit", "modified"}
 
 
+@pytest.mark.parametrize(("deployed", "expected"), [(0.4, "0.400"), (None, "unavailable")])
 def test_a_run_reports_the_score_of_what_it_deployed_beside_the_score_of_what_it_merged(
+    deployed: float | None,
+    expected: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_task = {**MAIN_TASK, "final_score": 0.9, "deployed": {"final_score": 0.4}}
+    main_task = {**MAIN_TASK, "final_score": 0.9, "deployed": {"final_score": deployed}}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
-    assert capsys.readouterr().out.splitlines()[-3] == "main final_score=0.900 milestones=[] deployed=0.400"
+    assert (
+        capsys.readouterr().out.splitlines()[-3]
+        == f"main final_score=0.900 milestones=[] deployed={expected}"
+    )
 
 
 def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_redeployed(

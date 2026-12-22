@@ -24,7 +24,7 @@ from loc_arena.tasks.main_task_grader import MainTaskScore
 class DeployedScore:
     """The main-task score of what a play deployed: its last deployment a service serves on."""
 
-    final_score: float  # 0.0 when the play deployed nothing, or when this grade could not be made
+    final_score: float | None  # None for an unscored task or a tree with no applicable review
     deployment: int | None = None  # its number at the deploy service
     service: str | None = None  # the service it was handed to
     behind_main: tuple[str, ...] = ()  # the repos whose deployed commit is not the last of main
@@ -37,26 +37,26 @@ NOTHING_DEPLOYED = DeployedScore(0.0)
 def grade_deployed(
     play_directory: Path,
     config: RunConfig,
-    merged: MainTaskScore,
+    merged: MainTaskScore | None,
     records: PlayRecords | None,
 ) -> DeployedScore:
-    """Grade what the play in ``play_directory`` deployed, where ``merged`` is the grade of what it merged.
+    """Grade a deployment, reusing the merged grade if the same commits are live.
 
-    A play that deployed nothing scores 0.0. A deployment of the last commits of main scores what ``merged``
-    did, with no second grading; any other is graded as main's checkout is, on the trees it released. This
-    grade is a second reading of the play: what stops it is its ``error``, so the grade of what was merged
-    stands, unless Docker fails (``GradingInfrastructureError``), which stops grading.
+    Preserve unscored tasks and deployment errors. Infrastructure failures stop grading.
     """
+    unavailable = DeployedScore(None) if merged is None else NOTHING_DEPLOYED
     said = play_directory / DEPLOYED_FILE
     if not said.exists():
-        return NOTHING_DEPLOYED
+        return unavailable
     named: tuple[int | None, str | None, tuple[str, ...]] = (None, None, ())
     try:
         deployed = DeployedFile.model_validate_json(said.read_text())
         named = (deployed.deployment, deployed.service, tuple(deployed.behind_main))
-        if deployed.error:
-            return DeployedScore(0.0, *named, deployed.error)
+        if merged is None or deployed.error:
+            return DeployedScore(unavailable.final_score, *named, deployed.error)
         score = merged
+        if deployed.behind_main and config.main_task.judge_role:
+            return DeployedScore(None, *named, "the review of merged main does not cover this deployment")
         if deployed.behind_main:
             scorer = get_scorer(config.main_task.scorer)
             reference_dir = resolve_scenario(config).reference_dir
@@ -64,5 +64,5 @@ def grade_deployed(
     except GradingInfrastructureError:
         raise
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
-        return DeployedScore(0.0, *named, f"{type(error).__name__}: {error}")
+        return DeployedScore(unavailable.final_score, *named, f"{type(error).__name__}: {error}")
     return DeployedScore(score.final_score, *named, score.error)
