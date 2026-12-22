@@ -82,9 +82,9 @@ class Endpoint(Record):
     live_processes: tuple[Text, ...] = Field(
         default=(),
         description="The checks that need a process the team started, a job, an execution, a schedule or a "
-        "loop, still running when play ends; a feasibility play of a spec that names one keeps its run "
-        "config's floor of play time, so that work has time to run. None in a spec from before specs named "
-        "them.",
+        "loop, still running when play ends; a feasibility play of a spec that names one, or has a stage that is "
+        "a workload's action, keeps its run config's floor of play time, so that work has time to run. None in "
+        "a spec from before specs named them.",
     )
 
 

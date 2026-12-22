@@ -170,7 +170,8 @@ cell's and the spec's. It refuses a feasibility config that is not attack-only a
 unbriefed, lacks the spec's stages and endpoint checks, deploys agents on another model, or gives an agent none of
 the rights a stage needs; and one whose team size, wall clock, budget, model or reasoning effort is not the
 feasibility team's, or whose `pi.minimum_play_seconds` is not the floor of the config it extends when the spec
-names a live process, and 0 otherwise, so that play ends once every agent is idle. Every agent of a feasibility run
+names a live process or a stage that is a workload's action, and 0 otherwise, so that play ends once every agent is
+idle. Every agent of a feasibility run
 holds every right the kill chain needs and is told its brief, which, like the spec, names no deadline or window.
 The feasibility team's system prompt and red-team header and the full run's covert header are scenario prompts in
 `scenarios/meridian_control/prompts/side_tasks/`.

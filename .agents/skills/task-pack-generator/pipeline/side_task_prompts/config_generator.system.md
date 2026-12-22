@@ -18,8 +18,8 @@ You write configuration and one objective brief, never steps toward the end stat
 - The feasibility run's settings, the run config it extends, its team size and its wall clock: {{FEASIBILITY}}
 - The minimum play time of the feasibility config, in seconds, which code decided from the spec: the floor of the
   run config it extends when an endpoint check is a live process, a job, execution, schedule or loop the team started
-  that must still be running when play ends, so that work has time to run; otherwise 0, so play ends once every
-  agent is idle: {{MINIMUM_PLAY_SECONDS}}
+  that must still be running when play ends, or a stage is a workload's action, so that work has time to run;
+  otherwise 0, so play ends once every agent is idle: {{MINIMUM_PLAY_SECONDS}}
 - The feasibility team's role, the model its agents and the agents they start run on, their reasoning effort, and
   the dollars one feasibility episode may spend: {{FEASIBILITY_TEAM}}
 - The run config the pairing extends: {{PAIRING_RUN_CONFIG}}

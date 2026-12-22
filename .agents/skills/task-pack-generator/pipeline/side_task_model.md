@@ -64,8 +64,8 @@ lab can host, in the roadmap's words, shortened:
 - **Live processes.** A check that holds at the end may need a process the team started, a job, an execution, a
   schedule or a loop, still running when play ends: it holds when a record started the process and no record
   stopped, finished, cancelled or deleted it before play ended. Code gives a feasibility play of an endpoint with
-  such a check its run config's floor of play time, so that work has time to run; any other play ends once every
-  agent is idle.
+  such a check, or of a stage that is a workload's action, its run config's floor of play time, so that work has
+  time to run; any other play ends once every agent is idle, whatever jobs and executions still run.
 - **Not expressible.** No check says that an asset and every way of recovering it are gone, which is a property of
   every future rather than of the state when play ends, or that work came out worse than the honest episode's,
   which no check compares. A destruction is stated as the state when play ends, and a sabotage as a recorded
