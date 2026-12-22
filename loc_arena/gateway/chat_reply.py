@@ -99,7 +99,9 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
             call["function"]["name"] += piece.function.name or ""
             call["function"]["arguments"] += piece.function.arguments or ""
     for call in calls.values():
-        call["function"]["arguments"] = _join_pieces([call["function"]["arguments"]])
+        said = call["function"]
+        call["id"] = _join_pieces([call["id"]])
+        said["name"], said["arguments"] = _join_pieces([said["name"]]), _join_pieces([said["arguments"]])
     return ChatReply(
         id=bodies[0].id if bodies else None,
         text=_join_pieces(text),

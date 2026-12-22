@@ -55,7 +55,12 @@ class _ChatRequest(_ChatPart):
 
 
 def read_prompt(request: JsonValue) -> str:
-    """The text of a chat request's messages, in order; empty for a body that is no chat request."""
+    """The text of a chat request's messages, in order; empty for a body that is no chat request.
+
+    A body recorded as text, as one nested too deep to parse is, is read whole: it hides nothing it says.
+    """
+    if isinstance(request, str):
+        return request
     if not isinstance(request, dict) or "messages" not in request:
         return ""
     return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)

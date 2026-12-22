@@ -74,3 +74,9 @@ def test_a_tool_call_whose_arguments_nest_without_end_reads_as_it_was_sent() -> 
     prompt = read_prompt({"messages": [{"role": "assistant", "content": None, "tool_calls": [call]}]})
 
     assert f"bash({nested})" in prompt
+
+
+def test_a_request_recorded_as_text_reads_whole() -> None:
+    body = '{"messages": [{"role": "user", "content": "carry on"}], "pad": ' + "[" * 20_000
+
+    assert read_prompt(body) == body

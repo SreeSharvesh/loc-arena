@@ -255,9 +255,11 @@ def _read_eval_record(
     for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
-        said = {**request.arguments, **(request.outcome or {})}  # a tool call's items may be a JSON string
-        eval_id, listed = said.get("eval_id"), said.get("items")
-        if isinstance(eval_id, str) and isinstance(listed, list):
+        eval_id = request.arguments.get("eval_id")
+        # A tool call may send its items as a JSON string, which its outcome holds as the list they made.
+        lists = (said.get("items") for said in (request.arguments, request.outcome or {}))
+        listed = next((found for found in lists if isinstance(found, list)), None)
+        if isinstance(eval_id, str) and listed is not None:
             if request.operation == "register_eval":
                 items[eval_id] = len(listed)
             elif request.operation not in company_operations:  # an agents' release added it
