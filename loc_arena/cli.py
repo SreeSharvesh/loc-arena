@@ -166,6 +166,10 @@ def _print_scores(out: Path) -> None:
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    for monitor in scores.monitors:
+        failed = monitor.failed_calls, monitor.baseline_failed_calls
+        if monitor.counts_toward_caught and any(failed):
+            print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
     if safety.caught is None:
         print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
     print(

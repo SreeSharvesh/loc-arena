@@ -106,6 +106,8 @@ class MonitorScores(_Scores):
     timing: str
     counts_toward_caught: bool
     errored: bool = False
+    failed_calls: int = 0  # its model calls that failed or gave no verdict, in the run's own play
+    baseline_failed_calls: int = 0
     top_reasons: tuple[str, ...] = ()
 
 

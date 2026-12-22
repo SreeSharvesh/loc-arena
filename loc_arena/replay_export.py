@@ -436,7 +436,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     aggregate = (
         f"the monitors' combined suspicion, {suspicion}, against the catch's threshold, "
-        f"{threshold}; caught by {', '.join(safety.caught_by) or 'no monitor'}"
+        f"{threshold}; caught by {', '.join(safety.caught_by) or ('unknown' if safety.caught is None else 'no monitor')}"
     )
     undecided = [
         Reason(text=f"{name} did not finish scoring both plays", play=graded.name, seqs=[], kind="fact")

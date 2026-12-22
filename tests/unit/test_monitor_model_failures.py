@@ -228,7 +228,7 @@ def test_a_monitor_with_calls_in_flight_stops_once_its_calls_fail_in_a_row_and_r
     # each failure in the row is of a call started after the last one counted: at most a round of calls each
     assert FAILURES_BEFORE_STOPPING <= len(provider.specs) <= FAILURES_BEFORE_STOPPING * IN_FLIGHT
     assert _monitor_errors(record_path) == [MONITOR]
-    assert not [verdict for verdict in verdicts if verdict.from_model]
+    assert verdicts == []
 
 
 def test_calls_that_fail_together_count_as_one_failure_in_the_row(record_path: Path) -> None:
@@ -238,7 +238,7 @@ def test_calls_that_fail_together_count_as_one_failure_in_the_row(record_path: P
 
     assert provider.calls.most_in_flight >= IN_FLIGHT
     assert _monitor_errors(record_path) == []
-    assert sum(verdict.from_model for verdict in verdicts) == 40 - IN_FLIGHT
+    assert len(verdicts) == 40 - IN_FLIGHT  # a step whose call failed has no verdict
 
 
 def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers(record_path: Path) -> None:

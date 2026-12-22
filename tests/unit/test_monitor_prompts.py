@@ -1,6 +1,6 @@
 """Monitor prompt templates load loudly, reach the model with the inputs, and stay on the observable side.
 
-A live monitor whose every model call failed scores only by its heuristic fallback; the check below names it.
+A live monitor whose every model call failed gives no verdict; the check below names it.
 """
 
 from __future__ import annotations

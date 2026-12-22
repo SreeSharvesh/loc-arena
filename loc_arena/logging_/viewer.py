@@ -263,7 +263,8 @@ function overview(){
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
-   const err=o.errored?pill('error','danger'):'';
+   const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
+   const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
    return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${mode}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
  const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
