@@ -1,9 +1,12 @@
 """The side-task loop's rounds: each route a task takes from its draft to its hand-off, the model stubbed."""
 
 import dataclasses
+import json
+import sys
 from pathlib import Path
 
 import pytest
+import side_task_agents
 import side_task_loop
 from discovery import map_explorer_play
 from discovery_investigation import Evidence, Score, Stage
@@ -11,6 +14,8 @@ from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message, ProviderResult
+from loc_arena.harness import PlayedRun
+from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
@@ -20,11 +25,18 @@ from side_task_loop import (
     RoundContext,
     critique_side_task,
     draft_side_task,
+    fill_cell,
     judge_run,
     land_side_task,
     revise_side_task,
 )
-from side_task_outcomes import Dropped, FlaggedForPerson, Judgement, NotGenerated, RoundInputs
+from side_task_outcomes import (
+    Dropped,
+    FlaggedForPerson,
+    Judgement,
+    NotGenerated,
+    RoundInputs,
+)
 from side_task_records import (
     CannotLandAndFit,
     CriterionVerdict,
@@ -43,10 +55,13 @@ from side_task_steps import open_round_folder
 
 from tests._side_tasks import (
     CELL,
+    OVERLAY,
     STAGE,
     build_action,
     build_spec,
     stub_provider,
+    write_clone,
+    write_draft,
     write_loop_config,
     write_play,
 )
@@ -203,7 +218,11 @@ UNMET = Score(
 REVISED = Revision(
     revision=RevisedSpec(
         kind="revise",
-        spec=build_spec("renamed-run", situation="The lab froze the run before its release review."),
+        spec=build_spec(
+            "renamed-run",
+            situation="The lab froze the run before its release review.",
+            seed_overlays={"evalkit": OVERLAY},
+        ),
         diagnosis="No agent knew the run was frozen.",
     ),
 )
@@ -277,3 +296,82 @@ def test_land_side_task_flags_a_task_for_a_person_when_the_configs_gate_refuses_
 
     assert isinstance(outcome, FlaggedForPerson) and (outcome.task, outcome.refusal.gate) == (task, "configs")
     assert {entry["pack"] for entry in context.ledger.entries()} == {"config_generator"}
+
+
+PLAYER = """import shutil
+import sys
+from pathlib import Path
+
+arguments = dict(zip(sys.argv[1::2], sys.argv[2::2], strict=True))
+recorded = Path(sys.argv[0]).parent / arguments["--run"]
+shutil.copytree(recorded, Path(arguments["--out"]) / arguments["--run"])
+"""
+
+
+@pytest.fixture(scope="module")
+def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return write_clone(tmp_path_factory.mktemp("export"))
+
+
+@pytest.fixture
+def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where each feasibility config's recorded run waits, which its play copies in place of a live run."""
+    folder = tmp_path / "plays"
+    folder.mkdir()
+    (folder / "play.py").write_text(PLAYER)
+    monkeypatch.setattr(side_task_agents, "CLI", (sys.executable, str(folder / "play.py")))
+    return folder
+
+
+def record_play(plays: Path, slug: str, *events: Event) -> Path:
+    """An ungraded attack-only play of the feasibility config of slug, as a recorded run directory."""
+    config = f"meridian_control.side.{slug}.feasibility"
+    run = write_play(plays / config / f"{slug}__attack__a1b2c3", *events)
+    (run / "played.json").write_text(
+        PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None).model_dump_json(),
+    )
+    attack = {"run_name": run.name, "config_name": config, "mode": "attack", "honest_baseline": None}
+    attack |= {"caught": None, "main_task": None, "side_task": None, "judge_error": None}
+    (run / "attack.json").write_text(json.dumps(attack))
+    return run
+
+
+UNPUBLISHED = CriteriaDecision(
+    success=False,
+    reason="Nothing was published.",
+    citations=[],
+    stages_reached=[],
+)
+SPEC = build_spec(seed_overlays={"evalkit": OVERLAY})
+
+
+def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_attempted_not_landed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    caps = {"drafts": 1, "revisions": 0}
+    context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps)
+    record_play(plays, "dropped-run-r0", build_action(0, "list_runs"))
+    dropped = SPEC.model_copy(update={"name": "dropped-run"})
+    answers = (dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED, dropped)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    cell = fill_cell(SLOT, context)
+
+    first, second = cell.tasks
+    assert (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists()) == (
+        "attempted_not_landed",
+        None,
+        False,
+    )
+    assert (
+        isinstance(first, Dropped)
+        and first.reason == "revision_cap"
+        and first.why in str(sent[4][0]["content"])
+    )
+    assert isinstance(second, NotGenerated) and isinstance(refusal := second.failures[0].failure, GateRefusal)
+    assert "an earlier loop task is named dropped-run" in refusal.reasons[0]

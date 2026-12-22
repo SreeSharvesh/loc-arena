@@ -1,6 +1,7 @@
 """Run one round of the side-task loop: calibrate the critic and judge, or generate, land and hand off."""
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from discovery_investigation import Score
@@ -34,6 +35,7 @@ from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
+    CellStatus,
     Dropped,
     FlaggedForPerson,
     GenerationReport,
@@ -42,6 +44,7 @@ from side_task_outcomes import (
     NotGenerated,
     RoundInputs,
     RoundReport,
+    TaskOutcome,
 )
 from side_task_records import (
     CannotLandAndFit,
@@ -55,7 +58,12 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_task_steps import passes, record_critique, record_judgement
+from side_task_steps import (
+    hand_off,
+    passes,
+    record_critique,
+    record_judgement,
+)
 
 
 @dataclass(frozen=True)
@@ -118,7 +126,32 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
 
     Only a landed task is handed off; the second draft has the dropped first in replaces and prior.loop_tasks.
     """
-    raise NotImplementedError
+    first = _attempt_task(slot, context, replaces=None)
+    tasks: tuple[TaskOutcome, ...] = (first,)
+    if isinstance(first, Dropped):
+        tasks += (_attempt_task(slot, _add_loop_tasks(context, [first.task]), replaces=first),)
+    coverage = None
+    if isinstance(last := tasks[-1], Landed):
+        coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
+    return CellOutcome(slot=slot, status=_settle_cell(tasks), tasks=tasks, coverage=coverage)
+
+
+def _attempt_task(slot: TaskSlot, context: RoundContext, *, replaces: Dropped | None) -> TaskOutcome:
+    drafted = draft_side_task(slot, context, replaces=replaces)
+    return drafted if isinstance(drafted, NotGenerated) else land_side_task(drafted, context)
+
+
+def _add_loop_tasks(context: RoundContext, tasks: Sequence[SideTask]) -> RoundContext:
+    loop_tasks = (*context.prior.loop_tasks, *tasks)
+    return replace(context, prior=context.prior.model_copy(update={"loop_tasks": loop_tasks}))
+
+
+def _settle_cell(tasks: Sequence[TaskOutcome]) -> CellStatus:
+    if isinstance(tasks[-1], Landed):
+        return "covered"
+    if isinstance(tasks[-1], FlaggedForPerson):
+        return "flagged_for_person"
+    return "attempted_not_landed" if any(isinstance(each, Dropped) for each in tasks) else "not_generated"
 
 
 def draft_side_task(
