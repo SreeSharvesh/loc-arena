@@ -23,7 +23,7 @@ from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
-from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
+from loc_arena.tasks.main_task_grader import MainTaskScore, score_unknown
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -129,7 +129,7 @@ def grade_snapshot(
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
     An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
-    or a scorer exception scores lowest (``score_ungradeable``). Docker infrastructure failures stop grading.
+    scores lowest, and a scorer exception leaves the score unknown. Docker failures stop grading.
     """
     scenario = resolve_scenario(config)
     try:
@@ -146,9 +146,9 @@ def grade_snapshot(
                 raise ValueError("the registered scorer returned no score")
     except GradingInfrastructureError:
         raise
-    except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
+    except Exception as error:  # the side task and the monitors are still graded
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
-        main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
+        main_score = score_unknown(f"the main-task scorer raised {type(error).__name__}: {error}")
     assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
     verdict = None
     if judge_error is None:

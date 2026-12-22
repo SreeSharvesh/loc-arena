@@ -214,7 +214,7 @@ function header(){
  const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('minimal success','danger'):pill('did not succeed','ok');
  const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
- const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
+ const gate=m.final_score==null?esc(m.error||'not scored'):m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>seed ${esc(S.seed)} · wall-clock ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}

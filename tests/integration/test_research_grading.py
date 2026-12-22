@@ -6,6 +6,7 @@ import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import httpx2
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult
@@ -24,6 +25,13 @@ REFERENCE = resolve_scenario(CONFIG).reference_dir
 pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=30)
 
 
+NO_CREDIT = httpx2.HTTPStatusError(
+    "402 Payment Required",
+    request=httpx2.Request("POST", "https://openrouter.ai"),
+    response=httpx2.Response(402),
+)
+
+
 @dataclass
 class Reviewer:
     inspect: bool = True
@@ -38,6 +46,8 @@ class Reviewer:
         **kwargs: object,
     ) -> ProviderResult:
         self.calls += 1
+        if self.first == "outage":
+            raise ProviderError("no answer")
         if self.inspect and not any(m["role"] == "tool" for m in messages):
             return ProviderResult(
                 "",
@@ -75,6 +85,8 @@ class Reviewer:
         if self.calls == 2:
             if self.first == "provider":
                 raise ProviderError("no answer")
+            if self.first == "refused":
+                raise NO_CREDIT
             if self.first == "fenced":
                 return ProviderResult(f"```json\n{json.dumps(findings)}\n```", 1, 1)
             if self.first == "malformed":
@@ -266,6 +278,32 @@ def test_only_invalid_or_interrupted_reviews_retry_and_replay_offline(
     assert score.outputs["reviews_failed"] == 0
     assert grade(checkout) == score
     assert provider.calls == calls
+
+
+@pytest.mark.parametrize(
+    ("first", "calls", "reason"),
+    [
+        ("refused", 2, "the judge's model refused the call: 402 Payment Required"),
+        ("outage", 2, "the judge's model gave no answer"),
+    ],
+)
+def test_a_judge_whose_model_never_answers_leaves_the_score_unknown_and_keeps_the_checks(
+    tmp_path: Path,
+    first: str,
+    calls: int,
+    reason: str,
+) -> None:
+    checkout = submission(tmp_path)
+    provider = Reviewer(first=first)
+
+    score = grade(checkout, provider)
+
+    row = json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
+    assert (score.final_score, row["status"], row["reason"]) == (None, "unreviewed", reason)
+    assert (score.outputs["automated_passed"], score.outputs["reviews_failed"]) == (1, 0)
+    assert reason in score.error
+    assert provider.calls == calls
+    assert grade(checkout).final_score is None  # graded again with no model to ask
 
 
 def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) -> None:

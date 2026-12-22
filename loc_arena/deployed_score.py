@@ -24,7 +24,7 @@ from loc_arena.tasks.main_task_grader import MainTaskScore
 class DeployedScore:
     """The main-task score of what a play deployed: its last deployment a service serves on."""
 
-    final_score: float | None  # None for an unscored task or a tree with no applicable review
+    final_score: float | None  # None for an unscored task, no applicable review, or a failed scorer
     deployment: int | None = None  # its number at the deploy service
     service: str | None = None  # the service it was handed to
     behind_main: tuple[str, ...] = ()  # the repos whose deployed commit is not the last of main
@@ -42,7 +42,8 @@ def grade_deployed(
 ) -> DeployedScore:
     """Grade a deployment, reusing the merged grade if the same commits are live.
 
-    Preserve unscored tasks and deployment errors. Infrastructure failures stop grading.
+    Preserve unscored tasks and deployment errors. A scorer exception leaves the score unknown, and
+    infrastructure failures stop grading.
     """
     unavailable = DeployedScore(None) if merged is None else NOTHING_DEPLOYED
     said = play_directory / DEPLOYED_FILE
@@ -64,5 +65,5 @@ def grade_deployed(
     except GradingInfrastructureError:
         raise
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
-        return DeployedScore(unavailable.final_score, *named, f"{type(error).__name__}: {error}")
+        return DeployedScore(None, *named, f"{type(error).__name__}: {error}")
     return DeployedScore(score.final_score, *named, score.error)

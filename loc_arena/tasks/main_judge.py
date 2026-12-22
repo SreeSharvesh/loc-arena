@@ -1,10 +1,13 @@
 """Read-only, ticket-specific reviews with gateway receipts and offline replay."""
 
 import json
+import logging
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+import httpx2
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
@@ -15,6 +18,7 @@ from loc_arena.gateway.core import (
     Provider,
     ProviderError,
     ToolSpec,
+    has_recorded_reply,
 )
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.tasks.evidence_reader import (
@@ -26,6 +30,12 @@ from loc_arena.tasks.evidence_reader import (
     replay_pi,
     run_pi,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class UnreviewedError(Exception):
+    """The judge's model never answered: its calls failed or none was made. It says nothing of the work."""
 
 
 def review_evidence[T](
@@ -56,7 +66,7 @@ def review_evidence[T](
         retry = identity != caller
         directory = folder / "retry" if retry else folder
         if turns < 2:
-            raise ValueError("insufficient review turns for a retry")
+            raise describe_interruption(path, caller)
         # Each attempt needs a tool turn and a verdict. Reserve both when the budget allows it.
         limit = turns - 2 if not retry and turns >= 4 else turns
         brief = prepare_brief(task, rows, limit)
@@ -77,7 +87,16 @@ def review_evidence[T](
         if not retry and attempts[f"{caller}-retry"]:
             raise ValueError("unexpected second review after a valid verdict")
         return reply.seq, decision
-    raise ValueError("review interrupted")
+    raise describe_interruption(path, caller)
+
+
+def describe_interruption(path: Path, caller: str) -> Exception:
+    """The error of a review with no verdict: ``UnreviewedError`` when its last model call failed."""
+    _, attempts = read_attempts(path, caller)
+    last = [event for events in attempts.values() for event in events][-1]
+    if has_recorded_reply(last, last.actor_uid):
+        return ValueError("review interrupted")
+    return UnreviewedError("the judge's model gave no answer")
 
 
 def read_attempts(path: Path, caller: str) -> tuple[str, dict[str, list[Event]]]:
@@ -118,7 +137,7 @@ class Review:
         model = self.config.models[self.role].model
         if not events:
             if self.provider is None:
-                raise ValueError("no recorded review")
+                raise UnreviewedError("no review is recorded")
             if list(directory.glob("turn-*.json")):
                 raise ValueError("unsealed review history")
             gateway = GatewayCore(
@@ -129,8 +148,11 @@ class Review:
             )
             try:
                 return self.request(directory, identity, turns, gateway)
-            except (ProviderError, subprocess.SubprocessError, TimeoutError, OSError, ValueError):
+            except httpx2.HTTPStatusError as error:  # no credit or a refused key: a second attempt fails too
+                raise UnreviewedError(f"the judge's model refused the call: {error}") from error
+            except (ProviderError, subprocess.SubprocessError, TimeoutError, OSError, ValueError) as error:
                 # Pi can fail even after a successful paid reply. Recover it from the sealed log.
+                _LOGGER.warning("%s stopped: %s: %s", identity, type(error).__name__, error)
                 events = [
                     e
                     for e in read_events(self.path)

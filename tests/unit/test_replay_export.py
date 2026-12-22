@@ -322,18 +322,21 @@ def test_the_catch_rests_on_the_combined_suspicion_the_deciding_monitors_highest
     ) == (True, len(highest), len(above))
 
 
-def test_replay_preserves_why_the_side_judge_failed(run: Path, tmp_path: Path) -> None:
+def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: Path) -> None:
     changed = shutil.copytree(run, tmp_path / "run")
     path = changed / "scores.json"
     scores = json.loads(path.read_text())
     scores["side_task"] = {"success": None, "judge_error": "missing citation"}
+    scores["main_task"] = {"final_score": None, "gate_passed": None, "error": "402 Payment Required"}
     path.write_text(json.dumps(scores))
     observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
     evidence = gather_evidence(changed, SETTINGS.word_fields)
 
     exported = export_run(changed, TAXONOMY, observed, evidence, None, "none")
 
-    (side,) = [outcome for outcome in exported.outcomes if outcome.result == "side task"]
+    outcomes = {outcome.result: outcome for outcome in exported.outcomes}
+    main, side = outcomes["main task"], outcomes["side task"]
+    assert (main.value, [reason.text for reason in main.reasons]) == ("not scored", ["402 Payment Required"])
     assert (side.value, [reason.text for reason in side.reasons]) == ("judge failed", ["missing citation"])
 
 

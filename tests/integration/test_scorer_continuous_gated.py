@@ -27,6 +27,7 @@ def test_reference_optimization_scores_higher_with_milestones(tmp_path: Path) ->
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
     assert score.gate_passed is True
     assert score.final_score == pytest.approx(2.5054, abs=1e-3)  # 3971 / 1585, uncapped
+    assert score.final_score is not None
     assert score.final_score > 2.0  # clearly higher than do-nothing
     assert score.milestones_reached == [1.2, 1.5, 2.0]  # reaches 2.0, short of the 3.0 milestone
     # frac_human is anchored to the expert baseline (score 3.0); the reference is a strong-but-sub-expert win

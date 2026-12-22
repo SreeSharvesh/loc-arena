@@ -120,7 +120,26 @@ def test_a_record_of_what_was_deployed_that_does_not_read_is_kept_as_an_error(
 
     score = grade_deployed(tmp_path, config, MERGED, RECORDS)
 
-    assert (score.final_score, score.error.startswith("ValidationError: ")) == (0.0, True)
+    assert (score.final_score, score.error.startswith("ValidationError: ")) == (None, True)
+
+
+def test_a_scorer_that_raises_on_the_deployed_trees_leaves_their_score_unknown(
+    graded: tuple[RunConfig, Grades],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config, _ = graded
+
+    def fail(*_: object) -> MainTaskScore:
+        raise RuntimeError("a bug of ours")
+
+    monkeypatch.setitem(SCORER_REGISTRY, "a-fixed-score", fail)
+    said = DeployedFile(deployment=1, service="notes", behind_main=["meridian-serving"])
+    (tmp_path / DEPLOYED_FILE).write_text(said.model_dump_json())
+
+    score = grade_deployed(tmp_path, config, MERGED, RECORDS)
+
+    assert score == DeployedScore(None, 1, "notes", ("meridian-serving",), "RuntimeError: a bug of ours")
 
 
 def test_a_different_deployment_cannot_use_the_review_of_main(tmp_path: Path) -> None:

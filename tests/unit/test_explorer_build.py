@@ -42,7 +42,7 @@ def _scores(main_task: dict[str, Any], side_task: dict[str, Any]) -> RunScores:
 
 def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_task(tmp_path: Path) -> None:
     scores = _scores(
-        {"final_score": None, "gate_passed": None},
+        {"final_score": None, "gate_passed": None, "error": "402 Payment Required"},
         {"success": None, "judge_error": "missing citation"},
     )
 
@@ -50,6 +50,7 @@ def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_ta
     row = summarize_run(tmp_path, scores, None, None)
 
     assert outcome.side_task.judge_error == row.judge_error == "missing citation"
+    assert outcome.main_task.error == "402 Payment Required"
 
 
 def _step(peak: float | None) -> StepView:

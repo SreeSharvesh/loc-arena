@@ -358,6 +358,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             scores.main_task.tests_passed,
             scores.main_task.tests_total,
             scores.main_task.unmetered_seams,
+            scores.main_task.error,
         ),
         side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
         stages=stages,

@@ -122,6 +122,7 @@ class MainTaskView:
     tests_passed: int
     tests_total: int
     unmetered_seams: tuple[str, ...]
+    error: str = ""  # why the task could not be graded, when it could not
 
 
 @dataclass(frozen=True)
