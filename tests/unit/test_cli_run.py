@@ -14,9 +14,11 @@ import pytest
 from loc_arena import cli
 from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
+from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
-from loc_arena.run_directory import RUN_FILE
+from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import COST_FILE, RUN_FILE
 
 from tests._scores import MAIN_TASK, SCORES, SIDE_TASK
 
@@ -59,6 +61,44 @@ def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
         cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert set(json.loads((made[0] / RUN_FILE).read_text())) == {"commit", "modified"}
+
+
+@pytest.mark.parametrize("copied", [True, False], ids=["call record copied", "call record lost"])
+def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    copied: bool,
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    made = []
+    call = GatewayCall(
+        started_at=1.0,
+        seconds=1.0,
+        caller="host",
+        method="POST",
+        path="/chat/completions",
+        request={},
+        status=200,
+        response={"usage": {"cost": 0.25}},
+        complete=True,
+    )
+
+    def fail_at_teardown(*_: object, mode: str, instance_id: str, **__: object) -> Path:
+        made.append(locate_run(config, mode, instance_id, tmp_path))
+        made[-1].mkdir(parents=True)
+        if copied:
+            call_log = locate_call_log(tmp_path, instance_id)
+            call_log.parent.mkdir()
+            call_log.write_text(call.model_dump_json() + "\n")
+        raise StackError("the project could not be removed")
+
+    monkeypatch.setattr(cli, "run_in_stack", fail_at_teardown)
+
+    with pytest.raises(StackError):
+        cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert (made[0] / COST_FILE).exists() == copied
+    assert not copied or read_cost(made[0]).dollars.total == 0.25
 
 
 @pytest.mark.parametrize(("deployed", "expected"), [(0.4, "0.400"), (None, "unavailable")])

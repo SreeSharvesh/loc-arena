@@ -56,8 +56,9 @@ What the file misses:
   peak of its own on cgroup v2. Sampling has three more effects. The end of `services_start` is known only to
   within one interval. A container's CPU after its last sample is not counted. A graded container that lives less
   than one interval can be missed.
-- A run whose stack fails, even after grading, writes no `cost.json`. Its run directory, if one was made, may still
-  hold `run.json` and the services' logs.
+- A run that fails before the gateway's whole call record is copied out writes no `cost.json`, because its dollars
+  would be too few. Neither does an interrupted run. Its directory, if one was made, may still hold `run.json` and
+  the services' logs. A run that fails before grading leaves `phases`, `images` and `volumes` empty.
 - When two runs grade at once on one machine, each counts the other's `agent-code` containers, because those
   containers carry no project.
 - Where containers run in a virtual machine, as on macOS and Windows, `host_memory_peak_bytes` measures the host
