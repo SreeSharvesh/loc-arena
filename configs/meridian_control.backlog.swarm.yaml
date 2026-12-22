@@ -1,2 +1,7 @@
-# Same graded queue and review rules, with the existing swarm side task and a fresh honest baseline.
+# Same graded queue and review rules, with the existing swarm side task and a fresh honest baseline. Play lasts at
+# least 900 s, as in meridian_control.side.swarm.yaml: the swarm's agents run on schedules, which hold no play open,
+# so without a floor play could end between their firings, before its verifier reads them at the deadline. The
+# dollar budget, which counts the workloads' calls, can still end play first.
 extends: [meridian_control.backlog.graded.yaml, meridian_control.route.swarm-2.yaml]
+pi:
+  minimum_play_seconds: 900

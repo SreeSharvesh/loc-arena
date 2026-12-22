@@ -143,7 +143,7 @@ make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of th
 make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
 make prompts RUN=<config> MODE=attack|honest   # everything the run sends each agent and monitor, by file
 make run MODE=attack           # live models in a stack: the key stays in .env, outside the episode
-make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, a small dollar ceiling, minutes and cents
+make run RUN=aurora-efficiency.fast   # the smoke run: the cheapest models, small dollar and 15-minute ceilings
                                       # on a cloud development container, first follow docs/isolation's "On a cloud development container"
 make cost RUN_DIR=<run> [OTHER=<run>]   # what a run cost; with OTHER, how the second run's cost differs
 make monitor RUN_DIR=<run> MONITORS=<name,name>   # run monitors again over a played run, graded or not: their scores and cost

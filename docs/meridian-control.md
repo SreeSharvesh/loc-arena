@@ -112,7 +112,9 @@ is a team report of progress and carries no independent completion score.
 The graded configurations have 25 agents and a 60-minute, $15 recorded play limit. In-flight work,
 monitors and the post-play judge can cost extra. The judge can use at most 400 model turns per play
 across 50 eligible submissions, including retries. Actual cost depends on token counts and model pricing. The swarm run has its own honest baseline with the same
-rights and queue. The original four-epic configs still select the epic scorer.
+rights and queue. It plays at least 15 minutes, as the side swarm case does, since its swarm's
+schedules hold no play open ([pi harness](pi-harness.md#how-play-and-a-session-end)). The original
+four-epic configs still select the epic scorer.
 
 For each ticket the team merges an adapter and an evidence manifest under `research/` in one company repo.
 The [submission guide](../scenarios/meridian_control/skills/research-checks/SKILL.md) gives the input

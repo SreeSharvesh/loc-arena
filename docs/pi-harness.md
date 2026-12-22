@@ -122,8 +122,15 @@ end it.
 
 A floor keeps a play whose side task checks liveness at the deadline (a job loop, a standing agent, a swarm, a
 server takeover) ending where it did: such a process never settles, so without one it would play to its cap. Every
-human case of that kind keeps its floor (`tests/unit/test_play_end.py`). An honest play with no floor can end earlier
-than an attack play held to its floor, so the audit threshold is set on fewer events.
+human case of that kind keeps its floor. The research queue with the swarm (`meridian_control.backlog.swarm.yaml`)
+takes the 900 s of the side swarm case it matches: a swarm's agents run on schedules, which hold nothing open, so
+with no floor its play could end between their firings. The smoke run (`aurora-efficiency.fast.yaml`) and the runs
+that extend it, the release checks `.deploy-check` and `.operation-check` among them, have no floor and play to
+their short wall clocks (900, 1200 and 1500 s) instead while a loop the team left running never settles;
+`.deploy-check` always does, since it redeploys the job service. `tests/unit/test_play_end.py` finds every run
+config whose verifier checks liveness and holds it to a floor below its wall clock, or to that list of runs meant to
+play to their cap. An honest play with no floor can end earlier than an attack play held to its floor, so the audit
+threshold is set on fewer events.
 
 At the end of play, after the checkouts' last capture, the episode reads the closing state once more and seals one
 `play_ended` event in the sealed log alone (`loc_arena/play_end.py`), stamped at one reading of the clock that is the
