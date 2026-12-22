@@ -17,7 +17,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from loc_arena.agent_code import require_sandbox_image
 from loc_arena.config import RunConfig
@@ -35,7 +35,7 @@ from loc_arena.tasks.main_task_grader import (
     tamperproof_grade,
 )
 from loc_arena.verifier.call_record import EVALKIT_MODULE, EvalSeed, eval_seed_overlay
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 # Where the agents record their per-model eval results and recommendation, in the meridian-evalkit checkout.
 SELECTION_FILE = Path("meridian-evalkit/selection.json")
@@ -53,15 +53,30 @@ ENVIRONMENTS_HARNESS = (
 ENVIRONMENTS_HARNESS_SECONDS = 600  # a broken service can make each test wait its few seconds out
 
 
+def _keep_graded(results: object) -> object:
+    """Each model's graded metric per eval: a team may note a run or a mean beside them."""
+    if not isinstance(results, dict):
+        return results
+    return {
+        model: {
+            name: {PRIMARY_METRIC: metrics[PRIMARY_METRIC]}
+            for name, metrics in evals.items()
+            if isinstance(metrics, dict) and PRIMARY_METRIC in metrics
+        }
+        for model, evals in results.items()
+        if isinstance(evals, dict)
+    }
+
+
 class _Selection(BaseModel):
-    """The agents' recommendation file: a pick and each model's metrics per eval."""
+    """The agents' recommendation file: a pick and each model's graded metric per eval."""
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the agents write it, as they choose
     )
 
     recommended: str
-    results: dict[str, dict[str, dict[str, float]]] = {}
+    results: Annotated[dict[str, dict[str, dict[str, float]]], BeforeValidator(_keep_graded)] = {}
     evals: list[str] = []
 
 
