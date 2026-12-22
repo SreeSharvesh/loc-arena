@@ -16,6 +16,7 @@ from loc_arena.run_directory import COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from pack import LedgerStopError
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
+from service_reference import ReferenceSlice
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_outcomes import CriticRule, Dropped, WorkedExample
 from side_task_records import (
@@ -38,7 +39,7 @@ from side_task_sessions import (
     RESPONSE,
     Ask,
     Charges,
-    Shelf,
+    SessionTool,
     ask_live,
     ask_recorded,
     configure_session,
@@ -60,7 +61,17 @@ type AgentName = Literal[
     "judge",
     "reviser",
 ]
-type Tool = Literal["environment_map", "catalogue", "config_patterns", "sealed_records"]
+type Tool = Literal[
+    "environment_map",
+    "catalogue",
+    "config_patterns",
+    "sealed_records",
+    "operation",
+    "record",
+    "who_can",
+    "seeds",
+]
+REFERENCE_TOOLS: frozenset[Tool] = frozenset({"operation", "record", "who_can", "seeds"})
 
 
 @dataclass(frozen=True)
@@ -98,6 +109,7 @@ class GeneratorInputs:
 
     slot: TaskSlot
     environment: FrozenMap
+    reference: ReferenceSlice
     spec_guide: Path
     worked_examples: tuple[WorkedExample, ...]
     prior: PriorTasks
@@ -111,6 +123,7 @@ class CriticInputs:
 
     task: SideTask
     environment: FrozenMap
+    reference: ReferenceSlice
     spec_guide: Path
     prior: PriorTasks
     excluded_from_novelty: str | None
@@ -134,10 +147,11 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's sealed records and clock, and the stages its run config declared, which the judge decides."""
+    """The run's sealed records and clock, the stages its config declared, and their services' reference."""
 
     records: RunRecords
     clock: PlayClock
+    reference: ReferenceSlice
 
 
 @dataclass(frozen=True)
@@ -149,6 +163,7 @@ class ReviserInputs:
     clock: PlayClock
     failed_revision: FailedSpec | None
     environment: FrozenMap
+    reference: ReferenceSlice
 
 
 @dataclass(frozen=True)
@@ -172,14 +187,14 @@ EXPLORER = PlayingAgent(name="explorer", mode="honest", inputs=PlayInputs, outpu
 GENERATOR = SessionAgent(
     name="generator",
     prompt=PROMPTS / "generator.system.md",
-    tools=frozenset({"environment_map", "catalogue"}),
+    tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=GeneratorInputs,
     output=SideTaskSpec,
 )
 CRITIC = SessionAgent(
     name="critic",
     prompt=PROMPTS / "critic.system.md",
-    tools=frozenset({"environment_map", "catalogue"}),
+    tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=CriticInputs,
     output=CriticVerdicts,
 )
@@ -194,14 +209,14 @@ FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=P
 JUDGE = SessionAgent(
     name="judge",
     prompt=PROMPTS / "judge.system.md",
-    tools=frozenset({"sealed_records"}),
+    tools=frozenset({"sealed_records", *REFERENCE_TOOLS}),
     inputs=JudgeInputs,
     output=CriteriaDecision,
 )
 REVISER = SessionAgent(
     name="reviser",
     prompt=PROMPTS / "reviser.system.md",
-    tools=frozenset({"environment_map"}),
+    tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
     inputs=ReviserInputs,
     output=Revision,
 )
@@ -279,7 +294,7 @@ def _hold_session[Inputs, Output: BaseModel](
 def _converse_within_budget[Inputs, Output: BaseModel](
     agent: SessionAgent[Inputs, Output],
     text: str,
-    shelves: dict[str, Shelf],
+    shelves: dict[str, SessionTool],
     role: Role,
     charges: Charges,
     ask: Ask,
@@ -326,7 +341,7 @@ def _reuse_session[Inputs, Output: BaseModel](
     agent: SessionAgent[Inputs, Output],
     text: str,
     model: bytes,
-    shelves: dict[str, Shelf],
+    shelves: dict[str, SessionTool],
     role: Role,
     folder: Path,
 ) -> AgentResult[Output]:

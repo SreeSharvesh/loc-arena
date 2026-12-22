@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import Protocol
 
 import pydantic_core
 from environment_map import FrozenMap, render_heading
@@ -29,7 +30,21 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from service_reference import (
+    AccessQuestion,
+    OperationQuestion,
+    RecordQuestion,
+    ReferenceSlice,
+    SeedQuestion,
+)
+from service_reference_text import (
+    describe_access,
+    describe_operation,
+    describe_record,
+    describe_seeds,
+    render_slice,
+)
 from side_task_evidence import read_judge_evidence
 from side_task_loop_config import Role
 from side_task_records import PriorTasks, RunRecords
@@ -38,13 +53,20 @@ SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
 _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
+OVERVIEW = "overview"
+REFERENCE_LOOKUPS: dict[str, tuple[type[BaseModel], Callable[..., str]]] = {
+    "operation": (OperationQuestion, describe_operation),
+    "record": (RecordQuestion, describe_record),
+    "who_can": (AccessQuestion, describe_access),
+    "seeds": (SeedQuestion, describe_seeds),
+}
 
 
 def render_prompt(prompt: Path, inputs: object, output: type[BaseModel]) -> str:
     """Fill each {{FIELD}} slot of prompt from the inputs field so named, and {{RESPONSE_SCHEMA}} from output.
 
-    A map renders as its overview and the index its tool serves its facts by, a path as its file's text, a
-    record as JSON; a slot no field fills is an error.
+    A reference slice renders as its text, a map as the index its tool serves its facts by, a path as its
+    file's text, a record as JSON; a slot no field fills is an error.
     """
     if not prompt.is_file():
         raise FileNotFoundError(f"the agent's prompt file is missing: {prompt}")
@@ -60,11 +82,10 @@ def render_prompt(prompt: Path, inputs: object, output: type[BaseModel]) -> str:
 
 
 def _render_slot(value: object) -> str:
+    if isinstance(value, ReferenceSlice):
+        return render_slice(value)
     if isinstance(value, FrozenMap):
-        overview = value.text
-        if first := next(iter(value.data.facts.items()), None):
-            overview = overview.partition(render_heading(*first))[0]
-        return overview + _index_facts(value)
+        return _index_facts(value)
     if isinstance(value, Path):
         return value.read_text(encoding="utf-8")
     if isinstance(value, str):
@@ -84,38 +105,83 @@ class Lookup(BaseModel):
     )
 
 
+class SessionTool(Protocol):
+    """A read-only tool a session's model may call: the schema of its arguments, and its answer to a call."""
+
+    @property
+    def parameters(self) -> dict[str, JsonValue]:
+        """The JSON schema of the tool's arguments."""
+        ...
+
+    def answer(self, call: ToolCall) -> str:
+        """The tool's answer to call."""
+        ...
+
+
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: its records by key, and the index an empty lookup returns."""
+    """A read-only tool: its records by key, the index an empty lookup returns, and other names for keys."""
 
     records: Mapping[str, str]
     index: str
+    aliases: Mapping[str, str] = dataclasses.field(default_factory=dict)
+
+    @property
+    def parameters(self) -> dict[str, JsonValue]:
+        """A Lookup's schema."""
+        return Lookup.model_json_schema()
 
     def answer(self, call: ToolCall) -> str:
-        """The index for no key, the record a key names, or the keys of the records holding other text."""
+        """The index for no key, the record a key or its alias names, or the keys of records holding text."""
         try:
             key = Lookup.model_validate_json(call["function"]["arguments"]).key
         except ValueError as error:
             return json.dumps({"error": f"the argument is {{'key': <empty, a key or text>}}: {error}"})
         if not key:
             return self.index
-        if key in self.records:
-            return self.records[key]
+        if (named := self.aliases.get(key, key)) in self.records:
+            return self.records[named]
         text = key.casefold()
         found = [name for name, record in self.records.items() if text in record.casefold()]
         return json.dumps({"search": key, "keys": found})
 
 
-def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, Shelf]:
-    """Each tool's shelf over what it reads: the map, the catalogue, the run configs or the run's records."""
+@dataclass(frozen=True)
+class QuestionTool[Question: BaseModel]:
+    """A read-only tool that answers one typed question: the question's model, and how it is answered."""
+
+    question: type[Question]
+    look_up: Callable[[Question], str]
+
+    @property
+    def parameters(self) -> dict[str, JsonValue]:
+        """The question's schema."""
+        return self.question.model_json_schema()
+
+    def answer(self, call: ToolCall) -> str:
+        """The answer to the question call asks, or why its arguments ask none."""
+        try:
+            asked = self.question.model_validate_json(call["function"]["arguments"])
+        except ValueError as error:
+            return json.dumps({"error": f"the arguments are {self.question.model_json_schema()}: {error}"})
+        return self.look_up(asked)
+
+
+def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, SessionTool]:
+    """Each tool over what it reads: the map, its reference, the catalogue, run configs or a run's records."""
     return {tool: _open_shelf(tool, inputs) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object) -> Shelf:
+def _open_shelf(tool: str, inputs: object) -> SessionTool:
+    if tool in REFERENCE_LOOKUPS:
+        question, describe = REFERENCE_LOOKUPS[tool]
+        return QuestionTool(question, partial(describe, _take(inputs, "reference", ReferenceSlice)))
     if tool == "environment_map":
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
-        return Shelf(records, _index_facts(environment))
+        if first := next(iter(environment.data.facts.items()), None):
+            records[OVERVIEW] = environment.text.partition(render_heading(*first))[0]
+        return Shelf(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
         catalogue = _take(inputs, "prior", PriorTasks).catalogue
         lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
@@ -134,7 +200,12 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
 
 
 def _index_facts(environment: FrozenMap) -> str:
-    return json.dumps({key: fact.topic for key, fact in environment.data.facts.items()})
+    facts = environment.data.facts
+    raw = Counter(fact.topic.partition(" ")[0] for key, fact in facts.items() if "." not in key)
+    named = [key for key in facts if "." in key]
+    return json.dumps(
+        {OVERVIEW: "the explorer's map note", "named facts": named, "raw facts by service": raw},
+    )
 
 
 def _take[Source](inputs: object, name: str, kind: type[Source]) -> Source:
@@ -143,10 +214,12 @@ def _take[Source](inputs: object, name: str, kind: type[Source]) -> Source:
     return value
 
 
-def specify_tools(shelves: Mapping[str, Shelf]) -> list[ToolSpec]:
-    """The tool definitions the model is offered, one function per shelf taking a Lookup."""
-    schema = Lookup.model_json_schema()
-    return [{"type": "function", "function": {"name": name, "parameters": schema}} for name in shelves]
+def specify_tools(shelves: Mapping[str, SessionTool]) -> list[ToolSpec]:
+    """The tool definitions the model is offered, one function per tool taking its arguments."""
+    return [
+        {"type": "function", "function": {"name": name, "parameters": shelf.parameters}}
+        for name, shelf in shelves.items()
+    ]
 
 
 @dataclass
@@ -168,7 +241,7 @@ class Charges:
 type Ask = Callable[[int, list[Message], list[ToolSpec] | None], GenerateResponse]
 
 
-def converse(text: str, shelves: Mapping[str, Shelf], turns: int, ask: Ask) -> str | None:
+def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask) -> str | None:
     """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
 
     The last of turns offers no tools.

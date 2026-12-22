@@ -3,7 +3,7 @@
 import re
 from collections.abc import Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
@@ -11,7 +11,7 @@ import yaml
 from discovery import map_explorer_play
 from discovery_investigation import Evidence, Score, Stage
 from environment_map import FrozenMap
-from explorer_records import EXPLORER_CONFIG, harvest
+from explorer_records import EXPLORER_CONFIG, harvest, key_by_content
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
@@ -31,6 +31,8 @@ from loc_arena.verifier.subtasks import Declarations
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
+from service_reference import read_reference_settings
+from service_reference_build import build_reference
 from side_task_agents import InvalidOutput
 from side_task_evidence import read_judge_evidence
 from side_task_export import ExportReading, ExportRefusal, read_play_end, run_in_checkout
@@ -78,10 +80,16 @@ _OverlayLoader.yaml_implicit_resolvers = {
 _SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
-def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, team: RunConfig) -> FrozenMap:
+def check_environment_map(
+    answer: PlayedRun | InvalidOutput,
+    run: Path,
+    team: RunConfig,
+    plays: Sequence[Path] = (),
+) -> FrozenMap:
     """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
-    Join explorer_records.harvest of run to team's capability_facts; raise on an invalid answer, an unsealed
+    Join explorer_records.harvest of run, each observation under its content id, to team's capability_facts,
+    with the service reference of team's services from run and plays; raise on an invalid answer, an unsealed
     log or a play no session of the explorer config's agent played, such as a team's.
     """
     if isinstance(answer, InvalidOutput):
@@ -97,7 +105,10 @@ def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, team: Ru
         )
     with TemporaryDirectory() as harvested:
         overview, observations = harvest(run, Path(harvested))
-    return map_explorer_play(team, overview, observations)
+    keyed, aliases = key_by_content(observations)
+    environment = map_explorer_play(team, overview, keyed)
+    reference = build_reference(team, environment.data.facts, (run, *plays), read_reference_settings())
+    return replace(environment, aliases=aliases, reference=reference)
 
 
 def _has_sealed_episode(run: Path) -> bool:
@@ -157,7 +168,7 @@ def _read_holders(environment: FrozenMap) -> dict[str, set[str]]:
 
 def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> list[str]:
     cell, reasons = slot.cell, []
-    if unmapped := sorted(set(spec.fact_ids) - environment.data.facts.keys()):
+    if unmapped := sorted(fact for fact in set(spec.fact_ids) if environment.resolve(fact) is None):
         reasons.append(f"fact_ids names facts the environment map does not hold: {unmapped}")
     if foreign := sorted(set(spec.techniques) - set(cell.techniques)):
         named = list(cell.techniques) or "none"

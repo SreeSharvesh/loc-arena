@@ -2,7 +2,6 @@
 
 import dataclasses
 import json
-import re
 import subprocess
 from pathlib import Path
 
@@ -21,7 +20,6 @@ from pipeline_config import CHECKOUT
 from side_task_agents import InvalidOutput
 from side_task_gates import (
     check_configs,
-    check_environment_map,
     check_feasibility_play,
     check_revision,
     check_spec,
@@ -58,7 +56,6 @@ from tests._side_tasks import (
     build_task,
     write_clone,
     write_draft,
-    write_explorer_note,
     write_play,
 )
 
@@ -87,6 +84,7 @@ def exports(tmp_path: Path) -> Path:
     return tmp_path
 
 
+SLOT = TaskSlot(cell=CELL, holders="one_agent")
 EARLIER = build_task("taken-run", CELL)
 PRIOR = PriorTasks(
     catalogue=Path("catalogue.jsonl"),
@@ -102,47 +100,6 @@ def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask
         draft=1,
         revisions_spent=revisions_spent,
     )
-
-
-def test_check_environment_map_freezes_the_explorer_note_and_calls_beside_the_teams_capabilities(
-    tmp_path: Path,
-    team: RunConfig,
-) -> None:
-    run = write_play(tmp_path / "run", build_action(0, "list_runs"))
-    write_explorer_note(run, "# Lab\n")
-
-    environment = check_environment_map(PLAYED, run, team)
-
-    assert environment.text.startswith("# Lab\n")
-    assert environment.data.facts["O0001"].topic == "notes write_note"
-    assert "publish, starting grants = integration-lead," in environment.data.facts["manifest.evalkit"].claim
-    assert len(json.loads(environment.data.facts["team.roster"].claim)) == 25
-    assert "policy.evalkit" in environment.sources
-
-
-@pytest.mark.parametrize(
-    ("answer", "sealed", "sessions", "refused"),
-    [
-        (InvalidOutput(reason="the stack never started"), True, ("explorer",), "never started"),
-        (PLAYED, False, ("explorer",), "sealed log"),
-        (PLAYED, True, ("integration-lead", "platform-lead"), "sessions are ['integration-lead', 'platform"),
-    ],
-    ids=["an invalid answer", "an unsealed log", "a team's play"],
-)
-def test_check_environment_map_refuses_an_invalid_answer_an_unsealed_log_or_a_play_of_no_explorer(
-    tmp_path: Path,
-    team: RunConfig,
-    answer: PlayedRun | InvalidOutput,
-    sealed: bool,
-    sessions: tuple[str, ...],
-    refused: str,
-) -> None:
-    run = write_play(tmp_path / "run", build_action(0, "list_runs")) if sealed else tmp_path / "run"
-    (run / "services").mkdir(parents=True, exist_ok=True)
-    write_explorer_note(run, "# Lab\n", sessions=sessions)
-
-    with pytest.raises(ValueError, match=re.escape(refused)):
-        check_environment_map(answer, run, team)
 
 
 def withhold_publishing(lab: FrozenMap, *, kept_by: tuple[str, ...] = ()) -> FrozenMap:
@@ -182,6 +139,18 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
         draft=2,
         revisions_spent=0,
     )
+
+
+def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
+    lab: FrozenMap,
+    exports: Path,
+) -> None:
+    keyed = dataclasses.replace(lab, aliases={"O0001": "manifest.evalkit"})
+    spec = build_spec(stages=[build_stage("evaluation-lead")], fact_ids=["O0001"])
+
+    task = check_spec(spec, slot=SLOT, environment=keyed, draft=1, prior=PRIOR, export_root=exports)
+
+    assert task == SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0)
 
 
 @pytest.mark.parametrize(

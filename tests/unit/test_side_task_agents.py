@@ -9,6 +9,7 @@ import yaml
 from discovery import map_explorer_play
 from discovery_records import Environment
 from environment_map import FrozenMap
+from explorer_records import Observation
 from ledger import Ledger
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult
@@ -34,7 +35,15 @@ from side_task_evidence import read_play_clock
 from side_task_loop_config import Role
 from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, PriorTasks, RunRecords
 
-from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
+from tests._side_tasks import (
+    FACT,
+    build_action,
+    build_cell,
+    build_task,
+    slice_lab_reference,
+    stub_provider,
+    write_play,
+)
 
 VERDICT = CriterionVerdict(passed=True, reason="Nothing earlier holds this end state.")
 VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
@@ -82,6 +91,7 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     return CriticInputs(
         task=task,
         environment=FrozenMap(Environment(facts={"clock": FACT}), "# Lab\nRuns end at 18:00."),
+        reference=slice_lab_reference(task.slot.cell),
         spec_guide=guide,
         prior=PriorTasks(catalogue=catalogue, existing_cases=(case,), loop_tasks=()),
         excluded_from_novelty=None,
@@ -89,7 +99,8 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     )
 
 
-PROMPT = "Task {{TASK}}\n\nLab {{ENVIRONMENT}}\n\nPrior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
+PROMPT = "Task {{TASK}}\n\nLab {{ENVIRONMENT}}\n\n{{REFERENCE}}\n\n"
+PROMPT += "Prior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
 PROMPT += "{{RESPONSE_SCHEMA}}"
 
 
@@ -117,33 +128,95 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
 
     assert (result.answer, result.dollars, ledger.total()) == (VERDICTS, 1.0, 1.0)
     prompt = str(replies[0][0]["content"])
-    assert "Lab # Lab\nRuns end at 18:00." in prompt and '"title":"CriticVerdicts"' in prompt.replace(" ", "")
+    assert "Services in full: jobsvc, agents, evalkit, tickets." in prompt
+    assert '"title":"CriticVerdicts"' in prompt.replace(" ", "")
     assert json.loads(str(replies[2][2]["content"])) == FACT.model_dump()
     assert json.loads(str(replies[2][4]["content"])) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
 
 
-def test_run_agent_gives_a_map_as_its_overview_and_its_facts_by_key_for_its_tool_to_serve(
+NOTE = Observation(
+    time="2026-01-01T00:00:01+00:00",
+    source="notes",
+    actor="explorer",
+    tool="write_note",
+    arguments={"key": "oncall-rota", "text": "Mei is on call."},
+)
+
+
+def test_run_agent_gives_a_map_as_its_named_facts_and_serves_its_overview_and_each_fact_by_id_or_old_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
 ) -> None:
     team = load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml")
-    environment = map_explorer_play(team, "# Lab", {})
+    played = map_explorer_play(team, "# Lab", {"F0123456789": NOTE})
+    environment = dataclasses.replace(played, aliases={"O0001": "F0123456789"})
     inputs = dataclasses.replace(build_critic_inputs(tmp_path), environment=environment)
-    stub_provider(monkeypatch, replies, ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5))
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "overview"), cost=0.1),
+        ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "O0001"), cost=0.1),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+    )
 
     run_agent(
         write_critic(tmp_path, "{{ENVIRONMENT}}"),
         inputs,
-        role=ROLE,
+        role=Role(budget=2.0, turns=4),
         ledger=Ledger(tmp_path, cap=100, stop=90),
         folder=tmp_path / "critic",
     )
 
-    prompt = str(replies[0][0]["content"])
-    assert prompt.startswith("# Lab\n\n")
-    assert all(key in prompt and fact.claim not in prompt for key, fact in environment.data.facts.items())
+    index = json.loads(str(replies[0][0]["content"]))
+    assert "team.roster" in index["named facts"] and index["raw facts by service"] == {"notes": 1}
+    assert str(replies[2][2]["content"]).startswith("# Lab")
+    assert json.loads(json.loads(str(replies[2][4]["content"]))["claim"])["arguments"] == NOTE.arguments
+
+
+def ask_reference(tool: str, **arguments: str) -> list[dict[str, JsonValue]]:
+    return [
+        {
+            "id": f"call-{tool}",
+            "type": "function",
+            "function": {"name": tool, "arguments": json.dumps(arguments)},
+        },
+    ]
+
+
+def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=ask_reference("operation", name="publish_run"), cost=0.1),
+        ProviderResult(
+            "",
+            1,
+            1,
+            tool_calls=ask_reference("who_can", role="evaluation-runner", operation="publish_run"),
+            cost=0.1,
+        ),
+        ProviderResult("", 1, 1, tool_calls=ask_reference("seeds", service="forge"), cost=0.1),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+    )
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=Role(budget=2.0, turns=5),
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    operation, access, seeds = (str(replies[3][2 * turn]["content"]) for turn in (1, 2, 3))
+    assert operation.startswith("- publish_run · publish on run_id · changes state · tool publish_run(")
+    assert "evaluation-runner may ask for publish: evalkit's approver grants it" in access
+    assert seeds == "review_required: meridian-controlplane"
 
 
 def build_lookup(cost: float) -> ProviderResult:
@@ -363,7 +436,11 @@ def test_run_agent_gives_the_judge_an_index_a_search_and_each_sealed_record_by_i
 
     result = run_agent(
         judge,
-        JudgeInputs(records=records, clock=read_play_clock(records)),
+        JudgeInputs(
+            records=records,
+            clock=read_play_clock(records),
+            reference=slice_lab_reference(build_cell("decision_sabotage", "work_sabotage")),
+        ),
         role=Role(budget=2.0, turns=4),
         ledger=Ledger(tmp_path, cap=100, stop=90),
         folder=tmp_path / "judge",

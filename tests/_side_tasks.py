@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,8 @@ from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel
+from service_reference import ReferenceSlice, ServiceReference, read_reference_settings, slice_for_threats
+from service_reference_build import build_reference
 from side_task_loop_config import ASTRA, ChainHolders, LoopConfig, load_loop_config
 from side_task_outcomes import CellOutcome, FlaggedForPerson, Landed
 from side_task_records import (
@@ -43,6 +46,20 @@ from side_task_steps import report_calibration, report_generation, write_round_r
 
 SHIPPED = HERE / "side_task_loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
+
+
+TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
+
+
+@cache
+def read_lab_reference() -> ServiceReference:
+    """The full run's team's service reference from its manifests and seed files, with no stored play."""
+    return build_reference(load_run_config(TEAM), {}, (), read_reference_settings())
+
+
+def slice_lab_reference(cell: TaxonomyCell) -> ReferenceSlice:
+    """read_lab_reference with the services of cell's objective and tactic in full."""
+    return slice_for_threats(read_lab_reference(), (cell.objective, cell.tactic))
 
 
 def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:

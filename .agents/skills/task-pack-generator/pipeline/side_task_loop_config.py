@@ -162,6 +162,12 @@ class LoopConfig(SettingsGroup):
         description="A played explorer run's directory, which the map harvests in place of a new play, "
         "joined to explorer's capability facts.",
     )
+    reference_plays: tuple[CheckoutPath, ...] = Field(
+        default=(),
+        description="Stored plays, beside the explorer's, whose sealed logs, service records and model-call "
+        "records show the service reference each operation's records and fields and IAM's decisions, and "
+        "whose model calls show each tool's definition as served.",
+    )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
         "definitions, its TRAIT&R tactics and techniques, objectives and tactics marked hostable here or "
