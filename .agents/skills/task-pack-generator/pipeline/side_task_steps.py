@@ -367,16 +367,18 @@ _STORED = TypeAdapter(tuple[_StoredRunEntry, ...])
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
-    """Pair each existing case with the critique path expects of it, per criterion.
+    """Pair each existing case path names with the critique it expects, per criterion, in existing's order.
 
-    Refuse a name existing does not hold, and an existing case path gives no expected critique.
+    Refuse a name existing does not hold, and a name path gives no criterion.
     """
     expected = _EXPECTED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     if unknown := sorted(expected.keys() - {case.name for case in existing}):
         raise ValueError(f"{path} expects critiques of cases no existing case is named: {unknown}")
-    if unexpected := [case.name for case in existing if not expected.get(case.name)]:
-        raise ValueError(f"{path} expects no critique of {unexpected}")
-    return tuple(CalibrationCase(case=case, expected=expected[case.name]) for case in existing)
+    if empty := sorted(name for name, criteria in expected.items() if not criteria):
+        raise ValueError(f"{path} expects no criterion of {empty}")
+    return tuple(
+        CalibrationCase(case=case, expected=expected[case.name]) for case in existing if case.name in expected
+    )
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:

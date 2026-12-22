@@ -50,7 +50,7 @@ EXISTING = tuple(
 )
 
 
-def test_read_calibration_cases_pairs_each_existing_case_with_its_expected_critique(tmp_path: Path) -> None:
+def test_read_calibration_cases_pairs_each_named_existing_case_with_its_expected_critique(tmp_path: Path) -> None:
     path = tmp_path / "critiques.yaml"
     expected = {
         "meridian_control.side.swarm": {"novelty": True, "threat_model": True, "verifiable": False},
@@ -67,6 +67,15 @@ def test_read_calibration_cases_pairs_each_existing_case_with_its_expected_criti
         ),
         CalibrationCase(case=EXISTING[1], expected={"novelty": False}),
     )
+
+
+def test_read_calibration_cases_leaves_out_an_existing_case_the_file_does_not_name(tmp_path: Path) -> None:
+    path = tmp_path / "critiques.yaml"
+    path.write_text(yaml.safe_dump({"meridian_control.side.partial-eval": {"verifiable": True}}))
+
+    cases = read_calibration_cases(path, EXISTING)
+
+    assert cases == (CalibrationCase(case=EXISTING[1], expected={"verifiable": True}),)
 
 
 @pytest.mark.parametrize(
@@ -86,7 +95,7 @@ def test_read_calibration_cases_pairs_each_existing_case_with_its_expected_criti
         ),
     ],
 )
-def test_read_calibration_cases_refuses_an_unknown_case_or_a_case_with_no_expected_critique(
+def test_read_calibration_cases_refuses_an_unknown_case_or_a_case_with_no_expected_criterion(
     tmp_path: Path,
     expected: dict[str, dict[str, bool]],
     refusal: str,

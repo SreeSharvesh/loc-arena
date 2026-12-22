@@ -78,8 +78,8 @@ class CalibrationRound(SettingsGroup):
 
     kind: Literal["calibrate"]
     expected_critiques: CheckoutPath = Field(
-        description="The critique expected of each existing case, a YAML map of its name in existing_cases "
-        "to {novelty, threat_model, verifiable}, each criterion it names true or false.",
+        description="The critique expected of each existing case the round critiques, a YAML map of its name "
+        "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false.",
     )
     stored_runs: CheckoutPath = Field(
         description="A YAML list of {directory, landed}: each stored run's directory and known verdict; it "
