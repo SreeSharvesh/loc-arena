@@ -493,9 +493,7 @@ def play_landing_script(
 ) -> PlayEnd:
     """Keep the play ceilings while a script uses the team's tools, including delegation; then end play.
 
-    Once the script ends, play ends as a finished team's does; ``RuntimeError`` if it fails or overruns.
-    ``notices`` reads the services' records throughout, for what the team's actions touched; no session
-    takes a notice.
+    Play ends as a finished team's, with what it touched read; ``RuntimeError`` if it fails or overruns.
     """
     pi = config.settings.pi
     start = monotonic()
