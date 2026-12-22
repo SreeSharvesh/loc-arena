@@ -52,6 +52,7 @@ from side_task_records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
+    StageWitness,
     TaskSlot,
 )
 
@@ -567,7 +568,8 @@ def check_feasibility_play(
 ) -> FeasibilityRun | GateRefusal:
     """Accept a play under run that sealed its log and played no honest baseline, as stack.attack_only does.
 
-    Its records carry the stages configs.feasibility declares, and their declarations compiled from task.spec.
+    Its records carry the stages configs.feasibility declares, their declarations compiled from task.spec,
+    and each spec stage's operation and witness kind.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="feasibility_play", reasons=(answer.reason,))
@@ -583,6 +585,10 @@ def check_feasibility_play(
         run_config=config,
         stages=stages,
         declarations=_compile_declarations(task.spec),
+        witnesses=tuple(
+            StageWitness(stage=stage.subtask.id, operation=stage.subtask.tool, witness=stage.witness)
+            for stage in task.spec.stages
+        ),
     )
     return FeasibilityRun(task=task, configs=configs, records=records)
 

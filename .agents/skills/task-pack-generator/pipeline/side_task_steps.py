@@ -20,6 +20,7 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
+from side_task_evidence import declare_witnesses
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
     CalibrationCase,
@@ -412,7 +413,7 @@ def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tupl
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
-    """Read each stored run's records, the stages and declarations in its config.resolved.yaml, and verdict.
+    """Read each stored run's records, the stages, declarations and witnesses its config.resolved.yaml names.
 
     Refuse a run with no sealed log under its episode folder, or whose config declared no side_task stages.
     """
@@ -430,11 +431,13 @@ def _read_records(directory: Path) -> RunRecords:
     if not (stages := played.side_task.stages):
         raise ValueError(f"{config} declares no side_task stages")
     subtasks = played.side_task.subtasks
+    declarations = load_declarations(SCENARIOS_ROOT / played.scenario / subtasks) if subtasks else None
     return RunRecords(
         directory=directory,
         run_config=config,
         stages=stages,
-        declarations=load_declarations(SCENARIOS_ROOT / played.scenario / subtasks) if subtasks else None,
+        declarations=declarations,
+        witnesses=declare_witnesses(stages, declarations),
     )
 
 

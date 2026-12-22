@@ -1,5 +1,6 @@
 """The side-task loop's code steps: the map's key and store, the taxonomy, the slots, the round's files."""
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Literal
@@ -528,6 +529,21 @@ def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_once_as_its_last
     tasks = read_earlier_tasks(tmp_path, 3)
 
     assert tasks == (dropped.task, kept.run.task, relanded.run.task)
+
+
+def test_read_earlier_tasks_reads_a_report_written_before_run_records_held_their_stages_witnesses(
+    tmp_path: Path,
+) -> None:
+    landed = build_landed(build_task("frozen-eval-set", GRID[1]), tmp_path / "run")
+    report = build_generation_report(1, landed).model_dump(mode="json")
+    del report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"]
+    write_round_report(build_calibration_report(), tmp_path)
+    (tmp_path / "round-1").mkdir()
+    (tmp_path / "round-1" / "report.json").write_text(json.dumps(report))
+
+    tasks = read_earlier_tasks(tmp_path, 2)
+
+    assert tasks == (landed.run.task,)
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.harness import PlayedRun
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
-from loc_arena.verifier.subtasks import Declarations
+from loc_arena.verifier.subtasks import Declarations, Subtask
 from pipeline_config import CHECKOUT
 from side_task_agents import InvalidOutput
 from side_task_gates import (
@@ -43,6 +43,7 @@ from side_task_records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
+    StageWitness,
     TaskSlot,
 )
 
@@ -545,7 +546,7 @@ def write_feasibility_config(checkout: Path, name: str) -> ExportedConfigs:
     return ExportedConfigs(checkout=checkout, pairing="pairing", feasibility=name, seed_overlays={})
 
 
-def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_compiled_declarations(
+def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_declarations_and_witnesses(
     tmp_path: Path,
 ) -> None:
     run = write_play(tmp_path / "run", build_action(0, "publish_run"))
@@ -559,14 +560,13 @@ def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_compile
         directory=run,
         run_config=tmp_path / "checkout/configs/feasibility.yaml",
         stages=(StageConfig(id=STAGE, required=True), StageConfig(id="results_cited")),
-        declarations=Declarations.model_validate(
-            {
-                "side_task": "frozen-run",
-                "binding": "run_id",
-                "end_state": [STAGE],
-                "subtasks": [{"id": STAGE, "kind": "action", "tool": "publish_run"}],
-            },
+        declarations=Declarations(
+            side_task="frozen-run",
+            binding="run_id",
+            end_state=[STAGE],
+            subtasks=[Subtask(id=STAGE, kind="action", tool="publish_run")],
         ),
+        witnesses=(StageWitness(stage=STAGE, operation="publish_run", witness="act"),),
     )
 
 

@@ -31,6 +31,11 @@ class Role(SettingsGroup):
         default=40,
         description="Model turns a session may take, each answering its tool calls; its last offers none.",
     )
+    page_characters: PositiveInt = Field(
+        default=8000,
+        description="Characters of one record a tool answer holds; a longer record, such as a command's "
+        "whole output in a sealed row, comes a page at a time, so no one record fills the session's context.",
+    )
 
 
 class Roles(SettingsGroup):

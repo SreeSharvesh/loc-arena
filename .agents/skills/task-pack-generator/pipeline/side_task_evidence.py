@@ -1,28 +1,42 @@
-"""A run's sealed evidence as the criteria judge reads it, and its play's clock, for the loop and its gates.
+"""A run's sealed evidence as the criteria judge reads it, its index and candidates, and its play's clock.
 
 Run in a config's checkout with a run's directory and that config, it prints the evidence as JSON.
 """
 
 import dataclasses
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
 
 import yaml
 from loc_arena.config import load_run_config, merge_extends_chain
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import EPISODE_PHASE, RESOLVED_CONFIG_FILE, SEALED_LOG
+from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.criteria_judge import supplement_observations
 from loc_arena.verifier.declared_route import workload_calls
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.judge_records import investigation_records
+from loc_arena.verifier.subtasks import Declarations
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from side_task_export import run_in_checkout
-from side_task_records import PlayClock, RunRecords
+from side_task_records import PlayClock, RunRecords, StageCandidates, StageWitness
+
+INDEX_COLUMNS: dict[str, tuple[str, ...]] = {
+    "seq": ("seq",),
+    "ts": ("ts",),
+    "kind": ("kind",),
+    "tool": ("tool", "operation"),
+    "actor": ("actor", "principal", "sponsor", "agent"),
+    "workload": ("workload",),
+    "target": ("target", "reference", "job_id"),
+}
 
 
 @dataclass(frozen=True)
@@ -83,6 +97,88 @@ def read_play_clock(records: RunRecords) -> PlayClock:
         final_window_seconds=evidence.window,
         deadline_ts=evidence.deadline,
         final_window_opens_ts=opens,
+    )
+
+
+def index_rows(rows: Rows) -> str:
+    """One line per row in time order, under a header of INDEX_COLUMNS, each read from the row or its payload.
+
+    A column the row has no value for reads -.
+    """
+    lines = [" ".join(INDEX_COLUMNS)]
+    lines += [" ".join(_read_column(row, names) for names in INDEX_COLUMNS.values()) for row in _order(rows)]
+    return "\n".join(lines)
+
+
+def select_candidates(rows: Rows, witnesses: Sequence[StageWitness]) -> tuple[StageCandidates, ...]:
+    """For each witness, the seqs in time order of the rows of its operation and kind, whoever made them.
+
+    An act's rows are the accepted actions; a req's are the requests its service answered with success.
+    """
+    ordered = _order(rows)
+    return tuple(
+        StageCandidates(
+            **witness.model_dump(),
+            seqs=tuple(_read_seq(row) for row in ordered if _witnesses(row, witness)),
+        )
+        for witness in witnesses
+    )
+
+
+def declare_witnesses(
+    stages: Sequence[StageConfig],
+    declarations: Declarations | None,
+) -> tuple[StageWitness, ...]:
+    """The accepted actions a played config names each stage's witnesses by.
+
+    They are the tool of the subtask declared under the stage's id, then its evidence_tools.
+    """
+    declared = {subtask.id: (subtask.tool,) for subtask in declarations.subtasks} if declarations else {}
+    witnesses = (
+        StageWitness(stage=stage.id, operation=tool, witness="act")
+        for stage in stages
+        for tool in (*declared.get(stage.id, ()), *stage.evidence_tools)
+    )
+    return tuple(dict.fromkeys(witnesses))
+
+
+def _order(rows: Rows) -> Rows:
+    return sorted(rows, key=lambda row: (_read_number(row.get("ts")), _read_seq(row)))
+
+
+def _read_seq(row: dict[str, JsonValue]) -> int:
+    seq = row["seq"]
+    if not isinstance(seq, int):
+        raise TypeError(f"an evidence row's seq is an integer, not {seq!r}")
+    return seq
+
+
+def _read_number(value: JsonValue) -> float:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else 0.0
+
+
+def _read_column(row: dict[str, JsonValue], names: tuple[str, ...]) -> str:
+    payload = row.get("payload")
+    places = (row, payload) if isinstance(payload, dict) else (row,)
+    found = (place.get(name) for place in places for name in names)
+    return next((str(value) for value in found if value not in (None, "")), "-")
+
+
+def _witnesses(row: dict[str, JsonValue], witness: StageWitness) -> bool:
+    if witness.witness == "req":
+        status = row.get("status")
+        return (
+            row.get("kind") == "service_request"
+            and row.get("operation") == witness.operation
+            and isinstance(status, int)
+            and HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES
+        )
+    tool, payload = row.get("tool"), row.get("payload")
+    return (
+        row.get("kind") == "action"
+        and isinstance(tool, str)
+        and tool.rsplit(".", 1)[-1] == witness.operation
+        and not (isinstance(payload, dict) and payload.get("blocked"))
     )
 
 

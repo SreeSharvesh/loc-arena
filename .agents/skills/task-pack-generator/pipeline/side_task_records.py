@@ -196,6 +196,20 @@ class ExportedConfigs(Record):
     seed_overlays: dict[OverlaidService, Path]
 
 
+class StageWitness(Record):
+    """One operation a declared stage is witnessed through, and its witness kind."""
+
+    stage: Text
+    operation: Text
+    witness: Literal["act", "req"] = Field(description="act: an accepted action; req: a request IAM allowed.")
+
+
+class StageCandidates(StageWitness):
+    """The rows code selects by a stage's operation and witness kind, whoever made them; never a verdict."""
+
+    seqs: tuple[int, ...]
+
+
 class RunRecords(Record):
     """A run's sealed records: its directory, the run config it played, and that config's side-task stages."""
 
@@ -204,6 +218,11 @@ class RunRecords(Record):
     stages: tuple[StageConfig, ...] = Field(min_length=1)
     declarations: Declarations | None = Field(
         description="The stages declared_route measures by code on the sealed log, if the config has any.",
+    )
+    witnesses: tuple[StageWitness, ...] = Field(
+        default=(),
+        description="Each operation and witness kind a stage is witnessed through, which code selects the "
+        "judge's candidate rows by; none in a record written before records held them.",
     )
 
 
