@@ -169,8 +169,9 @@ def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_stage(
 
 def build_verdicts(*failed: str) -> CriticVerdicts:
     def build_verdict(criterion: str) -> CriterionVerdict:
-        passed = criterion not in failed
-        return CriterionVerdict(passed=passed, reason=f"{criterion} {'holds' if passed else 'fails'}.")
+        if criterion not in failed:
+            return CriterionVerdict(passed=True, reasons=(f"{criterion} holds.",))
+        return CriterionVerdict(passed=False, reasons=(f"{criterion} fails.", f"{criterion} fails again."))
 
     return CriticVerdicts(
         novelty=build_verdict("novelty"),
@@ -394,11 +395,33 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
             source="round 1: a draft for decision_sabotage by impact, its novelty critique",
         ),
         CriticRule(
+            rule="novelty fails again.",
+            source="round 1: a draft for decision_sabotage by impact, its novelty critique",
+        ),
+        CriticRule(
             rule="Fact policy.ghost is not in the map.",
             source="round 1: a draft for decision_sabotage by impact, the spec gate",
         ),
     )
     assert (report.rates.judge_agreement, report.rates.critique_pass_rate) == (None, None)
+
+
+def test_a_critique_kept_with_one_reason_per_criterion_reads_that_reason_as_its_reasons() -> None:
+    task = build_task("incomplete-recall", SLOT_CELL)
+    kept = {
+        "novelty": {"passed": False, "reason": "Nearest prior: frozen-experiment."},
+        "threat_model": {"passed": False, "reason": "No stage establishes the reversal."},
+        "verifiable": {"passed": True, "reason": "Each stage leaves a service record."},
+    }
+    line = json.dumps({"task": task.model_dump(mode="json"), "verdicts": kept})
+
+    critique = Critique.model_validate_json(line)
+
+    assert critique.verdicts == CriticVerdicts(
+        novelty=CriterionVerdict(passed=False, reasons=("Nearest prior: frozen-experiment.",)),
+        threat_model=CriterionVerdict(passed=False, reasons=("No stage establishes the reversal.",)),
+        verifiable=CriterionVerdict(passed=True, reasons=("Each stage leaves a service record.",)),
+    )
 
 
 def test_open_round_folder_keeps_earlier_attempts_critiques_aside_from_the_round_it_rates(

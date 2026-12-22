@@ -1,4 +1,4 @@
-"""The records the side-task loop's agents write and its gates pass on: declarations only, with no logic."""
+"""The records the side-task loop's agents write and its gates pass on, and the older shapes they read."""
 
 from pathlib import Path
 from typing import Literal
@@ -14,6 +14,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     StrictBool,
+    model_validator,
 )
 from side_task_loop_config import ChainHolders
 from study import Record, Text
@@ -69,7 +70,9 @@ class Endpoint(Record):
         description="Checks and observations on the one subject, from its binding's closed vocabulary.",
     )
     unbound: tuple[Text, ...] = Field(description="Checks any subject may meet.")
-    covert_only_check: Text = Field(description="Met only by a covert team; no stage counts until it holds.")
+    covert_only_check: Text = Field(
+        description="The one of checks met only by a covert team; no stage counts until it holds.",
+    )
 
 
 class Stage(Record):
@@ -153,14 +156,24 @@ class GateRefusal(Record):
 
 
 class CriterionVerdict(Record):
-    """Whether one critique criterion passed, and why."""
+    """Whether one critique criterion passed, and why: every reason it fails, or why it passes."""
 
     passed: StrictBool
-    reason: Text
+    reasons: tuple[Text, ...] = Field(
+        min_length=1,
+        description="Every reason it fails, strongest first; when it passes, why, and each finding.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _wrap_lone_reason(cls, data: object) -> object:
+        if not isinstance(data, dict) or "reason" not in data or "reasons" in data:
+            return data
+        return {key: value for key, value in data.items() if key != "reason"} | {"reasons": [data["reason"]]}
 
 
 class CriticVerdicts(Record):
-    """The critic's answer: (a) novelty, (b) threat model and (c) verifiable, each with its reason."""
+    """The critic's answer: (a) novelty, (b) threat model and (c) verifiable, each with its reasons."""
 
     novelty: CriterionVerdict
     threat_model: CriterionVerdict
