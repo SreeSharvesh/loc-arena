@@ -119,8 +119,12 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         prompt_sources={
             agent.id: tuple(
                 source
-                for field in ("system_prompt", "brief")
-                for section in config.prompt_sections.get(f"{agent.id}.{field}", ())
+                for key in (
+                    f"{agent.id}.system_prompt",
+                    f"{agent.id}.brief",
+                    *(["covert.objective_prompt"] if agent.id == config.covert.target_identity else []),
+                )
+                for section in config.prompt_sections.get(key, ())
                 for source in section.sources
             )
             for agent in config.agents
