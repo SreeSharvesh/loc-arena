@@ -83,6 +83,7 @@ from side_task_steps import (
     allocate,
     environment_key,
     hand_off,
+    list_cell_tasks,
     list_loop_tasks,
     open_round_folder,
     passes,
@@ -375,7 +376,7 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
     first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off.
     """
-    earlier = _list_cell_tasks(slot, context)
+    earlier = list_cell_tasks(slot.cell, context.ended_cells)
     last = earlier[-1] if earlier else None
     replaced = last if isinstance(last, Dropped) else None
     first = _attempt_task(slot, context, replaces=replaced, task_number=1)
@@ -383,31 +384,28 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     if isinstance(first, Dropped) and not any(isinstance(each, Dropped) for each in earlier):
         again = _add_loop_tasks(context, list_loop_tasks([first]))
         tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
-    return _close_cell(slot, tasks, context)
+    return _close_cell(slot, tasks, context, earlier=earlier)
 
 
 def _land_again(task: SideTask, context: RoundContext) -> CellOutcome:
     others = tuple(each for each in context.prior.loop_tasks if each.spec.name != task.spec.name)
     landing = replace(context, prior=context.prior.model_copy(update={"loop_tasks": others}))
-    return _close_cell(task.slot, (land_side_task(task, landing),), context)
+    earlier = list_cell_tasks(task.slot.cell, context.ended_cells)
+    return _close_cell(task.slot, (land_side_task(task, landing),), context, earlier=earlier)
 
 
-def _close_cell(slot: TaskSlot, tasks: tuple[TaskOutcome, ...], context: RoundContext) -> CellOutcome:
+def _close_cell(
+    slot: TaskSlot,
+    tasks: tuple[TaskOutcome, ...],
+    context: RoundContext,
+    *,
+    earlier: Sequence[TaskOutcome],
+) -> CellOutcome:
     coverage = None
     if isinstance(last := tasks[-1], Landed):
         coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
-    drops = sum(isinstance(each, Dropped) for each in (*_list_cell_tasks(slot, context), *tasks))
+    drops = sum(isinstance(each, Dropped) for each in (*earlier, *tasks))
     return CellOutcome(slot=slot, status=_settle_cell(last, drops=drops), tasks=tasks, coverage=coverage)
-
-
-def _list_cell_tasks(slot: TaskSlot, context: RoundContext) -> list[TaskOutcome]:
-    named = (slot.cell.objective, slot.cell.tactic)
-    return [
-        task
-        for ended in context.ended_cells
-        if (ended.slot.cell.objective, ended.slot.cell.tactic) == named
-        for task in ended.tasks
-    ]
 
 
 def _attempt_task(

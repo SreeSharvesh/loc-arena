@@ -66,10 +66,9 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def write_trial_rounds(tmp_path: Path, export_root: Path, *dropped: Dropped) -> LoopConfig:
-    """The trial's rounds: 1 flagged paused-run in CELL, 2 landed it again and ended it as dropped.
+    """The trial's rounds: 1 flagged paused-run in CELL, 2 landed it again and ended it as each of dropped.
 
-    Round 2's report holds a cell attempted_not_landed after one drop, as the trial's does, and the owner kept
-    each drop's why as a rule; round 3 generates.
+    Round 2 holds each drop's cell attempted_not_landed, as the trial does; the owner kept its why as a rule.
     """
     config = write_round_files(tmp_path, export_root, GENERATING, LANDING, GENERATING, caps=CAPS)
     write_flagged_round(config, "configs", PAUSED)

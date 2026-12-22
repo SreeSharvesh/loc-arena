@@ -251,6 +251,12 @@ def read_ended_cells(root: Path, number: NonNegativeInt) -> tuple[CellOutcome, .
     return tuple(_list_cells(_read_reports(root, number)))
 
 
+def list_cell_tasks(cell: TaxonomyCell, ended: Sequence[CellOutcome]) -> tuple[TaskOutcome, ...]:
+    """Return the task outcomes of each ended cell of cell's objective and tactic, in the order they ended."""
+    named = _name_cell(cell)
+    return tuple(task for each in ended if _name_cell(each.slot.cell) == named for task in each.tasks)
+
+
 def list_loop_tasks(outcomes: Sequence[TaskOutcome]) -> tuple[LoopTask, ...]:
     """Return each task outcomes ended, with how and why, once, as its last outcome ended it.
 
