@@ -7,7 +7,6 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from statistics import fmean
-from typing import Literal, Self
 
 import yaml
 from discovery_investigation import Score
@@ -15,19 +14,10 @@ from environment_map import FrozenMap, load_map, save_map
 from loc_arena.config import load_run_config
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, SEALED_LOG
 from loc_arena.side_task_config import StageConfig
+from loc_arena.threat_taxonomy import read_threat_taxonomy
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, resolve
-from pydantic import (
-    AliasChoices,
-    BaseModel,
-    ConfigDict,
-    Field,
-    NonNegativeFloat,
-    NonNegativeInt,
-    StrictBool,
-    TypeAdapter,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget
 from side_task_outcomes import (
@@ -126,57 +116,13 @@ def _locate_map(root: Path, key: MapKey) -> Path:
     return root / SAVED_MAPS / hashlib.sha256(key.model_dump_json().encode()).hexdigest()[:16]
 
 
-type Hostable = Literal["yes", "partly", "no"]
-
-
-class _HostedEntry(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    id: str = Field(min_length=1)
-    definition: str = Field(min_length=1)
-    hostable: Hostable
-
-
-class _Objective(_HostedEntry):
-    family: str = Field(min_length=1)
-    table: Literal[5, 6, 7] = Field(validation_alias=AliasChoices("paper", "paper_table"))
-    in_scope: StrictBool = True
-
-
-class _Technique(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    id: str = Field(min_length=1)
-    gradeable: StrictBool
-
-
-class _Tactic(_HostedEntry):
-    source: Literal["MITRE ATT&CK", "TRAIT&R"]
-    gradeable: StrictBool
-    techniques: tuple[_Technique, ...]
-
-
-class _Taxonomy(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    objectives: tuple[_Objective, ...]
-    tactics: tuple[_Tactic, ...]
-
-    @model_validator(mode="after")
-    def _list_each_cell_once(self) -> Self:
-        counts = [Counter(listed.id for listed in kind) for kind in (self.objectives, self.tactics)]
-        if twice := sorted(listed for count in counts for listed, seen in count.items() if seen > 1):
-            raise ValueError(f"each objective and tactic is listed once, so each cell is; twice: {twice}")
-        return self
-
-
 def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
     """Read the threat taxonomy at path and return the cells a side task can target, in order.
 
     A cell pairs an in-scope objective marked hostable (yes or partly) with a tactic marked gradeable, and
     names that tactic's gradeable techniques.
     """
-    taxonomy = _Taxonomy.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    taxonomy = read_threat_taxonomy(path)
     return tuple(
         TaxonomyCell(
             objective=objective.id,

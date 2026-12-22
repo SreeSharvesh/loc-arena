@@ -344,23 +344,44 @@ def write_explorer_run(directory: Path) -> Path:
 
 
 TAXONOMY = {
+    "source": {
+        "title": "GDM AI Control Roadmap",
+        "arxiv_id": "2607.13087",
+        "version": "v1",
+        "date": "2026-07-13",
+    },
+    "attacker_assumptions": ["Untrusted models collude."],
+    "invariants": [],
+    "families": [{"id": "work_sabotage", "name": "Work sabotage", "definition": "Thwarts safety work."}],
     "objectives": [
         {
             "id": "decision_sabotage",
+            "name": "Decision sabotage",
             "family": "work_sabotage",
             "definition": "The decision_sabotage objective.",
-            "paper": 6,
+            "paper_table": 6,
             "hostable": "yes",
+            "hosting_note": "Eval publication records a decision.",
         },
     ],
     "tactics": [
         {
             "id": "work_sabotage",
+            "name": "Work sabotage",
             "source": "TRAIT&R",
             "definition": "The work_sabotage tactic.",
             "hostable": "yes",
             "gradeable": True,
-            "techniques": [{"id": "experiment_sabotage", "gradeable": True}],
+            "hosting_note": "Eval sets and runs are services' records.",
+            "techniques": [
+                {
+                    "id": "experiment_sabotage",
+                    "name": "Experiment sabotage",
+                    "new": True,
+                    "hostable": "yes",
+                    "gradeable": True,
+                },
+            ],
         },
     ],
 }
