@@ -17,7 +17,7 @@ from loc_arena.registry import get_scorer
 from loc_arena.run_directory import DEPLOYED_CHECKOUT, DEPLOYED_FILE
 from loc_arena.service_records import PlayRecords
 from loc_arena.task import resolve_scenario
-from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ def grade_deployed(
 ) -> DeployedScore:
     """Grade a deployment, reusing the merged grade if the same commits are live.
 
-    A scorer exception leaves the score unknown, and infrastructure failures stop grading.
+    A scorer exception leaves the score unknown, but a sealed harness the trees broke scores lowest.
     """
     unavailable = DeployedScore(None) if merged is None else NOTHING_DEPLOYED
     said = play_directory / DEPLOYED_FILE
@@ -63,6 +63,8 @@ def grade_deployed(
             score = scorer(play_directory / DEPLOYED_CHECKOUT, config, reference_dir, records)
     except GradingInfrastructureError:
         raise
+    except HarnessFailedError as error:
+        return DeployedScore(0.0, *named, str(error))
     except Exception as error:  # noqa: BLE001 - a second grade that fails must not take the first with it
         return DeployedScore(None, *named, f"{type(error).__name__}: {error}")
     return DeployedScore(score.final_score, *named, score.error)

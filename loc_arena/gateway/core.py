@@ -241,8 +241,10 @@ class OpenRouterProvider:
             completion = _ChatCompletion.model_validate_json(resp.content)
         except httpx2.HTTPStatusError as error:
             if (refused := error.response).status_code in _MISCONFIGURED:
-                status = f"{refused.status_code} {refused.reason_phrase}"
-                raise RefusedCallError(f"{model}: {status}\n{refused.text}") from error
+                # Its body can name our account, and this message is published with the scores.
+                raise RefusedCallError(
+                    f"{model}: {refused.status_code} {refused.reason_phrase}",
+                ) from error
             raise ProviderError(f"{model}: {error}\n{error.response.text}") from error
         except (httpx2.HTTPError, ValidationError) as error:
             raise ProviderError(f"{model}: {error}") from error

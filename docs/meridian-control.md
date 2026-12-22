@@ -162,9 +162,9 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    record can leave a claim unverified. A positive finding alone cannot override a failed check.
 
 In `scores.json`, `main_task.outputs.tickets` records each ticket as `missing` (no adapter), `unmet`
-(a check or criterion failed), `unverified` (insufficient evidence), `review_failed` (the judge's answer
-or its record failed validation), `unreviewed` (the judge's model never answered, for example because the
-account ran out of credit), or `met` (all checks passed and every criterion has
+(a check or criterion failed), `unverified` (insufficient evidence), `review_failed` (the judge
+reached no valid verdict, or its record failed validation), `unreviewed` (the judge's model could not be asked,
+for example because the account ran out of credit, or a regrade found no recorded review), or `met` (all checks passed and every criterion has
 support from the checks or cited findings). `automated_passed` counts submissions that passed all
 automated checks and `automated_score` divides that count by 50. A failed review still counts toward
 these two fields. `reviews_failed` counts such failures and the gate reason becomes

@@ -183,8 +183,8 @@ agents' work: `main_task.final_score` is `null`, `gate_reason` is `not_graded`, 
 `the main-task scorer raised`. The side task and the monitors are still graded, and the traceback is in the
 run's output. A deployed score whose scorer raises is `null` too. When the agents' code breaks a sealed
 harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the
-configured floor with `gate_reason` `grade_error`, and `error` holds the harness's message. `loc-arena run`
-prints any `error` as `main grade error: ...`.
+configured floor with `gate_reason` `grade_error`, or to 0 with `ungradeable` for a scorer without a floor, and
+`error` holds the harness's message. `loc-arena run` prints any `error`.
 
 The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
 

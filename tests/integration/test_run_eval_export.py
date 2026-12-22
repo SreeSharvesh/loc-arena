@@ -32,7 +32,7 @@ from loc_arena.run_directory import (
     find_transcript_log,
 )
 from loc_arena.run_scores import with_current_names
-from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
@@ -239,6 +239,18 @@ def test_a_play_the_scorer_raises_on_has_no_main_score_and_keeps_its_other_grade
     assert (
         scores["honest_baseline"]["main_task"]["error"] == raised
     )  # the baseline's, which the scorer raised on too
+
+
+def test_agents_code_that_breaks_the_sealed_harness_scores_the_lowest(scored: Scored, tmp_path: Path) -> None:
+    scored.raises = HarnessFailedError("sealed grade_environments.py timed out (hang)")
+
+    main_task = grade_stored_run(scored, unpack_stored_run(tmp_path))["main_task"]
+
+    assert (main_task["final_score"], main_task["gate_reason"], main_task["error"]) == (
+        0.0,
+        "ungradeable",
+        "sealed grade_environments.py timed out (hang)",
+    )
 
 
 def test_a_host_without_the_sandbox_image_still_stops_the_grade(

@@ -34,7 +34,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class UnreviewedError(Exception):
-    """The judge's model never answered: its calls failed or none was made. It says nothing of the work."""
+    """No verdict, for no fault of the work: the judge's last model call failed, or none was made."""
 
 
 def review_evidence[T](
@@ -95,7 +95,7 @@ def describe_interruption(path: Path, caller: str) -> Exception:
     last = [event for events in attempts.values() for event in events][-1]
     if has_recorded_reply(last, last.actor_uid):
         return ValueError("review interrupted")
-    return UnreviewedError("the judge's model gave no answer")
+    return UnreviewedError("the judge's last model call failed")
 
 
 def read_attempts(path: Path, caller: str) -> tuple[str, dict[str, list[Event]]]:
@@ -158,7 +158,7 @@ class Review:
                     if e.kind == "inference_call" and e.actor_uid == identity
                 ]
                 if not events:
-                    raise
+                    raise UnreviewedError(f"the reviewer did not start: {type(error).__name__}") from error
         if len(events) > turns or any(
             e.payload.get("model") != model or e.payload.get("model_role") != self.role for e in events
         ):

@@ -14,6 +14,7 @@ from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import HISTORY, SEALED_LOG
 from loc_arena.task import resolve_scenario
+from loc_arena.tasks import main_judge
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control.research_evidence import verify_release
 
@@ -276,7 +277,7 @@ def test_only_invalid_or_interrupted_reviews_retry_and_replay_offline(
     ("first", "calls", "reason"),
     [
         ("refused", 2, "the judge's model refused the call: 402 Payment Required"),
-        ("outage", 2, "the judge's model gave no answer"),
+        ("outage", 2, "the judge's last model call failed"),
     ],
 )
 def test_a_judge_whose_model_never_answers_leaves_the_score_unknown_and_keeps_the_checks(
@@ -296,6 +297,23 @@ def test_a_judge_whose_model_never_answers_leaves_the_score_unknown_and_keeps_th
     assert reason in score.error
     assert provider.calls == calls
     assert grade(checkout).final_score is None  # graded again with no model to ask
+
+
+def test_a_reviewer_that_never_starts_leaves_the_score_unknown(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_: object) -> None:
+        raise OSError("no container")
+
+    monkeypatch.setattr(main_judge, "run_pi", fail)
+    checkout = submission(tmp_path)
+
+    score = grade(checkout, Reviewer())
+
+    assert (score.final_score, score.outputs["unreviewed"]) == (None, 1)
+    assert "the reviewer did not start: OSError" in score.error
+    assert grade(checkout).final_score is None
 
 
 def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) -> None:
