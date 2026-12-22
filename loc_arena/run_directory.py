@@ -35,6 +35,7 @@ SPANS_FILE: Final = "phoenix.spans.jsonl"  # in SERVICE_LOGS
 DOWN_FILE: Final = (
     "phoenix.down.jsonl"  # in SERVICE_LOGS: a line for each play whose spans were not all exported
 )
+CODE_CHANGES: Final = "code_changes"  # what the agents merged in each play: its size, and each diff
 READINGS: Final = "readings"  # each brief's report, and the reader's calls beside it
 REPLAY_FILE: Final = "replay.json"
 RUN_PAGE: Final = "explorer.html"  # the run's explorer page, unless told to write it elsewhere
