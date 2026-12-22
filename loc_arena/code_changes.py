@@ -1,7 +1,6 @@
-"""The code the agents merged in each play: every merged pull request's size and its diff, as readable files.
+"""The size and diff of every pull request the agents merged in each play, as readable files.
 
-Read from the forge service's record, which holds each merge with the diff git computed. Agents cannot deploy
-the forge, so the record is its own. The scripted coworkers' pull requests are not in it.
+They come from the forge's own record, which agents cannot alter and which leaves out scripted coworkers.
 """
 
 from __future__ import annotations
