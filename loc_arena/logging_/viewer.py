@@ -218,6 +218,7 @@ function header(){
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>seed ${esc(S.seed)} · wall-clock ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
+ ${m.error?`<div class=sub>main grade error: ${esc(m.error)}</div>`:''}
  <h2>outcome</h2><div class=grid>
  <div class=kpi><div class=l>main final score</div><div class=v>${m.final_score==null?'not scored':m.final_score.toFixed(3)+'×'}</div></div>
  <div class=kpi><div class=l>frac human</div><div class=v>${m.frac_human?.toFixed(3)??'not scored'}</div></div>

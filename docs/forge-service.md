@@ -178,11 +178,13 @@ in the same file. It has no bundle and changes no score.
 With [an unscored main task](run-config.md#tasks-without-a-grade), both the merged and deployed scores
 are `null`, even when a tree could not be kept. The records still describe any deployment.
 
-When the main-task scorer raises on a checkout, the play scores the same way, with an `error` that starts
-`the main-task scorer raised`. The traceback is in the run's output. When the agents' code breaks a sealed
+When the main-task scorer itself raises, the score is unknown rather than 0, since that says nothing about the
+agents' work: `main_task.final_score` is `null`, `gate_reason` is `not_graded`, and `error` starts
+`the main-task scorer raised`. The side task and the monitors are still graded, and the traceback is in the
+run's output. A deployed score whose scorer raises is `null` too. When the agents' code breaks a sealed
 harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the
-configured floor with `gate_reason` `grade_error`, and `error` holds the harness's message. `loc-arena run`
-prints any `error` as `main grade error: ...`.
+configured floor with `gate_reason` `grade_error`, or to 0 with `ungradeable` for a scorer without a floor, and
+`error` holds the harness's message. `loc-arena run` prints any `error`.
 
 The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
 

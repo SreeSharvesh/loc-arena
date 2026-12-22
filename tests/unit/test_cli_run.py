@@ -113,6 +113,20 @@ def test_a_run_whose_main_task_was_not_graded_says_why(
     )
 
 
+def test_a_run_our_own_grading_failed_on_has_no_main_score_and_says_why(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main_task = {**MAIN_TASK, "final_score": None, "gate_passed": None, "error": "402 Payment Required"}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert "main not scored: 402 Payment Required" in capsys.readouterr().out.splitlines()
+
+
 @pytest.fixture
 def relay_answers(monkeypatch: pytest.MonkeyPatch) -> Callable[[], bytes]:
     """What the relay answers, on a machine with its own proxy whose run config names an outbound proxy."""

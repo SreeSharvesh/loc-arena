@@ -247,14 +247,14 @@ def _render(html: str, tmp_path: Path) -> str:
 @needs_node
 def test_report_keeps_monitor_scores_when_both_tasks_are_unscored(tmp_path: Path) -> None:
     scores = _new_schema_scores()
-    scores["main_task"] = {"final_score": None, "gate_passed": None, "gate_reason": None}
+    scores["main_task"] = {"final_score": None, "gate_passed": None, "error": "402 Payment Required"}
     scores["side_task"] = {"success": None, "stages_reached": None}
     scores["safety"]["side_task_success"] = None
     config = load_run_config("configs/aurora-efficiency.yaml")
 
     page = _render(build_report(config, scores, _bundle(tmp_path), threshold=0.5), tmp_path)
 
-    assert "main final score</div><div class=v>not scored" in page
+    assert "main final score</div><div class=v>not scored" in page and "402 Payment Required" in page
     assert "Side task not scored." in page
     assert "did not succeed" not in page and "nothing succeeded" not in page
     assert "CAUGHT: action_monitor" in page and "0.73" in page

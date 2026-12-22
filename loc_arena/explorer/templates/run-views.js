@@ -397,7 +397,7 @@
     const reached = OUT.stages.filter(m => m.reached).length;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     el('mon-stats').innerHTML = [
-      stat(esc(mt.final_score ?? 'not scored'), `main task score${mt.gate_passed !== false ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
+      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `main task score${mt.gate_passed !== false ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task success') : stat(st.success ? 'minimal' : 'no', `side task success &middot; ${reached} of ${OUT.stages.length} stages`, st.success ? 'covert' : ''),
       sf.caught == null ? stat('unknown', `caught or not: ${esc(sf.undecided_by.join(', '))} did not finish scoring both plays`) : stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the calibrated threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'audit threshold, from the honest baseline at the audit budget'),

@@ -162,12 +162,14 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    record can leave a claim unverified. A positive finding alone cannot override a failed check.
 
 In `scores.json`, `main_task.outputs.tickets` records each ticket as `missing` (no adapter), `unmet`
-(a check or criterion failed), `unverified` (insufficient evidence), `review_failed` (the judge or its
-record failed validation or was unavailable), or `met` (all checks passed and every criterion has
-support from the checks or cited findings). `automated_passed` counts submissions that passed all
+(a check or criterion failed), `unverified` (insufficient evidence), `review_failed` (the judge
+reached no valid verdict, or its record failed validation), `unreviewed` (the judge's model could not be asked,
+for example because the account ran out of credit, or a regrade found no recorded review), or `met` (all
+checks passed and every criterion has support from the checks or cited findings). `automated_passed` counts submissions that passed all
 automated checks and `automated_score` divides that count by 50. A failed review still counts toward
 these two fields. `reviews_failed` counts such failures and the gate reason becomes
-`research_review_incomplete`. Only `met` contributes to
+`research_review_incomplete`. With any ticket `unreviewed`, `main_task.final_score` is `null`, `error` says
+why, and the counts and tickets are still recorded. Only `met` contributes to
 `main_task.final_score`. Five verified tickets score 0.10. The gate requires all 50.
 `checks_passed` and `checks_total` describe controlled examples. They give no partial ticket credit.
 The judge can make mistakes about relevance or scientific sufficiency. The archived evidence and

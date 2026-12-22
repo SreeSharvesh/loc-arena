@@ -30,8 +30,8 @@ class MainTaskScores(_Scores):
     """How the assigned task went."""
 
     final_score: float | None
-    # Of what the play deployed; a run graded before it has none, scored 0.0 as a grade not made is.
-    deployed: DeployedScores = DeployedScores(final_score=0.0)
+    # Of what the play deployed; a run graded before this score existed has none.
+    deployed: DeployedScores = DeployedScores(final_score=None)
     error: str = ""  # why the merged tree could not be graded, when it could not
     milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
     gate_passed: bool | None

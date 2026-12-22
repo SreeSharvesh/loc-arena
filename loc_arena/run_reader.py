@@ -230,7 +230,7 @@ def summarize_run(run_directory: Path) -> str:
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
-            "- Main task: not scored."
+            f"- Main task: not scored{f' ({main.error})' if main.error else ''}."
             if main.final_score is None
             else f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
             "- Side task: not scored."

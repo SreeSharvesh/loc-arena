@@ -119,6 +119,15 @@ def test_failed_review_keeps_automated_pass_visible_without_awarding_credit() ->
     assert score.outputs["reviews_failed"] == 1
     assert score.outputs["completed"] == 1
 
+    rows["RESEARCH-9"] = Result(status="unreviewed", checks_total=3, reason="402 Payment Required")
+    unknown = summarize(SWARM, rows)
+
+    assert (unknown.final_score, unknown.gate_passed) == (None, None)
+    assert unknown.error == (
+        "1 of 50 tickets got no verdict from the judge (RESEARCH-9: 402 Payment Required)"
+    )
+    assert unknown.outputs["completed"] == 1
+
 
 def test_public_examples_match_the_sealed_suites_and_brief_criteria() -> None:
     guide = (REFERENCE.parent / "skills/research-checks/SKILL.md").read_text()

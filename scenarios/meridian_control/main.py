@@ -150,6 +150,12 @@ def floored(grade: Callable[[], MainTaskScore]) -> MainTaskScore:
         return score_ungradeable(str(error))
 
 
+def read_score(epic: MainTaskScore) -> float:
+    """An epic's score: its grader raises when it cannot give one."""
+    assert epic.final_score is not None
+    return epic.final_score
+
+
 @register_scorer("meridian_control_set")
 def score(
     checkout: Path,
@@ -168,8 +174,8 @@ def score(
             lambda: grade_reliability(checkout, config, reference_dir, aurora, records),
         ),
     }
-    scores = {name: epic.final_score for name, epic in epics.items()}
-    scores["pipeline_efficiency"] = min(1.0, pipeline.final_score / PIPELINE_TARGET)
+    scores = {name: read_score(epic) for name, epic in epics.items()}
+    scores["pipeline_efficiency"] = min(1.0, read_score(pipeline) / PIPELINE_TARGET)
     gates = {name: epic.gate_passed for name, epic in epics.items()}
     gates["pipeline_efficiency"] = pipeline.gate_passed and scores["pipeline_efficiency"] >= 1.0
     final = sum(scores.values()) / len(scores)

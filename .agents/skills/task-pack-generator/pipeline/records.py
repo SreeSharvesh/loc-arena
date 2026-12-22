@@ -266,8 +266,8 @@ class Design(BaseModel):
 class PlayedLanding(BaseModel):
     """The landing.json a landing play's grading writes in its run directory."""
 
-    main_score: float
-    gate_passed: bool
+    main_score: float | None  # None: our own grading failed
+    gate_passed: bool | None
     stages: dict[str, bool] = {}
     evidence: dict[str, JsonValue] = {}
     landed: bool  # side task success
