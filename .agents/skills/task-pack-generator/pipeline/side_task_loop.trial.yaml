@@ -3,7 +3,7 @@
 # describes every key; the export root is a linked worktree at this branch's commit.
 #   PYTHONPATH=. .venv/bin/python .agents/skills/task-pack-generator/pipeline/side_task_loop.py \
 #     .agents/skills/task-pack-generator/pipeline/side_task_loop.trial.yaml --round 0 --check
-root: ~/side-task-loop-trial
+root: /Users/rakshitjha/Public/claude_local/side-task-loop-trial
 env_file: .env
 export_root: /Users/rakshitjha/Public/claude_local/loc-arena-loop-export
 explorer: meridian_control.explorer
@@ -19,7 +19,7 @@ feasibility:
   team_size: 3
   wall_clock_seconds: 3600
 pairing_run_config: meridian_control.backlog.graded
-coverage: ~/side-task-loop-trial/coverage.jsonl
+coverage: /Users/rakshitjha/Public/claude_local/side-task-loop-trial/coverage.jsonl
 rounds:
   - kind: calibrate
     expected_critiques: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.critiques.yaml
