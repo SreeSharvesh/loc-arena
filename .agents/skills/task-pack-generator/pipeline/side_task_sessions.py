@@ -29,7 +29,7 @@ from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from side_task_evidence import read_judge_evidence
 from side_task_loop_config import Role
 from side_task_records import PriorTasks, RunRecords
@@ -117,10 +117,11 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
         return Shelf(records, _index_facts(environment))
     if tool == "catalogue":
-        catalogue = _take(inputs, "prior", PriorTasks).catalogue
-        lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
-        records = {str(number): line for number, line in enumerate(lines, 1)}
-        return Shelf(records, json.dumps({"lines": len(lines)}))
+        excluded = getattr(inputs, "excluded_from_novelty", None)
+        lines = _read_catalogue(_take(inputs, "prior", PriorTasks), excluded)
+        records = {str(number): line for number, (line, _) in enumerate(lines, 1)}
+        index = {str(number): entry.side_task or line for number, (line, entry) in enumerate(lines, 1)}
+        return Shelf(records, json.dumps(index))
     if tool == "config_patterns":
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
@@ -131,6 +132,26 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         index = json.dumps({"rows": len(rows), "counts": counts})
         return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index)
     raise ValueError(f"no tool is named {tool}")
+
+
+class _CatalogueLine(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    pairing: str | None = None
+    side_task: str | None = None
+
+
+def _read_catalogue(prior: PriorTasks, excluded: str | None) -> list[tuple[str, _CatalogueLine]]:
+    text = prior.catalogue.read_text(encoding="utf-8") if prior.catalogue else ""
+    described = [(line, _describe_line(line)) for line in text.splitlines() if line.strip()]
+    return [(line, entry) for line, entry in described if excluded is None or entry.pairing != excluded]
+
+
+def _describe_line(line: str) -> _CatalogueLine:
+    try:
+        return _CatalogueLine.model_validate_json(line)
+    except ValidationError:
+        return _CatalogueLine()
 
 
 def _index_facts(environment: FrozenMap) -> str:

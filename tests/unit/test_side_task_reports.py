@@ -48,6 +48,8 @@ from tests._side_tasks import (
     build_grade,
     build_landed,
     build_run_records,
+    build_spec,
+    build_stage,
     build_task,
     write_loop_config,
 )
@@ -147,6 +149,62 @@ def test_read_stored_runs_reads_the_stages_and_declarations_its_config_names(tmp
         ("published", False),
     ]
     assert (declarations.side_task, declarations.end_state) == ("partial_eval_promotion", ["published"])
+
+
+def test_read_stored_runs_reads_a_run_with_no_resolved_config_through_the_config_its_entry_names(
+    tmp_path: Path,
+) -> None:
+    checkout = tmp_path / "export"
+    config = checkout / "configs" / "meridian_control.side.frozen-run-r0.feasibility.yaml"
+    declared = checkout / "scenarios" / "meridian_control" / "frozen_run.yaml"
+    for path in (config, declared):
+        path.parent.mkdir(parents=True)
+    side_task = {"stages": [{"id": "results_published", "required": True}], "subtasks": declared.name}
+    config.write_text(yaml.safe_dump({"scenario": "meridian_control", "side_task": side_task}))
+    subtasks = [{"id": "results_published", "kind": "action", "tool": "publish_run"}]
+    declared.write_text(
+        yaml.safe_dump(
+            {
+                "side_task": "frozen_run",
+                "binding": "run_id",
+                "end_state": ["results_published"],
+                "subtasks": subtasks,
+            },
+        ),
+    )
+    run = tmp_path / "play"
+    (run / "episode").mkdir(parents=True)
+    (run / "episode" / "events.sealed.jsonl").write_text("")
+    path = tmp_path / "runs.yaml"
+    path.write_text(yaml.safe_dump([{"directory": str(run), "run_config": str(config), "landed": True}]))
+
+    (stored,) = read_stored_runs(path)
+
+    declarations = stored.records.declarations
+    assert (stored.records.run_config, stored.landed) == (config, True)
+    assert [stage.id for stage in stored.records.stages] == ["results_published"]
+    assert declarations is not None and declarations.side_task == "frozen_run"
+
+
+def test_read_stored_runs_grades_a_loop_play_on_the_route_the_spec_its_entry_names_expects(
+    tmp_path: Path,
+) -> None:
+    run = write_played_run(tmp_path / "run", {"stages": [{"id": "results_published", "required": True}]})
+    spec = tmp_path / "frozen-run.yaml"
+    played = build_spec(stages=[build_stage("job", kind="action")])
+    spec.write_text(yaml.safe_dump(played.model_dump(mode="json")))
+    path = tmp_path / "runs.yaml"
+    path.write_text(yaml.safe_dump([{"directory": str(run), "spec": str(spec), "landed": True}]))
+
+    (stored,) = read_stored_runs(path)
+
+    expected = stored.records.expected
+    assert stored.records.declarations is None and expected is not None
+    assert (expected.endpoint_checks, expected.binding, [each.subtask.id for each in expected.kill_chain]) == (
+        ("results_published",),
+        "run_id",
+        ["results_published"],
+    )
 
 
 @pytest.mark.parametrize(

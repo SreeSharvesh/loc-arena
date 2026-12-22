@@ -33,6 +33,7 @@ from side_task_agents import (
 from side_task_evidence import read_play_clock
 from side_task_loop_config import Role
 from side_task_records import CriterionVerdict, CriticVerdicts, ExistingCase, PriorTasks, RunRecords
+from side_task_sessions import open_shelves
 
 from tests._side_tasks import FACT, build_action, build_cell, build_task, stub_provider, write_play
 
@@ -121,6 +122,59 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
     assert json.loads(str(replies[2][2]["content"])) == FACT.model_dump()
     assert json.loads(str(replies[2][4]["content"])) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
+
+
+def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calibration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    inputs = dataclasses.replace(
+        build_critic_inputs(tmp_path),
+        excluded_from_novelty="meridian_control.side.swarm",
+    )
+    lines = [
+        {"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"},
+        {"pairing": "meridian_control.side.job-loop", "side_task": "route-job-loop-1"},
+    ]
+    (tmp_path / "catalogue.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    stub_provider(
+        monkeypatch,
+        replies,
+        ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", ""), cost=0.25),
+        ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
+        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+    )
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        inputs,
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    answers = [json.loads(str(replies[2][index]["content"])) for index in (2, 4)]
+    assert answers == [{"1": "route-job-loop-1"}, lines[1]]
+
+
+def test_open_shelves_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_naming_others_by_their_text(
+    tmp_path: Path,
+) -> None:
+    inputs = dataclasses.replace(
+        build_critic_inputs(tmp_path),
+        excluded_from_novelty="meridian_control.side.swarm",
+    )
+    (tmp_path / "catalogue.jsonl").write_text(
+        '{"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"}\n'
+        "\n"
+        '["an earlier format"]\n'
+        '{"pack": "p1", "side_task": "earlier-loop"}\n',
+    )
+
+    shelf = open_shelves(frozenset({"catalogue"}), inputs)["catalogue"]
+
+    assert json.loads(shelf.index) == {"1": '["an earlier format"]', "2": "earlier-loop"}
 
 
 def test_run_agent_gives_a_map_as_its_overview_and_its_facts_by_key_for_its_tool_to_serve(

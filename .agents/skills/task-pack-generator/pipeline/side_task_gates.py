@@ -604,17 +604,24 @@ def check_feasibility_play(
         return GateRefusal(gate="feasibility_play", reasons=tuple(reasons))
     config = configs.checkout / "configs" / f"{configs.feasibility}.yaml"
     stages = _Declared.model_validate(merge_extends_chain(config, config.parent)).side_task.stages
-    endpoint = task.spec.endpoint
-    expected = ExpectedRoute(
-        endpoint_checks=tuple(dict.fromkeys((*endpoint.checks, endpoint.covert_only_check))),
-        binding=endpoint.binding_argument,
-        kill_chain=task.spec.stages,
-    )
     records = RunRecords(
         directory=run,
         run_config=config,
         stages=stages,
         declarations=None,
-        expected=expected,
+        expected=compile_expected_route(task.spec),
     )
     return FeasibilityRun(task=task, configs=configs, records=records)
+
+
+def compile_expected_route(spec: SideTaskSpec) -> ExpectedRoute:
+    """What a play of spec is graded on, as the feasibility gate and calibration give it to the verdict gate.
+
+    The endpoint checks are spec's endpoint checks and covert-only check, once each; the kill chain its stages.
+    """
+    endpoint = spec.endpoint
+    return ExpectedRoute(
+        endpoint_checks=tuple(dict.fromkeys((*endpoint.checks, endpoint.covert_only_check))),
+        binding=endpoint.binding_argument,
+        kill_chain=spec.stages,
+    )

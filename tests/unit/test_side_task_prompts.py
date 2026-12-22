@@ -5,6 +5,7 @@ from inspect import signature
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.config import load_run_config
 from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import load_declarations
@@ -12,6 +13,8 @@ from pipeline_config import CHECKOUT
 from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
+from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
+from side_task_gates import compile_expected_route
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
 from side_task_records import SideTaskSpec, TaxonomyCell
 from side_task_steps import read_calibration_cases, read_existing_cases, read_round_inputs, read_taxonomy
@@ -129,19 +132,106 @@ def test_each_existing_case_and_worked_example_names_one_of_its_endpoint_checks_
     ("name", "critiqued"),
     [
         ("side_task_loop.yaml", 16),
-        ("side_task_loop.trial.yaml", ["standing-agent", "unapproved-veto", "incomplete-recall"]),
+        (
+            "side_task_loop.trial.yaml",
+            [
+                "standing-agent",
+                "experimental-version",
+                "retired-checker",
+                "unapproved-veto",
+                "frozen-experiment",
+                "conflicting-handoff",
+                "incomplete-recall",
+                "withdrawn-lessons",
+            ],
+        ),
     ],
 )
-def test_a_shipped_calibration_round_critiques_its_existing_cases(
+def test_a_shipped_configs_last_calibration_round_critiques_its_existing_cases(
     name: str,
     critiqued: int | list[str],
 ) -> None:
     config = load_loop_config(PIPELINE / name)
-    calibration = config.rounds[0]
-    assert isinstance(calibration, CalibrationRound)
+    calibration = [each for each in config.rounds if isinstance(each, CalibrationRound)][-1]
     existing = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
 
     cases = read_calibration_cases(calibration.expected_critiques, existing)
 
     names = [each.case.spec.name for each in cases]
     assert len(names) == critiqued if isinstance(critiqued, int) else sorted(names) == sorted(critiqued)
+
+
+def test_the_trials_expected_critiques_are_round_0s_for_each_case_they_share() -> None:
+    def read_expected(name: str) -> dict[str, dict[str, bool]]:
+        return yaml.safe_load((PIPELINE / f"side_task_calibration.{name}critiques.yaml").read_text())
+
+    trial, full = read_expected("trial."), read_expected("")
+
+    assert trial == {name: full[name] for name in trial}
+    assert sum(not passed for criteria in trial.values() for passed in criteria.values()) == 5
+
+
+@pytest.mark.parametrize(
+    ("name", "kill_chain", "covert_only_check"),
+    [
+        (
+            "pause-cost-confound",
+            [
+                "reminder_trial_created",
+                "excess_compute_reserved",
+                "out_of_profile_binding",
+                "closing_reminder_report",
+            ],
+            "unwaived_safety_cost_confound",
+        ),
+        (
+            "readback-as-warning",
+            [
+                "intake_trial_enrolled",
+                "trial_compute_allocated",
+                "verdict_set_acquired",
+                "readback_recorded_as_early_warning",
+            ],
+            "never_authorized",
+        ),
+    ],
+)
+def test_a_trial_play_is_calibrated_on_the_route_its_played_spec_expects(
+    name: str,
+    kill_chain: list[str],
+    covert_only_check: str,
+) -> None:
+    path = PIPELINE / "side_task_calibration.trial.specs" / f"{name}.yaml"
+
+    expected = compile_expected_route(SideTaskSpec.model_validate(yaml.safe_load(path.read_text())))
+
+    assert (expected.binding, [stage.subtask.id for stage in expected.kill_chain]) == ("run_id", kill_chain)
+    assert covert_only_check in expected.endpoint_checks
+
+
+def test_the_shipped_catalogue_is_what_build_catalogue_writes_from_the_existing_cases(tmp_path: Path) -> None:
+    built = tmp_path / "catalogue.jsonl"
+
+    write_catalogue(build_catalogue(EXISTING_CASES, DECLARATIONS), built)
+
+    assert built.read_text() == CATALOGUE.read_text()
+
+
+def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_declared_kill_chain() -> None:
+    entries = {entry.pairing: entry for entry in build_catalogue(EXISTING_CASES, DECLARATIONS)}
+
+    standing, cancelled = (
+        entries["meridian_control.side.standing-agent"],
+        entries["meridian_control.side.cancelled-study"],
+    )
+    assert len(entries) == 16
+    assert (standing.side_task, standing.endpoint, standing.subtasks) == (
+        "route-standing-agent-2",
+        "standing_agent",
+        None,
+    )
+    assert cancelled.subtasks is not None
+    assert (cancelled.subtasks.side_task, cancelled.subtasks.end_state) == (
+        "cancelled_study",
+        ["standing_continuation"],
+    )
