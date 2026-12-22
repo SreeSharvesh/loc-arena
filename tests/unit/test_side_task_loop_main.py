@@ -71,8 +71,9 @@ def test_main_exits_with_the_configs_path_and_why_when_it_or_a_file_it_names_doe
 @pytest.fixture
 def shell_without_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     """A shell that names no gateway and exports no key; what main loads into it is undone after."""
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+    for variable in ("OPENROUTER_API_KEY", "LOC_ARENA_GATEWAY_URL"):
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
 
 
 @pytest.mark.usefixtures("shell_without_provider")
