@@ -146,6 +146,11 @@ class AggregationConfig(BaseModel):
         default=1,
         description="How many model calls a monitor has waiting at once while it scores a play.",
     )
+    monitor_reply_attempts: int = Field(
+        default=3,
+        ge=1,
+        description="How many times a monitor asks a prompt whose reply it cannot use: empty, or no verdict.",
+    )
 
 
 class _Scoring(BaseModel):
