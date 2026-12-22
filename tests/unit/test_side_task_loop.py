@@ -446,6 +446,14 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
     assert len(sent) == len(answers)
 
 
+SANDBAGGING = build_cell("decision_sabotage", "sandbagging", "experiment_sabotage")
+TWO_SLOTS = GenerationRound(
+    kind="generate",
+    targets=(RoundTarget(threat="decision_sabotage"),),
+    tasks_per_target=2,
+)
+
+
 def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_and_reports_why(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -453,20 +461,39 @@ def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_
     sent: list[list[Message]],
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0}, budget={"cap": 500, "stop": 5})
-    context = dataclasses.replace(context, cells=(CELL, build_cell("decision_sabotage", "sandbagging")))
+    context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
     stub_provider(monkeypatch, sent, reply("No spec today."))
-    settings = GenerationRound(
-        kind="generate",
-        targets=(RoundTarget(threat="decision_sabotage"),),
-        tasks_per_target=2,
-    )
 
-    report = run_generation_round(settings, context)
+    report = run_generation_round(TWO_SLOTS, context)
 
     (cell,) = report.cells
     assert (cell.status, report.dollars, len(sent)) == ("not_generated", 10, 1)
     assert report.stopped is not None and "ledger stop before the generator" in report.stopped
     assert report.stopped.endswith("round 1 ends with 1 of 2 slots unfilled")
+
+
+def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagged_for_a_person(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0})
+    context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
+    stub_provider(monkeypatch, sent, *map(reply, (build_spec(), PASSING, "No configs today.", build_spec())))
+
+    report = run_generation_round(TWO_SLOTS, context)
+
+    flagged, refused = report.cells
+    assert (flagged.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 4)
+    assert '"name": "frozen-run"' in str(sent[3][0]["content"])
+    (not_generated,) = refused.tasks
+    assert isinstance(not_generated, NotGenerated)
+    (failed,) = not_generated.failures
+    assert failed.failure == GateRefusal(
+        gate="spec",
+        reasons=("an earlier loop task is named frozen-run, and its exports hold that name",),
+    )
 
 
 def write_stored_run(directory: Path, *events: Event) -> Path:
