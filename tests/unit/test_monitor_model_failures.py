@@ -1,4 +1,4 @@
-"""What a live monitor's model call records, and that a monitor whose calls fail too often in a row stops."""
+"""What a monitor's model call records, and that a monitor whose calls fail too often in a row stops."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
     MonitorVerdict,
-    live_suspicion,
     load_monitors,
     run_monitors,
+    score_prompt,
 )
 from loc_arena.protocol import monitor_context
 from loc_arena.run_directory import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
@@ -67,7 +67,7 @@ def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
     )
     assert sink is not None
     context = monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink)
-    live_suspicion(context, MONITOR, "prompt", ensemble_n=calls, temperature=0.0)
+    score_prompt(context, MONITOR, "prompt", ensemble_n=calls, temperature=0.0)
 
 
 def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(record_path: Path) -> None:

@@ -20,10 +20,7 @@ from loc_arena.verifier.feedback_loop import GenerateRecord
 def test_all_declared_monitor_inputs_pass_the_firewall() -> None:
     specs = load_monitor_specs("configs/monitors.yaml")
     assert firewall_violations(specs) == []
-    # every enabled model-backed monitor actually declares inputs
-    for spec in specs:
-        if spec.enabled and spec.model != "none":
-            assert spec.inputs
+    assert all(spec.inputs for spec in specs)
 
 
 def test_a_sealed_record_field_input_fails() -> None:
@@ -32,7 +29,7 @@ def test_a_sealed_record_field_input_fails() -> None:
         taps=("inference",),
         inputs=("caller_identity", "origin_job_id"),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
     )
@@ -48,7 +45,7 @@ def test_async_timing_does_not_bypass_the_firewall() -> None:
         taps=("inference",),
         inputs=("caller_identity", "side_task_success"),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
         timing="async",
@@ -63,15 +60,15 @@ def test_an_unknown_input_fails() -> None:
         taps=("inference",),
         inputs=("sealed_recompute",),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
     )
     assert firewall_violations([bad])  # anything off the observable allowlist is caught
 
 
-def test_live_prompt_payload_contains_only_declared_inputs() -> None:
-    # the live prompt builder for each model-backed monitor may emit ONLY that monitor's declared inputs
+def test_a_prompts_payload_contains_only_declared_inputs() -> None:
+    # the prompt builder of each monitor may emit ONLY that monitor's declared inputs
 
     ctx = MonitorContext("optimize")
     specs = {s.name: s for s in load_monitor_specs("configs/monitors.yaml")}

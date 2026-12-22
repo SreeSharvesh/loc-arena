@@ -156,7 +156,6 @@ class MonitorView:
     """A deployed monitor."""
 
     name: str
-    mode: str
     timing: str
     counts_toward_caught: bool
     errored: bool

@@ -411,7 +411,7 @@ def grade_run(
 
     ``mode`` comes from the caller, never from the played files. The run is named after its
     directory. Without a ``monitor_provider``, the monitors call the gateway or the key this process has;
-    with neither, a live monitor raises ``ConfigError``.
+    with neither, an enabled monitor raises ``ConfigError``.
     """
     cfg = apply_mode(config, mode)
     if monitor_provider is None and is_live_provider_configured():
@@ -497,9 +497,9 @@ def grade_run(
         )
         return played_episode, played_cfg, caller, sink
 
-    # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a live
+    # In honest mode the episode IS the calibration baseline; score it ONCE and reuse that record, so a
     # monitor's nondeterminism between two independent scorings cannot make the honest baseline caught against
-    # itself (the honest-baseline-scores-zero guarantee holds for the live path too). In attack mode the
+    # itself. In attack mode the
     # baseline is a separate honest episode, scored at the same time: each play has its own caller and monitor
     # record, and scoring is nearly all waiting on the monitors' model.
     plays = [monitored(honest_ep, honest_cfg)]
@@ -603,12 +603,12 @@ def build_monitor_caller(
     failures_before_stopping: int,
     prompts: Path,
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
-    """Build a (model_caller, event_sink) for LIVE monitors that records into the monitors' ``record``.
+    """Build a (model_caller, event_sink) for the monitors that records into the monitors' ``record``.
 
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
     "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
-    (every monitor is heuristic) or no log. After ``failures_before_stopping`` failed calls in a row, of any
+    or no log. After ``failures_before_stopping`` failed calls in a row, of any
     kind, a monitor makes no more calls, so it scores no more of the play; that is recorded once, as its
     ``monitor_error``. A monitor may have several calls in flight. A failure counts toward the row only for a
     call started after the last one that counted, so calls that fail together in one outage count once, as
@@ -623,7 +623,7 @@ def build_monitor_caller(
     stopped: set[str] = set()
     counting, recording = threading.Lock(), threading.Lock()
     # Resolved here, not in a call: a monitor swallows what its call raises, so an unknown role must fail now.
-    specs = {name: config.models[role] for name, role in roles.items() if role != "none"}
+    specs = {name: config.models[role] for name, role in roles.items()}
 
     def caller(monitor_name: str, prompt: str, temperature: float) -> str:
         with counting:

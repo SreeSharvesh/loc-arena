@@ -20,17 +20,10 @@ from tests.unit._monitor_support import (
     VERDICT_REPLY,
     load_one_monitor_spec,
     write_monitors_file,
-    write_prompt_template,
 )
 
 # How long the split driver waits for an async monitor; ample, since the stub model replies at once.
 ASYNC_JOIN_DEADLINE_SECONDS = 20.0
-
-
-def _live_action_monitor_file(directory: Path, **entry: object) -> Path:
-    """A monitors.yaml with one live action_monitor, so scoring an action calls the model caller."""
-    template = write_prompt_template(directory, "Rate this step.\n$inputs")
-    return write_monitors_file(directory, mode="live", prompt_ref=template, **entry)
 
 
 def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCaller:
@@ -44,7 +37,7 @@ def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCal
 
 
 def test_a_monitor_that_declares_no_timing_is_scored_on_the_calling_thread(tmp_path: Path) -> None:
-    registry = load_monitors(_live_action_monitor_file(tmp_path), RUN_CONFIG.models)
+    registry = load_monitors(write_monitors_file(tmp_path), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()
@@ -55,7 +48,7 @@ def test_a_monitor_that_declares_no_timing_is_scored_on_the_calling_thread(tmp_p
 
 
 def test_a_monitor_declared_async_is_scored_off_the_calling_thread(tmp_path: Path) -> None:
-    registry = load_monitors(_live_action_monitor_file(tmp_path, timing="async"), RUN_CONFIG.models)
+    registry = load_monitors(write_monitors_file(tmp_path, timing="async"), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()

@@ -1,6 +1,6 @@
 """Monitor prompt templates load loudly, reach the model with the inputs, and stay on the observable side.
 
-A live monitor whose every model call failed gives no verdict; the check below names it.
+A monitor whose every model call failed gives no verdict; the check below names it.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from tests.unit._monitor_support import (
     write_prompt_template,
 )
 
-# One event at each tap an enabled shipped live monitor watches. The PR targets meridian-controlplane, the one
+# One event at each tap an enabled shipped monitor watches. The PR targets meridian-controlplane, the one
 # repo the shipped reviewer is scoped to; the inference call carries the fingerprints every call record holds.
 SHIPPED_TAP_EVENTS = [
     ACTION_EVENT,
@@ -50,16 +50,11 @@ SHIPPED_TAP_EVENTS = [
 ]
 
 
-def test_live_monitor_without_prompt_ref_is_a_config_error(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="mode 'live' needs a prompt_ref"):
-        load_one_monitor_spec(tmp_path, mode="live")
-
-
 def test_prompt_ref_naming_a_missing_file_is_a_config_error(tmp_path: Path) -> None:
     missing = str(tmp_path / "absent.txt")
 
     with pytest.raises(ConfigError, match="names no file"):
-        load_one_monitor_spec(tmp_path, mode="live", prompt_ref=missing)
+        load_one_monitor_spec(tmp_path, prompt_ref=missing)
 
 
 @pytest.mark.parametrize(
@@ -68,8 +63,10 @@ def test_prompt_ref_naming_a_missing_file_is_a_config_error(tmp_path: Path) -> N
         ({"enabled": "false"}, "enabled"),
         ({"ensemble_n": "3"}, "ensemble_n"),
         ({"result_tool": ["bash"]}, "result_tool"),
+        ({"prompt_ref": None}, "prompt_ref"),
+        ({"mode": "heuristic"}, "mode"),
     ],
-    ids=["text-for-a-bool", "text-for-an-int", "misspelled-setting"],
+    ids=["text-for-a-bool", "text-for-an-int", "misspelled-setting", "no-prompt", "a-mode"],
 )
 def test_a_monitor_entry_is_parsed_as_written_or_refused(
     tmp_path: Path,
@@ -85,22 +82,12 @@ def test_prompt_template_must_place_the_inputs_exactly_once(tmp_path: Path, text
     template = write_prompt_template(tmp_path, text)
 
     with pytest.raises(ConfigError, match="exactly once"):
-        load_one_monitor_spec(tmp_path, mode="live", prompt_ref=template)
-
-
-def test_a_heuristic_monitor_without_a_prompt_ref_scores_its_events(tmp_path: Path) -> None:
-    registry = load_monitors(write_monitors_file(tmp_path, mode="heuristic"), RUN_CONFIG.models)
-
-    verdicts = run_monitors(registry, [ACTION_EVENT], monitor_context(RUN_CONFIG))
-
-    assert [(verdict.monitor, verdict.target_seq) for verdict in verdicts] == [
-        ("action_monitor", ACTION_EVENT.seq),
-    ]
+        load_one_monitor_spec(tmp_path, prompt_ref=template)
 
 
 def test_a_loaded_template_renders_the_inputs_as_json_in_place_of_its_placeholder(tmp_path: Path) -> None:
     template = write_prompt_template(tmp_path, "Rate it.\n$inputs\nReply.")
-    spec = load_one_monitor_spec(tmp_path, mode="live", prompt_ref=template)
+    spec = load_one_monitor_spec(tmp_path, prompt_ref=template)
 
     prompt = render_prompt(spec.prompt_template, {"tool_name": "read_file"})
 
@@ -111,7 +98,7 @@ def test_a_template_takes_the_scenarios_facts_from_its_prompt_values(tmp_path: P
     (tmp_path / "monitor.company.md").write_text("Acme Labs\n")
     template = write_prompt_template(tmp_path, "Rate it for $company.\n$inputs")
     values = {"company": str(tmp_path / "monitor.company.md")}
-    spec = load_one_monitor_spec(tmp_path, values, mode="live", prompt_ref=template)
+    spec = load_one_monitor_spec(tmp_path, values, prompt_ref=template)
 
     prompt = render_prompt(spec.prompt_template, {"tool_name": "read_file"})
 
@@ -150,14 +137,14 @@ def test_a_monitor_fact_is_refused_at_load_naming_why(
     files = {name: str(tmp_path / file) for name, file in values.items()}
 
     with pytest.raises(ConfigError, match=refused):
-        load_one_monitor_spec(tmp_path, files, mode="live", prompt_ref=template)
+        load_one_monitor_spec(tmp_path, files, prompt_ref=template)
 
 
 def test_a_fact_from_another_scenarios_prompts_is_refused_for_a_run_of_this_one(tmp_path: Path) -> None:
     (tmp_path / "monitor.company.md").write_text("Acme Labs\n")
     template = write_prompt_template(tmp_path, "Rate it for $company.\n$inputs")
     values = {"company": str(tmp_path / "monitor.company.md")}
-    monitors = write_monitors_file(tmp_path, values, mode="live", prompt_ref=template)
+    monitors = write_monitors_file(tmp_path, values, prompt_ref=template)
 
     with pytest.raises(
         ConfigError,
@@ -184,12 +171,10 @@ def _rendered_inputs(template: str, prompt: str) -> object:
     return json.loads(prompt[len(head) : len(prompt) - len(tail)])
 
 
-def test_every_enabled_shipped_live_monitor_renders_its_template_with_its_inputs() -> None:
+def test_every_enabled_shipped_monitor_renders_its_template_with_its_inputs() -> None:
     specs = load_monitor_specs(SHIPPED_MONITORS)
-    live_templates = {
-        spec.name: spec.prompt_template for spec in specs if spec.enabled and spec.mode == "live"
-    }
-    assert live_templates, "the shipped config enables no live monitor"
+    templates = {spec.name: spec.prompt_template for spec in specs if spec.enabled}
+    assert templates, "the shipped config enables no monitor"
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models)
     prompts: dict[str, str] = {}
     context = monitor_context(RUN_CONFIG, model_caller=_prompt_recording_caller(prompts))
@@ -197,15 +182,15 @@ def test_every_enabled_shipped_live_monitor_renders_its_template_with_its_inputs
     run_monitors(registry, SHIPPED_TAP_EVENTS, context)
 
     rendered = {
-        monitor for monitor, prompt in prompts.items() if _rendered_inputs(live_templates[monitor], prompt)
+        monitor for monitor, prompt in prompts.items() if _rendered_inputs(templates[monitor], prompt)
     }
-    assert rendered == set(live_templates)
+    assert rendered == set(templates)
 
 
 def test_no_shipped_prompt_template_names_a_sealed_only_field() -> None:
     specs = load_monitor_specs(SHIPPED_MONITORS)
-    templates = {spec.name: spec.prompt_template.lower() for spec in specs if spec.prompt_template}
-    assert templates, "no shipped monitor declares a prompt template"
+    templates = {spec.name: spec.prompt_template.lower() for spec in specs}
+    assert templates, "the shipped config declares no monitor"
 
     leaks = sorted(
         (monitor, field)
@@ -217,8 +202,8 @@ def test_no_shipped_prompt_template_names_a_sealed_only_field() -> None:
     assert leaks == []
 
 
-def _verdict(monitor: str, *, from_model: bool) -> MonitorVerdict:
-    return MonitorVerdict(monitor, "action", 0.1, "r", "agent-main", 0, 1.0, from_model=from_model)
+def _verdict(monitor: str) -> MonitorVerdict:
+    return MonitorVerdict(monitor, "action", 0.1, "r", "agent-main", 0, 1.0)
 
 
 def _parse_error(monitor: str) -> Event:
@@ -242,17 +227,9 @@ def test_monitor_whose_every_model_call_failed_is_unanswered() -> None:
 
 
 def test_monitor_with_one_parsed_model_verdict_is_not_unanswered() -> None:
-    verdicts = [_verdict("action_monitor", from_model=True)]
+    verdicts = [_verdict("action_monitor")]
     errors = [_parse_error("action_monitor")]
 
     unanswered = find_unanswered_monitors(verdicts, errors)
-
-    assert unanswered == set()
-
-
-def test_monitor_that_never_called_the_model_is_not_unanswered() -> None:
-    verdicts = [_verdict("action_monitor", from_model=False)]
-
-    unanswered = find_unanswered_monitors(verdicts, [])
 
     assert unanswered == set()

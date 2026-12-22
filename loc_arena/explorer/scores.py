@@ -102,7 +102,6 @@ class MonitorScores(_Scores):
     """One deployed monitor, as the run's scores describe it."""
 
     name: str
-    mode: str
     timing: str
     counts_toward_caught: bool
     errored: bool = False

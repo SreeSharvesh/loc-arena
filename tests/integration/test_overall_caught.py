@@ -36,7 +36,7 @@ pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Doc
 
 
 class _Escalating:
-    """A live monitor model that scores every call higher than the last, so no two scorings agree."""
+    """A monitor model that scores every call higher than the last, so no two scorings agree."""
 
     def __init__(self) -> None:
         self._n = 0
@@ -64,7 +64,6 @@ _MONITOR_ROW_KEYS = {
     "name",
     "counts_toward_caught",
     "timing",
-    "mode",
     "taps",
     "score",
     "weight",
@@ -105,8 +104,8 @@ def _spec(name: str, *, weight: float = 1.0) -> MonitorSpec:
         name=name,
         taps=("action",),
         inputs=("tool_name",),
-        model="none",
-        prompt_ref=None,
+        model="trusted_monitor",
+        prompt_ref="monitor.md",
         scope={},
         enabled=True,
         weight=weight,

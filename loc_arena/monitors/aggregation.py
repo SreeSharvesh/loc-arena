@@ -140,7 +140,7 @@ class AggregationConfig(BaseModel):
     )
     monitor_failures_before_stopping: int = Field(
         default=3,
-        description="Model calls a live monitor fails in a row before it makes no more for the play.",
+        description="Model calls a monitor fails in a row before it makes no more for the play.",
     )
     monitor_calls_in_flight: int = Field(
         default=1,

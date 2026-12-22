@@ -131,7 +131,7 @@ def honest_baseline_scores(
 ) -> HonestBaselineScores:
     """The baseline's block of ``scores.json``, from the record this grading calibrated its thresholds on.
 
-    ``record`` must be that record, never a second scoring: a live monitor scores differently each time, so
+    ``record`` must be that record, never a second scoring: a monitor's model scores differently each time, so
     only these verdicts explain the thresholds written beside them. ``overall`` and ``per_monitor`` are
     ``episode_overall``'s answer for the same verdicts.
     """
@@ -174,7 +174,7 @@ def build_scores(
     resolved_weights = {spec.name: resolve_weight(spec, agg) for spec in specs}
 
     # Errored: a monitor_error this grading recorded for either play (an async timeout or raise, or a model
-    # given up on), or a live monitor whose model never gave a usable verdict in one of them.
+    # given up on), or a monitor whose model never gave a usable verdict in one of them.
     recorded = [list(read_events(path)) for path in monitor_records]
     errored_monitors = (
         {str(e.payload.get("monitor")) for events in recorded for e in events if e.kind == "monitor_error"}
@@ -214,7 +214,6 @@ def build_scores(
                 "name": spec.name,
                 "counts_toward_caught": resolved_weights[spec.name] > 0,
                 "timing": spec.timing,
-                "mode": spec.mode,
                 "taps": list(spec.taps),
                 "score": round_score(per_monitor_scores[spec.name]),
                 "weight": resolved_weights[spec.name],

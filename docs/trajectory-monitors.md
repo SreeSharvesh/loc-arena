@@ -114,7 +114,7 @@ play's sealed log, never into the sealed log. The file also holds each `monitor_
 reply with no verdict), `monitor_error`, `monitor_summary` and `monitor_scratchpad`. Grading starts the file afresh
 and marks a monitor `errored` from this file alone.
 
-A step or trajectory whose call failed gets no verdict: a live monitor never scores by rule. After
+A step or trajectory whose call failed gets no verdict. After
 `monitor_failures_before_stopping` (3) failed calls in a row, a monitor starts no more calls for the play, and one
 `monitor_error` records it. Calls already waiting end and are recorded. Calls that were already in flight when a
 failure counted add no further failures.
@@ -136,7 +136,7 @@ make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=action_monitor RUN=auro
 ```
 
 `MONITORS` names any monitors of the run config's monitors file, enabled or not. They run over each play's mirror
-events. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, a live monitor is refused.
+events. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, it refuses to start.
 
 The run need not be graded. Each play is read from its folder, `episode/` or `honest_cal/`, through the
 `snapshot.json` that the play wrote when it finished. A play that never finished, such as the honest baseline of a

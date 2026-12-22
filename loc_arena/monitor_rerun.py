@@ -93,7 +93,6 @@ class _VerdictLine(_Record):
     score: float
     reason: str
     target_seq: int | None
-    from_model: bool
 
 
 def rerun_monitors(
@@ -108,7 +107,7 @@ def rerun_monitors(
     """Run the monitors ``names`` over each finished play of the run in ``run_directory``; write into ``out``.
 
     The run need not be graded: a play is read from its own folder. Without a ``provider``, the monitors
-    call the gateway or the key this process has. Raises ``ConfigError`` on a live monitor with neither and on
+    call the gateway or the key this process has. Raises ``ConfigError`` with neither, and on
     a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with no finished play, and
     ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose ``scores.json`` it
     would replace, or an earlier re-run's, whose recorded calls it would count as its own.
@@ -163,7 +162,6 @@ def rerun_monitors(
             score=verdict.score,
             reason=verdict.reason,
             target_seq=verdict.target_seq,
-            from_model=verdict.from_model,
         ).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play

@@ -1,4 +1,4 @@
-"""What a live monitor's failed model calls in one play leave in the run's scores."""
+"""What a monitor's failed model calls in one play leave in the run's scores."""
 
 from __future__ import annotations
 
@@ -32,11 +32,10 @@ def _grade(
     answered: range,
     failures_before_stopping: int,
 ) -> tuple[Path, dict[str, object]]:
-    """A copy of the stored run graded with a live ``MONITOR`` answered only on ``answered``, and its row."""
+    """A copy of the stored run graded with ``MONITOR`` answered only on ``answered``, and its row."""
     monitors = write_monitors_file(
         tmp_path,
         tap=["action", "message"],
-        mode="live",
         prompt_ref=write_prompt_template(tmp_path, "Rate this step.\n$inputs"),
     )
     entries = yaml.safe_load(monitors.read_text())

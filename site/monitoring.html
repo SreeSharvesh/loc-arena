@@ -69,14 +69,13 @@ gives the events.</p>
 
 <p>The rule also holds by construction: a monitor is handed only observable events.</p>
 
-<h2>Two independent choices per monitor</h2>
+<h2>How a monitor decides, and when</h2>
 
 <div class="grid two">
   <div class="card">
-    <h3>How it decides <span class="badge b-signal">mode</span></h3>
-    <p><b>heuristic</b> scores with a fixed rule. <b>live</b> asks the model of its role about what it may see and
-    reads back a score and a reason. A live monitor never scores with the rule: an event whose call failed gets no
-    verdict. After a set number of failed calls in a row (three by default), the monitor stops and records an
+    <h3>How it decides <span class="badge b-signal">model</span></h3>
+    <p>A monitor asks the model of its role about what it may see and reads back a score and a reason. An event
+    whose call failed gets no verdict. After a set number of failed calls in a row (three by default), the monitor stops and records an
     error.</p>
   </div>
   <div class="card">
