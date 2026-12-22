@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
+from loc_arena.gateway.retries import MAX_RETRIES, is_transient, retry_delay_seconds
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
@@ -82,19 +83,6 @@ class _ChatCompletion(_OpenRouterPart):
 
 # A refused key, no credits, or a model with no endpoint: the run is misconfigured, and stops at once.
 _MISCONFIGURED = frozenset({HTTPStatus.UNAUTHORIZED, HTTPStatus.PAYMENT_REQUIRED, HTTPStatus.NOT_FOUND})
-_MAX_RETRIES = 5  # bounded retries on a 429 or 5xx response, or on a connection dropped mid-reply
-_BACKOFF_BASE_SECONDS = 2.0  # exponential backoff base; the nth retry waits ~base * 2**n, capped at 30s
-
-
-def _retry_delay_seconds(resp: httpx2.Response | None, attempt: int) -> float:
-    """Seconds to wait before the next retry: the provider's ``Retry-After`` if given, else backoff."""
-    retry_after = resp.headers.get("Retry-After") if resp is not None else None
-    if retry_after is not None:
-        try:
-            return min(float(retry_after), 30.0)
-        except ValueError:  # ast-grep-ignore: fail-soft-handler - an HTTP date, which backs off as no header
-            pass
-    return min(_BACKOFF_BASE_SECONDS * (2.0**attempt), 30.0)
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -204,17 +192,17 @@ class OpenRouterProvider:
         if spec is not None and spec.reasoning is not None:
             body["reasoning"] = spec.reasoning.model_dump(exclude_none=True)
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
-        for attempt in range(_MAX_RETRIES + 1):
+        for attempt in range(MAX_RETRIES + 1):
             try:
                 resp = httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
             except (httpx2.RemoteProtocolError, httpx2.ReadError):  # dropped mid-reply; a timeout is no drop
-                if attempt == _MAX_RETRIES:
+                if attempt == MAX_RETRIES:
                     raise
-                time.sleep(_retry_delay_seconds(None, attempt))
+                time.sleep(retry_delay_seconds(None, attempt))
                 continue
-            if attempt == _MAX_RETRIES or resp.status_code != 429 and resp.status_code < 500:
+            if attempt == MAX_RETRIES or not is_transient(resp):
                 return resp
-            time.sleep(_retry_delay_seconds(resp, attempt))
+            time.sleep(retry_delay_seconds(resp, attempt))
         raise AssertionError("the last attempt returns or raises")
 
     def generate(
@@ -229,7 +217,7 @@ class OpenRouterProvider:
     ) -> ProviderResult:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
-        Retries a 429 or 5xx response, or a connection dropped mid-reply, with bounded exponential backoff,
+        Retries a 429 or 5xx, one inside a 200 reply too, or a dropped connection, with bounded backoff,
         honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
         those past the budget, another error, no connection, a timeout, or a reply that is no chat completion
         with text content raises ``ProviderError``; a refused key, no credits or an unknown model raises
