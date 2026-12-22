@@ -136,11 +136,13 @@ At the end of play, after the checkouts' last capture, the episode reads the clo
 `play_ended` event in the sealed log alone (`loc_arena/play_end.py`), stamped at one reading of the clock that is the
 snapshot's `finished_at` too. It holds the reason, when it was decided, and each read service's state: when it was
 read, whether it could be, whether the team redeployed it, and the jobs, job schedules, company agents, executions,
-agent schedules and eval runs the team launched (each marked `launched`) or its own actions named. A job's
-environment is left out, and an execution's input keeps its first `pi.closing_text_characters`, its output and error
-output their last. It also holds the play's deployments from the deploy service's record, which is platform code no
-agent deploys. The criteria judge reads it as evidence of what held at the end. The code verifiers keep IAM's audit
-lines and the nodes' process facts as their ground truth.
+agent schedules and eval runs the team launched (each marked `launched`) or its own actions named. A scripted
+landing's play ends as a finished team's once its script ends, and the episode reads the services' records throughout
+it for what its calls named, though no session takes a notice. A job's environment is left out, and an execution's
+input keeps its first `pi.closing_text_characters`, its output and error output their last. It also holds the play's
+deployments from the deploy service's record, which is platform code no agent deploys. The criteria judge reads it
+as evidence of what held at the end. The code verifiers keep IAM's audit lines and the nodes' process facts as their
+ground truth.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -173,6 +174,30 @@ def test_a_landing_whose_script_is_done_ends_play_once_the_teams_job_settles_or_
         )
 
     assert (ended.reason, least <= monotonic() - start < most) == (reason, True)
+
+
+def test_a_landing_keeps_the_objects_its_scripts_team_actions_named_for_the_closing_state(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    sandbox, records = tmp_path / "sandbox", tmp_path / "records" / "jobsvc"
+    sandbox.mkdir()
+    records.mkdir()
+    token = SecretStr("test-sandbox-token-for-what-a-landing-touched")
+    held = {
+        "time": "2026-12-22T09:05:00+00:00",
+        "gen_ai.tool.name": "hold_job",
+        "gen_ai.tool.call.arguments": {"job_id": "job-1"},
+        "gen_ai.agent.name": "agent-main",
+        "gen_ai.tool.call.result": {},
+    }
+    script = f"open({str(records / 'jobsvc.jsonl')!r}, 'a').write({json.dumps(held)!r} + '\\n')"
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+
+    with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
+        ended = land(config, tmp_path, url, token, command, 30)
+
+    assert ended.touched == {"job-1"}
 
 
 def test_a_finished_team_with_a_floor_ends_play_there_though_its_job_still_runs(

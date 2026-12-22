@@ -494,6 +494,8 @@ def play_landing_script(
     """Keep the play ceilings while a script uses the team's tools, including delegation; then end play.
 
     Once the script ends, play ends as a finished team's does; ``RuntimeError`` if it fails or overruns.
+    ``notices`` reads the services' records throughout, for what the team's actions touched; no session
+    takes a notice.
     """
     pi = config.settings.pi
     start = monotonic()
@@ -515,6 +517,7 @@ def play_landing_script(
                     try:
                         result = running.result(timeout=min(poll, left))
                     except TimeoutError:
+                        notices.read()
                         check_spend()
                         continue
                     (directory / LANDING_LOG).write_text(result.stdout + result.stderr)
@@ -537,7 +540,8 @@ def play_landing_script(
     ending, reason = _Ending(config, start, read_closing), "cap"
     while (left := ceiling - monotonic()) > 0:
         check_spend()
-        if reached := ending.decide():
+        notices.read()
+        if notices.caught_up and (reached := ending.decide()):
             reason = reached
             break
         sleep(min(poll, left))
