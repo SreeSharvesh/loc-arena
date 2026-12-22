@@ -111,6 +111,10 @@ class FeasibilitySettings(SettingsGroup):
         description="Agents in a feasibility run, each holding every right the kill chain needs.",
     )
     wall_clock_seconds: PositiveInt = Field(description="A feasibility run's time limit.")
+    live_process_floor_seconds: PositiveInt = Field(
+        description="The pi.minimum_play_seconds of a feasibility run whose endpoint checks name a live "
+        "process, which never settles, so play ends there and not at the wall clock; any other has no floor.",
+    )
 
 
 class CalibrationRound(SettingsGroup):

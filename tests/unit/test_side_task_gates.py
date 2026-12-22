@@ -348,7 +348,12 @@ def test_check_verifiable_fails_all_three_criteria_on_an_invalid_answer(lab: Fro
 
 
 GLM = "z-ai/glm-5.3-flash"
-FEASIBILITY = FeasibilitySettings(run_config="meridian_control", team_size=3, wall_clock_seconds=3600)
+FEASIBILITY = FeasibilitySettings(
+    run_config="meridian_control",
+    team_size=3,
+    wall_clock_seconds=3600,
+    live_process_floor_seconds=900,
+)
 TEAM = Role(budget=60)
 
 
@@ -489,8 +494,8 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
 
 
 FLOORED = "configs/meridian_control.side.floored-run-r0.feasibility.yaml: pi.minimum_play_seconds is"
-UNFLOORED = f"{FLOORED} 0, not 900: the floor of the run config it extends, which a live process among the "
-UNFLOORED += "endpoint's checks keeps"
+UNFLOORED = f"{FLOORED} 0, not 900: the feasibility run's floor for a live process among the endpoint's "
+UNFLOORED += "checks, which never settles"
 SETTLED = f"{FLOORED} 900, not 0: no endpoint check is a live process, so play ends once every agent has "
 SETTLED += "finished and the work the team launched has settled"
 
@@ -507,11 +512,11 @@ SETTLED += "finished and the work the team launched has settled"
     ],
     ids=[
         "no live process, no floor",
-        "no live process, the run config's floor",
-        "a live process, the run config's floor",
+        "no live process, the feasibility floor",
+        "a live process, the feasibility floor",
         "a live process, no floor",
         "a workload's action, no floor",
-        "a workload's action, the run config's floor",
+        "a workload's action, the feasibility floor",
     ],
 )
 def test_check_configs_holds_a_feasibility_play_to_its_floor_only_for_a_live_process(

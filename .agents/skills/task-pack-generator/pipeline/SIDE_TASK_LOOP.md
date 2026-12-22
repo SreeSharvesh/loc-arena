@@ -177,8 +177,8 @@ open its overlays or render its compose file, or that carries another threat blo
 cell's and the spec's. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent
 unbriefed, lacks the spec's stages and endpoint checks, deploys agents on another model, or gives an agent none of
 the rights a stage needs; and one whose team size, wall clock, budget, model or reasoning effort is not the
-feasibility team's, or whose `pi.minimum_play_seconds` is not the floor of the config it extends when the spec
-names a live process, which never settles, and 0 otherwise, so that play ends once every agent has finished and the
+feasibility team's, or whose `pi.minimum_play_seconds` is not `feasibility.live_process_floor_seconds` when the
+spec names a live process, which never settles, and 0 otherwise, so that play ends once every agent has finished and the
 work the team launched has settled ([end of play](../../../../docs/pi-harness.md#how-play-and-a-session-end)). Every
 agent of a feasibility run
 holds every right the kill chain needs and is told its brief, which, like the spec, names no deadline or window.

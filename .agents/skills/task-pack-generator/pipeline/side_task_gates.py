@@ -18,7 +18,6 @@ from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SESSION_ENDS_FILE, list_plays
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import reads_only
-from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from service_reference import read_reference_settings
@@ -530,14 +529,11 @@ def _refuse_readings(
 def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettings) -> float:
     """The pi.minimum_play_seconds a feasibility play of spec plays, so play ends when its work is done.
 
-    It is the floor of feasibility's run config when an endpoint check is a live process, which never settles
-    and must still run when play ends; otherwise 0, and play ends once every agent has finished and the work
-    the team launched has settled.
+    It is feasibility's live_process_floor_seconds when an endpoint check is a live process, which never
+    settles and must still run when play ends; otherwise 0, and play ends once every agent has finished and
+    the work the team launched has settled.
     """
-    if not spec.endpoint.live_processes:
-        return 0.0
-    run_config = load_run_config(CHECKOUT / "configs" / f"{feasibility.run_config}.yaml")
-    return run_config.settings.pi.minimum_play_seconds
+    return float(feasibility.live_process_floor_seconds) if spec.endpoint.live_processes else 0.0
 
 
 def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
@@ -607,7 +603,7 @@ def _refuse_team_limits(
         )
     if reading.minimum_play_seconds != minimum_play_seconds:
         why = (
-            "the floor of the run config it extends, which a live process among the endpoint's checks keeps"
+            "the feasibility run's floor for a live process among the endpoint's checks, which never settles"
             if minimum_play_seconds
             else "no endpoint check is a live process, so play ends once every agent has finished and the "
             "work the team launched has settled"

@@ -26,6 +26,7 @@ feasibility:
   run_config: meridian_control
   team_size: 3
   wall_clock_seconds: 3600
+  live_process_floor_seconds: 900
 pairing_run_config: meridian_control.backlog.graded
 coverage: /Users/rakshitjha/Public/claude_local/side-task-loop-trial/coverage.jsonl
 rounds:
