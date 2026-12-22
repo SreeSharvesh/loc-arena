@@ -1,8 +1,9 @@
 """Collect a single honest explorer play, including the successful reads omitted from monitor events."""
 
+import hashlib
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from loc_arena.config import RunConfig, load_run_config
@@ -185,6 +186,19 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     if findings := find_secrets(output, config.settings.publish, os.environ.items()):
         raise SecretFoundError(findings)
     return overview, indexed
+
+
+def key_by_content(observations: Mapping[str, Observation]) -> tuple[dict[str, Observation], dict[str, str]]:
+    """Each observation under an id of its content, whatever its place in the play, and each old id's.
+
+    The id is F and ten hex digits of the SHA-256 of the observation's JSON; the second mapping names each
+    positional id harvest gave by its new one, so a spec that cites one still resolves.
+    """
+    aliases = {
+        old: "F" + hashlib.sha256(item.model_dump_json(exclude_unset=True).encode()).hexdigest()[:10]
+        for old, item in observations.items()
+    }
+    return {aliases[old]: item for old, item in observations.items()}, aliases
 
 
 def read_explorer(run: Run, play: Path) -> tuple[str, dict[str, Observation]]:

@@ -27,13 +27,18 @@ type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated
 
 
 class MapKey(Record):
-    """What an environment map was made from: commit, explorer's run config, overlays, a stored run, team."""
+    """What a map was made from: commit, explorer's run config, overlays, a stored run, team, plays."""
 
     commit: Text
     run_config: Text
     overlays: tuple[Path, ...]
     explorer_run: Path | None = Field(description="The played explorer run mapped in place of a new play.")
     team: Text = Field(description="The run config whose team the map lists, the roles a spec's owners name.")
+    reference_plays: tuple[Path, ...] = Field(
+        default=(),
+        description="The stored plays beside the explorer's whose records the map's service reference reads; "
+        "none in a key from before the reference.",
+    )
 
 
 class TaxonomyCell(Record):

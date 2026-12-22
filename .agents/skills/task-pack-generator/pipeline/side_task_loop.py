@@ -17,6 +17,7 @@ from loc_arena.run_directory import PLAYED_FILE
 from pack import LedgerStopError
 from pipeline_config import CHECKOUT
 from pydantic import NonNegativeInt, PositiveInt
+from service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
 from side_task_agents import (
     CONFIG_GENERATOR,
     CRITIC,
@@ -263,6 +264,8 @@ def _read_round_files(
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
     """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
 
+    The map's service reference reads that play's records and those of config.reference_plays.
+
     save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds; a new
     play sets aside the folder of one a gate refused or a crash left unmapped.
     """
@@ -282,7 +285,7 @@ def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
     else:
         answer, run = _read_stored_play(config.explorer_run), config.explorer_run
     team = load_run_config(CHECKOUT / "configs" / f"{config.pairing_run_config}.yaml")
-    environment = check_environment_map(answer, run, team)
+    environment = check_environment_map(answer, run, team, config.reference_plays)
     save_environment_map(environment, key, config.root)
     return environment
 
@@ -463,6 +466,7 @@ def draft_side_task(
         inputs = GeneratorInputs(
             slot=slot,
             environment=context.environment,
+            reference=_slice_for_cell(slot, context),
             spec_guide=config.spec_guide,
             worked_examples=context.inputs.worked_examples,
             prior=context.prior,
@@ -507,7 +511,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
         clock = read_play_clock(run.records)
-        grade = judge_run(run.records, clock, context)
+        grade = judge_run(run.records, clock, context, task.slot.cell)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.end_state:
@@ -575,13 +579,19 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     return refusals[-1]
 
 
-def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Grade | GateRefusal:
+def judge_run(
+    records: RunRecords,
+    clock: PlayClock,
+    context: RoundContext,
+    cell: TaxonomyCell | None = None,
+) -> Grade | GateRefusal:
     """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
 
+    Its reference shows in full the services of its stages' operations and of the task's cell, if it has one.
     The second judging is not a revision: its request is the first's with the refusal in its last slot.
     record_judgement keeps what it returns, a refusal for a person, beside the first judging's refusal.
     """
-    inputs = read_judge_inputs(records, clock)
+    inputs = read_judge_inputs(records, clock, _slice_for_run(records, context, cell))
     grade = _judge_once(inputs, context, attempt=1)
     first_refusal = grade if isinstance(grade, GateRefusal) else None
     if first_refusal is not None:
@@ -618,6 +628,7 @@ def revise_side_task(
             clock=clock,
             failed_revision=failed,
             environment=context.environment,
+            reference=_slice_for_cell(task.slot, context),
         )
         folder = _locate_version(context, counted)
         revised = run_agent(
@@ -662,6 +673,7 @@ def critique_side_task(
     inputs = CriticInputs(
         task=task,
         environment=context.environment,
+        reference=_slice_for_cell(task.slot, context),
         spec_guide=context.config.spec_guide,
         prior=context.prior.model_copy(update={"existing_cases": cases, "loop_tasks": tasks}),
         excluded_from_novelty=excluded_from_novelty,
@@ -677,6 +689,22 @@ def critique_side_task(
     critique = check_verifiable(critiqued.answer, task, context.environment)
     record_critique(critique, context.folder)
     return critique
+
+
+def _slice_for_cell(slot: TaskSlot, context: RoundContext) -> ReferenceSlice:
+    return slice_for_threats(context.environment.reference, (slot.cell.objective, slot.cell.tactic))
+
+
+def _slice_for_run(records: RunRecords, context: RoundContext, cell: TaxonomyCell | None) -> ReferenceSlice:
+    declared = records.declarations.subtasks if records.declarations else ()
+    expected = records.expected.kill_chain if records.expected else ()
+    named = [
+        *(each.tool for each in declared),
+        *(stage.subtask.tool for stage in expected),
+        *(tool for stage in records.stages for tool in stage.evidence_tools),
+    ]
+    threats = (cell.objective, cell.tactic) if cell else ()
+    return slice_for_operations(context.environment.reference, named, threats)
 
 
 def _locate_cell(context: RoundContext, slot: TaskSlot) -> Path:

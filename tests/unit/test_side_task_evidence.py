@@ -10,7 +10,7 @@ from side_task_agents import read_judge_inputs
 from side_task_evidence import read_judge_evidence, read_play_clock
 from side_task_records import RunRecords, StageWitness
 
-from tests._side_tasks import build_action, write_clone, write_play
+from tests._side_tasks import CELL, build_action, slice_lab_reference, write_clone, write_play
 
 
 def test_read_judge_evidence_reads_a_play_through_its_config_in_the_checkout_that_holds_it(
@@ -118,7 +118,7 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
         ),
     )
 
-    inputs = read_judge_inputs(records, read_play_clock(records))
+    inputs = read_judge_inputs(records, read_play_clock(records), slice_lab_reference(CELL))
 
     rows = {row["seq"]: row for row in read_judge_evidence(records).rows}
     found = {

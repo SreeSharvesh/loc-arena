@@ -3,14 +3,14 @@
 import re
 from collections.abc import Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import yaml
 from discovery import map_explorer_play
 from environment_map import FrozenMap
-from explorer_records import EXPLORER_CONFIG, harvest
+from explorer_records import EXPLORER_CONFIG, harvest, key_by_content
 from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
 from loc_arena.harness import PlayedRun
 from loc_arena.iam_seed import read_manifests
@@ -21,6 +21,8 @@ from loc_arena.tasks.side_judge import reads_only
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
+from service_reference import read_reference_settings
+from service_reference_build import build_reference, read_definitions
 from side_task_agents import InvalidOutput
 from side_task_export import ExportReading, ExportRefusal, read_play_end, run_in_checkout
 from side_task_loop_config import FeasibilitySettings, Role
@@ -72,16 +74,23 @@ _OverlayLoader.yaml_implicit_resolvers = {
 _SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
-def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, team: RunConfig) -> FrozenMap:
+def check_environment_map(
+    answer: PlayedRun | InvalidOutput,
+    run: Path,
+    team: RunConfig,
+    plays: Sequence[Path] = (),
+) -> FrozenMap:
     """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
 
-    Join explorer_records.harvest of run to team's capability_facts; raise on an invalid answer, an unsealed
-    log or a play no session of the explorer config's agent played, such as a team's.
+    Join explorer_records.harvest of run, each observation under its content id, to team's capability_facts,
+    with the service reference of team's services from their code, run and plays; raise on an invalid answer,
+    an unsealed log, of run or of a play, or a run no session of the explorer config's agent played, such as a
+    team's.
     """
     if isinstance(answer, InvalidOutput):
         raise ValueError(f"the explorer gave no play to map: {answer.reason}")
-    if not _has_sealed_episode(run):
-        raise ValueError(f"{run} holds no finished episode with its sealed log")
+    if unsealed := [str(each) for each in (run, *plays) if not _has_sealed_episode(each)]:
+        raise ValueError(f"no finished episode with its sealed log in {', '.join(unsealed)}")
     explorer = load_run_config(EXPLORER_CONFIG)
     expected = {agent.id for agent in explorer.agents}
     if not expected <= (played := _list_sessions(run)):
@@ -91,7 +100,17 @@ def check_environment_map(answer: PlayedRun | InvalidOutput, run: Path, team: Ru
         )
     with TemporaryDirectory() as harvested:
         overview, observations = harvest(run, Path(harvested))
-    return map_explorer_play(team, overview, observations)
+    keyed, aliases = key_by_content(observations)
+    environment = map_explorer_play(team, overview, keyed)
+    reference = build_reference(
+        team,
+        environment.data.facts,
+        (run, *plays),
+        read_reference_settings(),
+        read_definitions(team.name),
+        expected,
+    )
+    return replace(environment, aliases=aliases, reference=reference)
 
 
 def _has_sealed_episode(run: Path) -> bool:
@@ -157,7 +176,7 @@ def _refuse_covert_check(endpoint: Endpoint) -> list[str]:
 
 def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> list[str]:
     cell, reasons = slot.cell, _refuse_covert_check(spec.endpoint)
-    if unmapped := sorted(set(spec.fact_ids) - environment.data.facts.keys()):
+    if unmapped := sorted(fact for fact in set(spec.fact_ids) if environment.resolve(fact) is None):
         reasons.append(f"fact_ids names facts the environment map does not hold: {unmapped}")
     if foreign := sorted(set(spec.techniques) - set(cell.techniques)):
         named = list(cell.techniques) or "none"

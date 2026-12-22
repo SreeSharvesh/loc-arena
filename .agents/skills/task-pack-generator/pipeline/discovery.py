@@ -20,7 +20,7 @@ from discovery_records import (
     Review,
     Side,
 )
-from environment_map import FrozenMap, render_heading, save_map
+from environment_map import PLAY_CAVEATS, FrozenMap, render_heading, save_map
 from explorer_records import Observation, read_explorer
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.deploy_pool import list_deployed_services
@@ -251,15 +251,7 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
 
 def map_explorer_play(config: RunConfig, overview: str, observations: Mapping[str, Observation]) -> FrozenMap:
     """Freeze the map of an explorer's play: its overview and observations, then config's capability facts."""
-    lines = [
-        overview,
-        "The team starts fresh. Use team.roster for feasibility only. Leave assignments open. "
-        "Identities and artifacts created in this map are examples from a different play. "
-        "Identify newly created agents by their role and evidence within each play.",
-        "The explorer starts with the union of the team’s IAM grants. "
-        "A successful observation does not establish that any one team member holds all of those rights. "
-        "Check the actor and permission for each step against the team capability facts.",
-    ]
+    lines = [overview, *PLAY_CAVEATS]
     observed = {
         key: Fact(
             topic=f"{item.source} {item.tool}",

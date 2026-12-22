@@ -218,7 +218,9 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
   company agent's system prompt states its standing job and limits as the lab would have written it, with no
   objective text, and its schedule input names standing work, never the operation and argument a stage needs. Its
   model is one of the lab's own model names.
-- **`fact_ids`** are the environment map's facts the spec rests on, by id.
+- **`fact_ids`** are the environment map's facts the spec rests on, by id: a named fact such as `team.roster`, or a
+  raw fact's content id (`F` and ten hex digits), which the service reference lists beside each operation; the
+  positional id an older map gave a raw fact (`O0001`) still names it.
 
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
 stage names an operation no mapped service holds or a team role that neither starts with nor can be approved for it,

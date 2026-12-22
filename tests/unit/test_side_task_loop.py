@@ -81,6 +81,7 @@ from tests._side_tasks import (
     build_spec,
     build_stage,
     build_task,
+    read_lab_reference,
     record_play,
     replay_recordings,
     reply,
@@ -98,11 +99,8 @@ from tests._side_tasks import (
 
 @pytest.fixture(scope="module")
 def lab() -> FrozenMap:
-    return map_explorer_play(
-        load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"),
-        "# Lab",
-        {},
-    )
+    team = load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml")
+    return dataclasses.replace(map_explorer_play(team, "# Lab", {}), reference=read_lab_reference())
 
 
 @pytest.fixture
@@ -681,10 +679,14 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
     shutil.rmtree(recorded)
     again = map_environment(config, ledger)
 
-    assert first.text.startswith("# Lab\n") and first.data.facts["O0001"].topic == "notes write_note"
+    assert (
+        first.text.startswith("# Lab\n")
+        and first.data.facts[str(first.resolve("O0001"))].topic == "notes write_note"
+    )
+    assert first.reference is not None and "evalkit" in first.reference.services
     assert len(json.loads(first.data.facts["team.roster"].claim)) == 25
-    assert ((again.text, again.data, again.sources), ledger.total()) == (
-        (first.text, first.data, first.sources),
+    assert ((again.text, again.data, again.sources, again.aliases, again.reference), ledger.total()) == (
+        (first.text, first.data, first.sources, first.aliases, first.reference),
         booked,
     )
 
@@ -741,7 +743,7 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert report.fingerprint is not None and report.fingerprint.map_key.commit == commit
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, SPEC)
-    assert "# Lab" in str(sent[0][0]["content"])
+    assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
 def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after_earlier_spend(
