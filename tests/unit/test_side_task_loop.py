@@ -207,12 +207,8 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
     stub_provider(monkeypatch, sent, reply(PASSING))
 
-    critique = critique_side_task(
-        case,
-        context,
-        excluded_from_novelty="meridian_control.side.swarm",
-        folder=tmp_path / "case",
-    )
+    excluded = "meridian_control.side.swarm"
+    critique = critique_side_task(case, context, excluded_from_novelty=excluded, folder=tmp_path / "case")
 
     assert critique == Critique(task=case, verdicts=PASSING)
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
@@ -388,12 +384,9 @@ def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_at
     )
     assert isinstance(second, NotGenerated) and len(sent) == len(answers)
     critique, refusal = (each.failure for each in second.failures)
-    assert critique == Critique(
-        task=SideTask(slot=SLOT, spec=unnovel, draft=1, revisions_spent=0), verdicts=UNOVEL
-    )
-    assert (
-        isinstance(refusal, GateRefusal) and "an earlier loop task is named dropped-run" in refusal.reasons[0]
-    )
+    drafted = SideTask(slot=SLOT, spec=unnovel, draft=1, revisions_spent=0)
+    assert critique == Critique(task=drafted, verdicts=UNOVEL) and isinstance(refusal, GateRefusal)
+    assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
 
 
 def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands_and_hands_it_off(

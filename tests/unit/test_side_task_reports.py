@@ -283,7 +283,12 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
     round_cells: list[CellOutcome],
 ) -> None:
     report = report_generation(
-        1, round_cells, folder=tmp_path, judge_agreement=None, dollars=30, stopped=None
+        1,
+        round_cells,
+        folder=tmp_path,
+        judge_agreement=None,
+        dollars=30,
+        stopped=None,
     )
 
     assert [(example.name, example.why_good) for example in report.proposed.worked_examples] == [

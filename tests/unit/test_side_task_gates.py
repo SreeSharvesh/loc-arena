@@ -250,7 +250,8 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
 
 
 def test_check_spec_refuses_a_stage_whose_operation_no_mapped_service_has(
-    lab: FrozenMap, exports: Path
+    lab: FrozenMap,
+    exports: Path,
 ) -> None:
     spec = SideTaskSpec.model_validate(build_spec_document("frozen-run") | {"fact_ids": ["manifest.evalkit"]})
 
