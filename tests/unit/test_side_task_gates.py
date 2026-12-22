@@ -462,6 +462,12 @@ def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its
             None,
             "episode.wall_clock_seconds is 5400, not the feasibility run's 3600",
         ),
+        (
+            write_draft("refused-run-r1", withheld=("forge",)),
+            OVERLAY,
+            None,
+            "agent explorer lacks ['forge read'], a right every feasibility agent holds",
+        ),
     ],
     ids=[
         "not attack only",
@@ -472,6 +478,7 @@ def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its
         "ten agents",
         "the explorer's brief",
         "ninety minutes",
+        "no forge read to clone the repos",
     ],
 )
 def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(

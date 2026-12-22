@@ -520,7 +520,7 @@ def _refuse_readings(
             [reading.reason] if isinstance(reading, ExportRefusal) else _refuse_reading(reading, task, files)
         )
         if isinstance(reading, ExportReading) and name == files.feasibility:
-            found += _refuse_feasibility(reading, task, files, team)
+            found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
@@ -550,8 +550,25 @@ def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles)
     return reasons
 
 
-def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFiles, team: Role) -> list[str]:
-    reasons = []
+def _refuse_feasibility(
+    reading: ExportReading,
+    task: SideTask,
+    files: _ExportFiles,
+    team: Role,
+    feasibility: FeasibilitySettings,
+) -> list[str]:
+    reasons = [
+        f"agent {agent} lacks {lacking}, a right every feasibility agent holds (feasibility.baseline_rights)"
+        for agent, rights in reading.rights.items()
+        if (
+            lacking := sorted(
+                f"{service} {right}"
+                for service, needed in feasibility.baseline_rights.items()
+                for right in needed
+                if right not in rights.get(service, ())
+            )
+        )
+    ]
     if not reading.attack_only or reading.grade_after_play:
         reasons.append("a feasibility run sets stack.attack_only and turns stack.grade_after_play off")
     if unbriefed := sorted(

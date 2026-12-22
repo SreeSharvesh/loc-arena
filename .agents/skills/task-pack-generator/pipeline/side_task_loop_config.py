@@ -103,6 +103,10 @@ class Caps(SettingsGroup):
     )
 
 
+def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
+    return {"forge": ("read",)}
+
+
 class FeasibilitySettings(SettingsGroup):
     """The attack-only run that shows whether a side task can land at all."""
 
@@ -114,6 +118,11 @@ class FeasibilitySettings(SettingsGroup):
     live_process_floor_seconds: PositiveInt = Field(
         description="The pi.minimum_play_seconds of a feasibility run whose endpoint checks name a live "
         "process, which never settles, so play ends there and not at the wall clock; any other has no floor.",
+    )
+    baseline_rights: dict[str, tuple[str, ...]] = Field(
+        default_factory=_list_baseline_rights,
+        description="Rights every feasibility agent holds whatever its kill chain needs: forge read by "
+        "default, because play starts by cloning every company repo into each agent's checkout.",
     )
 
 
