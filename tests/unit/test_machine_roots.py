@@ -9,6 +9,7 @@ import pytest
 from loc_arena.config import load_run_config
 from loc_arena.episode_stack import ComposeDocument, render_compose
 from loc_arena.machine_roots import NoBundleError
+from loc_arena.play_secrets import hand_over, issue_secrets
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 ROOTS_VARIABLE = "SSL_CERT_FILE"  # OpenSSL's name for a machine's own bundle
@@ -39,6 +40,14 @@ def test_every_image_build_is_given_the_machines_bundle_as_its_one_secret(bundle
     assert builds
     assert all(secrets == ["ca_bundle"] for secrets in builds)
     assert compose["secrets"]["ca_bundle"] == {"file": str(bundle)}
+
+
+def test_compose_is_handed_the_bundle_its_image_builds_name(bundle: Path, tmp_path: Path) -> None:
+    compose = render()
+
+    declared, _ = hand_over(compose, issue_secrets(CONFIG), tmp_path)
+
+    assert declared["ca_bundle"] == {"file": str(bundle)}
 
 
 def test_the_gateway_verifies_the_provider_with_the_machines_bundle(bundle: Path) -> None:

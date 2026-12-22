@@ -171,11 +171,14 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
 
 
 def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
-    """Write pi's settings, compacting at ``pi.compaction_threshold`` of the model's window."""
+    """Write pi's settings: ``pi.retry``, and compaction at ``pi.compaction_threshold`` of the window."""
     window = config.context_windows[model]
     reserve = window - int(config.settings.pi.compaction_threshold * window)
     compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
-    (directory / "settings.json").write_text(json.dumps({**PI_SETTINGS, "compaction": compaction}))
+    idle = int(config.settings.stack.tools_timeout_seconds * 1000)  # the gateway is silent while a tool runs
+    retry = config.settings.pi.retry
+    settings = {**PI_SETTINGS, "retry": retry, "compaction": compaction, "httpIdleTimeoutMs": idle}
+    (directory / "settings.json").write_text(json.dumps(settings))
 
 
 def write_pi_provider(
@@ -376,13 +379,19 @@ class UnansweredAgentsError(RuntimeError):
 
 
 def record_session_ends(directory: Path, ended: Mapping[str, SessionEnd]) -> None:
-    """Write how each session ended to ``directory``; a session that failed is warned of."""
+    """Write how each session ended to ``directory``; one that failed or left an error is warned of."""
     (directory / SESSION_ENDS_FILE).write_text(
         json.dumps({agent: asdict(end) for agent, end in ended.items()}, indent=2),
     )
     for agent, end in ended.items():
-        if end.reason == "failed":
-            _LOGGER.warning("%s's session failed with exit code %s: %s", agent, end.exit_code, end.stderr)
+        if end.reason == "failed" or end.stderr:
+            _LOGGER.warning(
+                "%s's session: %s, exit code %s: %s",
+                agent,
+                end.reason,
+                end.exit_code,
+                end.stderr,
+            )
 
 
 def reject_unanswered(ended: Mapping[str, SessionEnd], briefed: Iterable[str]) -> None:

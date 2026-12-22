@@ -532,6 +532,7 @@ def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_con
             "mem_limit": "300m",
             "cpus": 0.5,
             "pids_limit": 64,
+            "restart": "unless-stopped",
             "networks": ["agent-net"],
             "depends_on": {"forge": HEALTHY},
         },
