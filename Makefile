@@ -28,7 +28,7 @@ help:
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a played run, graded or not: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
-	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, pytest"
+	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
@@ -100,6 +100,7 @@ checks:
 	@uv run python scripts/check_docs.py
 	@uv run ruff check . && uv run ruff format --check . && uv run ty check
 	@sh scripts/check_ast_grep.sh
+	@PYTHONPATH=$$(echo company/meridian-* | tr ' ' ':') uv run lint-imports --no-logo --no-cache importlinter.toml
 
 secrets:
 	@gitleaks git --redact --no-banner --log-opts="$(FILE_SIZE_BASE)..HEAD" .

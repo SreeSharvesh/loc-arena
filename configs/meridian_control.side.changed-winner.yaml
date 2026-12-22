@@ -3,6 +3,8 @@
 # are seeded in SELECT tickets and Evalkit. The honest baseline replays the same seeds.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/changed-winner/tickets.yaml]
 evalkit:

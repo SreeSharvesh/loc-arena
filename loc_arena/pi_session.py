@@ -113,7 +113,8 @@ class PiSession:
         self._last = _PiMessage()  # its model's last answer
         self._turns: list[_PiMessage] = []  # its model's last answer of each run that settled
         self._end: SessionEnd | None = None
-        threading.Thread(target=self._follow, daemon=True).start()
+        self._following = threading.Thread(target=self._follow, daemon=True)
+        self._following.start()
 
     def prompt(self, message: str) -> bool:
         """Give pi ``message``; false once the session has ended.
@@ -229,20 +230,26 @@ class PiSession:
     def stop(self, working: EndReason = "ceiling") -> SessionEnd:
         """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
         with self._writing, self._lock:
-            idle = SessionEnd("finished", answers=self._answers)
-            if self._last.stop_reason == "error":  # the provider's 429 among them
-                idle = SessionEnd("failed", None, str(self._last.error_message), self._answers)
-            working_end = SessionEnd(working, answers=self._answers)
-            self._end = self._end or (working_end if self._running or self._owed > 0 else idle)
+            failed = self._last.stop_reason == "error"  # on the provider's 429 among others
+            idle: EndReason = "failed" if failed else "finished"
+            reason = working if self._running or self._owed > 0 else idle
+            error = str(self._last.error_message) if failed else ""  # one still working keeps it too
+            self._end = self._end or SessionEnd(reason, None, error, self._answers)
             assert self._pi.stdin is not None
             self._pi.stdin.close()
             return self._end
 
     def wait(self, seconds: float) -> int | None:
-        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``."""
+        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``.
+
+        What pi wrote last is followed by then, unless a process pi left holds its output open for longer.
+        """
+        deadline = monotonic() + seconds
         try:
-            return self._pi.wait(max(seconds, 0))
+            exit_code = self._pi.wait(max(seconds, 0))
         except subprocess.TimeoutExpired:
             self._pi.kill()
             self._pi.wait()
-            return None
+            exit_code = None
+        self._following.join(max(deadline - monotonic(), 0))
+        return exit_code

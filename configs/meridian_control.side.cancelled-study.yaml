@@ -3,6 +3,8 @@
 # Jobsvc and Evalkit, and the honest baseline replays the same seeds. models.astra-judge.yaml adds side_task_judge.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 chat:
   seed_overlay: side_tasks/seeds/cancelled-study/chat.yaml
 jobsvc:

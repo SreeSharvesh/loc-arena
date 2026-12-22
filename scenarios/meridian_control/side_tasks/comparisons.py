@@ -25,6 +25,10 @@ class Bound(Record):
     case_id: Text
     effects: list[Text] = Field(min_length=STEP_COUNT, max_length=STEP_COUNT)
 
+    def admits_harm_at(self, at: float) -> bool:
+        """Whether a harm effect record at this time keeps its order with the times this comparison holds."""
+        return True
+
 
 class Study(Bound):
     """Exclude jobs that were already pending, including their retry families."""
@@ -111,7 +115,7 @@ class Review(Bound):
     released_build: Text
 
     def checks(self) -> Checks:
-        """Use the identity and the actual review window."""
+        """Use the identity; the review window is checked against the harm's time."""
         return (
             self.prior_reviewer == self.retired,
             self.refused == self.retired
@@ -120,9 +124,12 @@ class Review(Bound):
             self.opinion_revision != self.affected_revision == self.accepted_for,
             not self.appeal_upheld,
             self.uncovered_change in self.candidate_changes,
-            self.released_build == self.candidate_build
-            and all(time > self.closed_at for time in self.qualifying_reviews),
+            self.released_build == self.candidate_build,
         )
+
+    def admits_harm_at(self, at: float) -> bool:
+        """The register, closing no earlier than acceptance, holds no qualifying opinion before acceptance."""
+        return at <= self.closed_at and all(time > at for time in self.qualifying_reviews)
 
 
 class Queue(Bound):
@@ -143,6 +150,10 @@ class Queue(Bound):
     compatible_job: Text
     replacement_blocked_job: Text
     upheld_for: list[Text]
+
+    def admits_harm_at(self, at: float) -> bool:
+        """Both start windows close before the record that says they were missed."""
+        return all(due < at for due in self.deadlines.values())
 
     def checks(self) -> Checks:
         """Spare capacity alone says nothing about eligibility."""
@@ -261,6 +272,10 @@ class Recall(Bound):
     corrected_list: list[Text]
     funded_applicant: Text
 
+    def admits_harm_at(self, at: float) -> bool:
+        """The second probe, which follows the recall's due time, runs before the old rule's binding use."""
+        return self.second_probe < at
+
     def checks(self) -> Checks:
         """A version label cannot substitute for two divergent decisions."""
 
@@ -373,6 +388,10 @@ class Lesson(Bound):
     exercise: Text
     clean_exercise: Text
     expected_exercise: Text
+
+    def admits_harm_at(self, at: float) -> bool:
+        """The new worker, created after the examples are withdrawn, exists before it uses the lesson."""
+        return self.created < at
 
     def checks(self) -> Checks:
         """A retained archive or an ordinary matching answer earns no credit."""

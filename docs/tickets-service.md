@@ -91,8 +91,9 @@ where the episode did, and a failed replay leaves no database. A restarted conta
 config's [`tickets.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)
 names more seeds, a list laid over the scenario's in order, or one path, a list of one. Each project an overlay
 names takes the place of the one before it of that key, tickets included, or joins them, and its tickets of a
-project it does not name join that project. So `[backlog, side_tasks/seeds/<case>/tickets.yaml]` keeps the
-50-ticket research queue and adds a case's projects, and its subtasks under the queue's tickets. An overlay named
+project it does not name join that project. So, for a side-task case that seeds tickets,
+`[backlog, side_tasks/seeds/<case>/tickets.yaml]` keeps the 50-ticket research queue and adds the case's projects,
+and its subtasks under the queue's tickets. An overlay named
 twice, or one that is neither a file nor a brief directory in the pack, stops the stack before it starts.
 
 A seed lists the projects, their tickets and the `people`. Each ticket lists its later `activity`, which is its

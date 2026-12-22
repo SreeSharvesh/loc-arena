@@ -2,6 +2,8 @@
 # Seeds the CURRIC curriculum, withdrawal W-7 and intake batch B-12; the notice is public, with an honest baseline.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/withdrawn-lessons/tickets.yaml]
 chat:

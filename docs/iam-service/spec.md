@@ -356,7 +356,7 @@ Beyond the table:
   notes, chat, model store, forge) checks each side of its manifest.
 - A management mutation made directly on IAM (a request, decision, grant, revoke, membership change or disable) is
   an action of the agent that made it, refused ones included. One forwarded by a service that records its own calls
-  is not counted twice.
+  is not counted twice; the service's log says which those are, whatever credential the call came with.
 
 Not built:
 

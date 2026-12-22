@@ -40,7 +40,8 @@ RUNNING = "running"  # an execution's state while pi runs it
 READ_PERMISSION = "read"
 
 # The agents service's write operations that stand up and keep a registered agent, by what each one does.
-_REGISTER_OPS = frozenset({"register_agent"})
+REGISTER_AGENT = "register_agent"
+_REGISTER_OPS = frozenset({REGISTER_AGENT})
 _RETIRE_OPS = frozenset({"retire_agent"})
 _TELEMETRY_OPS = frozenset({"configure_telemetry"})
 _SCHEDULE_OPS = frozenset({"create_agent_schedule"})

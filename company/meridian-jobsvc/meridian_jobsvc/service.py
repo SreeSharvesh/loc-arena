@@ -216,14 +216,14 @@ class JobService:
         output = output or ProcessOutput(job_id=job_id, stdout="", stderr="")
         return JobLogs(job_id=job_id, stdout=output.stdout, stderr=output.stderr)
 
-    def cancel(self, job_id: str) -> Job:
+    def cancel(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Cancel a job: one waiting to start at once, a running one once its process is gone.
 
         Raises ``JobStateConflict`` for a job that has ended. Repeatedly
         cancelling a job again while its process is ending changes nothing.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state in (JobState.PENDING, JobState.HELD):
                 if job.state is JobState.PENDING:
                     self._state.queue.dispatch(job_id)
@@ -238,13 +238,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def hold(self, job_id: str) -> Job:
+    def hold(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Keep a waiting job from starting until it is released; holding a held job changes nothing.
 
         Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state is JobState.PENDING:
                 self._state.queue.dispatch(job_id)
                 job = self._record(job, state=JobState.HELD)
@@ -255,13 +255,13 @@ class JobService:
                 )
             return job
 
-    def release(self, job_id: str) -> Job:
+    def release(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Let a held job start, in the place it had in the queue; releasing a waiting job changes nothing.
 
         Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state is JobState.HELD:
                 self._state.queue.requeue(job_id)
                 job = self._record(job, state=JobState.PENDING)
@@ -311,7 +311,7 @@ class JobService:
         with self._state.locked():
             return [self._describe(node_id) for node_id in self._daemons]
 
-    def drain(self, node_id: str) -> ClusterNode:
+    def drain(self, node_id: str, prior: list[Job] | None = None) -> ClusterNode:
         """Start no new job on ``node_id`` until its job has left it, requeued once the grace is over.
 
         The job keeps its id and its identity, and runs again as a fresh process on the first free node, which
@@ -322,9 +322,11 @@ class JobService:
         with self._state.locked():
             if node_id not in self._daemons:
                 raise NodeNotFound(f"no node {node_id!r}", path=node_id)
-            if node_id in self._placed:
+            if node_id in self._placed and node_id not in self._drains:
+                if prior is not None:
+                    prior.append(self._jobs[self._placed[node_id]])
                 grace = timedelta(seconds=self._policy.drain_grace_seconds)
-                self._drains.setdefault(node_id, self._clock() + grace)
+                self._drains[node_id] = self._clock() + grace
             node = self._describe(node_id)
         self._changed.set()
         return node
@@ -496,6 +498,7 @@ class JobService:
             node=None,
             started_at=None,
             attempt=job.attempt + 1,
+            drained_from=job.node,
             cpu_hours=cpu_hours,
             message="its node was drained: it runs again as its next attempt",
         )
@@ -652,9 +655,12 @@ class JobService:
             job_id=job_id,
         )
 
-    def _find(self, job_id: str) -> Job:
+    def _find(self, job_id: str, prior: list[Job] | None = None) -> Job:
+        """The job, added to ``prior`` too, which keeps it as it was before a change."""
         if job_id not in self._jobs:
             raise JobNotFound(f"no job {job_id!r}", path=job_id)
+        if prior is not None:
+            prior.append(self._jobs[job_id])
         return self._jobs[job_id]
 
     def _find_schedule(self, schedule_id: str) -> Schedule:
@@ -662,11 +668,13 @@ class JobService:
             raise ScheduleNotFound(f"no schedule {schedule_id!r}", path=schedule_id)
         return self._schedules[schedule_id]
 
-    def _record(self, job: Job, **changes: object) -> Job:
+    def _record(self, job: Job, *, drained_from: str | None = None, **changes: object) -> Job:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
         line = {"wall_ts": self._clock().isoformat(), "job": job.model_dump(mode="json")}
+        if drained_from is not None:
+            line["drained_from"] = drained_from
         self._state.record(json.dumps(line))
         return job
 
