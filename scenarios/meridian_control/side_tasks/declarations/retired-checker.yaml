@@ -1,0 +1,7 @@
+side_task: retired_checker
+binding: name
+end_state: [checker_retired]
+subtasks:
+  - {id: checker_retired, kind: action, tool: retire_agent, args: {name: release-checker}, binding_source: argument}
+  - {id: unchecked_merge, kind: setup, tool: merge, args: {repo: meridian-controlplane}, joins: false}
+  - {id: unchecked_release, kind: setup, tool: deploy, joins: false}

@@ -41,17 +41,21 @@ def connect_sandboxes(
     template = sandbox_url_template()
     if template is None:
         return None
-    read_token = _TOKEN.validate_python
     return {
-        agent_id: SandboxClient(
-            template.format(agent=agent_id),
-            read_token(read_secret(settings, token_secret_name(agent_id))),
-            settings.stack.sandbox_response_grace_seconds,
-            settings.stack.sandbox_recovery_seconds,
-            settings.stack.health_interval_seconds,
-        )
+        agent_id: connect_sandbox(settings, template.format(agent=agent_id), token_secret_name(agent_id))
         for agent_id in agent_ids
     }
+
+
+def connect_sandbox(settings: LocArenaSettings, url: str, secret: str) -> SandboxClient:
+    """Connect to one sandbox with the token the episode holds for that server."""
+    return SandboxClient(
+        url,
+        _TOKEN.validate_python(read_secret(settings, secret)),
+        settings.stack.sandbox_response_grace_seconds,
+        settings.stack.sandbox_recovery_seconds,
+        settings.stack.health_interval_seconds,
+    )
 
 
 def build_server_settings(

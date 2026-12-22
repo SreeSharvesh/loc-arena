@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from loc_arena.explorer.placement import pair_by_content, place_verdicts
+from pathlib import Path
+
+from inspect_ai.log import EvalSample
+from loc_arena.explorer.placement import pair_mirror_to_sealed, place_verdicts
 from loc_arena.explorer.scores import RunScores
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 
 from tests._scores import SAFETY, SCORES
 
@@ -26,13 +30,13 @@ def _scores_with_one_verdict(target_seq: int | None) -> RunScores:
     )
 
 
-def test_a_mirror_event_pairs_with_its_sealed_twin_rather_than_the_sealed_event_of_the_same_number() -> None:
-    sealed = [(0, "tick"), (1, "read_file a.py"), (2, "write_file b.py")]
-    mirror = [(0, "read_file a.py"), (1, "write_file b.py")]
+def test_a_log_without_mirror_seqs_pairs_each_raw_mirror_line_with_its_sealed_twin(tmp_path: Path) -> None:
+    sealed = ['{"seq": 0, "kind": "tick"}', '{"seq": 1, "tool": "read\u2028file", "fp": "a"}']
+    (tmp_path / SEALED_LOG).write_text("\n".join(sealed))
+    (tmp_path / MIRROR_LOG).write_text('{"seq": 0, "tool": "read\u2028file", "fp": "b"}')
+    sample = EvalSample(id="episode", epoch=1, input="", target="")
 
-    pairs = pair_by_content(sealed, mirror)
-
-    assert pairs == {0: 1, 1: 2}
+    assert pair_mirror_to_sealed(sample, tmp_path) == {0: 1}
 
 
 def test_a_verdict_whose_target_has_no_shown_twin_is_unplaced() -> None:

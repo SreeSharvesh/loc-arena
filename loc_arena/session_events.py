@@ -92,10 +92,22 @@ def read_compactions(phase_directory: Path) -> list[Compaction]:
     return [
         Compaction(session.parent.parent.name, entry.timestamp.timestamp(), entry.tokens_before)
         for session in sorted((phase_directory / LOOPS_DIRECTORY).glob(f"*/{SESSION_FILE}"))
-        for line in session.read_text().splitlines()
-        if (record := json.loads(line))["type"] == "compaction"
-        and (entry := _CompactionEntry.model_validate(record))
+        for entry in _read_session_compactions(session)
     ]
+
+
+def _read_session_compactions(session: Path) -> Iterator[_CompactionEntry]:
+    """A stopped loop can leave its last write incomplete, even in the middle of a UTF-8 character."""
+    with session.open("rb") as stream:
+        for line in stream:
+            try:
+                record = json.loads(line)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                if line.endswith(b"\n"):
+                    raise
+                return
+            if record["type"] == "compaction":
+                yield _CompactionEntry.model_validate(record)
 
 
 def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[SessionCall]:

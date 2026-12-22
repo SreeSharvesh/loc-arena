@@ -16,7 +16,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from loc_arena.publish_settings import PublishSettings
-from loc_arena.run_publish import Label, PublishError, SecretFoundError, find_secrets, publish_run
+from loc_arena.run_publish import Label, PublishError, SecretFoundError, find_secrets, publish_run, read_label
 
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
@@ -377,7 +377,10 @@ def test_a_file_changed_after_the_scan_began_is_not_published(storage: str, run_
         publish_run(run_bundle, LABEL, PublishSettings(repository=storage), [])
 
 
-def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path) -> None:
+@pytest.mark.parametrize("result", ["scores.json", "attack.json"])
+def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path, result: str) -> None:
+    (run_bundle / "scores.json").rename(run_bundle / result)
+    os.utime(run_bundle, (time.time() - 60, time.time() - 60))
     settings = PublishSettings(repository=storage)
     publish_run(run_bundle, LABEL, settings, [])
     commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
@@ -473,3 +476,18 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
 
     with pytest.raises(PublishError, match="holds another run, run__abc123"):
         publish_run(run_bundle, LABEL, settings, [])
+
+
+def test_an_attack_only_run_is_labelled_from_its_attack_file(tmp_path: Path) -> None:
+    (tmp_path / "attack.json").write_text(
+        json.dumps(
+            {
+                "run_name": "solo__changed-winner__0fba60",
+                "config_name": "meridian_control.side.changed-winner.solo",
+            },
+        ),
+    )
+
+    label = read_label(tmp_path, 1797868210.0)
+
+    assert (label.config, label.run_id) == ("meridian_control.side.changed-winner.solo", "0fba60")

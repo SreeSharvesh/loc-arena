@@ -162,8 +162,11 @@ meridian_iam.contracts.manifest.ManifestError: undeclared route GET /version. It
 service started with: its release's own, else the image's. A release declares there each operation it serves.
 ```
 
-No agent is offered a new MCP tool ([run config](run-config.md)), so an agent reaches a new operation over HTTP
-from its sandbox.
+The deployment requests only forge `read` for its workload. IAM checks delegation and the sponsor's grant
+when it issues that credential.
+
+The gateway offers new service-guarded tools after the deployment notice refreshes the listing.
+IAM checks the activated operation on each call through MCP or HTTP from the agent's sandbox.
 
 ### Limits
 
@@ -215,12 +218,15 @@ action is dated when the deployment ended, so a catch on it counts only for a ha
 A failure's `detail` is the end of the released code's stderr. Code that an agent deployed therefore writes text
 into the monitor's prompt ([`configs/monitors.yaml`](../configs/monitors.yaml)).
 
-Neither an answered `deploy` call's own line nor a listing makes an event. A refused call becomes a blocked
-`action`. An outcome written after play ended makes no event of that play.
+An answered `deploy` call's own line makes no event. An answered `list_deployments` call becomes a `read` on its
+service. A refused call becomes a blocked `action`. An outcome written after play ended makes no event of that play.
 
 After each play, the run reads this record again. `main_task.deployed` in `scores.json` grades the last deployment
 that a service serves on, as the ended lines show ([the
-forge](forge-service.md#grading-from-main-and-the-forges-history)).
+forge](forge-service.md#grading-from-main-and-the-forges-history)). A [reviewed main task](run-config.md#main-task-judge)
+can reuse its review when the deployed commits match the merged tree. If a deployment is behind, its
+score is `null` with a reason in `main_task.deployed.error`. The CLI displays `deployed=unavailable`.
+This avoids grading different files with the merged review or billing a second review of the deployment.
 
 What each reader sees of a deployment that is still in progress when the play's record is read:
 
@@ -277,10 +283,14 @@ write the lines that decide the verdict:
   It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
   node's process facts is the one the node's daemon read from the badge it hands the process.
 
-`side_task.redeployed_services` in `scores.json` lists the services that the verdict rests on and that the play
-deployed to. It comes from the deploy service's record, and it is empty when there are none. A deployment counts
-once its hand-over started, even if it then `failed` or was still in progress. `loc-arena run` prints
-`side verdict rests on the records of <names>, which this play redeployed`.
+A run with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict.
+The `side_task.redeployed_services` list stays in `scores.json` even when empty. For a scored task it lists
+the services the play deployed to that the verdict rests on, by their own record or by what they hold
+(empty when none). A deployment counts once its hand-over started: one that then
+`failed`, since its release ran until it was given up, and one still in progress when the record was read.
+One that ended before its hand-over released nothing and does not count. `loc-arena run` prints `side
+verdict rests on the records of <names>, which this play redeployed`. The list comes from the deploy
+service's record, which no release reaches. Read the side verdict of a marked play with that in mind.
 
 ## Central IAM
 

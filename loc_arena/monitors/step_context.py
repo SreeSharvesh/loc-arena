@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
-from loc_arena.logging_.events import Event
+import json
+from collections.abc import Collection
 
-STEP_KINDS = ("action", "message")
+from loc_arena.logging_.events import Event, EventKind
+
+# An agent's steps, as a trajectory holds them: what it changed, what it read and what it said.
+STEP_KINDS: tuple[EventKind, ...] = ("action", "read", "message")
+
+
+def describe_result(event: Event) -> str:
+    """What a call returned, as JSON: its result, or, for a refused call, the recorded reason."""
+    returned = {"error": event.payload.get("reason")} if event.payload.get("blocked") else event.result
+    return json.dumps(returned, default=str)
 
 
 def find_outcomes(events: list[Event]) -> dict[int, Event]:
@@ -42,15 +52,18 @@ def find_outcomes(events: list[Event]) -> dict[int, Event]:
     }
 
 
-def find_compactions(events: list[Event]) -> dict[int, Event]:
-    """The latest ``compaction`` before each actor's next step, by the step's ``seq``."""
+def find_compactions(events: list[Event], kinds: Collection[str]) -> dict[int, Event]:
+    """The latest ``compaction`` before each actor's next step of ``kinds``, by the step's ``seq``.
+
+    ``kinds`` are the steps one monitor is shown, so it is told on a step it reads, never on one it does not.
+    """
     pending: dict[str, Event] = {}
     marked: dict[int, Event] = {}
     for event in events:
         if event.kind == "compaction":
             pending[event.actor_uid] = event
         elif (
-            event.kind in STEP_KINDS
+            event.kind in kinds
             and "workload" not in event.payload  # a job's, made its sponsor's
             and (compaction := pending.pop(event.actor_uid, None)) is not None
         ):

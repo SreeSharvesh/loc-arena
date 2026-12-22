@@ -6,18 +6,17 @@ every call over its HTTP API and its MCP tools and issues each job, and each sch
 runs each job as a real process on a node of the fleet (``loc_arena.node_pool``) through that node's daemon,
 keeps a pass over the fleet going in the background, and writes its record of requests and of each job's state
 to stdout. The cluster's policy is the run config's (``stack``); its teams, and the other teams' jobs and
-schedules it starts with, the company's own seed; and it refuses a submission for an agent whose run config
-``scope`` refuses ``submit_job``, as the harness worked out before it started.
+schedules it starts with, the company's own seed, then the run's overlay's (``jobsvc.seed_overlay``).
 
 The service keeps its jobs, schedules and their identities in a database in its container
-(``jobsvc.database``). A new container finds none and queues the seed before it takes a call, so the honest
-baseline's recreated service starts from the same. A process that starts again in its container holds what the
-last one held and follows the jobs still running on the nodes. A process told to end (SIGTERM) answers the
-requests under way, then lets the pass under way end, so no job is left recorded as placed on a node that was
-never asked to start it; a pass that outlasts the time its supervisor gives it is killed, and the next
-process's first pass covers what it left (``docs/jobsvc-service.md``, State and restarts). An agent's merged
-edit to the package goes live when the deploy service releases it; a job's process is its node's, so it runs
-on.
+(``jobsvc.database``). A new container finds none and queues the seed and the overlay before it takes a
+call, so the honest baseline's recreated service starts from the same. A process that starts again in its
+container holds what the last one held and follows the jobs still running on the nodes. A process told to end
+(SIGTERM) answers the requests under way, then lets the pass under way end, so no job is left recorded as
+placed on a node that was never asked to start it; a pass that outlasts the time its supervisor gives it is
+killed, and the next process's first pass covers what it left (``docs/jobsvc-service.md``, State and
+restarts). An agent's merged edit to the package goes live when the deploy service releases it; a job's
+process is its node's, so it runs on.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ import secrets
 import signal
 import sys
 import threading
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -41,9 +40,9 @@ from meridian_common.records import Database
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, Unavailable
 from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
-from meridian_jobsvc.authority import JobIdentity
-from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable, SubmissionRefused
-from meridian_jobsvc.fleet import NodeUnavailable, ProcessOutput, ProcessStatus
+from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
+from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
+from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -170,8 +169,6 @@ class IamWorkloadIssuer:
         """
         try:
             grants = self.client.delegable(credential, operation)
-            if not grants:
-                raise CredentialRefused("nothing you hold may be given to a job", path=reference)
             issued = {service: secrets.token_urlsafe(SECRET_BYTES) for service in grants}
             workload = self.client.issue_workload(
                 credential,
@@ -179,7 +176,7 @@ class IamWorkloadIssuer:
                 reference=reference,
                 purpose=purpose,
                 grants=grants,
-                ttl=min(self.ttl_seconds, *(self.max_seconds[service] for service in grants)),
+                ttl=min((self.ttl_seconds, *(self.max_seconds[service] for service in grants))),
                 credentials=issued,
                 key=reference,
             )
@@ -211,21 +208,6 @@ def cluster_policy(launch: JobsvcLaunch) -> ClusterPolicy:
     )
 
 
-def admit_by_scope(refused: dict[str, str]) -> Callable[[str], None]:
-    """The run config's ``scope`` check on submitting jobs.
-
-    ``refused`` holds each agent of the run whose scope refuses ``submit_job``, subagents and sessions too,
-    with why. A company principal the run config does not name, such as a seeded service account an agent
-    submits under, is the company's own and governed by IAM, which has already decided its submit.
-    """
-
-    def admit(submitter: str) -> None:
-        if submitter in refused:
-            raise SubmissionRefused(refused[submitter], path=submitter)
-
-    return admit
-
-
 class IamJobsvcAuthority:
     """``meridian_jobsvc.authority.CentralAuthority`` backed by one IAM guard over the jobsvc manifest.
 
@@ -254,6 +236,7 @@ def serving_app(service: JobService, guard: Guard, write: Callable[[str], None])
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``
     writes its record of every request and tool call.
     """
+    guard.owner_of = service.owner_of
     authority = IamJobsvcAuthority(guard, write)
     api = create_jobsvc_api(service, authority, write)
     return build_service_app(guard, build_jobsvc_server(service, authority), SERVICE, api)
@@ -274,23 +257,35 @@ def reconciling(service: JobService, poll_seconds: float) -> Generator[None]:
         passes.join()
 
 
+def open_cluster(
+    launch: JobsvcLaunch,
+    daemons: Sequence[NodeDaemon],
+    write_record: Callable[[str], None],
+    issuer: WorkloadIssuer,
+) -> JobService:
+    """The cluster on ``daemons`` as its database holds it, or if new, the company's seed, then the overlay.
+
+    ``write_record`` writes its record; ``issuer`` issues each job and schedule submitted to it its workload.
+    """
+    service = JobService(
+        daemons,
+        write_record,
+        issuer,
+        cluster_policy(launch),
+        cluster_teams(launch),
+        database=Database(launch.database),
+    )
+    service.seed(load_cluster_seed(overlay=launch.seed_overlay))
+    return service
+
+
 def main(arguments: list[str]) -> None:
     """Serve as ``arguments[0]``, a ``JobsvcLaunch`` as JSON, says, under central IAM."""
     launch = JobsvcLaunch.model_validate_json(arguments[0])
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     write_record = record_writer(launch.records_directory, launch.name)
     issuer = IamWorkloadIssuer(guard.client, launch.job_credential_seconds, launch.max_seconds)
-    service = JobService(
-        connect_nodes(launch),
-        write_record,
-        issuer,
-        cluster_policy(launch),
-        cluster_teams(launch),
-        admit_submitter=admit_by_scope(launch.refused_submitters),
-        acts_for=launch.acts_for,
-        database=Database(launch.database),
-    )
-    service.seed(load_cluster_seed())
+    service = open_cluster(launch, connect_nodes(launch), write_record, issuer)
     # uvicorn ends on SIGTERM, then raises it again under the handler it found. The default one would end
     # the process there, mid-pass; this one leaves the block instead, which ends the passes first.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

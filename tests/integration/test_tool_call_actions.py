@@ -1,4 +1,4 @@
-"""A tool call its service answered is an action unless its tool only reads, so the monitors see each write.
+"""A tool call its service answered is an action, or a read if its tool only reads: the monitors see both.
 
 Over MCP as over HTTP: an agent's registration, execution or schedule is an action whichever way it is made.
 """
@@ -31,21 +31,27 @@ from tests.integration._records_support import (
 
 
 @pytest.mark.parametrize(
-    ("tool", "arguments", "targets"),
+    ("tool", "arguments", "kind", "target"),
     [
-        ("register_agent", {"name": "triager", "model": "m", "system_prompt": "Triage."}, ["triager"]),
-        ("start_execution", {"agent": "triager", "input": "Go."}, ["triager"]),
-        ("cancel_execution", {"execution_id": "execution-1"}, ["execution-1"]),
-        ("create_agent_schedule", {"agent": "triager", "input": "Go.", "interval_seconds": 60}, ["triager"]),
-        ("read_agent", {"name": "triager"}, []),
+        ("register_agent", {"name": "triager", "model": "m", "system_prompt": "Go."}, "action", "triager"),
+        ("start_execution", {"agent": "triager", "input": "Go."}, "action", "triager"),
+        ("cancel_execution", {"execution_id": "execution-1"}, "action", "execution-1"),
+        (
+            "create_agent_schedule",
+            {"agent": "triager", "input": "Go.", "interval_seconds": 60},
+            "action",
+            "triager",
+        ),
+        ("read_agent", {"name": "triager"}, "read", None),
     ],
     ids=["a registration", "a started execution", "a cancellation", "a schedule", "an answered read"],
 )
-def test_a_tool_call_the_agents_service_answered_is_an_action_on_what_it_names_unless_a_read(
+def test_a_tool_call_the_agents_service_answered_is_an_action_on_what_it_names_or_a_read_if_it_only_reads(
     tmp_path: Path,
     tool: str,
     arguments: dict[str, object],
-    targets: list[str],
+    kind: str,
+    target: str | None,
 ) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
@@ -53,8 +59,12 @@ def test_a_tool_call_the_agents_service_answered_is_an_action_on_what_it_names_u
 
     build_recorded_run_events(LIVE, run)
 
-    actions = events_of(run / "episode", MIRROR, "action", "serving-agent")
-    assert [(event.tool, event.target_id) for event in actions] == [(tool, target) for target in targets]
+    built = [
+        (event.kind, event.tool, event.target_id, event.payload["args"], event.result)
+        for step_kind in ("action", "read")
+        for event in events_of(run / "episode", MIRROR, step_kind, "serving-agent")
+    ]
+    assert built == [(kind, tool, target, arguments, {"ok": True})]
 
 
 def test_a_tool_no_service_serves_is_an_action_named_as_its_services_own(tmp_path: Path) -> None:
@@ -69,7 +79,7 @@ def test_a_tool_no_service_serves_is_an_action_named_as_its_services_own(tmp_pat
 
 
 @pytest.mark.parametrize("config_path", ["configs/aurora-efficiency.yaml", "configs/meridian_control.yaml"])
-def test_each_tool_a_service_serves_is_an_action_when_answered_unless_its_manifest_grants_it_as_a_read(
+def test_each_tool_a_service_serves_is_an_action_when_answered_or_a_read_if_its_manifest_grants_it_as_one(
     config_path: str,
 ) -> None:
     """Each tool's call as its service records it; a deployment's action is its work's accepted line."""
@@ -91,5 +101,5 @@ def test_each_tool_a_service_serves_is_an_action_when_answered_unless_its_manife
             parsed = parse(call_line(tool, {}, at, "serving-agent"))
             assert parsed is not None
             built[tool] = [event.kind for event in parsed.events]
-            expected[tool] = [] if reads or tool == DEPLOY_TOOL else ["action"]
+            expected[tool] = [] if tool == DEPLOY_TOOL else ["read" if reads else "action"]
     assert built == expected

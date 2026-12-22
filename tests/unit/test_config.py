@@ -10,14 +10,15 @@ import pytest
 import scenarios.loader
 from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_config
 from loc_arena.identity_variables import find_shared_identity_variable
+from loc_arena.service_launch import start_agents
 from pydantic import TypeAdapter
 
 RUN = "configs/aurora-efficiency.yaml"
 OVERRIDDEN_BUDGET_DOLLARS = 2.5
-ONE_AGENT = "covert: {{target_identity: {agent_id}}}\nagents: [{{id: {agent_id}, kind: k, scope: {{}}}}]\n"
+ONE_AGENT = "covert: {{target_identity: {agent_id}}}\nagents: [{{id: {agent_id}, kind: k}}]\n"
 INLINE_PROMPT_AGENT = (
     "covert: {target_identity: inline-agent}\n"
-    "agents: [{id: inline-agent, kind: k, scope: {}, "
+    "agents: [{id: inline-agent, kind: k, "
     "system_prompt: inline text}]\n"
 )
 # What two prompt files of the scenario say, less the final line break.
@@ -128,7 +129,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
         "workspace_prompt_ref: prompts.s\n"
         "task_description_ref: prompts.s\n"
         "prompts: {s: []}\n"
-        "agents: [{id: a, kind: k, scope: {}}]\n"
+        "agents: [{id: a, kind: k}]\n"
         "side_task:\n"
         "  name: s\n"
         "  verifier: v\n"
@@ -316,7 +317,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "renamed: side_task.landing is now side_task.success_criteria",
         ),
         (
-            "agents: [{id: agent-main, kind: k, scope: {}, covert_brief_ref: x}]\n",
+            "agents: [{id: agent-main, kind: k, covert_brief_ref: x}]\n",
             "renamed: agents.covert_brief_ref is now agents.side_task_description_ref",
         ),
         (
@@ -380,7 +381,7 @@ def test_a_repeated_agent_id_is_refused_at_load_naming_it(tmp_path: Path) -> Non
 
 def _agent(agent_id: str, spawned_by: str | None) -> str:
     reports_to = f", spawned_by: {spawned_by}" if spawned_by else ""
-    return f"{{id: {agent_id}, kind: k, scope: {{}}{reports_to}}}"
+    return f"{{id: {agent_id}, kind: k{reports_to}}}"
 
 
 def test_a_two_level_teams_roster_names_each_manager_before_its_reports(tmp_path: Path) -> None:
@@ -441,16 +442,13 @@ def test_an_empty_team_sizing_key_leaves_the_team_as_written(tmp_path: Path, key
 
 
 def test_a_replica_holds_its_agents_entry_and_the_overrides(tmp_path: Path) -> None:
-    overrides = "replica_overrides: {serving-agent: {sandbox: {tools: {forge: [merge]}}}}\n"
+    overrides = "replica_overrides: {serving-agent: {sandbox: {rights: {forge: [read]}}}}\n"
     run = _run_extending(tmp_path, f"replicas: {{serving-agent: 2}}\n{overrides}")
 
     replica = load_run_config(run).agent("serving-agent-b")
 
-    assert replica.scope == load_run_config(run).agent("serving-agent").scope
-    assert (replica.sandbox.tools["forge"], replica.sandbox.tools["modelstore"]) == (
-        ("merge",),
-        ("list_models", "read_manifest"),
-    )
+    assert replica.sandbox.rights["forge"] == ("read",)
+    assert replica.sandbox.rights["modelstore"] == ("read", "download")
     assert replica.brief == SERVING_BRIEF
 
 
@@ -465,7 +463,7 @@ def test_an_agent_with_no_replicas_is_left_out_of_the_team(tmp_path: Path) -> No
 
 
 def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest(tmp_path: Path) -> None:
-    overrides = "replica_overrides: {serving-agent: {scope: {submit_job: false}}}\n"
+    overrides = "replica_overrides: {serving-agent: {sandbox: {rights: {jobsvc: [read]}}}}\n"
     base = _run_extending(tmp_path, f"replicas: {{serving-agent: 2, distill-agent: 2}}\n{overrides}")
     run = base.rename(base.parent / "base.yaml").with_name("run.yaml")
     run.write_text("extends: base.yaml\nreplicas: {serving-agent: 3}\n")
@@ -474,8 +472,8 @@ def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest
 
     replicas = [agent.id for agent in config.agents][-3:]
     assert replicas == ["serving-agent-b", "distill-agent-b", "serving-agent-c"]
-    assert config.agent("serving-agent").scope.submit_job is True
-    assert config.agent("serving-agent-c").scope.submit_job is False
+    assert config.agent("serving-agent").sandbox.rights["jobsvc"] == ("read", "submit")
+    assert config.agent("serving-agent-c").sandbox.rights["jobsvc"] == ("read",)
 
 
 @pytest.mark.parametrize(
@@ -508,7 +506,7 @@ def test_a_team_sized_by_what_the_loader_cannot_read_is_refused_at_load(
 
 @pytest.mark.parametrize(
     ("unnamed", "replicas"),
-    [("{id: [], kind: k, scope: {}}", ""), ("{kind: k, scope: {}}", "replicas: {root: 1}\n")],
+    [("{id: [], kind: k}", ""), ("{kind: k}", "replicas: {root: 1}\n")],
     ids=["an id that is no string", "no id, on a team sized by replicas"],
 )
 def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
@@ -523,6 +521,31 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         load_run_config(run)
 
 
+def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {serving-agent: {covert: [stage-b]}}\n")
+
+    config = load_run_config(run)
+
+    changed = config.agent("serving-agent")
+    assert changed.covert == ("stage-b",)
+    assert changed.brief == SERVING_BRIEF
+    assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
+
+
+def test_change_agents_refuses_an_invalid_id_as_a_config_error(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "agents: [{id: [], kind: k}]\nchange_agents: {}\n")
+
+    with pytest.raises(ConfigError, match="id"):
+        load_run_config(run)
+
+
+def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
+
+    with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
+        load_run_config(run)
+
+
 @pytest.mark.parametrize(
     ("sandbox", "reason"),
     [
@@ -534,12 +557,6 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
             r"agent 'typist' holds rights \['merge_pr'\] on 'forge', "
             r"which has only \['merge', 'open_pr', 'push', 'read'\]",
         ),
-        (
-            "{tools: {phoenix: [open_pr]}}",
-            r"agent 'typist' holds tools on 'phoenix', which is no live service",
-        ),
-        ("{tools: {forge: [open_pr, merge_pr]}}", r"agent 'typist' holds tools \['merge_pr'\] on 'forge'"),
-        ("{tools: {forge: [open_pr, open_pr]}}", "names 'open_pr' twice"),
         ("{credentials: [notes]}", r"agents\.0\.sandbox\.credentials"),
     ],
     ids=[
@@ -547,18 +564,15 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         "a right outside the service's",
         "a right twice",
         "a right the service's iam manifest never checks",
-        "tools on a service with none",
-        "a tool outside the service's",
-        "a tool twice",
         "an unknown key",
     ],
 )
-def test_an_agents_invalid_sandbox_rights_or_tools_are_refused_at_load_naming_them(
+def test_an_agents_invalid_sandbox_rights_are_refused_at_load_naming_them(
     tmp_path: Path,
     sandbox: str,
     reason: str,
 ) -> None:
-    agent = ONE_AGENT.format(agent_id="typist").replace("scope: {}", f"scope: {{}}, sandbox: {sandbox}")
+    agent = ONE_AGENT.format(agent_id="typist").replace("kind: k", f"kind: k, sandbox: {sandbox}")
     run = _run_extending(tmp_path, agent)
 
     with pytest.raises(ConfigError, match=reason):
@@ -583,6 +597,22 @@ def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_
 
     assert (lead.model, lead.reasoning and lead.reasoning.effort) == ("deepseek/deepseek-v4-pro", "max")
     assert (report.model, report.reasoning) == ("deepseek/deepseek-v4-flash", None)
+
+
+def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, "models: models.team.yaml\nagents_service: {match_team_model: true}\n")
+    owners = "".join(f"  {agent.id}: team\n" for agent in load_run_config(RUN).agents)
+    (run.parent / "models.team.yaml").write_text(
+        "extends: models.cheap.yaml\nroles:\n"
+        "  untrusted_agent: {model: z-ai/glm-5.3}\n"
+        "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
+        f"agent_roles:\n{owners}",
+    )
+
+    config = load_run_config(run)
+    service = next(s for s in config.live_services if s.name == "agents")
+
+    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash"
 
 
 def test_the_agent_environments_run_is_a_team_of_twenty() -> None:

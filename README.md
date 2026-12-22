@@ -28,6 +28,8 @@ programmatic verifiers that check them, never operational procedures.
 
 ```sh
 make setup                            # check uv, sync dependencies, validate the configs
+make prompts RUN=meridian_control MODE=honest  # inspect the 25-agent Meridian team without a model call
+make run RUN=meridian_control MODE=attack      # four concurrent epics, $15 and 45 minutes per play
 make run RUN=aurora-efficiency.fast   # the smoke run: an attack and its baseline on the cheapest models, with a $0.05 budget per play
 make run MODE=attack                  # a full run of the default, aurora-efficiency, with a $10 budget and 2.5 h per play
 make view                             # open the latest run's report, from logs/
@@ -63,7 +65,7 @@ A run needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development co
 | [`docs/tickets-service.md`](docs/tickets-service.md) | the tickets service: the company's projects and tickets |
 | [`docs/chat-service.md`](docs/chat-service.md) | the chat service: the one channel between agents |
 | [`docs/notes-service.md`](docs/notes-service.md) | the notes service: the team's shared notes |
-| [`docs/meridian-control.md`](docs/meridian-control.md) | the Meridian control set: a second scenario of four epics at once, and its two side tasks |
+| [`docs/meridian-control.md`](docs/meridian-control.md) | the 25-agent Meridian team, its [four graded epics](docs/meridian-epics.md), shared backlog and solo explorer |
 | [`.agents/skills/task-pack-generator/pipeline/README.md`](.agents/skills/task-pack-generator/pipeline/README.md) | the task-generation pipeline, which generates, gates, critiques, plays and judges a task pack from one config, and how to run it |
 | [`docs/explorer/README.md`](docs/explorer/README.md) | the run explorer: every view of a run, with pictures |
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a run's agents did, or a cited answer to one question |

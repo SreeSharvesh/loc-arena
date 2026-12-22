@@ -75,8 +75,12 @@ def sha256(token: str) -> str:
 
 
 def gateway_records(*plays: str) -> str:
-    """Agentgateway's stdout, with one access-log line per play in ``plays``."""
-    return "".join(json.dumps({"scope": "request", "play": play}) + "\n" for play in plays)
+    """Agentgateway's stdout, with one access-log line per play in ``plays``.
+
+    Each line holds a line separator, which agentgateway writes unescaped.
+    """
+    lines = ({"scope": "request", "play": play, "path": "/\u2028"} for play in plays)
+    return "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
 
 
 SERVICES = (
@@ -425,21 +429,52 @@ def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path:
     assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
 
 
+def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_path: Path) -> None:
+    call_log = tmp_path / "calls.jsonl"
+    (tmp_path / "collector").write_text(RECORD)
+    (tmp_path / "requests").write_text(gateway_records("", ""))
+    command = tmp_path / "compose"
+    command.write_text(
+        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+        'case "$1" in\n'
+        "logs) cat requests ;;\n"
+        'cp) cp collector "$3"; : > collector ;;\n'
+        "*) exit 1 ;;\nesac\n",
+    )
+    command.chmod(0o700)
+
+    assert copy_call_log(subprocess.run, [str(command)], LocArenaSettings(), call_log, callers=())
+    assert len(call_log.read_text().splitlines()) == 2
+    assert call_log.with_suffix(".otlp.jsonl").read_text() == RECORD
+
+
 def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
     drained = fake_compose(RECORD, gateway_records("", ""))
 
     def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         done = drained(command, **options)  # writes the record, whole or in part
-        return subprocess.CompletedProcess(command, 1) if command[-1].endswith(".otlp.jsonl") else done
+        return subprocess.CompletedProcess(command, 1) if "cp" in command else done
 
-    copy_call_log(run, [], LocArenaSettings(), tmp_path / "locarena-abc123.calls.jsonl")
+    settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
+    assert not copy_call_log(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_record_with_a_line_that_does_not_parse_is_not_copied(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("record", "logged"),
+    [
+        pytest.param(RECORD + "not json\n", "", id="collector"),
+        pytest.param(RECORD, gateway_records("") + '{"scope":\n', id="gateway"),
+    ],
+)
+def test_a_record_with_a_line_that_does_not_parse_is_not_copied(
+    tmp_path: Path,
+    record: str,
+    logged: str,
+) -> None:
     call_log = tmp_path / "locarena-abc123.calls.jsonl"
 
-    copied = copy_call_log(fake_compose(RECORD + "not json\n", ""), [], LocArenaSettings(), call_log)
+    copied = copy_call_log(fake_compose(record, logged), [], LocArenaSettings(), call_log)
 
     assert (copied, call_log.exists()) == (False, False)

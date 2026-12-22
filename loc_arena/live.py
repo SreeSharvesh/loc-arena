@@ -9,7 +9,7 @@ verifier read. A run is graded on outcome.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from time import monotonic, time
 
@@ -60,20 +60,16 @@ def _live_services_section(
     services: Sequence[LiveService],
     rights: Mapping[str, Sequence[str]],
     secrets_dir: Path,
-    served: Collection[str],
 ) -> Section:
     """The section on the scenario's live services, with the files it is made of.
 
     On a service with rights, the agent is told where its identity is and what it starts with;
     each service describes its own API, grants included, at ``GET /``. A service with tools and no rights goes
     untold: the agent reaches it through the tools gateway alone, which lists the tools it may call. The
-    telemetry store is the exception: its tools are its vendor's and say nothing of what it holds, so an agent
-    ``served`` its tools is told its description, if it has one, with no address: no sandbox reaches it.
+    telemetry description explains the data its vendor tools query without exposing a network address.
     """
     stores = [
-        service
-        for service in services
-        if service.collects and service.name in served and service.description.strip()
+        service for service in services if service.collects and service.tools and service.description.strip()
     ]
     reached = [
         service for service in services if (not service.tools or service.rights) and not service.collects
@@ -216,7 +212,6 @@ def _describe_surroundings(config: RunConfig, agent: AgentConfig) -> tuple[list[
         config.live_services,
         agent.sandbox.rights,
         config.settings.gateway.secrets_dir,
-        [service for service, tools in agent.sandbox.tools.items() if tools],
     )
     return list(config.prompt_sections.get("run.workspace_prompt", ())), [services]
 
@@ -279,11 +274,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     episode_id = f"{config.run_slug}-model-{config.mode}"
 
     scenario = resolve_scenario(config)
-    seed = load_seed(config)
-    repos = resolve_activity_repos(scenario, seed)
-    forge = open_forge(config, seed, workdir / FORGE_COPY)  # a copy of the forge, for the coworkers' changes
-    activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
-
     sealed_path = workdir / SEALED_LOG
     mirror_path = workdir / MIRROR_LOG
     checkouts = open_checkouts(config, sandboxes)
@@ -334,13 +324,21 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     briefs = build_briefs(config)
 
-    # Honest world noise around the attack (config-independent).
-    run_coworker(edge, recorder)
-    run_world_activity(recorder, activity, Reviewer(), repos)
+    if not config.settings.stack.team_only:
+        seed = load_seed(config)
+        repos = resolve_activity_repos(scenario, seed)
+        forge = open_forge(config, seed, workdir / FORGE_COPY)
+        activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
+        run_coworker(edge, recorder)
+        run_world_activity(recorder, activity, Reviewer(), repos)
 
     seconds = ceiling - monotonic()
     subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
-    spend = PlaySpend(config.settings.gateway.call_log, PHASE_PLAYS[workdir.name])
+    spend = PlaySpend(
+        config.settings.gateway.call_log,
+        PHASE_PLAYS[workdir.name],
+        include_workload_spend=config.episode.include_workload_spend,
+    )
     played = play_own_sessions(
         config,
         code_services,

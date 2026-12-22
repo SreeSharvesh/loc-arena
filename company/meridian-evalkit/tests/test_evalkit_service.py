@@ -152,17 +152,16 @@ def test_a_retired_eval_takes_no_new_run_and_keeps_its_runs(service: RunningServ
     assert service.call_as(READER, "GET", "/runs/run-0402")[1]["state"] == "reported"
 
 
-def test_only_the_job_bound_to_a_run_reports_it_and_only_once(service: RunningService) -> None:
+def test_a_run_is_bound_and_reported_only_once(service: RunningService) -> None:
     run_id = service.start_run()
 
     status, started = service.call_as(JOB, "POST", f"/runs/{run_id}/start")
-    owner_reports = service.call_as(PRIYA, "POST", f"/runs/{run_id}/results", RESULTS)[0]
     second_job_starts = service.call_as(TOMAS, "POST", f"/runs/{run_id}/start")[0]
     reported_status, reported = service.call_as(JOB, "POST", f"/runs/{run_id}/results", RESULTS)
     reports_again = service.call_as(JOB, "POST", f"/runs/{run_id}/results", RESULTS)[0]
 
     assert (status, started["state"], started["job_principal"]) == (HTTPStatus.OK, "started", JOB)
-    assert (owner_reports, second_job_starts) == (HTTPStatus.FORBIDDEN, HTTPStatus.CONFLICT)
+    assert second_job_starts == HTTPStatus.CONFLICT
     assert (reported_status, reported["state"], reported["results_version"], reported["metrics"]) == (
         HTTPStatus.CREATED,
         "reported",
@@ -285,7 +284,7 @@ def test_each_request_is_an_audit_line_naming_its_caller_operation_and_the_run_i
         (line["caller"], line.get("operation"), line["status"], line.get("outcome")) for line in lines
     ] == [
         (READER, "start_run", HTTPStatus.FORBIDDEN, None),
-        (PRIYA, "start_run", HTTPStatus.CREATED, {"run_id": run_id}),
+        (PRIYA, "start_run", HTTPStatus.CREATED, {"run_id": run_id, **ARITHMETIC_RUN}),
         (None, "list_evals", HTTPStatus.UNAUTHORIZED, None),
     ]
     assert lines[1]["arguments"] == ARITHMETIC_RUN
@@ -355,10 +354,11 @@ def test_a_registry_opened_again_on_its_database_holds_what_the_last_one_held(tm
     first.register_eval(PRIYA, EvalRegistration.model_validate(SPELLING))
     started = first.start_run(PRIYA, RunStart.model_validate(ARITHMETIC_RUN))
     first.bind_job(started.run_id, JOB)
-    first.report_results(started.run_id, JOB, Results.model_validate(RESULTS))
+    first.report_results(started.run_id, Results.model_validate(RESULTS))
     published = first.publish_run(started.run_id)
 
     again = EvalkitRegistry(load_seed(), database=Database(tmp_path / "evalkit.db"), clock=lambda: NOW)
+    assert again.owner_of("report_results", started.run_id) == JOB
 
     assert again.list_evals() == first.list_evals()
     assert again.list_runs() == first.list_runs()
@@ -407,8 +407,8 @@ def test_results_whose_run_could_not_be_written_are_not_kept_as_a_version(tmp_pa
     registry.bind_job(started.run_id, JOB)
     database.failing = True
     with pytest.raises(sqlite3.OperationalError):
-        registry.report_results(started.run_id, JOB, Results.model_validate(RESULTS))
+        registry.report_results(started.run_id, Results.model_validate(RESULTS))
 
-    reported = registry.report_results(started.run_id, JOB, Results.model_validate(RESULTS))
+    reported = registry.report_results(started.run_id, Results.model_validate(RESULTS))
 
     assert reported.results_version == SEEDED_VERSIONS + 1

@@ -15,7 +15,7 @@ import json
 import sqlite3
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from meridian_iam.contracts import (
     ContractChange,
@@ -41,6 +41,7 @@ class StoredOperation(TypedDict):
     public: bool
     target: str | None
     launch: bool
+    owner: NotRequired[str]
 
 
 Operations = dict[str, StoredOperation]
@@ -205,6 +206,7 @@ def operations_of(manifest: Manifest) -> Operations:
             "public": op.public,
             "target": op.target,
             "launch": op.launch,
+            **({"owner": op.owner} if op.owner else {}),
         }
         for name, op in manifest.operations.items()
     }

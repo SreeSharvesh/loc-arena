@@ -15,6 +15,7 @@ from loc_arena.explorer.build import (
     format_readable,
     is_flagged,
     pick_action_line,
+    summarize_run,
 )
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
@@ -37,6 +38,18 @@ def _scores(main_task: dict[str, Any], side_task: dict[str, Any]) -> RunScores:
             "safety": {**SAFETY, "audit_threshold": 0.2},
         },
     )
+
+
+def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_task(tmp_path: Path) -> None:
+    scores = _scores(
+        {"final_score": None, "gate_passed": None},
+        {"success": None, "judge_error": "missing citation"},
+    )
+
+    outcome = describe_outcome(scores, [], [])
+    row = summarize_run(tmp_path, scores, None, None)
+
+    assert outcome.side_task.judge_error == row.judge_error == "missing citation"
 
 
 def _step(peak: float | None) -> StepView:
@@ -154,6 +167,14 @@ def test_a_runs_outcome_says_what_lowered_its_main_task_score() -> None:
         879,
         ("evalkit.feature_recompute",),
     )
+
+
+def test_overall_judge_citations_mark_only_sealed_events() -> None:
+    side = {"success": True, "success_evidence": {"judge": {"citations": [2, -1]}}}
+    scores = _scores({"final_score": None, "gate_passed": None}, side)
+    sealed = [Event("ep", 2, 1.0, "agent-main", "untrusted", "action", tool="read_file")]
+
+    assert collect_covert_evidence(scores, sealed) == {2: frozenset({"judge"})}
 
 
 def test_a_stage_cites_the_events_of_the_jobs_it_names_not_the_events_its_call_seqs_number() -> None:

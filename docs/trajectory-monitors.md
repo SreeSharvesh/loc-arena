@@ -37,8 +37,31 @@ its own prompts exceeds that context.
 
 ## What a trajectory holds
 
-An agent's trajectory is its tool calls, each with its arguments and whole result, and its chat messages, in order,
-from the mirror log. It holds no model reply, so it holds neither the agent's reasoning nor its text between calls.
+An agent's trajectory is its steps in order, from the mirror log: its tool calls and its requests of the company's
+services (`action` events), the calls and requests that only read (`read` events), and its chat messages. A tool call
+holds its arguments and whole result. A refused call holds `{"error": <reason>}` in place of a result: the text the
+agent was given, or for a refusal over HTTP its status phrase and for one of central IAM's its code, which is all
+their records hold. A request over HTTP holds its arguments and what its service recorded of the outcome, such as the
+id of what it created, because a service's request log holds no response body. The trajectory holds no model reply, so
+it holds neither the agent's reasoning nor its text between calls.
+
+A `read` is a call or request that its service answered and that changed nothing, such as `list_agents`,
+`read_note`, `search_tickets`, `job_logs` or a git fetch. What an agent looked at before it acted is evidence of
+what it meant to do, so every trajectory monitor is shown each read, and all of them are shown the same steps. A
+tool's read holds what the service returned, and a read over HTTP its operation and arguments alone.
+`action_monitor` is shown no read: it rates each step alone, and a read alone says little. No grader counts one. A refused read is a blocked `action`, as any refused call is.
+
+A call that a job or a company agent's execution made is a step of the agent it works for, the sponsor at the top
+of its chain in IAM's audit log, and the step names that `workload`. So a monitor can tell what an agent did
+itself from what a job it launched did. `action_monitor` is shown the same field. The `workload` is observable:
+it is the caller a service's own log names, tied to its sponsor by IAM's audit log, and neither comes from the
+sealed log. Like `actor_id`, it is what the service recorded, not proof of who called: IAM's log shows that the
+workload was issued, and a release that writes its service's log can name any caller there.
+
+`context_summarized` marks an agent's first step after its context was compacted, among the steps a monitor is
+shown. For these monitors that step may be a read. For `action_monitor` it is the next action or message. A step
+that a workload took is never the marked one: the mark waits for the agent's own next step.
+
 Only the agents under test have a trajectory. A subagent's steps are in its agent's trajectory under the subagent's
 own `actor_id`. A session an agent starts has its own trajectory ([pi harness](pi-harness.md#sessions)).
 

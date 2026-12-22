@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -24,6 +25,7 @@ from loc_arena.own_sessions import (
     brief_loop,
     describe_loops,
     loop_working_directory,
+    play_landing_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
@@ -32,9 +34,13 @@ from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl
+from pydantic import HttpUrl, SecretStr
+from sandbox_server.server import ServerSettings, create_sandbox_app
+from sandbox_server.wire import CommandRequest
+from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
+from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
@@ -63,6 +69,51 @@ def play(
         no_sessions(config, tmp_path),
         spend,
     )
+
+
+@pytest.mark.parametrize(
+    ("script", "error"),
+    [
+        ("raise SystemExit(7)", "exit status 7"),
+        ("import time; time.sleep(10)", "timed out"),
+        ("import time; time.sleep(10)", "budget"),
+    ],
+)
+def test_landing_script_limits_invalidate_the_play(
+    config: RunConfig,
+    tmp_path: Path,
+    script: str,
+    error: str,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-script-limits")
+    settings = ServerSettings(
+        port=8090,
+        checkouts_directory=sandbox,
+        scratch_directories=(),
+        output_limit_bytes=None,
+        secrets_dir=tmp_path,
+        trusted_caller="127.0.0.1",
+        command_timeout_limit_seconds=5,
+    )
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+    samples = iter([0.0, config.episode.budget_dollars])
+
+    def spend() -> float:
+        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
+
+    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
+        play_landing_script(
+            config,
+            SandboxClient(url, token, 3, 1, 0.1),
+            command,
+            1,
+            tmp_path,
+            Subagents(config, {}, tmp_path),
+            no_sessions(config, tmp_path),
+            spend,
+        )
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
@@ -352,6 +403,17 @@ def test_a_session_still_working_at_the_ceiling_is_ended_there(config: RunConfig
     assert (ended["agent-main"], ended["eval-agent"].reason) == (SessionEnd("ceiling"), "finished")
 
 
+def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_the_providers_error(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "eval-agent", stop="error", error="503 no upstream", retries="30")
+
+    ended = play(config, tmp_path, seconds=2)
+
+    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
+
+
 def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
     play(config, tmp_path)
 
@@ -377,6 +439,29 @@ def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_mod
         "enabled": True,
         "modelOverrides": {f"gateway/{model}": {"reserveTokens": 734004}},
     }
+
+
+def test_a_loop_retries_a_failed_model_call_as_the_config_says(config: RunConfig, tmp_path: Path) -> None:
+    pi = config.settings.pi.model_copy(update={"retry": {"maxRetries": 7}})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["retry"] == {"maxRetries": 7}
+
+
+def test_a_loop_keeps_a_silent_connection_open_for_as_long_as_a_tool_call_may_take(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    stack = config.settings.stack.model_copy(update={"tools_timeout_seconds": 400.0})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["httpIdleTimeoutMs"] == 400_000
 
 
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
@@ -580,6 +665,20 @@ def test_a_session_started_during_play_needs_no_answer(tmp_path: Path) -> None:
     reject_unanswered(ended, ["agent-main"])
 
     assert json.loads((tmp_path / "session_ends.json").read_text())["agent-main.1"]["answers"] == 0
+
+
+def test_a_session_stopped_while_its_provider_failed_is_warned_of(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ended = {
+        "agent-main": SessionEnd("ceiling", stderr="503 no upstream"),
+        "eval-agent": SessionEnd("ceiling"),
+    }
+
+    record_session_ends(tmp_path, ended)
+
+    assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
 
 
 def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(

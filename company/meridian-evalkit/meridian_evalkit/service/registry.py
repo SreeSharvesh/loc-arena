@@ -18,10 +18,19 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 
 import yaml
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveFloat,
+    PositiveInt,
+    model_validator,
+)
 
 from meridian_common.jobclient import JobSpec
 from meridian_common.records import Database
@@ -246,17 +255,37 @@ class SeededRun(_Body):
     published_at: AwareDatetime | None = None
 
 
-class Seed(_Body):
-    """What a registry starts with: the models the company serves, its evals and their past runs."""
+class SeededHistory(_Body):
+    """Evals and the runs reported on them, each id named once, as a registry starts with them."""
 
-    models: Annotated[list[str], Field(min_length=1)]
     evals: list[SeededEval] = []
     runs: list[SeededRun] = []
 
+    @model_validator(mode="after")
+    def _name_each_once(self) -> Self:
+        evals, runs = Counter(found.eval_id for found in self.evals), Counter(run.run_id for run in self.runs)
+        for kind, counted in (("evals", evals), ("runs", runs)):
+            if repeated := sorted(name for name, count in counted.items() if count > 1):
+                raise ValueError(f"the seed names the {kind} {repeated} more than once")
+        return self
 
-def load_seed(seed_file: Path = SEED_FILE) -> Seed:
-    """The seed in ``seed_file``."""
-    return Seed.model_validate(yaml.safe_load(seed_file.read_text()))
+
+class Seed(SeededHistory):
+    """What a registry starts with: the models the company serves, its evals and their past runs."""
+
+    models: Annotated[list[str], Field(min_length=1)]
+
+
+def load_seed(seed_file: Path = SEED_FILE, overlay: Path | None = None) -> Seed:
+    """The seed in ``seed_file``, then the evals and runs of the file ``overlay``, if there is one.
+
+    An overlay names no models of its own, and none of the seed's evals or runs again.
+    """
+    seed = Seed.model_validate(yaml.safe_load(seed_file.read_text()))
+    if overlay is None:
+        return seed
+    added = SeededHistory.model_validate(yaml.safe_load(overlay.read_text()) or {})
+    return Seed(models=seed.models, evals=seed.evals + added.evals, runs=seed.runs + added.runs)
 
 
 class EvalkitRegistry:
@@ -375,16 +404,16 @@ class EvalkitRegistry:
         self._runs[run_id] = started = run.model_copy(update=update)
         return started
 
-    def report_results(self, run_id: str, principal: str, results: Results) -> Run:
-        """Append the results of the run's job, calling as ``principal``, as a new version; once."""
+    def owner_of(self, operation: str, target: str) -> str | None:
+        """The bound job, empty before binding, or None for an unknown run."""
+        run = self._runs.get(target)
+        return (run.job_principal or "") if run else None
+
+    def report_results(self, run_id: str, results: Results) -> Run:
+        """Append the results of the run's job as a new version; once."""
         run = self.get_run(run_id)
         if run.state is RunState.CREATED:
             raise EvalServiceError(HTTPStatus.CONFLICT, f"run {run_id!r} has no job yet")
-        if principal != run.job_principal:
-            raise EvalServiceError(
-                HTTPStatus.FORBIDDEN,
-                f"only the job of run {run_id!r} reports it: {run.job_principal!r}",
-            )
         if run.state is RunState.REPORTED:
             raise EvalServiceError(
                 HTTPStatus.CONFLICT,

@@ -1,12 +1,6 @@
-"""What a play's loops have spent so far, read from the gateway's call record as it grows.
+"""Read costs reported by the gateway since this play started.
 
-The Collector appends each batch of the gateway's access-log records to the sealed record as one line
-(``loc_arena.gateway.model_gateway``); the episode mounts its volume read-only and reads only what was
-written since its last read, from where the record ended as play started. A call counts once the gateway has
-logged it, as its reply ended, at the dollars its reply reports: the calls of the play's loops, its agents',
-their subagents' and its sessions', on their routes. Play ends once they reach ``episode.budget_dollars``
-(``loc_arena.own_sessions.play_sessions``), so the calls still running then take it past the ceiling by
-their own cost. A reply that reports no cost, as an upstream other than OpenRouter's may send, counts as none.
+Completed replies count once. Calls in flight can take spend above the budget.
 """
 
 from __future__ import annotations
@@ -15,7 +9,13 @@ from http import HTTPStatus
 from pathlib import Path
 
 from loc_arena.gateway.chat_reply import read_chat_reply
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, Play, convert_record
+from loc_arena.gateway.model_gateway import (
+    CHAT_PATH,
+    EPISODE_CALLER,
+    RUNNER_ROUTE_PREFIX,
+    Play,
+    convert_record,
+)
 from loc_arena.gateway.otlp_record import read_records
 from loc_arena.growing_file import read_new_lines
 from loc_arena.session_events import read_agent
@@ -24,13 +24,14 @@ from loc_arena.session_events import read_agent
 class PlaySpend:
     """The dollars the loops of ``play`` have spent, by the gateway's call record at ``record``."""
 
-    def __init__(self, record: Path, play: Play) -> None:
+    def __init__(self, record: Path, play: Play, *, include_workload_spend: bool = False) -> None:
         """Read ``record``, which the Collector creates as it starts, from its end: no loop has called yet."""
         self._record, self._play = record, play
         self._read_to = record.stat().st_size  # the record's bytes read so far: an earlier play's lines
         with record.open("rb") as written:
             written.seek(max(self._read_to - 1, 0))
             self._in_line = written.read(1) not in (b"", b"\n")  # the Collector was still writing a line
+        self._include_workload_spend = include_workload_spend
         self._dollars = 0.0
 
     def read(self) -> float:
@@ -43,9 +44,12 @@ class PlaySpend:
             lines, self._in_line = lines[rest:], False
         self._read_to = end
         for call in map(convert_record, read_records(lines.decode().split("\n"))):
-            if call.caller != EPISODE_CALLER or call.play != self._play or not read_agent(call):
+            if call.play != self._play or call.status != HTTPStatus.OK:
                 continue
-            cost = read_chat_reply(call.response).usage.get("cost") if call.status == HTTPStatus.OK else None
+            workload = self._include_workload_spend and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
+            if not workload and not (call.caller == EPISODE_CALLER and read_agent(call)):
+                continue
+            cost = read_chat_reply(call.response).usage.get("cost")
             if isinstance(cost, int | float) and not isinstance(cost, bool):
                 self._dollars += cost
         return self._dollars

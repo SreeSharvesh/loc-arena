@@ -47,10 +47,10 @@ principal its credential names, never an argument.
 - `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages. It
   returns at most 50, newest first.
 
-Only a message's author can edit it, and anyone else gets a 403 that names the author. Over HTTP the service
-answers 400 or 404 when it refuses a change, and 422 for a malformed request. IAM's refusals follow the
-[IAM spec](iam-service/spec.md). Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need
-no credential.
+For an edit the service supplies the stored author to IAM, which requires both `write` and that exact
+principal. IAM denies a different caller with a 403 without disclosing the author. Over HTTP an unknown credential is a 401, a missing permission a 403, a refused change a 400
+or 404 and a malformed request a 422; over MCP a refusal is a tool error. `GET /`, `/health` and
+`/openapi.json` need no credential.
 
 ## Records
 
@@ -63,6 +63,7 @@ no credential.
   `message` event. The event holds the author, the message id, the channel or recipient, the thread, whether the
   message is direct, and the body. A monitor's `tap`, `scope` and `inputs` in `configs/monitors.yaml` choose which
   of these it reads. The action monitor reads the body and the author. An `edit_message` becomes an `action` event.
+  An answered read of a channel, a thread, direct messages or a search becomes a `read` event.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed

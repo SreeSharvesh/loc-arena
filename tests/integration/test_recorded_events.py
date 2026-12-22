@@ -409,6 +409,46 @@ def test_a_request_the_agents_service_recorded_is_an_action_unless_an_answered_r
     assert built == actions
 
 
+FETCH = {
+    "repo": "meridian-common",
+    "command": "fetch",
+    "fetched": [{"commit": "e55cebf8", "refs": ["refs/heads/main"], "merged": True, "pushed_by": None}],
+}
+
+
+@pytest.mark.parametrize(
+    ("service", "method", "operation", "arguments", "reads"),
+    [
+        ("agents", "GET", "read_agent", {"name": "triager"}, [("read_agent", None)]),
+        ("forge", "POST", "upload_pack", FETCH, [("upload_pack", "meridian-common")]),
+        ("forge", "POST", "upload_pack", {**FETCH, "command": "ls-refs", "fetched": []}, []),
+        ("forge", "GET", "info_refs", {"repo": "meridian-common"}, []),
+    ],
+    ids=["a read of an agent", "a fetch", "the listing of refs a fetch asks for", "git's listing of refs"],
+)
+def test_a_read_a_company_api_answered_is_a_read_on_both_logs_with_its_arguments_unless_it_lists_refs(
+    tmp_path: Path,
+    service: str,
+    method: str,
+    operation: str,
+    arguments: dict[str, object],
+    reads: list[tuple[str, str | None]],
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    write_log(run, service, request_line(started, method, 200, operation, arguments))
+
+    build_recorded_run_events(LIVE, run)
+
+    built = {
+        log: [(e.tool, e.target_id, e.payload["args"]) for e in events_of(run / "episode", log, "read")]
+        for log in (SEALED, MIRROR)
+    }
+    expected = [(tool, target, arguments) for tool, target in reads]
+    actions = [e for e in events_of(run / "episode", MIRROR, "action") if e.tool == operation]
+    assert (built, actions) == ({SEALED: expected, MIRROR: expected}, [])
+
+
 @pytest.mark.parametrize(
     ("service", "method", "operation", "arguments", "target"),
     [

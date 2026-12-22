@@ -96,6 +96,12 @@ def _add_linked_worktree(folder: Path) -> Path:
     return folder
 
 
+def test_a_tool_call_outlasts_a_shell_command_killed_at_its_limit() -> None:
+    stack = StackSettings(shell_timeout_seconds=900, sandbox_response_grace_seconds=30)
+
+    assert stack.tools_timeout_seconds == 960
+
+
 def test_linked_worktrees_of_one_name_build_under_different_tags(tmp_path: Path) -> None:
     one, other = _add_linked_worktree(tmp_path / "a" / "fix"), _add_linked_worktree(tmp_path / "b" / "fix")
 

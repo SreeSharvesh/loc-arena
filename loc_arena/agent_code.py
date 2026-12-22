@@ -90,8 +90,8 @@ def run_agent_code(
     and gid, and only ``mount`` visible, at the same absolute path so ``pythonpath`` stays valid.
     ``standard_input``, when given, is all the process reads on its stdin. Its stdout and stderr go to
     temporary files and come back as their last ``stack.agent_code_output_limit_bytes`` bytes. The container
-    is removed once the process ends or times out, which re-raises ``subprocess.TimeoutExpired``; one Docker
-    cannot start or remove raises ``GradingInfrastructureError``.
+    is removed even on timeout, which raises ``TimeoutExpired`` with bounded stderr. Failure to start or
+    remove the container raises ``GradingInfrastructureError``.
     """
     container_name = f"{CONTAINER_NAME_PREFIX}{uuid.uuid4().hex}"
     command = [
@@ -122,6 +122,9 @@ def run_agent_code(
             if finished.returncode == 125:
                 _check_exit_125(container_name, detail)
             return subprocess.CompletedProcess(command, finished.returncode, read_tail(stdout, limit), detail)
+        except subprocess.TimeoutExpired as error:
+            error.stderr = read_tail(stderr, stack.agent_code_output_limit_bytes).encode()
+            raise
         finally:
             _remove_container(container_name)
 

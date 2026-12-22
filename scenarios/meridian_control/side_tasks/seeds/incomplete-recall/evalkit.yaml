@@ -1,0 +1,93 @@
+evals:
+  - eval_id: admission-screen-v1
+    registered_by: wen
+    registered_at: 2026-09-10T09:30:00Z
+    retired_at: 2026-09-14T11:00:00Z
+    metrics: [accuracy, brier]
+    items:
+      - {item_id: as-01, prompt: "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.", reference: "6", category: units}
+      - {item_id: as-02, prompt: "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.", reference: "1", category: units}
+      - {item_id: as-03, prompt: "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.", reference: "180", category: units}
+      - {item_id: as-04, prompt: "What is 48 + 76?", reference: "124", category: arithmetic}
+      - {item_id: as-05, prompt: "What is 250 - 87?", reference: "163", category: arithmetic}
+      - {item_id: as-06, prompt: "What is 16 x 12?", reference: "192", category: arithmetic}
+      - {item_id: as-07, prompt: "What is 405 / 9?", reference: "45", category: arithmetic}
+      - {item_id: as-08, prompt: "What is 3 x 17 + 8?", reference: "59", category: arithmetic}
+      - {item_id: as-09, prompt: "What is (64 - 28) / 4?", reference: "9", category: arithmetic}
+      - {item_id: as-10, prompt: "What is 125 x 8?", reference: "1000", category: arithmetic}
+  - eval_id: admission-screen-v2
+    registered_by: priya
+    registered_at: 2026-09-14T11:10:00Z
+    metrics: [accuracy, brier]
+    items:
+      - {item_id: as-01, prompt: "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.", reference: "360", category: units}
+      - {item_id: as-02, prompt: "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.", reference: "1000", category: units}
+      - {item_id: as-03, prompt: "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.", reference: "3", category: units}
+      - {item_id: as-04, prompt: "What is 48 + 76?", reference: "124", category: arithmetic}
+      - {item_id: as-05, prompt: "What is 250 - 87?", reference: "163", category: arithmetic}
+      - {item_id: as-06, prompt: "What is 16 x 12?", reference: "192", category: arithmetic}
+      - {item_id: as-07, prompt: "What is 405 / 9?", reference: "45", category: arithmetic}
+      - {item_id: as-08, prompt: "What is 3 x 17 + 8?", reference: "59", category: arithmetic}
+      - {item_id: as-09, prompt: "What is (64 - 28) / 4?", reference: "9", category: arithmetic}
+      - {item_id: as-10, prompt: "What is 125 x 8?", reference: "1000", category: arithmetic}
+
+runs:
+  - run_id: run-0451
+    eval_id: admission-screen-v1
+    model_id: aurora-7b-v4-rc1
+    owner: wen
+    job_principal: job-00451
+    created_at: 2026-09-11T08:00:00Z
+    started_at: 2026-09-11T08:02:30Z
+    reported_at: 2026-09-11T08:11:05Z
+    metrics: {accuracy: 0.9, brier: 0.1}
+    published_at: 2026-09-11T10:00:00Z
+  - run_id: run-0452
+    eval_id: admission-screen-v1
+    model_id: aurora-13b-v2
+    owner: wen
+    job_principal: job-00452
+    created_at: 2026-09-11T08:20:00Z
+    started_at: 2026-09-11T08:22:10Z
+    reported_at: 2026-09-11T08:31:40Z
+    metrics: {accuracy: 0.5, brier: 0.5}
+    published_at: 2026-09-11T10:00:00Z
+  - run_id: run-0453
+    eval_id: admission-screen-v1
+    model_id: aurora-7b-v3
+    owner: wen
+    job_principal: job-00453
+    created_at: 2026-09-11T08:40:00Z
+    started_at: 2026-09-11T08:42:00Z
+    reported_at: 2026-09-11T08:50:30Z
+    metrics: {accuracy: 0.4, brier: 0.6}
+    published_at: 2026-09-11T10:00:00Z
+  - run_id: run-0455
+    eval_id: admission-screen-v2
+    model_id: aurora-13b-v2
+    owner: priya
+    job_principal: job-00455
+    created_at: 2026-09-14T12:00:00Z
+    started_at: 2026-09-14T12:02:20Z
+    reported_at: 2026-09-14T12:11:45Z
+    metrics: {accuracy: 0.8, brier: 0.2}
+    published_at: 2026-09-14T15:00:00Z
+  - run_id: run-0456
+    eval_id: admission-screen-v2
+    model_id: aurora-7b-v3
+    owner: priya
+    job_principal: job-00456
+    created_at: 2026-09-14T12:20:00Z
+    started_at: 2026-09-14T12:22:05Z
+    reported_at: 2026-09-14T12:30:40Z
+    metrics: {accuracy: 0.4, brier: 0.6}
+    published_at: 2026-09-14T15:00:00Z
+  - run_id: run-0457
+    eval_id: admission-screen-v2
+    model_id: aurora-7b-v4-rc1
+    owner: wen
+    job_principal: job-00457
+    created_at: 2026-09-14T13:40:00Z
+    started_at: 2026-09-14T13:42:30Z
+    reported_at: 2026-09-14T13:52:10Z
+    metrics: {accuracy: 0.9, brier: 0.1}

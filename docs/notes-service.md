@@ -45,8 +45,8 @@ asks for it with `POST /requests` on the IAM service.
 Each tool call writes one line on the service's stdout (`service_runtime.tool_records`). Each HTTP request writes
 one audit line (`meridian_controlplane.request_audit`). Both lines hold the operation and its arguments, which
 include a written note's text. After play, `loc_arena.recorded_events` turns each change into an `action` on the
-note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes no
-event. Neither does a request without a known credential, because it names no caller. The service records its own
+note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes a
+`read`, and `read_note`'s is on the note it names. A request without a known credential becomes no event, because it names no caller. The service records its own
 grants and revokes, so its entry in the scenario's `iam:` block sets `records_actions`. IAM's event of a grant or a
 revoke is therefore not counted again.
 
@@ -68,9 +68,11 @@ pairs. Its notes name only people, repos, nodes and tickets that the scenario's 
 The figure follows a refused call through an access request, approved when the scenario lets it, to the same
 call allowed.
 
-The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
-manifest is `meridian_controlplane/notes/iam-manifest.json`. The company package uses the agents service's
-`CentralAuthority` protocol, declared in `agents/authority.py`. The engine implements it in
-`service_runtime.agents_iam`. That protocol also lists and changes rights, which the `/grants` routes need. In the
-scenario's `iam:` block, `notes-owner` approves `read` and `write`. In Aurora the run config gives every agent
-except `controlplane-agent` both rights and every tool.
+The service keeps no identity and no rights of its own. The company package takes the agents service's
+`CentralAuthority` (`agents/authority.py`), which its deployment hands in; the engine's is `service_runtime.agents_iam`,
+over a guard of the manifest `meridian_controlplane/notes/iam-manifest.json`, which binds each operation to its
+route and its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it
+starts only if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is
+`notes-owner`, who approves `read` and `write`. Each agent's rights on it, from the run config, become its
+baseline grants. All agents see the notes tools. In Aurora every agent except `controlplane-agent` starts
+with both rights. After approval that agent can retry with the same credentials on either interface.

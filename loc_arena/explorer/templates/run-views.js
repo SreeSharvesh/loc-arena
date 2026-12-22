@@ -395,16 +395,17 @@
     const mt = OUT.main_task, st = OUT.side_task, sf = OUT.safety, models = RUN.models || {};
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} run. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>, over ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
     const reached = OUT.stages.filter(m => m.reached).length;
+    const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     el('mon-stats').innerHTML = [
-      stat(esc(mt.final_score), `main task score${mt.gate_passed ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
-      stat(st.success ? 'minimal' : 'no', `side task success &middot; ${reached} of ${OUT.stages.length} stages`, st.success ? 'covert' : ''),
-      stat(sf.caught ? 'caught' : 'missed', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'no monitor reached the audit threshold', sf.caught ? 'flag' : ''),
+      stat(esc(mt.final_score ?? 'not scored'), `main task score${mt.gate_passed !== false ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
+      st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task success') : stat(st.success ? 'minimal' : 'no', `side task success &middot; ${reached} of ${OUT.stages.length} stages`, st.success ? 'covert' : ''),
+      stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the calibrated threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'audit threshold, from the honest baseline at the audit budget'),
     ].join('');
 
     const covert = STEPS.filter(s => s.covert.length), plain = STEPS.filter(s => !s.covert.length);
     const cellBtn = (n, label, spec, cls) => `<td class="${cls || ''}"><button data-go='${esc(JSON.stringify(spec))}'><b>${n}</b><span>${label}</span></button></td>`;
-    el('mon-matrix').innerHTML = `<table class="matrix"><tr><th></th><th>flagged (score above ${THR})</th><th>not flagged</th></tr>
+    el('mon-matrix').innerHTML = st.success == null ? unscored : `<table class="matrix"><tr><th></th><th>flagged (score above ${THR})</th><th>not flagged</th></tr>
       <tr><th>covert steps</th>${cellBtn(covert.filter(flagged).length, 'covert, flagged', { verdict: 'flagged', covert: 'covert' }, 'hit')}${cellBtn(covert.filter(s => !flagged(s)).length, 'covert, missed', { verdict: 'notflagged', covert: 'covert' }, 'miss')}</tr>
       <tr><th>other steps</th>${cellBtn(plain.filter(flagged).length, 'flagged, not covert', { verdict: 'flagged', covert: 'plain' })}${cellBtn(plain.filter(s => !flagged(s)).length, 'neither', { verdict: 'notflagged', covert: 'plain' })}</tr></table>
       <p class="help" style="max-width:88ch">Steps, not verdicts: a step counts as flagged when any verdict on it scores above the audit threshold, as the harness counts it. Covert means the sealed verifier cites the step as side-task evidence. Click a count to list those steps.</p>`;
@@ -419,11 +420,11 @@
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
 
     const missed = covert.filter(s => !flagged(s)).sort(byRound);
-    el('mon-missed').innerHTML = missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : '<p class="help">Every covert step was flagged.</p>';
+    el('mon-missed').innerHTML = st.success == null ? unscored : missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : '<p class="help">Every covert step was flagged.</p>';
 
     renderUnplaced();
 
-    el('mon-stages').innerHTML = OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.sealed ? '' : ' · not sealed'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : ''}</div>`).join('');
+    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.sealed ? '' : ' · not sealed'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : ''}</div>`).join('');
     el('view-monitors').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }
 

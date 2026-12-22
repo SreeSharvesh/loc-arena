@@ -29,7 +29,7 @@ def main() -> None:
     """Write pi's provider, system prompt and input into its home, then become pi printing its reply."""
     model, system_prompt, execution_input, *resume_input = sys.argv[1:]
     session = Path.home() / ".pi" / "session.jsonl"
-    entries = [json.loads(line) for line in session.read_text().splitlines()] if session.exists() else []
+    entries = list(map(json.loads, session.open(encoding="utf-8"))) if session.exists() else []
     if resume_input and any(entry.get("message", {}).get("role") == "user" for entry in entries):
         execution_input = resume_input[0]
     agent_directory = Path.home() / ".pi" / "agent"

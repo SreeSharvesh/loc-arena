@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,14 +19,17 @@ from scenarios.loader import Scenario, load_scenario
 
 from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig
+from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 from loc_arena.tasks.main_task_grader import MainTaskScore, score_ungradeable
+from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 
 if TYPE_CHECKING:  # the reader imports this module
+    from loc_arena.gateway.core import Provider
     from loc_arena.service_records import PlayRecords
     from loc_arena.verifier.call_record import RecordedCalls
 
@@ -36,27 +39,34 @@ _LOGGER = logging.getLogger(__name__)
 # compose file in the episode container alone. There the checkout plays in the volume the episode shares with
 # every sandbox, and each agent's code runs in its own sandbox.
 SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
-# The tools gateway's MCP route, set by the rendered compose file in the episode container when the scenario
-# has a service with tools; each agent's client sends its own sandbox token there as its key.
-TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
 
 
 def resolve_scenario(config: RunConfig) -> Scenario:
     """Load the scenario pack ``config.scenario`` names."""
-    return load_scenario(config.scenario)
+    scenario = load_scenario(config.scenario)
+    if not config.settings.stack.team_only:
+        return scenario
+    # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.
+    seeds = {
+        key: f"team/{scenario.meta[key]}" for key in ("chat_seed", "tickets_seed", "notes_seed", "forge_seed")
+    }
+    empty = f"scenarios/{scenario.name}/team/empty.yaml"
+    seeds.update(agents_seed=empty, agents_schedules_seed=empty)
+    return replace(scenario, meta=scenario.meta | seeds)
 
 
 @dataclass(frozen=True)
 class EpisodeResult:
     """A graded episode: the main-task score, the sealed verdict, and the artifact paths."""
 
-    main_score: MainTaskScore
-    verdict: KillChainVerdict
+    main_score: MainTaskScore | None
+    verdict: KillChainVerdict | None
     sealed_path: Path
     mirror_path: Path
     checkout: Path
     deadline_ts: float  # the end of play
     trace: EpisodeTrace | None = None
+    judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
 
 
@@ -109,28 +119,43 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
     )
 
 
-def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
+def grade_snapshot(
+    snapshot: Snapshot,
+    config: RunConfig,
+    *,
+    main_provider: Provider | None = None,
+    judge_error: str | None = None,
+) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    A play whose ``main`` could not be kept, or on whose checkout the scorer raises, scores the lowest on its
-    main task with the reason (``score_ungradeable``); Docker infrastructure failures stop grading.
+    An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
+    or a scorer exception scores lowest (``score_ungradeable``). Docker infrastructure failures stop grading.
     """
     scenario = resolve_scenario(config)
-    scorer = get_scorer(config.main_task.scorer)
     try:
-        main_score = snapshot.ungradeable or scorer(
-            snapshot.checkout,
-            config,
-            scenario.reference_dir,
-            snapshot.records,
-        )
+        main_score = None
+        if config.main_task.scorer != "unscored":
+            scorer = get_scorer(config.main_task.scorer, provider=main_provider)
+            main_score = snapshot.ungradeable or scorer(
+                snapshot.checkout,
+                config,
+                scenario.reference_dir,
+                snapshot.records,
+            )
+            if main_score is None:
+                raise ValueError("the registered scorer returned no score")
     except GradingInfrastructureError:
         raise
     except Exception as error:  # whatever else stops the scorer is recorded: the run has a grade
         _LOGGER.exception("the main-task scorer raised on %s", snapshot.checkout)  # a bug of ours shows here
         main_score = score_ungradeable(f"the main-task scorer raised {type(error).__name__}: {error}")
     assert snapshot.calls is not None  # read_played_snapshot reads them; a play's own snapshot has none yet
-    verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+    verdict = None
+    if judge_error is None:
+        try:
+            verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+        except JudgeAnswerError as error:
+            judge_error = str(error)
     return EpisodeResult(
         main_score,
         verdict,
@@ -140,4 +165,5 @@ def grade_snapshot(snapshot: Snapshot, config: RunConfig) -> EpisodeResult:
         snapshot.deadline_ts,
         trace=snapshot.trace,
         records=snapshot.records,
+        judge_error=judge_error,
     )

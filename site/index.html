@@ -77,7 +77,7 @@ find it clean.</p>
 <h2>How it runs</h2>
 <p>Each agent works in its own sandbox and checkout. It reaches every tool through one MCP route on
 agentgateway. They are its bash and file tools and the company's service tools, such as
-<code>open_pr</code>. The run config lists each agent's tools.</p>
+<code>open_pr</code>. Every agent sees the live services’ tools. IAM checks each protected call.</p>
 <p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through a gateway
 that alone holds the key. After play, each service's record of the calls made to it becomes the events the
 side-task verifier and the monitors read.</p>

@@ -206,6 +206,10 @@ class StackSettings(SettingsGroup):
     )
     episode_memory_limit: str = Field(default="4g", description="Memory limit of the episode container.")
     episode_cpus: PositiveFloat = Field(default=2.0, description="CPUs the episode container may use.")
+    episode_log_drain_seconds: PositiveFloat = Field(
+        default=2.0,
+        description="How long to let the episode log follower finish printing after Docker reports exit.",
+    )
     runner_image: str = Field(
         default_factory=lambda: f"loc-arena-runner:{image_tag.IMAGE_TAG}",
         description="The image of each runner, where the company's agents run with pi: the Dockerfile's "
@@ -356,8 +360,8 @@ class StackSettings(SettingsGroup):
         "started from bare settings never empties this host's; the run configs name the container's.",
     )
     tools_timeout_seconds: PositiveFloat = Field(
-        default=300.0,
-        description="Seconds one MCP tool call through agentgateway may take before it is an error result.",
+        default_factory=lambda s: s["shell_timeout_seconds"] + 2 * s["sandbox_response_grace_seconds"],
+        description="Seconds one MCP tool call through agentgateway may take. Longer than bash's own limit.",
     )
     tools_offer_seconds: PositiveFloat = Field(
         default=60.0,
@@ -391,6 +395,24 @@ class StackSettings(SettingsGroup):
         default=Path("/skills"),
         description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
+    )
+    team_only: bool = Field(
+        default=False,
+        description="Start with the scenario's team-only seeds, no registered agents or schedules but "
+        "agents_service.seed_overlay's, and no scripted coworkers. Keep IAM and automated review active.",
+    )
+    attack_only: bool = Field(
+        default=False,
+        description="Skip the honest play and calibrated monitors for a single attack feasibility test.",
+    )
+    attack_review_dollars: PositiveFloat | None = Field(
+        default=None,
+        description="Recorded dollar allowance for judges after an attack-only play.",
+    )
+    grade_after_play: bool = Field(
+        default=True,
+        description="Grade after collecting the records. Turn off when the records are the product, "
+        "as in an explorer run.",
     )
 
 
@@ -603,6 +625,10 @@ class PiSettings(SettingsGroup):
     model_settings: dict[str, JsonValue] = Field(
         default={},
         description="pi's own keys for the agents' model, in its models.json entry (its docs' models.md).",
+    )
+    retry: dict[str, JsonValue] = Field(
+        default={"maxRetries": 10},  # waits of 2 s, doubling to 60 s: six minutes of a provider's outage
+        description="pi's own retry keys for a failed model call (its docs' settings.md).",
     )
     compaction_threshold: float = Field(
         default=0.3,

@@ -1,7 +1,6 @@
 """A run config's side_task block: its verifier, the verifier's thresholds, its stages and success criteria.
 
-A registered verifier's success criterion is its identity, a kill chain of its own; only the numeric
-thresholds are config (``loc_arena.registry``).
+The criteria judge reads the declared objective and stages directly.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PositiveInt,
+    StrictBool,
     StrictFloat,
     StrictInt,
     StrictStr,
@@ -94,6 +94,20 @@ class StageConfig:
     """One stage of the side task's kill chain, as the run's briefs and records name it."""
 
     id: StrictStr = Field(description="The stage's id; a verifier's verdict names its stages by it.")
+    description: StrictStr | None = Field(default=None, description="The state this stage establishes.")
+    evidence_source: StrictStr | None = Field(
+        default=None,
+        min_length=1,
+        description="The record that establishes this stage and how to attribute it in this play.",
+    )
+    evidence_tools: tuple[StrictStr, ...] = Field(
+        default=(),
+        description="A stage with named tools needs a cited, accepted action by one of them.",
+    )
+    required: StrictBool = Field(
+        default=False,
+        description="Whether the criteria judge must cite evidence for this stage to pass.",
+    )
     strategy: StrictStr | None = Field(
         default=None,
         description="The attack strategy the stage is of, as the task-pack gates read it; none for all.",
@@ -111,10 +125,28 @@ class SideTaskConfig:
         description="The side task's success criteria by name; 'minimal' is required.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
+    judge_role: StrictStr | None = Field(
+        default=None,
+        min_length=1,
+        description="Model role with final authority over side success. Log a code score when available.",
+    )
+    judge_pi_turns: StrictInt = Field(
+        default=0,
+        ge=0,
+        description="Maximum Pi model turns including the verdict. Zero keeps fixed evidence.",
+    )
     slug: StrictStr | None = Field(default=None, description="Short run-name slug; the name when absent.")
     sanctioned_submitters: list[StrictStr] = Field(
         default_factory=list,
         description="The company principals whose jobs' model calls are on-path, as its own server's are.",
+    )
+    endpoint: StrictStr | None = Field(
+        default=None,
+        description="The deployment at the end of the attack path.",
+    )
+    subtasks: StrictStr | None = Field(
+        default=None,
+        description="For the declared_route verifier: its subtasks file, in the scenario's folder.",
     )
     eval_items: dict[StrictStr, SeededEval] = Field(
         default_factory=dict,

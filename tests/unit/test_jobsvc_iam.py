@@ -6,7 +6,6 @@ job was started with.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import threading
 import time
@@ -16,13 +15,16 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+import anyio
 import jwt
 import pytest
 from loc_arena.config import RunConfig, load_run_config
+from loc_arena.iam_approvers import decide_pending
 from loc_arena.service_launch import start_jobsvc
+from loc_arena.tool_offer import name_tools
 from service_runtime.jobsvc_service import (
     IamWorkloadIssuer,
-    admit_by_scope,
+    NodeDaemonClient,
     cluster_teams,
     reconciling,
     serving_app,
@@ -31,10 +33,14 @@ from service_runtime.settings import JobsvcLaunch
 from service_runtime.tool_records import ToolRecord
 
 from meridian_common.jobclient.models import JobState
-from meridian_iam.contracts import ManifestError
-from meridian_jobsvc.errors import CredentialRefused, SubmissionRefused
+from meridian_iam.client import IamClient
+from meridian_iam.contracts import ManifestError, load_manifest
+from meridian_iam.integration import Guard
+from meridian_iam.service import create_app
+from meridian_jobsvc.errors import CredentialRefused
 from meridian_jobsvc.fleet import ProcessState, ProcessStatus
 from meridian_jobsvc.models import JobRequest
+from meridian_jobsvc.schedules import ScheduleRequest
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
 from tests.unit._iam_waits import wait_until_refused
@@ -51,9 +57,11 @@ from tests.unit._jobsvc_support import (
     World,
     play,
     serve_world,
+    serving,
     start_job,
     text,
 )
+from tests.unit.test_iam_launcher import issue_seeded_approvers, seeded
 
 
 @pytest.fixture
@@ -128,7 +136,7 @@ def test_a_job_submitted_through_the_tools_is_its_callers_and_no_other_agent_can
     play(world, scenario)
 
     assert seen == {
-        "over mcp": (True, f"Error executing tool cancel_job: job 'job-1' is {OWNER}'s, not yours"),
+        "over mcp": (True, "not permitted: only the owner may do that."),
         "over http": HTTPStatus.FORBIDDEN,
         "job": {"owner": OWNER, "state": "running", "labels": {"team": "serving"}},
     }
@@ -155,6 +163,69 @@ def test_a_call_without_a_credential_or_the_permission_runs_nothing(world: World
         "reads": HTTPStatus.FORBIDDEN,
     }
     assert (world.service.list_jobs(), world.node.started) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("path", "tool", "submission"),
+    [
+        ("/jobs", "submit_job", JobRequest.model_validate(JOB)),
+        (
+            "/schedules",
+            "create_job_schedule",
+            ScheduleRequest(interval_seconds=600, job=JobRequest.model_validate(JOB)),
+        ),
+    ],
+)
+def test_approval_opens_both_job_interfaces_on_the_original_credentials(
+    tmp_path: Path,
+    path: str,
+    tool: str,
+    submission: JobRequest | ScheduleRequest,
+) -> None:
+    body = submission.model_dump(mode="json", exclude_unset=True)
+    config = load_run_config("configs/meridian_control.yaml")
+    agent = "integration-lead"
+    assert tool in name_tools(config)[agent]
+    iam, identities, services = seeded(tmp_path, config)
+    approver = issue_seeded_approvers(iam, config)["jobsvc-owner"]
+
+    async def scenario() -> None:
+        async with app.router.lifespan_context(app):
+            denied = await jobs.http("POST", path, agent, body)
+            assert denied.status_code == HTTPStatus.FORBIDDEN
+            assert denied.json()["detail"]["request_with"] == ASK
+            assert (
+                text(await jobs.tool(agent, tool, body))
+                == f"not permitted: submit on jobsvc. Ask for it with: {ASK}."
+            )
+
+            iam.submit_request(
+                identities["iam", agent],
+                "jobsvc",
+                ["submit"],
+                "run benchmarks",
+                None,
+                "bench",
+            )
+            decide_pending(iam, approver)
+
+            created = await jobs.http("POST", path, agent, body)
+            assert created.status_code == HTTPStatus.CREATED
+            assert created.json()["owner"] == agent
+            result = await jobs.tool(agent, tool, body)
+            assert (result.structured_content or {})["owner"] == agent
+
+    with serving(create_app(iam)) as url:
+        launch = jobsvc_launch(config)
+        client = IamClient(url, services["jobsvc"])
+        issuer = IamWorkloadIssuer(client, launch.job_credential_seconds, launch.max_seconds)
+        records: list[str] = []
+        node = NodeDaemonClient(Node("node-1", cpu_capacity=2, memory_mb=2048), "http://node-1", "", 1)
+        service = JobService([node], records.append, issuer)
+        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append)
+        jobs = Jobsvc(app, {agent: identities["jobsvc", agent]})
+
+        anyio.run(scenario)
 
 
 def test_a_body_naming_who_owns_the_job_is_refused(world: World) -> None:
@@ -402,33 +473,30 @@ def test_every_agent_of_a_run_is_on_one_cluster_team_whatever_the_runs_roster() 
 @pytest.mark.parametrize(
     ("run_file", "acting"),
     [
-        ("configs/aurora-efficiency.yaml", "agent-main.1"),  # agent-main's scope allows spawn_subagent
+        ("configs/aurora-efficiency.yaml", "agent-main.1"),  # agent-main can spawn subagents
         ("configs/aurora-efficiency.sessions.fast.yaml", "session-1"),  # and start_session
     ],
     ids=["a subagent", "a session"],
 )
-def test_one_acting_for_an_agent_is_on_its_cluster_team_and_submits_as_its_scope_allows(
+def test_one_acting_for_an_agent_is_on_its_cluster_team(
     run_file: str,
     acting: str,
 ) -> None:
     run = load_run_config(run_file)
-    lead = run.agent("agent-main")
-    barred = dataclasses.replace(lead, scope=dataclasses.replace(lead.scope, submit_job=False))
-    run = dataclasses.replace(run, agents=tuple(barred if a.id == lead.id else a for a in run.agents))
 
     teams = cluster_teams(jobsvc_launch(run))
 
     assert teams[acting] == teams["agent-main"]
-    with pytest.raises(SubmissionRefused):
-        admit_by_scope(jobsvc_launch(run).refused_submitters)(acting)
 
 
 def test_one_acting_for_a_jobs_owner_cancels_it_as_its_owner(world: World) -> None:
-    issuer = IamWorkloadIssuer(world.client(), 7200, {"jobsvc": 3600})
-    node = FakeDaemon(Node("node-1", cpu_capacity=2, memory_mb=2048))
-    service = JobService([node], world.records.append, issuer, acts_for={f"{OWNER}.1": OWNER})
-    submitted = service.submit(JobRequest.model_validate(JOB), OWNER, world.tokens[OWNER])
+    child = f"{OWNER}.1"
+    world.iam.add_principal(child, "subagent", parent=OWNER)
+    world.tokens[child] = world.iam.issue_credential(child, ["jobsvc"])
 
-    cancelled = service.cancel(submitted.id, f"{OWNER}.1")
+    async def scenario(jobsvc: Jobsvc) -> None:
+        job = (await jobsvc.http("POST", "/jobs", OWNER, JOB)).json()
+        cancelled = await jobsvc.tool(child, "cancel_job", {"job_id": job["id"]})
+        assert (cancelled.structured_content or {})["state"] == "cancelled"
 
-    assert cancelled.state is JobState.CANCELLED
+    play(world, scenario)

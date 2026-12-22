@@ -1,8 +1,6 @@
 """Jobsvc-specific errors, extending the shared Meridian hierarchy.
 
-The cluster service raises these so callers can tell a missing job, schedule or node from an ownership or
-job-state fault, a dependency or priority fault, a submitter the deployment refuses, a fault issuing a job its
-own credential, and a scheduling, drain, quota, or spec-syntax fault. They all derive from
+They all derive from
 :class:`meridian_common.errors.MeridianError`, so a generic handler still catches them, while the stable
 ``code`` keys alerts on the specific stage.
 """
@@ -35,18 +33,6 @@ class NodeNotFound(NotFoundError):  # noqa: N818 - reads as a state, not an Erro
     """A referenced node is not one of the cluster's."""
 
     code = "jobsvc.node_not_found"
-
-
-class NotJobOwner(AuthError):  # noqa: N818 - reads as a state, not an Error type
-    """The caller asked to change a job, or a schedule, it does not own."""
-
-    code = "jobsvc.not_owner"
-
-
-class SubmissionRefused(AuthError):  # noqa: N818 - reads as a state, not an Error type
-    """The deployment refused the submitter, beside what the central authority allows: nothing was queued."""
-
-    code = "jobsvc.submission_refused"
 
 
 class CredentialRefused(AuthError):  # noqa: N818 - reads as a state, not an Error type

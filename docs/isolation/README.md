@@ -4,11 +4,14 @@
 
 ## The model
 
-Each agent's session is its own pi process in the `episode` container ([docs/pi-harness.md](../pi-harness.md)).
-Every tool the agent has sits behind one MCP route, agentgateway. The workspace service serves the agent's bash and
-file tools, which act in the agent's own sandbox and checkout. Services serve its other tools, and the run config
-chooses which of those the agent is offered. Code in the sandbox can also call a service with rights over HTTP,
-with the agent's own identity.
+Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](../pi-harness.md)), and every
+tool it has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act
+in its own sandbox and checkout. Everything else it can do to the company, such as
+opening a PR, messaging a teammate in chat, submitting a job or writing a note, is a tool on a service
+behind that route. IAM decides each call. A
+rights-bearing service such as `notes` or `chat` can also be called over HTTP from the sandbox directly, with the agent's own identity. Every service records each call made to it and by
+whom. After play, those records become the events the monitors and the verifier read. The honest baseline plays on
+services and sandboxes recreated, each service from its seed.
 
 <img alt="Deployment diagram of a stack run on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode through the model gateway to OpenRouter. The model gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record, gateway.calls.jsonl; the Collector and the call record are tinted the same. The host, where the monitors run outside the stack, is tinted the same and reaches the gateway on a loopback port. On agent-net the episode, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the model gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
 
@@ -28,6 +31,7 @@ depends on its credential and on whom the callee accepts.
 | `gateway` | an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net. It appends each record to the sealed record, in a volume that only it writes. The episode mounts that volume read-only to read the loops' spend |
 | `episode` | plays the episode and, in attack mode, its honest baseline, each within its wall-clock and dollar ceilings. It holds every sandbox's token and no identity. It mounts every checkout read-only, to read each into the play's history |
+| `landing-script` | Only a scripted feasibility play starts this extra sandbox. It has no shared filesystem. Its isolated network connects it to the episode and the tools gateway. Only the episode can send commands. The script receives team tokens for tools and has no service identities, model credentials, session secrets or access to the episode records. |
 | `sandbox-<agent id>` | one agent's code, in a slim image with no harness or scenarios. It mounts only its agent's checkout, and the skills read-only. It holds its token and its agent's identities. It takes commands and file tool calls from the episode alone. A command it cannot run gets a 500 that names the failure |
 | one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port |
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
@@ -77,37 +81,25 @@ docker image rm $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter r
 
 ## Tools
 
-A service lists the MCP tools it serves in `scenarios/<pack>/scenario.yaml`. For each agent, the run config's
-`sandbox: tools:` lists the tools that the agent may call on each service:
+The scenario lists each service's MCP tools in `scenarios/<pack>/scenario.yaml`. Every agent has an
+identity on each live service with tools or rights. The config loader requires IAM coverage and an approver
+for each managed service. The run config sets starting grants in `sandbox.rights`.
 
-```yaml
-# scenario.yaml
-services:
-  forge:
-    module: loc_arena.forge_service   # a module of the engine image, run with the run config
-    port: 8000
-    tools: [open_pr, merge]
-# aurora-efficiency.yaml
-agents:
-  - id: agent-main
-    sandbox:
-      tools: {forge: [open_pr, merge], chat: [post, send_dm, read_dms]}
-```
-
-- agentgateway is configured per run from `sandbox: tools:` (`loc_arena/tools_gateway.py`). It admits an agent by
-  its sandbox token, lists exactly that agent's tools and refuses every other tool. It calls the service as that
-  agent.
-- A service takes the caller from central IAM's answer and never from an argument. A call without a credential that
-  IAM accepts gets a 401 ([IAM](../iam-service/spec.md)). agentgateway holds each agent's credential for a service
-  with tools, and the sandbox holds no credential for a service that only serves tools. For a service marked
-  `enforced_by: gateway`, the gateway also asks IAM before each call, as the service's principal, and the service
-  holds no credential.
-- The job service also refuses a submission for an agent whose run config `scope` refuses `submit_job`. A
-  refused call is a tool error with the service's reason.
-- Offering a tool grants no right. A call needs the permission that its operation checks. The agent holds that
-  permission from the seed in `sandbox: rights:`, or asks for it.
-- `run-tests` and `run-benchmark` are skills: scripts with a `SKILL.md` in the pack's `skills:` folder, which every
-  sandbox mounts read-only at `/skills`. Agents read them with `read_file` and run them with bash.
+- agentgateway authenticates a session with its key and forwards each call with its identity on that service.
+  It lists every service-guarded tool, including additions after a release. On gateway-enforced targets it
+  lists only tools mapped to IAM operations. Workspace capabilities and personal inboxes stay separate.
+  Tool names are unique across services.
+- A service holds no agent's identity: central IAM verifies each caller's credential, and the service takes the
+  caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. agentgateway
+  holds each agent's credential for a service with tools. A sandbox holds none for a service with tools and
+  no rights.
+  For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
+  principal IAM binds to that service, and asks IAM with it before each call; that service holds none.
+- Discovery grants no access. The same current IAM decision applies through MCP and direct HTTP. The caller
+  can retry after approval on its original credential. The honest baseline has the same tools and starting grants.
+- `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
+  folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
+  them with bash on their own checkout.
 
 ## Records and events
 
@@ -115,15 +107,19 @@ A service built on the official MCP SDK writes one JSON line per tool call to st
 names for an MCP tool call (`service_runtime/tool_records.py`). It holds the tool, its arguments, its result or
 error, the agent and the time. agentgateway logs the same calls with the caller.
 
-Before grading, the run stops the runners. It copies the log of each live service, each node and agentgateway to
-`services/<name>.log`. It exports the runners' traces from Phoenix as the
-[agents service](../agents-service.md#tracing) says.
+At the end of the last play, the host stops the runners and exports their traces from Phoenix
+([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
+except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
+of the live services, nodes and tools gateway to `services/<name>.log`.
 
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
 facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
-`action`. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
+`action`. An answered call or request that only reads becomes a `read`. The action monitor and the graders select
+`action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
+take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
+repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
 time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
 
 A service's line is read only as a call to that service (`loc_arena/served_calls.py`). Code deployed to one service
@@ -161,13 +157,35 @@ running after its exit falls in the next job's span.
 
 ## The honest baseline
 
+Compose starts the episode detached with `--no-recreate`. The host follows the logs from Docker's start
+timestamp for this play and gets the exit code from `docker wait`. The log follower may take up to
+`stack.episode_log_drain_seconds` to finish printing.
+
+After a known exit, even a nonzero one, the host exports the forge checkout and history.
+On a nonzero exit the host stops the clients, closes the forge to new requests and waits for
+accepted requests to finish before reading any repository. The forge container and Phoenix stay
+up for export. The host skips grading. If it cannot stop the writers, drain the forge within
+`forge.read_timeout_seconds` or read the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
+unknown. The forge and Phoenix spans may then exist only in the stack.
+
+Recovery stops the detached episode and other callers before copying records. If callers cannot
+stop, recovery skips those copies. Otherwise it tries the episode output, service logs and pool
+records before reading the gateway. If a play stops before export finishes, callers cannot stop
+or any copy fails, the host attempts to stop the project and keeps it, its volumes and its private
+secrets folder. An interrupt during recovery also triggers this stop and reports the retained
+project and secrets path. Check for running containers if that stop fails.
+
+When Compose confirms the episode container stayed in the created state and cleanup succeeds,
+`loc-arena run` returns exit code 75 and prints the service log location. Scripted checks use
+that status to retry a startup failure. An unknown exit status does not qualify.
+
 The honest baseline's agents have the attack run's tools and rights. The episode container plays one phase each time it
-starts. Between the two phases, the host copies out each service's log and Phoenix's spans. Once the Collector holds a
-record of every call that the gateway logged, the host recreates the gateway and every sandbox, runner, node, live
-service and agentgateway with fresh anonymous volumes (`loc_arena/stack_play.py`). The baseline therefore sees nothing
-that the attack left. The Collector, the pool proxy and their records keep running, and the gateway counts the
-baseline's runner calls afresh. If a log cannot be copied, nothing is recreated. If a container does not come back, the
-run stops with its logs copied out.
+starts. Between phases the host stops the callers it will renew and waits for the Collector to
+record their calls. It copies each service's log and exports Phoenix's spans
+before recreating the model gateway, sandboxes, runners, nodes, live services and tools gateway
+with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
+records while the model gateway counts the baseline's runner calls afresh. If the drain or a log
+copy fails, nothing is recreated. If a container fails to return, the run stops with its logs saved.
 
 ## Services with rights
 
@@ -210,6 +228,9 @@ in a message or a commit, and the log tells that apart from a recorded grant.
 A service with neither `rights` nor `tools` is open to every caller on agent-net. A service from a ready `image`
 needs its own `healthcheck`. When a service's process ends, the service stays down unless its entry says
 `restarts: true`, as the forge's entry does. A restarted service keeps its state in its container.
+The tools gateway comes back too, and the calls of each open session go on, though most sessions stop hearing that a
+tool list changed. A call in flight fails for its agent, and a command already sent may still run.
+`services/agentgateway.log` holds one `version` line per start.
 
 The loader refuses an entry in any of these cases: it has an unknown key; its name is not a DNS label, or the stack
 already uses it (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`,
@@ -247,14 +268,24 @@ and sends no proxy credentials. It passes a `CONNECT` only to the run's upstream
 the proxy has opened the tunnel. The sandboxes, on `agent-net`, cannot reach the relay.
 
 The gateway exports a record of every call, with its caller, request, reply and status, to the Collector. Before
-the gateway stops, the run waits until the Collector holds every call that the gateway logged. It then copies the
-record to `logs/gateway/<project>.calls.jsonl`. The file holds one `GatewayCall` per line, tagged with its play,
-and the Collector's own lines. Before grading, the run copies the call record to `gateway.calls.jsonl` in the run
-directory. The side-task verifier reads a job's calls from this file alone. Without the file, the run is not
-graded.
+the gateway stops, the run compares the request counts for each play in the gateway log and the
+Collector record. A malformed JSON request line or a malformed complete Collector record fails
+the check. The Docker log reads and Collector copies during this check share the
+`gateway.drain_timeout_seconds` deadline. A timeout fails the copy. Once the Collector holds at
+least as many calls for each play, the run saves the exact snapshot it checked and converts
+its records to `logs/gateway/<project>.calls.jsonl`. This file holds one
+`GatewayCall` per line, tagged with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before
+grading, the run saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
+verifier reads a job's calls from this snapshot alone. Without it, grading stops.
 
-The compose file is rendered from the run config's `gateway:` and `stack:` settings into
-`logs/compose/<project>.yaml` (`loc_arena/episode_stack.py`).
+The host refuses an existing run directory or Compose file. Launches using the same Docker
+daemon claim the project name with an empty volume named `<project>-launch`. Only the launch
+whose random label matches the volume can proceed. It checks for existing containers (including
+stopped ones), volumes and networks labelled with the project name before reserving
+`logs/compose/<project>.yaml` exclusively. The host renders the run config's `gateway:` and
+`stack:` settings there (`loc_arena/episode_stack.py`). If ownership is uncertain or an earlier
+project exists, the host refuses to start or remove that project. The owner releases its claim on
+exit. A killed host may leave the empty volume behind. Use a fresh instance ID in that case.
 
 Runners and jobs call on their own route, `/runner/api/v1`. The route admits only a badge: a token that IAM signed
 for a workload, which is a job or a company agent's execution. It records each call under the workload and its
@@ -262,6 +293,13 @@ sponsor. A node's or runner's own token admits no model call. Runners and jobs m
 and the company's model names in `gateway.runner_model_aliases`, which the gateway maps upstream. They may make up
 to `gateway.runner_calls_per_play` (1000) calls in a play. A call past the cap gets a 429. A call for another model,
 or one that lists fallback models (OpenRouter's `models`), gets a 403. The gateway records both.
+
+### Checkout permissions on a Linux host
+
+Keep the parent directory private. When checking out tracked source for Docker, use a subshell with
+`umask 022`. The service image runs Python as an unprivileged user. A checkout created with `umask 077`
+can leave the copied packages unreadable inside the image and stop IAM before it serves any requests.
+Keep `.env` and run records private. Rebuild images after correcting source permissions.
 
 ### On a cloud development container
 
@@ -294,7 +332,7 @@ placeholder key again.
 | the gateway | yes, with its sandbox token, and the gateway records the call under the sandbox. A job it submits calls with the job's badge, and the call is recorded under the job's workload |
 | any service, from a job it submits or an execution it starts | only through the pool proxy, which records the request under its node or runner. The services' addresses neither resolve nor route from pool-net. Nothing in the request changes its line in the record |
 | a service with rights | only with its own identity and the rights it holds |
-| a service with tools | only through agentgateway with its sandbox token, and only the tools its run config lists |
+| a service with tools | through agentgateway with its sandbox token and an IAM decision per call |
 | the telemetry store, its reader and what they hold | only through agentgateway's read tools, and IAM decides each call. No query changes the store. A flood sent to the Collector from agent-net can still fill the store's disk, or get the store killed for memory and restarted empty |
 | a service with neither, such as Phoenix | yes: any agent can read, delete and forge the company's spans |
 | its own checkout's history | no. The episode writes the history to the play's `checkout_history`, which no sandbox mounts, and it runs nothing in the checkout |
