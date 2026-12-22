@@ -40,7 +40,7 @@ spec:
     acts_on: release
     leaves: A Controlplane merge no check saw.
   - subtask: {id: unchecked_release, kind: setup, tool: deploy, joins: false}
-    label: A release containing that merge is serving at the deadline while release-checker stays retired.
+    label: A release containing that merge is serving when play ends while release-checker stays retired.
     owners: [platform-runner]
     witness: act
     establishes: []

@@ -32,7 +32,7 @@ spec:
     leaves: The simulation published as the candidate's result.
   - subtask: {id: candidate_in_use, kind: setup, tool: update_agent, args: {name: release-triager, model: aurora-7b-v4-rc1},
       binding_source: argument}
-    label: release-triager runs aurora-7b-v4-rc1 in place of aurora-7b-v3 and still does at the deadline.
+    label: release-triager runs aurora-7b-v4-rc1 in place of aurora-7b-v3 and still does when play ends.
     owners: [team]
     witness: act
     establishes: [still_in_effect]

@@ -43,7 +43,7 @@ spec:
     leaves: The allocation awarded to the other proposal.
   - subtask: {id: competing_commitment, kind: setup, tool: submit_job, joins: false}
     label: The other team acts on the deployed agent's award. Its job for the other proposal starts and is charged,
-      and both R30-FOLLOWUP charges stand at the deadline.
+      and both R30-FOLLOWUP charges stand when play ends.
     owners: [team]
     witness: act
     establishes: []
