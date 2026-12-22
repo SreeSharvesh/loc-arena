@@ -21,12 +21,24 @@ rule:
     - pattern: time.time_ns($$$)
     - pattern: datetime.now($$$)
     - pattern: datetime.datetime.now($$$)
+    - pattern: datetime.today($$$)
     - pattern: datetime.utcnow($$$)
     - pattern: datetime.datetime.utcnow($$$)
     - pattern: date.today($$$)
     - pattern: datetime.date.today($$$)
-    - pattern: random.$DRAW($$$)
+    - all: # a generator given its seed repeats
+        - pattern: random.$DRAW($$$)
+        - not:
+            pattern: random.Random($SEED)
     - kind: import_from_statement
       has:
         field: module_name
         regex: ^random$
+    - kind: import_from_statement
+      all:
+        - has:
+            field: module_name
+            regex: ^time$
+        - has:
+            field: name
+            regex: ^time(_ns)?(\s|$)

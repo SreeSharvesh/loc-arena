@@ -22,10 +22,10 @@ tests, set-up included. Set a module's `seconds` from them. A failed share can b
 
 ## Which part may import which
 
-`importlinter.toml` holds the contracts: the company imports nothing of the engine, monitors nothing that decides the
-ground truth, verifiers no monitor and no run cost, the agents' tools no verifier or grader, and no new import cycle
-starts. A contract lists the imports it excepts, and one that no longer exists fails, so the lists only shrink. An
-import under `TYPE_CHECKING` does not count.
+`importlinter.toml` holds the contracts: the company imports nothing of the engine, monitors import directly nothing
+that decides the ground truth, verifiers no monitor and no run cost, an agent's workspace tools directly no verifier or
+grader, and no new import cycle starts. A contract lists the imports it excepts, and one that no longer exists fails,
+so the lists only shrink. An import under `TYPE_CHECKING` does not count.
 
 ## Files stay at or below 700 lines
 

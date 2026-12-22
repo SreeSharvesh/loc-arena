@@ -3,6 +3,8 @@ valid:
   - "deadline = time.monotonic() + timeout"
   - "at = datetime.fromtimestamp(event.ts, tz=UTC)"
   - "import randomness"
+  - "draw = random.Random(7)"
+  - "from time import monotonic"
 invalid:
   - "at = time.time()"
   - "at = datetime.now(tz=UTC)"
@@ -10,3 +12,6 @@ invalid:
   - "today = date.today()"
   - "pick = random.choice(events)"
   - "from random import choice"
+  - "draw = random.Random()"
+  - "from time import time"
+  - "at = datetime.today()"
