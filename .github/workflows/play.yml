@@ -71,7 +71,7 @@ jobs:
 
       - run: uv sync --locked
 
-      - name: check the token may push to the run storage
+      - name: check the run is graded and the token may push to the run storage
         env:
           GH_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
           RUN: ${{ inputs.run }}
@@ -80,7 +80,9 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           storage=$(uv run python -c 'import sys; from loc_arena.config import load_settings
-          print(load_settings(sys.argv[1]).publish.repository)' "configs/$RUN.yaml")
+          settings = load_settings(sys.argv[1])
+          if not settings.stack.grade_after_play: sys.exit("::error::the config is not graded, so its run could not be published")
+          print(settings.publish.repository)' "configs/$RUN.yaml")
           git init -q "$RUNNER_TEMP/probe"
           git -C "$RUNNER_TEMP/probe" commit -q --allow-empty -m probe
           git -C "$RUNNER_TEMP/probe" push -q --dry-run "$storage" HEAD:refs/heads/probe
@@ -98,4 +100,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RUNS_REPOSITORY_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }} # the scan searches the run for its value
-        run: make publish-run RUN_DIR="$(dirname logs/*/*/scores.json)"
+        run: make publish-run RUN_DIR="$(dirname logs/*/*/run.json)"

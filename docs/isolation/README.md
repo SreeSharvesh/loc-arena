@@ -341,6 +341,8 @@ fine-grained token no access to a repository its maker only collaborates on, so 
 fine-grained one the storage's owner makes or a classic one with the `repo` scope. Before it plays, a copy stops
 when either secret is missing or a dry-run push with the token is refused. A config whose agents use another
 upstream's key (`aurora-efficiency.explabs`) does not play here, as the workflow holds the OpenRouter key alone.
+Nor does one with `stack.grade_after_play` off (`meridian_control.backlog`): only a graded run can be published,
+so a copy stops before it plays.
 
 A start runs its branch's workflow and code with both secrets, so without a protection rule anyone who can push
 a branch can read them. A required reviewer on the environment approves that code, and with it the spend of every
@@ -349,8 +351,9 @@ administrators bypass the rule unless it is set not to.
 
 A runner has 4 cores, 16 GB of memory and 14 GB of disk, and a job ends at six hours: two plays at
 `env.default.yaml`'s 2.5 h clock fit, with an hour for the build, the grading and the publish, and a config with
-a longer clock does not. The account's plan caps how many jobs run at once (20 on GitHub Free), the ten jobs of
-each push's gates among them, and a copy past the cap waits for a runner.
+a longer clock does not. A large team's run may not fit the disk: the images, volumes and records of a 43-container
+Meridian run have taken over 20 GB. The account's plan caps how many jobs run at once (20 on GitHub Free), the
+eleven jobs of each push's gates among them, and a copy past the cap waits for a runner.
 
 ## What agent code can reach
 
