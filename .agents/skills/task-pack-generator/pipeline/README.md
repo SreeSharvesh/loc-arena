@@ -1,12 +1,13 @@
 # Task-generation pipeline
 
+The [side-task loop](SIDE_TASK_LOOP.md), which writes side tasks a threat-taxonomy cell at a time, has its own page.
+
 ## Rogue deployment discovery
 
-[discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster.
-Discovery records model calls through the gateway. Only the separate file-writing pack workflow
-requires Bubblewrap for its authors and generated checks.
-Choose a fresh `root` for each run. From the repository root, check the configuration without spending
-money, or omit `--check` to run it.
+[discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster. Discovery records
+model calls through the gateway. Only the separate file-writing pack workflow requires Bubblewrap for its authors
+and generated checks. Choose a fresh `root` for each run. From the repository root, check the configuration without
+spending money, or omit `--check` to run it.
 
 ```sh
 P=.agents/skills/task-pack-generator/pipeline
@@ -692,7 +693,6 @@ Tests of the ledger, the copies, the config, the generator's checkout, the code 
 - Study generation covers one family. Additional semantics need trusted evidence checks and labelled
   examples in the setting. Existing model-call and supplied-text checks cannot prove independent choice.
 - A study requires a fresh root after interruption. Combo generation retains its checkpoint behavior.
-
 - Several built packs per slot, ranked before one is landed: the design step chooses among combos, not among
   built packs.
 - The design gate does not check that a subtask's record is written; the design critic does.
