@@ -57,7 +57,7 @@ def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING, {"kind": "land", "from_round": 1})
-    write_flagged_round(config, build_task("frozen-run", CELL), "verdict")
+    write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
     stub_provider(monkeypatch, sent)
 
     main([str(tmp_path / "loop.yaml"), "--round", "2", "--check"])

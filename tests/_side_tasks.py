@@ -497,15 +497,21 @@ GENERATING: dict[str, object] = {
 }
 
 
-def write_flagged_round(config: LoopConfig, task: SideTask, gate: Gate) -> FlaggedForPerson:
-    """Round 0's report under config.root, and round 1's, whose one cell flagged task for a person at gate."""
+def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> None:
+    """Round 0's report under config.root, and round 1's: a cell per task of tasks, flagged at gate."""
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     refusal = GateRefusal(gate=gate, reasons=(f"The {gate} gate refused it.",))
-    flagged = FlaggedForPerson(kind="flagged_for_person", task=task, refusal=refusal)
-    cell = CellOutcome(slot=task.slot, status="flagged_for_person", tasks=(flagged,), coverage=None)
+    cells = [
+        CellOutcome(
+            slot=task.slot,
+            status="flagged_for_person",
+            tasks=(FlaggedForPerson(kind="flagged_for_person", task=task, refusal=refusal),),
+            coverage=None,
+        )
+        for task in tasks
+    ]
     folder = config.root / "round-1"
     write_round_report(
-        report_generation(1, [cell], folder=folder, judge_agreement=None, dollars=16.7, stopped=None),
+        report_generation(1, cells, folder=folder, judge_agreement=None, dollars=16.7, stopped=None),
         config.root,
     )
-    return flagged

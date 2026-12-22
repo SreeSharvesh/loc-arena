@@ -164,7 +164,7 @@ def _plan_round(config: LoopConfig, number: int) -> str:
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
         worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
     elif isinstance(settings, LandRound):
-        flagged = read_flagged_tasks(config.root, settings.from_round)
+        flagged = read_flagged_tasks(config.root, settings.from_round, before=number)
         lines += [
             f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
             f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, flagged at its "
@@ -317,13 +317,13 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
 
 
 def run_land_round(settings: LandRound, context: RoundContext) -> GenerationReport:
-    """land_side_task each task settings.from_round flagged for a person, in turn; hand_off one that lands.
+    """land_side_task each task settings.from_round flagged and no later round ended; hand_off one that lands.
 
     No spec is redrafted or critiqued before its play; a LedgerStopError ends it as a generation round's does.
     """
     booked = context.ledger.total()
-    tasks = [each.task for each in read_flagged_tasks(context.config.root, settings.from_round)]
-    cells, stopped = _fill_cells(tasks, _land_again, context)
+    flagged = read_flagged_tasks(context.config.root, settings.from_round, before=context.number)
+    cells, stopped = _fill_cells([each.task for each in flagged], _land_again, context)
     return report_generation(
         context.number,
         cells,

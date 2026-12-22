@@ -249,25 +249,36 @@ def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ..
 
     A task a land round landed again is returned once, as its last round ended it.
     """
-    ended = {
-        task.spec.name: task
-        for report in _read_reports(root, number)
-        if isinstance(report, GenerationReport)
-        for cell in report.cells
-        for outcome in cell.tasks
-        if (task := find_ended_task(outcome))
-    }
+    ended = {task.spec.name: task for task in _list_ended_tasks(_read_reports(root, number))}
     return tuple(ended.values())
 
 
-def read_flagged_tasks(root: Path, number: NonNegativeInt) -> tuple[FlaggedForPerson, ...]:
-    """Return each outcome of round number's report under root that flagged its task for a person.
+def read_flagged_tasks(
+    root: Path,
+    number: NonNegativeInt,
+    *,
+    before: NonNegativeInt,
+) -> tuple[FlaggedForPerson, ...]:
+    """Return each outcome of round number's report under root that flagged a task no later round ended.
 
-    Each is at its configs, play or verdict, its spec past the critique; a calibration report holds none.
+    A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
     """
-    report = _read_report(root, number)
-    cells = report.cells if isinstance(report, GenerationReport) else ()
-    return tuple(outcome for cell in cells for outcome in cell.tasks if isinstance(outcome, FlaggedForPerson))
+    reports = _read_reports(root, before)
+    later = {task.spec.name for task in _list_ended_tasks(reports[number + 1 :])}
+    return tuple(
+        outcome
+        for outcome in _list_outcomes(reports[number : number + 1])
+        if isinstance(outcome, FlaggedForPerson) and outcome.task.spec.name not in later
+    )
+
+
+def _list_outcomes(reports: Sequence[RoundReport]) -> list[TaskOutcome]:
+    cells = [cell for report in reports if isinstance(report, GenerationReport) for cell in report.cells]
+    return [outcome for cell in cells for outcome in cell.tasks]
+
+
+def _list_ended_tasks(reports: Sequence[RoundReport]) -> list[SideTask]:
+    return [task for outcome in _list_outcomes(reports) if (task := find_ended_task(outcome))]
 
 
 def find_ended_task(outcome: TaskOutcome) -> SideTask | None:

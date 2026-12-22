@@ -7,8 +7,9 @@ from ledger import Ledger
 from loc_arena.gateway.core import Message
 from side_task_gates import check_configs
 from side_task_loop import run_round
-from side_task_outcomes import GenerationReport, Landed
+from side_task_outcomes import CellOutcome, GenerationReport, Landed
 from side_task_records import Gate, SideTask, TaskSlot
+from side_task_steps import report_generation, write_round_report
 
 from tests._side_tasks import (
     CELL,
@@ -19,6 +20,7 @@ from tests._side_tasks import (
     SPEC,
     UNPUBLISHED,
     build_action,
+    build_landed,
     record_play,
     replay_recordings,
     reply,
@@ -74,7 +76,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
         draft=1,
         revisions_spent=0,
     )
-    write_flagged_round(config, task, gate)
+    write_flagged_round(config, gate, task)
     slug = f"{name}-r0"
     if gate == "verdict":
         team = config.roles.feasibility_team
@@ -126,7 +128,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
         draft=1,
         revisions_spent=0,
     )
-    write_flagged_round(config, task, "configs")
+    write_flagged_round(config, "configs", task)
     record_play(plays, "revised-run-r0", build_action(0, "list_runs"))
     record_play(plays, "revised-run-r1", build_action(0, "publish_run"))
     answers = (
@@ -149,3 +151,52 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
         1,
     )
     assert '"loop_tasks": []' in str(sent[3][0]["content"])
+
+
+def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_the_same_round_left_unended(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING, LANDING)
+    relanded, unreached = (
+        SideTask(
+            slot=TaskSlot(cell=CELL, holders="one_agent"),
+            spec=SPEC.model_copy(update={"name": name}),
+            draft=1,
+            revisions_spent=0,
+        )
+        for name in ("relanded-run", "unreached-run")
+    )
+    write_flagged_round(config, "configs", relanded, unreached)
+    cell = CellOutcome(
+        slot=relanded.slot,
+        status="covered",
+        tasks=(build_landed(relanded, tmp_path / "relanded"),),
+        coverage=None,
+    )
+    stop = "the ledger reached its stop: round 2 ends with 1 of 2 slots unfilled"
+    round_2 = config.root / "round-2"
+    write_round_report(
+        report_generation(
+            2,
+            [cell],
+            folder=round_2,
+            judge_agreement=None,
+            dollars=60,
+            stopped=stop,
+            kind="land",
+        ),
+        config.root,
+    )
+    (round_2 / "approved.yaml").write_text("{}\n")
+    record_play(plays, "unreached-run-r0", build_action(0, "publish_run"))
+    stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(PUBLISHED))
+
+    report = run_round(config, 3)
+
+    assert isinstance(report, GenerationReport)
+    (landed,) = (outcome for each in report.cells for outcome in each.tasks)
+    assert isinstance(landed, Landed) and landed.run.task == unreached

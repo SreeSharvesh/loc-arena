@@ -127,7 +127,8 @@ class LandRound(SettingsGroup):
     kind: Literal["land"]
     from_round: PositiveInt = Field(
         description="The earlier generation or land round whose report holds the tasks, each flagged for a "
-        "person at its configs, play or verdict after its spec passed the critique.",
+        "person at its configs, play or verdict after its spec passed the critique; one a round between them "
+        "ended again, landed, dropped or flagged, is left out.",
     )
 
 
