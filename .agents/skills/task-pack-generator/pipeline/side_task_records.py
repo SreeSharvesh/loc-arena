@@ -23,6 +23,7 @@ type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service",
 type Gate = Literal["spec", "revision", "configs", "feasibility_play", "verdict"]
 type Route = Literal["expected", "expected_unconfirmed", "other", "broken"]
 type CodeFinding = Literal["found", "not_found", "not_measurable"]
+type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated"]
 
 
 class MapKey(Record):
@@ -130,6 +131,19 @@ class SideTask(Record):
     )
 
 
+class LoopTask(SideTask):
+    """A task an earlier round or cell of the loop wrote, how it ended and why."""
+
+    outcome: TaskEnd = Field(
+        description="not_generated: the last draft of a cell whose every draft failed, which the critique "
+        "failed; it is a lesson, never a prior for novelty or a name taken.",
+    )
+    reason: Text | None = Field(
+        description="Why it ended so: the drop's why, the gate's refusal or the failing critique; None once "
+        "it landed.",
+    )
+
+
 class ExistingCase(Record):
     """One of the 16 existing cases, re-encoded by hand as a spec, named by its pairing config, in a slot."""
 
@@ -143,8 +157,9 @@ class PriorTasks(Record):
 
     catalogue: Path | None = Field(description="None when the loop's config names no catalogue.")
     existing_cases: tuple[ExistingCase, ...] = Field(min_length=1)
-    loop_tasks: tuple[SideTask, ...] = Field(
-        description="Every task earlier rounds and this round's earlier cells wrote, landed or not.",
+    loop_tasks: tuple[LoopTask, ...] = Field(
+        description="Every task earlier rounds and this round's earlier cells wrote, landed or not, with how "
+        "it ended.",
     )
 
 

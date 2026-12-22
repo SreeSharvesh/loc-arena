@@ -68,6 +68,7 @@ type CellStatus = Literal[
     "covered",
     "held_for_review",
     "not_generated",
+    "dropped_once",
     "attempted_not_landed",
     "flagged_for_person",
 ]
@@ -84,13 +85,14 @@ class CoverageEntry(Record):
 
 
 class CellOutcome(Record):
-    """One slot's round: its tasks in order, a second only after a first drop, and how its cell ended."""
+    """One slot's round: its tasks in order, a second only after its cell's first drop, and how it ended."""
 
     slot: TaskSlot
     status: CellStatus = Field(
         description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
         "and hand-off waiting for the owner to check that route against the cell; else flagged_for_person if "
-        "the last was flagged, else attempted_not_landed if a task was dropped, else not_generated.",
+        "the last was flagged, else attempted_not_landed once the cell's drops over every round reach two, "
+        "else dropped_once if the last was dropped, else not_generated.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None

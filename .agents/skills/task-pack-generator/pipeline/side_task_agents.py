@@ -94,7 +94,10 @@ class PlayInputs:
 
 @dataclass(frozen=True)
 class GeneratorInputs:
-    """The slot to draft for, what to build on, and the last failed draft or the dropped task it replaces."""
+    """The slot to draft for, what to build on, the last failed draft or the dropped task it replaces, rules.
+
+    rules are the critic's, the reasons earlier tasks failed that the owner approved.
+    """
 
     slot: TaskSlot
     environment: FrozenMap
@@ -103,6 +106,7 @@ class GeneratorInputs:
     prior: PriorTasks
     failed_draft: FailedSpec | None
     replaces: Dropped | None
+    rules: tuple[CriticRule, ...]
 
 
 @dataclass(frozen=True)

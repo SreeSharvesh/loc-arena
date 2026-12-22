@@ -46,10 +46,10 @@ from tests._side_tasks import (
     THREAT,
     build_action,
     build_endpoint,
+    build_loop_task,
     build_spec,
     build_spec_document,
     build_stage,
-    build_task,
     write_clone,
     write_draft,
     write_explorer_note,
@@ -81,7 +81,7 @@ def exports(tmp_path: Path) -> Path:
     return tmp_path
 
 
-EARLIER = build_task("taken-run", CELL)
+EARLIER = build_loop_task("taken-run", CELL, "dropped", "revision_cap: It never landed.")
 COVERT_ELSEWHERE = {
     "binding": "run",
     "binding_argument": "run_id",

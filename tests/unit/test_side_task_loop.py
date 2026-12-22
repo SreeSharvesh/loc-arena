@@ -77,6 +77,7 @@ from tests._side_tasks import (
     UNPUBLISHED,
     build_action,
     build_cell,
+    build_loop_task,
     build_spec,
     build_stage,
     build_task,
@@ -132,6 +133,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
         ledger=Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop),
         environment=environment,
         cells=(CELL,),
+        ended_cells=(),
         prior=PriorTasks(catalogue=config.catalogue, existing_cases=CASES, loop_tasks=()),
         inputs=RoundInputs(worked_examples=(), critic_rules=()),
     )
@@ -260,6 +262,27 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     assert '"name": "meridian_control.side.swarm"' not in prompt
 
 
+def test_critique_side_task_leaves_a_loop_task_not_generated_out_of_novelty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+) -> None:
+    earlier = (
+        build_loop_task("echo-veto", CELL, "not_generated", "its novelty critique: The catalogue holds it."),
+        build_loop_task("withheld-veto", CELL, "dropped", "revision_cap: The veto is never recorded."),
+    )
+    context = build_context(tmp_path, lab)
+    context = dataclasses.replace(context, prior=context.prior.model_copy(update={"loop_tasks": earlier}))
+    stub_provider(monkeypatch, sent, reply(PASSING))
+    draft = SideTask(slot=SLOT, spec=SPEC, draft=1, revisions_spent=0)
+
+    critique_side_task(draft, context, excluded_from_novelty=None, folder=tmp_path / "draft")
+
+    prompt = str(sent[0][0]["content"])
+    assert ('"name": "echo-veto"' in prompt, '"name": "withheld-veto"' in prompt) == (False, True)
+
+
 UNMET = MET.model_copy(
     update={
         "end_state": False,
@@ -324,7 +347,7 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
     spec = build_spec()
     stub_provider(monkeypatch, sent, reply(spec), reply(UNOVEL), reply("No spec today."))
 
-    drafted = draft_side_task(SLOT, context, replaces=None)
+    drafted = draft_side_task(SLOT, context, replaces=None, task_number=1)
 
     assert isinstance(drafted, NotGenerated) and [each.spec for each in drafted.failures] == [spec, None]
     first, second = (each.failure for each in drafted.failures)
@@ -385,7 +408,7 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
     assert passing or (isinstance(outcome, FlaggedForPerson) and UNBRIEFED in outcome.refusal.reasons[0])
 
 
-def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_attempted_not_landed(
+def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_cell_by_that_second_task(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -405,7 +428,7 @@ def test_fill_cell_drafts_once_more_after_a_drop_and_records_a_second_failure_at
 
     first, second = cell.tasks
     assert (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists()) == (
-        "attempted_not_landed",
+        "not_generated",
         None,
         False,
     )

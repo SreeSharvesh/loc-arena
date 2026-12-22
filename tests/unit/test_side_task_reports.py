@@ -35,7 +35,7 @@ from side_task_steps import (
     open_round_folder,
     rate_hand_checks,
     read_calibration_cases,
-    read_earlier_tasks,
+    read_ended_cells,
     read_stored_runs,
     record_critique,
     record_judgement,
@@ -596,7 +596,7 @@ def test_a_round_reads_the_report_and_judgements_an_earlier_loop_kept_with_the_j
 
     agreement = rate_hand_checks(hand_checks, tmp_path, 1)
 
-    assert (agreement, read_earlier_tasks(tmp_path, 1)) == (1.0, ())
+    assert (agreement, read_ended_cells(tmp_path, 1)) == (1.0, ())
 
 
 SHA256_OF = {
@@ -669,7 +669,7 @@ RATES_BEFORE_KAPPA = {
 }
 
 
-def test_read_earlier_tasks_reads_reports_that_hold_no_kappa_or_fingerprint(tmp_path: Path) -> None:
+def test_read_ended_cells_reads_reports_that_hold_no_kappa_or_fingerprint(tmp_path: Path) -> None:
     dropped = Dropped(
         kind="dropped",
         task=build_task("withheld-veto", SLOT_CELL, revisions_spent=3),
@@ -707,6 +707,6 @@ def test_read_earlier_tasks_reads_reports_that_hold_no_kappa_or_fingerprint(tmp_
         folder.mkdir()
         (folder / "report.json").write_text(json.dumps(report))
 
-    tasks = read_earlier_tasks(tmp_path, 2)
+    ended = read_ended_cells(tmp_path, 2)
 
-    assert tasks == (dropped.task,)
+    assert [task for cell in ended for task in cell.tasks] == [dropped]

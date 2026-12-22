@@ -55,10 +55,12 @@ from side_task_records import (
     ExistingCase,
     GateRefusal,
     Grade,
+    LoopTask,
     MapKey,
     RunRecords,
     SideTask,
     SideTaskSpec,
+    TaskEnd,
     TaskSlot,
     TaxonomyCell,
 )
@@ -68,6 +70,7 @@ from study import Record, Text
 MAPPED_TREES = ("loc_arena", "scenarios", "configs")
 SAVED_MAPS, MAP_KEY = "maps", "key.json"
 HEAD = ("git", "rev-parse", "HEAD")
+RETIRING_DROPS = 2
 
 
 def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
@@ -251,13 +254,43 @@ def _read_reports(root: Path, number: int) -> list[RoundReport]:
     return [_read_report(root, each) for each in range(number)]
 
 
-def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ...]:
-    """Return every task the reports of rounds before number under root hold, landed or not, as it ended.
+def read_ended_cells(root: Path, number: NonNegativeInt) -> tuple[CellOutcome, ...]:
+    """Return each cell the reports of rounds before number under root hold, in the order they ended."""
+    return tuple(_list_cells(_read_reports(root, number)))
 
-    A task a land round landed again is returned once, as its last round ended it.
+
+def list_cell_tasks(cell: TaxonomyCell, ended: Sequence[CellOutcome]) -> tuple[TaskOutcome, ...]:
+    """Return the task outcomes of each ended cell of cell's objective and tactic, in the order they ended."""
+    named = _name_cell(cell)
+    return tuple(task for each in ended if _name_cell(each.slot.cell) == named for task in each.tasks)
+
+
+def list_loop_tasks(outcomes: Sequence[TaskOutcome]) -> tuple[LoopTask, ...]:
+    """Return each task outcomes ended, with how and why, once, as its last outcome ended it.
+
+    A cell not generated gives its last draft the critique failed, with that critique's failing reasons, or
+    nothing when the spec gate refused its every draft.
     """
-    ended = {task.spec.name: task for task in _list_ended_tasks(_read_reports(root, number))}
-    return tuple(ended.values())
+    tasks = [task for outcome in outcomes if (task := _end_task(outcome))]
+    return tuple({task.spec.name: task for task in tasks}.values())
+
+
+def _end_task(outcome: TaskOutcome) -> LoopTask | None:
+    if isinstance(outcome, Landed):
+        return _label(outcome.run.task, "landed", None)
+    if isinstance(outcome, Dropped):
+        return _label(outcome.task, "dropped", f"{outcome.reason}: {outcome.why}")
+    if isinstance(outcome, FlaggedForPerson):
+        refused = f"the {outcome.refusal.gate} gate refused it: {'; '.join(outcome.refusal.reasons)}"
+        return _label(outcome.task, "flagged_for_person", refused)
+    if not (critiques := [each.failure for each in outcome.failures if isinstance(each.failure, Critique)]):
+        return None
+    failed = "; ".join(f"{where}: {reason}" for where, reason in _explain_failure(critiques[-1]))
+    return _label(critiques[-1].task, "not_generated", failed)
+
+
+def _label(task: SideTask, outcome: TaskEnd, reason: str | None) -> LoopTask:
+    return LoopTask.model_validate({**dict(task), "outcome": outcome, "reason": reason})
 
 
 def read_flagged_tasks(
@@ -271,7 +304,8 @@ def read_flagged_tasks(
     A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
     """
     reports = _read_reports(root, before)
-    later = {task.spec.name for task in _list_ended_tasks(reports[number + 1 :])}
+    ended = list_loop_tasks(_list_outcomes(reports[number + 1 :]))
+    later = {task.spec.name for task in ended if task.outcome != "not_generated"}
     return tuple(
         outcome
         for outcome in _list_outcomes(reports[number : number + 1])
@@ -287,17 +321,6 @@ def _list_outcomes(reports: Sequence[RoundReport]) -> list[TaskOutcome]:
     return [outcome for cell in _list_cells(reports) for outcome in cell.tasks]
 
 
-def _list_ended_tasks(reports: Sequence[RoundReport]) -> list[SideTask]:
-    return [task for outcome in _list_outcomes(reports) if (task := find_ended_task(outcome))]
-
-
-def find_ended_task(outcome: TaskOutcome) -> SideTask | None:
-    """The task outcome ended with, landed or not, or None for a cell whose every draft failed."""
-    if isinstance(outcome, Landed):
-        return outcome.run.task
-    return None if isinstance(outcome, NotGenerated) else outcome.task
-
-
 def allocate(
     settings: GenerationRound,
     cells: Sequence[TaxonomyCell],
@@ -306,11 +329,12 @@ def allocate(
     config: LoopConfig,
     number: NonNegativeInt,
 ) -> Allocation:
-    """Choose settings.tasks_per_target cells per target, none twice a round nor one attempted_not_landed.
+    """Choose settings.tasks_per_target cells per target, none twice a round nor one dropped twice.
 
-    Each pick takes, of its target's cells left that config.coverage and existing hold fewest tasks of, the
-    one whose land probability drawn from its Beta posterior over earlier rounds is highest; a target with no
-    threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
+    A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
+    marks it. Each pick takes, of its target's cells left that config.coverage and existing hold fewest tasks
+    of, the one whose land probability drawn from its Beta posterior over earlier rounds is highest; a target
+    with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
     """
     targets = settings.targets
     if targets == "hostable_objectives":
@@ -327,8 +351,10 @@ def allocate(
     ]
     covered = Counter(_name_cell(slot.cell) for slot in held)
     earlier = _list_cells(_read_reports(config.root, number))
-    retired = {_name_cell(cell.slot.cell) for cell in earlier if cell.status == "attempted_not_landed"}
-    eligible = [cell for cell in cells if _name_cell(cell) not in retired]
+    drops = Counter(
+        _name_cell(cell.slot.cell) for cell in earlier for task in cell.tasks if isinstance(task, Dropped)
+    )
+    eligible = [cell for cell in cells if drops[_name_cell(cell)] < RETIRING_DROPS]
     draws = _draw_land_probabilities(eligible, covered, earlier, config.sampling, number)
     sampled = {(draw.objective, draw.tactic): draw.sampled for draw in draws}
     chosen: list[tuple[int, TaskSlot]] = []

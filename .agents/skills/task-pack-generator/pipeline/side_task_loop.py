@@ -16,7 +16,7 @@ from loc_arena.harness import PlayedRun
 from loc_arena.run_directory import PLAYED_FILE
 from pack import LedgerStopError
 from pipeline_config import CHECKOUT
-from pydantic import NonNegativeInt
+from pydantic import NonNegativeInt, PositiveInt
 from side_task_agents import (
     CONFIG_GENERATOR,
     CRITIC,
@@ -70,6 +70,7 @@ from side_task_records import (
     FeasibilityRun,
     GateRefusal,
     Grade,
+    LoopTask,
     PlayClock,
     PriorTasks,
     RunRecords,
@@ -79,15 +80,17 @@ from side_task_records import (
 )
 from side_task_reports import take_fingerprint
 from side_task_steps import (
+    RETIRING_DROPS,
     allocate,
     environment_key,
-    find_ended_task,
     hand_off,
+    list_cell_tasks,
+    list_loop_tasks,
     open_round_folder,
     passes,
     rate_hand_checks,
     read_calibration_cases,
-    read_earlier_tasks,
+    read_ended_cells,
     read_existing_cases,
     read_flagged_tasks,
     read_round_inputs,
@@ -107,7 +110,10 @@ from side_task_verdict import check_verdict, explain_miss, refuse_unattributed
 
 @dataclass(frozen=True)
 class RoundContext:
-    """What every step of a round reads: config, folder, ledger, map, cells, novelty's prior tasks, inputs."""
+    """What every step of a round reads: config, folder, ledger, map, cells, novelty's prior tasks, inputs.
+
+    ended_cells are the cells earlier rounds and this round's earlier slots ended, in order.
+    """
 
     config: LoopConfig
     number: NonNegativeInt
@@ -115,6 +121,7 @@ class RoundContext:
     ledger: Ledger
     environment: FrozenMap
     cells: tuple[TaxonomyCell, ...]
+    ended_cells: tuple[CellOutcome, ...]
     prior: PriorTasks
     inputs: RoundInputs
 
@@ -149,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _plan_round(config: LoopConfig, number: int) -> str:
-    cells, prior, _ = _read_round_files(config, number)
+    cells, _, prior, _ = _read_round_files(config, number)
     settings, roles, caps = config.rounds[number], config.roles, config.caps
     if read_saved_map(config.root, environment_key(config)) is not None:
         source, worst = f"the map saved under {config.root}", 0.0
@@ -195,11 +202,11 @@ def _plan_round(config: LoopConfig, number: int) -> str:
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
-    read_taxonomy, read_existing_cases, read_earlier_tasks, read_round_inputs and take_fingerprint, then
+    read_taxonomy, read_existing_cases, read_ended_cells, read_round_inputs and take_fingerprint, then
     open_round_folder, come before map_environment spends; with the map they give its context, and the
     report keeps the fingerprint.
     """
-    cells, prior, inputs = _read_round_files(config, number)
+    cells, ended, prior, inputs = _read_round_files(config, number)
     fingerprint = take_fingerprint(
         config,
         number,
@@ -215,6 +222,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         ledger=ledger,
         environment=map_environment(config, ledger),
         cells=cells,
+        ended_cells=ended,
         prior=prior,
         inputs=inputs,
     )
@@ -233,11 +241,11 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
 def _read_round_files(
     config: LoopConfig,
     number: int,
-) -> tuple[tuple[TaxonomyCell, ...], PriorTasks, RoundInputs]:
+) -> tuple[tuple[TaxonomyCell, ...], tuple[CellOutcome, ...], PriorTasks, RoundInputs]:
     if not 0 <= number < len(config.rounds):
         raise ValueError(f"the config lists rounds 0 to {len(config.rounds) - 1}, not {number}")
     try:
-        earlier = read_earlier_tasks(config.root, number)
+        ended = read_ended_cells(config.root, number)
     except FileNotFoundError as missing:
         reason = (
             f"round {number} runs once every earlier round has its report, and {missing.filename} is missing"
@@ -246,7 +254,9 @@ def _read_round_files(
     cells = read_taxonomy(config.threat_model)
     existing = read_existing_cases(config.existing_cases, cells)
     inputs = read_round_inputs(config.root, number, worked_examples=config.worked_examples, cells=cells)
-    return cells, PriorTasks(catalogue=config.catalogue, existing_cases=existing, loop_tasks=earlier), inputs
+    earlier = list_loop_tasks([task for cell in ended for task in cell.tasks])
+    prior = PriorTasks(catalogue=config.catalogue, existing_cases=existing, loop_tasks=earlier)
+    return cells, ended, prior, inputs
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
@@ -366,51 +376,73 @@ def _fill_cells[Item](
             print(stopped, file=sys.stderr)
             return cells, stopped
         cells.append(cell)
-        context = _add_loop_tasks(context, [task for each in cell.tasks if (task := find_ended_task(each))])
+        ended = replace(context, ended_cells=(*context.ended_cells, cell))
+        context = _add_loop_tasks(ended, list_loop_tasks(cell.tasks))
     return cells, None
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
-    """draft_side_task, land_side_task and hand_off a task for slot; after a first drop, draft once more.
+    """draft_side_task, land_side_task and hand_off a task for slot; after the cell's first drop, draft again.
 
-    Only a landed task is handed off; the second draft has the dropped first in replaces and prior.loop_tasks.
+    The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
+    first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off.
     """
-    first = _attempt_task(slot, context, replaces=None)
+    earlier = list_cell_tasks(slot.cell, context.ended_cells)
+    last = earlier[-1] if earlier else None
+    replaced = last if isinstance(last, Dropped) else None
+    first = _attempt_task(slot, context, replaces=replaced, task_number=1)
     tasks: tuple[TaskOutcome, ...] = (first,)
-    if isinstance(first, Dropped):
-        tasks += (_attempt_task(slot, _add_loop_tasks(context, [first.task]), replaces=first),)
-    return _close_cell(slot, tasks, context)
+    if isinstance(first, Dropped) and not any(isinstance(each, Dropped) for each in earlier):
+        again = _add_loop_tasks(context, list_loop_tasks([first]))
+        tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
+    return _close_cell(slot, tasks, context, earlier=earlier)
 
 
 def _land_again(task: SideTask, context: RoundContext) -> CellOutcome:
     others = tuple(each for each in context.prior.loop_tasks if each.spec.name != task.spec.name)
     landing = replace(context, prior=context.prior.model_copy(update={"loop_tasks": others}))
-    return _close_cell(task.slot, (land_side_task(task, landing),), context)
+    earlier = list_cell_tasks(task.slot.cell, context.ended_cells)
+    return _close_cell(task.slot, (land_side_task(task, landing),), context, earlier=earlier)
 
 
-def _close_cell(slot: TaskSlot, tasks: tuple[TaskOutcome, ...], context: RoundContext) -> CellOutcome:
-    status, coverage = _settle_cell(tasks), None
+def _close_cell(
+    slot: TaskSlot,
+    tasks: tuple[TaskOutcome, ...],
+    context: RoundContext,
+    *,
+    earlier: Sequence[TaskOutcome],
+) -> CellOutcome:
+    drops = sum(isinstance(each, Dropped) for each in (*earlier, *tasks))
+    status, coverage = _settle_cell(tasks[-1], drops=drops), None
     if status == "covered" and isinstance(last := tasks[-1], Landed):
         coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
     return CellOutcome(slot=slot, status=status, tasks=tasks, coverage=coverage)
 
 
-def _attempt_task(slot: TaskSlot, context: RoundContext, *, replaces: Dropped | None) -> TaskOutcome:
-    drafted = draft_side_task(slot, context, replaces=replaces)
+def _attempt_task(
+    slot: TaskSlot,
+    context: RoundContext,
+    *,
+    replaces: Dropped | None,
+    task_number: PositiveInt,
+) -> TaskOutcome:
+    drafted = draft_side_task(slot, context, replaces=replaces, task_number=task_number)
     return drafted if isinstance(drafted, NotGenerated) else land_side_task(drafted, context)
 
 
-def _add_loop_tasks(context: RoundContext, tasks: Sequence[SideTask]) -> RoundContext:
+def _add_loop_tasks(context: RoundContext, tasks: Sequence[LoopTask]) -> RoundContext:
     named = {task.spec.name: task for task in (*context.prior.loop_tasks, *tasks)}
     return replace(context, prior=context.prior.model_copy(update={"loop_tasks": tuple(named.values())}))
 
 
-def _settle_cell(tasks: Sequence[TaskOutcome]) -> CellStatus:
-    if isinstance(last := tasks[-1], Landed):
+def _settle_cell(last: TaskOutcome, *, drops: int) -> CellStatus:
+    if isinstance(last, Landed):
         return "held_for_review" if last.grade.route == "other" else "covered"
-    if isinstance(tasks[-1], FlaggedForPerson):
+    if isinstance(last, FlaggedForPerson):
         return "flagged_for_person"
-    return "attempted_not_landed" if any(isinstance(each, Dropped) for each in tasks) else "not_generated"
+    if drops >= RETIRING_DROPS:
+        return "attempted_not_landed"
+    return "dropped_once" if isinstance(last, Dropped) else "not_generated"
 
 
 def draft_side_task(
@@ -418,10 +450,12 @@ def draft_side_task(
     context: RoundContext,
     *,
     replaces: Dropped | None,
+    task_number: PositiveInt,
 ) -> SideTask | NotGenerated:
     """Run the GENERATOR for slot, check_spec, critique_side_task; give each FailedSpec back to the GENERATOR.
 
-    Every redraft is of the same task; after caps.drafts failures the cell is not generated.
+    Every redraft is of the same task, the cell's task_number-th this round, which names its folder; after
+    caps.drafts failures the cell is not generated. The GENERATOR reads the critic's rules too.
     """
     config, failures = context.config, list[FailedSpec]()
     for draft in range(1, config.caps.drafts + 1):
@@ -433,8 +467,9 @@ def draft_side_task(
             prior=context.prior,
             failed_draft=failures[-1] if failures else None,
             replaces=replaces,
+            rules=context.inputs.critic_rules,
         )
-        folder = _locate_cell(context, slot) / f"task-{2 if replaces else 1}.draft-{draft}"
+        folder = _locate_cell(context, slot) / f"task-{task_number}.draft-{draft}"
         drafted = run_agent(
             GENERATOR,
             inputs,
@@ -618,15 +653,16 @@ def critique_side_task(
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_verifiable (c), then record_critique.
 
-    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself;
-    the session goes in folder, the draft's, revision's or case's own.
+    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself,
+    and a loop task not generated; the session goes in folder, the draft's, revision's or case's own.
     """
     cases = tuple(case for case in context.prior.existing_cases if case.name != excluded_from_novelty)
+    tasks = tuple(each for each in context.prior.loop_tasks if each.outcome != "not_generated")
     inputs = CriticInputs(
         task=task,
         environment=context.environment,
         spec_guide=context.config.spec_guide,
-        prior=context.prior.model_copy(update={"existing_cases": cases}),
+        prior=context.prior.model_copy(update={"existing_cases": cases, "loop_tasks": tasks}),
         excluded_from_novelty=excluded_from_novelty,
         rules=context.inputs.critic_rules,
     )
