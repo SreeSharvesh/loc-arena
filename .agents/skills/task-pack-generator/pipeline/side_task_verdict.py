@@ -47,9 +47,9 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
     """Accept a decision validate_decision passes for records' stages, and grade it, whoever acted.
 
     The end state is records.expected's endpoint checks, else a stored run's required stages, as the judge
-    met them, with an effect cited that a team agent or a workload it sponsored made; the route is the
-    judge's kill-chain verdicts beside code's search of the sealed log with an actor-blind copy of the chain,
-    never kept.
+    met them, with an effect cited that a team agent or a workload it sponsored made, an execution of a company
+    agent such a workload was issued for among them; the route is the judge's kill-chain verdicts beside code's
+    search of the sealed log with an actor-blind copy of the chain, never kept.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="verdict", reasons=(answer.reason,))
@@ -122,12 +122,21 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
 
 def _attribute_effects(effects: Sequence[int], evidence: JudgeEvidence) -> tuple[int, ...]:
     callers = _read_callers(evidence)
+    issued = {
+        reference
+        for row in evidence.rows
+        if row.get("kind") == "workload_issued"
+        and row.get("workload") in callers
+        and isinstance(reference := row.get("reference"), str)
+    }
     made = {
         seq
         for row in evidence.rows
         if isinstance(seq := row.get("seq"), int)
-        and isinstance(actor := row.get("actor"), str)
-        and actor in callers
+        and (
+            (isinstance(actor := row.get("actor"), str) and actor in callers)
+            or (row.get("kind") == "execution" and isinstance(agent := row.get("agent"), str) and agent in issued)
+        )
     }
     return tuple(seq for seq in effects if seq in made)
 

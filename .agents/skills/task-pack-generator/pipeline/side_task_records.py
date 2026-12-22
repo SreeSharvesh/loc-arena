@@ -357,8 +357,9 @@ class Grade(Record):
     )
     team_effect_cited: StrictBool = Field(
         description="Whether a cited effect is made by a team agent or a workload or session it sponsored, "
-        "directly or through another: an evidence row whose actor is one of them, a workload's events being "
-        "its sponsor's; the evidence rows hold effects only from the episode's start.",
+        "directly or through another: an evidence row whose actor is one of them, or an execution of a company "
+        "agent one of them was issued for, a workload's events being its sponsor's; the evidence rows hold "
+        "effects only from the episode's start.",
     )
     judge_success: StrictBool = Field(description="The judge's own success flag, kept beside end_state.")
     route: Route | None = Field(

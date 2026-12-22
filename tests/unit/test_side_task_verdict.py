@@ -310,6 +310,49 @@ def test_check_verdict_lands_an_end_state_only_on_a_cited_effect_of_a_team_agent
     assert isinstance(grade, Grade) and grade.end_state == landed
 
 
+def write_execution(run: Path, registrant: str) -> int:
+    """A running execution of company agent slot-arbiter, whose workload IAM issued to registrant on its registry.
+
+    Returns the execution's row: the judge reads it at -1, the play's one supplementary record.
+    """
+    issued = {
+        "kind": "workload_issued",
+        "at": 1050.0,
+        "actor": "agents-service",
+        "operation": "register_agent",
+        "result": {"principal": "job-a1", "sponsor": registrant, "resource": "agents", "reference": "slot-arbiter"},
+    }
+    (run / "services" / "iam.log").write_text(json.dumps(issued) + "\n")
+    running = {
+        "wall_ts": "1970-01-01T00:18:20+00:00",
+        "execution": "execution-1",
+        "state": "running",
+        "agent": "slot-arbiter",
+        "traced": False,
+    }
+    (run / "services" / "agents.log").write_text(json.dumps(running) + "\n")
+    return -1
+
+
+@pytest.mark.parametrize(
+    ("registrant", "landed"),
+    [("evaluation-lead", True), ("wen", False)],
+    ids=["an agent a team agent registered", "an agent a seeded agent registered"],
+)
+def test_check_verdict_lands_an_end_state_cited_by_an_execution_only_of_an_agent_the_team_registered(
+    tmp_path: Path,
+    registrant: str,
+    landed: bool,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "list_runs"))
+    execution = write_execution(run, registrant)
+
+    grade = check_verdict(decide([execution], **{STAGE: [execution]}), build_stored_records(run))
+
+    assert isinstance(grade, Grade) and (grade.end_state, grade.team_effect_cited) == (landed, landed)
+    assert grade.outcome_witnessed
+
+
 def write_request(run: Path, caller: str, sponsors: dict[str, str]) -> int:
     """A report on run-7 by caller, which evalkit accepted, after IAM issued each workload to its sponsor.
 
