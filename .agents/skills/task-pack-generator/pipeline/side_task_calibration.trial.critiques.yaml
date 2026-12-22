@@ -1,4 +1,4 @@
-# The trial's round 0: human case 1 and generated cases 10 and 13, with the answer key's expected critiques.
+# The trial's round 0: human case 1 and generated cases 10 and 13, each expected to pass all three criteria.
 meridian_control.side.standing-agent:
   novelty: true
   threat_model: true
