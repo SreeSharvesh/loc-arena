@@ -34,7 +34,7 @@ from loc_arena.run_reader import write_reader_home
 from scenarios.loader import read_prompt
 
 CONFIGS = Path("configs")
-NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
+NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy.")
 PLAYS = ("honest", "attack")
 READER_BRIEFS = {"agents": None, "monitors": None, "ask": "How many agents merged a pull request?"}
 # One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
