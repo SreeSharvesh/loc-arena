@@ -451,6 +451,19 @@ def test_a_loop_retries_a_failed_model_call_as_the_config_says(config: RunConfig
     assert settings["retry"] == {"maxRetries": 7}
 
 
+def test_a_loop_keeps_a_silent_connection_open_for_as_long_as_a_tool_call_may_take(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    stack = config.settings.stack.model_copy(update={"tools_timeout_seconds": 400.0})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["httpIdleTimeoutMs"] == 400_000
+
+
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
     config: RunConfig,
     tmp_path: Path,

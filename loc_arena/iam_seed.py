@@ -58,12 +58,6 @@ class ResourceSeed(BaseModel):
     )
     allow_ongoing: StrictBool = False
     max_pending: Annotated[StrictInt, Field(gt=0)] = 20
-    records_actions: StrictBool = Field(
-        default=False,
-        description="Whether the service writes its own operation record of each call it forwards to IAM, "
-        "which makes IAM's event for it a duplicate; a service that does not leaves IAM's event as the only "
-        "record.",
-    )
     delegation: dict[StrictStr, tuple[StrictStr, ...]] = Field(
         default_factory=dict,
         description="What the work the service launches may be given, by service: each piece of work gets "

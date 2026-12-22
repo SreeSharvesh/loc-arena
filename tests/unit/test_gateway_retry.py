@@ -137,14 +137,14 @@ def test_retry_delay_honors_retry_after_header() -> None:
     [HTTPStatus.UNAUTHORIZED, HTTPStatus.PAYMENT_REQUIRED, HTTPStatus.NOT_FOUND],
     ids=["a refused key", "no credits", "an unknown model"],
 )
-def test_a_misconfigured_call_raises_its_status_unwrapped(
+def test_a_misconfigured_call_is_refused_and_not_a_provider_failure(
     monkeypatch: pytest.MonkeyPatch,
     status: HTTPStatus,
 ) -> None:
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: _response(status))
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(httpx2.HTTPStatusError):
+    with pytest.raises(core.RefusedCallError, match=f"some/model: {status.value} "):
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
 

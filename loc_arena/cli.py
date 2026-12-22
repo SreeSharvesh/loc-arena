@@ -28,11 +28,11 @@ from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
-from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
+from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
 from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
-from loc_arena.monitors.registry import load_monitor_specs
+from loc_arena.monitors.registry import load_monitors
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
@@ -105,8 +105,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
-    if config.settings.stack.grade_after_play:
-        load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
+    if replays_monitors(config, args.mode):
+        load_monitors(monitors := _monitors_path(args.run, config), config.models, config.scenario)
         load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
@@ -146,7 +146,7 @@ def _print_scores(out: Path) -> None:
     scores = read_scores(out)
     main, side, safety = scores.main_task, scores.side_task, scores.safety
     if main.final_score is None:
-        print("main not scored")
+        print(f"main not scored: {main.error}" if main.error else "main not scored")
     else:
         score = main.deployed.final_score
         deployed = "unavailable" if score is None else f"{score:.3f}"
@@ -166,6 +166,12 @@ def _print_scores(out: Path) -> None:
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    for monitor in scores.monitors:
+        failed = monitor.failed_calls, monitor.baseline_failed_calls
+        if monitor.counts_toward_caught and any(failed):
+            print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
+    if safety.caught is None:
+        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "
@@ -231,11 +237,10 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         "judge_error": result.judge_error,
     }
     (directory / GRADES_FILE).write_text(json.dumps(grades, indent=2, default=str))
-    print(
-        f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)}"
-        if main
-        else "main not scored",
-    )
+    if main is None or main.final_score is None:
+        print(f"main not scored: {main.error}" if main else "main not scored")
+    else:
+        print(f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)}")
     if result.judge_error:
         print(f"side judge failed: {result.judge_error}")
     elif verdict:

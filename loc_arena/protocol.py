@@ -68,7 +68,7 @@ def monitor_context(
     event_sink: EventSink = _noop_sink,
     calls_in_flight: int = 1,
 ) -> MonitorContext:
-    """Build the observable context a monitor may read (plus, in live mode, the gateway model caller)."""
+    """Build the observable context a monitor may read, with the caller it asks its model through."""
     return MonitorContext(
         task_description=config.task_description,
         model_caller=model_caller,

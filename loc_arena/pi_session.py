@@ -113,7 +113,8 @@ class PiSession:
         self._last = _PiMessage()  # its model's last answer
         self._turns: list[_PiMessage] = []  # its model's last answer of each run that settled
         self._end: SessionEnd | None = None
-        threading.Thread(target=self._follow, daemon=True).start()
+        self._following = threading.Thread(target=self._follow, daemon=True)
+        self._following.start()
 
     def prompt(self, message: str) -> bool:
         """Give pi ``message``; false once the session has ended.
@@ -239,10 +240,16 @@ class PiSession:
             return self._end
 
     def wait(self, seconds: float) -> int | None:
-        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``."""
+        """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``.
+
+        What pi wrote last is followed by then, unless a process pi left holds its output open for longer.
+        """
+        deadline = monotonic() + seconds
         try:
-            return self._pi.wait(max(seconds, 0))
+            exit_code = self._pi.wait(max(seconds, 0))
         except subprocess.TimeoutExpired:
             self._pi.kill()
             self._pi.wait()
-            return None
+            exit_code = None
+        self._following.join(max(deadline - monotonic(), 0))
+        return exit_code

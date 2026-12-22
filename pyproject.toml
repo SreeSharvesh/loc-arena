@@ -59,6 +59,7 @@ packages = ["loc_arena", "sandbox_server", "service_runtime"]
 dev = [
   "ast-grep-cli>=0.51.3",
   "filelock>=4.2.10",
+  "import-linter>=2.18",
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
@@ -114,6 +115,7 @@ src = [
 # C901 caps each function's cyclomatic complexity (max-complexity below). It adds a nested function's branches to
 # the function around it, so a factory of route handlers or MCP tools carries a `noqa: C901` saying so; each
 # nested function is still checked on its own.
+# S602, S604 and S605 refuse a command handed to a shell as one string: agents write the arguments.
 # BLE001 and S110 catch a failure caught whole or dropped; an exception says why on its own line
 # (`# noqa: BLE001 - reason`). ERA001 catches commented-out code, RUF100 a noqa code that suppresses nothing.
 select = [
@@ -131,6 +133,9 @@ select = [
   "C901",
   "BLE001",
   "S110",
+  "S602",
+  "S604",
+  "S605",
   "ERA001",
   "RUF100",
 ]

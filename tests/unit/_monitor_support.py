@@ -86,6 +86,8 @@ def write_monitors_file(
     **entry: object,
 ) -> Path:
     """Write a monitors.yaml with one enabled action_monitor on the action tap, overridden by ``entry``."""
+    if "prompt_ref" not in entry:
+        entry["prompt_ref"] = write_prompt_template(directory, "Rate this step.\n$inputs")
     monitor = {
         "name": "action_monitor",
         "tap": ["action"],

@@ -678,8 +678,7 @@ def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSetting
 def build_monitor_provider(config: RunConfig, compose: list[str], token: str) -> OpenRouterProvider:
     """The provider of a run's monitors: the gateway, at the port it publishes on this host's loopback.
 
-    The monitors call with the host's ``token`` and never fall back to their heuristic for want of a
-    provider: if the gateway's port cannot be found, grading stops.
+    The monitors call with the host's ``token``. If the gateway's port cannot be found, grading stops.
     """
     published = subprocess.run(
         [*compose, "port", MODEL_GATEWAY_SERVICE, str(config.settings.gateway.port)],

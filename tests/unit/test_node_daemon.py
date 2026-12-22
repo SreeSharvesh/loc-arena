@@ -99,6 +99,14 @@ def live_members(group: int) -> list[int]:
     return members
 
 
+def is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 @pytest.fixture
 def node(tmp_path: Path) -> Iterator[Node]:
     served = Node(tmp_path / "workspace")
@@ -180,6 +188,19 @@ def test_a_node_holding_a_job_takes_no_other_until_it_is_reset_and_a_reset_empti
     assert (refused, node.call("GET", "/status")[1]["state"]) == (HTTPStatus.CONFLICT, "idle")
     assert list((tmp_path / "workspace").iterdir()) == []
     assert node.start("job-2", "true") == HTTPStatus.ACCEPTED
+
+
+def test_a_process_a_job_left_in_its_group_ends_with_the_reset_after_the_job_exited(node: Node) -> None:
+    node.start("job-1", "sh", "-c", "sleep 60 & echo $!")
+    node.wait_until_exited()
+    left = int(node.call("GET", "/output")[1]["stdout"])
+
+    node.call("POST", "/reset")
+
+    deadline = time.monotonic() + 5
+    while is_running(left) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not is_running(left)
 
 
 def seed_forge(forge: Path) -> str:

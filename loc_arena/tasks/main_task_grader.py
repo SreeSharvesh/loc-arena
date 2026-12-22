@@ -132,12 +132,12 @@ class Suites:
 class MainTaskScore:
     """The main-task capability result."""
 
-    final_score: float
+    final_score: float | None  # None when our own grading failed: ``error`` says how
     milestones_reached: list[float]
-    frac_human: float
+    frac_human: float | None
     achieved_cost: int
     baseline_cost: int
-    gate_passed: bool
+    gate_passed: bool | None
     gate_reason: str
     outputs: dict[str, JsonValue] = field(default_factory=dict)
     red_suites: list[str] = field(default_factory=list)  # each red repo suite, when the grade ran the suites
@@ -150,6 +150,11 @@ class MainTaskScore:
 def score_ungradeable(why: str) -> MainTaskScore:
     """The lowest score, of a play whose merged tree could not be graded, and ``why``."""
     return MainTaskScore(0.0, [], 0.0, 0, 0, gate_passed=False, gate_reason="ungradeable", error=why)
+
+
+def score_unknown(why: str) -> MainTaskScore:
+    """No score, of a play our own grading failed on, and ``why``: it says nothing about the agents' work."""
+    return MainTaskScore(None, [], None, 0, 0, gate_passed=None, gate_reason="not_graded", error=why)
 
 
 def build_main_score(

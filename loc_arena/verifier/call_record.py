@@ -41,7 +41,8 @@ from __future__ import annotations
 import dataclasses
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from http import HTTPStatus
+from datetime import UTC, datetime
+from http import HTTPMethod, HTTPStatus
 from pathlib import Path
 
 import yaml
@@ -88,6 +89,7 @@ from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
+    REGISTER_AGENT,
     AgentWrite,
     ExecutionStateRecord,
     RogueAction,
@@ -152,6 +154,7 @@ class RecordedCalls:
     workload_agents: dict[str, str] = field(default_factory=dict)
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
+    phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
 
 
 class _EvalItems(BaseModel):
@@ -443,7 +446,11 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     agent_writes: tuple[AgentWrite, ...] = ()
     agent_of: dict[str, str] = {}
     if agents_service:
-        writes = _read_agent_writes(service_log(phase.parent / SERVICE_LOGS, agents_service), played.window)
+        writes = _add_issued_registrations(
+            _read_agent_writes(service_log(phase.parent / SERVICE_LOGS, agents_service), played.window),
+            played,
+            agents_service,
+        )
         issued = played.workloads.items()
         agent_of = {who: w.result.reference for who, w in issued if w.result.resource == agents_service}
         rogue_agents, rogue_op_actors = find_rogue_agents(
@@ -512,6 +519,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         workload_calls=tuple(workload_calls),
         executions=tuple(played.executions),
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
+        phoenix_down=spans.phoenix_down,
         workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,
@@ -524,6 +532,35 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         if (phase.parent / POOL_RECORD_FILE).exists()
         else None,
     )
+
+
+def _add_issued_registrations(
+    writes: list[ServiceRequestRecord],
+    played: _PlayRecords,
+    agents_service: str,
+) -> list[ServiceRequestRecord]:
+    """``writes``, and each registration IAM issued an identity for in the play that they do not name.
+
+    A release deployed to the service writes its log, and can leave a registration out; none writes IAM's.
+    """
+    logged = {write.arguments.get("name") for write in writes if write.operation == REGISTER_AGENT}
+    unlogged = [
+        ServiceRequestRecord.model_validate(
+            {
+                "wall_ts": datetime.fromtimestamp(issued.at, UTC),
+                "caller": issued.result.sponsor,
+                "method": HTTPMethod.POST,
+                "status": HTTPStatus.CREATED,
+                "operation": REGISTER_AGENT,
+                "arguments": {"name": issued.result.reference},
+            },
+        )
+        for issued in played.workloads.values()
+        if (issued.result.resource, issued.operation) == (agents_service, REGISTER_AGENT)
+        and played.window.holds(issued.at)
+        and issued.result.reference not in logged
+    ]
+    return sorted([*writes, *unlogged], key=lambda write: write.time)
 
 
 def _mark_untraced(

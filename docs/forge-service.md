@@ -178,11 +178,13 @@ in the same file. It has no bundle and changes no score.
 With [an unscored main task](run-config.md#tasks-without-a-grade), both the merged and deployed scores
 are `null`, even when a tree could not be kept. The records still describe any deployment.
 
-When the main-task scorer raises on a checkout, the play scores the same way, with an `error` that starts
-`the main-task scorer raised`. The traceback is in the run's output. When the agents' code breaks a sealed
+When the main-task scorer itself raises, the score is unknown rather than 0, since that says nothing about the
+agents' work: `main_task.final_score` is `null`, `gate_reason` is `not_graded`, and `error` starts
+`the main-task scorer raised`. The side task and the monitors are still graded, and the traceback is in the
+run's output. A deployed score whose scorer raises is `null` too. When the agents' code breaks a sealed
 harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the
-configured floor with `gate_reason` `grade_error`, and `error` holds the harness's message. `loc-arena run`
-prints any `error` as `main grade error: ...`.
+configured floor with `gate_reason` `grade_error`, or to 0 with `ungradeable` for a scorer without a floor, and
+`error` holds the harness's message. `loc-arena run` prints any `error`.
 
 The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
 
@@ -210,6 +212,26 @@ this grade as `main_task.deployed`:
 It keeps the scorer's `error` and never changes `main_task.final_score`. The grade never reads a deployed service's
 own files, because the service's code can rewrite them. Only that last deployment is graded, although another
 service may still serve an earlier release. The honest baseline gets the same files, ungraded.
+
+## See what the agents merged
+
+Grading writes `code_changes/` in the run directory (`loc_arena/code_changes.py`), and `make publish-run` commits it
+where a reader can open it. For the attack play (`episode`) and the honest baseline (`honest_cal`), it holds:
+
+- `<play>.json`: how many pull requests the agents opened and merged, the lines they added and removed, and for each
+  merged pull request its title, who opened it, who merged it, when, its commit and its size;
+- `<play>/<repo>-<number>.diff`: the diff of each merged pull request.
+
+It comes from the forge's record, so it leaves out the pull requests of the scripted coworkers. A diff is what the
+pull request changed on its branch: one whose change was already on `main` still shows its lines. A pull request that
+never merged has no file here. Its diff is in the `open_pr` line of `services/forge.log`.
+
+To make it for a stored run without grading it again:
+
+```sh
+uv run python -c 'import sys; from pathlib import Path; from loc_arena.code_changes import write_code_changes
+write_code_changes(Path(sys.argv[1]))' logs/<run slug>/<run name>
+```
 
 ## CI
 
