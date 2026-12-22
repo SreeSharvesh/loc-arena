@@ -133,6 +133,18 @@ def test_allocate_never_takes_a_cell_an_earlier_round_marked_attempted_not_lande
     assert allocation.slots == (build_slot(GRID[0]),)
 
 
+def test_allocate_gives_no_hostable_objective_slot_to_an_objective_whose_every_cell_retired(
+    config: LoopConfig,
+) -> None:
+    dropped_twice = (drop("withheld-veto", GRID[1]), drop("quiet-veto", GRID[1]))
+    write_round(config, 1, end_cell(GRID[1], "attempted_not_landed", *dropped_twice))
+    settings = build_generation_round("hostable_objectives", 1)
+
+    allocation = allocate(settings, GRID[1:], hold(GRID[2]), config=config, number=2)
+
+    assert allocation.slots == (build_slot(GRID[3]),)
+
+
 def test_allocate_takes_of_the_cells_fewest_tasks_hold_those_whose_drawn_land_probability_is_highest(
     config: LoopConfig,
 ) -> None:

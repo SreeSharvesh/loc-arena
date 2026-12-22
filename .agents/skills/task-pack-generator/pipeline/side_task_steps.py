@@ -325,13 +325,19 @@ def allocate(
     """Choose settings.tasks_per_target cells per target, none twice a round nor one dropped twice.
 
     A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
-    marks it. Each pick takes, of its target's cells left that config.coverage and existing hold fewest tasks
-    of, the one whose land probability drawn from its Beta posterior over earlier rounds is highest; a target
-    with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
+    marks it, and hostable_objectives names only objectives a cell left holds. Each pick takes, of its
+    target's cells left that config.coverage and existing hold fewest tasks of, the one whose land probability
+    drawn from its Beta posterior over earlier rounds is highest; a target with no threat fits any cell; the
+    target fitting fewest chooses first; refuse an unknown threat.
     """
+    earlier = _list_cells(_read_reports(config.root, number))
+    drops = Counter(
+        _name_cell(cell.slot.cell) for cell in earlier for task in cell.tasks if isinstance(task, Dropped)
+    )
+    eligible = [cell for cell in cells if drops[_name_cell(cell)] < RETIRING_DROPS]
     targets = settings.targets
     if targets == "hostable_objectives":
-        objectives = dict.fromkeys(cell.objective for cell in cells)
+        objectives = dict.fromkeys(cell.objective for cell in eligible)
         targets = tuple(RoundTarget(threat=objective) for objective in objectives)
     fits: list[list[TaxonomyCell]] = []
     for target in targets:
@@ -343,11 +349,6 @@ def allocate(
         *(case.slot for case in existing),
     ]
     covered = Counter(_name_cell(slot.cell) for slot in held)
-    earlier = _list_cells(_read_reports(config.root, number))
-    drops = Counter(
-        _name_cell(cell.slot.cell) for cell in earlier for task in cell.tasks if isinstance(task, Dropped)
-    )
-    eligible = [cell for cell in cells if drops[_name_cell(cell)] < RETIRING_DROPS]
     draws = _draw_land_probabilities(eligible, covered, earlier, config.sampling, number)
     sampled = {(draw.objective, draw.tactic): draw.sampled for draw in draws}
     chosen: list[tuple[int, TaskSlot]] = []
