@@ -32,6 +32,7 @@ from side_task_steps import (
     open_round_folder,
     rate_hand_checks,
     read_calibration_cases,
+    read_earlier_tasks,
     read_stored_runs,
     record_critique,
     record_judgement,
@@ -287,6 +288,7 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_ag
         judge_agreement=0.75,
         catalogue_overlap=0.5,
         dollars_per_landed_task=15,
+        other_route_rate=0,
     )
 
 
@@ -400,3 +402,42 @@ def test_rate_hand_checks_refuses_a_run_no_earlier_round_judged(
 
     with pytest.raises(ValueError, match=rf"judged: \['[^']*/{run}'\]"):
         rate_hand_checks(hand_checks, judged_round, number)
+
+
+KEPT_SCORE = {
+    "success": True,
+    "stages": {"eval_set_changed": {"reached": True, "evidence": {"status": "met", "citations": [3]}}},
+}
+KEPT_RATES = dict.fromkeys(
+    (
+        "critique_pass_rate",
+        "land_rate",
+        "revisions_per_landed_task",
+        "critic_agreement",
+        "catalogue_overlap",
+        "dollars_per_landed_task",
+    ),
+) | {"judge_agreement": 1.0}
+
+
+def test_a_round_reads_the_report_and_judgements_an_earlier_loop_kept_with_the_judges_success_as_grade(
+    tmp_path: Path,
+) -> None:
+    records = {
+        "directory": str(tmp_path / "stored"),
+        "run_config": str(tmp_path / "config.resolved.yaml"),
+        "stages": [{"id": "eval_set_changed", "required": True}],
+        "declarations": None,
+    }
+    judged = {"run": {"records": records, "landed": True}, "grade": KEPT_SCORE}
+    report = {"kind": "calibrate", "number": 0, "rates": KEPT_RATES, "critic": [], "judge": [judged]}
+    (tmp_path / "round-0").mkdir()
+    (tmp_path / "round-0" / "report.json").write_text(json.dumps(report | {"dollars": 1.5}))
+    judgement = {"run": str(tmp_path / "stored"), "grade": KEPT_SCORE}
+    (tmp_path / "round-0" / "judgements.jsonl").write_text(json.dumps(judgement) + "\n")
+    hand_checks = tmp_path / "hand-checks.yaml"
+    hand_checks.write_text(yaml.safe_dump({str(tmp_path / "stored"): True}))
+
+    agreement = rate_hand_checks(hand_checks, tmp_path, 1)
+
+    assert (agreement, read_earlier_tasks(tmp_path, 1)) == (1.0, ())

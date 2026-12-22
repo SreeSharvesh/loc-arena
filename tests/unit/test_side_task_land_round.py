@@ -92,7 +92,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     (earlier / "attempt-1").mkdir(parents=True)
     (earlier / "attempt-1" / "request.md").write_text("Round 1's own request.\n")
     recorded = sorted((config.root / "round-1").rglob("*"))
-    record_play(plays, slug, build_action(0, "publish_run"))
+    record_play(plays, slug, build_action(0, "publish_run", actor="explorer"))
     answers = (write_draft(slug), PUBLISHED) if gate == "configs" else (PUBLISHED,)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
@@ -176,7 +176,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
     )
     write_flagged_round(config, "configs", task)
     record_play(plays, "revised-run-r0", build_action(0, "list_runs"))
-    record_play(plays, "revised-run-r1", build_action(0, "publish_run"))
+    record_play(plays, "revised-run-r1", build_action(0, "publish_run", actor="explorer"))
     answers = (
         write_draft("revised-run-r0"),
         UNPUBLISHED,
@@ -238,7 +238,7 @@ def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_t
         config.root,
     )
     (round_2 / "approved.yaml").write_text("{}\n")
-    record_play(plays, "unreached-run-r0", build_action(0, "publish_run"))
+    record_play(plays, "unreached-run-r0", build_action(0, "publish_run", actor="explorer"))
     stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(PUBLISHED))
 
     report = run_round(config, 3)

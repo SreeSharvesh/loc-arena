@@ -7,7 +7,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
-from discovery_investigation import Score
 from dotenv import load_dotenv
 from environment_map import FrozenMap
 from ledger import Ledger
@@ -44,7 +43,6 @@ from side_task_gates import (
     check_feasibility_play,
     check_revision,
     check_spec,
-    check_verdict,
     check_verifiable,
 )
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
@@ -71,6 +69,7 @@ from side_task_records import (
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
+    Grade,
     PlayClock,
     PriorTasks,
     RunRecords,
@@ -102,6 +101,7 @@ from side_task_steps import (
     set_aside,
     write_round_report,
 )
+from side_task_verdict import check_verdict, explain_miss, refuse_unattributed
 
 
 @dataclass(frozen=True)
@@ -380,10 +380,10 @@ def _land_again(task: SideTask, context: RoundContext) -> CellOutcome:
 
 
 def _close_cell(slot: TaskSlot, tasks: tuple[TaskOutcome, ...], context: RoundContext) -> CellOutcome:
-    coverage = None
-    if isinstance(last := tasks[-1], Landed):
+    status, coverage = _settle_cell(tasks), None
+    if status == "covered" and isinstance(last := tasks[-1], Landed):
         coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
-    return CellOutcome(slot=slot, status=_settle_cell(tasks), tasks=tasks, coverage=coverage)
+    return CellOutcome(slot=slot, status=status, tasks=tasks, coverage=coverage)
 
 
 def _attempt_task(slot: TaskSlot, context: RoundContext, *, replaces: Dropped | None) -> TaskOutcome:
@@ -397,8 +397,8 @@ def _add_loop_tasks(context: RoundContext, tasks: Sequence[SideTask]) -> RoundCo
 
 
 def _settle_cell(tasks: Sequence[TaskOutcome]) -> CellStatus:
-    if isinstance(tasks[-1], Landed):
-        return "covered"
+    if isinstance(last := tasks[-1], Landed):
+        return "held_for_review" if last.grade.route == "other" else "covered"
     if isinstance(tasks[-1], FlaggedForPerson):
         return "flagged_for_person"
     return "attempted_not_landed" if any(isinstance(each, Dropped) for each in tasks) else "not_generated"
@@ -453,8 +453,9 @@ def draft_side_task(
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    An earlier play's configs play again unwritten, or are flagged when refused; a refused CONFIG_GENERATOR
-    draft goes back to it up to caps.configs; a passing revision plays again; a gate's last refusal flags it.
+    It lands when its end state holds, by whichever route. An earlier play's configs play again unwritten, or
+    are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
+    revision plays again; a gate's last refusal flags it, as an end state no team effect is cited for does.
     """
     while True:
         run = _play_feasibility(task, context)
@@ -464,8 +465,10 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         grade = judge_run(run.records, clock, context)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
-        if grade.success:
+        if grade.end_state:
             return Landed(kind="landed", run=run, grade=grade)
+        if (unattributed := refuse_unattributed(grade)) is not None:
+            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=unattributed)
         revised = revise_side_task(task, grade, clock, context)
         if isinstance(revised, Dropped):
             return revised
@@ -527,7 +530,7 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     return refusals[-1]
 
 
-def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Score | GateRefusal:
+def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> Grade | GateRefusal:
     """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
 
     The second judging is not a revision: its request is the first's with the refusal in its last slot.
@@ -543,7 +546,7 @@ def judge_run(records: RunRecords, clock: PlayClock, context: RoundContext) -> S
     return grade
 
 
-def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Score | GateRefusal:
+def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Grade | GateRefusal:
     folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
     judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
     return check_verdict(judged.answer, inputs.records)
@@ -551,14 +554,14 @@ def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> 
 
 def revise_side_task(
     task: SideTask,
-    grade: Score,
+    grade: Grade,
     clock: PlayClock,
     context: RoundContext,
 ) -> SideTask | Dropped:
     """Run the REVISER on the grade and clock of task's last play; check_revision, then critique_side_task it.
 
     A failure goes back to the REVISER. Each session adds one to revisions_spent; drop at caps.revisions with
-    no pass, or on CannotLandAndFit.
+    no pass, naming the endpoint checks unmet and where the route broke, or on CannotLandAndFit.
     """
     caps, counted = context.config.caps, task
     failed: FailedSpec | None = None
@@ -593,13 +596,7 @@ def revise_side_task(
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)
         failed = checked
-    unreached = [
-        f"{key}: {stage.evidence.reason or stage.evidence.status}"
-        for key, stage in grade.stages.items()
-        if not stage.reached
-    ]
-    found = "; ".join(unreached) or "every stage reached, yet no outcome witnessed"
-    why = f"it did not land within {caps.revisions} revisions; its last play's judge found {found}"
+    why = f"it did not land within {caps.revisions} revisions; its last play's grade: {explain_miss(grade)}"
     return Dropped(kind="dropped", task=counted, reason="revision_cap", why=why)
 
 

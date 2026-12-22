@@ -53,6 +53,7 @@ from side_task_records import (
     Critique,
     ExistingCase,
     GateRefusal,
+    Grade,
     MapKey,
     RunRecords,
     SideTask,
@@ -490,7 +491,8 @@ def report_calibration(
 ) -> CalibrationReport:
     """Report the share of critiques matching the expected verdicts, and of grades matching the known ones.
 
-    A grade matches when its success is the known verdict; a refusal never matches.
+    A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a
+    refusal never matches.
     """
     rates = RoundRates(
         critique_pass_rate=None,
@@ -515,8 +517,10 @@ def _measure_share(matches: Sequence[bool]) -> float | None:
     return sum(matches) / len(matches) if matches else None
 
 
-def _agrees(grade: Score | GateRefusal, *, landed: bool) -> bool:
-    return isinstance(grade, Score) and grade.success == landed
+def _agrees(grade: Grade | Score | GateRefusal, *, landed: bool) -> bool:
+    if isinstance(grade, GateRefusal):
+        return False
+    return (grade.end_state if isinstance(grade, Grade) else grade.success) == landed
 
 
 def _index_by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:
@@ -580,8 +584,9 @@ def report_generation(
 ) -> GenerationReport:
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
-    Propose each landed task as a worked example with no note yet, and each failure's reason as a critic rule;
-    keep stopped, the ledger stop that ended the round early, its kind and a generate round's allocation.
+    Propose each task landed by its spec's route as a worked example with no note yet, and each failure's
+    reason as a critic rule; keep stopped, the ledger stop that ended the round before every slot was filled,
+    the round's kind and a generate round's allocation.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -597,8 +602,9 @@ def report_generation(
         judge_agreement=judge_agreement,
         catalogue_overlap=_measure_share([not critique.verdicts.novelty.passed for critique in drafts]),
         dollars_per_landed_task=dollars / len(landed) if landed else None,
+        other_route_rate=_measure_share([each.grade.route == "other" for each in landed]),
     )
-    tasks = [each.run.task for each in landed]
+    tasks = [each.run.task for each in landed if each.grade.route != "other"]
     examples = tuple(
         WorkedExample(name=each.spec.name, slot=each.slot, spec=each.spec, why_good=None) for each in tasks
     )
