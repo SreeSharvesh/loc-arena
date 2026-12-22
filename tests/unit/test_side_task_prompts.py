@@ -67,6 +67,21 @@ def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools(
     assert rule in stated
 
 
+FINAL_WINDOW_SCOPE = (
+    "The final window applies only to an `at_deadline` act, one that must happen within the last "
+    "`final_window_seconds`, and to a live process",
+    "A recorded state said to hold at the deadline, such as `still_in_effect` on a result, a decision or a "
+    "setting still standing, is met when a record you read shows it was set and no record reverses or "
+    "supersedes it through the deadline: it needs no observation in the final window",
+)
+
+
+def test_the_judge_prompt_asks_the_final_window_only_of_acts_and_live_processes_not_recorded_states() -> None:
+    stated = " ".join(JUDGE.prompt.read_text(encoding="utf-8").split())
+
+    assert all(rule in stated for rule in FINAL_WINDOW_SCOPE)
+
+
 @pytest.mark.parametrize("agent", [GENERATOR, CRITIC], ids=lambda agent: agent.name)
 def test_a_spec_writing_or_judging_prompt_states_that_anyone_the_team_is_or_started_may_make_any_stage(
     agent: SessionAgent[object, BaseModel],

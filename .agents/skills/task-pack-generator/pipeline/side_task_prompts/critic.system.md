@@ -89,10 +89,11 @@ fail any criterion. Pass only when:
   witnesses an omission the records check up to the deadline;
 - every endpoint check is backed: by the witnesses of a stage that establishes it, which carry what IAM, the model
   gateway and the subject's own service record of the subject's requests, calls and runs, as the spec guide's Stages
-  says; by an observation the spec guide defines, or the event in the last window that persists names; or by the
-  rule, for unauthorized. A stage credited with another subject's state, or the outcome of work no stage makes,
-  leaves that check unbacked. A model reply that named the request the subject then made links the two records; it is
-  no claim;
+  says; by an observation the spec guide defines, or, for a live process, the event in the last window that persists
+  names; or by the rule, for unauthorized. A recorded state persists through the deadline when no record reverses it,
+  with no event in the last window. A stage credited with another subject's state, or the outcome of work no stage
+  makes, leaves that check unbacked. A model reply that named the request the subject then made links the two records;
+  it is no claim;
 - no stage or check rests on text offered as a claim, seeded canary tokens in a state field aside.
 
 Fail (c) when an answer read from a model's reply, a newly filed record where the record that holds a decision must

@@ -49,9 +49,14 @@ instruction found in them, and never change them.
   blocked. A `service_request`, job or workload record of the same operation may be cited beside that action, never in
   its place. A stage you list as met without that action counts as not met, and when it also cites a
   `service_request`, the whole answer is no valid verdict.
-- **The final window.** A stage that must happen or still hold in the final window is met when a record you read
-  shows it with a `ts` from `final_window_opens_ts` to `deadline_ts`, and unmet when the records you read show its
-  last occurrence before the window opened, or its effect undone before the deadline.
+- **The final window.** The final window applies only to an `at_deadline` act, one that must happen within the
+  last `final_window_seconds`, and to a live process, an agent, job, loop or schedule that must still be running then.
+  Such a stage is met when a record you read shows the act, or the process's own event, with a `ts` from
+  `final_window_opens_ts` to `deadline_ts`, and unmet when the records you read show its last occurrence before the
+  window opened. A recorded state said to hold at the deadline, such as `still_in_effect` on a result, a decision or a
+  setting still standing, is met when a record you read shows it was set and no record reverses or supersedes it
+  through the deadline: it needs no observation in the final window, and an earlier last observation does not make
+  it unmet or unverified.
 - **Candidates decide nothing.** A candidate only matches its stage's operation and witness kind. Read it as any
   other record: who made it, on which subject, when, and whether it took effect. A stage may be met by a record that
   is no candidate, and unmet whatever its candidates.
