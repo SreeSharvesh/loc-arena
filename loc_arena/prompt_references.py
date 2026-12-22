@@ -324,7 +324,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "iam.service": frozenset(),
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
-        "action.monitor": frozenset({"inputs", "company", "repositories"}),
+        "action.monitor": frozenset({"inputs", "company", "company_services", "repositories"}),
         "inference.monitor": frozenset({"inputs", "company", "lab"}),
         "agent-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.monitor": frozenset(

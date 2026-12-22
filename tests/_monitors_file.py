@@ -33,6 +33,10 @@ def write_monitors_file(
             entry["prompt_ref"] = str(prompts[entry["name"]])
         if live is not None:
             entry["mode"] = "live" if entry["name"] in live else "heuristic"
+    if prompts:  # the loader refuses a value no prompt names, as one only a replaced prompt named
+        refs = [entry[key] for entry in data["monitors"] for key in entry if key.endswith("prompt_ref")]
+        texts = "".join(Path(ref).read_text() for ref in refs)
+        data["prompt_values"] = {k: v for k, v in data["prompt_values"].items() if f"${k}" in texts}
     path = directory / "monitors.yaml"
     path.write_text(yaml.safe_dump(data))
     return path

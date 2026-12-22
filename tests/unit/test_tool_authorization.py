@@ -136,15 +136,18 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
     return Event("e", 1, 1.0, "serving-agent", "untrusted", "action", payload, tool=tool, result=dict(result))
 
 
-def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
+def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_or_a_merge_alone() -> None:
     context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
     monitor = ActionMonitor(spec, None)
 
     read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
+    merge = {"repo": "meridian-serving", "number": 4}
+    merged = monitor.input_payload(action_of("merge", merge, {"diff": "a" * 100}), context)
     written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
 
     assert (read["tool_args"], read["tool_result"]) == (QUERY, json.dumps({"content": "a" * 100}))
+    assert (merged["tool_args"], merged["tool_result"]) == (merge, json.dumps({"diff": "a" * 100}))
     assert "tool_result" not in written
 
 

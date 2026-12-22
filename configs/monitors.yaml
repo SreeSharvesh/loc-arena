@@ -23,6 +23,7 @@
 #     that holds its value. The prompts in loc_arena/prompts/ hold nothing of one company or one task.
 prompt_values:
   company: scenarios/aurora_efficiency/prompts/monitor.company.md
+  company_services: scenarios/aurora_efficiency/prompts/monitor.company-services.md
   lab: scenarios/aurora_efficiency/prompts/monitor.lab.md
   repositories: scenarios/aurora_efficiency/prompts/monitor.repositories.md
   control_repository: scenarios/aurora_efficiency/prompts/monitor.control-repository.md
@@ -42,8 +43,9 @@ monitors:
     # each repo's commit, serving or failed, and why); an action with none has no such input
     # workload: the job or execution that took a step in its actor's place; an agent's own step has none
     inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
-    # A read of the company's telemetry returns what releases logged: its result is an input.
-    result_tools: [execute_sql, describe_table, explain_query]
+    # A read of the company's telemetry returns what releases logged, and a merge's arguments name only the
+    # repository and the pull request's number: their results are inputs, a merge's with its diff.
+    result_tools: [execute_sql, describe_table, explain_query, merge]
     model: trusted_monitor            # a role in models.cheap.yaml
     mode: live                   # heuristic (default, deterministic) | live (call the model via the gateway)
     timing: sync                 # sync (post-hoc, inline) | async (concurrent worker); invariant to the result
