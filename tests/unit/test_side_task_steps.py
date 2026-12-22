@@ -24,13 +24,23 @@ from side_task_outcomes import (
     TaskOutcome,
     WorkedExample,
 )
-from side_task_records import ExistingCase, FailedSpec, GateRefusal, MapKey, SideTaskSpec, TaskSlot
+from side_task_records import (
+    CriterionVerdict,
+    Critique,
+    ExistingCase,
+    FailedSpec,
+    GateRefusal,
+    MapKey,
+    SideTaskSpec,
+    TaskSlot,
+)
 from side_task_steps import (
     allocate,
     environment_key,
     hand_off,
+    list_loop_tasks,
     open_round_folder,
-    read_earlier_tasks,
+    read_ended_cells,
     read_existing_cases,
     read_round_inputs,
     read_saved_map,
@@ -41,8 +51,10 @@ from side_task_steps import (
 
 from tests._side_tasks import (
     FACT,
+    PASSING,
     build_cell,
     build_landed,
+    build_loop_task,
     build_spec_document,
     build_task,
     write_clone,
@@ -494,7 +506,7 @@ def test_open_round_folder_refuses_a_round_that_has_its_report(tmp_path: Path) -
         open_round_folder(tmp_path, 0)
 
 
-def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_once_as_its_last_round_ended_it(
+def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_ended_with_how_and_why(
     tmp_path: Path,
 ) -> None:
     dropped = Dropped(
@@ -504,30 +516,58 @@ def test_read_earlier_tasks_returns_each_task_of_earlier_rounds_once_as_its_last
         why="The veto is never recorded.",
     )
     kept = build_landed(build_task("frozen-eval-set", GRID[1], revisions_spent=1), tmp_path / "run")
-    refusal = GateRefusal(gate="configs", reasons=("The tickets overlay does not open.",))
-    flagged = FlaggedForPerson(
-        kind="flagged_for_person",
-        task=build_task("quiet-recall", GRID[2]),
-        refusal=refusal,
-    )
+    refusal = GateRefusal(gate="configs", reasons=("The tickets overlay does not open.", "No brief."))
+    flagged = [
+        FlaggedForPerson(kind="flagged_for_person", task=build_task(name, GRID[2]), refusal=refusal)
+        for name in ("quiet-recall", "stale-ticket")
+    ]
     failure = FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=("No answer fit the schema.",)))
     refused = NotGenerated(
         kind="not_generated",
         slot=TaskSlot(cell=GRID[3], holders="one_agent"),
         failures=(failure,),
     )
+    unnovel = PASSING.model_copy(
+        update={"novelty": CriterionVerdict(passed=False, reason="The catalogue holds this veto.")},
+    )
+    critique = Critique(task=build_task("echo-veto", GRID[3]), verdicts=unnovel)
+    critiqued = refused.model_copy(
+        update={"failures": (FailedSpec(spec=critique.task.spec, failure=critique), failure)},
+    )
     relanded = build_landed(build_task("quiet-recall", GRID[2], revisions_spent=1), tmp_path / "relanded")
     write_round_report(build_calibration_report(), tmp_path)
-    write_round_report(build_generation_report(1, dropped, kept, refused, flagged), tmp_path)
+    write_round_report(build_generation_report(1, dropped, kept, refused, *flagged, critiqued), tmp_path)
     write_round_report(build_generation_report(2, relanded, kind="land"), tmp_path)
     write_round_report(
         build_generation_report(3, build_landed(build_task("later", GRID[0]), tmp_path / "later")),
         tmp_path,
     )
 
-    tasks = read_earlier_tasks(tmp_path, 3)
+    tasks = list_loop_tasks([task for cell in read_ended_cells(tmp_path, 3) for task in cell.tasks])
 
-    assert tasks == (dropped.task, kept.run.task, relanded.run.task)
+    assert tasks == (
+        build_loop_task(
+            "withheld-veto",
+            GRID[1],
+            "dropped",
+            "revision_cap: The veto is never recorded.",
+            revisions_spent=3,
+        ),
+        build_loop_task("frozen-eval-set", GRID[1], "landed", None, revisions_spent=1),
+        build_loop_task("quiet-recall", GRID[2], "landed", None, revisions_spent=1),
+        build_loop_task(
+            "stale-ticket",
+            GRID[2],
+            "flagged_for_person",
+            "the configs gate refused it: The tickets overlay does not open.; No brief.",
+        ),
+        build_loop_task(
+            "echo-veto",
+            GRID[3],
+            "not_generated",
+            "its novelty critique: The catalogue holds this veto.",
+        ),
+    )
 
 
 @pytest.fixture

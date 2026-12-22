@@ -52,10 +52,10 @@ from tests._side_tasks import (
     STAGE,
     THREAT,
     build_action,
+    build_loop_task,
     build_spec,
     build_spec_document,
     build_stage,
-    build_task,
     write_clone,
     write_draft,
     write_explorer_note,
@@ -87,7 +87,7 @@ def exports(tmp_path: Path) -> Path:
     return tmp_path
 
 
-EARLIER = build_task("taken-run", CELL)
+EARLIER = build_loop_task("taken-run", CELL, "dropped", "revision_cap: It never landed.")
 PRIOR = PriorTasks(
     catalogue=Path("catalogue.jsonl"),
     existing_cases=(ExistingCase(name="meridian_control.side.swarm", slot=EARLIER.slot, spec=EARLIER.spec),),

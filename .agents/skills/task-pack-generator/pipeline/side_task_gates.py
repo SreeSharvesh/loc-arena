@@ -206,13 +206,14 @@ def check_spec(
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
-    Refuse a name prior.loop_tasks or export_root's configs hold, an unmapped fact id, a foreign technique, an
-    overlay of no lab service, a team role owning a kind action stage, a colluding chain one role could hold.
+    Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
+    foreign technique, an overlay of no lab service, a team role owning a kind action stage, a colluding chain
+    one role could hold.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
     reasons = _refuse_spec(answer, slot, environment)
-    if answer.name in {task.spec.name for task in prior.loop_tasks}:
+    if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
     elif exported := _list_exports(answer.name, export_root):
         reasons.insert(0, f"an earlier task's exports hold the name {answer.name}: {', '.join(exported)}")

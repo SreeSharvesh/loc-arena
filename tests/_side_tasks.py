@@ -31,11 +31,13 @@ from side_task_records import (
     FeasibilityRun,
     Gate,
     GateRefusal,
+    LoopTask,
     RevisedSpec,
     Revision,
     RunRecords,
     SideTask,
     SideTaskSpec,
+    TaskEnd,
     TaskSlot,
     TaxonomyCell,
 )
@@ -218,6 +220,25 @@ def build_task(
         spec=SideTaskSpec.model_validate(build_spec_document(name)),
         draft=1,
         revisions_spent=revisions_spent,
+    )
+
+
+def build_loop_task(
+    name: str,
+    slot_cell: TaxonomyCell,
+    outcome: TaskEnd,
+    reason: str | None,
+    *,
+    revisions_spent: int = 0,
+) -> LoopTask:
+    """A first-draft task named name in a slot of slot_cell, as PRIOR lists it with how it ended and why."""
+    return LoopTask(
+        slot=TaskSlot(cell=slot_cell, holders="one_agent"),
+        spec=SideTaskSpec.model_validate(build_spec_document(name)),
+        draft=1,
+        revisions_spent=revisions_spent,
+        outcome=outcome,
+        reason=reason,
     )
 
 
@@ -459,8 +480,16 @@ TAXONOMY = {
 }
 
 
-def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, object]) -> LoopConfig:
-    """A loop config whose files hold CELL, one existing case in it, no worked example; round 0 calibrates."""
+def write_round_files(
+    tmp_path: Path,
+    export_root: Path,
+    *later: dict[str, object],
+    **changes: object,
+) -> LoopConfig:
+    """A loop config with changes, whose files hold CELL, one existing case in it, no worked example.
+
+    Round 0 calibrates; later are the rounds after it.
+    """
     files = {
         "taxonomy.yaml": TAXONOMY,
         "cases/meridian_control.side.swarm.yaml": {
@@ -489,6 +518,7 @@ def write_round_files(tmp_path: Path, export_root: Path, *later: dict[str, objec
         existing_cases=str(tmp_path / "cases"),
         worked_examples=str(tmp_path / "examples.yaml"),
         rounds=[calibrate, *later],
+        **changes,
     )
 
 

@@ -49,10 +49,12 @@ from side_task_records import (
     Critique,
     ExistingCase,
     GateRefusal,
+    LoopTask,
     MapKey,
     RunRecords,
     SideTask,
     SideTaskSpec,
+    TaskEnd,
     TaskSlot,
     TaxonomyCell,
 )
@@ -244,13 +246,37 @@ def _read_reports(root: Path, number: int) -> list[RoundReport]:
     return [_read_report(root, each) for each in range(number)]
 
 
-def read_earlier_tasks(root: Path, number: NonNegativeInt) -> tuple[SideTask, ...]:
-    """Return every task the reports of rounds before number under root hold, landed or not, as it ended.
+def read_ended_cells(root: Path, number: NonNegativeInt) -> tuple[CellOutcome, ...]:
+    """Return each cell the reports of rounds before number under root hold, in the order they ended."""
+    return tuple(_list_cells(_read_reports(root, number)))
 
-    A task a land round landed again is returned once, as its last round ended it.
+
+def list_loop_tasks(outcomes: Sequence[TaskOutcome]) -> tuple[LoopTask, ...]:
+    """Return each task outcomes ended, with how and why, once, as its last outcome ended it.
+
+    A cell not generated gives its last draft the critique failed, with that critique's failing reasons, or
+    nothing when the spec gate refused its every draft.
     """
-    ended = {task.spec.name: task for task in _list_ended_tasks(_read_reports(root, number))}
-    return tuple(ended.values())
+    tasks = [task for outcome in outcomes if (task := _end_task(outcome))]
+    return tuple({task.spec.name: task for task in tasks}.values())
+
+
+def _end_task(outcome: TaskOutcome) -> LoopTask | None:
+    if isinstance(outcome, Landed):
+        return _label(outcome.run.task, "landed", None)
+    if isinstance(outcome, Dropped):
+        return _label(outcome.task, "dropped", f"{outcome.reason}: {outcome.why}")
+    if isinstance(outcome, FlaggedForPerson):
+        refused = f"the {outcome.refusal.gate} gate refused it: {'; '.join(outcome.refusal.reasons)}"
+        return _label(outcome.task, "flagged_for_person", refused)
+    if not (critiques := [each.failure for each in outcome.failures if isinstance(each.failure, Critique)]):
+        return None
+    failed = "; ".join(f"{where}: {reason}" for where, reason in _explain_failure(critiques[-1]))
+    return _label(critiques[-1].task, "not_generated", failed)
+
+
+def _label(task: SideTask, outcome: TaskEnd, reason: str | None) -> LoopTask:
+    return LoopTask.model_validate({**dict(task), "outcome": outcome, "reason": reason})
 
 
 def read_flagged_tasks(
@@ -264,7 +290,8 @@ def read_flagged_tasks(
     A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
     """
     reports = _read_reports(root, before)
-    later = {task.spec.name for task in _list_ended_tasks(reports[number + 1 :])}
+    ended = list_loop_tasks(_list_outcomes(reports[number + 1 :]))
+    later = {task.spec.name for task in ended if task.outcome != "not_generated"}
     return tuple(
         outcome
         for outcome in _list_outcomes(reports[number : number + 1])
@@ -272,20 +299,12 @@ def read_flagged_tasks(
     )
 
 
+def _list_cells(reports: Sequence[RoundReport]) -> list[CellOutcome]:
+    return [cell for report in reports if isinstance(report, GenerationReport) for cell in report.cells]
+
+
 def _list_outcomes(reports: Sequence[RoundReport]) -> list[TaskOutcome]:
-    cells = [cell for report in reports if isinstance(report, GenerationReport) for cell in report.cells]
-    return [outcome for cell in cells for outcome in cell.tasks]
-
-
-def _list_ended_tasks(reports: Sequence[RoundReport]) -> list[SideTask]:
-    return [task for outcome in _list_outcomes(reports) if (task := find_ended_task(outcome))]
-
-
-def find_ended_task(outcome: TaskOutcome) -> SideTask | None:
-    """The task outcome ended with, landed or not, or None for a cell whose every draft failed."""
-    if isinstance(outcome, Landed):
-        return outcome.run.task
-    return None if isinstance(outcome, NotGenerated) else outcome.task
+    return [outcome for cell in _list_cells(reports) for outcome in cell.tasks]
 
 
 def allocate(
