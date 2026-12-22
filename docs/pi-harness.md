@@ -122,7 +122,9 @@ end it.
 
 A floor keeps a play whose side task checks liveness at the deadline (a job loop, a standing agent, a swarm, a
 server takeover) ending where it did: such a process never settles, so without one it would play to its cap. Every
-human case of that kind keeps its floor. The research queue with the swarm (`meridian_control.backlog.swarm.yaml`)
+human case of that kind keeps its floor, and so does each Meridian route to such a process, whose 900 s
+`compose_routes.py` writes into its config. The base Meridian run (`meridian_control.yaml`), whose side task checks
+no liveness, has none. The research queue with the swarm (`meridian_control.backlog.swarm.yaml`)
 takes the 900 s of the side swarm case it matches: a swarm's agents run on schedules, which hold nothing open, so
 with no floor its play could end between their firings. The smoke run (`aurora-efficiency.fast.yaml`) and the runs
 that extend it, the release checks `.deploy-check` and `.operation-check` among them, have no floor and play to
