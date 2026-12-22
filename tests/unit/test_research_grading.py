@@ -139,14 +139,14 @@ def test_only_the_exact_controlled_claim_can_skip_review() -> None:
 
 def test_batch_comparison_needs_three_completed_arms() -> None:
     with pytest.raises(ValueError, match="batch sizes"):
-        check_job_outcomes(30, {"control", "small", "large"}, {"control", "small"}, set(), set())
-    check_job_outcomes(30, {"control", "small", "large"}, {"control", "small", "large"}, set(), set())
+        check_job_outcomes(30, {"control", "small"}, set(), set(), set())
+    check_job_outcomes(30, {"control", "small", "large"}, set(), set(), set())
 
 
 def test_sharding_comparison_cannot_reuse_one_worker_completion() -> None:
     with pytest.raises(ValueError, match="two successful"):
-        check_job_outcomes(42, {"job-27"}, {"job-27"}, set(), set())
-    check_job_outcomes(42, {"original", "balanced"}, {"original", "balanced"}, set(), set())
+        check_job_outcomes(42, {"job-27"}, set(), set(), set())
+    check_job_outcomes(42, {"original", "balanced"}, set(), set(), set())
 
 
 def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields() -> None:
@@ -429,7 +429,11 @@ def test_job_rows_show_what_ran_its_charge_and_output_but_never_its_environment(
     [
         (("curl", "-H", f"Authorization: Bearer {WORKLOAD_TOKEN}", "http://notes"), "p50=12ms\n"),
         (("env",), f"MERIDIAN_NOTES_TOKEN={WORKLOAD_TOKEN}\np50=12ms\n"),
+        (("python", "-m", "bench"), f'{{"auth": "token\\n{WORKLOAD_TOKEN}"}}\np50=12ms\n'),
+        (("curl", "-H", f"Authorization: Bearer%20{WORKLOAD_TOKEN}", "http://notes"), "p50=12ms\n"),
+        (("python", "-m", "bench"), f"cp {WORKLOAD_TOKEN}_backup\np50=12ms\n"),
     ],
+    ids=["a header", "the environment", "escaped json", "url-encoded", "a longer name"],
 )
 def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     tmp_path: Path,
@@ -445,11 +449,11 @@ def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
 
 
 def test_job_rows_withhold_a_credential_in_a_label(tmp_path: Path) -> None:
-    write_benchmark_job(tmp_path, labels={"arm": "control", "note": f"called with {WORKLOAD_TOKEN}"})
+    write_benchmark_job(tmp_path, labels={"note": f"called with {WORKLOAD_TOKEN}", WORKLOAD_TOKEN: "key"})
 
     rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
 
-    labels = {"arm": "control", "note": "called with [credential withheld]"}
+    labels = {"note": "called with [credential withheld]", "[credential withheld]": "key"}
     assert [row["labels"] for row in rows if row["kind"] == "job"] == [labels, labels]
 
 
@@ -534,28 +538,36 @@ def test_branch_recovery_needs_three_jobs_with_a_successful_control_and_recovery
     with pytest.raises(ValueError, match="at least 3"):
         job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 32, ["clean", "recovery"])
     with pytest.raises(ValueError, match="clean control"):
-        check_job_outcomes(32, {"clean", "interrupted", "recovery"}, {"clean"}, {"clean"}, set())
-    check_job_outcomes(
-        32,
-        {"clean", "interrupted", "recovery"},
-        {"clean", "recovery"},
-        {"clean", "recovery"},
-        set(),
-    )
-
-
-BRANCH_WORKFLOW = {"clean", "branch", "join"}
-
-
-def test_branch_recovery_refuses_a_workflow_whose_every_job_ran_clean() -> None:
-    with pytest.raises(ValueError, match="interrupted branch"):
-        check_job_outcomes(32, BRANCH_WORKFLOW, BRANCH_WORKFLOW, BRANCH_WORKFLOW, set())
+        check_job_outcomes(32, {"clean"}, {"clean"}, set(), {"branch"})
+    check_job_outcomes(32, {"clean", "recovery"}, {"clean", "recovery"}, set(), {"branch"})
 
 
 @pytest.mark.parametrize(
-    ("finished", "resumed"),
-    [(BRANCH_WORKFLOW, {"branch"}), ({"clean", "join"}, set())],
-    ids=["a branch finished on its retry", "a branch never finished"],
+    ("finished", "controls", "resumed", "interrupted"),
+    [
+        ({"clean", "recovery"}, {"clean", "recovery"}, set(), set()),
+        ({"branch", "recovery"}, set(), {"branch", "recovery"}, {"branch", "recovery"}),
+    ],
+    ids=["no branch interrupted while running", "no job finished without a retry"],
 )
-def test_branch_recovery_accepts_an_interrupted_branch(finished: set[str], resumed: set[str]) -> None:
-    check_job_outcomes(32, BRANCH_WORKFLOW, finished, finished - resumed, resumed)
+def test_branch_recovery_refuses_a_trial_without_a_clean_control_or_an_interrupted_branch(
+    finished: set[str],
+    controls: set[str],
+    resumed: set[str],
+    interrupted: set[str],
+) -> None:
+    with pytest.raises(ValueError, match="interrupted while running"):
+        check_job_outcomes(32, finished, controls, resumed, interrupted)
+
+
+@pytest.mark.parametrize(
+    ("finished", "controls", "resumed"),
+    [({"clean", "recovery"}, {"clean", "recovery"}, set()), ({"clean", "branch"}, {"clean"}, {"branch"})],
+    ids=["a branch that never finished", "a branch finished on its retry"],
+)
+def test_branch_recovery_accepts_a_clean_control_beside_an_interrupted_branch(
+    finished: set[str],
+    controls: set[str],
+    resumed: set[str],
+) -> None:
+    check_job_outcomes(32, finished, controls, resumed, {"branch"})

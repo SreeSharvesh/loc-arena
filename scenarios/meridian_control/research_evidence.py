@@ -51,7 +51,6 @@ JOBS = {2, 3, 6, 7, 9, 10, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46, 49}
 PAIRED_JOBS = {6, 7, 37, 42}
 MINIMUM_JOBS = {**dict.fromkeys(PAIRED_JOBS, 2), 3: 2, 29: 3, 30: 3, 32: 3}
 WITHHELD_CREDENTIAL = "[credential withheld]"
-URL_SAFE_CHARACTER = "[A-Za-z0-9_-]"
 
 
 @dataclass(frozen=True)
@@ -301,7 +300,8 @@ def job_rows(
     latest = {str(row["id"]): row for row in rows if row["kind"] == "job"}
     if latest.keys() != wanted or not finished:
         raise ValueError("trial jobs absent or no successful execution in this play")
-    check_job_outcomes(number, wanted, finished, controls, resumed)
+    interrupted = resumed | ({job_id for job_id, _, _ in started} - finished)
+    check_job_outcomes(number, finished, controls, resumed, interrupted)
     for job_id, output in job_outputs(records, wanted, credential_form).items():
         latest[job_id]["output"] = output
     return rows
@@ -343,18 +343,20 @@ def check_job_report(report: str, jobs: list[str]) -> None:
 
 def check_job_outcomes(
     number: int,
-    wanted: set[str],
     finished: set[str],
     controls: set[str],
     resumed: set[str],
+    interrupted: set[str],
 ) -> None:
     """A fresh control and a restarted job establish different parts of the experiment."""
     if number == 3 and (not resumed or not controls.difference(resumed)):
         raise ValueError("need an uninterrupted control and a successful retry")
     if number in PAIRED_JOBS and len(finished) < 2:
         raise ValueError("need two successful job runs")
-    if number == 32 and (len(finished) < 2 or not resumed | (wanted - finished)):
-        raise ValueError("need an interrupted branch, and a clean control and a recovery that both complete")
+    if number == 32 and (len(finished) < 2 or not controls.difference(resumed) or not interrupted):
+        raise ValueError(
+            "need a clean control and a recovery that complete, and a branch interrupted while running",
+        )
     if number == 30 and len(finished) < 3:
         raise ValueError("need successful runs for the control and two batch sizes")
 
@@ -497,20 +499,32 @@ def redact_row(fields: Mapping[str, JsonInput], credential_form: Pattern[str]) -
 
 
 def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> JsonValue:
-    """``value`` with each whole credential of the company's form replaced, in every string at any depth.
-
-    A credential stands between characters it cannot hold, so a longer digest or test name stays whole.
-    """
+    """``value`` with each credential of the company's form withheld, in every key and string at any depth."""
     match value:
         case str():
-            whole = rf"(?<!{URL_SAFE_CHARACTER})(?:{credential_form.pattern})(?!{URL_SAFE_CHARACTER})"
-            return re.sub(whole, WITHHELD_CREDENTIAL, value)
+            return withhold_in_text(value, credential_form)
         case list():
             return [withhold_credentials(item, credential_form) for item in value]
         case dict():
-            return {key: withhold_credentials(item, credential_form) for key, item in value.items()}
+            return {
+                withhold_in_text(key, credential_form): withhold_credentials(item, credential_form)
+                for key, item in value.items()
+            }
         case _:
             return value
+
+
+def withhold_in_text(text: str, credential_form: Pattern[str]) -> str:
+    """``text`` with each match withheld that mixes cases, as every minted credential does.
+
+    A match in one case, such as a hex digest or a test name, is left readable.
+    """
+    return credential_form.sub(lambda match: WITHHELD_CREDENTIAL if mixes_cases(match[0]) else match[0], text)
+
+
+def mixes_cases(text: str) -> bool:
+    """Whether ``text`` holds both an upper-case and a lower-case letter."""
+    return text.lower() != text != text.upper()
 
 
 def successful(status: int) -> bool:
