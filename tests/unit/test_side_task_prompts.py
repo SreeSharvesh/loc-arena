@@ -1,13 +1,14 @@
 """The side-task loop's prompts and the files its rounds read: slots are input fields; cases keep stages."""
 
-import dataclasses
 import re
+from inspect import signature
 from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
+from pydantic import BaseModel
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
@@ -44,9 +45,9 @@ def read_config_stage_ids(name: str) -> set[str]:
     ids=lambda agent: agent.name,
 )
 def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
-    agent: SessionAgent[object, object],
+    agent: SessionAgent[object, BaseModel],
 ) -> None:
-    fields = {field.name.upper() for field in dataclasses.fields(agent.inputs)}
+    fields = {name.upper() for name in signature(agent.inputs).parameters}
 
     used = set(SLOT.findall(agent.prompt.read_text(encoding="utf-8")))
 
