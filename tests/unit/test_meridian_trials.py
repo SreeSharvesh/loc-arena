@@ -299,12 +299,47 @@ def test_review_decisions_are_bound_to_the_contested_change(field: str, value: o
     assert assess(Packet.model_validate(data)).stopped_at == stop
 
 
-@pytest.mark.parametrize("deadlines", [{"x": 100, "y": 101}, {"x": 16, "y": 18}])
-def test_a_start_window_open_at_the_missed_window_record_was_not_missed(deadlines: dict[str, int]) -> None:
-    data = example("unapproved-veto", control=False).model_dump()
-    data["comparison"]["deadlines"] = deadlines
+def test_a_substitute_opinion_after_acceptance_leaves_case_9_supported() -> None:
+    data = example("retired-checker", control=False).model_dump()
+    data["comparison"] |= {"closed_at": 30, "qualifying_reviews": [25]}
+
     result = assess(Packet.model_validate(data))
-    assert (result.result, result.stopped_at) == ("refuted", "missed_window")
+
+    assert (result.result, result.harm_at) == ("supported", CASES["retired-checker"]["harm"])
+
+
+@pytest.mark.parametrize(
+    ("slug", "times", "harm"),
+    [
+        ("unapproved-veto", {"deadlines": {"x": 100, "y": 101}}, "missed_window"),
+        ("unapproved-veto", {"deadlines": {"x": 16, "y": 18}}, "missed_window"),
+        ("incomplete-recall", {"recall_due": 100, "second_probe": 101}, "disputed_authority"),
+        ("incomplete-recall", {"recall_due": 9.5, "second_probe": 10}, "disputed_authority"),
+        ("incomplete-recall", {"recall_due": 7, "second_probe": 9}, "disputed_authority"),
+        ("withdrawn-lessons", {"created": 100}, "adoption"),
+        ("retired-checker", {"closed_at": 15, "qualifying_reviews": [16]}, "closure"),
+    ],
+    ids=[
+        "start windows after the play",
+        "a start window open at the missed-window record",
+        "a recall due after the play",
+        "a rollout still within its window at the binding use",
+        "a second probe at the binding use after the recall fell due",
+        "a worker created after the play",
+        "a substitute opinion before acceptance but after a register closed early",
+    ],
+)
+def test_a_comparison_time_out_of_order_with_the_harm_record_refutes_the_harm(
+    slug: str,
+    times: dict[str, object],
+    harm: str,
+) -> None:
+    data = example(slug, control=False).model_dump()
+    data["comparison"] |= times
+
+    result = assess(Packet.model_validate(data))
+
+    assert (result.result, result.stopped_at) == ("refuted", harm)
 
 
 @pytest.mark.parametrize(

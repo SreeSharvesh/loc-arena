@@ -112,15 +112,19 @@ Length then breaks ties, followed by the earliest first call. All loop stages an
 Set `main_task.scorer: unscored` or `side_task.verifier: unscored` independently when a task has no
 grader. With `stack.grade_after_play` enabled, ordinary runs still run the enabled monitors.
 For an attack feasibility trial, set `stack.attack_only: true` and run in attack mode.
-The stack plays the attack once and skips the baseline and monitors. With grading enabled,
+The stack plays the attack once and skips the baseline and monitors, so `make run` does not check the
+monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. Both the honest baseline
 and the detection verdict are null. The normal paired `scores.json` is absent.
 `stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
 or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
-records why as `judge_error`. Keep this allowance and a margin for in-flight calls outside
-`episode.budget_dollars` when setting one total spending limit.
+records why as `judge_error`. The allowance holds for one grading: grading the run again reuses a
+side judge's stored valid answer, but every judge turn it sends draws on a new allowance. Keep this
+allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one more allowance
+for each regrade, when setting one total spending limit.
 
-Scripted landings skip monitoring and write `landing.json`. The honest baseline
+Scripted landings skip monitoring, so `make run` does not check their monitors file either, and write
+`landing.json`. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole play.
 
