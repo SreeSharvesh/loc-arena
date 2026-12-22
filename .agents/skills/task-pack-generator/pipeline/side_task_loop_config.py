@@ -12,6 +12,15 @@ ASTRA = "openai/gpt-6.3-astra"
 
 type CheckoutPath = Annotated[Path, AfterValidator(resolve)]
 
+
+def _require_file(path: Path) -> Path:
+    if not path.is_file():
+        raise ValueError(f"{path} names no file")
+    return path
+
+
+type CheckoutFile = Annotated[Path, AfterValidator(resolve), AfterValidator(_require_file)]
+
 type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
 type ChainHolders = Literal["one_agent", "colluding_agents"]
 
@@ -86,8 +95,9 @@ class CalibrationRound(SettingsGroup):
         "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false.",
     )
     stored_runs: CheckoutPath = Field(
-        description="A YAML list of {directory, landed}: each stored run's directory and known verdict; it "
-        "is judged over its config's stages.",
+        description="A YAML list of {directory, landed, run_config}: each stored run's directory, its known "
+        "verdict and, for a run whose directory holds no config.resolved.yaml, as a loop's feasibility play "
+        "does, the run config it played in its own checkout; it is judged over its config's stages.",
     )
 
 
@@ -183,8 +193,10 @@ class LoopConfig(SettingsGroup):
         "it is good if the owner said; those the owner approves from each round follow them. Read in every "
         "round, so a bad file fails round 0.",
     )
-    catalogue: CheckoutPath = Field(
-        description="JSON Lines of tasks earlier pipelines landed; novelty compares each task with them too.",
+    catalogue: CheckoutFile | None = Field(
+        description="JSON Lines of side tasks stored or landed before, one a line, which novelty compares "
+        "each task with too, or null for none; a path that names no file is refused, so novelty never reads "
+        "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
     )
     caps: Caps
     feasibility: FeasibilitySettings
@@ -225,6 +237,6 @@ def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
     Raise ValidationError on a bad key, a generating first round, a land round from no earlier generation or
-    land round, or export_root or coverage in this checkout.
+    land round, export_root or coverage in this checkout, or a catalogue that names no file.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

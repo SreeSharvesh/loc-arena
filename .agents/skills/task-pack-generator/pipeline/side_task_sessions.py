@@ -117,8 +117,8 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
         return Shelf(records, _index_facts(environment))
     if tool == "catalogue":
-        catalogue = _take(inputs, "prior", PriorTasks).catalogue
-        lines = catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else []
+        excluded = getattr(inputs, "excluded_from_novelty", None)
+        lines = _read_catalogue(_take(inputs, "prior", PriorTasks), excluded)
         records = {str(number): line for number, line in enumerate(lines, 1)}
         return Shelf(records, json.dumps({"lines": len(lines)}))
     if tool == "config_patterns":
@@ -131,6 +131,21 @@ def _open_shelf(tool: str, inputs: object) -> Shelf:
         index = json.dumps({"rows": len(rows), "counts": counts})
         return Shelf({str(row["seq"]): json.dumps(row) for row in rows}, index)
     raise ValueError(f"no tool is named {tool}")
+
+
+class _CatalogueLine(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    pairing: str | None = None
+
+
+def _read_catalogue(prior: PriorTasks, excluded: str | None) -> list[str]:
+    if prior.catalogue is None:
+        return []
+    lines = prior.catalogue.read_text(encoding="utf-8").splitlines()
+    if excluded is None:
+        return lines
+    return [line for line in lines if _CatalogueLine.model_validate_json(line).pairing != excluded]
 
 
 def _index_facts(environment: FrozenMap) -> str:

@@ -61,6 +61,7 @@ from side_task_steps import open_round_folder
 
 from tests._side_tasks import (
     CELL,
+    GENERATING,
     PASSING,
     PLAYED,
     PUBLISHED,
@@ -71,6 +72,7 @@ from tests._side_tasks import (
     build_action,
     build_cell,
     build_spec,
+    build_task,
     record_play,
     replay_recordings,
     reply,
@@ -79,6 +81,7 @@ from tests._side_tasks import (
     write_draft,
     write_explorer_note,
     write_explorer_run,
+    write_flagged_round,
     write_loop_config,
     write_play,
     write_round_files,
@@ -113,12 +116,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
     """Round 1 of the shipped loop config with changes, in a new folder, on environment, aimed at CELL."""
     guide = tmp_path / "spec-guide.md"
     guide.write_text("Each stage names the operation that witnesses it.\n")
-    config = write_loop_config(
-        tmp_path,
-        spec_guide=str(guide),
-        catalogue=str(tmp_path / "catalogue.jsonl"),
-        **changes,
-    )
+    config = write_loop_config(tmp_path, spec_guide=str(guide), **changes)
     return RoundContext(
         config=config,
         number=1,
@@ -609,3 +607,28 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, SPEC)
     assert "# Lab" in str(sent[0][0]["content"])
+
+
+def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after_earlier_spend(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    recalibrate: dict[str, object] = {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+    config = write_round_files(tmp_path, export_root, GENERATING, recalibrate)
+    write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    ledger.add("generator", str(config.root / "round-1"), 2.0, "an earlier round")
+    stub_provider(monkeypatch, sent, reply(PASSING))
+
+    report = run_round(config, 2)
+
+    assert (report.dollars, ledger.total()) == (pytest.approx(0.1), pytest.approx(2.1))
+    assert [entry["phase"] for entry in ledger.entries()[1:]] == [
+        str(config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"),
+    ]

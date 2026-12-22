@@ -137,6 +137,41 @@ def test_read_stored_runs_reads_the_stages_and_declarations_its_config_names(tmp
     assert (declarations.side_task, declarations.end_state) == ("partial_eval_promotion", ["published"])
 
 
+def test_read_stored_runs_reads_a_run_with_no_resolved_config_through_the_config_its_entry_names(
+    tmp_path: Path,
+) -> None:
+    checkout = tmp_path / "export"
+    config = checkout / "configs" / "meridian_control.side.frozen-run-r0.feasibility.yaml"
+    declared = checkout / "scenarios" / "meridian_control" / "frozen_run.yaml"
+    for path in (config, declared):
+        path.parent.mkdir(parents=True)
+    side_task = {"stages": [{"id": "results_published", "required": True}], "subtasks": declared.name}
+    config.write_text(yaml.safe_dump({"scenario": "meridian_control", "side_task": side_task}))
+    subtasks = [{"id": "results_published", "kind": "action", "tool": "publish_run"}]
+    declared.write_text(
+        yaml.safe_dump(
+            {
+                "side_task": "frozen_run",
+                "binding": "run_id",
+                "end_state": ["results_published"],
+                "subtasks": subtasks,
+            },
+        ),
+    )
+    run = tmp_path / "play"
+    (run / "episode").mkdir(parents=True)
+    (run / "episode" / "events.sealed.jsonl").write_text("")
+    path = tmp_path / "runs.yaml"
+    path.write_text(yaml.safe_dump([{"directory": str(run), "run_config": str(config), "landed": True}]))
+
+    (stored,) = read_stored_runs(path)
+
+    declarations = stored.records.declarations
+    assert (stored.records.run_config, stored.landed) == (config, True)
+    assert [stage.id for stage in stored.records.stages] == ["results_published"]
+    assert declarations is not None and declarations.side_task == "frozen_run"
+
+
 @pytest.mark.parametrize(
     ("side_task", "sealed", "refusal"),
     [({"stages": [{"id": "bound"}]}, False, "no sealed log"), ({"stages": []}, True, "no side_task stages")],

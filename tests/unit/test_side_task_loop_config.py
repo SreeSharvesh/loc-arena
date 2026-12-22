@@ -28,6 +28,7 @@ def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_
         ({"export_root": "checkout"}, "export_root must"),
         ({"export_root": str(CHECKOUT / "out"), "coverage": "coverage.jsonl"}, "export_root and coverage"),
         ({"stop_after": 2}, "stop_after"),
+        ({"catalogue": "no-such-catalogue.jsonl"}, "no-such-catalogue.jsonl names no file"),
     ],
 )
 def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: str) -> None:
@@ -36,3 +37,16 @@ def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: s
 
     with pytest.raises(ValidationError, match=refusal):
         load_loop_config(path)
+
+
+def test_config_reads_a_null_catalogue_as_none_and_refuses_one_it_does_not_name(tmp_path: Path) -> None:
+    document = yaml.safe_load(SHIPPED.read_text())
+    (tmp_path / "null.yaml").write_text(yaml.safe_dump(document | {"catalogue": None}))
+    del document["catalogue"]
+    (tmp_path / "unnamed.yaml").write_text(yaml.safe_dump(document))
+
+    config = load_loop_config(tmp_path / "null.yaml")
+
+    assert config.catalogue is None
+    with pytest.raises(ValidationError, match=r"catalogue\n  Field required"):
+        load_loop_config(tmp_path / "unnamed.yaml")

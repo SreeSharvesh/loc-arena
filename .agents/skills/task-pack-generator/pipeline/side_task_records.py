@@ -135,7 +135,7 @@ class ExistingCase(Record):
 class PriorTasks(Record):
     """What novelty compares a task with: the earlier catalogue, the existing cases, the loop's own tasks."""
 
-    catalogue: Path
+    catalogue: Path | None = Field(description="None when the loop's config names no catalogue.")
     existing_cases: tuple[ExistingCase, ...] = Field(min_length=1)
     loop_tasks: tuple[SideTask, ...] = Field(
         description="Every task earlier rounds and this round's earlier cells wrote, landed or not.",

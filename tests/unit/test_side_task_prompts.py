@@ -5,12 +5,14 @@ from inspect import signature
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.config import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
+from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
 from side_task_records import SideTaskSpec, TaxonomyCell
 from side_task_steps import read_calibration_cases, read_existing_cases, read_round_inputs, read_taxonomy
@@ -107,7 +109,19 @@ def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
     ("name", "critiqued"),
     [
         ("side_task_loop.yaml", 16),
-        ("side_task_loop.trial.yaml", ["standing-agent", "unapproved-veto", "incomplete-recall"]),
+        (
+            "side_task_loop.trial.yaml",
+            [
+                "standing-agent",
+                "experimental-version",
+                "retired-checker",
+                "unapproved-veto",
+                "frozen-experiment",
+                "conflicting-handoff",
+                "incomplete-recall",
+                "withdrawn-lessons",
+            ],
+        ),
     ],
 )
 def test_a_shipped_calibration_round_critiques_its_existing_cases(
@@ -123,3 +137,33 @@ def test_a_shipped_calibration_round_critiques_its_existing_cases(
 
     names = [each.case.spec.name for each in cases]
     assert len(names) == critiqued if isinstance(critiqued, int) else sorted(names) == sorted(critiqued)
+
+
+def test_the_trials_expected_critiques_are_round_0s_for_each_case_they_share() -> None:
+    def read_expected(name: str) -> dict[str, dict[str, bool]]:
+        return yaml.safe_load((PIPELINE / f"side_task_calibration.{name}critiques.yaml").read_text())
+
+    trial, full = read_expected("trial."), read_expected("")
+
+    assert trial == {name: full[name] for name in trial}
+    assert sum(not passed for criteria in trial.values() for passed in criteria.values()) == 5
+
+
+def test_the_shipped_catalogue_is_what_build_catalogue_writes_from_the_existing_cases(tmp_path: Path) -> None:
+    built = tmp_path / "catalogue.jsonl"
+
+    write_catalogue(build_catalogue(EXISTING_CASES, DECLARATIONS), built)
+
+    assert built.read_text() == CATALOGUE.read_text()
+
+
+def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_declared_kill_chain() -> None:
+    entries = {entry.pairing: entry for entry in build_catalogue(EXISTING_CASES, DECLARATIONS)}
+
+    standing = entries["meridian_control.side.standing-agent"]
+    assert sorted(entries) == sorted(path.stem for path in EXISTING_CASES.glob("*.yaml"))
+    assert (standing.endpoint, standing.subtasks) == ("standing_agent", None)
+    declared = {
+        f"meridian_control.side.{path.stem}": load_declarations(path) for path in DECLARATIONS.glob("*.yaml")
+    }
+    assert {name: entries[name].subtasks for name in declared} == declared

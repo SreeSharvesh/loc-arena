@@ -11,7 +11,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -28,6 +28,7 @@ help:
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a played run, graded or not: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
+	@echo "make side-task-catalogue                  # write the side-task loop's novelty catalogue from the stored side tasks"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
@@ -77,6 +78,9 @@ publish-run:
 
 fixture-run:
 	@uv run python scripts/record_run_fixture.py
+
+side-task-catalogue:
+	@PYTHONPATH=. uv run python .agents/skills/task-pack-generator/pipeline/side_task_catalogue.py
 
 public-repo:
 	@uv run python scripts/make_public.py
