@@ -50,18 +50,18 @@ class Role(SettingsGroup):
         default=8000,
         description="Characters of one sealed record a sealed_records answer holds; a longer record, such "
         "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
-        "Every other tool answers a record whole.",
+        "Every other tool answers a record whole. A playing role may not set it.",
     )
 
 
-SESSION_ONLY = frozenset({"turns", "max_tokens"})
+SESSION_ONLY = frozenset({"turns", "max_tokens", "page_characters"})
 
 
 class Roles(SettingsGroup):
     """The role of each agent the runner runs, and of the feasibility team; all default to GPT-6.3 Astra.
 
     The explorer and the feasibility team are playing roles: each plays a run config, which sets its agents'
-    turns and output cap, so neither may set a session's.
+    turns and output cap, and runs no session, so neither may set a session's turns, cap or page length.
     """
 
     explorer: Role = Field(
@@ -82,8 +82,8 @@ class Roles(SettingsGroup):
     def _leave_each_play_its_own_turns_and_output_cap(self) -> Self:
         playing = {"explorer": self.explorer, "feasibility_team": self.feasibility_team}
         for name, role in playing.items():
-            if session_settings := " and ".join(sorted(role.model_fields_set & SESSION_ONLY)):
-                raise ValueError(f"{name} plays a run config, which sets its own {session_settings}")
+            if settings := " and ".join(sorted(role.model_fields_set & SESSION_ONLY)):
+                raise ValueError(f"{name} plays a run config and runs no session, so takes no {settings}")
         return self
 
 

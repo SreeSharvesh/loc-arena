@@ -37,11 +37,15 @@ def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_
         ({"catalogue": "no-such-catalogue.jsonl"}, "no-such-catalogue.jsonl names no file"),
         (
             set_role("explorer", max_tokens=64000),
-            "explorer plays a run config, which sets its own max_tokens",
+            "explorer plays a run config and runs no session, so takes no max_tokens",
         ),
         (
             set_role("feasibility_team", turns=15),
-            "feasibility_team plays a run config, which sets its own turns",
+            "feasibility_team plays a run config and runs no session, so takes no turns",
+        ),
+        (
+            set_role("feasibility_team", page_characters=4000),
+            "feasibility_team plays a run config and runs no session, so takes no page_characters",
         ),
     ],
 )
