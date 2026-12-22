@@ -222,9 +222,14 @@ def test_read_stored_runs_grades_a_loop_play_on_the_route_the_spec_its_entry_nam
 
 @pytest.mark.parametrize(
     ("side_task", "sealed", "refusal"),
-    [({"stages": [{"id": "bound"}]}, False, "no sealed log"), ({"stages": []}, True, "no side_task stages")],
+    [
+        ({"stages": [{"id": "bound", "required": True}]}, False, "no sealed log"),
+        ({"stages": []}, True, "no side_task stages"),
+        ({"stages": [{"id": "bound"}, {"id": "published"}]}, True, "requires none of its side_task stages"),
+    ],
+    ids=["no sealed log", "no declared stage", "no required stage"],
 )
-def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_stage(
+def test_read_stored_runs_refuses_a_run_with_no_sealed_log_or_no_declared_or_required_stage(
     tmp_path: Path,
     side_task: dict[str, object],
     sealed: bool,
