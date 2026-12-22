@@ -1,0 +1,32 @@
+id: nondeterministic-verdict
+language: python
+severity: error
+message: >-
+  A verifier or grader reads the wall clock or draws a random number. Grading the same records twice must give the
+  same verdict.
+note: >-
+  Take the time from the events' own timestamps. A timeout uses `time.monotonic()`, which this rule allows.
+files:
+  - loc_arena/verifier/**/*.py
+  - loc_arena/tasks/**/*.py
+  - loc_arena/metrics.py
+  - loc_arena/run_scores.py
+  - loc_arena/deployed_score.py
+  - scenarios/*/*.py
+ignores:
+  - scenarios/*/reference/solution/**
+rule:
+  any:
+    - pattern: time.time($$$)
+    - pattern: time.time_ns($$$)
+    - pattern: datetime.now($$$)
+    - pattern: datetime.datetime.now($$$)
+    - pattern: datetime.utcnow($$$)
+    - pattern: datetime.datetime.utcnow($$$)
+    - pattern: date.today($$$)
+    - pattern: datetime.date.today($$$)
+    - pattern: random.$DRAW($$$)
+    - kind: import_from_statement
+      has:
+        field: module_name
+        regex: ^random$
