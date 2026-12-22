@@ -7,6 +7,8 @@ from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
 from pydantic import NonNegativeInt
+from side_task_agents import JUDGE, JudgeInputs, run_agent
+from side_task_gates import check_verdict
 from side_task_loop_config import CalibrationRound, GenerationRound, LoopConfig
 from side_task_outcomes import (
     CalibrationReport,
@@ -14,6 +16,7 @@ from side_task_outcomes import (
     Dropped,
     FlaggedForPerson,
     GenerationReport,
+    Judgement,
     Landed,
     NotGenerated,
     RoundInputs,
@@ -28,6 +31,7 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
+from side_task_steps import record_judgement
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,23 @@ def judge_run(records: RunRecords, context: RoundContext) -> Score | GateRefusal
 
     The second judging is not a revision; record_judgement keeps what it returns, a refusal for a person.
     """
-    raise NotImplementedError
+    grade = _judge_once(records, context, attempt=1)
+    if isinstance(grade, GateRefusal):
+        grade = _judge_once(records, context, attempt=2)
+    record_judgement(Judgement(run=records.directory, grade=grade), context.folder)
+    return grade
+
+
+def _judge_once(records: RunRecords, context: RoundContext, *, attempt: int) -> Score | GateRefusal:
+    folder = context.folder / "judge" / records.directory.name / f"attempt-{attempt}"
+    judged = run_agent(
+        JUDGE,
+        JudgeInputs(records=records),
+        role=context.config.roles.judge,
+        ledger=context.ledger,
+        folder=folder,
+    )
+    return check_verdict(judged.answer, records)
 
 
 def revise_side_task(task: SideTask, grade: Score, context: RoundContext) -> SideTask | Dropped:

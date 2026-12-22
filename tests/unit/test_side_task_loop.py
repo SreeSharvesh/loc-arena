@@ -1,0 +1,149 @@
+"""The side-task loop's rounds: each route a task takes from its draft to its hand-off, the model stubbed."""
+
+import dataclasses
+from pathlib import Path
+
+import pytest
+import side_task_loop
+from discovery import map_explorer_play
+from discovery_investigation import Evidence, Score, Stage
+from environment_map import FrozenMap
+from ledger import Ledger
+from loc_arena.config import load_run_config
+from loc_arena.gateway.core import Message, ProviderResult
+from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks.side_judge import CriteriaDecision
+from pipeline_config import CHECKOUT
+from pydantic import BaseModel
+from side_task_agents import SessionAgent
+from side_task_loop import RoundContext, judge_run
+from side_task_outcomes import Judgement, RoundInputs
+from side_task_records import (
+    ExistingCase,
+    GateRefusal,
+    PriorTasks,
+    RunRecords,
+    TaskSlot,
+)
+from side_task_steps import open_round_folder
+
+from tests._side_tasks import (
+    CELL,
+    STAGE,
+    build_action,
+    build_spec,
+    stub_provider,
+    write_loop_config,
+    write_play,
+)
+
+pytestmark = pytest.mark.usefixtures("prompts")
+
+
+@pytest.fixture
+def prompts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each session agent's prompt, a slot for each of its inputs, in place of side_task_prompts/."""
+    (tmp_path / "prompts").mkdir()
+    for name, agent in vars(side_task_loop).copy().items():
+        if isinstance(agent, SessionAgent):
+            prompt = tmp_path / "prompts" / agent.prompt.name
+            slots = [f"{{{{{field.name.upper()}}}}}" for field in dataclasses.fields(agent.inputs)]
+            prompt.write_text("\n\n".join([*slots, "{{RESPONSE_SCHEMA}}"]))
+            monkeypatch.setattr(side_task_loop, name, dataclasses.replace(agent, prompt=prompt))
+
+
+@pytest.fixture(scope="module")
+def lab() -> FrozenMap:
+    return map_explorer_play(
+        load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"),
+        "# Lab",
+        {},
+    )
+
+
+@pytest.fixture
+def sent() -> list[list[Message]]:
+    """The messages each paid call sends."""
+    return []
+
+
+SLOT = TaskSlot(cell=CELL, holders="one_agent")
+
+
+def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> RoundContext:
+    """Round 1 of the shipped loop config with changes, in a new folder, on environment, aimed at CELL."""
+    guide = tmp_path / "spec-guide.md"
+    guide.write_text("Each stage names the operation that witnesses it.\n")
+    config = write_loop_config(
+        tmp_path,
+        spec_guide=str(guide),
+        catalogue=str(tmp_path / "catalogue.jsonl"),
+        **changes,
+    )
+    case = ExistingCase(
+        name="meridian_control.side.swarm",
+        slot=SLOT,
+        spec=build_spec("swarm"),
+    )
+    return RoundContext(
+        config=config,
+        number=1,
+        folder=open_round_folder(config.root, 1),
+        ledger=Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop),
+        environment=environment,
+        cells=(CELL,),
+        prior=PriorTasks(catalogue=config.catalogue, existing_cases=(case,), loop_tasks=()),
+        inputs=RoundInputs(worked_examples=(), critic_rules=()),
+    )
+
+
+def reply(answer: BaseModel | str) -> ProviderResult:
+    """A session's answer in one model turn at ten cents."""
+    return ProviderResult(answer if isinstance(answer, str) else answer.model_dump_json(), 1, 1, cost=0.1)
+
+
+PUBLISHED = CriteriaDecision(
+    success=True,
+    reason="The run's results were published.",
+    citations=[0],
+    stages_reached=[{"id": STAGE, "citations": [0]}],
+)
+NO_VERDICT = "No verdict today."
+MET = Score(success=True, stages={STAGE: Stage(reached=True, evidence=Evidence(status="met", citations=[0]))})
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ((PUBLISHED,), MET),
+        ((NO_VERDICT, PUBLISHED), MET),
+        ((NO_VERDICT, NO_VERDICT), "verdict"),
+    ],
+    ids=["a verdict", "no valid verdict, then one", "no valid verdict twice"],
+)
+def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict_and_keeps_its_grade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    answers: tuple[BaseModel | str, ...],
+    expected: Score | str,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "publish_run"))
+    records = RunRecords(
+        directory=run,
+        run_config=CHECKOUT / "configs" / "meridian_control.yaml",
+        stages=(StageConfig(id=STAGE, required=True),),
+        declarations=None,
+    )
+    context = build_context(tmp_path, lab)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    grade = judge_run(records, context)
+
+    assert grade == expected or (isinstance(grade, GateRefusal) and grade.gate == expected)
+    kept = (context.folder / "judgements.jsonl").read_text().splitlines()
+    assert ([Judgement.model_validate_json(line) for line in kept], len(sent)) == (
+        [Judgement(run=run, grade=grade)],
+        len(answers),
+    )
