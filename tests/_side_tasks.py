@@ -35,8 +35,8 @@ FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#epi
 
 
 def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
-    """The shipped loop config with its work folder, export root and coverage ledger under tmp_path."""
-    places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl"}
+    """The shipped loop config with its work folder, export root, coverage and env files under tmp_path."""
+    places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
     document = yaml.safe_load(SHIPPED.read_text())
     document |= {key: str(tmp_path / name) for key, name in places.items()} | changes
     path = tmp_path / "loop.yaml"

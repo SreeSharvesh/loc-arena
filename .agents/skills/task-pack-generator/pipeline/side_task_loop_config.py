@@ -130,7 +130,11 @@ class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
     root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
-    env_file: CheckoutPath = Field(default=CHECKOUT / ".env", description="Holds the provider key.")
+    env_file: CheckoutPath = Field(
+        default=CHECKOUT / ".env",
+        description="Holds the provider key: the loop's sessions, and the plays they start, read from it the "
+        "variables the shell does not set.",
+    )
     export_root: CheckoutPath = Field(
         description="A second checkout at this one's commit: it receives run configs, seed overlays and "
         "prompts, and plays the feasibility runs, so this checkout and its map key never change.",

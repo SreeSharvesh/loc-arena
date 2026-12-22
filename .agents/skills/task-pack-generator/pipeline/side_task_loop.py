@@ -8,9 +8,11 @@ from pathlib import Path
 
 import yaml
 from discovery_investigation import Score
+from dotenv import load_dotenv
 from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.config import load_run_config
+from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, is_live_provider_configured
 from loc_arena.harness import PlayedRun
 from loc_arena.run_directory import PLAYED_FILE
 from pack import LedgerStopError
@@ -113,7 +115,8 @@ class RoundContext:
 def main(argv: list[str] | None = None) -> None:
     """load_loop_config argv's file, run_round its --round; with --check, print the plan and rate_hand_checks.
 
-    Exit with the config's path and the error when it, or a file it names, is no YAML or does not load.
+    env_file fills the variables the shell lacks. Exit with the config's path and the error when it, or a file
+    it names, is no YAML or does not load, or when neither the shell nor env_file lets a model call egress.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path, help="the loop's config file")
@@ -130,6 +133,10 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, ValueError, yaml.YAMLError) as error:
         sys.exit(f"{args.config}: {error}")
     print(plan)
+    load_dotenv(config.env_file)
+    if not is_live_provider_configured():
+        missing = f"neither the shell nor {config.env_file} sets {API_KEY_VARIABLE} or {GATEWAY_URL_VARIABLE}"
+        sys.exit(f"{args.config}: no model call can egress: {missing}")
     if not args.check:
         run_round(config, args.number)
 

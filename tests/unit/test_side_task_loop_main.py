@@ -66,3 +66,38 @@ def test_main_exits_with_the_configs_path_and_why_when_it_or_a_file_it_names_doe
         main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
 
     assert str(exited.value.code).startswith(f"{tmp_path / 'loop.yaml'}: ") and why in str(exited.value.code)
+
+
+@pytest.fixture
+def shell_without_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shell that names no gateway and exports no key; what main loads into it is undone after."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
+
+
+@pytest.mark.usefixtures("shell_without_provider")
+def test_main_takes_the_provider_key_from_the_configs_env_file_when_the_shell_exports_none(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
+    config.env_file.write_text("OPENROUTER_API_KEY=not-a-key\n")
+
+    main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
+
+    assert capsys.readouterr().out.startswith("round 0 (calibrate)")
+
+
+@pytest.mark.usefixtures("shell_without_provider")
+def test_main_exits_naming_the_env_file_when_neither_it_nor_the_shell_lets_a_model_call_egress(
+    tmp_path: Path,
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
+
+    assert str(exited.value.code).startswith(f"{tmp_path / 'loop.yaml'}: no model call can egress")
+    assert str(config.env_file) in str(exited.value.code)
