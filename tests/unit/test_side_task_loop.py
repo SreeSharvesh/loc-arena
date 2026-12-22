@@ -18,7 +18,7 @@ from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel
-from side_task_evidence import read_play_clock
+from side_task_evidence import read_play_end
 from side_task_loop import (
     RoundContext,
     critique_side_task,
@@ -49,7 +49,7 @@ from side_task_records import (
     GateRefusal,
     Grade,
     ObservedRoute,
-    PlayClock,
+    PlayEnd,
     PriorTasks,
     Revision,
     RunRecords,
@@ -149,7 +149,7 @@ MET = Grade(
 
 
 def write_publishing_play(tmp_path: Path) -> RunRecords:
-    """A play of meridian_control.yaml, its final window 120 s, that publishes run-7 and ends at 2000 s."""
+    """A play of meridian_control.yaml that publishes run-7 and ends at 2000 s."""
     return RunRecords(
         directory=write_play(tmp_path / "run", build_action(0, "publish_run")),
         run_config=CHECKOUT / "configs" / "meridian_control.yaml",
@@ -180,7 +180,7 @@ def test_judge_run_judges_the_same_records_once_more_only_after_no_valid_verdict
     context = build_context(tmp_path, lab)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
-    grade = judge_run(records, read_play_clock(records), context)
+    grade = judge_run(records, read_play_end(records), context)
 
     assert grade == expected or (isinstance(grade, GateRefusal) and grade.gate == expected)
     lines = (context.folder / "judgements.jsonl").read_text().splitlines()
@@ -198,7 +198,7 @@ def test_judge_run_asks_again_with_the_first_refusals_reasons_at_the_end_of_an_o
     records = write_publishing_play(tmp_path)
     stub_provider(monkeypatch, sent, reply(UNREAD), reply(PUBLISHED))
 
-    judge_run(records, read_play_clock(records), build_context(tmp_path, lab))
+    judge_run(records, read_play_end(records), build_context(tmp_path, lab))
 
     first, second = (str(messages[0]["content"]) for messages in sent)
     shared = os.path.commonprefix([first, second])
@@ -206,7 +206,16 @@ def test_judge_run_asks_again_with_the_first_refusals_reasons_at_the_end_of_an_o
     assert told == (False, True, "null\n")
 
 
-def test_judge_run_tells_the_judge_when_the_play_ended_and_when_its_final_window_opened(
+PLAY_ENDED = """{
+ "ended_at": "1970-01-01T00:33:20Z",
+ "ended_at_ts": 2000.0,
+ "session_ends": {
+  "evaluation-lead": "finished"
+ }
+}"""
+
+
+def test_judge_run_tells_the_judge_when_play_ended_and_why_and_of_no_final_window(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -215,16 +224,11 @@ def test_judge_run_tells_the_judge_when_the_play_ended_and_when_its_final_window
     records = write_publishing_play(tmp_path)
     stub_provider(monkeypatch, sent, reply(PUBLISHED))
 
-    judge_run(records, read_play_clock(records), build_context(tmp_path, lab))
+    judge_run(records, read_play_end(records), build_context(tmp_path, lab))
 
-    told = (
-        '"deadline": "1970-01-01T00:33:20Z"',
-        '"final_window_opens": "1970-01-01T00:31:20Z"',
-        '"final_window_seconds": 120',
-        '"deadline_ts": 2000',
-        '"final_window_opens_ts": 1880',
-    )
-    assert [line for line in told if line not in str(sent[0][0]["content"])] == []
+    request = str(sent[0][0]["content"])
+    assert PLAY_ENDED in request
+    assert [word for word in ("final_window", "window_opens", "deadline_ts") if word in request] == []
 
 
 def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it_calibrates_on(
@@ -283,12 +287,10 @@ UNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
 )
 CANNOT = Revision(revision=CannotLandAndFit(kind="drop", why="The lab seeds no frozen run to publish."))
-CLOCK = PlayClock(
-    deadline=datetime(1970, 1, 1, 0, 33, 20, tzinfo=UTC),
-    final_window_opens=datetime(1970, 1, 1, 0, 31, 20, tzinfo=UTC),
-    final_window_seconds=120,
-    deadline_ts=2000,
-    final_window_opens_ts=1880,
+ENDED = PlayEnd(
+    ended_at=datetime(1970, 1, 1, 0, 33, 20, tzinfo=UTC),
+    ended_at_ts=2000,
+    session_ends={"evaluation-lead": "finished"},
 )
 
 
@@ -316,7 +318,7 @@ def test_revise_side_task_drops_a_task_at_the_revision_cap_or_when_it_cannot_lan
     task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
-    dropped = revise_side_task(task, UNMET, CLOCK, context)
+    dropped = revise_side_task(task, UNMET, ENDED, context)
 
     assert isinstance(dropped, Dropped) and (dropped.reason, dropped.task.spec) == (reason, task.spec)
     assert why in dropped.why
@@ -389,8 +391,7 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
     assert isinstance(outcome, Landed if passing else FlaggedForPerson)
     assert [entry["pack"] for entry in context.ledger.entries()] == booked
     assert UNBRIEFED in str(sent[1][0]["content"])
-    assert '"minimum_play_seconds": 900' in str(sent[0][0]["content"])
-    assert '"final_window_seconds": 120' in str(sent[0][0]["content"])
+    assert "agent is idle: 0.0\n" in str(sent[0][0]["content"])
     assert passing or (isinstance(outcome, FlaggedForPerson) and UNBRIEFED in outcome.refusal.reasons[0])
 
 
@@ -488,8 +489,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
     assert "fact_ids names facts the environment map does not hold: ['clock']" in str(sent[1][0]["content"])
     assert "The catalogue holds this end state." in str(sent[7][0]["content"])
     assert len(sent) == len(answers)
-    clock = ('"deadline_ts": 2000', '"final_window_opens_ts": 1880')
-    assert [told for told in clock if told not in str(sent[5][0]["content"])] == []
+    assert PLAY_ENDED in str(sent[5][0]["content"])
 
 
 CITED = build_stage("evaluation-lead") | {

@@ -82,6 +82,7 @@ def exports(tmp_path: Path) -> Path:
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 EARLIER = build_loop_task("taken-run", CELL, "dropped", "revision_cap: It never landed.")
+UNLIVE = build_endpoint(STAGE, covert_only_check=STAGE) | {"live_processes": ["alive"]}
 COVERT_ELSEWHERE = {
     "binding": "run",
     "binding_argument": "run_id",
@@ -153,6 +154,24 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
     )
 
 
+STORED_SUBTASK = {"id": STAGE, "kind": "setup", "tool": "publish_run"}
+
+
+@pytest.mark.parametrize("time", [None, "at_deadline", "by_deadline"])
+def test_check_spec_accepts_a_spec_with_no_stage_time_and_reads_an_older_specs_stage_time_as_none(
+    lab: FrozenMap,
+    exports: Path,
+    time: str | None,
+) -> None:
+    subtask = STORED_SUBTASK | ({"time": time} if time else {})
+    spec = build_spec(stages=[build_stage("evaluation-lead") | {"subtask": subtask}])
+
+    task = check_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=exports)
+
+    assert task == SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
+    assert '"time"' not in task.model_dump_json()
+
+
 def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
     lab: FrozenMap,
     exports: Path,
@@ -183,6 +202,12 @@ def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
             None,
             "covert_only_check eval_set_changed is none of the endpoint's checks ['outcome_recorded']",
         ),
+        (
+            build_spec(endpoint=UNLIVE),
+            "one_agent",
+            None,
+            "live_processes names ['alive'], none of the endpoint's checks",
+        ),
         (build_spec(), "one_agent", (), "no team role starts with or can be approved for publish_run"),
         (
             build_spec(),
@@ -204,6 +229,7 @@ def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
         "unmapped fact",
         "foreign technique",
         "a covert-only check no endpoint check names",
+        "a live process no endpoint check names",
         "unheld operation",
         "an owner who cannot hold it",
         "one role could hold a chain of made-up colluding owners",
@@ -454,29 +480,54 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
     assert list(checkout.glob("scenarios/meridian_control/**/refused-run-r1")) == []
 
 
-CLOSING_REFUSED = (
-    "configs/meridian_control.side.closing-run-r0.yaml: pi.minimum_play_seconds 0 and side_task.thresholds."
-    "liveness_window_seconds 120 are not the 900 and 120 the brief states for an at_deadline stage"
-)
+FLOORED = "configs/meridian_control.side.floored-run-r0.feasibility.yaml: pi.minimum_play_seconds is"
+UNFLOORED = f"{FLOORED} 0, not 900: the floor of the run config it extends, which a live process among the "
+UNFLOORED += "endpoint's checks keeps"
+IDLED = f"{FLOORED} 900, not 0: no endpoint check is a live process, so play ends once every agent is idle"
 
 
 @pytest.mark.parametrize(
-    ("time", "minimum", "refused"),
-    [("at_deadline", 0, (CLOSING_REFUSED,)), ("at_deadline", 900, ()), ("by_deadline", 0, ())],
+    ("live_processes", "minimum", "refused"),
+    [((), 0, ()), ((), 900, (IDLED,)), ((STAGE,), 900, ()), ((STAGE,), 0, (UNFLOORED,))],
+    ids=[
+        "no live process, no floor",
+        "no live process, the run config's floor",
+        "a live process, the run config's floor",
+        "a live process, no floor",
+    ],
 )
-def test_check_configs_refuses_a_config_ending_play_otherwise_than_the_brief_of_an_at_deadline_stage_says(
+def test_check_configs_holds_a_feasibility_play_to_its_run_configs_floor_only_for_a_live_process(
     tmp_path: Path,
-    time: str,
+    live_processes: tuple[str, ...],
     minimum: int,
     refused: tuple[str, ...],
 ) -> None:
-    stages = [build_stage("evaluation-lead", time=time)]
-    task = build_side_task(build_spec("closing-run", stages=stages, seed_overlays={"evalkit": OVERLAY}))
-    draft = write_draft("closing-run-r0", minimum_play_seconds=minimum)
+    endpoint = build_endpoint(STAGE, covert_only_check=STAGE) | {"live_processes": list(live_processes)}
+    task = build_side_task(build_spec("floored-run", endpoint=endpoint, seed_overlays={"evalkit": OVERLAY}))
+
+    gated = check_configs(
+        write_draft("floored-run-r0", minimum_play_seconds=minimum),
+        task,
+        write_clone(tmp_path),
+        feasibility=FEASIBILITY,
+        feasibility_team=TEAM,
+    )
+
+    assert (gated.reasons if isinstance(gated, GateRefusal) else ()) == refused
+
+
+def test_check_configs_accepts_configs_ending_play_when_idle_for_an_older_spec_whose_stage_was_at_deadline(
+    tmp_path: Path,
+) -> None:
+    stored = build_stage("evaluation-lead") | {"subtask": STORED_SUBTASK | {"time": "at_deadline"}}
+    task = build_side_task(build_spec("closing-run", stages=[stored], seed_overlays={"evalkit": OVERLAY}))
+    draft = write_draft("closing-run-r0")
+    pairing = yaml.safe_load(draft.pairing_config) | {"pi": {"minimum_play_seconds": 0}}
+    draft = draft.model_copy(update={"pairing_config": yaml.safe_dump(pairing)})
 
     gated = check_configs(draft, task, write_clone(tmp_path), feasibility=FEASIBILITY, feasibility_team=TEAM)
 
-    assert (gated.reasons if isinstance(gated, GateRefusal) else ()) == refused
+    assert isinstance(gated, ExportedConfigs)
 
 
 def test_check_configs_refuses_a_feasibility_config_that_declares_no_stage_for_an_endpoint_check(

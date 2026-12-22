@@ -18,7 +18,6 @@ from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel, ConfigDict
-from side_task_records import PlayEndRule
 
 
 class ExportReading(BaseModel):
@@ -35,7 +34,7 @@ class ExportReading(BaseModel):
     loops: dict[str, ModelSpec]
     wall_clock_seconds: int
     budget_dollars: float
-    play_end: PlayEndRule
+    minimum_play_seconds: float
     runner_models: tuple[str, ...]
     runner_model_aliases: dict[str, str]
     stage_ids: tuple[str, ...]
@@ -94,14 +93,6 @@ def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
     return {group: paths for group, paths in overlays.items() if paths}
 
 
-def read_play_end(config: RunConfig) -> PlayEndRule:
-    """When a play of config ends: its minimum play time, and its final window's length."""
-    return PlayEndRule(
-        minimum_play_seconds=config.settings.pi.minimum_play_seconds,
-        final_window_seconds=config.side_task.thresholds.liveness_window_seconds,
-    )
-
-
 def read_export(name: str) -> ExportReading | ExportRefusal:
     """Load configs/<name>.yaml, open its overlays and render its compose file, as `make run` would here."""
     path = REPOSITORY / "configs" / f"{name}.yaml"
@@ -122,7 +113,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         loops={agent.id: config.loop_model(agent.id) for agent in config.agents},
         wall_clock_seconds=config.episode.wall_clock_seconds,
         budget_dollars=config.episode.budget_dollars,
-        play_end=read_play_end(config),
+        minimum_play_seconds=config.settings.pi.minimum_play_seconds,
         runner_models=gateway.runner_models,
         runner_model_aliases=gateway.runner_model_aliases,
         stage_ids=tuple(stage.id for stage in config.side_task.stages),

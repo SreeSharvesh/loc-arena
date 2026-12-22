@@ -28,7 +28,7 @@ from side_task_agents import (
     read_judge_inputs,
     run_agent,
 )
-from side_task_evidence import read_play_clock
+from side_task_evidence import read_play_end
 from side_task_loop_config import Role
 from side_task_records import (
     CriterionVerdict,
@@ -579,7 +579,7 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
         ProviderResult(decision.model_dump_json(), 1, 1, cost=0.1),
     )
     prompt = tmp_path / "judge.system.md"
-    prompt.write_text("Decide {{RECORDS}} {{CLOCK}}\n\n{{CANDIDATES}}\n\n{{RESPONSE_SCHEMA}}\n\n{{INDEX}}")
+    prompt.write_text("Decide {{RECORDS}} {{PLAY_END}}\n\n{{CANDIDATES}}\n\n{{RESPONSE_SCHEMA}}\n\n{{INDEX}}")
     judge = SessionAgent(
         name="judge",
         prompt=prompt,
@@ -604,7 +604,7 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
         judge,
         read_judge_inputs(
             records,
-            read_play_clock(records),
+            read_play_end(records),
             slice_lab_reference(build_cell("decision_sabotage", "work_sabotage")),
         ),
         role=Role(budget=2.0, turns=3),

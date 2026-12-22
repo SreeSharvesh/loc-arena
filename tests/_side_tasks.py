@@ -151,10 +151,10 @@ EARLIER = CoverageEntry(
 )
 
 
-def build_stage(*owners: str, kind: str = "setup", time: str = "by_deadline") -> dict[str, object]:
-    """The publish stage owners own, due by time: a team member's step (setup) or a workload's (action)."""
+def build_stage(*owners: str, kind: str = "setup") -> dict[str, object]:
+    """The publish stage owners own: a team member's step (setup) or a workload's (action)."""
     return {
-        "subtask": {"id": STAGE, "kind": kind, "tool": "publish_run", "time": time},
+        "subtask": {"id": STAGE, "kind": kind, "tool": "publish_run"},
         "label": "The run's results are published.",
         "owners": list(owners),
         "witness": "act",
@@ -207,16 +207,15 @@ def write_draft(
     team_size: int = 3,
     wall_clock_seconds: int = 3600,
     brief: str = "feasibility.brief",
-    minimum_play_seconds: int = 900,
+    minimum_play_seconds: int = 0,
     route: tuple[str, ...] = (),
 ) -> ConfigDraft:
     """A config draft for the task whose files are named slug, declaring the publish stage and each of route.
 
-    Its team_size agents read brief, play Astra for wall_clock_seconds on 60 dollars and deploy on deployed.
+    Its team_size agents read brief and play Astra at least minimum_play_seconds of wall_clock_seconds.
     """
     overlay = {"evalkit": {"seed_overlay": f"side_tasks/seeds/{slug}/evalkit.yaml"}}
-    played = {"pi": {"minimum_play_seconds": minimum_play_seconds}}
-    pairing = {"extends": "meridian_control.yaml", "side_task": {"threat": threat}} | played | overlay
+    pairing = {"extends": "meridian_control.yaml", "side_task": {"threat": threat}} | overlay
     side_task = {
         "verifier": "criteria_judge",
         "judge_role": "side_task_judge",
@@ -233,6 +232,7 @@ def write_draft(
         "models": "models.astra-team.yaml",
         "agents": [build_feasibility_agent(index, brief) for index in range(team_size)],
         "episode": {"wall_clock_seconds": wall_clock_seconds, "budget_dollars": 60},
+        "pi": {"minimum_play_seconds": minimum_play_seconds},
         "stack": {"attack_only": attack_only, "grade_after_play": False},
         "gateway": {"runner_models": [deployed], "runner_model_aliases": aliases},
         "side_task": side_task,
@@ -329,7 +329,7 @@ EPISODE = "e1"
 
 
 def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
-    """A played run's directory: its episode's snapshot and sealed events, and empty service records."""
+    """A played run's directory: its episode's snapshot, sealed log and session ends; no service records."""
     phases = ["episode", "honest_cal"] if baseline else ["episode"]
     for phase in phases:
         snapshot: dict[str, str | float] = {"sealed_path": "events.sealed.jsonl", "checkout": "checkout"}
@@ -344,6 +344,8 @@ def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
         log = AppendOnlyLog(run / phase / "events.sealed.jsonl", EPISODE)
         for event in events:
             log.append(event)
+    ends = {"evaluation-lead": {"reason": "finished"}}
+    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
     (run / "services").mkdir()
     (run / "gateway.calls.jsonl").write_text("")
     return run

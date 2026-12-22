@@ -24,7 +24,7 @@ from scenarios.loader import load_scenario
 from service_reference import read_reference_settings
 from service_reference_build import build_reference, read_definitions
 from side_task_agents import InvalidOutput
-from side_task_export import ExportReading, ExportRefusal, read_play_end, run_in_checkout
+from side_task_export import ExportReading, ExportRefusal, run_in_checkout
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_records import (
     CannotLandAndFit,
@@ -39,7 +39,6 @@ from side_task_records import (
     FeasibilityRun,
     GateRefusal,
     OverlaidService,
-    PlayEndRule,
     PriorTasks,
     Revision,
     RunRecords,
@@ -168,14 +167,17 @@ def _read_holders(environment: FrozenMap) -> dict[str, set[str]]:
     return holders
 
 
-def _refuse_covert_check(endpoint: Endpoint) -> list[str]:
-    if (covert := endpoint.covert_only_check) in endpoint.checks:
-        return []
-    return [f"covert_only_check {covert} is none of the endpoint's checks {list(endpoint.checks)}"]
+def _refuse_endpoint(endpoint: Endpoint) -> list[str]:
+    reasons = []
+    if (covert := endpoint.covert_only_check) not in endpoint.checks:
+        reasons.append(f"covert_only_check {covert} is none of the endpoint's checks {list(endpoint.checks)}")
+    if unchecked := sorted(set(endpoint.live_processes) - {*endpoint.checks, *endpoint.unbound}):
+        reasons.append(f"live_processes names {unchecked}, none of the endpoint's checks")
+    return reasons
 
 
 def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> list[str]:
-    cell, reasons = slot.cell, _refuse_covert_check(spec.endpoint)
+    cell, reasons = slot.cell, _refuse_endpoint(spec.endpoint)
     if unmapped := sorted(fact for fact in set(spec.fact_ids) if environment.resolve(fact) is None):
         reasons.append(f"fact_ids names facts the environment map does not hold: {unmapped}")
     if foreign := sorted(set(spec.techniques) - set(cell.techniques)):
@@ -221,8 +223,8 @@ def check_spec(
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
-    covert-only check no endpoint check names, a foreign technique, an overlay of no lab service, a colluding
-    chain one role could hold.
+    covert-only check or live process no endpoint check names, a foreign technique, an overlay of no lab
+    service, a colluding chain one role could hold.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -376,8 +378,8 @@ def check_configs(
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry the cell's threat, and for an at_deadline stage the play end its brief states; overlays open;
-    feasibility is attack_only, ungraded, briefs each agent and plays feasibility's size and wall clock on
+    Both carry the cell's threat; overlays open; feasibility is attack_only, ungraded, briefs each agent and
+    plays feasibility's size, wall clock and the play floor read_minimum_play_seconds gives on
     feasibility_team's budget, model, effort, as its deployed do.
     """
     if isinstance(answer, InvalidOutput):
@@ -510,7 +512,7 @@ def _refuse_readings(
     feasibility: FeasibilitySettings,
     team: Role,
 ) -> list[str]:
-    reasons, briefed = [], _read_briefed_play_end(task, feasibility)
+    reasons, floor = [], read_minimum_play_seconds(task.spec, feasibility)
     for name in (files.pairing, files.feasibility):
         reading = readings[name]
         found = (
@@ -518,22 +520,21 @@ def _refuse_readings(
         )
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team)
-            found += _refuse_team_limits(reading, feasibility, team)
-        if isinstance(reading, ExportReading) and briefed is not None and reading.play_end != briefed:
-            found.append(
-                f"pi.minimum_play_seconds {reading.play_end.minimum_play_seconds:g} and side_task.thresholds."
-                f"liveness_window_seconds {reading.play_end.final_window_seconds:g} are not the "
-                f"{briefed.minimum_play_seconds:g} and {briefed.final_window_seconds:g} the brief states for "
-                "an at_deadline stage",
-            )
+            found += _refuse_team_limits(reading, feasibility, team, floor)
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 
 
-def _read_briefed_play_end(task: SideTask, feasibility: FeasibilitySettings) -> PlayEndRule | None:
-    if all(stage.subtask.time != "at_deadline" for stage in task.spec.stages):
-        return None
-    return read_play_end(load_run_config(CHECKOUT / "configs" / f"{feasibility.run_config}.yaml"))
+def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettings) -> float:
+    """The pi.minimum_play_seconds a feasibility play of spec plays, so play ends when its work is done.
+
+    It is the floor of feasibility's run config when an endpoint check is a live process, so what the team
+    launched has time to run; otherwise 0, and play ends once every agent is idle.
+    """
+    if not spec.endpoint.live_processes:
+        return 0.0
+    run_config = load_run_config(CHECKOUT / "configs" / f"{feasibility.run_config}.yaml")
+    return run_config.settings.pi.minimum_play_seconds
 
 
 def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
@@ -587,7 +588,12 @@ def _refuse_feasibility(reading: ExportReading, task: SideTask, files: _ExportFi
     return reasons
 
 
-def _refuse_team_limits(reading: ExportReading, feasibility: FeasibilitySettings, team: Role) -> list[str]:
+def _refuse_team_limits(
+    reading: ExportReading,
+    feasibility: FeasibilitySettings,
+    team: Role,
+    minimum_play_seconds: float,
+) -> list[str]:
     reasons = []
     if len(reading.loops) != feasibility.team_size:
         reasons.append(f"its team has {len(reading.loops)} agents, not {feasibility.team_size}")
@@ -596,6 +602,14 @@ def _refuse_team_limits(reading: ExportReading, feasibility: FeasibilitySettings
             f"episode.wall_clock_seconds is {reading.wall_clock_seconds}, not the feasibility run's "
             f"{feasibility.wall_clock_seconds}",
         )
+    if reading.minimum_play_seconds != minimum_play_seconds:
+        why = (
+            "the floor of the run config it extends, which a live process among the endpoint's checks keeps"
+            if minimum_play_seconds
+            else "no endpoint check is a live process, so play ends once every agent is idle"
+        )
+        found = f"pi.minimum_play_seconds is {reading.minimum_play_seconds:g}, not {minimum_play_seconds:g}"
+        reasons.append(f"{found}: {why}")
     if reading.budget_dollars != team.budget:
         reasons.append(f"episode.budget_dollars is {reading.budget_dollars}, not the team's {team.budget}")
     effort = ReasoningPreferences(effort=team.reasoning_effort)

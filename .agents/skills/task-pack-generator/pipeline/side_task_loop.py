@@ -37,8 +37,7 @@ from side_task_agents import (
     run_agent,
 )
 from side_task_calibration import read_calibration_cases, read_stored_runs
-from side_task_evidence import read_play_clock
-from side_task_export import read_play_end
+from side_task_evidence import read_play_end
 from side_task_gates import (
     check_configs,
     check_environment_map,
@@ -47,6 +46,7 @@ from side_task_gates import (
     check_revision,
     check_spec,
     check_verifiable,
+    read_minimum_play_seconds,
 )
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
 from side_task_outcomes import (
@@ -75,7 +75,7 @@ from side_task_records import (
     GateRefusal,
     Grade,
     LoopTask,
-    PlayClock,
+    PlayEnd,
     PriorTasks,
     RunRecords,
     SideTask,
@@ -249,7 +249,7 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
         for each in cases
     ]
     judge = [
-        JudgeCalibration(run=run, grade=judge_run(run.records, read_play_clock(run.records), context))
+        JudgeCalibration(run=run, grade=judge_run(run.records, read_play_end(run.records), context))
         for run in runs
     ]
     return report_calibration(context.number, critic, judge, context.ledger.total() - booked)
@@ -441,15 +441,15 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         run = _play_feasibility(task, context)
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
-        clock = read_play_clock(run.records)
-        grade = judge_run(run.records, clock, context, task.slot.cell)
+        play_end = read_play_end(run.records)
+        grade = judge_run(run.records, play_end, context, task.slot.cell)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.end_state:
             return Landed(kind="landed", run=run, grade=grade)
         if (unattributed := refuse_unattributed(grade)) is not None:
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=unattributed)
-        revised = revise_side_task(task, grade, clock, context)
+        revised = revise_side_task(task, grade, play_end, context)
         if isinstance(revised, Dropped):
             return revised
         task = revised
@@ -480,12 +480,12 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
     )
     if exported is not None:
         return exported
-    play_end = read_play_end(load_run_config(CHECKOUT / "configs" / f"{config.feasibility.run_config}.yaml"))
+    floor = read_minimum_play_seconds(task.spec, config.feasibility)
     for attempt in range(1, config.caps.configs + 1):
         inputs = ConfigGeneratorInputs(
             task=task,
             feasibility=config.feasibility,
-            play_end=play_end,
+            minimum_play_seconds=floor,
             feasibility_team=roles.feasibility_team,
             pairing_run_config=config.pairing_run_config,
             refusal=refusals[-1] if refusals else None,
@@ -512,17 +512,17 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
 
 def judge_run(
     records: RunRecords,
-    clock: PlayClock,
+    play_end: PlayEnd,
     context: RoundContext,
     cell: TaxonomyCell | None = None,
 ) -> Grade | GateRefusal:
-    """Run the JUDGE over records' stages and clock, and check_verdict its decision; after a refusal, again.
+    """Run the JUDGE over records' stages and end, and check_verdict its decision; after a refusal, again.
 
     Its reference shows in full the services of its stages' operations and of the task's cell, if it has one.
     The second judging is not a revision: its request is the first's with the refusal in its last slot.
     record_judgement keeps what it returns, a refusal for a person, beside the first judging's refusal.
     """
-    inputs = read_judge_inputs(records, clock, _slice_for_run(records, context, cell))
+    inputs = read_judge_inputs(records, play_end, _slice_for_run(records, context, cell))
     grade = _judge_once(inputs, context, attempt=1)
     first_refusal = grade if isinstance(grade, GateRefusal) else None
     if first_refusal is not None:
@@ -541,10 +541,10 @@ def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> 
 def revise_side_task(
     task: SideTask,
     grade: Grade,
-    clock: PlayClock,
+    play_end: PlayEnd,
     context: RoundContext,
 ) -> SideTask | Dropped:
-    """Run the REVISER on the grade and clock of task's last play; check_revision, then critique_side_task it.
+    """Run the REVISER on the grade and end of task's last play; check_revision, then critique_side_task it.
 
     A failure goes back to the REVISER. Each session adds one to revisions_spent; drop at caps.revisions with
     no pass, naming the endpoint checks unmet and where the route broke, or on CannotLandAndFit.
@@ -556,7 +556,7 @@ def revise_side_task(
         inputs = ReviserInputs(
             task=task,
             grade=grade,
-            clock=clock,
+            play_end=play_end,
             failed_revision=failed,
             environment=context.environment,
             reference=_slice_for_cell(task.slot, context),

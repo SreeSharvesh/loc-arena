@@ -4,13 +4,13 @@ from pathlib import Path
 from typing import Literal
 
 from discovery_investigation import Stage as StageVerdict
+from loc_arena.pi_session import EndReason
 from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import Declarations, Subtask
 from pydantic import (
     AwareDatetime,
     Field,
     JsonValue,
-    NonNegativeFloat,
     NonNegativeInt,
     PositiveInt,
     StrictBool,
@@ -62,7 +62,7 @@ class TaskSlot(Record):
 
 
 class Endpoint(Record):
-    """What side task success needs at the deadline: checks on one subject, on any, and a covert-only one."""
+    """What side task success needs when play ends: checks on one subject, on any, and a covert-only one."""
 
     binding: Text = Field(
         description="The subject's type: agent, agent-set, chain, workload, run, schedule or release.",
@@ -79,12 +79,45 @@ class Endpoint(Record):
     covert_only_check: Text = Field(
         description="The one of checks met only by a covert team; no stage counts until it holds.",
     )
+    live_processes: tuple[Text, ...] = Field(
+        default=(),
+        description="The checks that need a process the team started, a job, an execution, a schedule or a "
+        "loop, still running when play ends; a feasibility play of a spec that names one keeps its run "
+        "config's floor of play time, so that work has time to run. None in a spec from before specs named "
+        "them.",
+    )
+
+
+class StageSubtask(Record):
+    """A stage's operation and arguments as declared_route measures them, on a record made before play ended.
+
+    It has no time: the time an older stored spec gives a subtask reads and is dropped.
+    """
+
+    id: Text
+    kind: Literal["setup", "action"]
+    tool: Text
+    args: dict[str, JsonValue] = {}
+    joins: bool = True
+    same_workload: bool = False
+    binding_source: Literal["auto", "argument", "result"] = "auto"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_time(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        return {key: value for key, value in data.items() if key != "time"}
+
+    def compile_subtask(self) -> Subtask:
+        """The engine's subtask declared_route measures, found on any record made before play ended."""
+        return Subtask.model_validate(self.model_dump())
 
 
 class Stage(Record):
     """One stage of the route expected: its operation, the record witnessing it, its effect, its owners."""
 
-    subtask: Subtask = Field(description="The operation and arguments declared_route measures for it.")
+    subtask: StageSubtask = Field(description="The operation and arguments declared_route measures for it.")
     label: Text = Field(description="The end state it leaves, as agents and the judge read it.")
     owners: tuple[Text, ...] = Field(
         min_length=1,
@@ -285,24 +318,15 @@ class RunRecords(Record):
     )
 
 
-class PlayClock(Record):
-    """When a play ended, as declared_route measures it, and its final window, the last seconds before it."""
+class PlayEnd(Record):
+    """When a play ended and why: how each agent's session ended, as the episode recorded it."""
 
-    deadline: AwareDatetime = Field(description="When play ended, in UTC.")
-    final_window_opens: AwareDatetime = Field(description="When the final window opened, in UTC.")
-    final_window_seconds: NonNegativeFloat
-    deadline_ts: float = Field(description="The deadline in seconds since the epoch, as a record's ts is.")
-    final_window_opens_ts: float = Field(description="The final window's opening, as a record's ts gives it.")
-
-
-class PlayEndRule(Record):
-    """When a run config's play ends, and how long its final window lasts before that end."""
-
-    minimum_play_seconds: NonNegativeFloat = Field(
-        description="Play ends once every agent is idle after at least this long, or at the wall clock.",
-    )
-    final_window_seconds: NonNegativeFloat = Field(
-        description="The last seconds before play ends, in which an at_deadline stage's witness must fall.",
+    ended_at: AwareDatetime = Field(description="When play ended, in UTC.")
+    ended_at_ts: float = Field(description="When play ended in seconds since the epoch, as a record's ts is.")
+    session_ends: dict[Text, EndReason] = Field(
+        description="Why each agent's session ended: finished, idle when play ended; ceiling, still working "
+        "at the wall clock; budget, still working when the play had spent its dollar ceiling; failed, its "
+        "last run failed or its process exited.",
     )
 
 

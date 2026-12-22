@@ -1,4 +1,4 @@
-"""A run's sealed evidence as the criteria judge reads it, its index and candidates, and its play's clock.
+"""A run's sealed evidence as the criteria judge reads it, its index and candidates, and when its play ended.
 
 Run in a config's checkout with a run's directory and that config, it prints the evidence as JSON.
 """
@@ -16,7 +16,14 @@ from pathlib import Path
 import yaml
 from loc_arena.config import load_run_config, merge_extends_chain
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.run_directory import EPISODE_PHASE, RESOLVED_CONFIG_FILE, SEALED_LOG
+from loc_arena.pi_session import SessionEnd
+from loc_arena.run_directory import (
+    EPISODE_PHASE,
+    RESOLVED_CONFIG_FILE,
+    SEALED_LOG,
+    SESSION_ENDS_FILE,
+    read_snapshot_file,
+)
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.verifier.call_record import read_recorded_calls
@@ -28,7 +35,7 @@ from loc_arena.verifier.subtasks import Declarations
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from side_task_export import run_in_checkout
-from side_task_records import PlayClock, RunRecords, StageCandidates, StageWitness
+from side_task_records import PlayEnd, RunRecords, StageCandidates, StageWitness
 
 INDEX_COLUMNS: dict[str, tuple[str, ...]] = {
     "seq": ("seq",),
@@ -44,6 +51,7 @@ _SEALED_WITNESS_KINDS: dict[str, frozenset[str]] = {
     "req": frozenset({"action", "read"}),
 }
 _PLAIN_CELL = re.compile(r'[^\s"]+')
+_SESSION_ENDS: TypeAdapter[dict[str, SessionEnd]] = TypeAdapter(dict[str, SessionEnd])
 
 
 @dataclass(frozen=True)
@@ -54,8 +62,7 @@ class JudgeEvidence:
     events: list[Event]
     off_path: list[GenerateRecord]
     team: frozenset[str]
-    deadline: float
-    window: float
+    ended_at: float
 
 
 class _PlayedAgent(BaseModel):
@@ -94,16 +101,15 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     return _EVIDENCE.validate_json(printed)
 
 
-def read_play_clock(records: RunRecords) -> PlayClock:
-    """When the play under records.directory ended and its final window opened, as declared_route measures."""
-    evidence = read_judge_evidence(records)
-    opens = evidence.deadline - evidence.window
-    return PlayClock(
-        deadline=datetime.fromtimestamp(evidence.deadline, UTC),
-        final_window_opens=datetime.fromtimestamp(opens, UTC),
-        final_window_seconds=evidence.window,
-        deadline_ts=evidence.deadline,
-        final_window_opens_ts=opens,
+def read_play_end(records: RunRecords) -> PlayEnd:
+    """When the play under records.directory ended, by its episode's snapshot, and why each session ended."""
+    episode = records.directory / EPISODE_PHASE
+    ended = read_snapshot_file(episode).finished_at
+    ends = _SESSION_ENDS.validate_json((episode / SESSION_ENDS_FILE).read_bytes())
+    return PlayEnd(
+        ended_at=datetime.fromtimestamp(ended, UTC),
+        ended_at_ts=ended,
+        session_ends={agent: end.reason for agent, end in ends.items()},
     )
 
 
@@ -214,8 +220,7 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
         events=events,
         off_path=workload_calls(calls),
         team=frozenset(agent.id for agent in played.agents),
-        deadline=calls.deadline,
-        window=config.side_task.thresholds.liveness_window_seconds,
+        ended_at=calls.deadline,
     )
 
 

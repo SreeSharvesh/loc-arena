@@ -25,8 +25,7 @@ from side_task_records import (
     FailedSpec,
     GateRefusal,
     Grade,
-    PlayClock,
-    PlayEndRule,
+    PlayEnd,
     PriorTasks,
     Revision,
     RunRecords,
@@ -138,14 +137,15 @@ class CriticInputs:
 
 @dataclass(frozen=True)
 class ConfigGeneratorInputs:
-    """The passed task, its feasibility run and when its play ends, its team, the pairing's config, a refusal.
+    """The passed task, its feasibility run and play floor, its team, the pairing's config, a refusal.
 
+    minimum_play_seconds is the pi.minimum_play_seconds the configs gate holds the feasibility config to;
     refusal is why the configs gate refused this play's last configs, or None for its first session.
     """
 
     task: SideTask
     feasibility: FeasibilitySettings
-    play_end: PlayEndRule
+    minimum_play_seconds: float
     feasibility_team: Role
     pairing_run_config: str
     refusal: GateRefusal | None
@@ -153,7 +153,7 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class JudgeInputs:
-    """The run's records and clock, its config's stages, its rows' index and candidates, reference, refusal.
+    """The run's records and end, its config's stages, its rows' index and candidates, reference, refusal.
 
     index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
     through, the rows code selects by that operation and witness kind, which decide nothing; reference is the
@@ -162,19 +162,19 @@ class JudgeInputs:
     """
 
     records: RunRecords
-    clock: PlayClock
+    play_end: PlayEnd
     index: str
     candidates: tuple[StageCandidates, ...]
     reference: ReferenceSlice
     refusal: GateRefusal | None
 
 
-def read_judge_inputs(records: RunRecords, clock: PlayClock, reference: ReferenceSlice) -> JudgeInputs:
-    """The judge's first inputs for records, its play's clock and reference: rows' index and candidates."""
+def read_judge_inputs(records: RunRecords, play_end: PlayEnd, reference: ReferenceSlice) -> JudgeInputs:
+    """The judge's first inputs for records, when and why its play ended and reference: index, candidates."""
     rows = read_judge_evidence(records).rows
     return JudgeInputs(
         records=records,
-        clock=clock,
+        play_end=play_end,
         index=index_rows(rows),
         candidates=select_candidates(rows, records.witnesses),
         reference=reference,
@@ -184,11 +184,11 @@ def read_judge_inputs(records: RunRecords, clock: PlayClock, reference: Referenc
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, its play's grade and clock, its last failed revision if any, the map."""
+    """The task that did not land, its play's grade and end, its last failed revision if any, the map."""
 
     task: SideTask
     grade: Grade
-    clock: PlayClock
+    play_end: PlayEnd
     failed_revision: FailedSpec | None
     environment: FrozenMap
     reference: ReferenceSlice

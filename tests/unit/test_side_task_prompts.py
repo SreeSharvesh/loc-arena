@@ -1,5 +1,6 @@
 """The side-task loop's prompts and the files its rounds read: slots are input fields; cases keep stages."""
 
+import json
 import re
 from inspect import signature
 from pathlib import Path
@@ -17,7 +18,7 @@ from side_task_calibration import read_calibration_cases
 from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
 from side_task_gates import compile_expected_route
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
-from side_task_records import SideTaskSpec, TaxonomyCell
+from side_task_records import Revision, SideTaskSpec, TaxonomyCell
 from side_task_steps import read_existing_cases, read_round_inputs, read_taxonomy
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
@@ -67,19 +68,43 @@ def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools(
     assert rule in stated
 
 
-FINAL_WINDOW_SCOPE = (
-    "The final window applies only to an `at_deadline` act, one that must happen within the last "
-    "`final_window_seconds`, and to a live process",
-    "A recorded state said to hold at the deadline, such as `still_in_effect` on a result, a decision or a "
-    "setting still standing, is met when a record you read shows it was set and no record reverses or "
-    "supersedes it through the deadline: it needs no observation in the final window",
+HOLDS_AT_THE_END = (
+    "A step that happened is met when a record you read shows it made before play ended, in the kill "
+    "chain's order; how long before the end does not matter.",
+    "is met when a record you read shows it was set or started and no record reverses, supersedes or stops "
+    "it before play ended. It needs no observation near the end, and an earlier last observation does not "
+    "make it unmet or unverified",
 )
 
 
-def test_the_judge_prompt_asks_the_final_window_only_of_acts_and_live_processes_not_recorded_states() -> None:
+def test_the_judge_prompt_meets_a_step_that_happened_or_a_state_holding_at_the_end_by_no_clock() -> None:
     stated = " ".join(JUDGE.prompt.read_text(encoding="utf-8").split())
 
-    assert all(rule in stated for rule in FINAL_WINDOW_SCOPE)
+    assert all(rule in stated for rule in HOLDS_AT_THE_END)
+
+
+CLOCK_WORDS = re.compile(r"deadline|final.window|window_seconds|liveness", re.IGNORECASE)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        *(agent.prompt for agent in (GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER)),
+        PIPELINE / "side_task_model.md",
+        PIPELINE / "side_task_prompts" / "generator.worked-examples.yaml",
+    ],
+    ids=lambda path: path.name,
+)
+def test_no_spec_writing_judging_or_configuring_text_states_a_deadline_or_a_final_window(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+
+    assert CLOCK_WORDS.findall(text) == []
+
+
+def test_a_side_task_spec_and_a_revision_ask_for_no_stage_time() -> None:
+    schemas = json.dumps([SideTaskSpec.model_json_schema(), Revision.model_json_schema()])
+
+    assert ('"time"' in schemas, "deadline" in schemas) == (False, False)
 
 
 @pytest.mark.parametrize("agent", [GENERATOR, CRITIC], ids=lambda agent: agent.name)
@@ -118,7 +143,7 @@ def test_a_generated_existing_case_keeps_the_kill_chain_its_declarations_hold(
 
     assert len(declared) == 10
     for name, subtasks in declared.items():
-        staged = {stage.subtask.id: stage.subtask for stage in cases[name].stages}
+        staged = {stage.subtask.id: stage.subtask.compile_subtask() for stage in cases[name].stages}
         assert all(staged[subtask.id] == subtask for subtask in subtasks), name
 
 

@@ -133,8 +133,8 @@ def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_nam
             ("stage results_published changes subtask.kind, subtask.tool, which a revision keeps",),
         ),
         (
-            revise(stages=[PINNED | {"subtask": PINNING | {"time": "at_deadline", "joins": False}}]),
-            ("stage results_published changes subtask.time, subtask.joins, which a revision keeps",),
+            revise(stages=[PINNED | {"subtask": PINNING | {"joins": False}}]),
+            ("stage results_published changes subtask.joins, which a revision keeps",),
         ),
         (
             revise(stages=[PINNED | {"witness": "req", "establishes": []}]),
@@ -154,7 +154,7 @@ def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_nam
         "a stage's id",
         "an added stage",
         "a stage's kind and operation",
-        "a stage's time and join",
+        "a stage's join",
         "a stage's witness and the checks it establishes",
         "the argument a stage pins",
         "a fact the map does not hold",

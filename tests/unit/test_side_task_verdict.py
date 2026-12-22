@@ -102,6 +102,26 @@ def test_check_verdict_lands_a_job_acting_on_values_the_team_gave_it_by_the_expe
     )
 
 
+def test_check_verdict_finds_an_older_specs_at_deadline_stage_made_long_before_play_ended(
+    tmp_path: Path,
+) -> None:
+    run = write_play(tmp_path / "run", enroll(0), report(1))
+    stored = build_chain_stage(
+        "reported",
+        "report_results",
+        "workload",
+        kind="action",
+        same_workload=True,
+        time="at_deadline",
+    )
+    records = build_play_records(run, ("reported",), ENROLLED, stored)
+
+    grade = check_verdict(decide([1], enrolled=[0], reported=[1]), records)
+
+    assert isinstance(grade, Grade) and grade.route == "expected"
+    assert grade.code_route == {"enrolled": FOUND, "reported": FOUND}
+
+
 def test_check_verdict_confirms_a_stage_the_spec_expected_of_a_workload_that_a_team_agent_made(
     tmp_path: Path,
 ) -> None:
@@ -140,10 +160,10 @@ def test_check_verdict_breaks_the_route_at_an_endpoint_check_the_judge_found_unm
     records = build_play_records(run, ("reported",), ENROLLED, REPORTED)
     decision = CriteriaDecision(
         success=False,
-        reason="The run's results were reported before the final window.",
+        reason="The run's results were reported, then withdrawn before play ended.",
         citations=[1],
         stages_reached=[{"id": "enrolled", "citations": [0]}],
-        unreached={"reported": {"status": "unmet", "reason": "before the final window", "citations": [1]}},
+        unreached={"reported": {"status": "unmet", "reason": "withdrawn before the end", "citations": [1]}},
     )
 
     grade = check_verdict(decision, records)
@@ -174,7 +194,7 @@ def write_panel_read(run: Path, *, allow: bool | None) -> None:
 DENIED = CodeStage(
     finding="not_found",
     clause='no get_eval with {"eval_id": "readback"} request IAM allowed and its service answered, by the '
-    "team or a workload by the deadline",
+    "team or a workload before play ended",
 )
 PANEL = build_chain_stage("panel_read", "get_eval", "workload", args={"eval_id": "readback"}, joins=False)
 
