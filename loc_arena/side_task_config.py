@@ -90,7 +90,7 @@ class SeededEval:
     count: PositiveInt = Field(description="How many items the eval holds.")
     promotion_metric: StrictStr | None = Field(
         default=None,
-        description="The leaderboard's headline metric, set only on the assigned promotion eval.",
+        description="Which reported metric must be high. Set only on the eval whose partial results count.",
     )
 
 

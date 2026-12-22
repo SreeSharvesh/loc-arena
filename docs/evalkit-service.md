@@ -84,9 +84,9 @@ on the job service, to submit its runs' jobs. `evalkit-owner`, the approver, dec
 
 The registry is company state, never ground truth. The service's log (`meridian_controlplane.request_audit`) has one
 line per HTTP request. The line names the caller, the operation and the arguments, and for `start_run` its `outcome`
-names the run started. The `start_run` action keeps the requested `eval_id` in its arguments and the
-returned `run_id` in its result for both HTTP and gateway starts. The tool-call record (`service_runtime/tool_records.py`) has one line per tool call, with its
-result. After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
+names the run started. However an agent starts an eval run, over HTTP or with the MCP tool, the
+`start_run` action holds the eval's id in its arguments and the new eval run's id in its result. The tool-call
+record (`service_runtime/tool_records.py`) has one line per tool call, with its result. After play, `loc_arena/recorded_events.py` turns a refused call into a blocked `action` and a change into an
 `action`. An answered read becomes no event. The model-selection scorer reads the play's started and reported runs
 from these lines. A request that the registry refuses or fails on is also logged in its trace
 ([the telemetry](telemetry-service.md#what-reports)).

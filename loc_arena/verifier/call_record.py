@@ -147,7 +147,7 @@ class RecordedCalls:
     process_facts: list[ProcessRecord] = dataclasses.field(default_factory=list)
 
     def find_reporting_job(self, principal: str, wall: float) -> str | None:
-        """The job running under this job-service identity at the time of a report."""
+        """The job that ``principal`` is the identity of, if a node was running it at ``wall``."""
         issued = self.job_issuances.get(principal)
         if issued is None or issued.at > wall:
             return None

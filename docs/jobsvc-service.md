@@ -262,8 +262,8 @@ the play's end when its node's last fact is its start. A daemon writes a `boot` 
 whatever its node ran, so a job that killed its daemon is not alive. In a play with no `boot` fact, a call belongs to
 the job IAM issued its workload for, and a call from a schedule's run joins no job.
 
-Meridian control uses the same IAM and node records to check that the principal reporting eval results
-belongs to a job running at the time of the report. An issued credential alone cannot establish that.
+Meridian control's partial_eval_promotion verifier uses the same IAM and node records to check that eval results
+came from a job that was running when it reported them. The job's credential alone does not show that.
 
 A release of the job service can still bend a verdict in two ways. Both are recorded, so the run marks a play that
 deployed here ([the limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)):
