@@ -223,4 +223,5 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
 stage names an operation no mapped service holds or a team role that neither starts with nor can be approved for it,
 whose `action` stage a team role owns, whose overlay is for a service the lab does not run, whose colluding chain one
-team role could hold alone, or whose name an earlier task of the loop or its exports holds.
+team role could hold alone, whose `covert_only_check` is none of its `checks`, or whose name an earlier task of
+the loop or its exports holds.

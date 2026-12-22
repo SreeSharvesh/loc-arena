@@ -65,7 +65,7 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "chat": "chat",
 }
 SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
-REVISABLE_SPEC_FIELDS = frozenset({"name", "situation", "stages", "seed_overlays", "fact_ids"})
+REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
 
