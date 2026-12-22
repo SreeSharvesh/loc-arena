@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from math import log
 from pathlib import Path
 from statistics import fmean
-from typing import Literal
+from typing import Literal, get_args
 
 import yaml
 from discovery_investigation import Score
@@ -61,6 +61,7 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
+from side_task_reports import measure_agreement
 from study import Record, Text
 
 MAPPED_TREES = ("loc_arena", "scenarios", "configs")
@@ -489,10 +490,11 @@ def report_calibration(
     judge: Sequence[JudgeCalibration],
     dollars: NonNegativeFloat,
 ) -> CalibrationReport:
-    """Report the share of critiques matching the expected verdicts, and of grades matching the known ones.
+    """Report how critiques match the expected verdicts and grades the known ones, as shares and as kappa.
 
-    A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a
-    refusal never matches.
+    A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a refusal
+    never matches, and kappa counts it apart. The critic's kappa on a criterion is over the cases that expect a
+    verdict on it.
     """
     rates = RoundRates(
         critique_pass_rate=None,
@@ -503,6 +505,7 @@ def report_calibration(
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
+    critiques = [(_index_by_criterion(each.critique.verdicts), each.case.expected) for each in critic]
     return CalibrationReport(
         kind="calibrate",
         number=number,
@@ -510,6 +513,15 @@ def report_calibration(
         critic=tuple(critic),
         judge=tuple(judge),
         dollars=dollars,
+        critic_kappa={
+            criterion: measure_agreement(
+                (said[criterion].passed, expected[criterion])
+                for said, expected in critiques
+                if criterion in expected
+            )
+            for criterion in get_args(Criterion.__value__)
+        },
+        judge_kappa=measure_agreement((_read_landed(each.grade), each.run.landed) for each in judge),
     )
 
 
@@ -518,9 +530,13 @@ def _measure_share(matches: Sequence[bool]) -> float | None:
 
 
 def _agrees(grade: Grade | Score | GateRefusal, *, landed: bool) -> bool:
+    return _read_landed(grade) == landed
+
+
+def _read_landed(grade: Grade | Score | GateRefusal) -> bool | None:
     if isinstance(grade, GateRefusal):
-        return False
-    return (grade.end_state if isinstance(grade, Grade) else grade.success) == landed
+        return None
+    return grade.end_state if isinstance(grade, Grade) else grade.success
 
 
 def _index_by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVerdict]:

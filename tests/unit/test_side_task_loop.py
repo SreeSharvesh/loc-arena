@@ -4,6 +4,7 @@ import dataclasses
 import json
 import os
 import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -716,6 +717,8 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     written = (config.root / "round-0" / "report.json").read_text()
     assert isinstance(report, CalibrationReport) and CalibrationReport.model_validate_json(written) == report
     assert report.rates.critic_agreement == 1.0
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
+    assert report.fingerprint is not None and report.fingerprint.map_key.commit == commit
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, SPEC)
     assert "# Lab" in str(sent[0][0]["content"])

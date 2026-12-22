@@ -77,6 +77,7 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
+from side_task_reports import take_fingerprint
 from side_task_steps import (
     allocate,
     environment_key,
@@ -194,10 +195,17 @@ def _plan_round(config: LoopConfig, number: int) -> str:
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
-    read_taxonomy, read_existing_cases, read_earlier_tasks and read_round_inputs, then open_round_folder,
-    come before map_environment spends; with the map they give its context.
+    read_taxonomy, read_existing_cases, read_earlier_tasks, read_round_inputs and take_fingerprint, then
+    open_round_folder, come before map_environment spends; with the map they give its context, and the
+    report keeps the fingerprint.
     """
     cells, prior, inputs = _read_round_files(config, number)
+    fingerprint = take_fingerprint(
+        config,
+        number,
+        map_key=environment_key(config),
+        critic_rules=inputs.critic_rules,
+    )
     folder = open_round_folder(config.root, number)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     context = RoundContext(
@@ -217,6 +225,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         report = run_land_round(settings, context)
     else:
         report = run_generation_round(settings, context)
+    report = report.model_copy(update={"fingerprint": fingerprint})
     write_round_report(report, config.root)
     return report
 
