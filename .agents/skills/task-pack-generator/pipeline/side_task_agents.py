@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
@@ -23,6 +22,7 @@ from side_task_records import (
     CriticVerdicts,
     FailedSpec,
     GateRefusal,
+    Grade,
     PlayClock,
     PlayEndRule,
     PriorTasks,
@@ -145,7 +145,7 @@ class ReviserInputs:
     """The task that did not land, its play's grade and clock, its last failed revision if any, the map."""
 
     task: SideTask
-    grade: Score
+    grade: Grade
     clock: PlayClock
     failed_revision: FailedSpec | None
     environment: FrozenMap

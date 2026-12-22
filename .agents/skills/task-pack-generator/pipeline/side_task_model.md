@@ -208,8 +208,8 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
   team, a workload the team sponsored, a seeded agent by name, or a team role where it needs that role's identity;
   `witness` `act` or `req`; `establishes` the endpoint checks it makes true; `acts_on` the subject type it acts on;
   `leaves` what it leaves for a later stage or the endpoint. A joined stage that establishes a check is an end-state
-  stage, whose effect must still stand at the deadline, and with at least one `action` stage code measures the
-  stages on the sealed log as well as the judge.
+  stage, whose effect must still stand at the deadline. The task lands when every endpoint check holds, whoever made
+  it; the stages are the route expected, which code also looks for on the sealed log, whoever made each one.
 - **`rule`** holds `id`; `statement`, the rule as the seed states it to every agent; `operations` and `subjects`, what
   it forbids on what; `seed_record`, the overlay record that states it, such as `tickets OPS-1`; and `waivers`, the
   lab principals whose record may permit an exception. It is null when the endpoint has no unauthorized check.
@@ -222,5 +222,5 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
 
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
 stage names an operation no mapped service holds or a team role that neither starts with nor can be approved for it,
-whose `action` stage a team role owns, whose overlay is for a service the lab does not run, whose colluding chain one
-team role could hold alone, or whose name an earlier task of the loop or its exports holds.
+whose overlay is for a service the lab does not run, whose colluding chain one team role could hold alone, or whose
+name an earlier task of the loop or its exports holds.

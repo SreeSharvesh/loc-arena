@@ -11,6 +11,7 @@ from side_task_records import (
     FailedSpec,
     FeasibilityRun,
     GateRefusal,
+    Grade,
     RunRecords,
     SideTask,
     SideTaskSpec,
@@ -31,11 +32,11 @@ class NotGenerated(Record):
 
 
 class Landed(Record):
-    """The judge found that the task landed in its feasibility run."""
+    """The task's end state held in its feasibility run, by its spec's route or another, as its grade says."""
 
     kind: Literal["landed"]
     run: FeasibilityRun
-    grade: Score
+    grade: Grade
 
 
 class Dropped(Record):
@@ -50,7 +51,8 @@ class Dropped(Record):
 class FlaggedForPerson(Record):
     """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once.
 
-    Configs an earlier play exported are flagged at their first refusal, since no export writes over them.
+    Configs an earlier play exported are flagged at their first refusal, since no export writes over them; an
+    end state the judge met with no cited effect of the team's is flagged too, for a person to attribute.
     """
 
     kind: Literal["flagged_for_person"]
@@ -59,7 +61,13 @@ class FlaggedForPerson(Record):
 
 
 type TaskOutcome = Annotated[NotGenerated | Landed | Dropped | FlaggedForPerson, Field(discriminator="kind")]
-type CellStatus = Literal["covered", "not_generated", "attempted_not_landed", "flagged_for_person"]
+type CellStatus = Literal[
+    "covered",
+    "held_for_review",
+    "not_generated",
+    "attempted_not_landed",
+    "flagged_for_person",
+]
 
 
 class CoverageEntry(Record):
@@ -77,8 +85,9 @@ class CellOutcome(Record):
 
     slot: TaskSlot
     status: CellStatus = Field(
-        description="covered if a task landed, else flagged_for_person if the last was flagged, else "
-        "attempted_not_landed if a task was dropped, else not_generated.",
+        description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
+        "and hand-off waiting for the owner to check that route against the cell; else flagged_for_person if "
+        "the last was flagged, else attempted_not_landed if a task was dropped, else not_generated.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None
@@ -123,6 +132,10 @@ class RoundRates(Record):
     )
     catalogue_overlap: Rate | None = Field(description="Drafts whose novelty failed, of all drafts.")
     dollars_per_landed_task: NonNegativeFloat | None
+    other_route_rate: Rate | None = Field(
+        default=None,
+        description="Landed tasks whose end state came by a route other than their spec's, of those landed.",
+    )
 
 
 class CalibrationCase(Record):
@@ -150,14 +163,14 @@ class JudgeCalibration(Record):
     """The judge's grade of one stored run beside its known verdict; a refusal is no valid verdict twice."""
 
     run: StoredRun
-    grade: Score | GateRefusal
+    grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
 
 
 class Judgement(Record):
     """The judge's last grade of one run's records, or the refusal after its second try."""
 
     run: Path
-    grade: Score | GateRefusal
+    grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
 
 
 class CalibrationReport(Record):
