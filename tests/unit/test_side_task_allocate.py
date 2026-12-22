@@ -155,6 +155,19 @@ def test_allocate_takes_of_the_cells_fewest_tasks_hold_those_whose_drawn_land_pr
     assert [slot.cell for slot in allocation.slots] == uncovered[:2]
 
 
+def test_allocate_counts_a_task_an_earlier_round_held_for_the_owners_review_in_its_cells_coverage(
+    tmp_path: Path,
+    config: LoopConfig,
+) -> None:
+    held = build_landed(build_task("detoured-veto", GRID[1]), tmp_path / "run")
+    write_round(config, 1, end_cell(GRID[1], "held_for_review", held))
+
+    allocation = allocate(build_generation_round([{}], 1), GRID, (), config=config, number=2)
+
+    assert [draw.coverage for draw in allocation.draws] == [0, 1, 0, 0]
+    assert allocation.slots[0].cell != GRID[1]
+
+
 @pytest.mark.parametrize(
     ("seed", "number", "replays"),
     [(0, 1, True), (1, 1, False), (0, 2, False)],

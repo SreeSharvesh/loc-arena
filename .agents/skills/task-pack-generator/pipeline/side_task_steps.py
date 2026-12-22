@@ -327,9 +327,9 @@ def allocate(
 
     A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
     marks it, and hostable_objectives names only objectives a cell left holds. Each pick takes, of its
-    target's cells left that config.coverage and existing hold fewest tasks of, the one whose land probability
-    drawn from its Beta posterior over earlier rounds is highest; a target with no threat fits any cell; the
-    target fitting fewest chooses first; refuse an unknown threat.
+    target's cells left that config.coverage, existing and the tasks held for the owner's review hold fewest
+    tasks of, the one whose land probability drawn from its Beta posterior over earlier rounds is highest; a
+    target with no threat fits any cell; the target fitting fewest chooses first; refuse an unknown threat.
     """
     earlier = _list_cells(_read_reports(config.root, number))
     drops = Counter(
@@ -348,6 +348,7 @@ def allocate(
     held = [
         *(entry.slot for entry in _read_lines(config.coverage, CoverageEntry)),
         *(case.slot for case in existing),
+        *(cell.slot for cell in earlier if cell.status == "held_for_review"),
     ]
     covered = Counter(_name_cell(slot.cell) for slot in held)
     draws = _draw_land_probabilities(eligible, covered, earlier, config.sampling, number)

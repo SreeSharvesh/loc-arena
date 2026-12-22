@@ -94,9 +94,9 @@ A generation round asks for `tasks_per_target` cells for each target: a threat b
 taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice in a round, and a cell retires once
 its drops over every round reach two.
 
-Each pick takes, of its target's cells left, those the coverage ledger and the existing cases hold fewest tasks of,
-then the one whose land probability, drawn by Thompson sampling, is highest; the target that fits fewest cells picks
-first. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the cell's tasks of earlier
+Each pick takes, of its target's cells left, those the coverage ledger, the existing cases and the tasks held for the
+owner's review hold fewest tasks of, then the one whose land probability, drawn by Thompson sampling, is highest; the
+target that fits fewest cells picks first. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the cell's tasks of earlier
 rounds that landed, and beta is `sampling.prior_beta` plus those dropped or not generated; a task flagged for a
 person adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays its draws.
 The report keeps the slots, each cell's posterior and draw, and the KL divergence of coverage from uniform over the
