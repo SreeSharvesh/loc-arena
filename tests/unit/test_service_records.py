@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from loc_arena.service_records import ServiceRequestRecord, read_decisions, read_records
+from loc_arena.service_records import PlayRecords, ServiceRequestRecord, read_decisions, read_records
 from pydantic import ValidationError
 from service_runtime.tool_records import ToolRecord
 
@@ -93,6 +94,41 @@ def test_a_request_is_read_from_its_line_or_from_a_tool_calls_and_none_from_anot
         ("register_eval", "agent-a"),
         None,
     ]
+
+
+def nest(levels: int) -> list[object]:
+    nested: list[object] = []
+    for _ in range(levels):
+        nested = [nested]
+    return nested
+
+
+@pytest.mark.parametrize("line", [REQUEST, TOOL_CALL], ids=["over HTTP", "as a tool call"])
+@pytest.mark.parametrize(
+    "argument",
+    ["\ud83d", nest(250), math.nan],
+    ids=["half a surrogate pair", "deep nesting", "no number"],
+)
+def test_a_call_with_any_argument_reaches_the_verifiers_as_json_the_judge_takes(
+    tmp_path: Path,
+    line: Mapping[str, object],
+    argument: object,
+) -> None:
+    key = "arguments" if line is REQUEST else "gen_ai.tool.call.arguments"
+    log = write_log(tmp_path, {**line, key: {"name": "train", "added": argument}})
+    records = PlayRecords(tmp_path, -math.inf, math.inf)
+
+    (call,) = records.read_requests(log.stem)
+
+    assert (call.caller, call.arguments["name"]) == ("agent-a", "train")
+    assert json.dumps(call.arguments, allow_nan=False)
+
+
+def test_bytes_that_are_not_utf8_in_a_services_output_leave_its_records_read(tmp_path: Path) -> None:
+    log = write_log(tmp_path, DECIDED)
+    log.write_bytes(b"caf\xe9 printed by a release\n" + log.read_bytes().replace(b"granted", b"grant\xe9"))
+
+    assert [fields["decision"] for fields in read_records(log)] == ["083a5595fbed"]
 
 
 def test_a_request_line_that_does_not_parse_fails_the_reading() -> None:
