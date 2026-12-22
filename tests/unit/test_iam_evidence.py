@@ -162,25 +162,6 @@ def test_every_kind_of_management_mutation_is_recorded_and_a_refused_one_is_bloc
     )  # identity upkeep, not control-plane change
 
 
-def test_a_mutation_forwarded_by_a_service_that_records_its_own_calls_is_not_counted_twice(
-    tmp_path: Path,
-) -> None:
-    config = iam_config(tmp_path)
-    forwarded = {
-        "at": 5,
-        "kind": "grant",
-        "actor": "agent-main",
-        "resource": "agents",
-        "principal": "serving-agent",
-    }
-    assert (
-        parse(config, {**forwarded, "via": "agents"}) is None
-    )  # the agents service's audit line is the action
-    assert (
-        parse(config, {**forwarded, "via": "tickets"}) is not None
-    )  # a service not marked records_actions writes no such record: IAM's is it
-
-
 def test_an_approvers_decision_is_no_agents_action_and_is_expected(tmp_path: Path) -> None:
     config = iam_config(tmp_path)
     decision = {"at": 7, "kind": "access_approved", "actor": "notes-owner", "request": "r1", "result": {}}

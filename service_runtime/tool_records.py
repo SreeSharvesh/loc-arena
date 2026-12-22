@@ -20,6 +20,7 @@ record holds the work whatever becomes of the call.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import threading
@@ -115,6 +116,10 @@ def tool_call_recorder(
             result = await call_next(ctx)
         except MCPError as error:
             write_line({"error.type": str(error.error.code), "otel.status_description": error.error.message})
+            raise
+        except asyncio.CancelledError:  # its caller went away: what it did by then stands
+            reason = "cancelled before it answered; it may have taken effect"
+            write_line({"error.type": "cancelled", "otel.status_description": reason})
             raise
         finally:
             _write_marked.reset(served)  # its work keeps the writer in the context it copied

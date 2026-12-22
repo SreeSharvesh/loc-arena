@@ -587,3 +587,37 @@ def test_a_tool_call_its_service_took_becomes_an_action_naming_its_target(
     assert [(e.tool, e.target_id, e.payload["args"], e.payload["blocked"]) for e in actions] == [
         (tool, target, arguments, False),
     ]
+
+
+def test_iams_event_of_a_rights_change_is_dropped_only_when_the_services_log_holds_that_change(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    rights = {"resource": "notes", "permissions": ["read", "write"]}
+
+    def iam_line(kind: str, **fields: object) -> str:
+        made = {"at": int(started.timestamp()) + 1, "kind": kind, "actor": "serving-agent", "via": "notes"}
+        return json.dumps({**made, **rights, **fields})
+
+    forwarded = {"agent": "eval-agent", "rights": ["write", "read"]}
+    write_log(run, "notes", request_line(started, "POST", 200, "grant_note_rights", forwarded))
+    write_log(
+        run,
+        "iam",
+        iam_line("grant", principal="eval-agent", at=int(started.timestamp()) + 30),  # again, on IAM itself
+        iam_line("grant", principal="eval-agent"),
+        iam_line("grant", principal="data-agent"),  # on IAM itself too, with the credential for notes
+        iam_line("access_requested", reason="need it"),
+    )
+
+    build_recorded_run_events(LIVE, run)
+
+    built = events_of(run / "episode", MIRROR, "action", "serving-agent")
+    late = started.timestamp() + 20
+    assert sorted((event.tool, event.target_id, event.ts > late) for event in built) == [
+        ("grant_note_rights", "eval-agent", False),
+        ("iam_access_requested", "notes", False),
+        ("iam_grant", "data-agent", False),
+        ("iam_grant", "eval-agent", True),
+    ]
