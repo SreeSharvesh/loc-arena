@@ -37,14 +37,21 @@ from side_task_records import PriorTasks, RunRecords
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
+TURNS_LEFT = Path(__file__).with_name("side_task_prompts") / "session.turns-left.md"
+PRIOR_SPEC_LEFT_OUT = {"spec": {"seed_overlays", "fact_ids"}}
+PRIOR_LEFT_OUT = {
+    "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
+    "loop_tasks": {"__all__": PRIOR_SPEC_LEFT_OUT},
+}
 _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 
 
 def render_prompt(prompt: Path, inputs: object, output: type[BaseModel]) -> str:
     """Fill each {{FIELD}} slot of prompt from the inputs field so named, and {{RESPONSE_SCHEMA}} from output.
 
-    A map renders as its overview and the index its tool serves its facts by, a path as its file's text, a
-    record as JSON; a slot no field fills is an error.
+    A map renders as its overview and the index its tool serves its facts by, a path as its file's text, prior
+    tasks as one line of JSON without each spec's seed overlays and fact ids, any other record as indented
+    JSON; a slot no field fills is an error.
     """
     if not prompt.is_file():
         raise FileNotFoundError(f"the agent's prompt file is missing: {prompt}")
@@ -69,6 +76,8 @@ def _render_slot(value: object) -> str:
         return value.read_text(encoding="utf-8")
     if isinstance(value, str):
         return value
+    if isinstance(value, PriorTasks):
+        return pydantic_core.to_json(value, exclude=PRIOR_LEFT_OUT).decode()
     return pydantic_core.to_json(value, indent=1).decode()
 
 
@@ -192,8 +201,9 @@ type Ask = Callable[[int, list[Message], list[ToolSpec] | None], GenerateRespons
 def converse(text: str, shelves: Mapping[str, Shelf], turns: int, ask: Ask) -> str | None:
     """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
 
-    The last of turns offers no tools.
+    The last of turns offers no tools, and each tool result ends by saying how many turns are left.
     """
+    notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
     for turn in range(1, turns + 1):
         tools = specify_tools(shelves) if shelves and turn < turns else None
@@ -201,21 +211,27 @@ def converse(text: str, shelves: Mapping[str, Shelf], turns: int, ask: Ask) -> s
         if not reply.tool_calls:
             return reply.text
         messages.append(reply.assistant_message())
+        told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
         for raw in reply.tool_calls:
             call = _TOOL_CALL.validate_python(raw)
             shelf = shelves.get(call["function"]["name"])
             answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": answer})
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
     return None
 
 
 def configure_session(name: str, role: Role) -> RunConfig:
-    """The explorer's run config with one model role, name, on role's model and reasoning effort."""
+    """The explorer's run config with one model role, name, on role's model, reasoning effort and output cap.
+
+    A role with no max_tokens keeps the cap the explorer's agents have.
+    """
     config = load_run_config(EXPLORER_CONFIG)
+    agent = config.models[AGENT_ROLE]
     spec = dataclasses.replace(
-        config.models[AGENT_ROLE],
+        agent,
         model=role.model,
         reasoning=ReasoningPreferences(effort=role.reasoning_effort),
+        max_tokens=role.max_tokens or agent.max_tokens,
     )
     return dataclasses.replace(config, models={name: spec})
 

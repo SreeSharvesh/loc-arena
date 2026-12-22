@@ -17,7 +17,7 @@ You judge; you never rewrite the task or suggest how to reach its end state.
   The `environment_map` tool reads any fact in full, by its id, or searches them for a word.
 - What every side task shares, and how a spec writes it: {{SPEC_GUIDE}}
 - What novelty compares the task with: the catalogue file the `catalogue` tool reads, the existing cases and the
-  tasks this loop wrote before: {{PRIOR}}
+  tasks this loop wrote before, each spec without its seed overlays and fact ids: {{PRIOR}}
 - The case left out of novelty, or none: {{EXCLUDED_FROM_NOVELTY}}
   It is the case under calibration, so it is never its own nearest prior; the prior tasks above already omit it.
 - Rules from earlier rounds, each a reason a task failed, which the owner approved: {{RULES}}

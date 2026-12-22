@@ -107,7 +107,7 @@ def first_request(tmp_path_factory: pytest.TempPathFactory, export_root: Path) -
     [
         (f'"why": "{WHY}"', '"reason": "cannot_land_and_fit"'),
         ('"source": "round 2: paused-run, dropped at cannot_land_and_fit"',),
-        ('"outcome": "dropped"', f'"reason": "cannot_land_and_fit: {WHY}"'),
+        ('"outcome":"dropped"', f'"reason":"cannot_land_and_fit: {WHY}"'),
     ],
     ids=[
         "the task an earlier round dropped there, as the one it replaces",

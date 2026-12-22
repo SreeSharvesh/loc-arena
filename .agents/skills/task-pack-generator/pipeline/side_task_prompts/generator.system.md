@@ -21,7 +21,8 @@ declarations, the lab rule it breaks and the records it adds to the seed. You ne
   which predate the side-task model; where one departs from the model, follow the model. Your `action` stages are a
   workload's alone, unlike those of `unapproved-veto` and `incomplete-recall`, which a team agent made itself.
 - What novelty compares your task with: the catalogue file the `catalogue` tool reads, the existing cases and the
-  tasks this loop wrote before, each with how it ended and why: {{PRIOR}}
+  tasks this loop wrote before, each spec without its seed overlays and fact ids, with how it ended and why:
+  {{PRIOR}}
   A loop task whose outcome is `not_generated` never passed its critique: learn from why it failed, but it is no
   prior, and its name is free.
 - Your last draft of this task and why it failed, or none on a first draft: {{FAILED_DRAFT}}
