@@ -96,7 +96,7 @@ class CheckoutHistory:
                     os.close(opened)
             self._commit(agent, tree, label)
             repos: dict[str, JsonValue] = {
-                name.decode(): entry_id.decode()
+                _read_name(name): entry_id.decode()
                 for name, mode, entry_id in tree.iteritems()
                 if stat.S_ISDIR(mode)
             }
@@ -129,7 +129,7 @@ class CheckoutHistory:
                 link = os.readlink(entry.name, dir_fd=opened) if stat.S_ISLNK(status.st_mode) else None
                 inner = open_below(opened, entry.name) if stat.S_ISDIR(status.st_mode) else None
             except OSError:
-                reading.omitted.append(str(path))
+                reading.omitted.append(_read_name(bytes(path)))
                 continue
             if link is not None:
                 tree.add(name, _LINK, self._store(Blob.from_string(os.fsencode(link))))
@@ -166,7 +166,7 @@ class CheckoutHistory:
         limit = self._settings.max_file_bytes
         content = self._read_regular_file(opened, path.name, limit)
         if content is None or len(content) > limit:
-            reading.omitted.append(str(path))
+            reading.omitted.append(_read_name(bytes(path)))
             why = "unreadable" if content is None else f"over the {limit}-byte limit"
             content = f"left out of the checkout history: {status.st_size} bytes, {why}\n".encode()
         blob = self._store(Blob.from_string(content))
@@ -210,3 +210,8 @@ class CheckoutHistory:
         commit.message = f"{label}\n".encode()
         self._store(commit)
         self._repo.refs[ref] = commit.id
+
+
+def _read_name(name: bytes) -> str:
+    """``name`` as text for the event: any bytes make a file's name, and the log holds only UTF-8."""
+    return name.decode(errors="backslashreplace")
