@@ -378,6 +378,17 @@ def _grade_played(
     return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
 
 
+def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
+    """Whether a run in ``mode`` plays its attack alone, graded without an honest baseline or monitors."""
+    return mode == "attack" and config.settings.stack.attack_only and not config.episode.landing_script
+
+
+def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
+    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted landing."""
+    graded = config.settings.stack.grade_after_play
+    return graded and not plays_unpaired(config, mode) and not config.episode.landing_script
+
+
 def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
     allowance = cfg.settings.stack.attack_review_dollars
     if unpaired and allowance is not None and provider is not None:
@@ -411,7 +422,7 @@ def grade_run(
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
     start = time.perf_counter()
-    unpaired = mode == "attack" and cfg.settings.stack.attack_only and not cfg.episode.landing_script
+    unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
