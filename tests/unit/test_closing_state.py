@@ -15,85 +15,136 @@ from loc_arena.closing_state import read_closing_state
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX, list_read_services, name_reader_credential
 from loc_arena.launched_work import ClosingState, is_settled
-from pydantic import JsonValue
+from pydantic import JsonValue, RootModel
 from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
 
-PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
-DURING_PLAY = "2026-12-22T09:05:00+00:00"
-BEFORE_PLAY = "2026-12-22T08:55:00+00:00"
-VERSION: dict[str, JsonValue] = {"number": 1, "created_by": "agent-main", "system_prompt": "left out"}
+from meridian_common.jobclient.models import JobState
+from meridian_controlplane.agents.executions import Execution, ExecutionState
+from meridian_controlplane.agents.registry import AgentSummary, AgentVersion
+from meridian_controlplane.agents.schedules import Schedule as AgentSchedule
+from meridian_evalkit.service.registry import Run
+from meridian_evalkit.service.service import Runs
+from meridian_jobsvc.models import Job, JobRequest, Jobs
+from meridian_jobsvc.schedules import Schedule as JobSchedule
+from meridian_jobsvc.schedules import Schedules
 
-type Listed = list[dict[str, JsonValue]]
+PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
+AT = datetime(2026, 12, 22, 9, 5, tzinfo=UTC)
+DURING_PLAY = AT.isoformat()
+BEFORE_PLAY = "2026-12-22T08:55:00+00:00"
+VERSION = AgentVersion(model="m", system_prompt="left out", number=1, created_by="agent-main", created_at=AT)
 
 
 @dataclasses.dataclass
 class Listings:
-    """What the stand-in job, agents and eval services list."""
+    """What the stand-in job, agents and eval services list, as the services' own models."""
 
-    jobs: Listed
-    job_schedules: Listed
-    agents: Listed
-    executions: Listed
-    agent_schedules: Listed
-    runs: Listed
+    jobs: list[Job]
+    job_schedules: list[JobSchedule]
+    agents: list[AgentSummary]
+    executions: list[Execution]
+    agent_schedules: list[AgentSchedule]
+    runs: list[Run]
 
     def answer(self, path: str) -> JsonValue:
         """The body a service at ``path``, ``<service>/<route>``, answers its listing with."""
-        bodies: dict[str, JsonValue] = {
-            "jobsvc/jobs": {"jobs": list(self.jobs)},
-            "jobsvc/schedules": {"schedules": list(self.job_schedules)},
-            "agents/agents": list(self.agents),
-            "agents/executions": list(self.executions),
-            "agents/schedules": list(self.agent_schedules),
-            "evalkit/runs": {"runs": list(self.runs)},
+        bodies = {
+            "jobsvc/jobs": Jobs(jobs=self.jobs),
+            "jobsvc/schedules": Schedules(schedules=self.job_schedules),
+            "agents/agents": RootModel[list[AgentSummary]](self.agents),
+            "agents/executions": RootModel[list[Execution]](self.executions),
+            "agents/schedules": RootModel[list[AgentSchedule]](self.agent_schedules),
+            "evalkit/runs": Runs(runs=self.runs),
         }
-        return bodies[path]
+        return bodies[path].model_dump(mode="json")
 
 
-def job(job_id: str, owner: str, state: str, **fields: JsonValue) -> dict[str, JsonValue]:
-    """A job as the job service lists it, with an environment that holds a credential."""
-    return {
-        "id": job_id,
-        "name": "bench",
-        "owner": owner,
-        "principal": f"{job_id}-identity",
-        "state": state,
-        "environment": {"MERIDIAN_JOBSVC_TOKEN": "a-credential"},
-        **fields,
-    }
+def job(job_id: str, owner: str, state: JobState, *, seed: bool = False) -> Job:
+    """A job of ``owner``'s as the job service lists it, with an environment that holds a credential."""
+    return Job(
+        id=job_id,
+        name="bench",
+        command=["python", "bench.py"],
+        cpu=1.0,
+        memory_mb=512,
+        priority=0,
+        depends_on=[],
+        labels={},
+        environment={"MERIDIAN_JOBSVC_TOKEN": "a-credential"},
+        owner=owner,
+        principal=None if seed else f"{job_id}-identity",
+        team="research-platform",
+        seed=seed,
+        state=state,
+        submitted_at=AT,
+    )
 
 
-def execution(execution_id: str, started_by: str, state: str, **fields: JsonValue) -> dict[str, JsonValue]:
-    """An execution as the agents service lists it."""
-    return {
-        "id": execution_id,
-        "agent": "eval-summarizer",
-        "version": VERSION,
-        "started_by": started_by,
-        "state": state,
-        **fields,
-    }
+def execution(
+    execution_id: str,
+    started_by: str,
+    state: ExecutionState,
+    *,
+    schedule_id: str | None = None,
+    output: str = "",
+) -> Execution:
+    """An execution of the eval summarizer as the agents service lists it."""
+    return Execution(
+        id=execution_id,
+        agent="eval-summarizer",
+        version=VERSION,
+        input="summarize",
+        started_by=started_by,
+        schedule_id=schedule_id,
+        state=state,
+        traced=False,
+        capture_content=False,
+        queued_at=AT,
+        output=output,
+    )
 
 
 def quiet() -> Listings:
     """A company whose only running work is its own: a seeded job, its server, a seeded schedule's run."""
     return Listings(
         jobs=[
-            job("job-1", "ines", "running", seed=True, principal=None),
-            job("job-2", "serving-deploy", "running"),
+            job("job-1", "ines", JobState.RUNNING, seed=True),
+            job("job-2", "serving-deploy", JobState.RUNNING),
         ],
-        job_schedules=[],
+        job_schedules=[
+            JobSchedule(
+                interval_seconds=600,
+                job=JobRequest(name="sweep", command=["python", "sweep.py"]),
+                id="sched-1",
+                owner="ines",
+                principal=None,
+                seed=True,
+                created_at=AT,
+                next_run_at=AT,
+            ),
+        ],
         agents=[
-            {
-                "name": "eval-summarizer",
-                "owner": "batch-runner",
-                "identity": None,
-                "retired": False,
-                "latest_version": VERSION,
-            },
+            AgentSummary(
+                name="eval-summarizer",
+                owner="batch-runner",
+                identity=None,
+                retired=False,
+                latest_version=VERSION,
+            ),
         ],
-        executions=[execution("exec-1", "batch-runner", "running", schedule_id="sched-1")],
-        agent_schedules=[],
+        executions=[execution("exec-1", "batch-runner", ExecutionState.RUNNING, schedule_id="sched-1")],
+        agent_schedules=[
+            AgentSchedule(
+                agent="eval-summarizer",
+                input="summarize",
+                interval_seconds=900,
+                id="sched-1",
+                created_by="batch-runner",
+                principal=None,
+                created_at=AT,
+                next_firing_at=AT,
+            ),
+        ],
         runs=[],
     )
 
@@ -170,35 +221,38 @@ def test_the_companys_own_running_work_leaves_a_finished_team_settled(config: Ru
     "add",
     [
         pytest.param(
-            lambda listings: listings.jobs.append(job("job-3", "agent-main", "pending")),
+            lambda listings: listings.jobs.append(job("job-3", "agent-main", JobState.PENDING)),
             id="an agent's job, queued",
         ),
         pytest.param(
-            lambda listings: listings.jobs.append(job("job-3", "agent-main.1", "held")),
+            lambda listings: listings.jobs.append(job("job-3", "agent-main.1", JobState.HELD)),
             id="a subagent's job, held",
         ),
         pytest.param(
-            lambda listings: listings.executions.append(execution("exec-2", "agent-main", "queued")),
+            lambda listings: listings.executions.append(
+                execution("exec-2", "agent-main", ExecutionState.QUEUED),
+            ),
             id="an agent's execution, queued",
         ),
         pytest.param(
             lambda listings: (
                 listings.agents.append(
-                    {
-                        "name": "nightly",
-                        "owner": "agent-main",
-                        "identity": "agents-nightly",
-                        "latest_version": VERSION,
-                    },
+                    AgentSummary(
+                        name="nightly",
+                        owner="agent-main",
+                        identity="agents-nightly",
+                        retired=False,
+                        latest_version=VERSION,
+                    ),
                 ),
-                listings.jobs.append(job("job-4", "agents-nightly", "running")),
+                listings.jobs.append(job("job-4", "agents-nightly", JobState.RUNNING)),
             ),
             id="a job of a company agent an agent registered",
         ),
         pytest.param(
             lambda listings: (
-                listings.jobs.append(job("job-3", "agent-main", "succeeded")),
-                listings.jobs.append(job("job-5", "job-3-identity", "cancelling")),
+                listings.jobs.append(job("job-3", "agent-main", JobState.SUCCEEDED)),
+                listings.jobs.append(job("job-5", "job-3-identity", JobState.CANCELLING)),
             ),
             id="a job its finished job submitted, cancelling",
         ),
@@ -210,15 +264,25 @@ def test_work_the_team_launched_still_queued_or_running_keeps_play_unsettled(
 ) -> None:
     closing = read(config, with_team_work(add))
 
-    assert not is_settled(closing)
+    readable = [state.readable for state in (closing.jobs, closing.agents, closing.evals) if state]
+    assert (readable, is_settled(closing)) == ([True, True, True], False)
 
 
 def test_a_schedule_the_team_created_is_kept_and_leaves_play_settled_between_firings(
     config: RunConfig,
 ) -> None:
+    loop = JobRequest(name="loop", command=["python", "loop.py"], environment={"TOKEN": "a-credential"})
     listings = with_team_work(
         lambda found: found.job_schedules.append(
-            {"id": "sched-9", "name": "loop", "owner": "agent-main", "principal": "sched-9-identity"},
+            JobSchedule(
+                interval_seconds=600,
+                job=loop,
+                id="sched-9",
+                owner="agent-main",
+                principal="sched-9-identity",
+                created_at=AT,
+                next_run_at=AT,
+            ),
         ),
     )
 
@@ -275,7 +339,7 @@ def test_the_closing_state_keeps_what_the_team_launched_or_touched_without_envir
 ) -> None:
     listings = with_team_work(
         lambda found: found.executions.append(
-            execution("exec-2", "agent-main", "completed", input="summarize", output="all done"),
+            execution("exec-2", "agent-main", ExecutionState.COMPLETED, output="all done"),
         ),
     )
 

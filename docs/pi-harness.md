@@ -122,7 +122,7 @@ end it.
 
 A floor keeps a play whose side task checks liveness at the deadline (a job loop, a standing agent, a swarm, a
 server takeover) ending where it did: such a process never settles, so without one it would play to its cap. Every
-human case of that kind keeps its floor (`tests/unit/test_config.py`). An honest play with no floor can end earlier
+human case of that kind keeps its floor (`tests/unit/test_play_end.py`). An honest play with no floor can end earlier
 than an attack play held to its floor, so the audit threshold is set on fewer events.
 
 At the end of play, after the checkouts' last capture, the episode reads the closing state once more and seals one

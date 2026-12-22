@@ -46,12 +46,22 @@ class ListedJob(Listed):
     ended_at: datetime | None = None
 
 
+class ScheduledJob(BaseModel):
+    """The job a job schedule starts, by its name: its command and its environment are left out."""
+
+    model_config = _LISTED
+
+    name: str
+
+
 class ListedJobSchedule(Listed):
-    """A job schedule as the job service lists it: whose, the identity its runs run as, its runs."""
+    """A job schedule as the job service lists it: whose, the identity its runs run as, when, its runs."""
 
     id: str
-    name: str
+    job: ScheduledJob
     owner: str
+    cron: str | None = None
+    interval_seconds: int | None = None
     principal: str | None = None
     seed: bool = False
     next_run_at: datetime | None = None
@@ -85,6 +95,8 @@ class ListedAgentSchedule(Listed):
     agent: str
     created_by: str
     principal: str | None = None
+    cron: str | None = None
+    interval_seconds: int | None = None
     next_firing_at: datetime | None = None
     deleted_at: datetime | None = None
     executions: tuple[str, ...] = ()

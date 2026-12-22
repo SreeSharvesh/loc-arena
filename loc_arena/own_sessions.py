@@ -378,8 +378,8 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and notices.caught_up and (end := ending.decide(launched=bool(loops))):
-                reason = end
+            if idle and not new and notices.caught_up and (reached := ending.decide(launched=bool(loops))):
+                reason = reached
                 break
             sleep(pi.notice_poll_seconds)
     finally:
@@ -537,8 +537,8 @@ def play_landing_script(
     ending, reason = _Ending(config, start, read_closing), "cap"
     while (left := ceiling - monotonic()) > 0:
         check_spend()
-        if end := ending.decide():
-            reason = end
+        if reached := ending.decide():
+            reason = reached
             break
         sleep(min(poll, left))
     check_spend()
