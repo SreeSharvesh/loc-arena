@@ -59,8 +59,10 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_read_services,
     managed_services,
     manifest_path,
+    name_reader_credential,
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
@@ -286,7 +288,8 @@ def _render_episode(
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
     It serves sessions: it holds each starter's identity on sessions, each slot's, and sessions' own
-    credential at IAM, which it hands a session's workload when it starts one.
+    credential at IAM, which it hands a session's workload when it starts one. It alone holds the play-end
+    reader's credentials, with which it lists, at the end of play, the state of what the team launched.
     """
     stack = config.settings.stack
     holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
@@ -322,6 +325,7 @@ def _render_episode(
             *serves,
             *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
+            *(f"{SERVICE_CREDENTIAL_PREFIX}{name_reader_credential(s)}" for s in list_read_services(config)),
         ],
         "volumes": volumes,
         "networks": [AGENT_NETWORK],

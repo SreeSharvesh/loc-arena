@@ -14,7 +14,7 @@ import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls centra
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from loc_arena.iam_bootstrap import NAMER
+from loc_arena.iam_bootstrap import NAMER, READER
 from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_slots import SLOT_NAME, name_slots
@@ -57,6 +57,7 @@ class PlayNames:
             *name_slots(config),
             *_list_company(config),
             NAMER,
+            READER,
         }
         self._names: dict[str, str] = {}
         self._lock = threading.Lock()

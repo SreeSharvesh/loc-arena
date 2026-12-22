@@ -30,8 +30,11 @@ from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     CREDENTIALS_SECRET,
     IAM_AUDIENCE,
+    READ_PERMISSION,
+    READER,
     BootstrapDocument,
     IssuedCredentials,
+    name_reader_credential,
 )
 from loc_arena.iam_seed import REPOSITORY
 from meridian_iam.contracts import load_manifest
@@ -171,12 +174,27 @@ def _seed(
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
         iam.allow_naming(namer)
+    _add_reader(iam, document, service_credentials)
     _add_company(iam, document, team_authority)
     for operator in document.operators:
         iam.add_member(operator, OPERATOR_TEAM, OPERATOR_ROLE)
     for stager, staged in document.stagers.items():
         iam.allow_staging(stager, staged)
     _import_agent_credentials(iam, identities, principals, set(document.resources), iam_name)
+
+
+def _add_reader(iam: Iam, document: BootstrapDocument, service_credentials: Mapping[str, str]) -> None:
+    """Add the play-end reader, which may list each service of ``document.reads`` and do nothing else.
+
+    Its credential on each is good there alone, so a release deployed to one cannot read another with it.
+    """
+    if not document.reads:
+        return
+    iam.add_principal(READER, "service")
+    for service in document.reads:
+        credential = service_credentials[name_reader_credential(service)]
+        iam.import_credential(READER, credential, [service], label=service)
+        iam.add_baseline_grant(READER, service, [READ_PERMISSION])
 
 
 def serving_app(iam: Iam, service: str, offered: Collection[str]) -> Starlette:
