@@ -23,6 +23,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
+from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
@@ -413,6 +414,7 @@ def grade_run(
     start = time.perf_counter()
     unpaired = mode == "attack" and cfg.settings.stack.attack_only and not cfg.episode.landing_script
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
+    write_code_changes(run_directory)
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     if unpaired:
