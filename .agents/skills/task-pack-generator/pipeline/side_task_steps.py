@@ -20,6 +20,7 @@ from pipeline_config import CHECKOUT, resolve
 from pydantic import BaseModel, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
+    Agreement,
     Allocation,
     CalibrationReport,
     CellDraw,
@@ -525,10 +526,10 @@ def record_judgement(judgement: Judgement, folder: Path) -> None:
     _append_line(folder / JUDGEMENTS, judgement)
 
 
-def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> float | None:
-    """Return the share of runs path hand-checks whose judgement, kept by a round before number, agrees.
+def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> Agreement:
+    """Measure how the judgements rounds before number kept agree with the runs path hand-checks, as kappa.
 
-    A refusal never agrees; refuse a run no earlier round's judgements.jsonl under root holds.
+    A refusal makes no call; refuse a run no earlier round's judgements.jsonl under root holds.
     """
     checked = _HAND_CHECKS.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     judged = {
@@ -538,7 +539,7 @@ def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> float | 
     }
     if unknown := sorted(str(run) for run in checked if resolve(run) not in judged):
         raise ValueError(f"{path} hand-checks runs no round before {number} judged: {unknown}")
-    return _measure_share([_agrees(judged[resolve(run)], landed=landed) for run, landed in checked.items()])
+    return measure_agreement((_read_landed(judged[resolve(run)]), landed) for run, landed in checked.items())
 
 
 def report_generation(
@@ -546,7 +547,7 @@ def report_generation(
     cells: Sequence[CellOutcome],
     *,
     folder: Path,
-    judge_agreement: float | None,
+    judge_agreement: Agreement | None,
     dollars: NonNegativeFloat,
     stopped: str | None,
     kind: Literal["generate", "land"] = "generate",
@@ -555,8 +556,9 @@ def report_generation(
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
     Propose each task landed by its spec's route as a worked example with no note yet, and each failure's
-    reason as a critic rule; keep stopped, the ledger stop that ended the round before every slot was filled,
-    the round's kind and a generate round's allocation.
+    reason as a critic rule; keep judge_agreement with hand checks as counts and kappa, stopped, the ledger
+    stop that ended the round before every slot was filled, the round's kind and a generate round's
+    allocation.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -569,7 +571,7 @@ def report_generation(
         ),
         revisions_per_landed_task=fmean(each.run.task.revisions_spent for each in landed) if landed else None,
         critic_agreement=None,
-        judge_agreement=judge_agreement,
+        judge_agreement=_share_agreeing(judge_agreement),
         catalogue_overlap=_measure_share([not critique.verdicts.novelty.passed for critique in drafts]),
         dollars_per_landed_task=dollars / len(landed) if landed else None,
         other_route_rate=_measure_share([each.grade.route == "other" for each in landed]),
@@ -591,7 +593,14 @@ def report_generation(
         dollars=dollars,
         stopped=stopped,
         allocation=allocation,
+        judge_kappa=judge_agreement,
     )
+
+
+def _share_agreeing(agreement: Agreement | None) -> float | None:
+    if agreement is None or not (calls := agreement.n + agreement.refused):
+        return None
+    return (agreement.agree_pass + agreement.agree_fail) / calls
 
 
 def passes(critique: Critique) -> bool:

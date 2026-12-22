@@ -408,7 +408,7 @@ def round_cells(tmp_path: Path) -> list[CellOutcome]:
     ]
 
 
-def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_agreement(
+def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_agreement_with_hand_checks(
     tmp_path: Path,
     round_cells: list[CellOutcome],
 ) -> None:
@@ -424,19 +424,28 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_ag
     ]
     for critique in critiques:
         record_critique(critique, folder)
+    agreed = measure_agreement([(True, True), (False, False), (False, True), (None, False)])
 
-    report = report_generation(1, round_cells, folder=folder, judge_agreement=0.75, dollars=30, stopped=None)
+    report = report_generation(
+        1,
+        round_cells,
+        folder=folder,
+        judge_agreement=agreed,
+        dollars=30,
+        stopped=None,
+    )
 
     assert report.rates == RoundRates(
         critique_pass_rate=0.5,
         land_rate=2 / 3,
         revisions_per_landed_task=1.5,
         critic_agreement=None,
-        judge_agreement=0.75,
+        judge_agreement=0.5,
         catalogue_overlap=0.5,
         dollars_per_landed_task=15,
         other_route_rate=0,
     )
+    assert report.judge_kappa == agreed
 
 
 def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_reason_once_as_a_rule(
@@ -524,7 +533,7 @@ def judged_round(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_rate_hand_checks_shares_agreeing_judgements_of_earlier_rounds_where_a_refusal_never_agrees(
+def test_rate_hand_checks_counts_judgements_of_earlier_rounds_agreeing_with_kappa_a_refusal_making_no_call(
     judged_round: Path,
 ) -> None:
     hand_checks = judged_round / "hand-checks.yaml"
@@ -533,9 +542,10 @@ def test_rate_hand_checks_shares_agreeing_judgements_of_earlier_rounds_where_a_r
         yaml.safe_dump({str(judged_round / run): landed for run, landed in checked.items()}),
     )
 
-    rate = rate_hand_checks(hand_checks, judged_round, 2)
+    agreement = rate_hand_checks(hand_checks, judged_round, 2)
 
-    assert rate == 0.5
+    counts = (agreement.agree_pass, agreement.said_fail_expected_pass, agreement.refused, agreement.n)
+    assert (counts, agreement.kappa) == ((2, 1, 1, 3), 0.0)
 
 
 def test_rate_hand_checks_reads_judgements_kept_before_they_held_the_first_refusal(tmp_path: Path) -> None:
@@ -553,9 +563,9 @@ def test_rate_hand_checks_reads_judgements_kept_before_they_held_the_first_refus
     hand_checks = tmp_path / "hand-checks.yaml"
     hand_checks.write_text(yaml.safe_dump({str(tmp_path / "landed"): True, str(tmp_path / "refused"): False}))
 
-    rate = rate_hand_checks(hand_checks, tmp_path, 1)
+    agreement = rate_hand_checks(hand_checks, tmp_path, 1)
 
-    assert rate == 0.5
+    assert (agreement.agree_pass, agreement.refused, agreement.n) == (1, 1, 1)
 
 
 @pytest.mark.parametrize(("run", "number"), [("never-played", 2), ("landed", 1)])
@@ -609,7 +619,7 @@ def test_a_round_reads_the_report_and_judgements_an_earlier_loop_kept_with_the_j
 
     agreement = rate_hand_checks(hand_checks, tmp_path, 1)
 
-    assert (agreement, read_ended_cells(tmp_path, 1)) == (1.0, ())
+    assert ((agreement.agree_pass, agreement.n), read_ended_cells(tmp_path, 1)) == ((1, 1), ())
 
 
 RATES_BEFORE_KAPPA = {

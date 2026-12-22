@@ -295,6 +295,11 @@ class GenerationReport(Record):
         default=None,
         description="What the round ran on; None in a report that predates it.",
     )
+    judge_kappa: Agreement | None = Field(
+        default=None,
+        description="How earlier rounds' judgements agree with a person's hand checks of their runs, as "
+        "counts and kappa; None with no hand checks, and in a report that predates it.",
+    )
 
 
 type RoundReport = Annotated[CalibrationReport | GenerationReport, Field(discriminator="kind")]
