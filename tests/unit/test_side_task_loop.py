@@ -577,6 +577,30 @@ def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_
     assert report.stopped.endswith("round 1 ends with 1 of 2 slots unfilled")
 
 
+def test_run_generation_round_keeps_a_cells_dropped_first_task_when_a_ledger_stop_ends_its_second(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    caps, budget = {"drafts": 1, "revisions": 0}, {"cap": 500, "stop": 60.35}
+    context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps, budget=budget)
+    record_play(plays, "halted-run-r0", build_action(0, "list_runs"))
+    halted = SPEC.model_copy(update={"name": "halted-run"})
+    answers = (halted, PASSING, write_draft("halted-run-r0"), UNPUBLISHED)
+    stub_provider(monkeypatch, sent, *map(reply, answers))
+
+    report = run_generation_round(GenerationRound.model_validate(GENERATING), context)
+
+    (cell,) = report.cells
+    (first,) = cell.tasks
+    assert (cell.status, isinstance(first, Dropped), len(sent)) == ("dropped_once", True, len(answers))
+    assert report.stopped is not None and "ledger stop before the generator" in report.stopped
+    assert report.dollars == pytest.approx(4 * 0.1 + 60)
+
+
 def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagged_for_a_person(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

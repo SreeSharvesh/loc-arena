@@ -192,6 +192,14 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     return report
 
 
+class UnfinishedCellError(LedgerStopError):
+    """A ledger stop in a cell's second task, with cell, the cell closed on the task that ended before it."""
+
+    def __init__(self, cell: CellOutcome, stop: LedgerStopError) -> None:
+        super().__init__(str(stop))
+        self.cell = cell
+
+
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
     """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
 
@@ -259,7 +267,7 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     """rate_hand_checks, allocate, fill_cell each slot in turn (one stack at a time), then report_generation.
 
     Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after the cells
-    it finished, and the report says why and how many slots it left unfilled.
+    it finished and the cell whose first task ended, and the report says why and how many slots it left unfilled.
     """
     config, number = context.config, context.number
     agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
@@ -309,7 +317,7 @@ def _fill_cells[Item](
             unfilled = f"{len(items) - len(cells)} of {len(items)} slots unfilled"
             stopped = f"{stop}: round {context.number} ends with {unfilled}"
             print(stopped, file=sys.stderr)
-            return cells, stopped
+            return [*cells, stop.cell] if isinstance(stop, UnfinishedCellError) else cells, stopped
         cells.append(cell)
         ended = replace(context, ended_cells=(*context.ended_cells, cell))
         context = _add_loop_tasks(ended, list_loop_tasks(cell.tasks))
@@ -320,7 +328,8 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     """draft_side_task, land_side_task and hand_off a task for slot; after the cell's first drop, draft again.
 
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
-    first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off.
+    first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off. A
+    LedgerStopError in the second task raises UnfinishedCellError, so the round keeps the first task's drop.
     """
     earlier = list_cell_tasks(slot.cell, context.ended_cells)
     last = earlier[-1] if earlier else None
@@ -329,7 +338,10 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     tasks: tuple[TaskOutcome, ...] = (first,)
     if isinstance(first, Dropped) and not any(isinstance(each, Dropped) for each in earlier):
         again = _add_loop_tasks(context, list_loop_tasks([first]))
-        tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
+        try:
+            tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
+        except LedgerStopError as stop:
+            raise UnfinishedCellError(_close_cell(slot, tasks, context, earlier=earlier), stop) from stop
     return _close_cell(slot, tasks, context, earlier=earlier)
 
 
