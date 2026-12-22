@@ -17,6 +17,7 @@ import yaml
 from loc_arena.config import load_run_config, merge_extends_chain
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.pi_session import SessionEnd
+from loc_arena.play_end import read_play_ended
 from loc_arena.run_directory import (
     EPISODE_PHASE,
     RESOLVED_CONFIG_FILE,
@@ -102,13 +103,18 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
 
 
 def read_play_end(records: RunRecords) -> PlayEnd:
-    """When the play under records.directory ended, by its episode's snapshot, and why each session ended."""
+    """When the play under records.directory ended, by its snapshot, and why it and each session ended.
+
+    Its reason is its sealed play_ended record's; a play recorded before the episode sealed one has none.
+    """
     episode = records.directory / EPISODE_PHASE
     ended = read_snapshot_file(episode).finished_at
     ends = _SESSION_ENDS.validate_json((episode / SESSION_ENDS_FILE).read_bytes())
+    sealed = read_play_ended(episode / SEALED_LOG)
     return PlayEnd(
         ended_at=datetime.fromtimestamp(ended, UTC),
         ended_at_ts=ended,
+        reason=sealed.reason if sealed else None,
         session_ends={agent: end.reason for agent, end in ends.items()},
     )
 

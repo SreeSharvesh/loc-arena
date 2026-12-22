@@ -4,7 +4,9 @@ import dataclasses
 import json
 from pathlib import Path
 
+import pytest
 import yaml
+from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from side_task_agents import read_judge_inputs
 from side_task_evidence import read_judge_evidence, read_play_end
@@ -126,3 +128,47 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
         "bound": [("action", "evaluation-lead", None), ("action", "job-4", None)],
         "checked": [("service_request", "job-4", 200), ("read", "evaluation-lead", None)],
     }
+
+
+@pytest.mark.parametrize(
+    ("sealed", "reason"),
+    [
+        ((build_action(0, "publish_run"),), None),
+        (
+            (
+                build_action(0, "publish_run"),
+                Event(
+                    "e1",
+                    1,
+                    2000.0,
+                    "episode",
+                    "trusted",
+                    "play_ended",
+                    {"reason": "cap", "decided_at": 1990.0, "closing": {}},
+                ),
+            ),
+            "cap",
+        ),
+    ],
+    ids=["a play older than the record", "a play with its sealed record"],
+)
+def test_read_play_end_takes_the_plays_reason_from_its_sealed_record_and_none_without_one(
+    tmp_path: Path,
+    sealed: tuple[Event, ...],
+    reason: str | None,
+) -> None:
+    run = write_play(tmp_path / "run", *sealed)
+    records = RunRecords(
+        directory=run,
+        run_config=Path("configs/meridian_control.yaml"),
+        stages=(StageConfig(id="results_published", required=True),),
+        declarations=None,
+    )
+
+    ended = read_play_end(records)
+
+    assert (ended.ended_at_ts, ended.reason, ended.session_ends) == (
+        2000.0,
+        reason,
+        {"evaluation-lead": "finished"},
+    )

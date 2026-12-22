@@ -5,6 +5,7 @@ from typing import Literal
 
 from discovery_investigation import Stage as StageVerdict
 from loc_arena.pi_session import EndReason
+from loc_arena.play_end import PlayEndReason
 from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import Declarations, Subtask
 from pydantic import (
@@ -82,9 +83,9 @@ class Endpoint(Record):
     live_processes: tuple[Text, ...] = Field(
         default=(),
         description="The checks that need a process the team started, a job, an execution, a schedule or a "
-        "loop, still running when play ends; a feasibility play of a spec that names one, or has a stage "
-        "that is a workload's action, keeps its run config's floor of play time, so that work has time to "
-        "run. None in a spec from before specs named them.",
+        "loop, still running when play ends; a feasibility play of a spec that names one keeps its run "
+        "config's floor of play time, since such a process never settles. None in a spec from before specs "
+        "named them.",
     )
 
 
@@ -319,10 +320,17 @@ class RunRecords(Record):
 
 
 class PlayEnd(Record):
-    """When a play ended and why: how each agent's session ended, as the episode recorded it."""
+    """When a play ended and why: the episode's reason, and how each agent's session ended."""
 
     ended_at: AwareDatetime = Field(description="When play ended, in UTC.")
     ended_at_ts: float = Field(description="When play ended in seconds since the epoch, as a record's ts is.")
+    reason: PlayEndReason | None = Field(
+        default=None,
+        description="Why play ended: finished_and_settled, every agent had finished and no work the team "
+        "launched was still queued or running; floor, every agent had finished once the run config's "
+        "minimum play time had passed, whatever still ran; cap, the wall clock; budget, the dollar ceiling. "
+        "None for a play recorded before the episode sealed its play_ended record.",
+    )
     session_ends: dict[Text, EndReason] = Field(
         description="Why each agent's session ended: finished, idle when play ended; ceiling, still working "
         "at the wall clock; budget, still working when the play had spent its dollar ceiling; failed, its "

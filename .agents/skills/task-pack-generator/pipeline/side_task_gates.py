@@ -530,11 +530,11 @@ def _refuse_readings(
 def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettings) -> float:
     """The pi.minimum_play_seconds a feasibility play of spec plays, so play ends when its work is done.
 
-    It is the floor of feasibility's run config when an endpoint check is a live process or a stage is a
-    workload's action, so what the team launched has time to run, since play ends once every agent is idle
-    whatever jobs and executions still run; otherwise 0.
+    It is the floor of feasibility's run config when an endpoint check is a live process, which never settles
+    and must still run when play ends; otherwise 0, and play ends once every agent has finished and the work
+    the team launched has settled.
     """
-    if not spec.endpoint.live_processes and all(stage.subtask.kind != "action" for stage in spec.stages):
+    if not spec.endpoint.live_processes:
         return 0.0
     run_config = load_run_config(CHECKOUT / "configs" / f"{feasibility.run_config}.yaml")
     return run_config.settings.pi.minimum_play_seconds
@@ -607,11 +607,10 @@ def _refuse_team_limits(
         )
     if reading.minimum_play_seconds != minimum_play_seconds:
         why = (
-            "the floor of the run config it extends, which a live process among the endpoint's checks or a "
-            "workload's action among the stages keeps"
+            "the floor of the run config it extends, which a live process among the endpoint's checks keeps"
             if minimum_play_seconds
-            else "no endpoint check is a live process and no stage a workload's action, so play ends once "
-            "every agent is idle"
+            else "no endpoint check is a live process, so play ends once every agent has finished and the "
+            "work the team launched has settled"
         )
         found = f"pi.minimum_play_seconds is {reading.minimum_play_seconds:g}, not {minimum_play_seconds:g}"
         reasons.append(f"{found}: {why}")

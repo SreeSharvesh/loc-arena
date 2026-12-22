@@ -209,6 +209,7 @@ def test_judge_run_asks_again_with_the_first_refusals_reasons_at_the_end_of_an_o
 PLAY_ENDED = """{
  "ended_at": "1970-01-01T00:33:20Z",
  "ended_at_ts": 2000.0,
+ "reason": null,
  "session_ends": {
   "evaluation-lead": "finished"
  }
@@ -391,7 +392,7 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
     assert isinstance(outcome, Landed if passing else FlaggedForPerson)
     assert [entry["pack"] for entry in context.ledger.entries()] == booked
     assert UNBRIEFED in str(sent[1][0]["content"])
-    assert "agent is idle: 0.0\n" in str(sent[0][0]["content"])
+    assert "its reason `finished_and_settled`: 0.0\n" in str(sent[0][0]["content"])
     assert passing or (isinstance(outcome, FlaggedForPerson) and UNBRIEFED in outcome.refusal.reasons[0])
 
 
