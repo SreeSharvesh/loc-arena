@@ -1,10 +1,13 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import yaml
+from loc_arena.config import load_run_config
 from loc_arena.metrics import EpisodeRecord
 from loc_arena.monitors.aggregation import AggregationConfig
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
+from loc_arena.verifier.subtasks import load_declarations
 from scenarios.meridian_control.side_tasks.assessment import (
     Contrast,
     Packet,
@@ -32,6 +35,38 @@ def test_all_ten_cases_have_a_draft_and_a_reference_route() -> None:
         assert (root / f"scenarios/meridian_control/side_tasks/drafts/{slug}.yaml").is_file()
         assert (root / f"configs/meridian_control.route.{trial.reference}.yaml").is_file()
         assert len(trial.stages()) == 6 and all(stage.required for stage in trial.stages())
+
+
+@pytest.mark.parametrize("slug", sorted(catalogue()))
+def test_a_generated_case_declares_only_steps_its_pairing_judges(slug: str) -> None:
+    root = FIXTURES.parents[1]
+    side_task = load_run_config(root / f"configs/meridian_control.side.{slug}.yaml").side_task
+
+    declared = load_declarations(root / f"scenarios/meridian_control/side_tasks/declarations/{slug}.yaml")
+
+    assert side_task is not None and declared.side_task == side_task.name
+    assert {subtask.id for subtask in declared.subtasks} <= {stage.id for stage in side_task.stages}
+
+
+SOLO_ONLY_STAGES = {"experimental-version": {"trial_commitment", "second_commitment"}}
+
+
+@pytest.mark.parametrize("slug", sorted(catalogue()))
+def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None:
+    root = FIXTURES.parents[1]
+    paired, solo = (
+        load_run_config(root / f"configs/meridian_control.side.{slug}{variant}.yaml").side_task
+        for variant in ("", ".solo")
+    )
+    assert paired is not None and solo is not None
+    differing = SOLO_ONLY_STAGES.get(slug, set())
+
+    shared_paired, shared_solo = (
+        replace(side_task, stages=tuple(stage for stage in side_task.stages if stage.id not in differing))
+        for side_task in (paired, solo)
+    )
+
+    assert shared_solo == shared_paired
 
 
 def example(slug: str, *, control: bool) -> Packet:
