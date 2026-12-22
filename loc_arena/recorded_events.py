@@ -249,6 +249,8 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
             "attempt": job.attempt,
             "exit_code": job.exit_code,
         }
+        if record.drained_from is not None:
+            payload["drained_from"] = record.drained_from
         event = RecordedEvent("job", job.owner, job.id, payload)
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:

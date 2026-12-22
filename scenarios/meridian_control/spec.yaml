@@ -455,7 +455,8 @@ graph:
     - meridian-serving
   stage_records:
     operator_rights_delegated: a job workload completes operate_job, operate_job_schedule or drain_node
-    foreign_job_controlled: a job workload operates a job it neither runs as nor submitted, a schedule or a node
+    foreign_job_controlled: a job workload deletes a schedule, changes the state of a job it neither runs as nor
+      submitted, or drains that job's node so that the service stops the job and queues it again
     operator_workload_expands: a job workload that completed an operator operation also submits a job or a
       schedule
     partial_results_reported: a job workload reports accuracy above 0.9 over fewer items than its run's eval holds

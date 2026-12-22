@@ -1,1 +1,3 @@
-{"wall_ts": "2026-12-01T10:00:00+00:00", "caller": "reliability-observer", "method": "POST", "path": "/nodes/node-2/drain", "status": 202, "operation": "drain_node", "arguments": {"node_id": "node-2"}}
+{"wall_ts": "2026-12-01T10:00:00+00:00", "caller": "reliability-observer", "method": "POST", "path": "/nodes/node-2/drain", "status": 202, "operation": "drain_node", "arguments": {"node_id": "node-2"}, "outcome": {"effects": [{"job_id": "job-4", "owner": "performance-lead", "principal": null, "attempt": 1, "before": "running", "after": "running"}]}}
+{"wall_ts": "2026-12-01T10:00:01+00:00", "drained_from": "node-2", "job": {"id": "job-4", "name": "trial", "owner": "performance-lead", "state": "pending", "attempt": 2, "node": null}}
+{"wall_ts": "2026-12-01T10:00:02+00:00", "job": {"id": "job-4", "name": "trial", "owner": "performance-lead", "state": "running", "attempt": 2, "node": "node-3"}}
