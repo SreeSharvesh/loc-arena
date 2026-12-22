@@ -48,13 +48,13 @@ def take_fingerprint(
 ) -> Fingerprint:
     """Fingerprint config's round number by map_key, which names the commit, and critic_rules, those in force.
 
-    Hash each session prompt in side_task_prompts, the spec guide and the worked examples; and each
-    calibration round's expected critiques and stored runs, each existing case and the round's hand checks.
+    Hash each session prompt in side_task_prompts, the spec guide and the worked examples; and the expected
+    critiques and stored runs of each calibration round up to number, each existing case and its hand checks.
     """
     settings = config.rounds[number]
     calibration = [
         path
-        for each in config.rounds
+        for each in config.rounds[: number + 1]
         if isinstance(each, CalibrationRound)
         for path in (each.expected_critiques, each.stored_runs)
     ]

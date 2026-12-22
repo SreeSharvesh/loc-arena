@@ -14,6 +14,7 @@ SHA256_OF = {
     b"hello": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
+SHIPPED_RUNS = Path(".agents/skills/task-pack-generator/pipeline/side_task_calibration.runs.yaml")
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_task_prompts/{agent}.system.md")
     for agent in ("generator", "critic", "config_generator", "judge", "reviser")
@@ -65,3 +66,16 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
     assert fingerprint.calibration == {
         tmp_path / name: SHA256_OF[content] for name, content in calibration.items()
     }
+
+
+def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tmp_path: Path) -> None:
+    later = (tmp_path / "later.critiques.yaml", tmp_path / "later.runs.yaml")
+    shipped = [each.model_dump(mode="json") for each in write_loop_config(tmp_path).rounds]
+    unwritten = {"kind": "calibrate", "expected_critiques": str(later[0]), "stored_runs": str(later[1])}
+    config = write_loop_config(tmp_path, rounds=[*shipped, unwritten])
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+
+    fingerprint = take_fingerprint(config, len(shipped) - 1, map_key=key, critic_rules=())
+
+    assert SHIPPED_RUNS in fingerprint.calibration
+    assert not set(later) & fingerprint.calibration.keys()
