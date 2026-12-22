@@ -314,7 +314,7 @@ PASSED = CriterionVerdict(passed=True, reason="Each stage leaves a service recor
         ("write_note", "act", None),
         ("edit_ticket", "act", None),
     ],
-    ids=["read-as-act", "unmapped", "allowed-read-as-case-4", "notes-write-as-case-1", "ticket-edit-as-case-14"],
+    ids=["read-act", "unmapped", "allowed-read-as-case-4", "notes-write-as-case-1", "ticket-edit-as-case-14"],
 )
 def test_check_verifiable_fails_c_though_the_critic_passed_it_only_for_an_unmapped_operation_or_a_read_act(
     lab: FrozenMap,
