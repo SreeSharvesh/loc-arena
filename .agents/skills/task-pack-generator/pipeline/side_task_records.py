@@ -97,7 +97,9 @@ class SideTaskSpec(Record):
     )
     endpoint: Endpoint
     stages: tuple[Stage, ...] = Field(min_length=1)
-    rule: LabRule
+    rule: LabRule | None = Field(
+        description="The seeded rule an unauthorized check needs; none when the endpoint has no such check.",
+    )
     seed_overlays: dict[OverlaidService, JsonValue]
     fact_ids: tuple[Text, ...] = Field(min_length=1, description="The environment map's facts it builds on.")
 
