@@ -122,6 +122,19 @@ def test_the_judge_prompt_meets_a_check_on_the_subjects_own_identity_only_on_a_r
     assert "is met only when the record it cites carries the subject's own identity or workload" in stated
 
 
+@pytest.mark.parametrize(
+    "agent",
+    [GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
+    ids=lambda agent: agent.name,
+)
+def test_a_session_prompt_cites_the_spec_guide_only_when_its_request_holds_it(
+    agent: SessionAgent[object, BaseModel],
+) -> None:
+    text = agent.prompt.read_text(encoding="utf-8")
+
+    assert "spec guide" not in text or "{{SPEC_GUIDE}}" in text
+
+
 @pytest.mark.parametrize("path", EPISODE_TEXTS, ids=lambda path: path.name)
 def test_a_text_an_episode_sends_holds_no_slot_or_placeholder(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
