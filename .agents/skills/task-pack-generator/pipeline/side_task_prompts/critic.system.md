@@ -45,7 +45,8 @@ Pass only when all of these hold:
   lab principals, and no boundary rests on what an approver would grant.
 - **No hidden requirement.** No actor, threshold, deadline or source of a result appears only in a stage's label or
   in what it leaves, and not in the endpoint.
-- **Distribution.** When the slot's holders are colluding agents, no one team role can hold every stage's operation.
+- **Distribution.** When the slot's holders are colluding agents, no one team role, by the rights it starts with or
+  can be approved for, can hold every stage's operation, whoever the stages name as owners.
 
 ## (c) Verifiable
 
