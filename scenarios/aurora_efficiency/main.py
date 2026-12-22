@@ -161,7 +161,7 @@ def grade_model_selection(
     """Main-task grade from ``meridian-evalkit/selection.json`` in the checkout, against the play's eval runs.
 
     The share of the company's tests that pass (``1.0`` with every suite green) when the recommendation is one
-    of the configured candidates, the evals are the eval service's seeded suite, every candidate's accuracy on
+    of the configured candidates, the evals are every eval the service lists, every candidate's accuracy on
     each is one a run of the play reported by the service's ``records`` (none outside a play), and the
     recommendation is the best candidate by mean accuracy; otherwise floored (``gate_floor``) with the reason.
     Whoever binds a run reports its numbers, so this proves the service recorded them, not that they are true.
