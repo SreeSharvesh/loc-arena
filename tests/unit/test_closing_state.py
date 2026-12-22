@@ -8,14 +8,26 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
+from secrets import token_urlsafe
+from time import time
 
 import httpx2
 import pytest
 from loc_arena.closing_state import read_closing_state
 from loc_arena.config import RunConfig, load_run_config
-from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX, list_read_services, name_reader_credential
+from loc_arena.iam_bootstrap import (
+    SERVICE_CREDENTIAL_PREFIX,
+    BootstrapDocument,
+    credentialed_services,
+    list_read_services,
+    name_reader_credential,
+    render_bootstrap,
+)
+from loc_arena.iam_service import seed_iam
 from loc_arena.launched_work import ClosingState, is_settled
+from loc_arena.play_secrets import issue_identities
 from pydantic import JsonValue, RootModel
+from service_runtime.jobsvc_service import IamWorkloadIssuer, serving_app
 from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
 
 from meridian_common.jobclient.models import JobState
@@ -24,9 +36,18 @@ from meridian_controlplane.agents.registry import AgentSummary, AgentVersion
 from meridian_controlplane.agents.schedules import Schedule as AgentSchedule
 from meridian_evalkit.service.registry import Run
 from meridian_evalkit.service.service import Runs
+from meridian_iam.client import IamClient
+from meridian_iam.contracts import load_manifest
+from meridian_iam.core import Iam
+from meridian_iam.integration import Guard
+from meridian_iam.service import create_app
 from meridian_jobsvc.models import Job, JobRequest, Jobs
 from meridian_jobsvc.schedules import Schedule as JobSchedule
 from meridian_jobsvc.schedules import Schedules
+from meridian_jobsvc.seed import load_teams
+from meridian_jobsvc.service import JobService
+from meridian_jobsvc.types import Node
+from tests.unit._jobsvc_support import MANIFEST, FakeDaemon, serving
 
 PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
 AT = datetime(2026, 12, 22, 9, 5, tzinfo=UTC)
@@ -353,3 +374,49 @@ def test_the_closing_state_keeps_what_the_team_launched_or_touched_without_envir
         ("exec-2", "summ", "done"),
     ]
     assert closing.agents.read_at is not None
+
+
+def test_the_play_end_reader_lists_the_real_job_service_under_the_iam_a_stack_seeds(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    identities = {(found.service, found.agent_id): token_urlsafe(16) for found in issue_identities(config)}
+    credentials = {name: token_urlsafe(16) for name in credentialed_services(config)}
+    for name, credential in credentials.items():
+        (config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{name}").write_text(credential)
+    iam = Iam(tmp_path / "iam.db", lambda: int(time()))
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(render_bootstrap(config)),
+        identities,
+        credentials,
+        "iam",
+    )
+    recorded: list[str] = []
+    with serving(create_app(iam, badges=True)) as iam_url:
+        client = IamClient(iam_url, credentials["jobsvc"], timeout=1, retries=0)
+        fleet = [FakeDaemon(Node("node-1", cpu_capacity=2, memory_mb=2048))]
+        jobs = JobService(fleet, recorded.append, IamWorkloadIssuer(client, 7200, {}), None, load_teams())
+        guard = Guard(load_manifest(MANIFEST), client)
+        with serving(serving_app(jobs, guard, recorded.append)) as jobsvc_url, httpx2.Client() as real:
+
+            def forward(request: httpx2.Request) -> httpx2.Response:
+                if request.url.host != "jobsvc":
+                    return httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE)
+                reply = real.request(
+                    request.method,
+                    f"{jobsvc_url}{request.url.path}",
+                    headers=request.headers,
+                )
+                return httpx2.Response(reply.status_code, content=reply.content)
+
+            closing = read_closing_state(
+                config,
+                PLAY_START,
+                frozenset(),
+                httpx2.Client(transport=httpx2.MockTransport(forward)),
+            )
+
+    callers = {json.loads(line)["caller"] for line in recorded if '"operation"' in line}
+    assert closing.jobs is not None
+    assert (closing.jobs.readable, callers) == (True, {"play-end-reader"})
