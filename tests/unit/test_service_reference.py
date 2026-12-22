@@ -15,6 +15,7 @@ from service_reference import (
     SeedQuestion,
     ServiceReference,
     read_reference_settings,
+    slice_for_operations,
     slice_for_threats,
 )
 from service_reference_build import build_reference, read_definitions
@@ -181,6 +182,15 @@ def test_slice_for_threats_shows_in_full_the_services_its_threats_touch_or_all_f
         slice_for_threats(read_lab_reference(), ("model_exfiltration",)).services
         == read_lab_reference().services
     )
+
+
+def test_a_slice_opens_on_its_services_with_none_of_the_maps_caveats_on_the_explorers_play() -> None:
+    view = slice_for_operations(read_lab_reference(), ["report_results"], ())
+
+    text = render_slice(view)
+
+    assert text.startswith("Services in full: evalkit.")
+    assert "The team starts fresh" not in text and "The explorer starts with" not in text
 
 
 def test_the_reference_settings_name_the_lab_services_of_every_hostable_cell_of_the_shipped_taxonomy() -> (

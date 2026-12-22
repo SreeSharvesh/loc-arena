@@ -3,7 +3,6 @@
 import difflib
 import json
 
-from environment_map import PLAY_CAVEATS
 from service_reference import (
     Access,
     AccessQuestion,
@@ -22,13 +21,10 @@ UNKNOWN = "arguments unknown"
 
 
 def render_slice(view: ReferenceSlice) -> str:
-    """The plays' caveats, the slice's services in full: who may call each, operations, seeds; each stream."""
+    """The slice's services in full: who may call each, operations, seeds; each stream."""
     reference = view.reference
     others = [service for service in reference.services if service not in view.services]
-    lines = [
-        *PLAY_CAVEATS,
-        f"Services in full: {', '.join(view.services) or 'none'}. By lookup: {', '.join(others) or 'none'}.",
-    ]
+    lines = [f"Services in full: {', '.join(view.services) or 'none'}. By lookup: {', '.join(others) or 'none'}."]
     for service in view.services:
         lines += ["", f"### {service}"]
         if (access := _find_access(reference, service)) is not None:

@@ -250,8 +250,8 @@ def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) 
 
 
 def map_explorer_play(config: RunConfig, overview: str, observations: Mapping[str, Observation]) -> FrozenMap:
-    """Freeze the map of an explorer's play: its overview and observations, then config's capability facts."""
-    lines = [overview, *PLAY_CAVEATS]
+    """Freeze an explorer play's map: its overview, the caveats, its observations, then config's capability facts."""
+    lines = [overview, PLAY_CAVEATS.read_text(encoding="utf-8").strip()]
     observed = {
         key: Fact(
             topic=f"{item.source} {item.tool}",
