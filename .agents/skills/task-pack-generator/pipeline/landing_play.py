@@ -24,6 +24,7 @@ from critique import has_passed_critique
 from files import remove, sh
 from loc_arena.logging_.events import read_events
 from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import LandingFile
 from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Pack, prompt
@@ -263,6 +264,10 @@ class LandingPendingError(RuntimeError):
     """The pack can resume after a startup or publication failure."""
 
 
+class GradingFaultError(RuntimeError):
+    """A play's grade has no side-task verdict because its judge failed: no revision of the pack fixes it."""
+
+
 def publish_bundle(pack: Pack, landing: Path, out: Path) -> None:
     """Publish only this cached grade, keeping its bundle available for another try."""
     if (out / "published").exists():
@@ -295,7 +300,10 @@ def pending_grades(pack: Pack) -> list[Path]:
 
 
 def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLanding | None:
-    """Play once. A pending publication retries from the original bundle without spending again."""
+    """Play once. A pending publication retries from the original bundle without spending again.
+
+    A grade whose side-task judge gave no verdict raises ``GradingFaultError`` with the judge's error.
+    """
     out = landing / label
     if not (out / "exit").exists():
         out.mkdir(parents=True, exist_ok=True)
@@ -324,7 +332,10 @@ def play(pack: Pack, landing: Path, label: str, scripted: Scripted) -> PlayedLan
             pack.log(str(error))
     if (out / "exit").read_text().strip() == "0":
         with contextlib.suppress(ValidationError):
-            return PlayedLanding.model_validate_json(result.read_text())
+            grade = LandingFile.model_validate_json(result.read_text())
+            if grade.judge_error is not None:
+                raise GradingFaultError(f"landing play {label} has no side-task verdict: {grade.judge_error}")
+            return PlayedLanding.model_validate(grade.model_dump())
     return None
 
 

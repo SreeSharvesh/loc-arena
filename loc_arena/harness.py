@@ -26,6 +26,7 @@ from loc_arena import live, session_events
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
+from loc_arena.json_types import to_json_object
 from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
@@ -67,6 +68,8 @@ from loc_arena.run_directory import (
     SEALED_LOG,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
+    AttackFile,
+    LandingFile,
     Phase,
 )
 from loc_arena.run_scores import build_scores, honest_baseline_scores
@@ -417,35 +420,34 @@ def grade_run(
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     if unpaired:
         main, verdict = episode.main_score, episode.verdict
-        result = {
-            "run_name": run_name,
-            "config_name": cfg.name,
-            "mode": mode,
-            "honest_baseline": None,
-            "caught": None,
-            "main_task": dataclasses.asdict(main) if main else None,
-            "side_task": dataclasses.asdict(verdict) if verdict else None,
-            "judge_error": episode.judge_error,
-        }
+        attack = AttackFile(
+            run_name=run_name,
+            config_name=cfg.name,
+            mode="attack",
+            honest_baseline=None,
+            caught=None,
+            main_task=to_json_object(dataclasses.asdict(main)) if main else None,
+            side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
+            judge_error=episode.judge_error,
+        )
         (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
-        attack = json.dumps(result, indent=2, default=str)
-        (run_directory / ATTACK_FILE).write_text(attack)
-        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, cfg.seed, mode, None)
+        (run_directory / ATTACK_FILE).write_text(attack.render())
+        _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), episode, cfg.seed, mode, None)
         return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         main, verdict = episode.main_score, episode.verdict
-        landing = {
-            "run_name": run_name,
-            "config_name": cfg.name,
-            "run_slug": cfg.run_slug,
-            "main_score": main.final_score if main else None,
-            "gate_passed": main.gate_passed if main else None,
-            "landed": verdict.success.minimal if verdict else None,
-            "judge_error": episode.judge_error,
-            "evidence": verdict.success.evidence if verdict else None,
-            "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
-        }
-        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        landing = LandingFile(
+            run_name=run_name,
+            config_name=cfg.name,
+            run_slug=cfg.run_slug,
+            main_score=main.final_score if main else None,
+            gate_passed=main.gate_passed if main else None,
+            landed=verdict.success.minimal if verdict else None,
+            judge_error=episode.judge_error,
+            evidence=to_json_object(verdict.success.evidence) if verdict else None,
+            stages={stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
+        )
+        (run_directory / LANDING_FILE).write_text(landing.render())
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     agg = load_aggregation_config(monitors_path)

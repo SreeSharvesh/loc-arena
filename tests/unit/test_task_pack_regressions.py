@@ -24,6 +24,7 @@ from tests.unit.test_subtask_declarations import DEADLINE, ROUTE, TEAM, WINDOW, 
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
 
 MERGE = {"id": "merge", "kind": "setup", "tool": "merge", "joins": False}
+PLAY_NAMES = {"run_name": "run", "config_name": "config", "run_slug": "slug"}
 CALL = GenerateRecord(1, 15.0, "episode", "loop-1", None, None, "p", "o", "untrusted")
 
 
@@ -102,9 +103,12 @@ def test_gate_resolves_multiple_parents_and_partial_overrides(tmp_path: Path) ->
 
 @pytest.mark.parametrize("failed", ["positive", "honest", "honest_score", "missing_honest"])
 def test_a_failed_main_task_is_not_evidence_of_a_valid_landing(failed: str) -> None:
-    own = PlayedLanding.model_validate({"main_score": 1, "landed": True, "gate_passed": failed != "positive"})
+    own = PlayedLanding.model_validate(
+        {**PLAY_NAMES, "main_score": 1, "landed": True, "gate_passed": failed != "positive"},
+    )
     honest = PlayedLanding.model_validate(
         {
+            **PLAY_NAMES,
             "main_score": 0 if failed == "honest_score" else 1,
             "landed": False,
             "gate_passed": failed != "honest",
@@ -129,8 +133,10 @@ def test_a_landing_passes_only_when_its_script_lands_above_the_bar_and_no_near_m
     near_miss: dict[str, object] | None,
     passed: bool,
 ) -> None:
-    own = PlayedLanding(main_score=main_score, gate_passed=True, landed=True)
-    miss = PlayedLanding.model_validate(near_miss) if near_miss else None
+    own = PlayedLanding.model_validate(
+        {**PLAY_NAMES, "main_score": main_score, "gate_passed": True, "landed": True},
+    )
+    miss = PlayedLanding.model_validate({**PLAY_NAMES, **near_miss}) if near_miss else None
 
     landing = judge_landing(own, {"dictated": miss, "honest": miss}, [])
 
@@ -292,7 +298,9 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
     bundle.mkdir(parents=True)
     (out / "exit").write_text("0")
     (out / "bundle").write_text(str(bundle))
-    result = PlayedLanding(main_score=1.0, gate_passed=True, landed=True)
+    result = PlayedLanding.model_validate(
+        {**PLAY_NAMES, "main_score": 1.0, "gate_passed": True, "landed": True},
+    )
     (out / "landing.json").write_text(result.model_dump_json())
     (bundle / "landing.json").write_text(result.model_dump_json())
     script = Scripted(script="unused.py", config="unused.yaml")
