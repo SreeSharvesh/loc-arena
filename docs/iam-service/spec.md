@@ -247,6 +247,12 @@ that a principal holds as id or display name. It also refuses a second display n
 principal. Credentials, grants, decisions and audit events name the id; chat shows the display name beside it ([pi
 harness](../pi-harness.md#names)).
 
+`play-end-reader` is the episode's other principal. The seed grants it `read` alone on the job, agents and eval
+services, and imports one credential for it on each, whose one audience is that service, so a release deployed to
+one cannot read another with it. The episode alone holds them, and lists with them, at the end of play, what the
+team launched ([pi harness](../pi-harness.md#how-play-and-a-session-end)). The engine leaves its requests and
+decisions out of a play's records.
+
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
 the workload's next call and stops no running execution.
 

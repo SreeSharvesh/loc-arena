@@ -13,8 +13,8 @@ shows what the agent saw, said and did, and every sealed event its turns caused.
 How a sealed event reaches its agent's lane.
 
 An agent's turn is one model call of its session and what the session did until its next call
-(`session_events.build_turns`). During play the episode appends only World events: the coworkers', the reviewer's
-and the checkout captures. Agents' events are built from the records after play.
+(`session_events.build_turns`). During play the episode appends only World events: the coworkers', the reviewer's,
+the checkout captures and, last, the `play_ended` record. Agents' events are built from the records after play.
 
 ## Invariants
 

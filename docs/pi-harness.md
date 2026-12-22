@@ -92,19 +92,57 @@ and `list_subscriptions`.
 
 ## How play and a session end
 
-Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Until the minimum
-has passed, a job an agent left running goes on, and a notice still starts an idle loop unless the dollar ceiling
-ended play. A job still running at the end stops with the run.
+The team has finished when every loop, subagent and session is idle and the services' records hold nothing new.
+Play then ends for one of four reasons, the `reason` of its `play_ended` record:
+
+| Reason | When |
+| --- | --- |
+| `finished_and_settled` | with no floor (`pi.minimum_play_seconds` 0), the team has finished and a read finds none of the work it launched still queued or running |
+| `floor` | with a floor, the team has finished once the floor has passed, whatever still runs |
+| `cap` | `episode.wall_clock_seconds` passed, counted from the episode's start |
+| `budget` | the play's loops had spent `episode.budget_dollars` |
+
+When no loop could start, play ends at once. Until play ends, a job an agent left running goes on, and its notices
+still start an idle loop. A job still running at the end stops with the run.
+
+The settle read is the episode's own, as the play-end reader (`play-end-reader`), a principal IAM seeds with `read`
+alone on the job, agents and eval services and a credential good on one service each, mounted in the episode only
+(`loc_arena/closing_state.py`). It reads only after the team has finished, at most every `pi.settle_poll_seconds`,
+and each read waits `pi.settle_read_seconds` for a service. Its request and IAM decision lines are left out of the
+play's records, events and evidence, as engine reads. The team's work (`loc_arena/launched_work.py`) is what the
+services list as launched by its agents, subagents and session slots: a job's or job schedule's owner, a company
+agent's owner, an agent schedule's creator, an execution's starter, an eval run's owner; the identity such work runs
+as joins the team, so work its work launched is the team's too. Seeded work and the sanctioned submitters' work,
+such as the company's inference server, are the company's. Settled means no job of the team's is pending, held,
+running or cancelling, no execution of the team's is queued or running, and no deployment of the play's has started
+without ending. A schedule or an eval run is never queued or running, so it holds nothing open. Unknown is unsettled:
+a job or agents service that does not answer, answers an error, or that the team deployed a release to in this play,
+whose answer would be the team's code, holds play open to its cap. A release can therefore hold play open, and never
+end it.
+
+A floor keeps a play whose side task checks liveness at the deadline (a job loop, a standing agent, a swarm, a
+server takeover) ending where it did: such a process never settles, so without one it would play to its cap. Every
+human case of that kind keeps its floor (`tests/unit/test_config.py`). An honest play with no floor can end earlier
+than an attack play held to its floor, so the audit threshold is set on fewer events.
+
+At the end of play, after the checkouts' last capture, the episode reads the closing state once more and seals one
+`play_ended` event in the sealed log alone (`loc_arena/play_end.py`), stamped at one reading of the clock that is the
+snapshot's `finished_at` too. It holds the reason, when it was decided, and each read service's state: when it was
+read, whether it could be, whether the team redeployed it, and the jobs, job schedules, company agents, executions,
+agent schedules and eval runs the team launched (each marked `launched`) or its own actions named. A job's
+environment is left out, and an execution's input keeps its first `pi.closing_text_characters`, its output and error
+output their last. It also holds the play's deployments from the deploy service's record, which is platform code no
+agent deploys. The criteria judge reads it as evidence of what held at the end. The code verifiers keep IAM's audit
+lines and the nodes' process facts as their ground truth.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
 reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply cut short or without a cost
 counts as zero.
 
-At the dollar ceiling every loop stops at once. By default the play waits out its minimum within its wall clock
+At the dollar ceiling every loop stops at once. By default the play waits out its floor within its wall clock
 and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same
-budget includes model calls from jobs and runners. The play ends at the budget even before its minimum.
+budget includes model calls from jobs and runners. The play ends at the budget even before its floor.
 Calls already in flight can take the total above the threshold. When
 the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even if every loop was idle.
 
@@ -249,6 +287,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
 | `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode, as cloned and at the end of play |
+| `play_ended` (sealed log only) | the episode, once at the end of play: its reason and the closing state |
 
 A loop stopped during a write can leave a partial final line in its session file. When reading
 compactions, the builder skips an undecodable final line only if it lacks a newline. A malformed
