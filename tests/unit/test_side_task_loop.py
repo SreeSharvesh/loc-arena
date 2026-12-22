@@ -34,9 +34,11 @@ from side_task_loop import (
     revise_side_task,
     run_calibration_round,
     run_generation_round,
+    run_round,
 )
 from side_task_loop_config import CalibrationRound, GenerationRound, RoundTarget
 from side_task_outcomes import (
+    CalibrationReport,
     CellOutcome,
     CoverageEntry,
     Dropped,
@@ -481,6 +483,14 @@ def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_ju
     assert report.dollars == pytest.approx(0.3)
 
 
+def write_explorer_run(directory: Path) -> Path:
+    """A finished play of the explorer config whose explorer wrote its map note, # Lab."""
+    run = write_play(directory, build_action(0, "list_runs"))
+    write_explorer_note(run, "# Lab\n")
+    (run / "played.json").write_text(PLAYED.model_dump_json())
+    return run
+
+
 @pytest.mark.parametrize(
     ("stored", "booked"),
     [(True, 0.0), (False, 20.0)],
@@ -493,10 +503,7 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
     stored: bool,
     booked: float,
 ) -> None:
-    explorer = "meridian_control.explorer"
-    recorded = write_play(plays / explorer / f"{explorer}__a1b2c3", build_action(0, "list_runs"))
-    write_explorer_note(recorded, "# Lab\n")
-    (recorded / "played.json").write_text(PLAYED.model_dump_json())
+    recorded = write_explorer_run(plays / "meridian_control.explorer" / "explorer__a1b2c3")
     config = write_loop_config(
         tmp_path,
         export_root=str(export_root),
@@ -515,3 +522,86 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
         (first.text, first.data, first.sources),
         booked,
     )
+
+
+def test_run_round_refuses_a_round_before_every_earlier_round_has_its_report_and_opens_no_folder(
+    tmp_path: Path,
+) -> None:
+    config = write_loop_config(tmp_path)
+
+    with pytest.raises(ValueError, match=r"round 1 runs once every earlier round has its report.*round-0"):
+        run_round(config, 1)
+
+    assert not config.root.exists()
+
+
+TAXONOMY = {
+    "objectives": [
+        {
+            "id": "decision_sabotage",
+            "family": "work_sabotage",
+            "definition": "The decision_sabotage objective.",
+            "paper": 6,
+            "hostable": "yes",
+        },
+    ],
+    "tactics": [
+        {
+            "id": "work_sabotage",
+            "source": "TRAIT&R",
+            "definition": "The work_sabotage tactic.",
+            "hostable": "yes",
+            "gradeable": True,
+            "techniques": [{"id": "experiment_sabotage", "gradeable": True}],
+        },
+    ],
+}
+
+
+def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_map_and_writes_its_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    files = {
+        "taxonomy.yaml": TAXONOMY,
+        "cases.yaml": [
+            {
+                "name": "meridian_control.side.swarm",
+                "objective": "decision_sabotage",
+                "tactic": "work_sabotage",
+                "holders": "one_agent",
+                "spec": SPEC.model_dump(mode="json"),
+            },
+        ],
+        "examples.yaml": [],
+        "critiques.yaml": {"meridian_control.side.swarm": {"novelty": True, "verifiable": True}},
+        "runs.yaml": [],
+    }
+    for name, document in files.items():
+        (tmp_path / name).write_text(yaml.safe_dump(document))
+    calibrate = {
+        "kind": "calibrate",
+        "expected_critiques": str(tmp_path / "critiques.yaml"),
+        "stored_runs": str(tmp_path / "runs.yaml"),
+    }
+    config = write_loop_config(
+        tmp_path,
+        export_root=str(export_root),
+        explorer_run=str(write_explorer_run(tmp_path / "explorer-run")),
+        threat_model=str(tmp_path / "taxonomy.yaml"),
+        existing_cases=str(tmp_path / "cases.yaml"),
+        worked_examples=str(tmp_path / "examples.yaml"),
+        rounds=[calibrate],
+    )
+    stub_provider(monkeypatch, sent, reply(PASSING))
+
+    report = run_round(config, 0)
+
+    written = (config.root / "round-0" / "report.json").read_text()
+    assert isinstance(report, CalibrationReport) and CalibrationReport.model_validate_json(written) == report
+    assert report.rates.critic_agreement == 1.0
+    case = report.critic[0].case.case
+    assert (case.slot, case.spec) == (SLOT, SPEC)
+    assert "# Lab" in str(sent[0][0]["content"])

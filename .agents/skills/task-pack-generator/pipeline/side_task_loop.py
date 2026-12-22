@@ -74,16 +74,22 @@ from side_task_steps import (
     environment_key,
     find_ended_task,
     hand_off,
+    open_round_folder,
     passes,
     rate_hand_checks,
     read_calibration_cases,
+    read_earlier_tasks,
+    read_existing_cases,
+    read_round_inputs,
     read_saved_map,
     read_stored_runs,
+    read_taxonomy,
     record_critique,
     record_judgement,
     report_calibration,
     report_generation,
     save_environment_map,
+    write_round_report,
 )
 
 
@@ -112,10 +118,48 @@ def main(argv: list[str] | None = None) -> None:
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
 
-    open_round_folder comes first, before map_environment spends; map_environment, read_taxonomy,
-    read_existing_cases, read_earlier_tasks and read_round_inputs give its context.
+    read_taxonomy, read_existing_cases, read_earlier_tasks and read_round_inputs, then open_round_folder,
+    come before map_environment spends; with the map they give its context.
     """
-    raise NotImplementedError
+    cells, prior, inputs = _read_round_files(config, number)
+    folder = open_round_folder(config.root, number)
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    context = RoundContext(
+        config=config,
+        number=number,
+        folder=folder,
+        ledger=ledger,
+        environment=map_environment(config, ledger),
+        cells=cells,
+        prior=prior,
+        inputs=inputs,
+    )
+    settings = config.rounds[number]
+    if isinstance(settings, CalibrationRound):
+        report: RoundReport = run_calibration_round(settings, context)
+    else:
+        report = run_generation_round(settings, context)
+    write_round_report(report, config.root)
+    return report
+
+
+def _read_round_files(
+    config: LoopConfig,
+    number: int,
+) -> tuple[tuple[TaxonomyCell, ...], PriorTasks, RoundInputs]:
+    if not 0 <= number < len(config.rounds):
+        raise ValueError(f"the config lists rounds 0 to {len(config.rounds) - 1}, not {number}")
+    try:
+        earlier = read_earlier_tasks(config.root, number)
+    except FileNotFoundError as missing:
+        reason = (
+            f"round {number} runs once every earlier round has its report, and {missing.filename} is missing"
+        )
+        raise ValueError(reason) from missing
+    cells = read_taxonomy(config.threat_model)
+    existing = read_existing_cases(config.existing_cases, cells)
+    inputs = read_round_inputs(config.root, number, worked_examples=config.worked_examples, cells=cells)
+    return cells, PriorTasks(catalogue=config.catalogue, existing_cases=existing, loop_tasks=earlier), inputs
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
