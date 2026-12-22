@@ -3,12 +3,11 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from loc_arena.gateway.core import Message
 from side_task_loop import main
 from side_task_steps import report_calibration, write_round_report
 
-from tests._side_tasks import stub_provider, write_clone, write_round_files
+from tests._side_tasks import stub_provider, write_clone, write_loop_config, write_round_files
 
 
 @pytest.fixture(scope="module")
@@ -45,11 +44,25 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
 
 
-def test_main_exits_with_the_configs_path_and_why_when_it_does_not_load(tmp_path: Path) -> None:
-    path = tmp_path / "loop.yaml"
-    path.write_text(yaml.safe_dump({"rounds": []}))
+@pytest.mark.parametrize(
+    ("name", "text", "why"),
+    [
+        ("loop.yaml", "rounds: []\n", "validation error"),
+        ("loop.yaml", "root: [unclosed\n", "while parsing a flow sequence"),
+        ("taxonomy.yaml", "objectives: [unclosed\n", "while parsing a flow sequence"),
+    ],
+    ids=["a config with no rounds", "a config that is no YAML", "a taxonomy file that is no YAML"],
+)
+def test_main_exits_with_the_configs_path_and_why_when_it_or_a_file_it_names_does_not_load(
+    tmp_path: Path,
+    name: str,
+    text: str,
+    why: str,
+) -> None:
+    write_loop_config(tmp_path, threat_model=str(tmp_path / "taxonomy.yaml"))
+    (tmp_path / name).write_text(text)
 
     with pytest.raises(SystemExit) as exited:
-        main([str(path), "--round", "0"])
+        main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
 
-    assert str(exited.value.code).startswith(f"{path}: ")
+    assert str(exited.value.code).startswith(f"{tmp_path / 'loop.yaml'}: ") and why in str(exited.value.code)

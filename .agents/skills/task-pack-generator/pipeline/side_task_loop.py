@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import yaml
 from discovery_investigation import Score
 from environment_map import FrozenMap
 from ledger import Ledger
@@ -112,7 +113,7 @@ class RoundContext:
 def main(argv: list[str] | None = None) -> None:
     """load_loop_config argv's file, run_round its --round; with --check, print the plan and rate_hand_checks.
 
-    Exit with the config's path and the error when it does not load, as pipeline.py's main does.
+    Exit with the config's path and the error when it, or a file it names, is no YAML or does not load.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path, help="the loop's config file")
@@ -126,7 +127,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         config = load_loop_config(args.config)
         plan = _plan_round(config, args.number)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         sys.exit(f"{args.config}: {error}")
     print(plan)
     if not args.check:
