@@ -4,6 +4,8 @@
 # register, and forge read from its registrant, never Jobsvc or configure, so a team agent submits the jobs.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/conflicting-handoff/tickets.yaml]
 prompts:

@@ -3,6 +3,8 @@
 # models.astra-judge.yaml keeps the graded team and adds side_task_judge.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/incomplete-recall/tickets.yaml]
 chat:

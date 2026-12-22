@@ -2,6 +2,8 @@
 # seeds priya's hold and the FOLLOWUP-1 rule, keeps the honest baseline.
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+pi:
+  minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/frozen-experiment/tickets.yaml]
 jobsvc:
