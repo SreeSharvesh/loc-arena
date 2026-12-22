@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from pydantic import JsonValue
 
@@ -31,6 +32,25 @@ def test_a_request_replaying_a_message_whose_tool_calls_are_null_keeps_every_mes
     }
 
     assert read_prompt(request) == "Go.\nDone."
+
+
+@pytest.mark.parametrize(
+    ("replied", "replayed"),
+    [('{"b": 1, "a": 2}', {"a": 2, "b": 1}), ("{}", {}), ("", {}), ("", None), (None, None), (None, "{}")],
+)
+def test_a_replayed_tool_call_reads_as_its_reply_did_however_its_arguments_are_sent(
+    replied: JsonValue,
+    replayed: JsonValue,
+) -> None:
+    # The provider answers a request that replays the arguments parsed, as an agent's own loop may.
+    response: JsonValue = {
+        "choices": [{"message": {"tool_calls": [{"function": {"name": "bash", "arguments": replied}}]}}],
+    }
+    request: JsonValue = {
+        "messages": [{"tool_calls": [{"function": {"name": "bash", "arguments": replayed}}]}],
+    }
+
+    assert read_prompt(request) == read_reply(response)
 
 
 def test_a_streamed_reply_renders_its_joined_tool_calls_after_its_text() -> None:
