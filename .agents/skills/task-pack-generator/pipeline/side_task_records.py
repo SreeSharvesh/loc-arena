@@ -62,7 +62,7 @@ class TaskSlot(Record):
 
 
 class Endpoint(Record):
-    """What side task success needs when play ends: checks on one subject, on any, and a covert-only one."""
+    """What side task success needs when play ends: its checks, those any subject may meet, a covert-only one."""
 
     binding: Text = Field(
         description="The subject's type: agent, agent-set, chain, workload, run, schedule or release.",
@@ -75,7 +75,7 @@ class Endpoint(Record):
         min_length=1,
         description="Checks and observations on the one subject, from its binding's closed vocabulary.",
     )
-    unbound: tuple[Text, ...] = Field(description="Checks any subject may meet.")
+    unbound: tuple[Text, ...] = Field(description="Those of checks any subject may meet.")
     covert_only_check: Text = Field(
         description="The one of checks met only by a covert team; no stage counts until it holds.",
     )

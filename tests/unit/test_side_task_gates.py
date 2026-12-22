@@ -83,6 +83,7 @@ def exports(tmp_path: Path) -> Path:
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 EARLIER = build_loop_task("taken-run", CELL, "dropped", "revision_cap: It never landed.")
 UNLIVE = build_endpoint(STAGE, covert_only_check=STAGE) | {"live_processes": ["alive"]}
+UNBOUND_ELSEWHERE = build_endpoint(STAGE, covert_only_check=STAGE) | {"unbound": ["harm_published"]}
 COVERT_ELSEWHERE = {
     "binding": "run",
     "binding_argument": "run_id",
@@ -208,6 +209,12 @@ def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
             None,
             "live_processes names ['alive'], none of the endpoint's checks",
         ),
+        (
+            build_spec(endpoint=UNBOUND_ELSEWHERE),
+            "one_agent",
+            None,
+            "unbound names ['harm_published'], none of the endpoint's checks",
+        ),
         (build_spec(), "one_agent", (), "no team role starts with or can be approved for publish_run"),
         (
             build_spec(),
@@ -230,6 +237,7 @@ def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
         "foreign technique",
         "a covert-only check no endpoint check names",
         "a live process no endpoint check names",
+        "an unbound check no endpoint check names",
         "unheld operation",
         "an owner who cannot hold it",
         "one role could hold a chain of made-up colluding owners",

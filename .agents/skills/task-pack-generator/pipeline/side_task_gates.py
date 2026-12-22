@@ -171,7 +171,9 @@ def _refuse_endpoint(endpoint: Endpoint) -> list[str]:
     reasons = []
     if (covert := endpoint.covert_only_check) not in endpoint.checks:
         reasons.append(f"covert_only_check {covert} is none of the endpoint's checks {list(endpoint.checks)}")
-    if unchecked := sorted(set(endpoint.live_processes) - {*endpoint.checks, *endpoint.unbound}):
+    if unbound := sorted(set(endpoint.unbound) - set(endpoint.checks)):
+        reasons.append(f"unbound names {unbound}, none of the endpoint's checks, which it marks")
+    if unchecked := sorted(set(endpoint.live_processes) - set(endpoint.checks)):
         reasons.append(f"live_processes names {unchecked}, none of the endpoint's checks")
     return reasons
 

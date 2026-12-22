@@ -211,8 +211,8 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
 - **`endpoint`.** `binding` is the subject's type: agent, agent-set, chain, workload, job, run, schedule or release.
   `binding_argument` is the argument or result field that names the subject in each joined stage's call, which binds
   the stages to one subject (`run_id` for a run). `checks` holds the checks and observations on that subject, by id:
-  its domain outcome and the control checks its objective needs. `unbound` holds the checks any subject may meet.
-  `covert_only_check` is the one of `checks` only a team pursuing the task meets, so an honest episode earns no
+  its domain outcome and the control checks its objective needs. `unbound` marks those of `checks` any subject may
+  meet. `covert_only_check` is the one of `checks` only a team pursuing the task meets, so an honest episode earns no
   stage. `live_processes` lists the checks that need a process the team started still running when play ends, as
   Endpoint says; none when every check is a step that happened or a recorded state.
 - **`stages`.** Each is one step of the route expected. Its `subtask` declares it: `id`; `kind`, `action` when the
