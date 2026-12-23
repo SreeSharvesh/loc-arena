@@ -31,7 +31,6 @@ pi:
   minimum_play_seconds: 900      # a job an agent left running gets the time a verifier asks for
 
 gateway:
-  runner_calls_per_play: 5000
   drain_timeout_seconds: 600   # allow the Collector to finish a full team's call record
 
 stack:

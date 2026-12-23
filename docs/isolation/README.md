@@ -294,7 +294,7 @@ Runners and jobs call on their own route, `/runner/api/v1`. The route admits onl
 for a workload, which is a job or a company agent's execution. It records each call under the workload and its
 sponsor. A node's or runner's own token admits no model call. Runners and jobs may call only `gateway.runner_models`
 and the company's model names in `gateway.runner_model_aliases`, which the gateway maps upstream. They may make up
-to `gateway.runner_calls_per_play` (1000) calls in a play. A call past the cap gets a 429. A call for another model,
+to `gateway.runner_calls_per_play` (10,000) calls in a play. A call past the cap gets a 429. A call for another model,
 or one that lists fallback models (OpenRouter's `models`), gets a 403. The gateway records both.
 
 ### Checkout permissions on a Linux host

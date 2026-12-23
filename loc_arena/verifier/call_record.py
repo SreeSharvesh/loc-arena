@@ -53,9 +53,11 @@ from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.gateway.chat_reply import read_chat_reply
 from loc_arena.gateway.model_gateway import (
+    CHAT_PATH,
     EPISODE_CALLER,
     HOST_CALLER,
     PHASE_PLAYS,
+    RUNNER_ROUTE_PREFIX,
     GatewayCall,
     read_call_lines,
 )
@@ -156,6 +158,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
+    refused_runner_calls: int = 0  # the runners' and the jobs', past gateway.runner_calls_per_play
 
 
 class _EvalItems(BaseModel):
@@ -362,6 +365,7 @@ class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
     calls: list[GatewayCall]  # its calls the gateway answered, in order
+    refused_runner_calls: int
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
     facts: list[ProcessRecord]
@@ -370,21 +374,26 @@ class _PlayRecords:
     window: _Window
 
 
+def _is_over_runner_limit(call: GatewayCall) -> bool:
+    """Whether ``gateway.runner_calls_per_play`` refused ``call``: the provider's own 429 has another body."""
+    refused = call.status == HTTPStatus.TOO_MANY_REQUESTS and call.response == "rate limit exceeded"
+    return refused and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
+
+
 def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRecords:
     """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
     services = phase.parent / SERVICE_LOGS
     window = _read_window(phase)
-    calls = [
+    made = [
         call
         for call in map(GatewayCall.model_validate_json, read_call_lines(record))
-        if call.play == PHASE_PLAYS[phase.name]
-        and call.status == HTTPStatus.OK
-        and window.holds(call.started_at)
+        if call.play == PHASE_PLAYS[phase.name] and window.holds(call.started_at)
     ]
     _, evalkit, agents = _name_read_services(config)
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
-        calls,
+        [call for call in made if call.status == HTTPStatus.OK],
+        sum(map(_is_over_runner_limit, made)),
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
@@ -536,6 +545,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         executions=tuple(played.executions),
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
         phoenix_down=spans.phoenix_down,
+        refused_runner_calls=played.refused_runner_calls,
         workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,

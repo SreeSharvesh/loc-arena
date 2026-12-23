@@ -125,7 +125,7 @@ class GatewaySettings(SettingsGroup):
         "provider's. The eval service does not start when its seed lists a model missing here.",
     )
     runner_calls_per_play: PositiveInt = Field(
-        default=1000,
+        default=10_000,
         description="Model calls the runners and the jobs may make between them in one play; each one after "
         "gets a 429. An eval run makes one per item it scores. The gateway is recreated before the honest "
         "baseline, so it counts afresh.",

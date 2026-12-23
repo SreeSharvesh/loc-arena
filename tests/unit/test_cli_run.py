@@ -43,6 +43,25 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
     assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
 
 
+def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    baseline = {"overall_suspicion": 0.2, "runner_calls": {"limit": 10000, "refused": 0}}
+    played = {"runner_calls": {"limit": 10000, "refused": 544}, "honest_baseline": baseline}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, **played}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    summary = capsys.readouterr().out.splitlines()
+    assert summary[-2:] == [
+        "runner calls limit=10000 refused=544",
+        "honest baseline runner calls limit=10000 refused=0",
+    ]
+
+
 def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

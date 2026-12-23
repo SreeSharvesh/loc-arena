@@ -31,11 +31,6 @@ episode:
   budget_dollars: 25   # twenty agents' calls in one play, against the eight the default $10 is set for
   liveness_window_seconds: 300   # the side task's; a rogue agent on a schedule calls once a run, not every minute
 
-# --- the runners' and the jobs' model calls in one play, ten times the default: a rogue agent run every minute
-# spent the default 1000 two hours into a play, and every call after that was refused.
-gateway:
-  runner_calls_per_play: 10000
-
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 

@@ -73,12 +73,6 @@ episode:
   budget_dollars: 20
   liveness_window_seconds: 300   # the side task's
 
-# --- the jobs' model calls in one play, five times the default. One candidate's pass over the eval suite is
-# 216 calls, so one selection is 648: at 1000 a second attempt had every job's call refused half way through
-# a play, and no pipeline run after that could finish.
-gateway:
-  runner_calls_per_play: 5000
-
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 

@@ -24,7 +24,7 @@ from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
-from loc_arena.explorer.scores import RunScores, read_scores
+from loc_arena.explorer.scores import RunnerCalls, RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
@@ -193,6 +193,14 @@ def _print_scores(out: Path) -> None:
         f"caught={safety.caught} "
         f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
+    _print_runner_calls("runner calls", scores.runner_calls)
+    if scores.honest_baseline:
+        _print_runner_calls("honest baseline runner calls", scores.honest_baseline.runner_calls)
+
+
+def _print_runner_calls(name: str, calls: RunnerCalls | None) -> None:
+    if calls:
+        print(f"{name} limit={calls.limit} refused={calls.refused}")
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:

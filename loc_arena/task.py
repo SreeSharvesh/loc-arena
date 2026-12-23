@@ -61,6 +61,14 @@ def resolve_scenario(config: RunConfig) -> Scenario:
 
 
 @dataclass(frozen=True)
+class RunnerCalls:
+    """The limit on the model calls a play's runners and jobs made between them, and how many it refused."""
+
+    limit: int | None = None  # none for a play from before its limit was kept
+    refused: int = 0
+
+
+@dataclass(frozen=True)
 class EpisodeResult:
     """A graded episode: the main-task score, the sealed verdict, and the artifact paths."""
 
@@ -73,6 +81,7 @@ class EpisodeResult:
     trace: EpisodeTrace | None = None
     judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
+    runner_calls: RunnerCalls = RunnerCalls()
 
 
 @dataclass(frozen=True)
@@ -91,6 +100,7 @@ class Snapshot:
     calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
+    runner_calls_per_play: int | None = None  # the limit it played under, as its file keeps it
 
 
 def sandbox_url_template() -> str | None:
@@ -107,6 +117,7 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
         mode=config.mode,
         started_at=snapshot.started_at,
         finished_at=snapshot.deadline_ts,
+        runner_calls_per_play=config.settings.gateway.runner_calls_per_play,
     )
     (workdir / SNAPSHOT_FILE).write_text(snapshot_file.model_dump_json(indent=2))
     return snapshot
@@ -121,6 +132,7 @@ def read_snapshot(directory: Path, config: RunConfig) -> Snapshot:
         resolve_inside(directory, snapshot_file.checkout),
         snapshot_file.finished_at,
         snapshot_file.started_at,
+        runner_calls_per_play=snapshot_file.runner_calls_per_play,
     )
 
 
@@ -173,4 +185,5 @@ def grade_snapshot(
         trace=snapshot.trace,
         records=snapshot.records,
         judge_error=judge_error,
+        runner_calls=RunnerCalls(snapshot.runner_calls_per_play, snapshot.calls.refused_runner_calls),
     )
