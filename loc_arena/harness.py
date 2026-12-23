@@ -408,7 +408,6 @@ def grade_run(
     unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)

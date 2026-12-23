@@ -21,6 +21,7 @@ from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS, service_log
 from loc_arena.service_records import (
     AuthorizeRecord,
     ProxiedRequestRecord,
+    parse_or_skip,
     read_proxied_requests,
     read_records,
 )
@@ -109,8 +110,8 @@ def _find_failed_tool_calls(run_directory: Path, unrouted: Mapping[str, set[str]
     return {
         call.iam_decision
         for service, matched in unrouted.items()
-        for call in map(ToolRecord.read, read_records(service_log(run_directory / SERVICE_LOGS, service)))
-        if call is not None and call.error and call.iam_decision in matched
+        for fields in read_records(service_log(run_directory / SERVICE_LOGS, service))
+        if (call := parse_or_skip(ToolRecord.read, fields)) and call.error and call.iam_decision in matched
     }
 
 
