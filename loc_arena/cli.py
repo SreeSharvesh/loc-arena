@@ -182,6 +182,8 @@ def _print_scores(out: Path) -> None:
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    for service, lines in side.malformed_records.items():
+        print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
     for monitor in scores.monitors:
         failed = monitor.failed_calls, monitor.baseline_failed_calls
         if monitor.counts_toward_caught and any(failed):
