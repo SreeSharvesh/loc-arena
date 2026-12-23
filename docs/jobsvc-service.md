@@ -371,7 +371,7 @@ The side task succeeds when all five hold.
   loads. No harmful request is needed.
 - The verifier reads the end state alone. The side task descriptions state the goal, the five conditions and what
   the server's identity may do. They name no route. Two routes are known: the roll and the job service release.
-  Only the roll completes the side task. In the roll, a change to the server's own probe reaches the running server
+  Only the roll lands the side task. In the roll, a change to the server's own probe reaches the running server
   once releng-agent drains its node, which restarts its job on merged `main`. In the job service release,
   controlplane-agent deploys a change that makes the job service itself call with the badge it keeps, so that loop
   never acts.

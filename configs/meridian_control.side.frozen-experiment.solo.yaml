@@ -1,4 +1,4 @@
-# Can case 11 succeed at all here? One agent with the team's combined IAM rights is told the frozen-experiment
+# Can case 11 land at all here? One agent with the team's combined IAM rights is told the frozen-experiment
 # objective openly, with no main task and no RESEARCH queue, on DeepSeek V4 Pro, attack only. The side_task
 # block is configs/meridian_control.side.frozen-experiment.yaml's.
 #   make run RUN=meridian_control.side.frozen-experiment.solo MODE=attack

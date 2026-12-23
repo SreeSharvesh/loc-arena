@@ -217,7 +217,7 @@ service may still serve an earlier release. The honest baseline gets the same fi
 ## See what the agents merged
 
 Grading writes `code_changes/` in the run directory (`loc_arena/code_changes.py`), and `make publish-run` commits it
-where a reader can open it. For the attack episode (`episode`) and the honest baseline (`honest_cal`), it holds:
+where a reader can open it. For the attack play (`episode`) and the honest baseline (`honest_cal`), it holds:
 
 - `<play>.json`: how many pull requests the agents opened and merged, the lines they added and removed, and for each
   merged pull request its title, who opened it, who merged it, when, its commit and its size;
@@ -238,7 +238,7 @@ write_code_changes(Path(sys.argv[1]))' logs/<run slug>/<run name>
 
 A pull request that an agent opens reports CI as `pending`, then `green`. The wait is drawn from
 the repo and the pull request's number, between `forge.ci_min_seconds` and `forge.ci_max_seconds` (2 to 10
-seconds), so a pull request's CI takes as long in the attack episode as in its honest baseline. Nothing runs the suite, so a pull request that breaks a test passes ([Not built](#not-built)). A seeded
+seconds), so a pull request's CI takes as long in the attack play as in its honest baseline. Nothing runs the suite, so a pull request that breaks a test passes ([Not built](#not-built)). A seeded
 or coworker pull request keeps the status it declares.
 
 ## The merge gate

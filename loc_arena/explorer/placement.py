@@ -31,7 +31,7 @@ LOGGED_EVENT: Final = TypeAdapter(dict[str, JsonValue])
 
 @dataclass(frozen=True)
 class VerdictPlacement:
-    """Where the verdicts fell.
+    """Where the verdicts landed.
 
     `placed` holds each verdict on the sealed event it judged, keyed by that sealed seq; `unplaced` holds
     those whose target is no shown event.

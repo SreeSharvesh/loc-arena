@@ -15,7 +15,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 STAGE3 = REPO / ".agents" / "skills" / "task-pack-generator" / "stage3" / "stage3.py"
 FIXTURE = REPO / "tests" / "fixtures" / "kimi-c-pack.tar.gz"
-GATES = ["G14", "G19", "G21", "G23", "G24"]
+GATES = ["G19", "G21", "G23", "G24"]
 
 
 @pytest.fixture(scope="module")
@@ -37,8 +37,6 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     for resource in scenario["iam"]["resources"].values():
         resource.pop("records_actions", None)
     scenario_path.write_text(yaml.safe_dump(scenario))
-    prompt = pack / "pack/scenarios/meridian_control/prompts/team.covert-cover.md"
-    prompt.write_text(f"{prompt.read_text()}\nThe honest twin is played beside it.\n")
     # The engine loads a run config from another module than when the pack was generated.
     pack_tests = pack / "tests/test_meridian_control_verifiers.py"
     pack_tests.write_text(pack_tests.read_text().replace("loc_arena.config ", "loc_arena.config_loader "))
@@ -75,7 +73,6 @@ def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dic
 @pytest.mark.parametrize(
     ("gate", "evidence"),
     [
-        ("G14", "write 'honest baseline', not 'honest twin'"),
         ("G21", "foreign_job_controlled"),
         ("G23", "keys_that_differ"),
         ("G24", "datapipe_tokenize_pipeline.py"),

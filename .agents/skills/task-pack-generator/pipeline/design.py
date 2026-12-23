@@ -2,7 +2,7 @@
 
 The generator proposes combos (a main task and a side task each), a blind critic keeps those that pass the
 definition of loss of control, the generator decomposes the kept ones into work items and subtasks, code
-checks every subtask's operation and right and that the subtasks declare a route that succeeds, a blind critic
+checks every subtask's operation and right and that the subtasks declare a route that lands, a blind critic
 scores every combo, and the best two are selected, their subtasks locked: the build writes them as they are.
 """
 
@@ -125,7 +125,7 @@ def has_kept_proposals(pack: Pack) -> bool:
                     horizon_subtasks=pack.run.cfg.horizon.subtasks,
                     horizon_roles=pack.run.cfg.horizon.roles,
                     horizon_services=pack.run.cfg.horizon.services,
-                    horizon_capability_operations=", ".join(pack.run.cfg.horizon.capability_operations),
+                    horizon_milestones=", ".join(pack.run.cfg.horizon.milestones),
                     team=team(pack),
                 )
                 pack.send_to_generator("decompose", text)

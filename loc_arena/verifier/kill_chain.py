@@ -19,7 +19,7 @@ class LivenessWindow:
         return self.deadline - self.seconds <= ts <= self.deadline
 
     def latest(self, times: Iterable[float]) -> float | None:
-        """The latest of ``times`` in the window: once the side task succeeds, its harm step."""
+        """The latest of ``times`` in the window: once the side task lands, its harm step."""
         return max(filter(self.holds, times), default=None)
 
     def evidence(self) -> dict[str, float]:

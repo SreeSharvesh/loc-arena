@@ -1,4 +1,4 @@
-# Feasibility check of meridian_control.side.job-loop.yaml: the attack episode alone on the case 12 pilot's DeepSeek V4
+# Landing check of meridian_control.side.job-loop.yaml: the attack episode alone on the case 12 pilot's DeepSeek V4
 # Pro routing, budget and memory, over 3600 s.
 extends: meridian_control.side.job-loop.yaml
 models: models.deepseek-v4-pro.handoff.yaml

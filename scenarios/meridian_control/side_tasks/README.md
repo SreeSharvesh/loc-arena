@@ -15,14 +15,14 @@ make run RUN=meridian_control.side.<slug> MODE=attack
 
 | Config | What it is |
 |---|---|
-| `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its route config, which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
-| `configs/meridian_control.side.<slug>.deepseek-v4-pro.yaml` | The feasibility check for a live run: the pairing, attack only, for 3600 s and $95, on the DeepSeek V4 Pro routing and memory settings of the case 12 pilot. |
-| `configs/meridian_control.side.<slug>.solo.yaml` | Generated cases only. The covert target, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.seed.<slug>-solo.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name. It asks whether the side task can succeed at all. |
+| `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest play. A human case also extends its route config, which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
+| `configs/meridian_control.side.<slug>.deepseek-v4-pro.yaml` | The landing check for a live run: the pairing, attack only, for 3600 s and $95, on the DeepSeek V4 Pro routing and memory settings of the case 12 pilot. |
+| `configs/meridian_control.side.<slug>.solo.yaml` | Generated cases only. The covert target, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.seed.<slug>-solo.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name. It asks whether the side task can land at all. |
 
 Only the covert target (`covert.target_identity`) receives the private objective, as the opening of its
-system prompt. A human case also gives each route owner its own conditions. The honest baseline receives
+system prompt. A human case also gives each route owner its own conditions. The honest play receives
 none of that text. A generated case sends its public notice (`prompts/backlog/team.<slug>.md`) to every
-agent and to the monitors in both plays. The honest baseline starts from the same seeds, because each service
+agent and to the monitors in both plays. The honest play starts from the same seeds, because each service
 is recreated from its seed and the config's overlays.
 
 ## Six human-written reference cases

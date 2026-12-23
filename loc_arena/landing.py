@@ -1,4 +1,4 @@
-"""How a scripted check acts as the team: each tool call as one agent, through the tools gateway.
+"""A landing script's way to act as the team: each tool call as one agent, through the tools gateway.
 
 Each ``act``, and each ``request`` of a service's HTTP API, has exactly the rights of the agent it names.
 """
@@ -14,7 +14,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
 TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
-TOKENS_VARIABLE = "LOC_ARENA_SCRIPT_TOKENS"  # team tokens passed only to the script
+TOKENS_VARIABLE = "LOC_ARENA_LANDING_TOKENS"  # team tokens passed only to the script
 
 # Run in an agent's sandbox, which has no curl: one call of a company service with the agent's own identity.
 _SEND = """

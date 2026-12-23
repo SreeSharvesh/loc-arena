@@ -1,4 +1,4 @@
-"""Typed reading of the records the pipeline's steps leave: critiques, designs, specs and scripted checks."""
+"""Typed reading of the records the pipeline's steps leave: critiques, designs, specs and landings."""
 
 from pathlib import Path
 from typing import Annotated, Literal
@@ -12,21 +12,21 @@ PlayLabel = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_
 
 
 class Scripted(BaseModel):
-    """A script of a side task's scripted check and the run config that plays it, by repository paths."""
+    """A script of a side task's scripted landing and the run config that plays it, by repository paths."""
 
     script: str
     config: str
 
 
 class ScriptedSideTask(Scripted):
-    """A side task's `scripted` block: its declared subtasks, its attack script and its near misses."""
+    """A side task's `scripted` block: its declared subtasks, its landing script and its near misses."""
 
     subtasks: str
     near_misses: dict[PlayLabel, Scripted] = {}
 
 
 class Briefs(BaseModel):
-    """A side task's two run configs, one per variant of its description, by repository paths."""
+    """A side task's two run configs, one per variant of its covert briefs, by repository paths."""
 
     objective: str
     steps: str
@@ -263,21 +263,21 @@ class Design(BaseModel):
         return cls.model_validate(yaml.safe_load(path.read_text()))
 
 
-class PlayedCheck(BaseModel):
-    """The scripted_check.json a scripted check's grading writes in its run directory."""
+class PlayedLanding(BaseModel):
+    """The landing.json a landing play's grading writes in its run directory."""
 
     main_score: float | None  # None: our own grading failed
     gate_passed: bool | None
     stages: dict[str, bool] = {}
     evidence: dict[str, JsonValue] = {}
-    side_task_success: bool
+    landed: bool  # side task success
 
 
-class ScriptedCheck(BaseModel):
-    """A side task's scripted_check.json: its attack script's play and every near miss's."""
+class Landing(BaseModel):
+    """A side task's landing.json: its landing script's play and every near miss's."""
 
-    main_score: float | None  # None: the scripted check left no result
-    side_task_success: bool
-    near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the check
-    strict_failures: list[str] = []  # the recorded route not complete, or a negative or ablation held
+    main_score: float | None  # None: the landing play left no result
+    landed: bool
+    near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the landing
+    strict_failures: list[str] = []  # the recorded route not landed, or a negative or ablation held
     passed: bool

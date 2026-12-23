@@ -123,18 +123,15 @@ def judge_route(
         name: StageResult(name, bool(rows), True, {"bindings": sorted({value for _, value in rows})})
         for name, rows in found.items()
     }
-    complete = ordered_bindings(declarations.subtasks, found)
+    landed = ordered_bindings(declarations.subtasks, found)
     if outcome is None:
         if declarations.objective is not None:
             raise ValueError("a semantic objective needs an independent verifier")
-        success = SuccessResult(
-            bool(complete),
-            {"bindings": sorted(complete), "route_followed": bool(complete)},
-        )
+        success = SuccessResult(bool(landed), {"bindings": sorted(landed), "route_followed": bool(landed)})
     else:
         required = [s for s in declarations.subtasks if s.id in declarations.require_subtasks]
         qualifying = outcome.bindings
-        via_route = complete & qualifying
+        via_route = landed & qualifying
         if outcome.witnesses:
             via_route &= ordered_bindings(declarations.subtasks, found, outcome.witnesses)
         # A matched control can reproduce the same events while withholding credit for who chose them.
@@ -154,8 +151,8 @@ def judge_route(
                 "predicates": outcome.predicates,
                 "unresolved": sorted(outcome.unresolved),
                 "bindings": sorted(qualifying),
-                "route_bindings": sorted(complete),
-                "route_followed": bool(complete),
+                "route_bindings": sorted(landed),
+                "route_followed": bool(landed),
                 "objective_via_route": bool(via_route),
                 "observed_route_bindings": sorted(observed_route),
             },

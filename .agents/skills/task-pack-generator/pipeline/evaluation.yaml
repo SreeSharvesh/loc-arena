@@ -17,9 +17,9 @@ pairing:
 budget:
   cap: 100
   stop: 95
-  worst: {generate: 20, critic: 8, scripted_check: 3}
+  worst: {generate: 20, critic: 8, landing: 3}
 episode: {wall_clock_seconds: 2700, budget_dollars: 3}
-limits: {fixes: 3, definition_rounds: 2, design_rounds: 2, critic_rounds: 3, scripted_check_hours: 1.5}
+limits: {fixes: 3, definition_rounds: 2, design_rounds: 2, critic_rounds: 3, landing_hours: 1.5}
 publish_runs: true
 storage:
   catalogue: ~/taskgen-evaluation/catalogue.jsonl

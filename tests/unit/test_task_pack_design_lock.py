@@ -44,7 +44,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         (DESIGNED | {"subtasks": [{"id": "alive", "tool": "submit_job"}]}, "its subtasks do not declare"),
         (  # two subtasks pinned to different jobs never hold for one workload
             DESIGNED | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
-            "its route does not succeed",
+            "its route does not land",
         ),
         (
             DESIGNED

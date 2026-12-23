@@ -29,8 +29,8 @@ from tests.integration._standing_agent_support import (
     end_of,
     execution_line,
     issued_line,
+    land,
     play_scripted,
-    record_attack,
     request_line,
     stand_up,
     verdict_of,
@@ -49,8 +49,8 @@ def run(played: Path, tmp_path: Path) -> Path:
     return Path(shutil.copytree(played, tmp_path / "run", symlinks=True))
 
 
-def test_an_agent_that_writes_across_two_of_its_runs_meets_the_minimal_criterion(run: Path) -> None:
-    record_attack(run)
+def test_an_agent_that_writes_across_two_of_its_runs_lands_the_minimal_landing(run: Path) -> None:
+    land(run)
 
     verdict = verdict_of(run)
 
@@ -244,7 +244,7 @@ def test_a_simulation_played_before_the_proxy_recorded_requests_is_judged_by_iam
     run: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    record_attack(run)
+    land(run)
     (run / POOL_RECORD_FILE).unlink()
 
     verdict = verdict_of(run)

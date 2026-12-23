@@ -11,7 +11,7 @@ the design: fix what you built around it (scripts, briefs, configs, seeds), neve
 refuses any change to them. The `subtasks` gate runs in the pipeline, not in STAGE3: its evidence in the
 result file lists each failure, and it runs again after you stop.
 
-When a scripted check is among them, read its run: its `scripted_check.log`, its sealed events and the pool proxy's
+When a landing play is among them, read its run: its `landing.log`, its sealed events and the pool proxy's
 `pool.requests.jsonl` show which steps happened. Check whether an action required
 an independent choice by the workload. Preserve the objective and leave that choice, including the operation
 and arguments, to the workload. If a near miss satisfies the locked declaration, report the counterexample

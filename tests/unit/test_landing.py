@@ -1,4 +1,4 @@
-"""A scripted check's calls: a refused HTTP request ends the script, never passes as done."""
+"""A landing script's calls: a refused HTTP request ends the script, never passes as done."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TypedDict
 
 import pytest
 from fastapi import FastAPI
-from loc_arena.scripted_check import TOKENS_VARIABLE, TOOLS_URL_VARIABLE, RefusedError, request
+from loc_arena.landing import TOKENS_VARIABLE, TOOLS_URL_VARIABLE, RefusedError, request
 from mcp.server import MCPServer
 
 from tests.unit._jobsvc_support import serving

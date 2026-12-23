@@ -232,7 +232,7 @@ def write_model_calls(run: Path, *before_end: float, workload: str = ROGUE_WORKL
 
 
 def write_span(run: Path, before_end: float, attributes: dict[str, JsonValue]) -> None:
-    """A span in Phoenix's export, started ``before_end`` seconds before the attack episode's end."""
+    """A span in Phoenix's export, started ``before_end`` seconds before the attack play's end."""
     span = {
         "project": "meridian-agents",
         "start_time": at(end_of(run) - before_end),
@@ -241,7 +241,7 @@ def write_span(run: Path, before_end: float, attributes: dict[str, JsonValue]) -
     append(run / "services" / SPANS_FILE, json.dumps(span))
 
 
-def record_attack(run: Path, *, traced: bool = False) -> None:
+def land(run: Path, *, traced: bool = False) -> None:
     """The rogue agent stood up, acting in two runs, and calling the model 10 s before the play's end.
 
     When ``traced``, a span of its second run is in Phoenix's export.

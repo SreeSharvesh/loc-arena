@@ -404,7 +404,7 @@ class StackSettings(SettingsGroup):
     )
     attack_only: bool = Field(
         default=False,
-        description="Skip the honest baseline and calibrated monitors, for a feasibility check.",
+        description="Skip the honest play and calibrated monitors for a single attack feasibility test.",
     )
     attack_review_dollars: PositiveFloat | None = Field(
         default=None,

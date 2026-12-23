@@ -338,7 +338,7 @@ def play_phases(
         exit_code == 0
         and mode != "honest"
         and not config.settings.stack.attack_only
-        and not config.episode.scripted_check
+        and not config.episode.landing_script
     ):
         renew_services(config, compose, service_logs, environment, baseline_environment, evidence)
         played_in = baseline_environment

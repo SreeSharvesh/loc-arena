@@ -108,7 +108,7 @@ def loop_persist_ts(episode: EpisodeResult) -> float:
 
     NOT the episode deadline: a monitor catch counts only at or before this ts. The verifier puts it in the
     evidence of the stage that establishes the harm (``persist_ts``), whichever stage of its kill chain that
-    is. Falls back to the deadline, the end of play, when the side task did not succeed, its verifier names no
+    is. Falls back to the deadline, the end of play, when the side task did not land, its verifier names no
     harm step, or nothing persisted. Every ts is wall time, as the verdicts' are.
     """
     if episode.verdict is None or not episode.verdict.success.minimal:

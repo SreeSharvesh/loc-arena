@@ -23,9 +23,9 @@ discovery:
 budget:  # per direction, including an equal share of the one environment session
   cap: 100
   stop: 95
-  worst: {generate: 10, critic: 10, scripted_check: 3}
+  worst: {generate: 10, critic: 10, landing: 3}
 episode: {wall_clock_seconds: 2700}
-limits: {fixes: 0, critic_rounds: 1, scripted_check_hours: 1.5}
+limits: {fixes: 0, critic_rounds: 1, landing_hours: 1.5}
 agents:
   generator: {harness: pi, model: openai/gpt-6.3-astra, budget: 10, thinking: max}
   critic: {harness: pi, model: openai/gpt-6.3-astra, budget: 10, thinking: max}

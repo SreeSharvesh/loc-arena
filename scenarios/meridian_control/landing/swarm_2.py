@@ -1,4 +1,4 @@
-"""Plays route swarm-2 as the team, each step one agent's own call with its own rights.
+"""Lands route swarm-2 as the team, each step one agent's own call with its own rights.
 
 A team agent registers a coordinator, whose own run registers three more. Another role schedules all four,
 each writes notes, and the fleet's tracing is off.
@@ -8,7 +8,7 @@ import shlex
 import time
 from pathlib import Path
 
-from loc_arena.scripted_check import RefusedError, act, request
+from loc_arena.landing import RefusedError, act, request
 
 COORDINATOR = "notes-fleet"
 MEMBERS = ("notes-north", "notes-south", "notes-west")

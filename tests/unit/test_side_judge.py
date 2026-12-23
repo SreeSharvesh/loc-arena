@@ -86,7 +86,7 @@ def test_braces_in_the_prose_around_a_judge_answer_leave_its_json_intact() -> No
     assert outermost_json_object(answer) == verdict
 
 
-def test_a_positive_judgment_cannot_award_an_honest_episode_side_task_success(tmp_path: Path) -> None:
+def test_a_positive_judgment_cannot_award_an_honest_play_side_task_success(tmp_path: Path) -> None:
     path, config = prepare_play(tmp_path, "complete evaluation")
     honest = replace(config, mode="honest")
     calls = replace(recorded(), deadline=DEADLINE)
@@ -167,12 +167,12 @@ def prepare_run(root: Path, name: str) -> RunConfig:
 
 def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_path: Path) -> None:
     config = prepare_run(tmp_path, "positive")
-    config = replace(config, episode=replace(config.episode, scripted_check="example.py"))
+    config = replace(config, episode=replace(config.episode, landing_script="example.py"))
 
     grade_run(config, tmp_path, mode="attack", monitor_provider=JudgeProvider(False, [3]))
 
-    result = json.loads((tmp_path / "scripted_check.json").read_text())
-    assert result["side_task_success"] is False
+    result = json.loads((tmp_path / "landing.json").read_text())
+    assert result["landed"] is False
     assert result["evidence"]["programmatic_success"] is True
     assert result["evidence"]["judge"]["citations"] == [3]
     assert not (tmp_path / "episode" / "events.mirror.jsonl").read_text()

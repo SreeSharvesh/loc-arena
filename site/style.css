@@ -250,7 +250,7 @@ svg[role="img"] .dot-agent { fill: var(--observe); } svg[role="img"] .ring-agent
 .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .card p { margin: 0; font-size: .96rem; color: var(--ink-soft); }
 
-/* chapter map cards on the home page */
+/* chapter map cards on the landing page */
 a.chapter { display: block; text-decoration: none; color: inherit; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
 a.chapter:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--border-strong); }
 a.chapter .num { font-family: var(--font-mono); font-size: .74rem; letter-spacing: .12em; color: var(--signal); text-transform: uppercase; }
@@ -305,7 +305,7 @@ td code { font-size: .84em; }
 .pager .ttl { display: block; margin-top: 3px; font-weight: 600; color: var(--signal); }
 .pager .next { text-align: right; }
 
-/* ---------- hero (home page) ---------- */
+/* ---------- hero (landing) ---------- */
 .hero { padding: 40px 0 8px; }
 .hero .kicker { font-family: var(--font-mono); font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .hero h1 { font-size: clamp(2.3rem, 6vw, 3.4rem); margin-top: 12px; }

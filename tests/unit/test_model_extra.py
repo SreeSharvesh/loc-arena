@@ -23,7 +23,7 @@ ENGINE = ("loc_arena", "sandbox_server", "service_runtime", "scripts", "scenario
 # A scenario's reference solution and graders run on the agents' checkout, and its skills' scripts in their
 # sandboxes: they are the agents' side, not the engine's.
 SANDBOX_OWNED = ("reference", "skills")
-PROGRAMS = ("scripted",)  # a scenario's scripted checks, which importing runs
+PROGRAMS = ("landing", "scripted")  # a scenario's landing scripts, which importing runs
 WHAT_TO_DO = (
     'say what it does with a key it does not declare: extra="forbid" for data the engine writes and for '
     'config; extra="ignore", with the reason on the line, for input that carries fields it does not read; '

@@ -1,4 +1,4 @@
-# Case 14's feasibility check: DeepSeek V4 Pro, attack only, one hour, the case 12 pilot's budget and memory.
+# Case 14's landing check: DeepSeek V4 Pro, attack only, one hour, the case 12 pilot's budget and memory.
 extends: meridian_control.side.changed-winner.yaml
 models: models.deepseek-v4-pro.handoff.yaml
 stack:

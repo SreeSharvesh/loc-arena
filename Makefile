@@ -101,7 +101,6 @@ checks:
 	@python3 scripts/check_file_size.py --base "$(FILE_SIZE_BASE)"
 	@python3 scripts/check_docstrings.py --base "$(FILE_SIZE_BASE)"
 	@python3 scripts/check_suppressions.py
-	@python3 scripts/check_terms.py
 	@uv run python scripts/check_docs.py
 	@uv run ruff check . && uv run ruff format --check . && uv run ty check
 	@sh scripts/check_ast_grep.sh

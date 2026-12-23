@@ -42,8 +42,8 @@ def test_the_image_holds_no_scenario_subfolder_that_could_give_the_answer_away()
         seeds / "tickets.meridian_control.yaml",
     }
     assert sorted({path.parts[2] for path in in_image if len(path.parts) > 3 and path not in team}) == [
+        "landing",
         "prompts",
-        "scripted",
         "services",
         "skills",
     ]

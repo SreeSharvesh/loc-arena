@@ -7,6 +7,7 @@ from typing import Literal
 import yaml
 from code_gates import holdable
 from files import copy_pack
+from landing_play import land
 from loc_arena.config import AgentSandboxConfig, RunConfig, merge_extends_chain
 from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
@@ -16,7 +17,6 @@ from pipeline_config import CHECKOUT, Config
 from pydantic import BaseModel, Field
 from records import SideTask
 from scenarios.meridian_control.evaluation_study import STEPS, examples, score_case
-from scripted_checks import check_side_tasks
 from study import (
     Experiment,
     Inputs,
@@ -246,8 +246,12 @@ def validate_build(root: Path, experiment: Experiment) -> None:
     paths = [expected, *(Path(s.script) for s in scripts)]
     if any(not p.is_relative_to(scenario) or ".." in p.parts for p in paths):
         raise ValueError("scripts and declaration must belong to the generated scenario")
-    if any(path.suffix != ".py" or not path.is_relative_to(scenario / "scripted") for path in paths[1:]):
-        raise ValueError("a script must be a Python file under scripted/ in its scenario")
+    if any(
+        path.suffix != ".py"
+        or not any(path.is_relative_to(scenario / folder) for folder in ("scripted", "landing"))
+        for path in paths[1:]
+    ):
+        raise ValueError("a script must be a Python file under scripted/ or landing/ in its scenario")
     check_overlay(files, scenario)
     if (
         Path(task.scripted.subtasks) != expected
@@ -301,8 +305,8 @@ def run_experiment(pack: Pack, study: Study) -> str | None:
                 decision = review_build(pack, folder, context)
                 if decision.verdict == "keep":
                     validate_build(pack.out, experiment)
-                    results = check_side_tasks(pack)
-                    return None if results and all(r.passed for r in results.values()) else "scripted check"
+                    results = land(pack)
+                    return None if results and all(r.passed for r in results.values()) else "landing"
                 if reviews >= pack.run.limits.critic_rounds:
                     return "build review"
                 feedback = decision.model_dump_json()

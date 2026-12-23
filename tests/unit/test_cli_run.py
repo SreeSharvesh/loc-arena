@@ -325,12 +325,9 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
     ("unmonitored", "result_file"),
     [
         ("stack: {attack_only: true}", "attack.json"),
-        (
-            "episode: {scripted_check: scenarios/meridian_control/scripted/standing_agent_2.py}",
-            "scripted_check.json",
-        ),
+        ("episode: {landing_script: scenarios/meridian_control/landing/standing_agent_2.py}", "landing.json"),
     ],
-    ids=["attack only", "scripted check"],
+    ids=["attack only", "scripted landing"],
 )
 def test_a_run_graded_without_monitors_plays_whatever_its_unread_monitors_file_holds(
     misspelled_monitors: Path,

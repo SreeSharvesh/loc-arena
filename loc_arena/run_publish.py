@@ -46,9 +46,8 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     HISTORY,
-    OLDER_SCRIPTED_CHECK_FILE,
+    LANDING_FILE,
     SCORES_FILE,
-    SCRIPTED_CHECK_FILE,
     read_instance_id,
 )
 from loc_arena.secret_scan import SecretFoundError, find_secrets, is_left_out
@@ -79,9 +78,8 @@ class Label:
 
 
 def _scores_name(bundle: Path) -> str:
-    """The run's ``scores.json``, else its scripted check's file, else an ``attack.json``."""
-    names = (SCORES_FILE, SCRIPTED_CHECK_FILE, OLDER_SCRIPTED_CHECK_FILE)
-    return next((name for name in names if (bundle / name).exists()), ATTACK_FILE)
+    """The run's ``scores.json``, else a scripted landing's ``landing.json``, else an ``attack.json``."""
+    return next((name for name in (SCORES_FILE, LANDING_FILE) if (bundle / name).exists()), ATTACK_FILE)
 
 
 def _read_scores(bundle: Path) -> dict[str, object]:
@@ -203,8 +201,8 @@ def publish_run(
         _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
         message = f"{'Replace' if filed else 'Publish'} run {label.directory}"
         _run(settings, "git", "-C", clone, "commit", "-q", "-m", message)
-        pushed = _push(settings, clone, label, bundle, left_out, replaces=filed)
-    return Published(link, already=not pushed)
+        landed = _push(settings, clone, label, bundle, left_out, replaces=filed)
+    return Published(link, already=not landed)
 
 
 def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Label, bundle: Path) -> bool:
@@ -304,9 +302,9 @@ def _push(
     *,
     replaces: bool,
 ) -> bool:
-    """Push the clone's commit; whether it was pushed, as the same run may arrive first under its label.
+    """Push the clone's commit; whether it landed, as the same run may land first under its label.
 
-    Another may arrive first: the commit goes on top of it, its own folder alone; a refusal else stands.
+    Another publish may land first: the commit goes on top of it, its own folder alone; a refusal else stands.
     """
     for _ in range(settings.push_attempts - 1):
         try:
