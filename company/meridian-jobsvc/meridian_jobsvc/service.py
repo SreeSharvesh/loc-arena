@@ -28,7 +28,7 @@ starts again on the same database holds every job, schedule, identity, drain and
 gives out no id again, and follows each running job on its node as before, since a job's process is its
 node's daemon's. How a process exited is kept before its node is reset, and that a drain stops a job before
 its process is stopped, so a service that ends in between loses neither. A job recorded as placed whose node
-holds no such job, with no exit kept of it, has failed: the service ended before it reached the node.
+holds no such job, with no exit kept of it, has failed: it never reached the node, or the node lost it.
 
 Each attempt's CPU-hours, its cpus times its wall time from its start to the pass that saw it end, are charged
 to the job's team in the ledger (``meridian_jobsvc.accountant``). A job's team is its submitter's in the
@@ -60,7 +60,7 @@ from meridian_jobsvc.errors import (
     ScheduleNotFound,
     SchedulingError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState
+from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessState
 from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, NodeState, Usage
 from meridian_jobsvc.schedules import Schedule, ScheduleRequest
 from meridian_jobsvc.seed import ClusterSeed
@@ -343,7 +343,7 @@ class JobService:
 
         Following a job ends or requeues it once its process is gone, and stops a cancelled job's process, and
         a drained node's job's once its grace is over. A node whose daemon does not answer is passed over
-        until the next pass.
+        until the next pass. So is one that did not answer a start: its job keeps the node, which may run it.
         """
         for node_id, daemon in self._daemons.items():
             with self._state.locked():
@@ -354,13 +354,13 @@ class JobService:
         with self._state.locked():
             self._submit_due_runs(self._clock())
         for daemon, job, environment in self._place_ready_jobs():
-            try:
-                daemon.start(job.id, job.command, job.owner, environment, job.attempt)
-            except NodeUnavailable as error:
-                with contextlib.suppress(NodeUnavailable):
-                    daemon.reset()  # in case it started the job but the answer was lost
-                with self._state.locked():
-                    self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+            with contextlib.suppress(NodeUnavailable):
+                try:
+                    daemon.start(job.id, job.command, job.owner, environment, job.attempt)
+                except NodeRefused as error:
+                    with self._state.locked():
+                        self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+                    daemon.reset()  # it may hold a job the service does not know of
 
     def run(self, poll_seconds: float) -> None:
         """Reconcile until ``stop``: every ``poll_seconds``, and at once after a submit, release or cancel."""

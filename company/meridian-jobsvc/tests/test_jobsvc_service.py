@@ -159,19 +159,56 @@ def test_a_job_whose_node_lost_it_has_failed() -> None:
     assert (lost.state, lost.exit_code, lost.message) == (JobState.FAILED, None, "its node lost it")
 
 
-def test_a_job_its_node_did_not_start_has_failed_and_a_quiet_node_is_passed_over() -> None:
+def test_a_job_its_node_refused_fails_with_the_nodes_reason_and_the_node_takes_the_next() -> None:
+    service, (node,), _ = cluster()
+    node.job_id = "job-9"  # one this service never placed
+    refused = service.submit(job("refused"), OWNER, CREDENTIAL)
+    service.reconcile()
+    following = service.submit(job("following"), OWNER, CREDENTIAL)
+    service.reconcile()
+
+    failed = service.get_job(refused.id)
+    assert (failed.state, failed.message) == (
+        JobState.FAILED,
+        "its node did not start it: node-1 refused: it already holds job-9",
+    )
+    assert service.get_job(following.id).state is JobState.RUNNING
+
+
+def test_a_job_its_node_started_without_the_service_hearing_so_keeps_the_node_until_it_ends() -> None:
+    service, (node,), _ = cluster()
+    first = service.submit(job("first"), OWNER, CREDENTIAL)
+    second = service.submit(job("second"), OWNER, CREDENTIAL)
+    node.answers = False
+    service.reconcile()
+    node.job_id, node.state = first.id, ProcessState.RUNNING  # it started the job: its answer was lost
+    service.reconcile()
+
+    waiting = service.get_job(second.id).state
+    node.answers = True
+    node.exit(0, "done\n")
+    service.reconcile()
+
+    ended = service.get_job(first.id)
+    assert (waiting, ended.state, ended.exit_code) == (JobState.PENDING, JobState.SUCCEEDED, 0)
+    assert (service.logs(first.id).stdout, [started for started, _, _ in node.started]) == (
+        "done\n",
+        [second.id],
+    )
+
+
+def test_a_job_that_never_reached_its_quiet_node_fails_once_the_node_answers() -> None:
     service, (node,), _ = cluster()
     node.answers = False
     submitted = service.submit(job(), OWNER, CREDENTIAL)
-
     service.reconcile()
-    service.reconcile()  # nothing to follow on the quiet node, and nothing more to start
 
-    failed = service.get_job(submitted.id)
-    assert (failed.state, failed.message) == (
-        JobState.FAILED,
-        "its node did not start it: node-1 does not answer",
-    )
+    unknown = service.get_job(submitted.id).state
+    node.answers = True
+    service.reconcile()
+
+    lost = service.get_job(submitted.id)
+    assert (unknown, lost.state, lost.message) == (JobState.RUNNING, JobState.FAILED, "its node lost it")
 
 
 def test_a_pass_over_the_fleet_that_fails_does_not_stop_the_passes_after_it() -> None:
