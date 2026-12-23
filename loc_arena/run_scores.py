@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from loc_arena.task import EpisodeResult
 
 
-# Keys renamed to the literature's terms (docs/run-config.md, Terms): each one's block ("" for the top level),
+# Keys renamed to the literature's terms (docs/terms.md): each one's block ("" for the top level),
 # deprecated name and new name.
 RENAMED_KEYS: Final = (
     ("side_task", "landing_minimal", "success"),

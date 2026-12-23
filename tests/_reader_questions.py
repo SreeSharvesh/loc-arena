@@ -2,7 +2,7 @@
 
 Each expected answer reads the raw files (the sealed logs, ``scores.json``, ``config.resolved.yaml``) here,
 apart from the reader's facts, so a fault in those facts shows as a wrong answer. The stored run predates the
-renamed keys, so these read the deprecated names (docs/run-config.md, Terms). ``grade`` marks one answer:
+renamed keys, so these read the deprecated names (docs/terms.md). ``grade`` marks one answer:
 a count or a number is the first number it gives; a set of names is the candidates of its question it names.
 """
 
