@@ -45,6 +45,10 @@ class CodeServices:
         """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
         self._checkouts[holder] = checkout
 
+    def find_directory(self, holder: str) -> Path:
+        """Where ``holder``'s checkout is in its sandbox: its commands start there."""
+        return self._checkouts[holder].directory
+
     def _checkout(self, args: Mapping[str, JsonValue]) -> Checkout:
         agent = str(args["actor_uid"])
         if agent not in self._checkouts:

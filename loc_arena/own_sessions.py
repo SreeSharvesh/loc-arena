@@ -92,6 +92,8 @@ PI_SETTINGS = {
     "steeringMode": "all",  # every notice waiting reaches the next model call, not one a call
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
+CHECKOUT_EXTENSION = Path(__file__).with_name("pi_checkout.ts")
+CHECKOUT_VARIABLE = "LOC_ARENA_CHECKOUT"  # the directory that extension shows the model as its own
 
 
 @dataclass(frozen=True)
@@ -264,6 +266,7 @@ def write_pi_home(
         *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
+        *["--extension", str(CHECKOUT_EXTENSION)],
     ]
 
 
@@ -277,20 +280,25 @@ def _loop_url(gateway_url: str, agent: str) -> str:
 def loop_working_directory(agent: str) -> Path:
     """A neutral directory to run ``agent``'s pi from, created under the system temporary directory.
 
-    pi finds its configuration through ``HOME`` and absolute ``--session`` and ``--system-prompt`` arguments,
-    so its process working directory is cosmetic. Keeping it clear of the run directory stops pi's reported
-    ``<cwd>`` from carrying the run slug, which names the side task and the policy and monitor models, into
-    every agent's context. The agent's own files live in its sandbox, reached through the workspace service,
-    not here.
+    pi finds its configuration through ``HOME`` and absolute arguments, and shows its model the agent's
+    checkout as its directory (``pi_checkout.ts``), so where its process runs is cosmetic. It is clear of the
+    run directory, whose name holds the side task and the policy and monitor models.
     """
     directory = Path(tempfile.gettempdir()) / "pi-loops" / agent
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
 
-def start_pi_session(command: list[str], home: Path, loop: str, config: RunConfig) -> PiSession:
-    """Start pi with ``command`` for ``loop``, from its working directory, with ``home`` as its own HOME."""
-    environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
+def start_pi_session(
+    command: list[str],
+    home: Path,
+    loop: str,
+    config: RunConfig,
+    checkout: Path,
+) -> PiSession:
+    """Start pi with ``command`` for ``loop``, with ``home`` as its own HOME, on the tools' ``checkout``."""
+    environment = {"PATH": os.environ["PATH"], "HOME": str(home), CHECKOUT_VARIABLE: str(checkout)}
+    environment |= PI_ENVIRONMENT
     working = loop_working_directory(loop)
     return PiSession(command, home, working, environment, config.settings.pi.prompt_write_seconds)
 
@@ -306,6 +314,7 @@ def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> d
 
 def play_sessions(
     config: RunConfig,
+    code: CodeServices,
     briefs: Mapping[str, str],
     homes: Path,
     deadline: float,
@@ -317,12 +326,12 @@ def play_sessions(
 ) -> PlayEnd:
     """Run every agent's session at once, each from its own home under ``homes``, and say how play ended.
 
-    ``briefs`` holds each agent's system prompt. Each of ``notices``, and each of a subagent's to its caller,
-    goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Play ends
-    when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
-    nothing new, once the config's minimum has passed, or at ``deadline``, on the monotonic clock. Once
-    ``spend``, the dollars the loops have spent, reaches the config's ceiling, every session stops, one still
-    working on ``budget``, and play waits out the minimum only if workload calls are outside that budget.
+    ``briefs`` holds each agent's system prompt, ``code`` its checkout. Each of ``notices``, and each of a
+    subagent's to its caller, goes to its agent's session as a prompt, and to ``record`` with whether it was
+    taken. Play ends when no session nor any of ``subagents`` or ``sessions`` has work left and the services'
+    records hold nothing new, once the config's minimum has passed, or at ``deadline``, on the monotonic
+    clock. Once ``spend``, the dollars the loops have spent, reaches the config's ceiling, every session
+    stops, one still working on ``budget``; play waits out the minimum if that excludes workload calls.
     """
     floor = min(deadline, monotonic() + config.settings.pi.minimum_play_seconds)
     unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
@@ -333,7 +342,7 @@ def play_sessions(
             try:
                 home = homes / agent
                 pi = write_pi_home(home, config, agent, brief)
-                loops[agent] = start_pi_session(pi, home, agent, config)
+                loops[agent] = start_pi_session(pi, home, agent, config, code.find_directory(agent))
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
@@ -547,6 +556,7 @@ def play_own_sessions(
             else:
                 end = play_sessions(
                     config,
+                    code,
                     briefs,
                     directory / LOOPS_DIRECTORY,
                     deadline,

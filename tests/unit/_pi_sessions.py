@@ -9,11 +9,14 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
+from loc_arena.checkouts import Checkout
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.sessions import Sessions
 from loc_arena.task import TOOLS_URL_VARIABLE
+from pydantic import SecretStr
+from service_runtime.sandbox_client import SandboxClient
 
 # A stand-in for pi in RPC mode: it records each prompt and its arguments, then does what its home says.
 PI = f"""#!{sys.executable}
@@ -22,6 +25,7 @@ from pathlib import Path
 
 home = Path(os.environ["HOME"])
 (home / "cwd").write_text(os.getcwd())
+(home / "shown").write_text(os.environ.get("LOC_ARENA_CHECKOUT", ""))
 
 
 def read(name, default=""):
@@ -92,12 +96,13 @@ def await_runs(home: Path) -> list[str]:
     return (home / "runs").read_text().splitlines()
 
 
+def serve_checkouts(config: RunConfig) -> CodeServices:
+    """The code tools over a checkout of each briefed agent, in a sandbox that no test calls."""
+    sandbox = SandboxClient("http://sandbox", SecretStr("token"), 3, 1, 0.1)
+    checkouts = {agent: Checkout(Path("/checkouts") / agent / "clones", sandbox) for agent in BRIEFS}
+    return CodeServices(checkouts=checkouts, repos=[], stack=config.settings.stack)
+
+
 def no_sessions(config: RunConfig, directory: Path) -> Sessions:
     """A play's sessions where no agent starts one."""
-    return Sessions(
-        config,
-        {},
-        directory,
-        CodeServices(checkouts={}, repos=[], stack=config.settings.stack).add,
-        {},
-    )
+    return Sessions(config, {}, directory, serve_checkouts(config).add, {})

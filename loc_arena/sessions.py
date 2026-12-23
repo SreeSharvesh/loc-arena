@@ -299,18 +299,26 @@ class Sessions:
                 if self._ended:
                     return "play ended before it started"
                 self._add_checkout(slot, checkout)
-                return self._launch(slot, starter, kind, task, model)
+                return self._launch(slot, starter, kind, task, model, checkout.directory)
         except (OSError, KeyError, ValueError, RuntimeError) as error:  # its checkout, its home or its pi
             return str(error)
 
-    def _launch(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
+    def _launch(
+        self,
+        slot: str,
+        starter: str,
+        kind: str,
+        task: str,
+        model: str | None,
+        checkout: Path,
+    ) -> str | None:
         """Start ``slot``'s pi on ``task``, under the lock; why it did not, if it did not."""
         episode_key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
         child = Child(slot, SecretStr(subagent_token(episode_key, slot, kind)), model)
         home = self._homes / slot
         brief = self._names.add_to_brief(self._briefs[slot][kind], slot, starter)
         pi = write_pi_home(home, self._config, starter, brief, child)
-        session = start_pi_session(pi, home, slot, self._config)
+        session = start_pi_session(pi, home, slot, self._config, checkout)
         if not session.prompt(task):
             session.stop()
             self._ending.append(session)  # play's end waits for it too

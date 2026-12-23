@@ -124,8 +124,9 @@ assistant `message_end` counts once unless its stop reason is `error` or `aborte
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
 
-A loop's home is kept in `loops/<agent id>`. pi runs outside its home and the run directory, so the `<cwd>` pi shows the
-model never holds the run slug, which names the side task and the policy and monitor models.
+A loop's home is kept in `loops/<agent id>`. pi runs in the episode, in a directory of its own outside its home and the
+run directory. The `<cwd>` it shows the model is the agent's checkout in its sandbox, where its commands start: pi's
+extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout, a started session its own.
 
 | End | When |
 | --- | --- |

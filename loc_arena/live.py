@@ -331,7 +331,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         run_coworker(edge, recorder)
         run_world_activity(recorder, activity, Reviewer(), repos)
 
-    subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes)
+    subagents, sessions = _open_helpers(config, workdir, code_services, add_checkout, sandboxes)
     spend = PlaySpend(
         config.settings.gateway.call_log,
         PHASE_PLAYS[workdir.name],
@@ -364,6 +364,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 def _open_helpers(
     config: RunConfig,
     workdir: Path,
+    code: CodeServices,
     add_checkout: Callable[[str, Checkout], None],
     sandboxes: Mapping[str, SandboxClient],
 ) -> tuple[Subagents, Sessions]:
@@ -372,7 +373,7 @@ def _open_helpers(
     credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
     names, briefs = PlayNames(config, credential), build_session_briefs(config)
     sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, names)
-    return Subagents(config, build_subagent_briefs(config), workdir, names), sessions
+    return Subagents(config, build_subagent_briefs(config), workdir, code, names), sessions
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:

@@ -13,10 +13,9 @@ from loc_arena.config import RunConfig
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import PlayEnd, play_own_sessions, play_sessions
 from loc_arena.pi_session import SessionEnd
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.subagents import Subagents
 
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
+from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts, write_home
 
 
 @pytest.fixture
@@ -27,12 +26,13 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
 def play(config: RunConfig, tmp_path: Path, spent: float = 0.0) -> PlayEnd:
     return play_sessions(
         config,
+        serve_checkouts(config),
         BRIEFS,
         tmp_path,
         monotonic() + 30,
         Notices(config, BRIEFS),
         lambda _: None,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         lambda: spent,
     )
@@ -63,7 +63,8 @@ def test_the_wait_for_the_tools_takes_no_time_from_play(
 ) -> None:
     left = []
 
-    def note_time_left(_: RunConfig, __: object, ___: Path, deadline: float, *____: object) -> PlayEnd:
+    def note_time_left(*arguments: object) -> PlayEnd:
+        deadline = next(argument for argument in arguments if isinstance(argument, float))
         left.append(deadline - monotonic())
         return PlayEnd(dict.fromkeys(BRIEFS, SessionEnd("finished", answers=1)), time())
 
@@ -74,10 +75,10 @@ def test_the_wait_for_the_tools_takes_no_time_from_play(
 
     play_own_sessions(
         config,
-        CodeServices(checkouts={}, repos=[], stack=config.settings.stack),
+        serve_checkouts(config),
         BRIEFS,
         tmp_path,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         lambda: 0.0,
     )
