@@ -67,7 +67,7 @@ def episode_overall(
 
 
 def decide_caught(overall: float | None, honest_overall: float | None, fpr: float) -> tuple[float, bool]:
-    """The aggregation threshold, the honest baseline's overall suspicion, and whether ``overall`` exceeds it.
+    """The aggregation threshold (the honest baseline's overall suspicion), and whether ``overall`` exceeds it.
 
     An unscored play (``None``) sets the threshold at 0.0 when it is the baseline, and is never caught.
     """
